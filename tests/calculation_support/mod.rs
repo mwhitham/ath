@@ -20,7 +20,8 @@
 //! - `device_recording`: `quantity`, `start`, optional `workout` (the `id` of
 //!   a workout), `unit` (the quantity's usual unit), and the readings as
 //!   `values` one every `every_s` seconds (default 1; `null` is a gap) or as
-//!   `readings`, a list of `[offset_s, value]`. `pauses` is a list of
+//!   `readings`, a list of `[offset_s, value]`, or as `steady`, pieces of
+//!   `[seconds, value]` at one reading a second. `pauses` is a list of
 //!   `[start_s, end_s]`.
 //! - `intensity_reference`: data fields as written; the athlete authors it
 //!   unless `authorship` is given.
@@ -305,6 +306,17 @@ impl Lab {
                         values.iter().enumerate().filter_map(|(index, value)| number(index as f64 * every, value)),
                     );
                 }
+                // `steady`: pieces of `[seconds, value]`, one reading a second.
+                if let Some(pieces) = record.get("steady").and_then(|value| value.as_array()) {
+                    let mut second = 0.0;
+                    for piece in pieces {
+                        let (seconds, value) = (piece[0].as_f64().unwrap(), &piece[1]);
+                        for _ in 0..seconds as u64 {
+                            readings.extend(number(second, value));
+                            second += 1.0;
+                        }
+                    }
+                }
                 if let Some(pairs) = record.get("readings").and_then(|value| value.as_array()) {
                     readings.extend(pairs.iter().filter_map(|pair| number(pair[0].as_f64()?, &pair[1])));
                 }
@@ -379,6 +391,27 @@ impl Lab {
         std::fs::create_dir_all(&working).unwrap();
         let id = self.id(short);
         self.run(&working, name, &id)
+    }
+
+    /// Run a shipped threshold file with `--set` parameters, on a short-form
+    /// record when one is named, else on the window it reads.
+    pub fn apply_shipped_with(
+        &mut self,
+        name: &str,
+        short: Option<&str>,
+        parameters: &serde_json::Map<String, serde_json::Value>,
+    ) -> serde_json::Value {
+        let working = self.directory.join("empty-work");
+        std::fs::create_dir_all(&working).unwrap();
+        let id = short.map(|short| self.id(short));
+        let parameters: std::collections::BTreeMap<String, String> = parameters
+            .iter()
+            .map(|(key, value)| (key.clone(), value.as_str().map(str::to_string).unwrap_or_else(|| value.to_string())))
+            .collect();
+        match calculate::apply_with(&self.store, name, id.as_deref(), &parameters, &working) {
+            Ok(result) => serde_json::from_str(&json::encode(&result)).unwrap(),
+            Err(error) => json!({ "error": error.to_string() }),
+        }
     }
 
     fn run(&self, working: &Path, name: &str, id: &str) -> serde_json::Value {

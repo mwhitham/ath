@@ -237,7 +237,7 @@ Read and calculate:
 | `ath series <quantity>` | Read dense samples from SQLite |
 | `ath recordings [recording-id]` | Read a device recording's readings, at its current or an earlier revision, or one quantity across recordings with `--quantity`, `--from`, and `--to` |
 | `ath calculate <operation> <quantity>` | Run named arithmetic without writing athlete data |
-| `ath apply <calculation>` | Run one calculation skill file on one record |
+| `ath apply <calculation>` | Run one calculation skill file on one record, or a threshold method on a window with `--set name=value`; `--save` previews the result to save and `--save --yes` saves it |
 | `ath pull garmin` | Read one day from Garmin's personal connection |
 
 The calculation operations are `summary`, `baseline`, `trend`, `coverage`,

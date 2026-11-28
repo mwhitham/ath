@@ -110,3 +110,24 @@ in `src/import/labels.rs`.
 Tests: `tests/import_labels.rs`. The 2.1.0 comparisons remove the new workout fields
 and read the new report kinds back as `note` and `soreness` through
 `tests/import_support/v3_0_0.rs`.
+
+## 7. `ath apply` runs threshold methods and saves results (spec section 6; D308, D322)
+
+- `--record` is needed only by a calculation on one record. Without it, such a
+  calculation is refused with 2.1.0's words: "error: required option '--record
+  <id>' not specified".
+- A threshold calculation (`critical-power`, `critical-speed`,
+  `maximum-heart-rate`) reads a window of workouts and takes no `--record`, except
+  its field tests, which read the one workout a person names.
+- `--set <name>=<value>`, once for each, passes a threshold method's parameters,
+  such as `sport=cycling` and `operation=critical_power_hyperbolic`. Any other
+  calculation refuses it.
+- `--save` previews the `calculation_result` the run would save, with
+  `write_confirmed: false`; `--save --yes` saves it and prints its record ID. `--yes`
+  without `--save` is refused.
+- A result on a window has no `record_id`; the text output names the operation
+  instead.
+
+The help for `ath apply` lists the new options; every other help text keeps its
+words. Tests: `tests/calculate_save.rs`, `tests/cli_inventory.rs`, and
+`tests/cli_executable.rs`.

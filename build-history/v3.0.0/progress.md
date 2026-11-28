@@ -9,7 +9,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 3 | New record types and fields | done |
 | 4 | Follow-up questions and `ath log` | done |
 | 5 | Recordings and import changes | done |
-| 6 | Calculations and their research | in progress: workout calculations and threshold arithmetic done; threshold and maximum heart-rate skills next |
+| 6 | Calculations and their research | done |
 | 7 | References and lookup command | not started |
 | 8 | Core and WebAssembly | not started |
 | 9 | `ath` connects to a host; host permissions; large writes; test kit | not started |
@@ -341,4 +341,34 @@ These follow the guide and the decisions. Each is open to review.
     reference it pins, else the one in effect when the workout started (D300).
 48. **A maximum heart rate with no sport is used when the workout's sport has none
     of its own,** and the result names the one used (D320).
+
+## Step 6, part 2: threshold and maximum heart-rate skills, and saved results
+
+- `critical-power` runs 10 operations, `critical-speed` 7, and
+  `maximum-heart-rate` 2: the 17 threshold methods of the two studies and the two
+  maximum heart-rate estimates (D320, D322). `src/calculate/window.rs` reads each
+  method's inputs: a window of workouts with the requested sport and machine, or
+  the one test workout a person names.
+- `ath apply` takes `--set name=value`, runs a window method without `--record`,
+  and saves a `calculation_result` with `--save --yes` (D308). Every result lists
+  `references_to_save` and what a person must confirm first; a fit that is not
+  acceptable lists nothing to save. The change is in
+  [cli-changes.md](appendix/cli-changes.md), change 7.
+- The worked examples run the main study's 7.1, 7.4, and 7.5 from recordings, and
+  the maximum heart-rate study's step-rate rule and age formula.
+- `docs/contributing-a-calculation.md` explains how to add a method.
+- Step 6 is done: every worked example runs, and the research is in the appendix.
+- Tests: 884 Rust tests and 103 npm tests pass; 16 are ignored.
+
+49. **One skill holds a family of operations.** A threshold skill's block lists its
+    operations with `operation:` lines; the first is the default, and `--set
+    operation=` chooses another.
+50. **A saved result's numbers are every number in the method's result,** named by
+    their path, with units read from the names. A true or false label is saved as 1
+    or 0 with unit `boolean`, because a calculation value is a number (D308).
+51. **The tool writes the calculation result** (`author_type: tool`, with the
+    operation as `calculation_version`). An intensity reference saved from it is
+    written by the person who confirms it, through `ath log`, citing the result.
+52. **A window of `window_days` days ends on `end_date`, both included,** in the
+    athlete's time zone: 90 days ending 31 October start on 3 August.
 

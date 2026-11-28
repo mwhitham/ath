@@ -74,6 +74,7 @@ pub enum OneRecordResult {
     ReferenceTrimp(super::workout_ops::ReferenceTrimpResult),
     Balance(super::workout_ops::BalanceResult),
     Plan(super::workout_ops::PlanAgainstResult),
+    Threshold(super::window::ThresholdOutcome),
 }
 
 /// The `ath apply --json` object.
@@ -82,7 +83,9 @@ pub struct ApplyResult {
     pub calculation: String,
     /// The operation the file named (`use:`), which carries the method (D230).
     pub operation: String,
-    pub record_id: String,
+    /// The record it ran on; none for a method that reads a window of records.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<String>,
     pub fields_read: Vec<FieldRead>,
     pub missing: Vec<String>,
     /// Null when an input is missing.
@@ -96,6 +99,10 @@ pub struct ApplyResult {
     /// For an operation replaced in 2.1.2: what replaced it and why.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub method_notice: Option<String>,
+    /// Every record and revision read, without the receipt's cap. A saved
+    /// result cites all of them (D302, D308).
+    #[serde(skip)]
+    pub evidence: Vec<EvidenceReference>,
 }
 
 /// What a method reads besides the target record.
@@ -262,7 +269,7 @@ fn window_related(connection: &Connection, record: &StoredRecord, days: u32) -> 
 }
 
 /// The current athlete profile's time zone and sex.
-fn athlete_profile(connection: &Connection) -> Result<Profile> {
+pub(crate) fn athlete_profile(connection: &Connection) -> Result<Profile> {
     let json: Option<String> = connection
         .query_row(
             "SELECT record_revisions.record_json
@@ -282,7 +289,11 @@ fn athlete_profile(connection: &Connection) -> Result<Profile> {
     };
     let data = json::parse(&json)?;
     let text = |key: &str| data.get(key).and_then(Value::as_str).map(str::to_string);
-    Ok(Profile { time_zone: text("default_time_zone"), sex: text("sex") })
+    Ok(Profile {
+        time_zone: text("default_time_zone"),
+        sex: text("sex"),
+        birth_year: data.get("birth_year").and_then(Value::as_i64).map(|year| year as i32),
+    })
 }
 
 /// Heart-rate samples from the session's source inside the session.
@@ -424,6 +435,10 @@ pub fn run(file: &CalculationFile, record: &StoredRecord, extra: &MethodInputs) 
         | BanisterTrimpFromReferences { .. }
         | WorkCapacityBalance { .. }
         | PlannedBlocksAgainstLaps => super::recorded_inputs::run(&mut context, &file.calculation, record, extra),
+        Thresholds { .. } => {
+            context.missing.push("a threshold calculation runs through calculate::apply_with".into());
+            None
+        }
         Range(name) => {
             context.missing.push(format!("unknown calculation {name}"));
             None
@@ -443,11 +458,16 @@ pub fn run(file: &CalculationFile, record: &StoredRecord, extra: &MethodInputs) 
     ApplyResult {
         calculation: file.name.clone(),
         operation: file.calculation.operation().to_string(),
-        record_id: record.record_id.clone(),
+        record_id: Some(record.record_id.clone()),
         fields_read: context.fields_read,
         missing: context.missing,
         result,
         inputs,
+        evidence: {
+            let mut all = vec![EvidenceReference { record_id: record.record_id.clone(), revision: record.revision }];
+            all.extend(context.inputs.iter().cloned());
+            all
+        },
         exclusions: context.exclusions,
         method_notice: file.calculation.method_notice(),
     }

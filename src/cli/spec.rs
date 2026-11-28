@@ -708,7 +708,19 @@ pub const APPLY: CommandSpec = CommandSpec {
     group: Some(GROUP_READ),
     arguments: &[required("calculation", "calculation file name, such as heart-rate-zones")],
     options: &[
-        value("record", "--record <id>", "the one record to use").mandatory(),
+        value(
+            "record",
+            "--record <id>",
+            "the one record to use; a threshold method that reads a window of workouts takes none",
+        ),
+        value(
+            "set",
+            "--set <name>=<value>",
+            "a parameter of a threshold method, such as sport=cycling; pass once for each",
+        )
+        .repeatable(),
+        flag("save", "--save", "preview the calculation_result this result would save"),
+        flag("yes", "-y, --yes", "with --save: save it"),
         value("file", "--file <path>", "read a database other than the one in this folder"),
         flag("json", "--json", "structured result"),
     ],

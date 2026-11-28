@@ -85,6 +85,13 @@ fn help_through_the_executable_matches_the_inventory() {
             assert!(output.stdout.contains("hyrox"), "{argv:?}: {}", output.stdout);
             continue;
         }
+        if argv[0] == "apply" {
+            // 3.0.0 adds --set and --save (v3.0.0 cli-changes.md, change 7);
+            // tests/cli_inventory.rs checks the new words.
+            assert_eq!(output.status, 0, "{argv:?}");
+            assert!(output.stdout.contains("--set <name>=<value>"), "{argv:?}: {}", output.stdout);
+            continue;
+        }
         if argv[0] == "log" {
             // 3.0.0 adds --answer and --assume (v3.0.0 cli-changes.md, change 1);
             // tests/cli_inventory.rs checks the new words.

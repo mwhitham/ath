@@ -158,6 +158,9 @@ pub enum OneRecordCalculation {
     WorkCapacityBalance { max_gap_s: u64 },
     /// Each planned block against the lap that carried it out.
     PlannedBlocksAgainstLaps,
+    /// Threshold methods and maximum heart-rate estimates (D320, D322): the
+    /// operations the file allows, the first being the default.
+    Thresholds { operations: Vec<String>, max_gap_s: u64 },
     /// A range calculation, which `ath apply` refuses (D243).
     Range(String),
     /// An operation this program does not have.
@@ -241,6 +244,7 @@ impl OneRecordCalculation {
             BanisterTrimpFromReferences { .. } => "banister_trimp_from_references",
             WorkCapacityBalance { .. } => "work_capacity_balance_exponential",
             PlannedBlocksAgainstLaps => "planned_blocks_against_laps",
+            Thresholds { operations, .. } => operations.first().map_or("threshold_methods", String::as_str),
             Range(name) | Unknown(name) => name,
         }
     }
@@ -444,6 +448,10 @@ impl CalculationFile {
                 max_gap_s: number_setting(block, "max_gap_s", super::recorded::DEFAULT_MAX_GAP_S),
             },
             "planned_blocks_against_laps" => PlannedBlocksAgainstLaps,
+            "threshold_methods" => Thresholds {
+                operations: block.all("operation").map(<[String]>::to_vec).unwrap_or_default(),
+                max_gap_s: number_setting(block, "max_gap_s", super::recorded::DEFAULT_MAX_GAP_S),
+            },
             other if is_range_block(block, other) => Range(block.name.clone()),
             other => Unknown(other.to_string()),
         }

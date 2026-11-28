@@ -258,16 +258,97 @@ pub fn calculate(context: &mut Context<'_>, args: &Args) -> CommandResult {
 /// read without the migration check or the file-permission warnings.
 pub fn apply(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let name = required_argument(args, "calculation").to_string();
-    let record_id = args.value("record").expect("the parser requires --record").to_string();
+    let record_id = args.value("record").map(str::to_string);
+    let mut parameters = std::collections::BTreeMap::new();
+    for pair in args.values("set") {
+        match pair.split_once('=') {
+            Some((key, value)) if !key.trim().is_empty() => {
+                parameters.insert(key.trim().to_string(), value.trim().to_string());
+            }
+            _ => return Err(refuse("--set takes <name>=<value>, such as sport=cycling")),
+        }
+    }
+    // A calculation on one record still needs --record, refused as 2.1.0's
+    // parser refused it, before any database is read.
+    if record_id.is_none() {
+        let file = crate::assets::resolve_calculation(&name, &context.io.cwd)?;
+        let threshold = calculate::CalculationFile::parse(&file.text)
+            .is_ok_and(|parsed| matches!(parsed.calculation, calculate::OneRecordCalculation::Thresholds { .. }));
+        if !threshold {
+            let _ = writeln!(context.io.stderr, "error: required option '--record <id>' not specified");
+            return Err(Failure::Exit(1));
+        }
+    }
+    let save = args.flag("save");
+    if args.flag("yes") && !save {
+        return Err(refuse("--yes saves a result only with --save"));
+    }
     let path = context.find_database(args.value("file"))?;
-    let store = Store::open(&path, OpenOptions { read_only: true, allow_outdated_schema: true })?;
-    let result = calculate::apply(&store, &name, &record_id, &context.io.cwd);
+    // As in 2.1.0, a calculation reads without the migration check; saving
+    // a result writes, so it opens the database for writing.
+    let options = OpenOptions { read_only: !(save && args.flag("yes")), allow_outdated_schema: !save };
+    let mut store = Store::open(&path, options)?;
+    let result = calculate::apply_with(&store, &name, record_id.as_deref(), &parameters, &context.io.cwd);
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            let _ = store.close();
+            return Err(error.into());
+        }
+    };
+    if !save {
+        store.close()?;
+        return if args.flag("json") {
+            context.say_json(&json::to_value(&result))
+        } else {
+            context.say(&calculate::render_apply_result(&result))
+        };
+    }
+    let file = crate::assets::resolve_calculation(&name, &context.io.cwd)?;
+    let record = match calculate::result_record(&result, &file.text) {
+        Ok(record) => record,
+        Err(error) => {
+            let _ = store.close();
+            return Err(error.into());
+        }
+    };
+    if !args.flag("yes") {
+        store.close()?;
+        let preview = serde_json::json!({
+            "result": json::to_value(&result),
+            "would_save": { "record_type": "calculation_result", "data": record.to_value() },
+            "write_confirmed": false,
+        });
+        return if args.flag("json") {
+            context.say_json(&preview)
+        } else {
+            context.say(&format!(
+                "{}\nwould save a calculation_result with {} values; nothing written; pass --yes to save it",
+                calculate::render_apply_result(&result),
+                match &record {
+                    crate::model::RecordData::CalculationResult(data) => data.results.len(),
+                    _ => 0,
+                }
+            ))
+        };
+    }
+    let new = crate::store::NewRecord::new(
+        record,
+        crate::model::RecordActor::Tool {
+            tool: "ath".into(),
+            tool_version: crate::model::ATHLETIC_STANDARD_VERSION.to_string(),
+        },
+    );
+    let written = store.apply(crate::store::Changes { creates: vec![new], ..Default::default() });
     let closed = store.close();
-    let result = result?;
+    let written = written?;
     closed?;
+    let saved_id = written.records.first().map(|record| record.record_id.clone()).unwrap_or_default();
     if args.flag("json") {
-        context.say_json(&json::to_value(&result))
+        context.say_json(
+            &serde_json::json!({ "result": json::to_value(&result), "saved": saved_id, "write_confirmed": true }),
+        )
     } else {
-        context.say(&calculate::render_apply_result(&result))
+        context.say(&format!("{}\nsaved calculation_result {saved_id}", calculate::render_apply_result(&result)))
     }
 }

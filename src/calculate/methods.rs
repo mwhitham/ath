@@ -29,6 +29,8 @@ pub const POUND_IN_KG: f64 = 0.45359237;
 pub struct Profile {
     pub time_zone: Option<String>,
     pub sex: Option<String>,
+    /// Read by the age formula only (D320).
+    pub birth_year: Option<i32>,
 }
 
 /// One heart-rate sample from a series: the instant in milliseconds, the

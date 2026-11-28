@@ -929,13 +929,18 @@ Usage: ath apply [options] <calculation>
 run one calculation skill file on one record
 
 Arguments:
-  calculation    calculation file name, such as heart-rate-zones
+  calculation           calculation file name, such as heart-rate-zones
 
 Options:
-  --record <id>  the one record to use
-  --file <path>  read a database other than the one in this folder
-  --json         structured result
-  -h, --help     display help for command
+  --record <id>         the one record to use; a threshold method that reads a
+                        window of workouts takes none
+  --set <name>=<value>  a parameter of a threshold method, such as
+                        sport=cycling; pass once for each (default: [])
+  --save                preview the calculation_result this result would save
+  -y, --yes             with --save: save it
+  --file <path>         read a database other than the one in this folder
+  --json                structured result
+  -h, --help            display help for command
 
 Examples:
 

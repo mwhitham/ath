@@ -1037,6 +1037,11 @@ only when someone asks, after a preview.
 A saved result does not change when its inputs change. A stale result is visible
 through its evidence, which names the exact revisions it read.
 
+`ath apply <calculation> --save` previews the result a run would save, and `--save
+--yes` saves it, with every number in the run's result as a `{ name, value, unit }`
+and every record it read as evidence. A true or false label is saved as 1 or 0
+with unit `boolean`.
+
 ### 6.29 `device_recording`
 
 This is a measured record, new in 3.0.0 (D305). It is one device's recording of one
