@@ -10,7 +10,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 4 | Follow-up questions and `ath log` | done |
 | 5 | Recordings and import changes | done |
 | 6 | Calculations and their research | done |
-| 7 | References and lookup command | not started |
+| 7 | References and lookup command | done |
 | 8 | Core and WebAssembly | not started |
 | 9 | `ath` connects to a host; host permissions; large writes; test kit | not started |
 | 10 | Guides | not started |
@@ -371,4 +371,23 @@ These follow the guide and the decisions. Each is open to review.
     written by the person who confirms it, through `ath log`, citing the result.
 52. **A window of `window_days` days ends on `end_date`, both included,** in the
     athlete's time zone: 90 days ending 31 October start on 3 August.
+
+## Step 7: references and the lookup command
+
+- `src/store/lookup.rs` reads and writes the text form
+  `athleticstandard:<database_id>/<record_id>@<revision>` and answers a lookup
+  (D311). `ath lookup` runs it, and gives the reference to a record in this
+  database from its bare ID.
+- All six answers are tested through the command: available, changed since,
+  deleted, erased, not found (no record, and no such revision), and another
+  database (`tests/lookup.rs`). The plan's "five answers" counts changed since and
+  deleted together; both are tested.
+- SPEC section 9a and [cli-changes.md](appendix/cli-changes.md), change 8.
+- Tests: 886 Rust tests and 103 npm tests pass; 16 are ignored.
+
+53. **An erased record answers `erased` before anything else,** and names no record
+    type, because erasure leaves only a marker without values.
+54. **A deleted record answers `deleted` even when a later revision exists,** because
+    deletion is the newer fact.
+55. **A revision number the record never had answers `not_found`.**
 

@@ -33,12 +33,15 @@ fn ath_in(cwd: &Path, argv: &[&str], stdin: &[u8], temporary: Option<&Path>) -> 
     }
 }
 
-/// 3.0.0 adds `ath recordings` to the root help, after `ath series`
-/// (`build-history/v3.0.0/appendix/cli-changes.md`, change 4).
+/// 3.0.0 adds `ath recordings` to the root help, after `ath series`, and
+/// `ath lookup` after `ath records`
+/// (`build-history/v3.0.0/appendix/cli-changes.md`, changes 4 and 8).
 fn with_3_0_0_commands(text: &str) -> String {
     const SERIES: &str = "  series [options] <quantity>                 read a sample series back: one row per day, or the raw samples\n";
     const RECORDINGS: &str = "  recordings [options] [recording]            read a device recording's readings, or one quantity across recordings in a time range\n";
-    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
+    const RECORDS: &str = "  records                                     find stable record IDs, inspect one record, and read its revision history\n";
+    const LOOKUP: &str = "  lookup [options] <reference>                look up a reference to a record: available, changed since, deleted, erased, not found, or another database\n";
+    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}")).replace(RECORDS, &format!("{RECORDS}{LOOKUP}"))
 }
 
 fn inventory() -> serde_json::Value {

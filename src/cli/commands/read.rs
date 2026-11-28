@@ -213,6 +213,58 @@ pub fn recordings(context: &mut Context<'_>, args: &Args) -> CommandResult {
     })
 }
 
+/// `ath lookup`. A text reference is read before the database is found.
+pub fn lookup(context: &mut Context<'_>, args: &Args) -> CommandResult {
+    use crate::store::lookup::{Answer, StandardReference, PREFIX};
+    let text = required_argument(args, "reference").trim().to_string();
+    let parsed = if text.starts_with(PREFIX) { Some(StandardReference::parse(&text)?) } else { None };
+    let json = args.flag("json");
+    with_store(context, args, Open::ReadOnly, |context, store, _| {
+        let reference = match &parsed {
+            Some(reference) => reference.clone(),
+            None => {
+                let (record_id, revision) = match text.split_once('@') {
+                    Some((id, revision)) => (
+                        id.to_string(),
+                        Some(
+                            revision
+                                .parse::<u64>()
+                                .map_err(|_| refuse(format!("{revision} is not a revision number")))?,
+                        ),
+                    ),
+                    None => (text.clone(), None),
+                };
+                store.reference_to(&record_id, revision)?
+            }
+        };
+        let found = store.lookup(&reference)?;
+        if json {
+            return context.say_json(&json::to_value(&found));
+        }
+        let line = match found.answer {
+            Answer::Available => format!("available: revision {} is the current revision", reference.revision),
+            Answer::ChangedSince => format!(
+                "changed since: revision {} is kept, and revision {} is current since {}",
+                reference.revision,
+                found.current_revision.unwrap_or_default(),
+                found.changed_at.clone().unwrap_or_default()
+            ),
+            Answer::Deleted => {
+                format!("deleted at {}; its revisions are kept", found.deleted_at.clone().unwrap_or_default())
+            }
+            Answer::Erased => format!(
+                "erased at {}; only a marker without values is left",
+                found.erased_at.clone().unwrap_or_default()
+            ),
+            Answer::NotFound => "not found: this database has no such record or revision".to_string(),
+            Answer::WrongDatabase => {
+                format!("another database: this one is {}", found.this_database_id.clone().unwrap_or_default())
+            }
+        };
+        context.say(&format!("{}\n{line}", found.reference))
+    })
+}
+
 /// `ath calculate`. The names are checked before the database is found.
 pub fn calculate(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let operation_text = required_argument(args, "operation");

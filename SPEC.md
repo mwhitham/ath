@@ -1429,6 +1429,23 @@ remain separate.
 Provider scores and source-reported summaries are retained as facts reported by a
 source. They do not replace the samples that support another question.
 
+## 9a. References to records
+
+A reference from outside a record names three things: the database ID, the record
+ID, and the revision (D311). Its text form is
+`athleticstandard:<database_id>/<record_id>@<revision>`. Inside a record a reference
+stays `{ record_id, revision }`. Nothing enforces a reference across databases, so
+`ath lookup` answers one of:
+
+| Answer | Meaning |
+|---|---|
+| `available` | The revision is the record's current one. |
+| `changed_since` | A later revision exists; the referenced revision is kept. |
+| `deleted` | The record was deleted; its revisions are kept. |
+| `erased` | The record was erased; only a marker without values is left. |
+| `not_found` | This database has no such record, or no such revision of it. |
+| `wrong_database` | The reference names another database. |
+
 ## 10. Import, export, and restore behavior
 
 Provider and package imports preview before writing. `--yes` applies a

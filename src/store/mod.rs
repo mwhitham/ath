@@ -12,6 +12,7 @@ pub mod contract;
 pub mod encode;
 pub mod hosting;
 pub mod intensity;
+pub mod lookup;
 pub mod migrate;
 pub mod pending;
 pub mod query;

@@ -239,7 +239,7 @@ pub static ROOT: CommandSpec = CommandSpec {
     ],
     subcommands: &[
         INIT, SKILL, MIGRATE, REPAIR, IMPORT, CONFLICTS, EXPORT, LOG, LINK, CORRECT, DELETE, ERASE, CHECK, KEY, MODELS,
-        PREDICT, BACKTEST, SHARE, GRADE, APPLY, PULL, CALCULATE, SERIES, RECORDINGS, STATS, RECORDS,
+        PREDICT, BACKTEST, SHARE, GRADE, APPLY, PULL, CALCULATE, SERIES, RECORDINGS, STATS, RECORDS, LOOKUP,
     ],
     action: true,
     examples: Some(include_str!("examples/ath.txt")),
@@ -807,6 +807,20 @@ pub const RECORDINGS: CommandSpec = CommandSpec {
     subcommands: &[],
     action: true,
     examples: Some(include_str!("examples/recordings.txt")),
+};
+
+pub const LOOKUP: CommandSpec = CommandSpec {
+    name: "lookup",
+    description: "look up a reference to a record: available, changed since, deleted, erased, not found, or another database",
+    group: Some(GROUP_READ),
+    arguments: &[required("reference", "athleticstandard:<database_id>/<record_id>@<revision>, or a record ID in this database, with @<revision> if wanted")],
+    options: &[
+        flag("json", "--json", "structured output, for an agent rather than a person"),
+        value("file", "--file <path>", "read a file other than the one in this folder"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: Some(include_str!("examples/lookup.txt")),
 };
 
 pub const STATS: CommandSpec = CommandSpec {

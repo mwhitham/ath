@@ -45,6 +45,7 @@ is offered, it shows the write and writes nothing.
 - [ath records](#ath-records) — find stable record IDs, inspect one record, and read its revision history
 - [ath records list](#ath-records-list) — list current records in stable order
 - [ath records show](#ath-records-show) — show one record, one revision, its history, or its links
+- [ath lookup](#ath-lookup) — look up a reference to a record: available, changed since, deleted, erased, not found, or another database
 
 ## ath
 
@@ -86,6 +87,7 @@ Read your data:
   recordings [options] [recording]            read a device recording's readings, or one quantity across recordings in a time range
   stats [options] [file]                      what is in the file: counts, date ranges, sources, and baselines
   records                                     find stable record IDs, inspect one record, and read its revision history
+  lookup [options] <reference>                look up a reference to a record: available, changed since, deleted, erased, not found, or another database
 
 Predict and grade:
   predict [options] <benchmark>               predict a benchmark — needs a model in a bare terminal; --json is evidence
@@ -1250,4 +1252,35 @@ Options:
   --file <path>        read a database other than the one in this folder
   --json               structured output, for an agent rather than a person
   -h, --help           display help for command
+```
+
+## ath lookup
+
+```
+Usage: ath lookup [options] <reference>
+
+look up a reference to a record: available, changed since, deleted, erased, not
+found, or another database
+
+Arguments:
+  reference      athleticstandard:<database_id>/<record_id>@<revision>, or a
+                 record ID in this database, with @<revision> if wanted
+
+Options:
+  --json         structured output, for an agent rather than a person
+  --file <path>  read a file other than the one in this folder
+  -h, --help     display help for command
+
+Examples:
+
+  The reference to a record's current revision, and whether it is available:
+    $ ath lookup 01890f3e-e7d3-7cc0-88c8-000000000024
+
+  A reference someone else wrote, such as one in a coach's note:
+    $ ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000024@1
+
+A reference names a database, a record, and a revision. The answer is
+available, changed since, deleted, erased, not found, or another database.
+Nothing checks a reference that crosses databases, so look it up before you
+rely on it.
 ```

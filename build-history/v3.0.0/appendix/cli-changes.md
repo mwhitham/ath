@@ -131,3 +131,14 @@ and read the new report kinds back as `note` and `soreness` through
 The help for `ath apply` lists the new options; every other help text keeps its
 words. Tests: `tests/calculate_save.rs`, `tests/cli_inventory.rs`, and
 `tests/cli_executable.rs`.
+
+## 8. `ath lookup` reads a standard reference (spec section 9, D311)
+
+`ath lookup <reference>` reads `athleticstandard:<database_id>/<record_id>@<revision>`
+and answers `available`, `changed_since`, `deleted`, `erased`, `not_found`, or
+`wrong_database`. A bare record ID, with `@<revision>` if wanted, gives the reference
+to that record in this database and its answer. `--json` gives the answer with what
+the lookup can say: the record type, current revision, and the times of the
+revision, the change, the deletion, or the erasure. An erased record's answer names
+no record type. The root help lists the command after `ath records`. Tests:
+`tests/lookup.rs`, `tests/cli_inventory.rs`, and `tests/cli_executable.rs`.
