@@ -8,8 +8,9 @@ license = "MIT"
 publish = false
 
 [workspace]
-members = [".", "core", "host", "wasm"]
-default-members = [".", "core", "host", "wasm"]
+members = [".", "core", "host", "mobile", "mobile/bindgen", "wasm"]
+# The binding generator is built only by the mobile scripts.
+default-members = [".", "core", "host", "mobile", "wasm"]
 resolver = "2"
 
 [lib]

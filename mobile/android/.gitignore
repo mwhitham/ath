@@ -1,0 +1,7 @@
+/build/
+/.gradle/
+/athleticstandard/build/
+/consumer/build/
+/consumer/app/build/
+/consumer/.gradle/
+local.properties

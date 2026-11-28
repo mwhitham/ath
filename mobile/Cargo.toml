@@ -1,0 +1,19 @@
+[package]
+name = "athleticstandard-mobile"
+version = "3.0.0"
+edition = "2021"
+rust-version = "1.95"
+description = "Athletic Standard for iPhone and Android apps: UniFFI bindings to the record checks, calculations, and SQLite store"
+license = "MIT"
+publish = false
+
+[lib]
+name = "athleticstandard_mobile"
+path = "src/lib.rs"
+# `staticlib` for the iOS XCFramework, `cdylib` for Android and for generating
+# the bindings, `lib` for the Rust tests.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+athleticstandard-core = { path = "../core" }
+uniffi = "=0.33.0"

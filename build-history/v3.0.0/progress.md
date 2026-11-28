@@ -16,7 +16,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 10 | Guides | done: each followed by an independent reader, and fixed |
 | 11 | Synthetic journey and release evidence | done: gate 6 passes; release notes name step 8 |
 | 12 | Phone library plan, decisions D325–D333 ([plan](appendix/mobile-library-plan.md)) | done |
-| 13 | UniFFI crate, validation from the Swift package and the Android library | not started |
+| 13 | UniFFI crate, validation from the Swift package and the Android library | Mac and Android emulator pass; iPhone simulator not run |
 | 14 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | not started |
 | 15 | Calculations from memory and SQLite through one reader interface | not started |
 | 16 | Host client for Swift and Kotlin with browser sign-in | not started |
@@ -689,4 +689,20 @@ These follow the guide and the decisions. Each is open to review.
 - [release-notes.md](appendix/release-notes.md) is the draft release text. It names
   migration step 8 and its one-time rebuild of `records` first.
 - Step 11 is done, and so is the build of 3.0.0. Nothing was pushed or published.
+
+## Step 13: the UniFFI crate and the first phone builds
+
+- `mobile/` is the UniFFI crate (UniFFI 0.33.0), built on D312's core. Its record
+  checks run every recorded model vector: 7,399 cases in 140 files, 7,285 run and 114
+  skipped for the four documented reasons. The same counts pass in Rust, through the
+  Swift package on a Mac (`swift test`), and through the Android library on an API 36
+  arm64 emulator.
+- The vector exceptions and message changes, including 3.0.0's, moved to
+  `tests/vector_rules/`, so the desktop harness and the phone bundle read one list.
+- A test checks that the build without storage depends on no SQLite, HTTP, or
+  command-line crate, and that `core/src` names no file, network, or process API.
+- Both Android libraries pass a 16 KB page alignment check when they are built.
+- The XCFramework is assembled by `mobile/scripts/build-apple.sh`, not by
+  `xcodebuild -create-xcframework`. The iPhone simulator run needs Xcode's license to be
+  accepted on the build machine; it has not run yet.
 

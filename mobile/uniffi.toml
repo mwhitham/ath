@@ -1,0 +1,15 @@
+# Settings for the generated Swift and Kotlin bindings (D327, D331).
+
+[bindings.swift]
+# The Swift module apps import, and the C module the XCFramework provides.
+module_name = "AthleticStandard"
+ffi_module_name = "AthleticStandardFFI"
+ffi_module_filename = "AthleticStandardFFI"
+generate_immutable_records = true
+
+[bindings.kotlin]
+package_name = "ai.athleticstandard"
+cdylib_name = "athleticstandard_mobile"
+# Use the Android system cleaner where the phone has one (API 34 and later).
+android = true
+generate_immutable_records = true
