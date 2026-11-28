@@ -27,9 +27,17 @@ fi
 rm -rf "$FIXTURES"
 ATH_MOBILE_FIXTURES="$FIXTURES" cargo test --locked -p athleticstandard-mobile --test fixtures \
   --manifest-path "$ROOT/Cargo.toml"
+# The desktop half of the round trip: the desktop `ath` creates the file.
+cargo build --locked --bin ath --manifest-path "$ROOT/Cargo.toml"
+"$ROOT/mobile/scripts/roundtrip.sh" create "$FIXTURES/roundtrip"
+ROUNDTRIP_OUT="$ROOT/target/mobile-roundtrip"
+rm -rf "$ROUNDTRIP_OUT"
+mkdir -p "$ROUNDTRIP_OUT"
 
 cd "$ROOT/mobile/swift"
-ATH_MOBILE_FIXTURES="$FIXTURES" swift test
+ATH_MOBILE_FIXTURES="$FIXTURES" ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/mac" swift test
+# The desktop `ath` checks the file the phone library saved.
+"$ROOT/mobile/scripts/roundtrip.sh" verify "$FIXTURES/roundtrip" "$ROUNDTRIP_OUT/mac/phone-edited.ath.sqlite"
 
 if [ "$MAC_ONLY" = 1 ]; then
   echo "iPhone simulator tests not run (--mac-only)"
@@ -47,6 +55,8 @@ if [ -z "$SIMULATOR" ]; then
   exit 1
 fi
 # xcodebuild passes TEST_RUNNER_ variables to the test process without the prefix.
-TEST_RUNNER_ATH_MOBILE_FIXTURES="$FIXTURES" xcodebuild test -scheme AthleticStandard \
+TEST_RUNNER_ATH_MOBILE_FIXTURES="$FIXTURES" TEST_RUNNER_ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/simulator" \
+  xcodebuild test -scheme AthleticStandard \
   -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$ROOT/mobile/swift/.build/xcode" \
   | tail -n 40
+"$ROOT/mobile/scripts/roundtrip.sh" verify "$FIXTURES/roundtrip" "$ROUNDTRIP_OUT/simulator/phone-edited.ath.sqlite"

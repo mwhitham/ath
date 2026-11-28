@@ -17,7 +17,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 11 | Synthetic journey and release evidence | done: gate 6 passes; release notes name step 8 |
 | 12 | Phone library plan, decisions D325–D333 ([plan](appendix/mobile-library-plan.md)) | done |
 | 13 | UniFFI crate, validation from the Swift package and the Android library | Mac and Android emulator pass; iPhone simulator not run |
-| 14 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | not started |
+| 14 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | Mac and two Android emulators pass; iPhone simulator and iCloud not run |
 | 15 | Calculations from memory and SQLite through one reader interface | not started |
 | 16 | Host client for Swift and Kotlin with browser sign-in | not started |
 | 17 | Release packaging, phone test runs, release gate | not started |
@@ -705,4 +705,29 @@ These follow the guide and the decisions. Each is open to review.
 - The XCFramework is assembled by `mobile/scripts/build-apple.sh`, not by
   `xcodebuild -create-xcframework`. The iPhone simulator run needs Xcode's license to be
   accepted on the build machine; it has not run yet.
+
+## Step 14: real athlete files on phones
+
+- `Database` in the phone binding holds one open file through the desktop store. Its
+  edits run the npm client's record operations in process
+  (`protocol::run_in_process`), so the inputs, outputs, refusals, and messages are the
+  npm client's. Kotlin names its close `closeDatabase()`, because Kotlin's `close()`
+  frees the native object.
+- The `athleticstandard` crate's default `cli` feature holds the command line, the
+  import readers, the network runtime, prediction and log planning, and package zips.
+  The phone build turns it off.
+- Phones put app folders behind system links (`/var` on iOS, `/data/user/0` on
+  Android). The binding resolves the folder before it opens a file; a database file
+  that is itself a link is still refused.
+- `PickedDocument` (Swift and Kotlin) copies a picked document into a working folder,
+  records its SHA-256, and saves back a verified single-file copy only if the document
+  still has that content. Tests cover a document changed by another device, a provider
+  that refuses the write, and resuming after a restart.
+- An outdated 2.1.0 file is refused until it is migrated, after a verified backup, to
+  SQL step 8.
+- The desktop round trip runs on each platform: the desktop `ath` creates the file, the
+  phone library corrects one reading, closes and resumes the file, and saves it, and the
+  desktop `ath` checks the saved file. Results are in step 17.
+- Not run: the iPhone simulator (it needs Xcode's license accepted on this machine),
+  and the iCloud Drive picker on a signed-in device.
 

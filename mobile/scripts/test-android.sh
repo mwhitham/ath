@@ -20,9 +20,25 @@ fi
 rm -rf "$FIXTURES"
 ATH_MOBILE_FIXTURES="$FIXTURES" cargo test --locked -p athleticstandard-mobile --test fixtures \
   --manifest-path "$ROOT/Cargo.toml"
+# The desktop half of the round trip: the desktop `ath` creates the file.
+cargo build --locked --bin ath --manifest-path "$ROOT/Cargo.toml"
+"$ROOT/mobile/scripts/roundtrip.sh" create "$FIXTURES/roundtrip"
 
 cd "$ROOT/mobile/android"
+rm -rf athleticstandard/build/outputs/connected_android_test_additional_output
 ./gradlew --no-daemon :athleticstandard:connectedDebugAndroidTest \
   -Pathleticstandard.rustProfile="$PROFILE" -Pathleticstandard.fixtures="$FIXTURES"
-report="$(ls athleticstandard/build/outputs/androidTest-results/connected/debug/TEST-*.xml | head -n 1)"
-grep -o '<testsuites [^>]*>' "$report"
+for report in athleticstandard/build/outputs/androidTest-results/connected/debug/TEST-*.xml; do
+  grep -o '<testsuites [^>]*>' "$report"
+done
+# The desktop `ath` checks the file each device saved. The Gradle run copies the
+# tests' additional output folder back from the device.
+found=0
+while IFS= read -r -d '' phone_file; do
+  "$ROOT/mobile/scripts/roundtrip.sh" verify "$FIXTURES/roundtrip" "$phone_file"
+  found=$((found + 1))
+done < <(find athleticstandard/build/outputs/connected_android_test_additional_output -name phone-edited.ath.sqlite -print0)
+if [ "$found" -eq 0 ]; then
+  echo "no device saved phone-edited.ath.sqlite" >&2
+  exit 1
+fi

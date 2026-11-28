@@ -6,13 +6,22 @@
 //!
 //! Without the `sqlite` feature the crate depends only on the storage-free
 //! core: it checks records and runs calculations on records the app supplies.
+//! With it, `Database` opens and edits `.ath.sqlite` files through the
+//! desktop store (D327).
 
 uniffi::setup_scaffolding!();
 
 mod error;
+#[cfg(feature = "sqlite")]
+mod store;
 mod validate;
 
 pub use error::{AthleticStandardError, PathSegment, ValidationIssue};
+#[cfg(feature = "sqlite")]
+pub use store::{
+    file_sha256, CreateDatabaseOptions, Database, DatabaseInfo, ListRecordsOptions, OpenDatabaseOptions,
+    OperationOutput, SavedCopy,
+};
 pub use validate::{validate, validate_current_record};
 
 /// The Athletic Standard version this library writes and reports, such as

@@ -60,6 +60,20 @@ fn the_calculation_only_build_has_no_storage_network_or_command_line() {
     assert!(found.is_empty(), "the calculation-only build depends on {found:?}");
 }
 
+/// Crates that a phone build must not contain even with storage: the command
+/// line, terminal handling, import readers, and every network client.
+const COMMAND_LINE_OR_NETWORK: &[&str] =
+    &["libsql", "ureq", "reqwest", "hyper", "tokio", "axum", "clap", "terminal_size", "zip", "quick-xml"];
+
+#[test]
+fn the_storage_build_has_sqlite_and_no_command_line_or_network() {
+    let names = dependency_names(&["sqlite"]);
+    assert!(names.contains(&"rusqlite".to_string()), "the store is a dependency: {names:?}");
+    assert!(names.contains(&"athleticstandard".to_string()), "the store is a dependency: {names:?}");
+    let found: Vec<&String> = names.iter().filter(|name| COMMAND_LINE_OR_NETWORK.contains(&name.as_str())).collect();
+    assert!(found.is_empty(), "the storage build depends on {found:?}");
+}
+
 #[test]
 fn the_core_names_no_file_network_or_process_api() {
     let mut files = Vec::new();

@@ -13,3 +13,8 @@ cdylib_name = "athleticstandard_mobile"
 # Use the Android system cleaner where the phone has one (API 34 and later).
 android = true
 generate_immutable_records = true
+
+# Kotlin objects already have `close()`, which frees the native object
+# (`AutoCloseable`). The database's own close is `closeDatabase()` there.
+[bindings.kotlin.rename]
+"Database.close" = "closeDatabase"

@@ -35,6 +35,52 @@ Kotlin. Each has a `code` that matches the desktop error code, a `detail` with t
 desktop message, and, for an invalid value, `issues`. An issue's `path` keeps field
 names and list positions apart.
 
+## Real athlete files
+
+`Database` opens one `.ath.sqlite` file through the desktop store
+([D327](../build-history/v3.0.0/decisions.md#d327-phones-open-the-same-sqlite-file-through-the-existing-store)).
+Edits run the same record operations the npm client runs, with the same inputs and
+outputs as UTF-8 JSON, so they get the same checks and messages:
+
+| Call | What it does |
+|---|---|
+| `Database.create(path, options)` / `Database.open(path, options)` | Create a new file, or open one. Options: `readOnly`, `allowOutdatedSchema`, `expectedDatabaseId`. An outdated file is refused with `MigrationRequired`, which carries the desktop migration preview. |
+| `info()` | The database ID, revision, versions, and whether it takes writes. |
+| `getRecord`, `listRecords`, `recordRevisions` | Read current records and history as JSON. |
+| `writeRecords`, `writeRecordChanges`, `correctRecord`, `deleteRecord` | Edit records. A correction carries the revision the person edited; a stale one is refused with `Stale` and changes nothing. |
+| `runOperation(name, input)` | Any other listed record, query, view, or calculation operation of the npm client. |
+| `migrationPreview()`, `migrate(backupPath)` | Preview a migration, then run it after a verified backup. |
+| `saveCopy(destination)` | Write a verified single-file copy, including edits still in SQLite's companion log, with its SHA-256. |
+| `close()` | Close the file. In Kotlin this is `closeDatabase()`, because Kotlin's `close()` frees the native object. |
+
+A handle runs one call at a time. Calls do file and SQLite work on the calling
+thread, so call them away from the main thread. The binding resolves the system links
+in front of app folders (`/var` on iOS, `/data/user/0` on Android) before it opens a
+file. The desktop store refuses a path through a symbolic link.
+
+### Where to keep the file
+
+Recommend local storage, and keep iCloud Drive and other locations selectable
+([D328](../build-history/v3.0.0/decisions.md#d328-where-a-phone-keeps-the-file)).
+`FileLocationAdvice.recommendation` holds the suggested wording: "We recommend
+keeping your working file on this device. Editing the same file on two devices
+through iCloud Drive can cause sync conflicts."
+
+- A file in the app's own folder (`FileLocationAdvice.localFolder`) opens in place with
+  `Database.open`. An edit is saved when it commits.
+- A document picked from another location opens with `PickedDocument.open`. It copies
+  the document into a working folder (with file coordination on iOS, through the
+  content URI on Android) and records its SHA-256. Edits commit to the working copy.
+  `save()` writes a verified copy and replaces the document only if it still has the
+  recorded content. Otherwise it throws `DocumentChangedElsewhere` (Swift) or
+  `DocumentChangedElsewhereException` (Kotlin), and `saveCopy(to:)` writes a new
+  document instead. A failed save keeps every local edit.
+- `hasUnsavedEdits()` tells the two facts apart: the edit committed locally, and the
+  picked document received it.
+- `state` and `PickedDocument.resume` reopen the working copy after the app restarts.
+  On Android, take a persistable permission for the document's URI.
+- A single-file save does not carry attachment files. Use a package export for them.
+
 ## Build
 
 You need the Rust toolchain from `rust-toolchain.toml` with these targets:
@@ -69,6 +115,12 @@ mobile/scripts/test-apple.sh             # this Mac, then an iPhone simulator
 mobile/scripts/test-apple.sh --mac-only  # this Mac only
 mobile/scripts/test-android.sh           # a running emulator or a connected phone
 ```
+
+Both scripts also run the desktop round trip. `mobile/scripts/roundtrip.sh create` has
+the desktop `ath` create a file with one reading. The phone tests open it as a picked
+document, correct the reading, close and resume it, and save it. Then
+`roundtrip.sh verify` has the desktop `ath` check the saved file: the same database ID,
+the reading at revision 2, revision 1 kept, and `ath check` passing.
 
 `test-apple.sh` needs a full Xcode whose license has been accepted for the simulator
 run. On this Mac it uses `swift test`.

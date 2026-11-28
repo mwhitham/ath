@@ -137,3 +137,17 @@ fn every_model_vector_runs_through_the_binding() {
     suite.insert("cases".into(), Value::Array(cases));
     export("model-vectors", Value::Object(suite));
 }
+
+/// Files the storage tests open. The 2.1.0 database is an approved synthetic
+/// fixture (`tools/public-data-allowlist.json`); the phones open a copy to test
+/// the migration rules.
+#[test]
+fn storage_files_are_exported() {
+    let outdated = repository().join("tests/fixtures/version-2-1-0/athlete.ath.sqlite");
+    assert!(outdated.exists(), "the 2.1.0 database fixture is present");
+    if let Some(folder) = std::env::var_os("ATH_MOBILE_FIXTURES") {
+        let folder = Path::new(&folder);
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::copy(&outdated, folder.join("outdated-2-1-0.ath.sqlite")).unwrap();
+    }
+}

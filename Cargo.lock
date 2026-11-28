@@ -238,7 +238,10 @@ dependencies = [
 name = "athleticstandard-mobile"
 version = "3.0.0"
 dependencies = [
+ "athleticstandard",
  "athleticstandard-core",
+ "sha2",
+ "tempfile",
  "uniffi",
 ]
 
