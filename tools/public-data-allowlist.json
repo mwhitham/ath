@@ -3,7 +3,7 @@
   "fixtures": [
     {
       "path": "examples/demo-athlete/athlete.ath.sqlite",
-      "sha256": "8906d31992ad5467d54741fac5fe3f35654a9b00b439246eb4cd9517fc4264bb"
+      "sha256": "b5c842cfb4a778df3feeb531486a1c4ba240fa651d07cb4a4eac12c53b6afe48"
     },
     {
       "path": "examples/demo-athlete/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png",

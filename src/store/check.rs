@@ -259,6 +259,9 @@ fn check_snapshot(connection: &Connection, store: &Store) -> Result<DatabaseChec
             findings.header.error("two_tier_wall", None, format!("{table} must not have a source_id column"));
         }
     }
+    if store.layout().has_table("record_types") {
+        check_record_types(connection, &mut findings.header)?;
+    }
     let record_count: i64 = connection.query_row("SELECT COUNT(*) FROM records", [], |row| row.get(0))?;
 
     let context = RecordContext {
@@ -313,6 +316,22 @@ fn check_snapshot(connection: &Connection, store: &Store) -> Result<DatabaseChec
         ));
     }
     Ok(DatabaseCheckResult { metadata, valid, record_count: record_count as u64, issues })
+}
+
+/// From SQL schema 8 the database no longer refuses an unlisted record type by
+/// itself, so its `record_types` rows must equal this version's list (D292).
+fn check_record_types(connection: &Connection, bucket: &mut Bucket) -> Result<()> {
+    let mut statement = connection.prepare("SELECT record_type FROM record_types ORDER BY record_type")?;
+    let stored: Vec<String> = statement.query_map([], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let mut expected: Vec<&str> = RecordType::ALL.iter().map(|record_type| record_type.as_str()).collect();
+    expected.sort_unstable();
+    for missing in expected.iter().filter(|name| !stored.iter().any(|row| row == *name)) {
+        bucket.error("record_types", None, format!("record_types is missing the record type {missing}"));
+    }
+    for extra in stored.iter().filter(|row| !expected.contains(&row.as_str())) {
+        bucket.error("record_types", None, format!("record_types lists {extra}, which this version does not define"));
+    }
+    Ok(())
 }
 
 fn table_has_column(connection: &Connection, table: &str, column: &str) -> Result<bool> {

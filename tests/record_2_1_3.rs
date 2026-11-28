@@ -441,7 +441,7 @@ fn a_new_database_has_the_three_internal_tables() {
     let directory = maintenance_support::temporary_dir("ath-record-2-1-3-new-");
     let (path, store) = new_store(&directory);
     assert_eq!(store.metadata().sql_schema_version, SQL_SCHEMA_VERSION);
-    assert_eq!(SQL_SCHEMA_VERSION, 7);
+    const { assert!(SQL_SCHEMA_VERSION >= 7) };
     drop(store);
     assert!(change_log(&path).is_empty());
     assert_eq!(count(&path, "internal_write_receipts"), 0);
@@ -450,7 +450,7 @@ fn a_new_database_has_the_three_internal_tables() {
 }
 
 #[test]
-fn a_2_1_2_database_migrates_to_step_7_with_empty_internal_tables() {
+fn a_2_1_2_database_migrates_to_the_current_step_with_empty_internal_tables() {
     // A 2.1.2 program runs the published steps 5 and 6 on the 2.1.0 demo.
     let path =
         maintenance_support::copy_fixture(&maintenance_support::demo_fixture(), "ath-record-2-1-3-step-6-", true);
@@ -478,9 +478,9 @@ fn a_2_1_2_database_migrates_to_step_7_with_empty_internal_tables() {
     let result = execute_confirmed_migration(&mut store, &MigrationOptions::default()).unwrap();
     assert!(result.migrated);
     let steps: Vec<u32> = result.preview.planned_steps.iter().map(|step| step.target_sql_schema_version).collect();
-    assert_eq!(steps, [7]);
-    assert_eq!(store.metadata().sql_schema_version, 7);
-    assert_eq!(store.metadata().athleticstandard_version, "2.1.3");
+    assert_eq!(steps, (7..=SQL_SCHEMA_VERSION).collect::<Vec<u32>>());
+    assert_eq!(store.metadata().sql_schema_version, SQL_SCHEMA_VERSION);
+    assert_eq!(store.metadata().athleticstandard_version, athleticstandard::model::package::ATHLETIC_STANDARD_VERSION);
     let report = check_database(&store).unwrap();
     assert!(report.valid && report.issues.is_empty(), "{:?}", report.issues);
     let published = contract::published_contract().unwrap();

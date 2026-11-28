@@ -1,14 +1,15 @@
-# Athletic Standard Format Specification v2.1.3
+# Athletic Standard Format Specification v3.0.0
 
 **Status:** current format
 **Live local file:** `athlete.ath.sqlite`
 **Portable package:** `athlete.ath.json` plus generated files
 **Normative model:** the Rust record model in [`src/model/`](src/model/) and its
 semantic checks
-**Generated JSON Schemas:** [`schema/2.1.3/`](schema/2.1.3/), generated from that
-model. The published 2.0.0, 2.1.0, 2.1.1, and 2.1.2 schemas stay in
+**Generated JSON Schemas:** [`schema/3.0.0/`](schema/3.0.0/), generated from that
+model. The published 2.0.0, 2.1.0, 2.1.1, 2.1.2, and 2.1.3 schemas stay in
 [`schema/2.0.0/`](schema/2.0.0/), [`schema/2.1.0/`](schema/2.1.0/),
-[`schema/2.1.1/`](schema/2.1.1/), and [`schema/2.1.2/`](schema/2.1.2/).
+[`schema/2.1.1/`](schema/2.1.1/), [`schema/2.1.2/`](schema/2.1.2/), and
+[`schema/2.1.3/`](schema/2.1.3/).
 
 Version 2.0.0 adds workout names, descriptions, text results, heart-rate
 samples, strength sets, route points, and `supplied_fields` for names the
@@ -37,6 +38,12 @@ notes, training plans, and planned sessions (sections 4.3 and 5.1). A version 2.
 database upgrades with `ath migrate` to SQL schema step 7, which adds four internal
 tables (section 7.3). The optional host program that uses them is planned in
 [`build-history/v2.1.3/spec.md`](build-history/v2.1.3/spec.md).
+
+Version 3.0.0 is planned in
+[`build-history/v3.0.0/spec.md`](build-history/v3.0.0/spec.md) and is being built.
+A version 2.1.3 database upgrades with `ath migrate` to SQL schema step 8. Step 8
+rebuilds the `records` table once, so that record types are rows in a lookup
+table, `record_types` (section 7.2). Every record and revision stays as it is.
 
 Athletic Standard is an open, local-first record for one athlete's training and
 recovery data. SQLite is the sole live local record. JSON is an explicit, complete
@@ -831,7 +838,7 @@ The athlete's original nutrition claim remains in the linked source-free
 |---|---|
 | `application_marker` | `ATH1` |
 | `sql_schema_version` | Positive SQL migration version |
-| `athleticstandard_version` | `2.1.3` |
+| `athleticstandard_version` | `3.0.0` |
 | `database_id` | Stable UUIDv7 database ID |
 | `created_at` | Database creation timestamp |
 
@@ -853,7 +860,10 @@ Local files use WAL mode. Every athlete-data write uses one transaction.
 ### 7.2 Generic record tables
 
 `records` stores `record_id`, `record_type`, `current_revision`, `created_at`, and
-`is_deleted`.
+`is_deleted`. From SQL schema step 8, `record_type` refers to a row of
+`record_types`, which lists every record type of the version (D292). The database
+no longer refuses an unlisted type with a CHECK constraint, so `ath check` compares
+the rows of `record_types` with the version's list.
 
 `record_revisions` stores every complete revision as `record_json`, with its type,
 number, prior revision, knowledge time, knowledge-time basis, and change actor.
@@ -1105,7 +1115,7 @@ A v1 package import:
   and erasure markers;
 - refuses unknown fields and records it cannot represent;
 - does not delete a local record merely because the package omits it;
-- accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, or `2.1.3` package;
+- accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, or `3.0.0` package;
 - refuses prerelease Athletic Standard versions below `1.0.0`.
 
 An empty destination at database revision zero adopts the package database ID and
@@ -1172,20 +1182,27 @@ backup operation. A closed, checkpointed database may be copied.
 
 ## 13. Version behavior
 
-The program, the record, and the database use one version, `2.1.3` (D152, D184,
-D208, D227, D254). The portable document, generated series files, export manifest,
-and live database metadata all carry that version.
+The program, the record, and the database use one version, `3.0.0` (D152, D184,
+D208, D290). The portable document, generated series files, export manifest, and
+live database metadata all carry that version.
 
-A minor version only adds optional fields. A patch version adds no field. Versions
-2.1.2 and 2.1.3 are recorded exceptions. Version 2.1.2 (D227) adds optional fields
-and the `session_effort` report type, and removes or changes nothing. Version 2.1.3
-(D254) adds one author variant and four internal tables, and removes or changes
-nothing. A `2.0.0` record has no `field_basis` and stays valid, and every 2.1.1 and
-2.1.2 record is valid 2.1.3 data. A package with a coach author declares 2.1.3 or
-later. `ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, or `2.1.2` database to
-`2.1.3` without changing its records. Software before 2.1.1 refuses a database at SQL
-schema step 5, software before 2.1.2 refuses one at step 6, and software before 2.1.3
-refuses one at step 7.
+The version number says what kind of change a release makes (D290):
+
+- **Patch:** fixes only. The format does not change.
+- **Minor:** additions only. All existing data stays valid. New optional fields,
+  new record types, new values in a list, and new tables are minor changes.
+- **Major:** something existing data or programs relied on changes or goes away,
+  such as removing or refusing a field, renaming, or changing a unit or a meaning.
+
+Versions 2.1.2 and 2.1.3 were released under the earlier rule, which named only
+optional fields, and are recorded exceptions to it (D227, D254). Version 3.0.0 is
+major because new writes refuse two workout fields (D301). Every 2.x record that
+does not use them stays valid 3.0.0 data.
+
+`ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, or `2.1.3` database to
+`3.0.0` without changing its records. Software before 2.1.1 refuses a database at SQL
+schema step 5, software before 2.1.2 refuses one at step 6, software before 2.1.3
+refuses one at step 7, and software before 3.0.0 refuses one at step 8.
 
 Normative package and record data objects are strict. Unknown fields are rejected.
 The v1 importer refuses Athletic Standard `0.x` documents without modifying them.
