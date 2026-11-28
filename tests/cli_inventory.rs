@@ -1,7 +1,7 @@
 //! The command line matches the 2.1.0 inventory: every command's help text,
 //! byte for byte, and every parse-only probe's stdout, stderr, and exit
 //! status. The expected differences are the version and the changes listed in
-//! the 2.1.1 and 2.1.2 `cli-changes.md` appendices.
+//! the 2.1.1, 2.1.2, and 3.0.0 `cli-changes.md` appendices.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -54,6 +54,12 @@ fn changed_in_2_1_2(path: &[String]) -> Option<&'static [&'static str]> {
         ["skill", "install"] => {
             Some(&["Usage: ath skill install [options] [name...]", "a coaching skill: crossfit or\n"])
         }
+        // build-history/v3.0.0/appendix/cli-changes.md, change 1.
+        ["log"] => Some(&[
+            "Usage: ath log [options] [entry...]",
+            "--answer <question>=<answer>",
+            "--assume <question>=<answer>",
+        ]),
         _ => None,
     }
 }

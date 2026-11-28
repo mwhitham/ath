@@ -39,6 +39,8 @@ pub struct LogRequest {
     pub created_at: Option<String>,
     /// Names the workout for a plain-text result.
     pub benchmark: Option<String>,
+    /// Answers to follow-up questions, and assumptions an agent made (3.0.0).
+    pub answers: crate::follow_up::Answers,
 }
 
 /// A record the batch will create.
@@ -78,6 +80,8 @@ pub struct LogPlan {
     pub expected_current_revisions: Vec<(String, u64)>,
     /// How the entry was understood, such as `athlete note`.
     pub interpretation: String,
+    /// The follow-up questions and how each one ended (3.0.0 spec section 8).
+    pub asked: crate::follow_up::Asked,
 }
 
 /// One record in a log preview.
@@ -97,6 +101,18 @@ pub struct LogPreview {
     pub file: String,
     pub interpretation: String,
     pub records: Vec<LogPreviewRecord>,
+    /// How many follow-up questions are still open (3.0.0).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub question_count: Option<usize>,
+    /// The open questions. A question nobody answers leaves its field empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<crate::follow_up::Question>,
+    /// The questions answered, or assumed by an agent, and their values.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub answered: Vec<crate::follow_up::Settled>,
+    /// Questions the athlete's follow-up preference left out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_asked: Vec<String>,
     /// Always false: a preview never writes.
     pub write_confirmed: bool,
 }
@@ -117,6 +133,10 @@ impl LogPlan {
                     extensions: input.extensions.clone(),
                 })
                 .collect(),
+            question_count: (!self.asked.open.is_empty()).then_some(self.asked.open.len()),
+            questions: self.asked.open.clone(),
+            answered: self.asked.settled.clone(),
+            not_asked: self.asked.not_asked.clone(),
             write_confirmed: false,
         }
     }
@@ -153,6 +173,24 @@ pub fn render_log_plan(plan: &LogPlan) -> String {
             indented(&Value::Object(extensions.clone()), &mut lines);
         }
     }
+    if !plan.asked.open.is_empty() {
+        lines.push(format!(
+            "follow-up questions: {} (each can be skipped; a skipped one stays empty)",
+            plan.asked.open.len()
+        ));
+        for question in &plan.asked.open {
+            let choices =
+                if question.choices.is_empty() { "YYYY-MM-DD".to_string() } else { question.choices.join(" / ") };
+            lines.push(format!("  {}: {} [{choices}]", question.id, question.question));
+        }
+    }
+    for settled in &plan.asked.settled {
+        let basis = match settled.basis {
+            crate::follow_up::AnswerBasis::Answered => "answered",
+            crate::follow_up::AnswerBasis::Assumed => "assumed",
+        };
+        lines.push(format!("  {} = {} ({basis})", settled.id, settled.value));
+    }
     lines.join("\n")
 }
 
@@ -162,9 +200,16 @@ pub fn plan_log_entry(store: &Store, request: &LogRequest, new_id: &mut dyn FnMu
     let created_at = parse_utc_timestamp(&request.created_at.clone().unwrap_or_else(time::now_utc))?;
     let trimmed = js_trim(&request.text);
     let plan = if trimmed.starts_with('{') || trimmed.starts_with('[') {
-        let value = json::parse(trimmed)
+        let mut value = json::parse(trimmed)
             .map_err(|error| Error::other(format!("structured log is not valid JSON: {}", error.message)))?;
-        plan_structured(&value, &request.actor, &created_at, new_id)?
+        let questions = structured_questions(connection, &mut value, &request.answers)?;
+        let mut plan = plan_structured(&value, &request.actor, &created_at, new_id)?;
+        plan.asked = questions;
+        plan
+    } else if let Some(plan) =
+        plan_follow_up_text(connection, trimmed, &request.actor, &created_at, &request.answers, new_id)?
+    {
+        plan
     } else {
         plan_plain_text(connection, trimmed, &request.actor, &created_at, request.benchmark.as_deref(), new_id)?
     };
@@ -201,6 +246,7 @@ pub fn add_attachments(plan: LogPlan, attachments: Vec<LogRecord>) -> Result<Log
         interpretation: format!("{} with {count} attachment{}", plan.interpretation, if count == 1 { "" } else { "s" }),
         inputs: all,
         expected_current_revisions: plan.expected_current_revisions,
+        asked: plan.asked,
     })
 }
 
@@ -309,6 +355,7 @@ fn plan_plain_text(
         inputs,
         expected_current_revisions: Vec::new(),
         interpretation,
+        asked: crate::follow_up::Asked::default(),
     };
     let record = |record_id: String, data: RecordData| LogRecord {
         record_id,
@@ -595,7 +642,202 @@ fn plan_structured(
         interpretation: format!("{count} structured record{}", if count == 1 { "" } else { "s" }),
         inputs,
         expected_current_revisions: Vec::new(),
+        asked: crate::follow_up::Asked::default(),
     })
+}
+
+// ---- Follow-up questions (3.0.0 spec section 8) -------------------------------
+
+/// Fill each structured workout's machine from the athlete's answer, saved
+/// default, or an assumption, in that order (D297). Returns the questions.
+fn structured_questions(
+    connection: &Connection,
+    value: &mut Value,
+    answers: &crate::follow_up::Answers,
+) -> Result<crate::follow_up::Asked> {
+    use crate::follow_up::*;
+    let preferences = preferences(connection)?;
+    let preference = follow_up_preference(connection)?;
+    let mut items: Vec<&mut Value> = match value {
+        Value::Array(items) => items.iter_mut().collect(),
+        other => vec![other],
+    };
+    // First list every question, so answers can be checked against them.
+    let mut questions = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        if item.get("record_type").and_then(Value::as_str) == Some("workout_session") {
+            if let Some(data) = item.get("data") {
+                let mut probe = data.clone();
+                if let Some(question) = fill_workout_machine(&mut probe, index, preferences.as_ref(), &[]) {
+                    questions.push(question);
+                }
+            }
+        }
+    }
+    let (asked, values) = settle(questions, answers, preference)?;
+    for (index, item) in items.iter_mut().enumerate() {
+        if item.get("record_type").and_then(Value::as_str) == Some("workout_session") {
+            if let Some(Value::Object(fields)) = Some(&mut **item) {
+                if let Some(data) = fields.get_mut("data") {
+                    fill_workout_machine(data, index, preferences.as_ref(), &values);
+                }
+            }
+        }
+    }
+    Ok(asked)
+}
+
+/// The athlete's calendar date of an instant, in the profile's time zone, or
+/// in UTC when the profile names none.
+fn athlete_date(connection: &Connection, created_at: &str) -> Result<String> {
+    let zone = crate::follow_up::default_time_zone(connection)?;
+    let millis = time::parse_utc_timestamp(created_at).unwrap_or_default();
+    if let Some(zone) = zone.as_deref().and_then(resolve_time_zone) {
+        use chrono::TimeZone;
+        if let chrono::LocalResult::Single(instant) = chrono::Utc.timestamp_millis_opt(millis) {
+            return Ok(instant.with_timezone(&zone).format("%Y-%m-%d").to_string());
+        }
+    }
+    Ok(created_at[..10].to_string())
+}
+
+/// A lift with a one-rep maximum, or an injury or illness, with its follow-up
+/// questions. None when the text is neither.
+fn plan_follow_up_text(
+    connection: &Connection,
+    trimmed: &str,
+    actor: &RecordActor,
+    created_at: &str,
+    answers: &crate::follow_up::Answers,
+    new_id: &mut dyn FnMut() -> String,
+) -> Result<Option<LogPlan>> {
+    use crate::follow_up::*;
+    let record = |record_id: String, data: RecordData| LogRecord {
+        record_id,
+        created_at: created_at.to_string(),
+        changed_by: actor.clone(),
+        data,
+        extensions: None,
+    };
+    let today = athlete_date(connection, created_at)?;
+    let preference = follow_up_preference(connection)?;
+
+    if let Some(lift) = read_lift(trimmed) {
+        let (asked, values) = settle(lift_questions(&lift), answers, preference)?;
+        let full_rep = value_of(&values, "one_full_rep");
+        let plan_from_it = value_of(&values, "plan_from_it");
+        let source_id = manual_source_id(connection)?;
+        let workout_id = new_id();
+        let mut field_basis = entered_by_hand();
+        field_basis.machine = Some(MachineBasis::Athlete);
+        let set = StrengthSet {
+            reps: 1.0,
+            weight: lift.weight,
+            weight_unit: lift.weight_unit.to_string(),
+            movement: Some(lift.movement.clone()),
+            load_basis: None,
+            implement_count: None,
+        };
+        let workout = WorkoutSessionData {
+            source_id,
+            provider_record_id: None,
+            provider_reporting_periods: None,
+            received_at: created_at.into(),
+            received_at_basis: ReceivedAtBasis::LocalWriteTime,
+            supplied_fields: None,
+            field_basis: Some(field_basis),
+            start_at: created_at.into(),
+            end_at: created_at.into(),
+            input_start_timestamp: input_timestamp(created_at),
+            input_end_timestamp: input_timestamp(created_at),
+            activity_type: Some("strength".into()),
+            name: Some(format!("{} one-rep max", lift.movement)),
+            description: None,
+            text_result: Some(trimmed.to_string()),
+            maximum_heart_rate_bpm: None,
+            resting_heart_rate_bpm: None,
+            heart_rate_samples: None,
+            // A lift that was not one full repetition is kept as the text the
+            // athlete wrote, without a set.
+            sets: (full_rep != Some("no")).then(|| vec![set]),
+            route: None,
+            source_reported_summaries: Vec::new(),
+            segments: None,
+            sport: Some(Sport::Strength),
+            machine: Some(Machine::None),
+            machine_details: None,
+            environment: None,
+            original_file: None,
+        };
+        let mut inputs = vec![record(workout_id.clone(), RecordData::WorkoutSession(workout))];
+        let mut interpretation = format!("{} one-rep max workout", lift.movement);
+        if full_rep == Some("yes") && plan_from_it == Some("yes") {
+            let reference = IntensityReferenceData {
+                authorship: AuthoredRecordMetadata {
+                    author: AuthoredRecordAuthor::Athlete,
+                    authored_at: created_at.into(),
+                    evidence: vec![EvidenceReference { record_id: workout_id, revision: 1 }],
+                    content_version: 1,
+                    status: AuthoredRecordStatus::Active,
+                },
+                quantity: IntensityQuantity::OneRepMax,
+                value: lift.weight_kg,
+                unit: "kg".into(),
+                sport: None,
+                machine: None,
+                machine_details: None,
+                movement: Some(lift.movement.clone()),
+                effective_date: today,
+                basis: IntensityBasis::Test,
+                method: "one_rep_max_single".into(),
+                environment: None,
+                after: None,
+                note: Some(format!("{} {} lifted once, as the athlete reported.", lift.weight, lift.weight_unit)),
+            };
+            inputs.push(record(new_id(), RecordData::IntensityReference(reference)));
+            interpretation.push_str(" and one_rep_max intensity reference");
+        }
+        return Ok(Some(LogPlan { inputs, expected_current_revisions: Vec::new(), interpretation, asked }));
+    }
+
+    if let Some(entry) = read_problem(trimmed, &today) {
+        let open = open_problem_report(connection, &entry)?;
+        let (asked, values) = settle(problem_questions(&entry, open.as_ref()), answers, preference)?;
+        let (problem_status, first_report_id) = match (open.as_ref(), value_of(&values, "same_problem")) {
+            (Some((first, _)), Some("yes")) => (Some(ProblemStatus::Ongoing), Some(first.clone())),
+            (Some(_), Some("no")) | (None, _) => (Some(ProblemStatus::New), None),
+            (Some(_), _) => (None, None),
+        };
+        let onset = entry.onset.or_else(|| value_of(&values, "onset").and_then(Onset::parse));
+        let onset_date = entry.onset_date.clone().or_else(|| value_of(&values, "onset_date").map(str::to_string));
+        let training_impact = value_of(&values, "training_impact").and_then(TrainingImpact::parse);
+        let data = AthleteReportData {
+            report_type: entry.report_type,
+            reported_at: created_at.into(),
+            input_reported_at: input_timestamp(created_at),
+            reported_via: ReportedVia::Text,
+            rating: None,
+            rating_scale: None,
+            body_region: entry.body_region.clone(),
+            note: Some(trimmed.to_string()),
+            duration_seconds: None,
+            attachment_ids: None,
+            workout_session_id: None,
+            side: entry.side,
+            onset,
+            onset_date,
+            problem_status,
+            training_impact,
+            first_report_id,
+        };
+        return Ok(Some(LogPlan {
+            inputs: vec![record(new_id(), RecordData::AthleteReport(data))],
+            expected_current_revisions: Vec::new(),
+            interpretation: format!("{} athlete report", entry.report_type.as_str()),
+            asked,
+        }));
+    }
+    Ok(None)
 }
 
 // ---- Automatic grading --------------------------------------------------------
@@ -720,6 +962,7 @@ fn add_automatic_grades(
         interpretation: format!("{}; added {count} unambiguous prediction link and grade", plan.interpretation),
         inputs,
         expected_current_revisions: expected,
+        asked: plan.asked,
     })
 }
 

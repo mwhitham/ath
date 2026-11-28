@@ -9,6 +9,7 @@ pub mod calculate;
 pub mod cli;
 pub mod error;
 pub mod files;
+pub mod follow_up;
 pub mod ids;
 pub mod import;
 pub mod input_policy;

@@ -330,6 +330,12 @@ impl Context<'_> {
         Ok(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes"))
     }
 
+    /// Whether a person can answer questions: standard output is a terminal,
+    /// as `confirm` requires.
+    pub fn is_interactive(&self) -> bool {
+        self.io.terminal.stdout
+    }
+
     /// `askOnTerminal` (S19): print the question on stdout, then read one
     /// line from stdin when it is a terminal, otherwise from the controlling
     /// terminal. The answer is trimmed. `None` when nothing can be read.

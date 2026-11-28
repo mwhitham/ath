@@ -452,6 +452,18 @@ pub const LOG: CommandSpec = CommandSpec {
         value("at", "--at <timestamp>", "exact UTC event time with milliseconds; defaults to now"),
         value("agent", "--agent <name>", "name the agent making a structured write"),
         value(
+            "answer",
+            "--answer <question>=<answer>",
+            "answer a follow-up question from the preview; pass once for each",
+        )
+        .repeatable(),
+        value(
+            "assume",
+            "--assume <question>=<answer>",
+            "an agent's assumption for an assumable question, only when the athlete chose ask_none",
+        )
+        .repeatable(),
+        value(
             "attachment",
             "--attachment <path>",
             "attach a PNG, JPEG, WebP, or PDF; pass more than once for several files",

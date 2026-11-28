@@ -7,7 +7,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 1 | Plan, decisions D290–D317, device recordings study, reasoning guide | done |
 | 2 | Shared shapes, `record_types` lookup table, migration step 8, version 3.0.0, retired workout fields | done |
 | 3 | New record types and fields | done |
-| 4 | Follow-up questions and `ath log` | not started |
+| 4 | Follow-up questions and `ath log` | done |
 | 5 | Recordings and import changes | not started |
 | 6 | Calculations and their research | not started |
 | 7 | References and lookup command | not started |
@@ -132,4 +132,40 @@ These follow the guide and the decisions. Each is open to review.
     rowing machine for `critical_power_linear_work_time`, and
     `critical_speed_linear_distance_time` also writes
     `distance_capacity_above_threshold` (D319). Both are recorded here for step 6.
+
+## Step 4: what was built
+
+- `ath log` lists follow-up questions in its preview, with `question_count`, and
+  takes answers with `--answer <id>=<value>`. At a terminal it says how many there
+  are and asks each one; Enter skips it. A skipped answer leaves its field empty.
+  `--assume` is accepted only for an assumable question when the athlete chose
+  `ask_none`, and the value is labelled as assumed.
+- The lift example works: "I just did a 405 lb back squat one-rep max" saves the
+  workout with its set, and saves an `intensity_reference` for `one_rep_max`
+  (183.70490985 kg, `basis: test`, the workout as evidence) only after yes to both
+  questions.
+- The injury example works: "Left knee pain since Tuesday" fills `injury`, `knee`,
+  `left`, and the date, sets `problem_status: new`, and asks the onset and the
+  training impact. A later report of the same knee asks whether it is the same
+  problem and links the first report.
+- A structured workout that names a sport and no machine takes the saved default,
+  an answer, or an assumption; otherwise it is `unknown` and the question is listed.
+- The tool skill lists every record type's questions in
+  `skills/athletic-standard/references/questions.md`. The command-line changes are in
+  [cli-changes.md](appendix/cli-changes.md).
+- Tests: 816 Rust tests and 103 npm tests pass.
+
+## Choices made in step 4
+
+17. **Only a workout's machine can be assumed.** The lift and injury questions
+    change what is saved, so with `ask_none` they are left unasked and their fields
+    stay empty; no maximum is saved.
+18. **A lift is converted to kilograms exactly** (1 lb = 0.45359237 kg) for the
+    intensity reference. The workout's set keeps the pounds the athlete wrote.
+19. **A lift that was not one full repetition** keeps the athlete's text on the
+    workout, without a set.
+20. **"Since Tuesday"** is the most recent Tuesday before the entry's date, in the
+    athlete's time zone. Said on a Tuesday, it means a week earlier.
+21. **An injury with no earlier open report of the same region and side** is
+    `problem_status: new`, because the record shows no earlier one.
 

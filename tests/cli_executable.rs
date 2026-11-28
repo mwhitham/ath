@@ -75,6 +75,13 @@ fn help_through_the_executable_matches_the_inventory() {
             assert!(output.stdout.contains("hyrox"), "{argv:?}: {}", output.stdout);
             continue;
         }
+        if argv[0] == "log" {
+            // 3.0.0 adds --answer and --assume (v3.0.0 cli-changes.md, change 1);
+            // tests/cli_inventory.rs checks the new words.
+            assert_eq!(output.status, 0, "{argv:?}");
+            assert!(output.stdout.contains("--answer <question>=<answer>"), "{argv:?}: {}", output.stdout);
+            continue;
+        }
         // The `sqlite3` sentence left the migrate help (cli-changes.md, change 6).
         let expected = command["help_text"].as_str().unwrap().replace(
             "\n\nRequires the `sqlite3` command-line tool on PATH for verified backups (same as\n`ath repair` when repair candidates exist).",

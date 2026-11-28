@@ -111,7 +111,8 @@ athlete report.
 
 Since 2.1.3 an author can also be a human coach, with `author_type: "coach"`, the
 coach's name, and a `coach_id` that a host assigned. A coach can write only coaching
-notes, training plans, and planned sessions. Keep a coach's name and ID as they are.
+notes, training plans, planned sessions, and, since 3.0.0, approvals, intensity
+references, and events. Keep a coach's name and ID as they are.
 Never write a coach author yourself: you are an agent.
 
 A link from an athlete report to a workout (`workout_session_id`) is allowed. It
@@ -151,6 +152,21 @@ CrossFit and HYROX result details (variant, time cap, tiebreak, season, format,
 division, race splits) go in the `org.athleticstandard/crossfit-score` and
 `org.athleticstandard/hyrox-race` extensions on a benchmark result. The coaching
 skills and `hyrox-race-splits` describe them.
+
+## Follow-up questions
+
+Fill in what measured data and the athlete's saved preferences show, and ask for
+the rest (D298). `ath log --json` lists its follow-up questions with
+`question_count`. Say how many there are, ask one at a time, let the athlete skip
+any, and pass answers back with `--answer <id>=<value>`. A skipped answer stays
+empty. When the athlete chose `ask_none`, you may answer an `assumable` question
+from context with `--assume`, and the record labels it as assumed. Every record
+type's questions are in [references/questions.md](references/questions.md).
+
+Since 3.0.0 the record also holds thresholds and other intensity references, events,
+approvals, and saved calculation results. Only the athlete or a coach approves a
+plan; never write an approval yourself. A coach may also write intensity references
+and events.
 
 ## Stable IDs and revisions
 
@@ -341,3 +357,5 @@ requires the exact record ID. Non-interactive use needs both `--yes` and
   v1 prediction record.
 - [references/grading.md](references/grading.md) — explicit grading and prediction
   error analysis.
+- [references/questions.md](references/questions.md) — follow-up questions for each
+  record type, and how to ask them.
