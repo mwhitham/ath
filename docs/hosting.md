@@ -5,10 +5,12 @@ athlete can let a coach read workout summaries and add notes and programming. Ap
 reach the records through a versioned API. This guide is for people who run a host
 and for people who write apps that call one.
 
-The guide describes the code in [`host/`](../host/) as it is now. Version 2.1.3 is
-not finished. Where the [2.1.3 plan](../build-history/v2.1.3/spec.md) asks for
-something the code does not do yet, the guide says so. The decisions behind the host
-are D254–D268 in [decisions.md](../build-history/v2.1.3/decisions.md).
+The guide describes the code in [`host/`](../host/) as it is in version 3.0.0.
+Where a plan asks for something the code does not do yet, the guide says so. The
+host was planned in [2.1.3](../build-history/v2.1.3/spec.md) (D254–D271); version
+[3.0.0](../build-history/v3.0.0/spec.md) adds the seven coach permissions (D315),
+large writes in pieces, `ath-host migrate`, the sync routes `ath` uses (D313), and
+the test kit (D314).
 
 ## 1. What ath-host is and is not
 
