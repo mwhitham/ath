@@ -122,7 +122,9 @@ fn a_deleted_garmin_workout_is_left_out() {
 fn shared_fixtures_match_the_retained_import_baseline() {
     let root = import_support::repository_root().join("tests/fixtures/import-baseline");
     let compare = |store: &Store, file: &str| {
-        let snapshot = baseline::read_snapshot(&direct(store.path()));
+        // A FIT file's readings are recordings in 3.0.0; `fit_fold` puts them back.
+        let connection = direct(store.path());
+        let snapshot = baseline::read_snapshot(&connection).with_fit_as_2_1_0(&connection);
         let expected = std::fs::read_to_string(root.join(file)).unwrap();
         assert_eq!(baseline::comparison_string(&snapshot, Some("field_basis")), expected, "{file}");
         let basis = std::fs::read_to_string(root.join("field-basis").join(file)).unwrap();

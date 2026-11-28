@@ -8,7 +8,6 @@
 //! revision with their fingerprints.
 
 use rusqlite::{params, Connection, Transaction};
-use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
 use crate::model::*;
@@ -30,10 +29,6 @@ pub(crate) struct PendingBlocks {
     inserts: Vec<(u64, u64, BlockReadings, String)>,
     /// Current blocks this revision replaces or removes: (window, part).
     closes: Vec<(u64, u64)>,
-}
-
-fn sha256_hex(text: &str) -> String {
-    Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Check readings against the recording's quantity and kind.
@@ -123,31 +118,21 @@ pub(crate) fn prepare(
     }
     let start_ms = time::parse_utc_timestamp(&data.start_at)
         .ok_or_else(|| Error::refused("start_at is not a normalized UTC timestamp"))?;
+    let planned = plan_blocks(readings, data.window_ms, |window, part, sha| {
+        match current.iter().find(|(w, p, _, _)| *w == window && *p == part) {
+            Some((_, _, version, existing_sha)) if existing_sha == sha => *version,
+            _ => revision,
+        }
+    });
     let mut refs = Vec::new();
     let mut inserts = Vec::new();
     let mut kept = std::collections::HashSet::new();
-    for (window, part, block) in split_into_blocks(readings, data.window_ms) {
-        let stored = BlockReadings::from_readings(&block);
-        let text = stored.to_json();
-        let sha = sha256_hex(&text);
-        let existing = current.iter().find(|(w, p, _, _)| *w == window && *p == part);
-        let version = match existing {
-            Some((_, _, version, existing_sha)) if *existing_sha == sha => *version,
-            _ => {
-                inserts.push((window, part, stored, sha.clone()));
-                revision
-            }
-        };
-        kept.insert((window, part, version));
-        refs.push(RecordingBlockRef {
-            window_index: window,
-            part,
-            version,
-            reading_count: block.len() as u64,
-            first_offset_ms: block.first().map_or(0, |reading| reading.offset_ms),
-            last_offset_ms: block.last().map_or(0, |reading| reading.offset_ms),
-            sha256: sha,
-        });
+    for PlannedBlock { block, readings: stored } in planned {
+        if block.version == revision {
+            inserts.push((block.window_index, block.part, stored, block.sha256.clone()));
+        }
+        kept.insert((block.window_index, block.part, block.version));
+        refs.push(block);
     }
     let closes = current
         .iter()
@@ -156,8 +141,7 @@ pub(crate) fn prepare(
         .collect();
     data.reading_count = refs.iter().map(|block| block.reading_count).sum();
     data.blocks = refs;
-    let last = readings.iter().map(|reading| reading.offset_ms + reading.duration_ms.unwrap_or(0)).max().unwrap_or(0);
-    data.end_at = time::format_utc_millis(start_ms + last as i64);
+    data.end_at = time::format_utc_millis(start_ms + last_offset_ms(readings) as i64);
     Ok(PendingBlocks { record_id: record_id.to_string(), revision, quantity: data.quantity, start_ms, inserts, closes })
 }
 

@@ -8,7 +8,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 2 | Shared shapes, `record_types` lookup table, migration step 8, version 3.0.0, retired workout fields | done |
 | 3 | New record types and fields | done |
 | 4 | Follow-up questions and `ath log` | done |
-| 5 | Recordings and import changes | in progress: recordings done; FIT, Apple, and WHOOP next |
+| 5 | Recordings and import changes | in progress: recordings and the FIT reader done; Apple, WHOOP, and Strava next |
 | 6 | Calculations and their research | not started |
 | 7 | References and lookup command | not started |
 | 8 | Core and WebAssembly | not started |
@@ -209,4 +209,50 @@ These follow the guide and the decisions. Each is open to review.
 25. **`ath recordings` returns at most 100,000 readings unless `--limit` says
     otherwise,** and says when it stopped early. That is about a day of one-second
     readings.
+
+## Step 5, part 2: the FIT reader
+
+- The decoder reads every base type, arrays, 64-bit values, developer fields,
+  compressed timestamps, and chained files. The three 2.1.0 faults in the device
+  settings study (section 1.1) are fixed: a `float32` is a float, a definition with
+  developer fields keeps the reader in place, and compressed timestamps are read.
+- An activity becomes one workout per session with sport and machine, device
+  totals, laps, weather, and `original_file`, and one device recording per
+  quantity: heart rate, position, power, cadence, speed, distance, altitude, and
+  temperature. Timer stops are pauses. Running and walking cadence is doubled.
+- Zone settings become device intensity references under D303, D321, and D323. A
+  renamed copy of a file is found by its fingerprint and left out.
+- Import matching gained three rules (`src/import/rules.rs`): a recording follows
+  its workout's ID and is left out with it, a device setting is written only when
+  the device's own value changed, and a fingerprint already stored leaves the file
+  out. Readings travel through staging and are written in pieces of at most
+  500,000 readings.
+- Migration step 8 adds `workout_sessions.original_file_sha256` with an index, so
+  the fingerprint lookup reads one index entry.
+- The 2.1.0 comparisons fold each FIT recording back into its workout and require
+  the readings to equal what 2.1.0 stored.
+- Tests: 835 Rust tests and 103 npm tests pass; 16 are ignored.
+
+26. **A FIT session is a workout.** A multisport file is one workout per session;
+    the second has the key `<file>#session-2`. A file with no session is one
+    workout, as in 2.1.0.
+27. **A recording starts at its own first reading,** so its windows are counted from
+    the first time the device recorded that quantity (spec section 4.7).
+28. **The FIT reader keeps 2.1.0's names for heart rate and positions** in
+    `understood` (`heart_rate_samples` and `route`) and adds the other quantity
+    names.
+29. **A device setting's effective date is the workout's date in the athlete's time
+    zone,** or its UTC date when the profile names none. Its `method` names where it
+    came from: `fit_time_in_zone`, `fit_zones_target`,
+    `fit_session_threshold_power`, or `fit_user_profile`.
+30. **A user profile's maximum heart rate for running or cycling** is saved only for
+    the workout's own sport, with the workout's machine, and only when the file's
+    zone settings hold no maximum. The all-sports maximum is saved with no sport.
+31. **A setting from a file with no sport is not saved,** and the import says so,
+    because a threshold needs a sport and machine (D294).
+32. **A repeated import of the same file keeps each device setting's first
+    `authored_at`,** so it matches instead of becoming a correction.
+33. **Rowing-machine and ski-erg power is marked `computed_by_source`** whatever the
+    manufacturer, because those monitors work out watts from the flywheel (D323,
+    rule 14).
 

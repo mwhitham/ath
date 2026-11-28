@@ -104,11 +104,37 @@ pub struct Candidate {
     pub data: RecordData,
     pub key: MatchKey,
     pub section: Section,
+    /// A device recording's readings (D305). Its data's blocks must be the
+    /// ones `DeviceRecordingData::fill_from_readings` gives for them.
+    pub readings: Option<Vec<Reading>>,
+    pub rule: Option<CandidateRule>,
+}
+
+/// A rule matching applies to a new candidate, because it needs what the
+/// database already holds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CandidateRule {
+    /// A setting a device holds, as an `intensity_reference` with `basis:
+    /// device`. It is written only when the device's own value changed
+    /// (D303). A maximum heart rate is not written over a maximum from a test,
+    /// the recordings, or a person (D321). `at` is the instant the workout
+    /// started; its date in the athlete's time zone is the effective date.
+    DeviceSetting { at: String },
 }
 
 impl Candidate {
     pub fn new(data: RecordData, key: MatchKey, section: Section) -> Self {
-        Candidate { data, key, section }
+        Candidate { data, key, section, readings: None, rule: None }
+    }
+
+    pub fn with_readings(mut self, readings: Vec<Reading>) -> Self {
+        self.readings = Some(readings);
+        self
+    }
+
+    pub fn with_rule(mut self, rule: CandidateRule) -> Self {
+        self.rule = Some(rule);
+        self
     }
 
     /// Route points this record would store.

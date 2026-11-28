@@ -9,7 +9,7 @@
 //! - `staging` holds the plan in a private temporary SQLite file.
 //! - `csv`, `units`, `instant`, and `collate` are shared reading rules.
 //! - `whoop` is the WHOOP reader, and `oura` the Oura reader.
-//! - `garmin`, `fit`, and `strava` read Garmin and Strava files and the
+//! - `garmin`, `fit`, `fit_workout`, and `strava` read Garmin and Strava files and the
 //!   Garmin pull's responses. `shared` holds what they share with `mapping`,
 //!   which reads a JSON file through a mapping file.
 //! - `apple` is the Apple Health reader, with its routes, ECGs, and HRV.
@@ -20,12 +20,14 @@ pub mod collate;
 pub mod csv;
 pub mod detect;
 pub mod fit;
+pub mod fit_workout;
 pub mod garmin;
 pub mod input;
 pub mod instant;
 pub mod mapping;
 pub mod oura;
 pub mod provider;
+mod rules;
 pub mod shared;
 mod staging;
 pub mod strava;

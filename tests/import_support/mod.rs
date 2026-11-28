@@ -7,6 +7,7 @@
 
 pub mod apple;
 pub mod baseline;
+pub mod fit_fold;
 
 use std::collections::HashMap;
 use std::io::Write;

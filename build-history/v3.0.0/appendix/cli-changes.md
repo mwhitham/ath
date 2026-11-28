@@ -48,3 +48,34 @@ caps the readings (default 100,000), and the output says when it stopped early.
 `--json` gives the same readings as structured output. The root help lists the
 command after `ath series`; every other help text and probe keeps its words. Tests:
 `tests/recordings.rs`, `tests/cli_inventory.rs`, and `tests/cli_executable.rs`.
+
+## 5. `ath import` reads every reading of a FIT file (spec sections 4.7 and 7)
+
+A FIT workout no longer holds `heart_rate_samples` and `route`. Its heart rate,
+positions, and every other quantity the file's records hold are device recordings
+linked to it. The workout gains `sport`, `machine`, `activity_type`, the device's
+totals, one segment per lap, `environment` from the weather, `original_file`, and
+the resting heart rate setting under `supplied_fields`. A file with a session is
+one workout per session; a file without one is one workout, as before.
+
+The import report changes for a FIT file:
+
+- `record_ids` lists the recordings and the device settings after the workout.
+- `understood` adds `power`, `cadence`, `speed`, `distance`, `altitude`,
+  `temperature`, `sport`, and `machine` when the file holds them. Heart rate and
+  positions are still listed as `heart_rate_samples` and `route`.
+- `left_out` adds a line for a renamed copy of a file already imported, for a
+  device maximum heart rate setting that a stronger maximum keeps out, for a
+  setting in a file with no sport, for positions from a virtual-riding app, and for
+  what the file holds that is not read in this version: beat-to-beat times,
+  running and pedalling form, grade and trainer resistance, and developer fields
+  that do not say which standard field they stand for.
+- Compressed timestamps are read. A file whose first data message has a compressed
+  timestamp, before any full one, is left out with "a compressed FIT timestamp
+  comes before any full timestamp"; 2.1.0 left out every file with a compressed
+  timestamp, with "compressed FIT timestamps are left unread".
+
+Every other import keeps its 2.1.0 output. Tests: `tests/import_fit.rs`;
+`tests/import_garmin.rs` and `tests/cli_golden.rs` compare with 2.1.0 through
+`tests/import_support/fit_fold.rs`, which puts each recording's readings back into
+the workout and requires them to equal what 2.1.0 stored.

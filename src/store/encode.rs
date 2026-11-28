@@ -70,6 +70,7 @@ const STEP_8_COLUMNS: &[(&str, &str)] = &[
     ("athlete_reports", "first_report_id"),
     ("workout_sessions", "sport"),
     ("workout_sessions", "machine"),
+    ("workout_sessions", "original_file_sha256"),
     ("planned_sessions", "sport"),
     ("planned_sessions", "machine"),
 ];
@@ -167,6 +168,7 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
             ("received_at", text(&d.received_at)),
             ("sport", d.sport.map_or(Sql::Null, |sport| text(sport.as_str()))),
             ("machine", d.machine.map_or(Sql::Null, |machine| text(machine.as_str()))),
+            ("original_file_sha256", d.original_file.as_ref().map_or(Sql::Null, |file| text(&file.sha256))),
         ],
         RecordData::BenchmarkResult(d) => vec![
             ("source_id", text(&d.source_id)),

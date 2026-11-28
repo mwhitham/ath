@@ -457,9 +457,15 @@ ALTER TABLE training_plans ADD COLUMN event_id TEXT REFERENCES events (record_id
 ALTER TABLE athlete_reports ADD COLUMN first_report_id TEXT REFERENCES athlete_reports (record_id);
 ALTER TABLE workout_sessions ADD COLUMN sport TEXT;
 ALTER TABLE workout_sessions ADD COLUMN machine TEXT;
+-- The fingerprint of the file a workout came from (D307), so an import finds a
+-- renamed copy of a file it already read.
+ALTER TABLE workout_sessions ADD COLUMN original_file_sha256 TEXT;
 ALTER TABLE planned_sessions ADD COLUMN sport TEXT;
 ALTER TABLE planned_sessions ADD COLUMN machine TEXT;
 
+CREATE INDEX workout_sessions_original_file_idx
+  ON workout_sessions (original_file_sha256)
+  WHERE original_file_sha256 IS NOT NULL;
 CREATE INDEX goals_event_idx ON goals (event_id) WHERE event_id IS NOT NULL;
 CREATE INDEX training_plans_event_idx ON training_plans (event_id) WHERE event_id IS NOT NULL;
 CREATE INDEX athlete_reports_first_report_idx

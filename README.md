@@ -140,7 +140,8 @@ The old npm package remains available for reading those files.
 ## Import provider data
 
 `ath import` reads Apple Health, WHOOP, Oura, Garmin, and Strava exports, GPX and FIT
-files, and complete Athletic Standard v1 packages. The first run is always a preview:
+files, and complete Athletic Standard v1 packages. A FIT file keeps every reading
+the device took, as device recordings beside the workout. The first run is always a preview:
 
 ```sh
 ath import ~/Downloads/apple_health_export.zip

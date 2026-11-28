@@ -149,6 +149,7 @@ pub const COLUMNS_ADDED_AFTER_2_1_0: &[(&str, &str)] = &[
     ("athlete_reports", "first_report_id"),
     ("workout_sessions", "sport"),
     ("workout_sessions", "machine"),
+    ("workout_sessions", "original_file_sha256"),
     ("planned_sessions", "sport"),
     ("planned_sessions", "machine"),
 ];

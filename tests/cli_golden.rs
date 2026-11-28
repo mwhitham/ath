@@ -249,6 +249,57 @@ fn step_five_as_four(text: &str) -> String {
     without_3_0_0_zero_counts(&out)
 }
 
+/// The device recordings a FIT import wrote in a scenario's database. 3.0.0
+/// keeps a FIT file's heart rate and route as recordings beside the workout
+/// (D305; `build-history/v3.0.0/appendix/cli-changes.md`, change 5).
+/// `tests/import_garmin.rs` checks that their readings equal what 2.1.0
+/// stored; here they are left out of the output and its counts.
+fn fit_recording_ids(work: &Path) -> Vec<String> {
+    let path = work.join("athlete.ath.sqlite");
+    let Ok(connection) = rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+    else {
+        return Vec::new();
+    };
+    let Ok(mut statement) = connection.prepare(
+        "SELECT records.record_id FROM records JOIN device_recordings USING (record_id)
+         JOIN workout_sessions ON workout_sessions.record_id = device_recordings.workout_session_id
+         WHERE workout_sessions.original_file_sha256 IS NOT NULL",
+    ) else {
+        return Vec::new();
+    };
+    statement.query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect()
+}
+
+fn without_fit_records(text: &str, ids: &[String]) -> String {
+    if ids.is_empty() {
+        return text.to_string();
+    }
+    let mut out = text.to_string();
+    for id in ids {
+        for form in [format!(",\"{id}\""), format!("\"{id}\",")] {
+            out = out.replace(&form, "");
+        }
+    }
+    let count = ids.len();
+    let mut lines: Vec<String> = Vec::new();
+    for line in out.split('\n') {
+        if line.trim_start().starts_with("device_recording: ") {
+            continue;
+        }
+        let line = match (line.strip_prefix("current records: "), line.find(" database (")) {
+            (Some(number), _) => format!("current records: {}", number.parse::<usize>().unwrap() - count),
+            (None, Some(at)) => {
+                let rest = &line[at + " database (".len()..];
+                let number: usize = rest.split(' ').next().unwrap().parse().unwrap();
+                format!("{} database ({} records)", &line[..at], number - count)
+            }
+            _ => line.to_string(),
+        };
+        lines.push(line);
+    }
+    lines.join("\n")
+}
+
 /// Remove an export manifest's count entries for the record types 3.0.0 adds,
 /// when every count in them is zero, as `tests/package_support` does.
 fn without_3_0_0_zero_counts(text: &str) -> String {
@@ -690,8 +741,10 @@ fn compare_group(group: &str) -> Vec<String> {
         }
         window.to = now_millis() + 5_000;
         let work_text = work.display().to_string();
+        let fit_ids = fit_recording_ids(&work);
         for (index, (step, (argv, actual))) in scenario["steps"].as_array().unwrap().iter().zip(runs).enumerate() {
-            let mut stdout = step_five_as_four(&normalize(&actual.stdout, &work_text, &mut window));
+            let raw = without_fit_records(&actual.stdout, &fit_ids);
+            let mut stdout = step_five_as_four(&normalize(&raw, &work_text, &mut window));
             if argv.first().map(String::as_str) == Some("apply") {
                 stdout = without_2_1_2_apply_fields(&stdout);
             }

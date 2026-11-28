@@ -365,6 +365,68 @@ pub fn split_into_blocks(readings: &[Reading], window_ms: u64) -> Vec<(u64, u64,
     blocks
 }
 
+/// The SHA-256 of a block's stored readings text, in lowercase hex.
+pub fn sha256_hex(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// One block as written: its reference in the record and its stored readings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlannedBlock {
+    pub block: RecordingBlockRef,
+    pub readings: BlockReadings,
+}
+
+/// The blocks of `readings` at `window_ms`. `version` gives each block's
+/// version from its window, part, and fingerprint: 1 for a new recording, or
+/// the stored version when a correction leaves the block unchanged.
+pub fn plan_blocks(
+    readings: &[Reading],
+    window_ms: u64,
+    mut version: impl FnMut(u64, u64, &str) -> u64,
+) -> Vec<PlannedBlock> {
+    split_into_blocks(readings, window_ms)
+        .into_iter()
+        .map(|(window, part, block)| {
+            let stored = BlockReadings::from_readings(&block);
+            let sha = sha256_hex(&stored.to_json());
+            PlannedBlock {
+                block: RecordingBlockRef {
+                    window_index: window,
+                    part,
+                    version: version(window, part, &sha),
+                    reading_count: block.len() as u64,
+                    first_offset_ms: block.first().map_or(0, |reading| reading.offset_ms),
+                    last_offset_ms: block.last().map_or(0, |reading| reading.offset_ms),
+                    sha256: sha,
+                },
+                readings: stored,
+            }
+        })
+        .collect()
+}
+
+/// The instant the last reading ends, in milliseconds after `start_at`.
+pub fn last_offset_ms(readings: &[Reading]) -> u64 {
+    readings.iter().map(|reading| reading.offset_ms + reading.duration_ms.unwrap_or(0)).max().unwrap_or(0)
+}
+
+impl DeviceRecordingData {
+    /// Fill the window, blocks, count, and end of a new recording from its
+    /// readings, exactly as the writer stores them at revision 1. An importer
+    /// uses this so a repeated import of the same readings matches.
+    pub fn fill_from_readings(&mut self, readings: &[Reading]) {
+        self.window_ms = choose_window_ms(readings);
+        let blocks = plan_blocks(readings, self.window_ms, |_, _, _| 1);
+        self.reading_count = blocks.iter().map(|planned| planned.block.reading_count).sum();
+        self.blocks = blocks.into_iter().map(|planned| planned.block).collect();
+        if let Some(start) = super::time::parse_utc_timestamp(&self.start_at) {
+            self.end_at = super::time::format_utc_millis(start + last_offset_ms(readings) as i64);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

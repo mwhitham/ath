@@ -1215,8 +1215,10 @@ revision. A write checks that each link names a record of the kind its role allo
 Erasure follows these links.
 
 Step 8 also adds nullable columns where readers filter on a new field:
-`goals.event_id`, `training_plans.event_id`, `athlete_reports.first_report_id`, and
-`sport` and `machine` on `workout_sessions` and `planned_sessions`.
+`goals.event_id`, `training_plans.event_id`, `athlete_reports.first_report_id`,
+`sport` and `machine` on `workout_sessions` and `planned_sessions`, and
+`workout_sessions.original_file_sha256`, the `original_file.sha256` an import uses
+to find a renamed copy of a file it already read.
 
 These child rows belong to their parent record state. They do not get independent
 record IDs. Correcting one creates a revision of the parent.
@@ -1436,6 +1438,22 @@ A v1 package import:
 - does not delete a local record merely because the package omits it;
 - accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, or `3.0.0` package;
 - refuses prerelease Athletic Standard versions below `1.0.0`.
+
+A FIT activity file (3.0.0) becomes one workout per session. The workout gets
+`sport` and `machine` from the session's sport and sub-sport, the device's totals
+under the standard summary names, one segment per lap, the weather as
+`environment`, and `original_file`. Each quantity the file's records hold becomes a
+`device_recording` linked to the workout: heart rate, position, power, cadence,
+speed, distance, altitude, and temperature. A reserved FIT value is a gap, a stored
+zero stays a zero, and a timer stop is a pause. Running and walking cadence is
+doubled to steps per minute. A developer field fills a standard field only when it
+says which one it stands for. The device's zone settings become `intensity_reference`
+records with `basis: device`, authored by `ath`, only when the device's own value
+changed (D303); a session's zone record wins over the file's zone settings, which
+win over the session's threshold power (D323). A device's maximum heart rate setting
+is not saved over a maximum from a test, the recordings, or a person (D321). A file
+whose fingerprint is already stored under another name is left out with the stored
+record's ID.
 
 An empty destination at database revision zero adopts the package database ID and
 exact database revision. A nonempty destination may merge only a package with the
