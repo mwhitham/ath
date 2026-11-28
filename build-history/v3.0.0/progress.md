@@ -548,4 +548,11 @@ These follow the guide and the decisions. Each is open to review.
     version back.
 72. **A merge with nothing new changes nothing,** not even the database revision, so
     a repeated sync is cheap and a repeated push is safe without a write receipt.
+73. **Choice 71 is replaced: a local copy holds a record changed on both copies, and
+    the person chooses.** D91 says a merge never chooses a conflict, and taking the
+    host's version on its own would do that. The sync merges everything else and
+    leaves the record as it is here. `package::sync::resolve_held` then keeps the
+    host's history, or keeps the host's history with the person's version as a new
+    revision on top, so both versions stay in the record. The person's version is
+    saved to a file until the choice is complete.
 

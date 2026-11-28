@@ -16,11 +16,11 @@
 //! - a record that is further on here than in the package keeps its own history.
 //!   Its changes have not reached the other copy yet;
 //! - a record changed on both copies is a conflict. A host refuses the whole
-//!   package. A local copy keeps the incoming history, after it saves the person's
-//!   own version in the review folder, so nothing they wrote is lost.
+//!   package. A local copy holds the record as it is and reports it; the person
+//!   then chooses with [`resolve_held`] (D91: a merge never chooses a conflict).
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
@@ -40,9 +40,20 @@ pub enum OnConflict {
     /// Refuse the whole package and change nothing. A host does this, so a
     /// person's change is never lost on the copy others read.
     Refuse,
-    /// Keep the incoming history. The person's own version is written to
-    /// `<review_folder>/<record_id>.json` first. A local copy does this.
-    KeepIncoming { review_folder: PathBuf },
+    /// Leave the record here as it is, merge everything else, and report the
+    /// record. A local copy does this, and keeps the package so the person can
+    /// choose later with [`resolve_held`].
+    Hold,
+}
+
+/// Which version of a held record to keep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keep {
+    /// The other copy's history, as it is. This copy's own changes are dropped.
+    Theirs,
+    /// The other copy's history, then this copy's version as a new revision on
+    /// top, so both versions stay in the history.
+    Mine,
 }
 
 /// What a merge did.
@@ -55,15 +66,8 @@ pub struct SyncMerge {
     /// Records further on here than in the package. Their changes are still to
     /// be sent.
     pub kept_here: Vec<String>,
-    /// Records changed on both copies, each with the file that holds the
-    /// person's own version.
-    pub conflicts: Vec<SavedVersion>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct SavedVersion {
-    pub record_id: String,
-    pub file: String,
+    /// Records changed on both copies, held as they are here.
+    pub conflicts: Vec<String>,
 }
 
 /// The records changed after `revision`, from this database's change log, or
@@ -152,8 +156,9 @@ fn plan_for(
     })
 }
 
-/// The person's own version of a conflicting record: what is here now, and
-/// every revision and deletion the other copy does not have.
+/// This copy's version of a held record: what is here now, and every revision
+/// and deletion the other copy does not have. It is written to a file before
+/// [`resolve_held`] changes anything, so a failure cannot lose it.
 fn own_version(connection: &rusqlite::Connection, record_id: &str, shared: u64) -> Result<Value> {
     let current = read::get_record(connection, record_id)?
         .ok_or_else(|| Error::other(format!("record {record_id} disappeared during a sync")))?;
@@ -167,7 +172,8 @@ fn own_version(connection: &rusqlite::Connection, record_id: &str, shared: u64) 
     map.insert(
         "explanation".into(),
         Value::String(
-            "This record changed on both copies. The record now holds the other copy's version. This file holds yours: look at it, and correct the record again if you want your version back.".into(),
+            "This record changed on both copies. This file holds this copy's version, saved while the choice was made."
+                .into(),
         ),
     );
     map.insert("current_record".into(), current.to_value());
@@ -216,13 +222,6 @@ fn keep_shared_history(store: &mut Store, record_id: &str, shared: u64) -> Resul
         tx.execute("UPDATE database_state SET current_revision = current_revision + 1 WHERE singleton_id = 1", [])?;
         Ok(())
     })
-}
-
-fn write_own_version(folder: &Path, record_id: &str, version: &Value) -> Result<PathBuf> {
-    crate::files::create_private_dir_all(folder)?;
-    let path = folder.join(format!("{record_id}.json"));
-    crate::files::durable::write_owner_only_durable(&path, json::to_deterministic_pretty(version).as_bytes())?;
-    Ok(path)
 }
 
 /// Merge a partial package from the same database into `store` (D313).
@@ -309,20 +308,16 @@ pub fn merge_changes(store: &mut Store, package: &Path, on_conflict: &OnConflict
                 })?;
                 outcome.deleted.push(record_id);
             }
-            Plan::Conflict { shared } => {
-                let OnConflict::KeepIncoming { review_folder } = on_conflict else {
-                    unreachable!("a host refused above")
-                };
-                let version = own_version(store.connection(), &record_id, shared)?;
-                let file = write_own_version(review_folder, &record_id, &version)?;
-                keep_shared_history(store, &record_id, shared)?;
-                outcome.conflicts.push(SavedVersion { record_id, file: file.display().to_string() });
+            Plan::Conflict { .. } => {
+                resolutions
+                    .push(PackageImportResolution { record_id: record_id.clone(), choice: ConflictChoice::Local });
+                outcome.conflicts.push(record_id);
             }
         }
     }
 
     let preview = preview_package_import(store, package)?;
-    let kept: BTreeSet<&str> = outcome.kept_here.iter().map(String::as_str).collect();
+    let kept: BTreeSet<&str> = outcome.kept_here.iter().chain(&outcome.conflicts).map(String::as_str).collect();
     if let Some(conflict) =
         preview.conflicts.iter().find(|conflict| conflict.record_id.as_deref().is_none_or(|id| !kept.contains(id)))
     {
@@ -338,4 +333,70 @@ pub fn merge_changes(store: &mut Store, package: &Path, on_conflict: &OnConflict
         apply_package_import(store, &preview, &resolutions)?;
     }
     Ok(outcome)
+}
+
+/// Settle a record that [`merge_changes`] held, with the package it came in.
+///
+/// Both choices first make this copy's history the start of the other copy's,
+/// and merge the package. With [`Keep::Mine`], this copy's version is then
+/// written as a new revision, or its deletion made again, and goes to the
+/// other copy at the next sync. This copy's version is saved beside the package
+/// as `mine-<record_id>.json` until the choice is complete.
+pub fn resolve_held(store: &mut Store, package: &Path, record_id: &str, keep: Keep) -> Result<SyncMerge> {
+    let loaded = load_package(package)?;
+    let revisions: Vec<&RecordRevision> =
+        loaded.revisions.iter().filter(|revision| revision.record_id == record_id).collect();
+    let deletion = loaded.deletions.iter().find(|deletion| deletion.record_id == record_id);
+    let Plan::Conflict { shared } = plan_for(store.connection(), record_id, &revisions, deletion)? else {
+        return Err(Error::refused(format!("record {record_id} is not held: it changed on only one copy")));
+    };
+    let mine = store.get_record(record_id)?.ok_or_else(|| Error::other(format!("record {record_id} is missing")))?;
+    let saved = package.with_file_name(format!("mine-{record_id}.json"));
+    crate::files::durable::write_owner_only_durable(
+        &saved,
+        json::to_deterministic_pretty(&own_version(store.connection(), record_id, shared)?).as_bytes(),
+    )?;
+    keep_shared_history(store, record_id, shared)?;
+    let merged = merge_changes(store, package, &OnConflict::Hold)?;
+    if keep == Keep::Mine {
+        let theirs =
+            store.get_record(record_id)?.ok_or_else(|| Error::other(format!("record {record_id} is missing")))?;
+        match (mine.is_deleted, theirs.is_deleted) {
+            (true, false) => {
+                store.apply(Changes {
+                    deletions: vec![Deletion {
+                        record_id: record_id.into(),
+                        expected_revision: theirs.current_revision,
+                        deleted_by: RecordActor::Athlete,
+                        deleted_at: None,
+                    }],
+                    ..Changes::default()
+                })?;
+            }
+            (false, true) => {
+                return Err(Error::refused(format!(
+                    "The other copy deleted record {record_id}, and a deleted record cannot be restored. Your version is saved in {}; log it again as a new record",
+                    saved.display()
+                )));
+            }
+            _ if !json::semantic_eq(&mine.data.to_value(), &theirs.data.to_value()) => {
+                store.apply(Changes {
+                    corrections: vec![crate::store::Correction {
+                        record_id: record_id.into(),
+                        expected_revision: theirs.current_revision,
+                        data: mine.data.clone(),
+                        extensions: crate::store::ExtensionsUpdate::Keep,
+                        changed_by: RecordActor::Athlete,
+                        became_known_at: None,
+                        became_known_at_basis: BecameKnownAtBasis::LocalWrite,
+                        stale_style: crate::store::write::StaleStyle::Revision,
+                    }],
+                    ..Changes::default()
+                })?;
+            }
+            _ => {}
+        }
+    }
+    let _ = std::fs::remove_file(&saved);
+    Ok(merged)
 }

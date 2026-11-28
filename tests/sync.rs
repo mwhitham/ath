@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use athleticstandard::json;
 use athleticstandard::model::*;
-use athleticstandard::package::sync::{merge_changes, records_changed_since, OnConflict};
+use athleticstandard::package::sync::{merge_changes, records_changed_since, resolve_held, Keep, OnConflict};
 use athleticstandard::package::{
     apply_package_import, erase_record, export_package, preview_erasure, preview_package_import, ExportOptions,
 };
@@ -136,9 +136,7 @@ fn changes_move_both_ways_with_the_same_history() {
 
     // The device takes the host's changes and keeps its own.
     let pulled = partial(&host, &folder, "pull", records_changed_since(&host, host_since).unwrap().unwrap());
-    let review = folder.join("review");
-    let merged =
-        merge_changes(&mut device, &pulled, &OnConflict::KeepIncoming { review_folder: review.clone() }).unwrap();
+    let merged = merge_changes(&mut device, &pulled, &OnConflict::Hold).unwrap();
     assert_eq!((merged.added, merged.changed), (1, 1));
     assert!(merged.conflicts.is_empty());
     assert_eq!(note(&device, FIRST), "First, corrected on the host.");
@@ -161,29 +159,52 @@ fn changes_move_both_ways_with_the_same_history() {
 }
 
 #[test]
-fn a_record_changed_on_both_copies_is_refused_by_the_host_and_saved_for_review_on_the_device() {
-    let folder = maintenance_support::temporary_dir("ath-sync-conflict-");
-    let (mut host, mut device) = two_copies(&folder);
-    correct(&mut host, FIRST, "The host's version.");
-    correct(&mut device, FIRST, "The device's version.");
+fn a_record_changed_on_both_copies_is_refused_by_the_host_and_held_on_the_device() {
+    for keep in [Keep::Theirs, Keep::Mine] {
+        let folder = maintenance_support::temporary_dir("ath-sync-conflict-");
+        let (mut host, mut device) = two_copies(&folder);
+        correct(&mut host, FIRST, "The host's version.");
+        correct(&mut device, FIRST, "The device's version.");
+        correct(&mut host, SECOND, "Second, on the host.");
 
-    let pushed = partial(&device, &folder, "push", ids(&[FIRST]));
-    let before = host.database_revision().unwrap();
-    let refused = merge_changes(&mut host, &pushed, &OnConflict::Refuse).unwrap_err();
-    assert!(refused.to_string().contains(FIRST), "{refused}");
-    assert_eq!(host.database_revision().unwrap(), before);
-    assert_eq!(note(&host, FIRST), "The host's version.");
+        // The host refuses and changes nothing.
+        let pushed = partial(&device, &folder, "push", ids(&[FIRST]));
+        let before = host.database_revision().unwrap();
+        let refused = merge_changes(&mut host, &pushed, &OnConflict::Refuse).unwrap_err();
+        assert!(refused.to_string().contains(FIRST), "{refused}");
+        assert_eq!(host.database_revision().unwrap(), before);
 
-    let pulled = partial(&host, &folder, "pull", ids(&[FIRST]));
-    let review = folder.join("review");
-    let merged =
-        merge_changes(&mut device, &pulled, &OnConflict::KeepIncoming { review_folder: review.clone() }).unwrap();
-    assert_eq!(merged.conflicts.len(), 1);
-    assert_eq!(note(&device, FIRST), "The host's version.");
-    assert_eq!(history(&device, FIRST), history(&host, FIRST));
-    let saved = std::fs::read_to_string(&merged.conflicts[0].file).unwrap();
-    assert!(saved.contains("The device's version."), "{saved}");
-    assert!(athleticstandard::store::check::check_database(&device).unwrap().valid);
+        // The device takes everything else and holds the record as it is.
+        let pulled = partial(&host, &folder, "pull", ids(&[FIRST, SECOND]));
+        let merged = merge_changes(&mut device, &pulled, &OnConflict::Hold).unwrap();
+        assert_eq!(merged.conflicts, vec![FIRST.to_string()]);
+        assert_eq!(note(&device, FIRST), "The device's version.");
+        assert_eq!(note(&device, SECOND), "Second, on the host.");
+
+        // The person chooses.
+        resolve_held(&mut device, &pulled, FIRST, keep).unwrap();
+        assert!(!folder.join(format!("mine-{FIRST}.json")).exists());
+        assert!(athleticstandard::store::check::check_database(&device).unwrap().valid);
+        let host_history = history(&host, FIRST);
+        let device_history = history(&device, FIRST);
+        assert_eq!(device_history[..2], host_history[..]);
+        match keep {
+            Keep::Theirs => {
+                assert_eq!(device_history.len(), 2);
+                assert_eq!(note(&device, FIRST), "The host's version.");
+            }
+            Keep::Mine => {
+                // Both versions stay in the history, and the host now takes the device's.
+                assert_eq!(device_history.len(), 3);
+                assert_eq!(note(&device, FIRST), "The device's version.");
+                let pushed = partial(&device, &folder, "push-again", ids(&[FIRST]));
+                merge_changes(&mut host, &pushed, &OnConflict::Refuse).unwrap();
+                assert_eq!(history(&host, FIRST), history(&device, FIRST));
+            }
+        }
+        // Resolving again is refused: the record is no longer held.
+        assert!(resolve_held(&mut device, &pulled, FIRST, keep).is_err());
+    }
 }
 
 #[test]
@@ -192,8 +213,7 @@ fn a_change_still_to_be_sent_is_kept_when_an_older_copy_arrives() {
     let (host, mut device) = two_copies(&folder);
     correct(&mut device, FIRST, "Not sent yet.");
     let older = partial(&host, &folder, "older", ids(&[FIRST]));
-    let merged =
-        merge_changes(&mut device, &older, &OnConflict::KeepIncoming { review_folder: folder.join("review") }).unwrap();
+    let merged = merge_changes(&mut device, &older, &OnConflict::Hold).unwrap();
     assert_eq!(merged.kept_here, vec![FIRST.to_string()]);
     assert_eq!(note(&device, FIRST), "Not sent yet.");
 }
@@ -217,9 +237,7 @@ fn deletions_and_erasures_arrive_as_the_other_copy_made_them() {
     erase_record(&mut host, &preview, ErasureReasonCode::AthleteRequest, None).unwrap();
 
     let pulled = partial(&host, &folder, "pull", records_changed_since(&host, since).unwrap().unwrap());
-    let merged =
-        merge_changes(&mut device, &pulled, &OnConflict::KeepIncoming { review_folder: folder.join("review") })
-            .unwrap();
+    let merged = merge_changes(&mut device, &pulled, &OnConflict::Hold).unwrap();
     assert_eq!(merged.deleted, vec![FIRST.to_string()]);
     assert_eq!(merged.erased, vec![SECOND.to_string()]);
     assert!(device.get_record(FIRST).unwrap().unwrap().is_deleted);
@@ -271,6 +289,6 @@ fn a_recording_arrives_with_every_reading() {
     })
     .unwrap();
     let pulled = partial(&host, &folder, "pull", records_changed_since(&host, since).unwrap().unwrap());
-    merge_changes(&mut device, &pulled, &OnConflict::KeepIncoming { review_folder: folder.join("review") }).unwrap();
+    merge_changes(&mut device, &pulled, &OnConflict::Hold).unwrap();
     assert_eq!(device.recording_readings(POWER, None).unwrap(), readings);
 }
