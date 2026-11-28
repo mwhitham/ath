@@ -114,7 +114,7 @@ impl Db {
             Db::Local(connection) => {
                 let guard = connection.clone().lock_owned().await;
                 guard.execute_batch("BEGIN IMMEDIATE; PRAGMA defer_foreign_keys = ON;")?;
-                Ok(Tx::Local { guard: Some(guard) })
+                Ok(Tx::Local { guard: Some(guard), foreign_keys_off: false })
             }
             Db::Remote(database) => {
                 let connection = database.connect()?;
@@ -131,15 +131,37 @@ impl Db {
     }
 }
 
+impl Db {
+    /// An immediate write transaction with foreign keys switched off, for a
+    /// migration step that rebuilds a table (D292). The caller checks
+    /// `PRAGMA foreign_key_check` before `commit`. Foreign keys are switched on
+    /// again when the transaction ends.
+    pub async fn rebuild_transaction(&self) -> DbResult<Tx> {
+        match self {
+            Db::Local(connection) => {
+                let guard = connection.clone().lock_owned().await;
+                guard.execute_batch("PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE;")?;
+                Ok(Tx::Local { guard: Some(guard), foreign_keys_off: true })
+            }
+            Db::Remote(database) => {
+                let connection = database.connect()?;
+                connection.execute("PRAGMA foreign_keys = OFF", ()).await?;
+                let transaction = connection.transaction_with_behavior(libsql::TransactionBehavior::Immediate).await?;
+                Ok(Tx::Remote { transaction: Some(transaction), _connection: connection })
+            }
+        }
+    }
+}
+
 pub enum Tx {
-    Local { guard: Option<OwnedMutexGuard<rusqlite::Connection>> },
+    Local { guard: Option<OwnedMutexGuard<rusqlite::Connection>>, foreign_keys_off: bool },
     Remote { transaction: Option<libsql::Transaction>, _connection: libsql::Connection },
 }
 
 impl Tx {
     pub async fn execute(&mut self, sql: &str, params: Vec<SqlValue>) -> DbResult<u64> {
         match self {
-            Tx::Local { guard } => {
+            Tx::Local { guard, .. } => {
                 let connection = guard.as_ref().expect("open transaction");
                 Ok(connection.execute(sql, rusqlite::params_from_iter(params.iter()))? as u64)
             }
@@ -152,7 +174,7 @@ impl Tx {
 
     pub async fn query(&mut self, sql: &str, params: Vec<SqlValue>) -> DbResult<Vec<Row>> {
         match self {
-            Tx::Local { guard } => query_local(guard.as_ref().expect("open transaction"), sql, &params),
+            Tx::Local { guard, .. } => query_local(guard.as_ref().expect("open transaction"), sql, &params),
             Tx::Remote { transaction, .. } => {
                 let transaction = transaction.as_ref().expect("open transaction");
                 let mut rows =
@@ -165,7 +187,7 @@ impl Tx {
     /// Several statements as one script, in one round trip.
     pub async fn execute_batch(&mut self, sql: &str) -> DbResult<()> {
         match self {
-            Tx::Local { guard } => Ok(guard.as_ref().expect("open transaction").execute_batch(sql)?),
+            Tx::Local { guard, .. } => Ok(guard.as_ref().expect("open transaction").execute_batch(sql)?),
             Tx::Remote { transaction, .. } => {
                 transaction.as_ref().expect("open transaction").execute_batch(sql).await?;
                 Ok(())
@@ -175,10 +197,16 @@ impl Tx {
 
     pub async fn commit(mut self) -> DbResult<()> {
         match &mut self {
-            Tx::Local { guard } => {
+            Tx::Local { guard, foreign_keys_off } => {
                 let connection = guard.take().expect("open transaction");
-                connection.execute_batch("COMMIT")?;
-                Ok(())
+                let committed = connection.execute_batch("COMMIT");
+                if committed.is_err() {
+                    let _ = connection.execute_batch("ROLLBACK");
+                }
+                if *foreign_keys_off {
+                    connection.execute_batch("PRAGMA foreign_keys = ON")?;
+                }
+                Ok(committed?)
             }
             Tx::Remote { transaction, .. } => {
                 transaction.take().expect("open transaction").commit().await?;
@@ -190,8 +218,11 @@ impl Tx {
 
 impl Drop for Tx {
     fn drop(&mut self) {
-        if let Tx::Local { guard: Some(connection) } = self {
+        if let Tx::Local { guard: Some(connection), foreign_keys_off } = self {
             let _ = connection.execute_batch("ROLLBACK");
+            if *foreign_keys_off {
+                let _ = connection.execute_batch("PRAGMA foreign_keys = ON");
+            }
         }
         // A libSQL transaction dropped without commit is rolled back by the client.
     }

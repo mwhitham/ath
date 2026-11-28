@@ -246,6 +246,7 @@ ath-host setup   --config <file> --issuer <issuer> --subject <subject> [--name <
 ath-host invite  --config <file> [--days <n>]
 ath-host backup  --config <file> --output <folder>
 ath-host restore --config <file> --athlete <athlete id> --package <zip>
+ath-host migrate --config <file> --backup <folder> [--athlete <athlete id>]
 ath-host version
 ```
 
@@ -262,13 +263,16 @@ ath-host version
 - `backup` writes each athlete's complete package as a zip (section 10.2).
 - `restore` replaces one athlete's record from such a zip, in directory mode only
   (section 10.3).
-- `version` prints `ath-host 2.1.3`.
+- `migrate` brings athletes' databases an older host wrote to this version's SQL
+  step, keeping a restore copy of each first (section 10.8).
+- `version` prints `ath-host 3.0.0`.
 
 `setup`, `invite`, and `backup` can run while the host serves. They do not delete the
 host's working copies or staged files. In remote mode, give `backup` its own data
 folder: copy the configuration file and change `data_directory`. `backup` builds a
 working copy of every athlete in its data folder, and two processes must not share
-one working copy. `restore` refuses to run while a host serves the data folder.
+one working copy. `restore` and `migrate` refuse to run while a host serves the data
+folder.
 
 ### 4.3 The data folder
 
@@ -1137,6 +1141,39 @@ not rely on Litestream for these databases yet.
   gets `409 request_conflict` instead of its first answer.
 - The host has no sessions of its own to end after a restore. Sign-in sessions belong
   to the provider.
+
+### 10.8 Upgrading: `ath-host migrate`
+
+A host of this version writes SQL step 8. A 2.1.3 host wrote step 7. A host that
+meets a database at an older step refuses requests for that record with
+`500 internal`, and its log names the record and says to run `migrate`. Run it once
+after you install the new version, before you start serving:
+
+1. Stop every host copy. `migrate` refuses to run while a host uses its data folder,
+   and in remote mode a database that changes during the run is left as it was.
+2. In remote mode on Turso Cloud, note the time. The provider's point-in-time
+   restore can return each database to that moment.
+3. Run `ath-host migrate --config <file> --backup <folder>`. With `--athlete`, it
+   migrates only that record. It prints one line for each athlete.
+
+What it keeps in `<folder>/<athlete id>/` before it changes anything:
+
+- **Directory mode:** `athlete-step-7.ath.sqlite`, the library's verified backup of
+  the record, as `ath migrate` makes (D124).
+- **Remote mode** (D258): `server-step-7.ath.sqlite`, a copy of every table of the
+  server database, checked row for row against the server. The host then migrates a
+  second copy with the library, checks it with the database check, and exports the
+  complete package from it with every attachment file from the bucket, as
+  `athlete-step-8.zip`. If the copy, the check, or the export fails, the server is
+  not changed. The server is then migrated in one transaction, with foreign keys
+  off and checked before the commit, and compared row for row with the migrated
+  copy.
+
+A record already at step 8 is left alone, so running `migrate` again is safe. To
+undo a remote migration, use the provider's restore to the time you noted (section
+10.5), or load `server-step-7.ath.sqlite` into the database with the server's own
+tools. Then run the earlier host version. To undo in directory mode, put
+`athlete-step-7.ath.sqlite` back as the record's `athlete.ath.sqlite`.
 
 ## 11. Security and trust
 

@@ -21,6 +21,9 @@ use athleticstandard::store::replica::{
     schema_scripts, Changeset, ReplayStatement, SqlValue, TableRows, TableShape, NOT_COPIED,
 };
 use athleticstandard::store::{CreateOptions, OpenOptions, Store};
+
+mod migrate;
+pub use migrate::Migrated;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::config::{Config, Provision, StorageConfig};
@@ -622,6 +625,22 @@ impl Remote {
 
     async fn rebuild(&self, storage: &Storage, resource_id: &str) -> ApiResult<()> {
         let server = self.server(resource_id).await?;
+        // A database an older host wrote needs `ath-host migrate` first. The reason
+        // goes to the operator's log; the caller sees an internal error.
+        let step = server
+            .query("SELECT sql_schema_version FROM database_metadata WHERE singleton_id = 1", Vec::new())
+            .await
+            .map_err(|error| ApiError::internal("reading a server database", error))?;
+        let step = crate::db::first_integer(&step).unwrap_or(0) as u32;
+        if step != athleticstandard::store::migrate::SQL_SCHEMA_VERSION {
+            return Err(ApiError::internal(
+                "opening a server database",
+                format!(
+                    "{resource_id} is at SQL step {step}, and this host writes step {}; stop the host and run ath-host migrate",
+                    athleticstandard::store::migrate::SQL_SCHEMA_VERSION
+                ),
+            ));
+        }
         let mut tables = Vec::new();
         for shape in &self.shapes {
             if NOT_COPIED.contains(&shape.name.as_str()) {

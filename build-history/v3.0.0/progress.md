@@ -12,7 +12,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 6 | Calculations and their research | done |
 | 7 | References and lookup command | done |
 | 8 | Core and WebAssembly | done |
-| 9 | `ath` connects to a host; host permissions; large writes; test kit | in progress: permissions and large writes done; gate 2 passes |
+| 9 | `ath` connects to a host; host permissions; large writes; test kit | in progress: permissions, large writes, and `ath-host migrate` done; gate 2 passes |
 | 10 | Guides | not started |
 | 11 | Synthetic journey and release evidence | not started |
 
@@ -73,7 +73,7 @@ These follow the guide and the decisions. Each is open to review.
   way an older program did. Step 6 moves both skills to the new operations, which
   read the maximum from an intensity reference.
 - The host has no way yet to move a remote database from step 7 to step 8. Step 9
-  adds it, with a provider restore point and a complete export first (D258).
+  adds it, with a provider restore point and a complete export first (D258). Done in step 9, part 3.
 - One citation in `build-history/v3.0.0/appendix/maximum-heart-rate-study.md` has an
   author surname that the pre-push word check flags. A push needs the maintainer to
   review that line.
@@ -480,4 +480,39 @@ These follow the guide and the decisions. Each is open to review.
 65. **The commit's receipt is keyed on the write ID.** A repeat with the same key
     gets the first answer even after the pieces are removed, so a client that lost
     the answer can ask again safely.
+
+## Step 9, part 3: `ath-host migrate`
+
+- `ath-host migrate --config <file> --backup <folder> [--athlete <id>]` brings each
+  athlete's database from SQL step 7 to step 8. It refuses to run while a host uses
+  the data folder. A host that meets a step-7 database refuses that record and
+  logs that `migrate` is needed.
+- Directory mode runs the library's migration with its verified backup (D124).
+- Remote mode (D258), in order: a copy of every table of the server database,
+  checked row for row; a trial migration of a second copy, the database check, and
+  the complete package with every attachment from the bucket; the server's steps in
+  one transaction with foreign keys off and `PRAGMA foreign_key_check` before the
+  commit; a row-for-row comparison of the server with the trial copy. A failure
+  before the server transaction leaves the server unchanged.
+- Gate 4 on the stand-in server: the invented 2.1.0 demo, brought to step 7, moves
+  to step 8 with every row of every step-7 column unchanged and the new tables
+  empty, in both modes (`host/tests/migrate.rs`). With an attachment file missing
+  from the bucket, the export fails and the server stays at step 7.
+- `docs/hosting.md` section 10.8 is the operator's procedure.
+- 894 Rust tests and 104 npm tests pass; 17 Rust tests and 1 npm test are ignored.
+
+66. **The restore point in remote mode is the host's own checked copy of the server
+    database,** for every provider. A plain libSQL server has no restore point a
+    program can ask for, so the host cannot rely on one. On Turso Cloud, the guide
+    also tells the operator to note the time, because the provider's point-in-time
+    restore can return each database to it. The complete package is the second
+    safeguard D258 asks for.
+67. **The package comes from a migrated copy, not from the server.** This version
+    cannot read a step-7 database as a record, so the trial migration runs first and
+    the export is made from its result. The trial also proves that the step runs on
+    this data before the server is touched.
+68. **`migrate` moves only from step 7.** Every database a 2.1.3 host made is at step
+    7. An older server database is refused with advice to export it and restore the
+    package, because step 2 needs the library's repair, which runs only on a local
+    file.
 
