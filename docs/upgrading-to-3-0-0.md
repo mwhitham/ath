@@ -21,15 +21,26 @@ Check what you have with `ath --version`.
 
 ## A database
 
-A 2.1.3 database is at SQL schema step 7; 3.0.0 writes step 8. `ath` refuses to
-write to an older database until it is migrated. Run:
+A 2.1.3 database is at SQL schema step 7; 3.0.0 writes step 8. An older 2.x
+database goes through each step it is missing, in the same run. `ath` refuses to
+write to an older database until it is migrated.
+
+First look at the plan. It names the steps, the backup it will make, and the
+database ID:
 
 ```sh
 ath migrate
 ```
 
-It shows a preview, makes a verified backup beside the database, and asks before it
-writes. Step 8 rebuilds the `records` table once, so record types become rows of a
+Then apply it. At a terminal, `ath migrate --yes` asks you to type the database ID.
+In a script, give it:
+
+```sh
+ath migrate --yes --confirm-migration <database-id>
+```
+
+It makes a verified backup beside the database, then migrates in one transaction.
+Step 8 rebuilds the `records` table once, so record types become rows of a
 new `record_types` table, and adds the tables for the new record types and
 recordings. Every record, revision, and typed row stays as it was. Then check it:
 
@@ -40,7 +51,15 @@ ath check
 A 2.x program refuses a step-8 database. To go back, put the backup that
 `ath migrate` named in place of the database.
 
-A 2.x package imports into 3.0.0 with `ath import <package>`, as before.
+A 2.x package restores into a new, empty 3.0.0 database:
+
+```sh
+ath init --yes --empty
+ath import <package> --yes
+```
+
+`ath init` without `--empty` writes its own records, and a package from another
+database is not merged into them.
 
 ## A hosted record
 
@@ -75,19 +94,26 @@ new writes (D301). A maximum belongs to the athlete, not to one workout.
 
 - Records that hold them stay as they are and export as before.
 - `ath correct` on such a workout drops both fields, lists them under
-  `dropped_fields`, and offers the maximum as an `intensity_reference`.
+  `dropped_fields`, and shows the maximum it held under
+  `offered_intensity_reference`. It does not save it.
 - `heart-rate-zones` and `training-load-heart-rate` now read the maximum from a
-  `maximum_heart_rate` intensity reference. Save one before you run them, by
-  accepting the offer from `ath correct`, with `ath log`, or with
-  `ath apply maximum-heart-rate --save --yes`.
+  `maximum_heart_rate` intensity reference. Log one before you run them, as a
+  structured `intensity_reference` record with `ath log` (the `maximum-heart-rate`
+  skill shows the record). The `maximum-heart-rate` skill can work a value out
+  from your recordings or your age; it saves the calculation, not the reference,
+  so log the reference after you check the value.
+- A reference counts for a workout only when its `effective_date` is on or before
+  the workout's date (SPEC.md section 6.25). Date it early enough to cover the
+  workouts you want to read.
 
 ## Imports
 
 - A FIT file brings every reading as device recordings, with the device's own
-  threshold settings as intensity references (cli-changes 5).
+  threshold settings as intensity references
+  ([cli-changes](../build-history/v3.0.0/appendix/cli-changes.md), change 5).
 - Every import fills `sport` and `machine`. The Apple, WHOOP, and Strava importers
   read more: cycling recordings, FTP, environment, illness, injury, and the original
-  FIT files in a Strava export (cli-changes 6).
+  FIT files in a Strava export (change 6).
 - `ath recordings` reads a recording's readings, or one quantity across recordings
   in a time range.
 

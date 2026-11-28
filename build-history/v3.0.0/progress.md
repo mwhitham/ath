@@ -13,7 +13,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 7 | References and lookup command | done |
 | 8 | Core and WebAssembly | done |
 | 9 | `ath` connects to a host; host permissions; large writes; test kit | done: gate 2 passes, and the test kit passes against `ath-host` in both modes |
-| 10 | Guides | not started |
+| 10 | Guides | done: each followed by an independent reader, and fixed |
 | 11 | Synthetic journey and release evidence | not started |
 
 ## Step 2: what was built
@@ -652,4 +652,25 @@ These follow the guide and the decisions. Each is open to review.
   like the qualification suite. The invented 2.1.0 demo at step 7 moved to step 8
   on the server in 0.55 s, with every step-7 row unchanged. The qualification suite
   passes on the same server: scenarios in 5.9 s, a report save in 53 ms (median).
+
+## Step 10: the guides, checked by an independent reader
+
+- An independent reader followed each guide in a clean checkout. `hosting.md`
+  could be followed: the host built and served, and every route that needs no
+  sign-in matched. `contributing-a-calculation.md` and `upgrading-to-3-0-0.md`
+  could not be followed as written.
+- Fixed from that reading:
+  - The calculation guide gives the real path of the threshold arithmetic
+    (`core/src/thresholds.rs`), says only `core/` is in the WebAssembly build,
+    names every place an operation must be connected for one-record and window
+    methods, says skills are built in by `build.rs`, and names
+    `SKILLS_ADDED_AFTER_2_1_0` in `tests/cli_golden.rs`.
+  - The upgrade guide gives `ath migrate --yes` and `--confirm-migration`, the
+    `ath init --yes --empty` step before restoring a package, and the true way to
+    save a maximum heart rate: log an `intensity_reference`, dated on or before the
+    workouts. `ath correct` shows the old maximum but does not save it.
+  - The hosting guide says the API description is built, lists
+    `staging/writes/`, says `--days` above 90 is cut to 90, and puts "Keeping a
+    copy in step" at 7.8 before "Not in version 1 yet" at 7.9.
+- Step 10 is done.
 

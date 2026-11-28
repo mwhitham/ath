@@ -41,7 +41,7 @@ What is built today:
 | `ath-host backup` and `ath-host restore` (section 10) | Built and covered by tests. `restore` works in directory mode only. |
 | A Litestream recipe | Not published. It has not been run with the library (D264). |
 | Clients: the npm host client `connectHost`, a starter app, and an example MCP server | Built. See section 7. |
-| A generated description of the API in `schema/host-api/1/` (D266) | Not built. Section 7 is written from `host/src/api.rs` and `host/src/moves.rs`. |
+| A generated description of the API (D266) | Built: `schema/3.0.0/host-api.json`, from the operation table in `host/src/operations.rs` (section 7). |
 
 ## 2. Choosing a backend
 
@@ -287,6 +287,7 @@ In directory mode the data folder looks like this:
 <data>/athletes/<resource-id>/attachments/         that athlete's attachment files
 <data>/athletes/<resource-id>.replaced-<time>/     the record a restore replaced, kept until you remove it
 <data>/staging/uploads/<resource-id>/<upload-id>   uploaded files waiting for a record, for at most one hour
+<data>/staging/writes/<resource-id>/<write-id>     staged writes waiting for their commit, for at most 24 hours (section 7.4)
 <data>/staging/exports/  packages/  verify/  restore/   temporary folders for exports, package uploads, backup checks, and restores
 ```
 
@@ -345,7 +346,7 @@ ath-host invite --config /etc/ath-host/ath-host.json --days 14
 ```
 
 The command prints a code and the time it expires. A code lasts 7 days unless
-`--days` says otherwise, from 1 to 90. It works once. The person signs in through an
+`--days` says otherwise, from 1 to 90; a larger number is cut to 90. It works once. The person signs in through an
 app, and the app sends `POST /v1/athletes` with `{"invitation": "<code>"}`. The host
 stores only a hash of the code.
 
@@ -660,7 +661,7 @@ reads the provider from the host's protected-resource metadata (section 6.4), wa
 on a loopback address, and keeps the refresh token in the computer's password store.
 Register `ath` with the provider as a public client with the redirect
 `http://127.0.0.1/callback` on any port, and add its app ID to `allowed_clients` if
-you set that list. Section 7.9 describes how the copy then stays in step.
+you set that list. Section 7.8 describes how the copy then stays in step.
 
 ### 6.4 MCP clients and protected-resource metadata
 
@@ -865,7 +866,7 @@ While a record is frozen or staged for a move, every write below gets
 |---|---|---|
 | `PUT /v1/athletes/{id}/package` | A zip of a complete package folder (the files `ath export` writes, at the root of the zip). Not JSON. | `database_revision`. Only an empty record accepts a package: otherwise `422 refused`. |
 | `GET /v1/athletes/{id}/export?since=<revision>` | `since` is optional. | The complete package as `application/zip`. The `x-manifest-digest` header is the SHA-256 of `export-manifest.json`. With `since`, the partial package of the records changed after that revision, each with its complete history; its manifest says `partial: true` (D313). A `since` the change list no longer reaches gets `409 stale`; download the complete package instead. |
-| `POST /v1/athletes/{id}/merge` | A zip of a partial package from another copy of this record. Not JSON. | `from_revision` (the database revision before the merge), `database_revision`, `added`, `changed`, `deleted`, `erased`. The package merges as section 7.9 describes. A record that changed here too gets `409 stale`, and nothing changes. A coach's revision or deletion, or a coach's authorship the record does not already hold, gets `422 refused`. The same package again changes nothing. |
+| `POST /v1/athletes/{id}/merge` | A zip of a partial package from another copy of this record. Not JSON. | `from_revision` (the database revision before the merge), `database_revision`, `added`, `changed`, `deleted`, `erased`. The package merges as section 7.8 describes. A record that changed here too gets `409 stale`, and nothing changes. A coach's revision or deletion, or a coach's authorship the record does not already hold, gets `422 refused`. The same package again changes nothing. |
 | `GET /v1/athletes/{id}/changes?since=<revision>` | `since` is required. | `from`, `to`, `complete`, and `changes`: each with `database_revision`, `record_id`, `record_revision`, and `kind` (`revision`, `deletion`, or `erasure`; an erasure has `record_revision` 0). When `complete` is false, the log does not reach back to `since`; download the export instead. A `since` beyond the current revision gets `409 stale`. |
 | `GET /v1/athletes/{id}/records?record_type=<type>&limit=<n>` | Both parameters optional. | `records`: current records, oldest first, at most `limit` (default and maximum `page_size`). There is no next-page cursor in version 1. Use the export or the changes route to read everything. |
 | `GET /v1/athletes/{id}/records/{record_id}` | None | `record` and `revisions`, the complete history. |
@@ -927,7 +928,7 @@ Section 9 explains the order of the steps.
 | `POST /v1/transfers/{transfer_id}/verify` | Anyone who holds the code; the destination host calls it | `activation`, `destination`, `manifest_digest` | `verified`: `true`. The code works once. Anything that does not match gets `404 not_found`. |
 | `GET /v1/athletes/{id}/move/recovery-copy` | Owner, on the source, after `retire` | None | The retired record's package as `application/zip`, with `x-manifest-digest`. A record that is not retired gets `409 stale`. |
 
-### 7.9 Keeping a copy in step
+### 7.8 Keeping a copy in step
 
 `ath` keeps a local copy of a hosted record and works on it offline (D313). Any app
 can do the same with two routes:
@@ -948,7 +949,7 @@ own history. A record that changed on both copies is a conflict: the host refuse
 the package, and the local copy holds the record until the person chooses which
 version to keep (D91). The library's `package::sync` module does all of this.
 
-### 7.8 Not in version 1 yet
+### 7.9 Not in version 1 yet
 
 - Signed download links for attachments, and cancelling an upload.
 - A label for a record restored from a device copy when the source cannot be reached,
@@ -1295,7 +1296,7 @@ calls `GET /v1/athletes/{id}/export` of API version 1 (section 7.4). It checks t
   record for this.
 
 It also reports, as optional, whether the host sends the partial packages that
-`ath host sync` uses (section 7.9). It exits 1 when a required check fails, and
+`ath host sync` uses (section 7.8). It exits 1 when a required check fails, and
 `--json` gives the report as data. `ath-host` passes it in both modes
 (`host/tests/test_kit.rs`).
 
