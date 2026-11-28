@@ -3500,10 +3500,10 @@
         "description": "A current record, as in `records` of the package schema, or a measurement sample, as in `records` of the measurement-series schema.",
         "anyOf": [
           {
-            "$ref": "../../3.0.0/athleticstandard.schema.json#/properties/records/items"
+            "$ref": "../../2.1.3/athleticstandard.schema.json#/properties/records/items"
           },
           {
-            "$ref": "../../3.0.0/measurement-series.schema.json#/properties/records/items"
+            "$ref": "../../2.1.3/measurement-series.schema.json#/properties/records/items"
           }
         ]
       },
@@ -3511,10 +3511,10 @@
         "description": "One revision of a record, as in `record_revisions` of the package schema or of the measurement-series schema.",
         "anyOf": [
           {
-            "$ref": "../../3.0.0/athleticstandard.schema.json#/properties/record_revisions/items"
+            "$ref": "../../2.1.3/athleticstandard.schema.json#/properties/record_revisions/items"
           },
           {
-            "$ref": "../../3.0.0/measurement-series.schema.json#/properties/record_revisions/items"
+            "$ref": "../../2.1.3/measurement-series.schema.json#/properties/record_revisions/items"
           }
         ]
       },

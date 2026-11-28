@@ -9,10 +9,10 @@
 //!
 //! The current version's generated schema files (`schema/<version>/` and
 //! `schema/athleticstandard.schema.json`) are checked by `tests/generated.rs`.
-//! The host API description (`schema/host-api/`) is generated too, and
-//! `host/tests/generated.rs` checks it (D271). It names the record schema of
-//! the current version, so it is not pinned here. How a released API
-//! description is kept is decided in the 3.0.0 build (build-history/v3.0.0/progress.md).
+//! The host API description of the current version
+//! (`schema/<version>/host-api.json`) is generated too, and
+//! `host/tests/generated.rs` checks it (D271, D324). The copy released with
+//! 2.1.3, `schema/host-api/1/openapi.json`, is pinned below.
 //! The current SQL migration step is still part of this build. When a version
 //! is released, its files join the list below.
 
@@ -53,6 +53,7 @@ const PUBLISHED: &[(&str, &str)] = &[
     ("schema/2.1.3/athleticstandard.schema.json", "39a0a2b9613e70f08d52f324afbb7a2156d9ed9cabf8b3e0738b54bca0b12156"),
     ("schema/2.1.3/export-manifest.schema.json", "22f5028fc22529930b7ef7ceb34acf0eccdfd68fe25ac894c9a72a2f6372cb29"),
     ("schema/2.1.3/measurement-series.schema.json", "62973d5f4112f42db6674c14642c3e02c86c4cdc349703b6d75205da6889c9e1"),
+    ("schema/host-api/1/openapi.json", "15c96d65d3a23b28bc9a02a02259f521f01d9e2a6b80d826b8a1ab1a0fe1053a"),
 ];
 
 fn repository() -> PathBuf {
@@ -107,7 +108,6 @@ fn every_historical_schema_and_migration_is_pinned() {
         .iter()
         .filter(|path| !PUBLISHED.iter().any(|(pinned, _)| pinned == path))
         .filter(|path| !path.starts_with(&generated_folder) && *path != "schema/athleticstandard.schema.json")
-        .filter(|path| !path.starts_with("schema/host-api/"))
         .filter(|path| !path.starts_with(&current_step))
         .collect();
     assert!(unpinned.is_empty(), "add these published files to PUBLISHED: {unpinned:?}");

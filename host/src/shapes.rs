@@ -2,7 +2,7 @@
 //!
 //! Each body is one Rust type with its published shape, declared with the library's
 //! `model_object!`. The handlers read and write these types, and the API description
-//! in `schema/host-api/1/` is generated from the same shapes, so the two cannot
+//! in `schema/<version>/host-api.json` is generated from the same shapes, so the two cannot
 //! drift apart. Request bodies are checked against their shape before they are read.
 
 use athleticstandard::model::schema::{
@@ -615,9 +615,9 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
 /// The record shapes, which the description points to in the published package
 /// schemas instead of copying them. Measurement samples are in the series schema.
 pub fn external() -> Vec<(&'static str, SchemaRef, Value)> {
-    let version = athleticstandard::model::package::ATHLETIC_STANDARD_VERSION;
-    let package = format!("../../{version}/athleticstandard.schema.json");
-    let series = format!("../../{version}/measurement-series.schema.json");
+    // The description sits in schema/<version>/ beside these files (D324).
+    let package = "athleticstandard.schema.json".to_string();
+    let series = "measurement-series.schema.json".to_string();
     vec![
         (
             "CurrentRecord",

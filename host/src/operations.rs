@@ -1,7 +1,7 @@
 //! Every operation of host API version 1, in one table (D266).
 //!
 //! Each entry names its method, path, caller, bodies, and handler. The router is built
-//! from this table, and so is the API description in `schema/host-api/1/`. An
+//! from this table, and so is the API description in `schema/<version>/host-api.json` (D324). An
 //! operation cannot be served without being described, or described without being
 //! served.
 

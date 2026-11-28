@@ -748,6 +748,8 @@ for the `basic` scope.
 ## 7. API version 1
 
 The routes are described in OpenAPI 3.1 in
+[`schema/3.0.0/host-api.json`](../schema/3.0.0/host-api.json), beside the record
+schemas of the same version (D324). The copy released with 2.1.3 stays in
 [`schema/host-api/1/openapi.json`](../schema/host-api/1/openapi.json). The description
 is generated from the same Rust table the host builds its routes from, so it lists
 exactly the routes the host serves (D266, D271). Records and revisions in it point to
