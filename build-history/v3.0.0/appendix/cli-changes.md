@@ -160,5 +160,11 @@ not sent; `ath host resolve <record-id> --keep host|mine` settles it. `ath host
 sign-in` signs in again, and `ath host disconnect` forgets the host and its saved
 sign-in. Every other command works on the local copy, offline too.
 
+`ath host test-kit <url>` is the host test kit (D314): it checks that the host lets
+the owner download the complete record in the standard export format, and exits 1
+when it does not. `--write` also checks that an export made right after a write
+holds it.
+
 The root help lists the command after `ath export`. Tests: `host/tests/sync.rs`,
+`host/tests/test_kit.rs`,
 `tests/cli_inventory.rs`, and `tests/cli_executable.rs`.

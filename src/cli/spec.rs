@@ -433,7 +433,7 @@ pub const HOST: CommandSpec = CommandSpec {
     group: Some(GROUP_GET_IN),
     arguments: &[],
     options: &[],
-    subcommands: &[HOST_CONNECT, HOST_SIGN_IN, HOST_SYNC, HOST_STATUS, HOST_RESOLVE, HOST_DISCONNECT],
+    subcommands: &[HOST_CONNECT, HOST_SIGN_IN, HOST_SYNC, HOST_STATUS, HOST_RESOLVE, HOST_DISCONNECT, HOST_TEST_KIT],
     action: false,
     examples: Some(include_str!("examples/host.txt")),
 };
@@ -508,6 +508,23 @@ pub const HOST_RESOLVE: CommandSpec = CommandSpec {
         .mandatory(),
         value("file", "--file <path>", "a connected database other than the one in this folder"),
         flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_TEST_KIT: CommandSpec = CommandSpec {
+    name: "test-kit",
+    description: "check that a host lets the owner download the complete record at any time; exits 1 when it does not",
+    group: None,
+    arguments: &[required("url", "the host's address")],
+    options: &[
+        value("athlete", "--athlete <id>", "the record to check, when you own more than one on the host"),
+        value("client_id", "--client-id <id>", "the app ID the host's sign-in provider gave ath"),
+        value("issuer", "--issuer <url>", "the sign-in provider, when the host does not name the one to use"),
+        flag("write", "--write", "also write one note and check that the next export holds it; use a test record"),
+        flag("json", "--json", "structured report"),
     ],
     subcommands: &[],
     action: true,

@@ -40,6 +40,12 @@ fn serve(router: Router) -> SocketAddr {
     })
 }
 
+/// Serve a router on a loopback port, for an invented server in a test.
+#[allow(dead_code)]
+pub fn serve_router(router: Router) -> SocketAddr {
+    serve(router)
+}
+
 /// A key server publishing the test key.
 pub fn key_server() -> String {
     let jwks = json!({ "keys": [{ "kty": "OKP", "crv": "Ed25519", "x": PUBLIC_X, "kid": "test-key", "alg": "EdDSA", "use": "sig" }] });

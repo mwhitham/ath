@@ -75,6 +75,9 @@ fn write_connection(database: &Path, connection: &HostConnection) -> Result<()> 
     Ok(())
 }
 
+/// Response headers as lowercase names and their values.
+pub(crate) type Headers = Vec<(String, String)>;
+
 /// A host client with one access token.
 pub struct Host {
     agent: ureq::Agent,
@@ -123,13 +126,43 @@ impl Host {
             .map_err(|error| host_error(error, what))
     }
 
-    fn get_json(&self, path: &str, what: &str) -> Result<serde_json::Value> {
+    /// The body and headers of a GET, for the test kit.
+    pub(crate) fn get_with_headers(&self, path: &str, what: &str) -> Result<(Vec<u8>, Headers)> {
+        let response = self.get(path, what)?;
+        let headers = response
+            .headers_names()
+            .into_iter()
+            .filter_map(|name| response.header(&name).map(|value| (name.to_ascii_lowercase(), value.to_string())))
+            .collect();
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut response.into_reader(), &mut bytes)?;
+        Ok((bytes, headers))
+    }
+
+    pub(crate) fn post_json(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+        key: &str,
+        what: &str,
+    ) -> Result<serde_json::Value> {
+        self.agent
+            .post(&format!("{}{path}", self.base))
+            .set("Authorization", &format!("Bearer {}", self.token))
+            .set("Idempotency-Key", key)
+            .send_json(body.clone())
+            .map_err(|error| host_error(error, what))?
+            .into_json()
+            .map_err(|error| Error::other(format!("The host's answer is not JSON: {error}")))
+    }
+
+    pub(crate) fn get_json(&self, path: &str, what: &str) -> Result<serde_json::Value> {
         self.get(path, what)?
             .into_json()
             .map_err(|error| Error::other(format!("The host's answer is not JSON: {error}")))
     }
 
-    fn get_bytes(&self, path: &str, what: &str) -> Result<Vec<u8>> {
+    pub(crate) fn get_bytes(&self, path: &str, what: &str) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(&mut self.get(path, what)?.into_reader(), &mut bytes)?;
         Ok(bytes)
@@ -153,6 +186,31 @@ fn work_folder(database: &Path, name: &str) -> Result<PathBuf> {
         crate::files::durable::parent_of(database).join(format!(".ath-host-{name}-{}", uuid::Uuid::now_v7().simple()));
     crate::files::create_private_dir_all(&folder)?;
     Ok(folder)
+}
+
+/// The record to use: the one named, which the person must own, or the only
+/// one they own.
+pub fn owned_record(host: &Host, athlete_id: Option<&str>) -> Result<String> {
+    let me = host.get_json("/v1/me", "reading who you are")?;
+    let owned: Vec<String> = me["athletes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|athlete| athlete.as_str().map(str::to_string))
+        .collect();
+    Ok(match athlete_id {
+        Some(id) if owned.iter().any(|owned| owned == id) => id.to_string(),
+        Some(id) => return Err(Error::refused(format!("You do not own record {id} on this host"))),
+        None if owned.len() == 1 => owned[0].clone(),
+        None if owned.is_empty() => return Err(Error::refused("You own no record on this host")),
+        None => {
+            return Err(Error::refused(format!(
+                "You own {} records on this host. Name one with --athlete: {}",
+                owned.len(),
+                owned.join(", ")
+            )))
+        }
+    })
 }
 
 /// What `connect` did.
@@ -180,26 +238,7 @@ pub fn connect(
             database.display()
         )));
     }
-    let me = host.get_json("/v1/me", "reading who you are")?;
-    let owned: Vec<String> = me["athletes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|athlete| athlete.as_str().map(str::to_string))
-        .collect();
-    let athlete_id = match athlete_id {
-        Some(id) if owned.iter().any(|owned| owned == id) => id.to_string(),
-        Some(id) => return Err(Error::refused(format!("You do not own record {id} on this host"))),
-        None if owned.len() == 1 => owned[0].clone(),
-        None if owned.is_empty() => return Err(Error::refused("You own no record on this host")),
-        None => {
-            return Err(Error::refused(format!(
-                "You own {} records on this host. Name one with --athlete: {}",
-                owned.len(),
-                owned.join(", ")
-            )))
-        }
-    };
+    let athlete_id = owned_record(host, athlete_id)?;
     let zip = host.get_bytes(&format!("/v1/athletes/{athlete_id}/export"), "downloading the record")?;
     let folder = work_folder(database, "download")?;
     let result = (|| {

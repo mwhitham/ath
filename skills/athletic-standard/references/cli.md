@@ -29,6 +29,7 @@ is offered, it shows the write and writes nothing.
 - [ath host status](#ath-host-status) — show the host, what waits to be sent, and records waiting for your choice
 - [ath host resolve](#ath-host-resolve) — choose the version to keep of a record changed here and on the host
 - [ath host disconnect](#ath-host-disconnect) — forget the host and its saved sign-in; the local copy stays as it is
+- [ath host test-kit](#ath-host-test-kit) — check that a host lets the owner download the complete record at any time; exits 1 when it does not
 - [ath log](#ath-log) — write one plain-text record or one validated structured batch
 - [ath link](#ath-link) — attach a benchmark result to the workout session it happened in
 - [ath correct](#ath-correct) — replace one record's complete data and retain its prior revision
@@ -469,6 +470,9 @@ Commands:
                                  here and on the host
   disconnect [options]           forget the host and its saved sign-in; the
                                  local copy stays as it is
+  test-kit [options] <url>       check that a host lets the owner download the
+                                 complete record at any time; exits 1 when it
+                                 does not
   help [command]                 display help for command
 
 Examples:
@@ -486,6 +490,9 @@ Examples:
   host's version, or keep the host's history with your version on top:
     $ ath host resolve <record-id> --keep host
     $ ath host resolve <record-id> --keep mine
+
+  Check that a host lets you download the complete record at any time:
+    $ ath host test-kit https://records.example.org --client-id <app ID>
 
 Every other ath command works on the local copy, offline too. The sign-in is
 kept in the computer's password store. For scripts, ATH_HOST_TOKEN can hold an
@@ -582,6 +589,28 @@ Options:
   -y, --yes      disconnect even when records wait for your choice
   --json         structured output
   -h, --help     display help for command
+```
+
+## ath host test-kit
+
+```
+Usage: ath host test-kit [options] <url>
+
+check that a host lets the owner download the complete record at any time; exits
+1 when it does not
+
+Arguments:
+  url               the host's address
+
+Options:
+  --athlete <id>    the record to check, when you own more than one on the host
+  --client-id <id>  the app ID the host's sign-in provider gave ath
+  --issuer <url>    the sign-in provider, when the host does not name the one to
+                    use
+  --write           also write one note and check that the next export holds it;
+                    use a test record
+  --json            structured report
+  -h, --help        display help for command
 ```
 
 ## ath log

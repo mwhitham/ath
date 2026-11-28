@@ -1254,6 +1254,8 @@ tools. Then run the earlier host version. To undo in directory mode, put
 | Working copies | Deleted after `working_copy_idle_seconds` without use, 900 by default, and when `serve` starts. |
 | Retries of a remote write | 3 attempts when another host copy wrote first. |
 | Remote commits | New rows in scripts of up to 500 statements or 1 MiB each. |
+| Staged write | Up to 100,000 pieces for each recording. Removed 24 hours after it starts if it is not committed. |
+| Replication log | A change whose JSON is larger than 1 MiB is not logged; other host copies rebuild instead (section 5.1). |
 
 Not built yet (spec section 6.10): limits on total upload bytes for each athlete, on
 job time, on concurrent jobs, and on temporary disk; cancelling an upload; and a limit
@@ -1262,3 +1264,56 @@ on how many records one person can create when enrollment is open.
 `host/tests/faults.rs` checks that a large job for one athlete does not delay a small
 write for another, in both modes, and that a failed remote commit leaves the server
 unchanged. These run with every `cargo test`.
+
+## 13. Building another host
+
+This section is for builders of their own host or app that stores Athletic Standard
+records.
+
+### 13.1 The owner can always take the record away
+
+Any host that says it stores Athletic Standard records must let the owner download
+the complete record, in the standard export format, at any time (D314). Check a host
+with the test kit:
+
+```text
+ath host test-kit https://records.example.org --client-id <app ID>
+```
+
+The kit signs the owner in, or reads an access token from `ATH_HOST_TOKEN`, and
+calls `GET /v1/athletes/{id}/export` of API version 1 (section 7.4). It checks that:
+
+- the export downloads as a zip;
+- it is a complete package that passes every check of the format;
+- `x-manifest-digest` is the SHA-256 of its manifest;
+- it restores into an empty database that passes `ath check`;
+- it holds every record the host's change list names;
+- a second export of the same revision has the same manifest;
+- with `--write`, a note written just before is in the next export. Use a test
+  record for this.
+
+It also reports, as optional, whether the host sends the partial packages that
+`ath host sync` uses (section 7.9). It exits 1 when a required check fails, and
+`--json` gives the report as data. `ath-host` passes it in both modes
+(`host/tests/test_kit.rs`).
+
+### 13.2 Accounts and records
+
+Keep your app's own account IDs in your app. Store the record's `database_id` beside
+each one, to recognise the record when it comes back, for example after a move or a
+restore. A `database_id` is not proof of ownership (D256): decide who may open a
+record with your own access checks, as `ath-host` does with grants.
+
+### 13.3 Edge platform databases
+
+Storing records in edge platform databases, such as Cloudflare D1 or Durable Objects,
+is not supported in 3.0.0 (D316). A study follows (#61). A builder who tries should:
+
+- use a store with a real transaction for each athlete's database;
+- keep the version in the metadata table, as a libSQL server needs (D258);
+- make every save all or nothing, with the revision check inside the same
+  transaction, so a save fails if someone else saved first;
+- use the engine for the rules, so the store never decides what a valid record is
+  (D312). The WebAssembly build gives the exact statements a save needs;
+- pass the test kit (section 13.1).
+

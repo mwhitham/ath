@@ -12,7 +12,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 6 | Calculations and their research | done |
 | 7 | References and lookup command | done |
 | 8 | Core and WebAssembly | done |
-| 9 | `ath` connects to a host; host permissions; large writes; test kit | in progress: permissions, large writes, `ath-host migrate`, and `ath host` done; gate 2 passes; test kit next |
+| 9 | `ath` connects to a host; host permissions; large writes; test kit | done: gate 2 passes, and the test kit passes against `ath-host` in both modes |
 | 10 | Guides | not started |
 | 11 | Synthetic journey and release evidence | not started |
 
@@ -594,4 +594,35 @@ These follow the guide and the decisions. Each is open to review.
 77. **A partial package from the same database merges into an empty record.** A
     device's first sync to a new hosted record would otherwise look like a restore,
     which a partial package may never do.
+
+## Step 9, part 6: the host test kit, the guide for other hosts, and the npm client
+
+- `ath host test-kit <url>` checks that a host lets the owner take the complete
+  record away (D314): the export downloads, is a complete package, matches its
+  digest, restores and passes `ath check`, holds every record the change list
+  names, and is the same on a second download; with `--write`, it holds a write
+  made just before. Sync support is reported as optional. It exits 1 when a
+  required check fails.
+- The kit passes against `ath-host` in directory and remote mode, and fails an
+  invented host whose export has a wrong digest and leaves a listed record out
+  (`host/tests/test_kit.rs`).
+- `docs/hosting.md` section 13 is for builders of other hosts: the kit, keeping
+  account IDs in the app with the `database_id` beside them (D256), and the
+  guidance for edge platform databases (D316). The limits table lists staged
+  writes and the replication log rule.
+- The npm host client has the seven permissions and every new route: partial
+  exports, merges, staged writes, narrowing a grant, and the coach's workout
+  details, recordings, problem reports, training setup, and programming. A test
+  against `ath-host` sends a recording in pieces and merges a partial package.
+- Step 9 is done. 909 Rust tests and 105 npm tests pass; 17 Rust tests and 1 npm
+  test are ignored.
+
+78. **The test kit is an `ath` command, not a Rust test.** A builder of another host
+    may not use Rust; `ath` installs through npm, so any builder can run the kit
+    against their own address.
+79. **The kit uses the export route of host API version 1.** D314 asks for the
+    complete record in the standard export format. The published API names one
+    route for it, so a host that passes serves every client the same way.
+80. **The kit reads only, unless asked to write.** A real record is not changed by a
+    check. `--write` adds one note, so it is for test records.
 

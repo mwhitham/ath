@@ -140,6 +140,56 @@ pub fn connect(context: &mut Context<'_>, args: &Args) -> CommandResult {
     ))
 }
 
+/// `ath host test-kit <url>`: does the host let the owner take the complete
+/// record away (D314)? Exits 1 when a required check fails.
+pub fn test_kit(context: &mut Context<'_>, args: &Args) -> CommandResult {
+    let host_url = args.argument("url").unwrap_or_default().trim_end_matches('/').to_string();
+    let token = match context.env(HOST_TOKEN_VARIABLE).filter(|token| !token.is_empty()) {
+        Some(token) => token.to_string(),
+        None => {
+            let client_id = args
+                .value("client_id")
+                .ok_or_else(|| refuse("Name the app ID the host's sign-in provider gave ath with --client-id"))?;
+            browser_sign_in(context, &host_url, client_id, args.value("issuer"))?.0.access_token
+        }
+    };
+    let host = Host::new(&host_url, &token);
+    let athlete = host_sync::owned_record(&host, args.value("athlete"))?;
+    let folder = std::env::temp_dir().join(format!("ath-host-test-kit-{}", uuid::Uuid::now_v7().simple()));
+    crate::files::create_private_dir_all(&folder)?;
+    let report = crate::runtime::host_kit::run(&host, &host_url, &athlete, args.flag("write"), &folder);
+    let _ = std::fs::remove_dir_all(&folder);
+    let report = report?;
+    if args.flag("json") {
+        context.say_json(&json::to_value(&report))?;
+    } else {
+        let mut lines = vec![format!("host test kit for record {athlete} on {host_url}")];
+        for check in &report.checks {
+            let mark = match (check.passed, check.required) {
+                (true, _) => "pass",
+                (false, true) => "FAIL",
+                (false, false) => "not met (optional)",
+            };
+            lines.push(format!(
+                "{mark}: {}
+      {}",
+                check.question, check.detail
+            ));
+        }
+        lines.push(if report.passed {
+            "The host passes: the owner can take the complete record away.".into()
+        } else {
+            "The host does not pass the test kit.".into()
+        });
+        context.say(&lines.join("\n"))?;
+    }
+    if report.passed {
+        Ok(())
+    } else {
+        Err(Failure::Exit(1))
+    }
+}
+
 /// `ath host sign-in`: sign in again for a connected database.
 pub fn sign_in_again(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let database = database_for(context, args)?;

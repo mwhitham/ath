@@ -9,6 +9,7 @@
 
 pub mod garmin_pull;
 pub mod gateway;
+pub mod host_kit;
 pub mod host_sync;
 pub mod keyring;
 pub mod model_client;

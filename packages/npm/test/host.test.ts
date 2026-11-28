@@ -204,6 +204,66 @@ describe.skipIf(!hostAvailable)(hostTitle, () => {
     expect((await failure(unsigned.me())).code).toBe("sign_in_required");
   });
 
+  it("sends a recording in pieces, commits it once, and moves changes as partial packages", async () => {
+    const owner = as("athlete-1", ATHLETE_APP);
+    const { athlete_id: id } = await owner.createAthlete({});
+    const before = (await owner.changes(id, 0)).to;
+    const start = "2026-06-01T07:00:00.000Z";
+    const receipt = {
+      timestamp_text: start,
+      utc_offset_text: "Z",
+      utc_offset_meaning: "documented_recording_offset",
+      timestamp_basis: "source_instant",
+    };
+    const sourceId = "01890f3e-e7d3-7cc0-88c8-0000000000d1";
+    const recordingId = "01890f3e-e7d3-7cc0-88c8-0000000000d2";
+    const staged = await owner.startStagedWrite(id, [
+      {
+        record_type: "source",
+        record_id: sourceId,
+        data: { source_type: "wearable", data_writer: "Example bike computer", data_route: "fit_file" },
+      },
+      {
+        record_type: "device_recording",
+        record_id: recordingId,
+        piece_count: 2,
+        data: {
+          source_id: sourceId,
+          received_at: start,
+          received_at_basis: "import_time",
+          quantity: "power",
+          unit: "W",
+          reading_kind: "instant",
+          start_at: start,
+          end_at: start,
+          input_start_timestamp: receipt,
+          window_ms: 1,
+          reading_count: 0,
+          blocks: [],
+        },
+      },
+    ]);
+    const piece = (index: number) => {
+      const seconds = Array.from({ length: 600 }, (_, offset) => index * 600 + offset);
+      return { offsets_ms: seconds.map((second) => second * 1000), values: seconds.map((second) => 200 + (second % 40)) };
+    };
+    await owner.putReadingsPiece(id, staged.write_id, 1, 0, piece(0));
+    expect((await owner.stagedWrite(id, staged.write_id)).pieces).toEqual([{ record_index: 1, piece: 0 }]);
+    await expect(owner.commitStagedWrite(id, staged.write_id)).rejects.toMatchObject({ status: 422, code: "refused" });
+    await owner.putReadingsPiece(id, staged.write_id, 1, 1, piece(1));
+    const first = await owner.commitStagedWrite(id, staged.write_id, { idempotencyKey: "ride-1" });
+    expect(first.records.map((record) => record.record_id)).toEqual([sourceId, recordingId]);
+    expect(await owner.commitStagedWrite(id, staged.write_id, { idempotencyKey: "ride-1" })).toEqual(first);
+    const recording = await owner.getRecord(id, recordingId);
+    expect((recording.record.data as { reading_count: number }).reading_count).toBe(1200);
+
+    // The changes since `before`, as a partial package, merge back without change.
+    const changes = await owner.exportChanges(id, before);
+    const merged = await owner.mergeChanges(id, changes.bytes);
+    expect(merged).toMatchObject({ added: 0, changed: 0, deleted: [], erased: [] });
+    expect(merged.database_revision).toBe(merged.from_revision);
+  });
+
   it("lets an athlete disconnect one of two apps, and connect it again", async () => {
     const phone = as("athlete-5", ATHLETE_APP);
     const watch = as("athlete-5", "training-app");

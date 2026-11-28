@@ -14,6 +14,9 @@ Examples:
     $ ath host resolve <record-id> --keep host
     $ ath host resolve <record-id> --keep mine
 
+  Check that a host lets you download the complete record at any time:
+    $ ath host test-kit https://records.example.org --client-id <app ID>
+
 Every other ath command works on the local copy, offline too. The sign-in is
 kept in the computer's password store. For scripts, ATH_HOST_TOKEN can hold an
 access token instead.
