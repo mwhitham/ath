@@ -14,7 +14,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 8 | Core and WebAssembly | done |
 | 9 | `ath` connects to a host; host permissions; large writes; test kit | done: gate 2 passes, and the test kit passes against `ath-host` in both modes |
 | 10 | Guides | done: each followed by an independent reader, and fixed |
-| 11 | Synthetic journey and release evidence | not started |
+| 11 | Synthetic journey and release evidence | done: gate 6 passes; release notes name step 8 |
 
 ## Step 2: what was built
 
@@ -673,4 +673,14 @@ These follow the guide and the decisions. Each is open to review.
     `staging/writes/`, says `--days` above 90 is cut to 90, and puts "Keeping a
     copy in step" at 7.8 before "Not in version 1 yet" at 7.9.
 - Step 10 is done.
+
+## Step 11, part 3: release evidence and release notes
+
+- [release-evidence.md](appendix/release-evidence.md) records the checks and all six
+  gates. Gate 1 was also run by the stock `sqlite3` program on a five-year invented
+  file (21,900 blocks): the documented query visited 7 blocks and returned 1, which
+  held the minute's 60 readings.
+- [release-notes.md](appendix/release-notes.md) is the draft release text. It names
+  migration step 8 and its one-time rebuild of `records` first.
+- Step 11 is done, and so is the build of 3.0.0. Nothing was pushed or published.
 
