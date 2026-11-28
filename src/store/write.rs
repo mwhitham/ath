@@ -95,6 +95,9 @@ pub struct Changes {
     pub expected_access_epoch: Option<u64>,
     /// Record the host request that made this change, in the same transaction (D261).
     pub receipt: Option<super::hosting::WriteReceipt>,
+    /// The readings of each device recording this change creates or
+    /// corrects (D305). A correction without readings keeps the current ones.
+    pub recording_readings: Vec<super::recording::RecordingReadings>,
 }
 
 impl Changes {
@@ -177,14 +180,15 @@ pub(crate) fn write_in(tx: &Transaction<'_>, layout: Layout, changes: Changes) -
     // Attachments first: other records in the same change may link to them.
     let (attachments, others): (Vec<NewRecord>, Vec<NewRecord>) =
         changes.creates.into_iter().partition(|create| create.data.record_type() == RecordType::Attachment);
+    let readings = &changes.recording_readings;
     for create in attachments {
-        written.push(insert_record(tx, layout, create, &now)?);
+        written.push(insert_record(tx, layout, create, &now, readings)?);
     }
     for correction in changes.corrections {
-        written.push(correct_record(tx, layout, correction, &now)?);
+        written.push(correct_record(tx, layout, correction, &now, readings)?);
     }
     for create in others {
-        written.push(insert_record(tx, layout, create, &now)?);
+        written.push(insert_record(tx, layout, create, &now, readings)?);
     }
     for deletion in changes.deletions {
         delete_record(tx, deletion, &now)?;
@@ -354,17 +358,25 @@ fn insert_revision(
     Ok(())
 }
 
-fn insert_record(tx: &Transaction<'_>, layout: Layout, create: NewRecord, now: &str) -> Result<CurrentRecord> {
+fn insert_record(
+    tx: &Transaction<'_>,
+    layout: Layout,
+    create: NewRecord,
+    now: &str,
+    readings: &[super::recording::RecordingReadings],
+) -> Result<CurrentRecord> {
     let record_id = create.record_id.unwrap_or_else(crate::ids::new_record_id);
     let created_at = checked_timestamp(create.created_at, now, "created_at")?;
     let became_known_at = checked_timestamp(create.became_known_at, &created_at, "became_known_at")?;
+    let mut data = create.data;
+    let blocks = prepare_recording(tx, &record_id, 1, &mut data, readings)?;
     let record = checked_record(CurrentRecord {
         record_id,
         created_at,
         current_revision: 1,
         is_deleted: false,
         extensions: create.extensions,
-        data: create.data,
+        data,
     })?;
     let record_type = record.record_type();
     checked_actor(&create.changed_by, record_type)?;
@@ -386,7 +398,31 @@ fn insert_record(tx: &Transaction<'_>, layout: Layout, create: NewRecord, now: &
         &create.changed_by,
     )?;
     encode::write_current_state(tx, layout, &record.record_id, &record.data, &record_json)?;
+    if let Some(blocks) = blocks {
+        super::recording::write(tx, &blocks)?;
+    }
     Ok(record)
+}
+
+/// Plan a device recording's blocks before its data is checked, so its block
+/// list, count, and end come from the readings.
+fn prepare_recording(
+    tx: &Transaction<'_>,
+    record_id: &str,
+    revision: u64,
+    data: &mut RecordData,
+    readings: &[super::recording::RecordingReadings],
+) -> Result<Option<super::recording::PendingBlocks>> {
+    let RecordData::DeviceRecording(recording) = data else {
+        if readings.iter().any(|item| item.record_id == record_id) {
+            return Err(Error::refused(format!(
+                "readings were given for {record_id}, which is not a device recording"
+            )));
+        }
+        return Ok(None);
+    };
+    let given = readings.iter().find(|item| item.record_id == record_id).map(|item| item.readings.as_slice());
+    Ok(Some(super::recording::prepare(tx, record_id, revision, recording, given)?))
 }
 
 struct CurrentRow {
@@ -423,7 +459,13 @@ fn current_row(tx: &Transaction<'_>, record_id: &str) -> Result<CurrentRow> {
     .ok_or_else(|| Error::not_found(format!("Record not found: {record_id}")))
 }
 
-fn correct_record(tx: &Transaction<'_>, layout: Layout, correction: Correction, now: &str) -> Result<CurrentRecord> {
+fn correct_record(
+    tx: &Transaction<'_>,
+    layout: Layout,
+    correction: Correction,
+    now: &str,
+    readings: &[super::recording::RecordingReadings],
+) -> Result<CurrentRecord> {
     let record_id = correction.record_id;
     let current = current_row(tx, &record_id)?;
     match correction.stale_style {
@@ -470,13 +512,15 @@ fn correct_record(tx: &Transaction<'_>, layout: Layout, correction: Correction, 
         ExtensionsUpdate::Set(extensions) => extensions,
     };
     let next = current.current_revision + 1;
+    let mut data = correction.data;
+    let blocks = prepare_recording(tx, &record_id, next, &mut data, readings)?;
     let record = checked_record(CurrentRecord {
         record_id: record_id.clone(),
         created_at: current.created_at,
         current_revision: next,
         is_deleted: false,
         extensions,
-        data: correction.data,
+        data,
     })?;
     checked_actor(&correction.changed_by, record.record_type())?;
     checked_retired_fields(&record.data)?;
@@ -495,6 +539,9 @@ fn correct_record(tx: &Transaction<'_>, layout: Layout, correction: Correction, 
     encode::write_current_state(tx, layout, &record_id, &record.data, &record_json)?;
     tx.prepare_cached("UPDATE records SET current_revision = ?1 WHERE record_id = ?2")?
         .execute(params![next as i64, record_id])?;
+    if let Some(blocks) = blocks {
+        super::recording::write(tx, &blocks)?;
+    }
     Ok(record)
 }
 

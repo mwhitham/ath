@@ -15,7 +15,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::attachments::{
@@ -53,6 +53,11 @@ pub struct ErasurePreview {
     pub database_revision: u64,
     pub records: Vec<ErasureRecord>,
     pub attachments: Vec<ErasureAttachment>,
+    /// Records this erasure leaves that still hold coordinates of the same
+    /// workout, such as a workout written before 3.0.0 with its route inside
+    /// it (D305). Erase them as well to remove every coordinate.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also_holding_locations: Vec<ErasureRecord>,
 }
 
 /// A completed erasure.
@@ -104,6 +109,9 @@ const DEPENDENCY_SQL: &str = "
       UNION ALL SELECT attachment_record_id, owner_record_id
         FROM record_attachment_links
       UNION ALL SELECT linked_record_id, owner_record_id FROM record_links
+      UNION ALL SELECT source_id, record_id FROM device_recordings
+      UNION ALL SELECT workout_session_id, record_id FROM device_recordings WHERE workout_session_id IS NOT NULL
+      UNION ALL SELECT source_device_id, record_id FROM device_recordings WHERE source_device_id IS NOT NULL
       UNION ALL SELECT event_id, record_id FROM goals WHERE event_id IS NOT NULL
       UNION ALL SELECT event_id, record_id FROM training_plans WHERE event_id IS NOT NULL
       UNION ALL SELECT first_report_id, record_id FROM athlete_reports WHERE first_report_id IS NOT NULL
@@ -201,7 +209,9 @@ pub fn preview_erasure(store: &Store, record_id: &str, expected_revision: u64) -
             present,
         });
     }
+    let also_holding_locations = locations_left_behind(connection, &records)?;
     Ok(ErasurePreview {
+        also_holding_locations,
         root_record_id: record_id.to_string(),
         root_expected_revision: expected_revision,
         database_revision: store.database_revision()?,
@@ -215,6 +225,39 @@ pub fn preview_erasure(store: &Store, record_id: &str, expected_revision: u64) -
             .collect(),
         attachments,
     })
+}
+
+/// The workouts of erased position recordings that stay and hold a route in
+/// any revision.
+fn locations_left_behind(connection: &Connection, erased: &[CurrentRecord]) -> Result<Vec<ErasureRecord>> {
+    let mut out: Vec<ErasureRecord> = Vec::new();
+    for record in erased {
+        let RecordData::DeviceRecording(recording) = &record.data else { continue };
+        if recording.quantity != RecordingQuantity::Position {
+            continue;
+        }
+        let Some(workout) = &recording.workout_session_id else { continue };
+        if erased.iter().any(|other| &other.record_id == workout) || out.iter().any(|item| &item.record_id == workout) {
+            continue;
+        }
+        let holds: Option<i64> = connection
+            .query_row(
+                "SELECT records.current_revision FROM records WHERE records.record_id = ?1 AND EXISTS (
+                   SELECT 1 FROM record_revisions WHERE record_revisions.record_id = ?1
+                     AND json_array_length(record_revisions.record_json, '$.route') > 0)",
+                [workout],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(revision) = holds {
+            out.push(ErasureRecord {
+                record_id: workout.clone(),
+                record_type: RecordType::WorkoutSession,
+                current_revision: revision as u64,
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// Erase what `preview` lists. The database must not have changed since the

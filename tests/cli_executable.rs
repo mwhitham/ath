@@ -33,6 +33,14 @@ fn ath_in(cwd: &Path, argv: &[&str], stdin: &[u8], temporary: Option<&Path>) -> 
     }
 }
 
+/// 3.0.0 adds `ath recordings` to the root help, after `ath series`
+/// (`build-history/v3.0.0/appendix/cli-changes.md`, change 4).
+fn with_3_0_0_commands(text: &str) -> String {
+    const SERIES: &str = "  series [options] <quantity>                 read a sample series back: one row per day, or the raw samples\n";
+    const RECORDINGS: &str = "  recordings [options] [recording]            read a device recording's readings, or one quantity across recordings in a time range\n";
+    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
+}
+
 fn inventory() -> serde_json::Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("build-history/v2.1.1/appendix/command-inventory.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
@@ -45,10 +53,12 @@ fn probes_match_through_the_executable() {
         let argv: Vec<&str> = probe["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect();
         let expected = Output {
             status: probe["exit_status"].as_i64().unwrap() as i32,
-            stdout: probe["stdout"]
-                .as_str()
-                .unwrap()
-                .replace("2.1.0", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION),
+            stdout: with_3_0_0_commands(
+                &probe["stdout"]
+                    .as_str()
+                    .unwrap()
+                    .replace("2.1.0", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION),
+            ),
             stderr: probe["stderr"]
                 .as_str()
                 .unwrap()
@@ -63,7 +73,7 @@ fn help_through_the_executable_matches_the_inventory() {
     let folder = private_folder();
     let inventory = inventory();
     let root = ath(folder.path(), &["--help"], b"");
-    assert_eq!(root.stdout, inventory["program"]["help_text"].as_str().unwrap());
+    assert_eq!(root.stdout, with_3_0_0_commands(inventory["program"]["help_text"].as_str().unwrap()));
     for command in inventory["commands"].as_array().unwrap() {
         let mut argv: Vec<&str> = command["path"].as_str().unwrap().split(' ').collect();
         argv.push("-h");

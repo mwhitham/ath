@@ -261,6 +261,7 @@ model_enum! {
         Event = "event",
         Approval = "approval",
         CalculationResult = "calculation_result",
+        DeviceRecording = "device_recording",
     }
 }
 

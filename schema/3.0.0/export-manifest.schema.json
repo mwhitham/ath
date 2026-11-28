@@ -95,7 +95,8 @@
               "intensity_reference",
               "event",
               "approval",
-              "calculation_result"
+              "calculation_result",
+              "device_recording"
             ]
           },
           "current_record_count": {

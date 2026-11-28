@@ -292,6 +292,7 @@ fn revisions_for(record_type: RecordType, demo: &Value) -> (Value, Value) {
             corrected["authorship"]["content_version"] = json!(2);
             keep_first(&mut corrected, &["subjects"]);
         }
+        DeviceRecording => unreachable!("tests/recordings.rs runs the recording lifecycle"),
         CalculationResult => {
             corrected["note"] = json!("Saved again with a note.");
             keep_first(&mut corrected, &["results"]);
@@ -791,7 +792,7 @@ fn lifecycle(record_type: RecordType, creates: &[Value]) {
 
 #[test]
 fn every_record_type_lives_through_correction_export_restore_merge_deletion_and_erasure() {
-    assert_eq!(RecordType::ALL.len(), 28, "the model lists 28 record types");
+    assert_eq!(RecordType::ALL.len(), 29, "the model lists 29 record types");
     let creates = demo_creates();
     let demo_types: BTreeSet<&str> = creates.iter().map(|create| create["record_type"].as_str().unwrap()).collect();
     let model_types: BTreeSet<&str> = RecordType::ALL.iter().map(|record_type| record_type.as_str()).collect();
@@ -800,6 +801,11 @@ fn every_record_type_lives_through_correction_export_restore_merge_deletion_and_
         assert!(RecordType::ALL.contains(record_type));
     }
     for record_type in RecordType::ALL {
+        // A recording's data is filled from its readings when it is written,
+        // so tests/recordings.rs runs its whole lifecycle with its readings.
+        if *record_type == RecordType::DeviceRecording {
+            continue;
+        }
         lifecycle(*record_type, &creates);
     }
 }

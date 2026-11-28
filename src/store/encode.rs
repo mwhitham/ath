@@ -45,6 +45,7 @@ pub fn table_for(record_type: RecordType) -> &'static str {
         Event => "events",
         Approval => "approvals",
         CalculationResult => "calculation_results",
+        DeviceRecording => "device_recordings",
     }
 }
 
@@ -58,6 +59,8 @@ const STEP_8_TABLES: &[&str] = &[
     "calculation_results",
     "calculation_result_values",
     "record_links",
+    "device_recordings",
+    "device_recording_blocks",
 ];
 
 /// Columns that SQL schema steps before 8 do not have.
@@ -323,6 +326,22 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
             columns
         }
         RecordData::Approval(d) => authored(&d.authorship).to_vec(),
+        RecordData::DeviceRecording(d) => vec![
+            ("source_id", text(&d.source_id)),
+            ("workout_session_id", opt_text(&d.workout_session_id)),
+            ("source_device_id", opt_text(&d.source_device_id)),
+            ("quantity", text(d.quantity.as_str())),
+            ("unit", text(&d.unit)),
+            ("reading_kind", text(d.reading_kind.as_str())),
+            ("start_at", text(&d.start_at)),
+            ("end_at", text(&d.end_at)),
+            ("start_ms", Sql::Integer(crate::model::time::parse_utc_timestamp(&d.start_at).unwrap_or_default())),
+            ("end_ms", Sql::Integer(crate::model::time::parse_utc_timestamp(&d.end_at).unwrap_or_default())),
+            ("window_ms", int(d.window_ms)),
+            ("reading_count", int(d.reading_count)),
+            ("provider_record_id", opt_text(&d.provider_record_id)),
+            ("received_at", text(&d.received_at)),
+        ],
         RecordData::CalculationResult(d) => {
             let mut columns = vec![
                 ("calculation", text(&d.calculation)),

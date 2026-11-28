@@ -66,12 +66,18 @@ fn as_3_0_0_issue(text: String) -> String {
     }
     // Error lists quote the types two ways: 'a' | 'b' and "a"|"b".
     for (last, added) in [
-        ("'nutrition_model_interpretation'", " | 'intensity_reference' | 'event' | 'approval' | 'calculation_result'"),
+        (
+            "'nutrition_model_interpretation'",
+            " | 'intensity_reference' | 'event' | 'approval' | 'calculation_result' | 'device_recording'",
+        ),
         (
             r#"\"nutrition_model_interpretation\""#,
-            r#"|\"intensity_reference\"|\"event\"|\"approval\"|\"calculation_result\""#,
+            r#"|\"intensity_reference\"|\"event\"|\"approval\"|\"calculation_result\"|\"device_recording\""#,
         ),
-        (r#""nutrition_model_interpretation""#, r#"|"intensity_reference"|"event"|"approval"|"calculation_result""#),
+        (
+            r#""nutrition_model_interpretation""#,
+            r#"|"intensity_reference"|"event"|"approval"|"calculation_result"|"device_recording""#,
+        ),
     ] {
         if text.contains(last) {
             return text.replacen(last, &format!("{last}{added}"), 1);

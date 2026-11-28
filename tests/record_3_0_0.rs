@@ -45,7 +45,9 @@ fn at_step_7(fixture: &Path, prefix: &str) -> PathBuf {
     path
 }
 
-const STEP_8_TABLES: [&str; 7] = [
+const STEP_8_TABLES: [&str; 9] = [
+    "device_recordings",
+    "device_recording_blocks",
     "intensity_references",
     "events",
     "event_segments",

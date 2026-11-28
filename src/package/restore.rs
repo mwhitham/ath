@@ -638,6 +638,9 @@ fn restore_in(
         }
         failpoint!("restore.after_series_file");
     }
+    if layout.has_table("device_recording_blocks") {
+        super::recordings::restore_blocks(tx, &loaded.records, &loaded.revisions, &loaded.recording_files, false)?;
+    }
     for record in &loaded.records {
         write::validate_relationships(tx, &record.data)?;
     }
@@ -845,6 +848,9 @@ fn merge_in(
             continue;
         }
         resolved.push(resolve_in(tx, layout, resolution, imported_conflicts.get(id), resolution_time)?);
+    }
+    if layout.has_table("device_recording_blocks") {
+        super::recordings::restore_blocks(tx, &loaded.records, &loaded.revisions, &loaded.recording_files, true)?;
     }
     for data in to_validate.iter().chain(&resolved) {
         write::validate_relationships(tx, data)?;

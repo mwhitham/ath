@@ -435,7 +435,7 @@ It does not change athlete data.
 Every logical record has a stable UUIDv7 ID and numbered revisions. A correction
 keeps the ID. Evidence names both the record ID and revision.
 
-The format defines 28 record types for profile data, sources, measurements,
+The format defines 29 record types for profile data, sources, measurements,
 sessions, athlete reports, nutrition, attachments, benchmarks, predictions, plans,
 goals, intensity references, events, approvals, and saved authored work and calculation results. [`SPEC.md`](SPEC.md) is the public field reference.
 The generated JSON Schemas are in [`schema/3.0.0/`](schema/3.0.0/). The published

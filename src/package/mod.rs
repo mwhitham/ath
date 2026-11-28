@@ -64,3 +64,5 @@ pub const MANIFEST_DOCUMENT: &str = "export-manifest.json";
 /// Samples per measurement-series file. A source and quantity with more
 /// samples is split into several files in time order.
 pub const SERIES_CHUNK_RECORDS: usize = 50_000;
+
+pub(crate) mod recordings;

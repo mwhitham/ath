@@ -155,6 +155,24 @@
         "deleted_by_json"
       ],
       "description": "Soft-deletion records that hide a record from active views."
+    },
+    {
+      "name": "sql_v8_current_recording_readings",
+      "sql_schema_version": 8,
+      "columns": [
+        "recording_id",
+        "quantity",
+        "window_index",
+        "part",
+        "reading_order",
+        "recorded_ms",
+        "offset_ms",
+        "value",
+        "duration_ms",
+        "unit",
+        "source_id"
+      ],
+      "description": "Every reading of every current device-recording block, one row each. Filter by recording_id, or find the blocks of a time range first with the range query in transaction_recipes.recording_blocks_in_range."
     }
   ],
   "stable_writable_tables": [
@@ -203,7 +221,9 @@
     "approvals",
     "calculation_results",
     "calculation_result_values",
-    "record_links"
+    "record_links",
+    "device_recordings",
+    "device_recording_blocks"
   ],
   "internal_tables": [
     "database_metadata",
@@ -335,6 +355,18 @@
       "write_transaction_start",
       "INSERT INTO record_deletions (...)",
       "UPDATE records SET is_deleted = 1 WHERE record_id = ?",
+      "UPDATE database_state SET current_revision = current_revision + 1 WHERE singleton_id = 1",
+      "COMMIT;"
+    ],
+    "recording_blocks_in_range": [
+      "SELECT recording_id, readings_json FROM device_recording_blocks WHERE quantity = ?quantity AND valid_to_revision IS NULL AND first_ms BETWEEN ?t0 - 3600000 AND ?t1 AND last_ms >= ?t0",
+      "A block spans at most one window, and a window is at most 3,600,000 ms, so this seeks device_recording_blocks_current_idx and reads only the blocks that can hold a reading in [t0, t1]. Filter each block's readings by start_ms + offsets_ms."
+    ],
+    "write_device_recording": [
+      "write_transaction_start",
+      "INSERT INTO records, record_revisions, and device_recordings as for any record; the revision's data lists its blocks (window_index, part, version, reading_count, first_offset_ms, last_offset_ms, sha256)",
+      "For each block the revision writes: INSERT INTO device_recording_blocks with valid_from_revision = the revision and valid_to_revision NULL. sha256 is the SHA-256 of readings_json",
+      "For a correction, first UPDATE device_recording_blocks SET valid_to_revision = the new revision for each current block (valid_to_revision IS NULL) the revision replaces or no longer lists. Never update or delete readings_json",
       "UPDATE database_state SET current_revision = current_revision + 1 WHERE singleton_id = 1",
       "COMMIT;"
     ]

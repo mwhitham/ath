@@ -133,6 +133,11 @@ fn write_package(store: &Store, staging_path: &Path, exported_at: Option<String>
     let series = write_series_files(&snapshot, staging_path, &mut manifest_files)?;
     failpoint!("export.after_series");
     write_attachments(&snapshot, &attachment_directory(store.path()), staging_path, &mut manifest_files)?;
+    if store.layout().has_table("device_recording_blocks") {
+        for (file, sha256, byte_count) in super::recordings::write_recording_files(&snapshot, staging_path)? {
+            manifest_files.push(ManifestFile { file, sha256, byte_count });
+        }
+    }
     let erasure_marker_count =
         write_main_document(&snapshot, staging_path, &database_id, database_revision, &series, &mut manifest_files)?;
     failpoint!("export.before_manifest");

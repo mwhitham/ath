@@ -497,8 +497,13 @@ fn coach_version_issues(value: &Value, issues: &mut Vec<Issue>) {
 /// The record types that first appear in 3.0.0. A package that declares an
 /// earlier version cannot contain one, because a program of that version does
 /// not know the type (D290).
-pub const RECORD_TYPES_FROM_3_0_0: &[RecordType] =
-    &[RecordType::IntensityReference, RecordType::Event, RecordType::Approval, RecordType::CalculationResult];
+pub const RECORD_TYPES_FROM_3_0_0: &[RecordType] = &[
+    RecordType::IntensityReference,
+    RecordType::Event,
+    RecordType::Approval,
+    RecordType::CalculationResult,
+    RecordType::DeviceRecording,
+];
 
 /// Fields that first appear in 3.0.0 on record types that existed before it.
 const FIELDS_FROM_3_0_0: &[&str] = &[

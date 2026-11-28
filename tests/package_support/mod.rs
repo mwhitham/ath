@@ -277,7 +277,8 @@ pub const COLUMNS_ADDED_AFTER_2_1_0: &[(&str, &str)] = &[
 ];
 
 /// The record types 3.0.0 adds. A 2.1.0 manifest did not count them.
-pub const RECORD_TYPES_ADDED_IN_3_0_0: [&str; 4] = ["intensity_reference", "event", "approval", "calculation_result"];
+pub const RECORD_TYPES_ADDED_IN_3_0_0: [&str; 5] =
+    ["intensity_reference", "event", "approval", "calculation_result", "device_recording"];
 
 /// Remove the manifest's count entries for the record types 3.0.0 adds, when
 /// every count in them is zero, so a manifest reads as a 2.1.0 one did.

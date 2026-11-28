@@ -164,8 +164,10 @@ impl Scenario {
             };
             let expected_text = json::to_pretty(&normalize(&shape(expected), &self.known_ids));
             // 3.0.0 adds four record types, so a list of every type names them too.
-            let actual_text = json::to_pretty(&normalize(&shape(&actual), &self.known_ids))
-                .replace(r#"|\"intensity_reference\"|\"event\"|\"approval\"|\"calculation_result\""#, "");
+            let actual_text = json::to_pretty(&normalize(&shape(&actual), &self.known_ids)).replace(
+                r#"|\"intensity_reference\"|\"event\"|\"approval\"|\"calculation_result\"|\"device_recording\""#,
+                "",
+            );
             if expected_text != actual_text {
                 failures.push(format!("--- {name} ({call})\nexpected:\n{expected_text}\nactual:\n{actual_text}"));
             }

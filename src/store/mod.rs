@@ -16,6 +16,7 @@ pub mod migrate;
 pub mod pending;
 pub mod query;
 pub mod read;
+pub mod recording;
 pub mod repair;
 #[cfg(feature = "changesets")]
 pub mod replica;

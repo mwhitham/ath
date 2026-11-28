@@ -673,6 +673,20 @@ fn check_record(
             if let RecordData::WorkoutSession(workout) = &current.data {
                 check_segments(&record.record_id, workout, &mut findings.current);
             }
+            if let RecordData::DeviceRecording(recording) = &current.data {
+                if context.layout.has_table("device_recording_blocks") {
+                    match super::recording::check_blocks(context.connection, &record.record_id, recording) {
+                        Ok(problems) => {
+                            for problem in problems {
+                                findings.current.error("recording_blocks", Some(&record.record_id), problem);
+                            }
+                        }
+                        Err(error) => {
+                            findings.current.error("recording_blocks", Some(&record.record_id), error.to_string())
+                        }
+                    }
+                }
+            }
             if !deleted && matches!(current.data, RecordData::PredictionResultLink(_) | RecordData::PredictionGrade(_))
             {
                 if let Err(error) = validate_relationships(context.connection, &current.data) {

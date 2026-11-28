@@ -97,7 +97,8 @@ fn remove_2_1_3_additions(value: &mut Value) -> usize {
 }
 
 /// The record types 3.0.0 adds (spec section 4).
-const RECORD_TYPES_FROM_3_0_0: [&str; 4] = ["intensity_reference", "event", "approval", "calculation_result"];
+const RECORD_TYPES_FROM_3_0_0: [&str; 5] =
+    ["intensity_reference", "event", "approval", "calculation_result", "device_recording"];
 
 /// Fields 3.0.0 adds to record types that existed before it (spec section 4).
 const FIELDS_FROM_3_0_0: [&str; 27] = [
@@ -205,9 +206,9 @@ fn package_schema_matches_published_layout() {
         package::ATHLETIC_STANDARD_VERSION
     );
     // Each new record type has a variant for current records and one for
-    // retained revisions (2 × 4). The rest are the new fields and list values
+    // retained revisions (2 × 5). The rest are the new fields and list values
     // on earlier types, counted in every place their shapes appear.
-    let additions = 144;
+    let additions = 146;
     compare(
         json_schema::document(package::package_schema(), &id, "Athletic Standard portable package document"),
         "athleticstandard.schema.json",
@@ -243,8 +244,8 @@ fn manifest_schema_matches_published_layout() {
     compare(
         json_schema::document(package::ExportManifest::schema(), &id, "Athletic Standard export manifest"),
         "export-manifest.schema.json",
-        // The four new names in the record-count type list.
-        4,
+        // The five new names in the record-count type list.
+        5,
     );
 }
 

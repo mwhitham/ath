@@ -17,7 +17,7 @@ A current logical record is:
 ```json
 {
   "record_id": "<lowercase UUIDv7>",
-  "record_type": "<one of 28 types>",
+  "record_type": "<one of 29 types>",
   "created_at": "2026-10-13T04:00:00.000Z",
   "current_revision": 1,
   "is_deleted": false,
@@ -89,7 +89,7 @@ with a coach author declares 2.1.3 or later.
 The remaining records are `athlete_profile`, `source`, `source_device`, and
 `attachment`.
 
-## The 28 record types
+## The 29 record types
 
 | Type | Main `data` fields |
 |---|---|
@@ -121,6 +121,7 @@ The remaining records are `athlete_profile`, `source`, `source_device`, and
 | `event` | authorship, title, completion status, dates, priority, event type, segments with sport and machine, expected environment, key efforts, result IDs (3.0.0) |
 | `approval` | authorship by a coach or the athlete, the exact `{record_id, revision}` subjects approved, note (3.0.0) |
 | `calculation_result` | authorship with every record read as evidence, calculation, method, method file hash, parameters, period, results (3.0.0) |
+| `device_recording` | measured fields, quantity, unit, reading kind, start and end, window length, reading count, optional workout and device IDs, pauses, and its list of blocks; the readings are in blocks, read with `ath recordings` (3.0.0) |
 
 ## Measured value receipts
 

@@ -28,8 +28,23 @@ A correction of a workout that holds `maximum_heart_rate_bpm` or
 `resting_heart_rate_bpm` drops them. The preview lists them under `dropped_fields`
 and offers the maximum as an intensity reference. Test: `tests/cli_edit.rs`.
 
-## 3. Lists of every record type name the four 3.0.0 types
+## 3. Lists of every record type name the five 3.0.0 types
 
 A message that lists every record type, such as the refusal of an unknown type in
-`ath records list --type`, ends with `intensity_reference`, `event`, `approval`, and
-`calculation_result`. The export manifest counts all 28 types.
+`ath records list --type`, ends with `intensity_reference`, `event`, `approval`,
+`calculation_result`, and `device_recording`. The export manifest counts all 29
+types. `ath records list` gives each of the five a short summary, such as
+`threshold_power 250W` or `power from 2026-08-10T17:25:00.000Z, 139 readings`.
+
+## 4. `ath recordings` reads device recordings (spec section 4.7, D305)
+
+`ath recordings <recording-id>` prints a recording's readings, each at its instant:
+the recording's `start_at` plus the reading's offset. `--from` and `--to` keep the
+readings inside a range, and `--revision` reads an earlier revision, so the readings
+before a correction can still be read. Without a recording ID, `--quantity`,
+`--from`, and `--to` read one quantity across every current recording with the
+documented range query, which reads only the blocks that touch the range. `--limit`
+caps the readings (default 100,000), and the output says when it stopped early.
+`--json` gives the same readings as structured output. The root help lists the
+command after `ath series`; every other help text and probe keeps its words. Tests:
+`tests/recordings.rs`, `tests/cli_inventory.rs`, and `tests/cli_executable.rs`.

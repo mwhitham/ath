@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 use super::common::*;
 use super::data::*;
 use super::extensions;
+use super::recording::*;
 use super::schema::{
     custom, decode, from_checked_value, leak, literal, Field, Issue, Kind, PathSegment, Schema, SchemaRef, Shape,
     ValidationError,
@@ -93,6 +94,7 @@ record_types! {
     Event => EventData,
     Approval => ApprovalData,
     CalculationResult => CalculationResultData,
+    DeviceRecording => DeviceRecordingData,
 }
 
 /// Which of the three record classes a type belongs to.
@@ -113,7 +115,7 @@ impl RecordType {
         use RecordType::*;
         match self {
             PointMeasurement | MeasurementSample | SleepSession | WorkoutSession | BenchmarkResult
-            | ProviderSummary | ProviderScore => RecordClass::Measured,
+            | ProviderSummary | ProviderScore | DeviceRecording => RecordClass::Measured,
             AthleteReport | NutritionEntry | Attachment => RecordClass::AthleteReported,
             BenchmarkDefinition
             | Prediction
@@ -200,6 +202,7 @@ impl RecordData {
             RecordData::ProviderSummary(data) => Some(&data.source_id),
             RecordData::ProviderScore(data) => Some(&data.source_id),
             RecordData::SourceDevice(data) => Some(&data.source_id),
+            RecordData::DeviceRecording(data) => Some(&data.source_id),
             _ => None,
         }
     }
@@ -214,6 +217,7 @@ impl RecordData {
             RecordData::BenchmarkResult(data) => &data.provider_reporting_periods,
             RecordData::ProviderSummary(data) => &data.provider_reporting_periods,
             RecordData::ProviderScore(data) => &data.provider_reporting_periods,
+            RecordData::DeviceRecording(data) => &data.provider_reporting_periods,
             _ => return &[],
         };
         periods.as_deref().unwrap_or(&[])

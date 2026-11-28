@@ -72,7 +72,8 @@ INSERT INTO record_types (record_type) VALUES
   ('intensity_reference'),
   ('event'),
   ('approval'),
-  ('calculation_result');
+  ('calculation_result'),
+  ('device_recording');
 
 CREATE TABLE records_step_8 (
   record_id TEXT PRIMARY KEY,
@@ -327,6 +328,105 @@ CREATE TABLE calculation_result_values (
     REFERENCES calculation_results (record_id)
     ON DELETE CASCADE
 ) STRICT;
+
+-- device_recordings (D305): one device's recording of one quantity. start_ms and
+-- end_ms are start_at and end_at in milliseconds since 1970, for range queries.
+-- The readings are in device_recording_blocks, never in data_json.
+CREATE TABLE device_recordings (
+  record_id TEXT PRIMARY KEY,
+  record_type TEXT NOT NULL DEFAULT 'device_recording'
+    CHECK (record_type = 'device_recording'),
+  source_id TEXT NOT NULL,
+  workout_session_id TEXT,
+  source_device_id TEXT,
+  quantity TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  reading_kind TEXT NOT NULL,
+  start_at TEXT NOT NULL,
+  end_at TEXT NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  window_ms INTEGER NOT NULL CHECK (window_ms >= 1 AND window_ms <= 3600000),
+  reading_count INTEGER NOT NULL CHECK (reading_count >= 0),
+  provider_record_id TEXT,
+  received_at TEXT NOT NULL,
+  data_json TEXT NOT NULL CHECK (json_valid(data_json)),
+  FOREIGN KEY (record_id, record_type)
+    REFERENCES records (record_id, record_type)
+    ON DELETE CASCADE,
+  FOREIGN KEY (source_id) REFERENCES sources (record_id),
+  FOREIGN KEY (workout_session_id) REFERENCES workout_sessions (record_id),
+  FOREIGN KEY (source_device_id) REFERENCES source_devices (record_id),
+  CHECK (end_ms >= start_ms)
+) STRICT;
+
+CREATE INDEX device_recordings_time_idx
+  ON device_recordings (quantity, start_ms, end_ms);
+CREATE INDEX device_recordings_workout_idx
+  ON device_recordings (workout_session_id)
+  WHERE workout_session_id IS NOT NULL;
+
+-- device_recording_blocks holds every version of every block. A block covers
+-- one window of the recording (window_index), or one part of a crowded window
+-- (part). valid_from_revision is the recording revision that wrote it, and
+-- valid_to_revision the revision that replaced or removed it; it is null for a
+-- block of the current revision. A revision's blocks are those with
+-- valid_from_revision <= revision and valid_to_revision null or greater.
+-- first_ms and last_ms are the instants of the block's first and last reading
+-- in milliseconds since 1970. readings_json holds offsets from the recording's
+-- start_at, values, and, for interval readings, durations. sha256 is the
+-- SHA-256 of readings_json.
+--
+-- A block spans at most one window, and a window is at most 3,600,000 ms long.
+-- So the current blocks that hold a reading in [t0, t1] are found with:
+--
+--   SELECT recording_id, readings_json FROM device_recording_blocks
+--   WHERE quantity = ?quantity AND valid_to_revision IS NULL
+--     AND first_ms BETWEEN ?t0 - 3600000 AND ?t1 AND last_ms >= ?t0
+--
+-- which seeks device_recording_blocks_current_idx and reads only those blocks.
+CREATE TABLE device_recording_blocks (
+  recording_id TEXT NOT NULL,
+  window_index INTEGER NOT NULL CHECK (window_index >= 0),
+  part INTEGER NOT NULL CHECK (part >= 0),
+  valid_from_revision INTEGER NOT NULL CHECK (valid_from_revision >= 1),
+  valid_to_revision INTEGER CHECK (valid_to_revision IS NULL OR valid_to_revision > valid_from_revision),
+  quantity TEXT NOT NULL,
+  first_ms INTEGER NOT NULL,
+  last_ms INTEGER NOT NULL,
+  reading_count INTEGER NOT NULL CHECK (reading_count >= 1),
+  sha256 TEXT NOT NULL,
+  readings_json TEXT NOT NULL CHECK (json_valid(readings_json)),
+  PRIMARY KEY (recording_id, window_index, part, valid_from_revision),
+  FOREIGN KEY (recording_id) REFERENCES device_recordings (record_id) ON DELETE CASCADE,
+  FOREIGN KEY (recording_id, valid_from_revision) REFERENCES record_revisions (record_id, revision),
+  CHECK (last_ms >= first_ms)
+) STRICT;
+
+CREATE INDEX device_recording_blocks_current_idx
+  ON device_recording_blocks (quantity, first_ms)
+  WHERE valid_to_revision IS NULL;
+
+-- The current readings of every recording, one row per reading, for a reader
+-- that filters by recording or time. A time filter alone expands every block,
+-- so a range read should use the block query above first.
+CREATE VIEW sql_v8_current_recording_readings AS
+SELECT
+  blocks.recording_id,
+  blocks.quantity,
+  blocks.window_index,
+  blocks.part,
+  CAST(offsets.key AS INTEGER) AS reading_order,
+  recordings.start_ms + offsets.value AS recorded_ms,
+  offsets.value AS offset_ms,
+  json_extract(blocks.readings_json, '$.values[' || offsets.key || ']') AS value,
+  json_extract(blocks.readings_json, '$.durations_ms[' || offsets.key || ']') AS duration_ms,
+  recordings.unit,
+  recordings.source_id
+FROM device_recording_blocks AS blocks
+JOIN device_recordings AS recordings ON recordings.record_id = blocks.recording_id
+JOIN json_each(blocks.readings_json, '$.offsets_ms') AS offsets
+WHERE blocks.valid_to_revision IS NULL;
 
 -- record_links holds the references a 3.0.0 record makes to other records from
 -- inside its data: the versions an approval names (approval_subject), an

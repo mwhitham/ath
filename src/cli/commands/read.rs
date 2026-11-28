@@ -7,12 +7,14 @@ use crate::calculate::{self, CalculateOptions, Group, Operation, RecordKind};
 use crate::cli::parse::Args;
 use crate::cli::runtime::{refuse, CommandResult, Context, Failure};
 use crate::json;
+use crate::model::recording::RecordingQuantity;
 use crate::model::{ProviderReportingPeriodType, RecordType, SeriesQuantity, ATHLETIC_STANDARD_VERSION};
 use crate::package::{export_package, ExportOptions};
 use crate::store::check::{self, Severity};
 use crate::store::read::ListOptions;
 use crate::store::stats;
 use crate::store::{OpenOptions, Store};
+use crate::view::recordings::{self, RecordingsOptions};
 use crate::view::records::{self, ShowOptions};
 use crate::view::series::{self, SeriesViewOptions};
 
@@ -166,6 +168,47 @@ pub fn series(context: &mut Context<'_>, args: &Args) -> CommandResult {
             context.say_json(&json::to_value(&view))
         } else {
             context.say(&series::render_series_view(&view))
+        }
+    })
+}
+
+/// `ath recordings`. The quantity is checked before the database is found.
+pub fn recordings(context: &mut Context<'_>, args: &Args) -> CommandResult {
+    let quantity = match args.value("quantity") {
+        None => None,
+        Some(text) => Some(RecordingQuantity::parse(text).ok_or_else(|| {
+            refuse(format!("unknown quantity '{text}'. Use {}", RecordingQuantity::NAMES.join(", ")))
+        })?),
+    };
+    let text = |id: &str| args.value(id).map(ToString::to_string);
+    let options = RecordingsOptions {
+        recording_id: args.argument("recording").map(ToString::to_string),
+        quantity,
+        from: text("from"),
+        to: text("to"),
+        time_zone: text("timezone"),
+        revision: args.positive_integer("revision").map(|value| value.get()),
+        limit: Some(limit(args)),
+    };
+    if options.recording_id.is_none() && options.revision.is_some() {
+        return Err(refuse("--revision needs a recording ID"));
+    }
+    let json = args.flag("json");
+    with_store(context, args, Open::ReadOnly, |context, store, _| {
+        let view = recordings::read_recordings(store, &options)?;
+        if view.reading_count() == 0 && !json {
+            return Err(refuse(match &options.recording_id {
+                Some(id) => format!("{id} has no readings in that range."),
+                None => format!(
+                    "no {} readings in that range. `ath records list --type device_recording` lists the recordings.",
+                    view.quantity
+                ),
+            }));
+        }
+        if json {
+            context.say_json(&json::to_value(&view))
+        } else {
+            context.say(&recordings::render_recordings(&view))
         }
     })
 }

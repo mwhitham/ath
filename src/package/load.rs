@@ -57,6 +57,8 @@ pub struct LoadedPackage {
     pub source_directory: PathBuf,
     /// Attachment record ID to its file in the package.
     pub attachment_files: BTreeMap<String, PathBuf>,
+    /// Device recording ID to its block file in the package (3.0.0).
+    pub recording_files: BTreeMap<String, PathBuf>,
 }
 
 impl LoadedPackage {
@@ -295,6 +297,19 @@ pub fn load_package_checked(input: &Path) -> Result<PackageLoad> {
         }
     }
 
+    let mut recording_files = BTreeMap::new();
+    for (record_id, path, sha256, byte_count) in super::recordings::recording_paths(&source_directory, &records)? {
+        let relative = super::recordings::recording_file(&record_id);
+        files::refuse_symbolic_link_components(&path, false)?;
+        fingerprint.push(fingerprint_parts(&relative, byte_count, &sha256));
+        if let Some(manifest) = &manifest {
+            if !manifest.files.iter().any(|file| file.file == relative && file.sha256 == sha256) {
+                return Err(Error::refused(format!("recording file is missing from the manifest: {relative}")));
+            }
+        }
+        recording_files.insert(record_id, path);
+    }
+
     fingerprint.sort_by(|left, right| json::compare_utf16(left, right));
     Ok(PackageLoad::Loaded(Box::new(LoadedPackage {
         athleticstandard_version: version.unwrap_or_default(),
@@ -311,6 +326,7 @@ pub fn load_package_checked(input: &Path) -> Result<PackageLoad> {
         source_fingerprint: durable::sha256_hex(fingerprint.join("\n").as_bytes()),
         source_directory,
         attachment_files,
+        recording_files,
     })))
 }
 

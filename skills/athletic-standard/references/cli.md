@@ -40,6 +40,7 @@ is offered, it shows the write and writes nothing.
 - [ath pull](#ath-pull) — read one day from Garmin's personal connection
 - [ath calculate](#ath-calculate) — run a named calculation without writing athlete data
 - [ath series](#ath-series) — read a sample series back: one row per day, or the raw samples
+- [ath recordings](#ath-recordings) — read a device recording's readings, or one quantity across recordings in a time range
 - [ath stats](#ath-stats) — what is in the file: counts, date ranges, sources, and baselines
 - [ath records](#ath-records) — find stable record IDs, inspect one record, and read its revision history
 - [ath records list](#ath-records-list) — list current records in stable order
@@ -82,6 +83,7 @@ Read your data:
   apply [options] <calculation>               run one calculation skill file on one record
   calculate [options] <operation> <quantity>  run a named calculation without writing athlete data
   series [options] <quantity>                 read a sample series back: one row per day, or the raw samples
+  recordings [options] [recording]            read a device recording's readings, or one quantity across recordings in a time range
   stats [options] [file]                      what is in the file: counts, date ranges, sources, and baselines
   records                                     find stable record IDs, inspect one record, and read its revision history
 
@@ -1093,6 +1095,52 @@ one explicitly when needed:
 Dense samples live in SQLite. This command reads them without replacing the
 provider summaries that may describe the same workout or night. `ath stats`
 lists which series exist.
+```
+
+## ath recordings
+
+```
+Usage: ath recordings [options] [recording]
+
+read a device recording's readings, or one quantity across recordings in a time
+range
+
+Arguments:
+  recording              a device_recording record ID — `ath records list --type
+                         device_recording` lists them
+
+Options:
+  --quantity <quantity>  one of: heart_rate, power, cadence, speed, distance,
+                         altitude, temperature, position; required without a
+                         recording ID
+  --from <time>          earliest day (YYYY-MM-DD) or exact UTC timestamp
+  --to <time>            latest day (YYYY-MM-DD) or exact UTC timestamp
+  --timezone <name>      IANA timezone for calendar days; uses the athlete
+                         profile when omitted
+  --revision <number>    read an earlier revision of the recording
+  --limit <count>        maximum readings to read (default: 100000)
+  --json                 structured output, for an agent rather than a person
+  --file <path>          read a file other than the one in this folder
+  -h, --help             display help for command
+
+Examples:
+
+  Every reading of one recording:
+    $ ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2
+
+  One minute of it:
+    $ ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2 --from 2026-08-14T07:12:00.000Z --to 2026-08-14T07:12:59.999Z
+
+  The readings as they were before a correction:
+    $ ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2 --revision 1
+
+  Power across every recording in a range:
+    $ ath recordings --quantity power --from 2026-08-01 --to 2026-08-31
+
+A device recording keeps one quantity from one device, such as heart rate
+every second through a ride. Its readings are stored in blocks of a fixed
+window, so a range read opens only the blocks that touch the range.
+`ath records list --type device_recording` lists the recordings.
 ```
 
 ## ath stats

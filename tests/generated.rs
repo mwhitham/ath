@@ -290,7 +290,7 @@ fn the_demo_holds_every_record_type_a_correction_a_deletion_and_an_attachment() 
     let connection = open_read_only(&path);
     let count = |sql: &str| -> i64 { connection.query_row(sql, [], |row| row.get(0)).unwrap() };
     assert_eq!(count("SELECT count(DISTINCT record_type) FROM records"), RecordType::ALL.len() as i64);
-    assert_eq!(count("SELECT count(*) FROM records"), 25 + 4);
+    assert_eq!(count("SELECT count(*) FROM records"), 25 + 5);
     assert_eq!(count("SELECT count(*) FROM record_revisions WHERE revision = 2"), 1);
     assert_eq!(count("SELECT count(*) FROM record_deletions"), 1);
     assert_eq!(count("SELECT count(*) FROM measurement_samples"), 1);
@@ -312,11 +312,12 @@ fn the_demo_holds_every_record_type_a_correction_a_deletion_and_an_attachment() 
 }
 
 /// The demo records of the types 3.0.0 adds.
-const ADDED_IN_3_0_0: [&str; 4] = [
+const ADDED_IN_3_0_0: [&str; 5] = [
     "01890f3e-e7d3-7cc0-88c8-000000000020",
     "01890f3e-e7d3-7cc0-88c8-000000000021",
     "01890f3e-e7d3-7cc0-88c8-000000000022",
     "01890f3e-e7d3-7cc0-88c8-000000000023",
+    "01890f3e-e7d3-7cc0-88c8-000000000024",
 ];
 
 #[test]

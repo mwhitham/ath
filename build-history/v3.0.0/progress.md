@@ -8,7 +8,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 2 | Shared shapes, `record_types` lookup table, migration step 8, version 3.0.0, retired workout fields | done |
 | 3 | New record types and fields | done |
 | 4 | Follow-up questions and `ath log` | done |
-| 5 | Recordings and import changes | not started |
+| 5 | Recordings and import changes | in progress: recordings done; FIT, Apple, and WHOOP next |
 | 6 | Calculations and their research | not started |
 | 7 | References and lookup command | not started |
 | 8 | Core and WebAssembly | not started |
@@ -168,4 +168,45 @@ These follow the guide and the decisions. Each is open to review.
     athlete's time zone. Said on a Tuesday, it means a week earlier.
 21. **An injury with no earlier open report of the same region and side** is
     `problem_status: new`, because the record shows no earlier one.
+
+## Step 5, part 1: device recordings
+
+- `device_recording` is the 29th record type (D305). Its record holds the measured
+  fields, the quantity, unit, reading kind, start and end, window length, reading
+  count, pauses, and a list of blocks. The readings are in
+  `device_recording_blocks`, one row per window and part, each with its own
+  version, the revisions it is current for, and a SHA-256 of its readings text.
+- A correction writes a new version of only the blocks whose readings changed; the
+  old version stays and ends at the new revision. A recording can be read at any
+  revision.
+- The documented range query (`RANGE_BLOCKS_SQL` in `src/store/recording.rs`)
+  seeks the partial index on `(quantity, first_ms)` among current blocks.
+- A package carries each recording as `recordings/<id>.ath-recording.json`, with
+  every version of every block. Restore checks each block's hash and count; a merge
+  adds the versions the database lacks. Erasing a route erases the results that
+  read it and leaves the power recording; an older workout with embedded
+  coordinates is listed in the erasure preview.
+- `ath recordings` reads one recording, at its current or an earlier revision, or
+  one quantity across recordings in a time range. `ath records list` gives each of
+  the five 3.0.0 types a short summary. Both changes are in
+  [cli-changes.md](appendix/cli-changes.md), changes 3 and 4.
+- Gate 1: the 90-day test reads one minute from 1 block. The five-year release run
+  (1,825 days of power, built in release mode) read 1 block in 0.92 ms. The check
+  with an independent `sqlite3` program is part of step 11's release evidence.
+- Gate 3 passes: `tests/recordings.rs`.
+- Tests: 824 Rust tests and 103 npm tests pass; 16 are ignored, including the
+  five-year run.
+
+## Choices made in step 5
+
+22. **A window is about 300 readings at the recording's usual spacing**, in whole
+    seconds, from 1 second to 1 hour. The usual spacing is the median time between
+    readings, so one long gap does not stretch every window.
+23. **A window with more than 2,000 readings or 256 KiB of readings text is split
+    into parts.** Each part is its own block row and version.
+24. **A package stores block readings as JSON text, byte for byte as in the
+    database,** so the hash in the record checks the file without re-encoding.
+25. **`ath recordings` returns at most 100,000 readings unless `--limit` says
+    otherwise,** and says when it stopped early. That is about a day of one-second
+    readings.
 

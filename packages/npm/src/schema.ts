@@ -87,6 +87,7 @@ export const RecordType = z.enum([
   "event",
   "approval",
   "calculation_result",
+  "device_recording",
 ]);
 
 export type RecordTypeT = z.infer<typeof RecordType>;
@@ -1680,6 +1681,90 @@ export const CalculationResultData = z
     }
   });
 
+// ---- 3.0.0: device_recording (spec section 4.7, D305) -------------------
+
+const RECORDING_UNITS: Record<string, readonly string[]> = {
+  heart_rate: ["bpm"],
+  power: ["W"],
+  cadence: ["rpm", "steps/min", "strokes/min"],
+  speed: ["m/s"],
+  distance: ["m"],
+  altitude: ["m"],
+  temperature: ["°C"],
+  position: ["deg"],
+};
+
+export const RecordingBlockRef = z.strictObject({
+  window_index: z.number().int().nonnegative(),
+  part: z.number().int().nonnegative(),
+  version: z.number().int().positive(),
+  reading_count: z.number().int().positive(),
+  first_offset_ms: z.number().int().nonnegative(),
+  last_offset_ms: z.number().int().nonnegative(),
+  sha256: Sha256,
+});
+
+export const DeviceRecordingData = z
+  .strictObject({
+    ...measuredRecordFields,
+    quantity: z.enum(["heart_rate", "power", "cadence", "speed", "distance", "altitude", "temperature", "position"]),
+    unit: z.string().min(1),
+    reading_kind: z.enum(["instant", "interval_total", "interval_held", "counter"]),
+    start_at: UtcTimestamp,
+    end_at: UtcTimestamp,
+    input_start_timestamp: InputTimestampReceipt,
+    window_ms: z.number().int().min(1).max(3_600_000),
+    reading_count: z.number().int().nonnegative(),
+    workout_session_id: RecordId.optional(),
+    source_device_id: RecordId.optional(),
+    computed_by_source: z.boolean().optional(),
+    pauses: z
+      .array(z.strictObject({ start_offset_ms: z.number().int().nonnegative(), end_offset_ms: z.number().int().nonnegative() }))
+      .optional(),
+    blocks: z.array(RecordingBlockRef),
+  })
+  .superRefine((value, context) => {
+    const units = RECORDING_UNITS[value.quantity]!;
+    if (!units.includes(value.unit)) {
+      context.addIssue({ code: "custom", path: ["unit"], message: `${value.quantity} is written in ${units.join(" or ")}` });
+    }
+    if (value.start_at > value.end_at) {
+      context.addIssue({ code: "custom", path: ["end_at"], message: "A recording cannot end before it starts" });
+    }
+    let total = 0;
+    let previous: [number, number] | undefined;
+    value.blocks.forEach((block, index) => {
+      if (previous !== undefined && (previous[0] > block.window_index || (previous[0] === block.window_index && previous[1] >= block.part))) {
+        context.addIssue({ code: "custom", path: ["blocks", index], message: "blocks are listed once each, in window and part order" });
+      }
+      previous = [block.window_index, block.part];
+      total += block.reading_count;
+      if (block.first_offset_ms > block.last_offset_ms) {
+        context.addIssue({
+          code: "custom",
+          path: ["blocks", index, "last_offset_ms"],
+          message: "A block's last reading cannot come before its first",
+        });
+      }
+      const start = block.window_index * value.window_ms;
+      if (block.first_offset_ms < start || block.last_offset_ms >= start + value.window_ms) {
+        context.addIssue({ code: "custom", path: ["blocks", index], message: "A block's readings lie inside its window" });
+      }
+    });
+    if (total !== value.reading_count) {
+      context.addIssue({
+        code: "custom",
+        path: ["reading_count"],
+        message: "reading_count is the sum of the blocks' reading counts",
+      });
+    }
+    (value.pauses ?? []).forEach((pause, index) => {
+      if (pause.start_offset_ms > pause.end_offset_ms) {
+        context.addIssue({ code: "custom", path: ["pauses", index, "end_offset_ms"], message: "A pause cannot end before it starts" });
+      }
+    });
+  });
+
 const currentRecordFields = {
   record_id: RecordId,
   created_at: UtcTimestamp,
@@ -1770,6 +1855,7 @@ export const IntensityReferenceRecord = currentRecordVariant("intensity_referenc
 export const EventRecord = currentRecordVariant("event", EventData);
 export const ApprovalRecord = currentRecordVariant("approval", ApprovalData);
 export const CalculationResultRecord = currentRecordVariant("calculation_result", CalculationResultData);
+export const DeviceRecordingRecord = currentRecordVariant("device_recording", DeviceRecordingData);
 
 const nonSampleRecordSchemas = [
   AthleteProfileRecord,
@@ -1799,6 +1885,7 @@ const nonSampleRecordSchemas = [
   EventRecord,
   ApprovalRecord,
   CalculationResultRecord,
+  DeviceRecordingRecord,
 ] as const;
 
 export const NonSampleRecord = z.discriminatedUnion("record_type", nonSampleRecordSchemas);
@@ -1929,6 +2016,7 @@ export const IntensityReferenceRevision = recordRevisionVariant("intensity_refer
 export const EventRevision = recordRevisionVariant("event", EventData);
 export const ApprovalRevision = recordRevisionVariant("approval", ApprovalData);
 export const CalculationResultRevision = recordRevisionVariant("calculation_result", CalculationResultData);
+export const DeviceRecordingRevision = recordRevisionVariant("device_recording", DeviceRecordingData);
 
 const nonSampleRevisionSchemas = [
   AthleteProfileRevision,
@@ -1958,6 +2046,7 @@ const nonSampleRevisionSchemas = [
   EventRevision,
   ApprovalRevision,
   CalculationResultRevision,
+  DeviceRecordingRevision,
 ] as const;
 
 export const NonSampleRecordRevision = z.union(nonSampleRevisionSchemas);
@@ -2319,7 +2408,13 @@ export const AthleticStandardPackage = z
   });
 
 /** The record types that first appear in 3.0.0. */
-const RECORD_TYPES_FROM_3_0_0: readonly string[] = ["intensity_reference", "event", "approval", "calculation_result"];
+const RECORD_TYPES_FROM_3_0_0: readonly string[] = [
+  "intensity_reference",
+  "event",
+  "approval",
+  "calculation_result",
+  "device_recording",
+];
 
 export const ManifestFile = z.strictObject({
   file: PackageRelativePath,

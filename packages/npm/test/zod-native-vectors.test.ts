@@ -252,6 +252,35 @@ describe("the 3.0.0 shapes and record types", () => {
     parameters: [{ name: "durations_s", value: [300] }],
     results: [{ name: "best_300_s", value: 281.5, unit: "W" }],
   };
+  const block = (window_index: number, first: number, last: number, reading_count: number) => ({
+    window_index,
+    part: 0,
+    version: 1,
+    reading_count,
+    first_offset_ms: first,
+    last_offset_ms: last,
+    sha256: "0".repeat(64),
+  });
+  const recording = {
+    source_id: "01890f3e-e7d3-7cc0-88c8-0000000000d2",
+    received_at: at,
+    received_at_basis: "import_time",
+    quantity: "power",
+    unit: "W",
+    reading_kind: "instant",
+    start_at: at,
+    end_at: "2026-11-20T12:09:59.000Z",
+    input_start_timestamp: {
+      timestamp_text: at,
+      utc_offset_text: "Z",
+      utc_offset_meaning: "documented_recording_offset",
+      timestamp_basis: "source_instant",
+    },
+    window_ms: 300_000,
+    reading_count: 600,
+    pauses: [{ start_offset_ms: 120_000, end_offset_ms: 150_000 }],
+    blocks: [block(0, 0, 299_000, 300), block(1, 300_000, 599_000, 300)],
+  };
   const record = (recordType: string, data: unknown) => ({
     record_id: id,
     created_at: at,
@@ -317,6 +346,16 @@ describe("the 3.0.0 shapes and record types", () => {
       valid: false,
     },
     { schema: "CalculationResultData", input: { ...result, authorship: authorship({ author_type: "athlete" }) }, valid: false },
+    { schema: "DeviceRecordingRecord", input: record("device_recording", recording), valid: true },
+    { schema: "DeviceRecordingData", input: { ...recording, unit: "kW" }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, quantity: "position", unit: "deg" }, valid: true },
+    { schema: "DeviceRecordingData", input: { ...recording, reading_count: 599 }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, window_ms: 3_600_001 }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, end_at: "2026-11-20T11:59:59.000Z" }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, blocks: [recording.blocks[1], recording.blocks[0]] }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, blocks: [block(0, 0, 300_000, 600)] }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, pauses: [{ start_offset_ms: 9, end_offset_ms: 8 }] }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, source_id: undefined }, valid: false },
     { schema: "AthleticStandardPackage", input: packageAt("3.0.0"), valid: true },
     { schema: "AthleticStandardPackage", input: packageAt("2.1.3"), valid: false },
   ];

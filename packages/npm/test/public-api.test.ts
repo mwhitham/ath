@@ -53,6 +53,9 @@ const schemaAdditions3_0_0 = [
   "CalculationResultData",
   "CalculationResultRecord",
   "CalculationResultRevision",
+  "DeviceRecordingData",
+  "DeviceRecordingRecord",
+  "DeviceRecordingRevision",
   "Environment",
   "EventData",
   "EventRecord",
@@ -69,6 +72,7 @@ const schemaAdditions3_0_0 = [
   "PlannedChildBlock",
   "PlannedLeafBlock",
   "PlannedTarget",
+  "RecordingBlockRef",
   "Sport",
 ];
 

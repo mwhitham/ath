@@ -239,7 +239,7 @@ pub static ROOT: CommandSpec = CommandSpec {
     ],
     subcommands: &[
         INIT, SKILL, MIGRATE, REPAIR, IMPORT, CONFLICTS, EXPORT, LOG, LINK, CORRECT, DELETE, ERASE, CHECK, KEY, MODELS,
-        PREDICT, BACKTEST, SHARE, GRADE, APPLY, PULL, CALCULATE, SERIES, STATS, RECORDS,
+        PREDICT, BACKTEST, SHARE, GRADE, APPLY, PULL, CALCULATE, SERIES, RECORDINGS, STATS, RECORDS,
     ],
     action: true,
     examples: Some(include_str!("examples/ath.txt")),
@@ -775,6 +775,26 @@ pub const SERIES: CommandSpec = CommandSpec {
     subcommands: &[],
     action: true,
     examples: Some(include_str!("examples/series.txt")),
+};
+
+pub const RECORDINGS: CommandSpec = CommandSpec {
+    name: "recordings",
+    description: "read a device recording's readings, or one quantity across recordings in a time range",
+    group: Some(GROUP_READ),
+    arguments: &[optional("recording", "a device_recording record ID — `ath records list --type device_recording` lists them")],
+    options: &[
+        value("quantity", "--quantity <quantity>", "one of: heart_rate, power, cadence, speed, distance, altitude, temperature, position; required without a recording ID"),
+        value("from", "--from <time>", "earliest day (YYYY-MM-DD) or exact UTC timestamp"),
+        value("to", "--to <time>", "latest day (YYYY-MM-DD) or exact UTC timestamp"),
+        value("timezone", "--timezone <name>", "IANA timezone for calendar days; uses the athlete profile when omitted"),
+        value("revision", "--revision <number>", "read an earlier revision of the recording").positive_integer(),
+        value("limit", "--limit <count>", "maximum readings to read").positive_integer().default_integer(100000),
+        flag("json", "--json", "structured output, for an agent rather than a person"),
+        value("file", "--file <path>", "read a file other than the one in this folder"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: Some(include_str!("examples/recordings.txt")),
 };
 
 pub const STATS: CommandSpec = CommandSpec {

@@ -126,7 +126,7 @@ Every current record has these fields:
 | Field | Type | Meaning |
 |---|---|---|
 | `record_id` | lowercase UUIDv7 | Stable logical record ID |
-| `record_type` | one of 28 values | Selects the typed `data` object |
+| `record_type` | one of 29 values | Selects the typed `data` object |
 | `created_at` | UTC timestamp | Time the Athletic Standard record was created |
 | `current_revision` | positive integer | Latest retained revision |
 | `is_deleted` | boolean | Whether normal deletion hides the record from current views |
@@ -430,7 +430,7 @@ the same version.
 The field that holds `after` says its role: a threshold applies after it, a block
 starts after it, a key effort comes after it.
 
-## 6. The 28 record types
+## 6. The 29 record types
 
 ### 6.1 `athlete_profile`
 
@@ -1037,6 +1037,50 @@ only when someone asks, after a preview.
 A saved result does not change when its inputs change. A stale result is visible
 through its evidence, which names the exact revisions it read.
 
+### 6.29 `device_recording`
+
+This is a measured record, new in 3.0.0 (D305). It is one device's recording of one
+quantity, such as one power meter's power for one ride. A route is its own
+recording, so it can be erased without touching power.
+
+In addition to the measured fields:
+
+| Data field | Required | Type |
+|---|---|---|
+| `quantity` | yes | `heart_rate`, `power`, `cadence`, `speed`, `distance`, `altitude`, `temperature`, or `position` |
+| `unit` | yes | bpm, W, rpm or steps/min or strokes/min for cadence, m/s, m, m, °C, or deg for position |
+| `reading_kind` | yes | `instant`, `interval_total`, `interval_held`, or `counter` (a running total since the start, such as distance) |
+| `start_at` | yes | the instant offset 0 stands for |
+| `end_at` | yes | the last instant a reading covers |
+| `input_start_timestamp` | yes | input timestamp receipt |
+| `window_ms` | yes | the length of every block window, 1 to 3,600,000 ms |
+| `reading_count` | yes | the number of readings, the sum of the blocks' counts |
+| `workout_session_id` | no | the workout it belongs to |
+| `source_device_id` | no | the device that recorded it |
+| `computed_by_source` | no | true when the source worked the values out instead of measuring them |
+| `pauses` | no | array of `{ start_offset_ms, end_offset_ms }`: timer stops |
+| `blocks` | yes | array of `{ window_index, part, version, reading_count, first_offset_ms, last_offset_ms, sha256 }`, in window and part order |
+
+The readings are not in the record's data. They are stored in blocks (section
+7.2), each covering a fixed window of `window_ms` counted from `start_at`. `ath`
+chooses the window once for each recording so a normal window holds about 300
+readings. A window with more than 2,000 readings or 256 KiB of readings splits into
+parts; its neighbours do not change. An empty window has no block. `blocks` lists
+the blocks of the revision: `version` is the revision that wrote each one, and
+`sha256` is the SHA-256 of its stored readings. A correction writes new versions of
+the changed blocks only, and every earlier revision keeps the blocks it used.
+
+A reading has an offset in milliseconds from `start_at`, a value, and, for an
+interval reading, a duration. A position value is `[latitude, longitude]` in
+degrees. Readings with the same offset keep their order. A measured zero is a
+reading with the value 0, a gap is the absence of readings, and a timer stop is a
+pause; the three stay distinct.
+
+Erasing a workout erases its recordings. Erasing a route recording erases the
+results built from it and leaves the other recordings. When a workout that stays
+holds a route inside it, from before 3.0.0, the erasure preview names it under
+`also_holding_locations`.
+
 Who may write the new types: a coach may author `intensity_reference`, `event`,
 and `approval` records, as well as `coaching_note`, `training_plan`, and
 `planned_session` records (D255, 3.0.0 spec section 4.12). A package that declares
@@ -1137,6 +1181,29 @@ Ordered nested values use child tables:
 - `event_segments` (from SQL schema step 8)
 - `calculation_result_values` (from SQL schema step 8)
 - `record_links` (from SQL schema step 8)
+- `device_recording_blocks` (from SQL schema step 8)
+
+`device_recording_blocks` holds every version of every block of every recording:
+`recording_id`, `window_index`, `part`, `valid_from_revision` (the revision that
+wrote it), `valid_to_revision` (the revision that replaced or removed it, or null
+for a current block), `quantity`, `first_ms` and `last_ms` (the instants of its
+first and last reading, in milliseconds since 1970), `reading_count`, `sha256`, and
+`readings_json` (`{ "offsets_ms": [...], "values": [...], "durations_ms": [...] }`).
+A block version never changes after it is written, except that
+`valid_to_revision` is set once. Unlike the other child tables, it keeps history.
+
+A block spans at most one window, and a window is at most 3,600,000 ms long. So the
+current blocks that hold a reading between `t0` and `t1` are:
+
+```sql
+SELECT recording_id, readings_json FROM device_recording_blocks
+WHERE quantity = ? AND valid_to_revision IS NULL
+  AND first_ms BETWEEN ?t0 - 3600000 AND ?t1 AND last_ms >= ?t0;
+```
+
+This seeks the index `device_recording_blocks_current_idx` and reads only those
+blocks. The view `sql_v8_current_recording_readings` gives one row per current
+reading, for a reader that filters by recording.
 
 `record_links` holds the references a record makes to other records from inside its
 data: the versions an approval names (`approval_subject`), an event's results
@@ -1196,10 +1263,13 @@ series/
   <source-id>-<quantity>-000001.ath-series.json
 attachments/
   <stored attachment files>
+recordings/
+  <recording-id>.ath-recording.json
 export-manifest.json
 ```
 
-The `series/` and `attachments/` directories are present only when needed. One
+The `series/`, `attachments/`, and `recordings/` directories are present only when
+needed. One
 source and quantity can occupy several numbered files. Import finds them through
 `measurement_series_files`.
 
@@ -1254,6 +1324,21 @@ through `measurement_series_files`. Each file has:
 All revisions of a sample stay in the file chosen by its current source, quantity,
 and time. Erasure markers stay in the main document because an erased sample no
 longer has source, quantity, or time values.
+
+### 8.2a Device recording files
+
+From 3.0.0, each `device_recording` has one file,
+`recordings/<recording-id>.ath-recording.json`, with exactly three fields:
+`athleticstandard_version` (3.0.0 or later), `recording_id`, and `blocks`. Each
+block has `window_index`, `part`, `valid_from_revision`, `valid_to_revision` (a
+revision or null), `reading_count`, `sha256`, and `readings_json`, the stored text
+of its readings. The file holds every version of every block. The manifest lists
+each file with its hash.
+
+An import refuses a recording file that is missing or not in the manifest, a block
+whose readings do not match its `sha256` or count, a revision that names a block
+the file does not hold at that revision, and a block that no revision uses. Nothing
+is written before the whole package passes.
 
 ### 8.3 Attachments
 

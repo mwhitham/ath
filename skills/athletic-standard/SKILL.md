@@ -235,6 +235,7 @@ Read and calculate:
 | `ath records list` | Find current stable IDs, oldest first; pass `--limit`, because the default is 100 |
 | `ath records show <record-id>` | Read a current record, revision, history, and links |
 | `ath series <quantity>` | Read dense samples from SQLite |
+| `ath recordings [recording-id]` | Read a device recording's readings, at its current or an earlier revision, or one quantity across recordings with `--quantity`, `--from`, and `--to` |
 | `ath calculate <operation> <quantity>` | Run named arithmetic without writing athlete data |
 | `ath apply <calculation>` | Run one calculation skill file on one record |
 | `ath pull garmin` | Read one day from Garmin's personal connection |
