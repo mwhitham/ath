@@ -402,44 +402,6 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// Decode standard base64 with padding.
-pub(crate) fn base64_decode(text: &str) -> Option<Vec<u8>> {
-    let value = |byte: u8| -> Option<u32> {
-        Some(match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        } as u32)
-    };
-    let bytes = text.as_bytes();
-    if !bytes.len().is_multiple_of(4) {
-        return None;
-    }
-    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
-    for chunk in bytes.chunks(4) {
-        let padding = chunk.iter().rev().take_while(|byte| **byte == b'=').count();
-        if padding > 2 {
-            return None;
-        }
-        let mut n = 0u32;
-        for (index, byte) in chunk.iter().enumerate() {
-            let digit = if index >= 4 - padding { 0 } else { value(*byte)? };
-            n = (n << 6) | digit;
-        }
-        out.push((n >> 16) as u8);
-        if padding < 2 {
-            out.push((n >> 8) as u8);
-        }
-        if padding < 1 {
-            out.push(n as u8);
-        }
-    }
-    Some(out)
-}
-
 /// `answers` and `assumed`: objects from a follow-up question ID to its value
 /// (3.0.0 spec section 8).
 fn log_answers(request: &Value) -> crate::error::Result<crate::follow_up::Answers> {
@@ -465,7 +427,7 @@ mod tests {
     fn base64_round_trips() {
         for text in ["", "f", "fo", "foo", "foob", "fooba", "foobar"] {
             let encoded = super::base64(text.as_bytes());
-            assert_eq!(super::base64_decode(&encoded).unwrap(), text.as_bytes());
+            assert_eq!(super::super::base64_decode(&encoded).unwrap(), text.as_bytes());
         }
         assert_eq!(super::base64(b"foobar"), "Zm9vYmFy");
         assert_eq!(super::base64(b"fo"), "Zm8=");

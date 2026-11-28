@@ -10,6 +10,7 @@
 //! `ath apply <calculation>` read `.agents/` first. `ath calculate` reads only
 //! the shipped calculation file.
 
+#[cfg(feature = "cli")]
 pub mod reference;
 pub mod skill;
 

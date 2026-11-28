@@ -52,6 +52,14 @@ Rules that keep this table true:
   arithmetic, or history rule. It parses, calls one library operation, and
   renders the result.
 - Local record commands never start a network client or a credential store.
+- The `cli` feature, on by default, holds `src/cli/`, `src/import/`,
+  `src/runtime/`, `src/prediction/`, `src/log.rs`, package zips
+  (`src/package/zipped.rs`), and the protocol operations that use them. The phone storage binding builds the library without it, so
+  the store, packages, calculations, and views must not depend on those
+  modules (D327). `mobile/tests/dependencies.rs` checks the result.
+- `protocol::run_in_process` runs a protocol operation on a store the caller
+  holds open. The phone binding uses it, so phone edits get the same handlers
+  as the npm client.
 - `host/` never writes record tables with its own SQL. It calls the library for
   every record operation. In remote mode it sends the row changes the library
   recorded (D268). [`hosting.md`](hosting.md) is the guide for operators and app

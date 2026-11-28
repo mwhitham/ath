@@ -20,6 +20,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "ath"
 path = "src/main.rs"
+required-features = ["cli"]
 
 # Native library latency for the release performance report. See
 # performance/README.md. `cargo test` also runs its test, which measures every
@@ -28,29 +29,35 @@ path = "src/main.rs"
 name = "performance-library"
 path = "tools/performance/library.rs"
 test = true
+required-features = ["cli"]
 
 [dependencies]
 athleticstandard-core = { path = "core" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 chrono-tz = { version = "0.10.4", features = ["case-insensitive"] }
-clap = { version = "4.6.7", features = ["derive", "wrap_help"] }
-quick-xml = "0.37"
+clap = { version = "4.6.7", features = ["derive", "wrap_help"], optional = true }
+quick-xml = { version = "0.37", optional = true }
 rusqlite = { version = "0.42", features = ["bundled", "backup"] }
 ryu-js = "1.0.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.11.0"
-terminal_size = "0.4.4"
-ureq = "2.12"
+terminal_size = { version = "0.4.4", optional = true }
+ureq = { version = "2.12", optional = true }
 uuid = { version = "1.29", features = ["v7"] }
-zip = "2.2"
-flate2 = "1.1"
+zip = { version = "2.2", optional = true }
+flate2 = { version = "1.1", optional = true }
 
 [[test]]
 name = "replica"
 required-features = ["changesets"]
 
 [features]
+# The command line, terminal handling, provider import readers, prediction and
+# log planning, and the network runtime. Phone builds turn it off, so they hold
+# the store and calculations without any network code (D327).
+default = ["cli"]
+cli = ["dep:clap", "dep:flate2", "dep:quick-xml", "dep:terminal_size", "dep:ureq", "dep:zip"]
 # Record the rows a write changes and replay them on another copy (D268).
 # Only the host program turns this on.
 changesets = []
