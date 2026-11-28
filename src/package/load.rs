@@ -59,6 +59,8 @@ pub struct LoadedPackage {
     pub attachment_files: BTreeMap<String, PathBuf>,
     /// Device recording ID to its block file in the package (3.0.0).
     pub recording_files: BTreeMap<String, PathBuf>,
+    /// The manifest says the package holds only some records (D313).
+    pub partial: bool,
 }
 
 impl LoadedPackage {
@@ -327,6 +329,7 @@ pub fn load_package_checked(input: &Path) -> Result<PackageLoad> {
         source_directory,
         attachment_files,
         recording_files,
+        partial: manifest.as_ref().and_then(|manifest| manifest.partial).unwrap_or(false),
     })))
 }
 

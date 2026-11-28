@@ -516,3 +516,36 @@ These follow the guide and the decisions. Each is open to review.
     package, because step 2 needs the library's repair, which runs only on a local
     file.
 
+## Step 9, part 4: partial packages and the sync merge
+
+- `ExportOptions::records` exports only the named records, each with its complete
+  history, recordings, attachments, deletions, and erasure markers. The manifest
+  then says `partial: true` (SPEC.md section 8.4). A partial package merges only
+  into the database it came from and never restores an empty one.
+- `package::sync::merge_changes` merges a partial package for a sync (D313). It
+  erases and deletes as the other copy did, keeps a record that is further on
+  here, and handles a record changed on both copies: a host refuses the package,
+  and a local copy keeps the incoming history after it saves the person's version
+  in a review folder. `records_changed_since` lists what changed from the change
+  log.
+- Tests: `tests/sync.rs`, six cases. 900 Rust tests and 104 npm tests pass; 17 Rust
+  tests and 1 npm test are ignored.
+
+69. **A sync moves complete record histories, as partial packages, in both
+    directions.** Both copies then hold the same revisions with the same times and
+    authors, so the package merge rule (D40, D90) decides every later sync the same
+    way on both sides. Sending only the new data through the ordinary write routes
+    would give each revision a new time on the host, and the two histories would
+    never match again.
+70. **The partial export filters the export's own queries.** Views with the
+    tables' names in SQLite's `temp` schema hold only the chosen records, and every
+    export query reads through them. A second copy of the export code would drift
+    from the first.
+71. **A host never loses a person's change in a conflict; a local copy saves it.**
+    The host refuses a package with a record changed on both copies. The local copy
+    takes the host's history and writes the person's version to a review file, which
+    the command names. The person then corrects the record again if they want their
+    version back.
+72. **A merge with nothing new changes nothing,** not even the database revision, so
+    a repeated sync is cheap and a repeated push is safe without a write receipt.
+

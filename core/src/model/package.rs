@@ -88,6 +88,10 @@ model_object! {
         files: Vec<ManifestFile>,
         record_counts: Vec<ManifestRecordCount>,
         erasure_marker_count: u64 = nonnegative_int(),
+        /// True when the package holds only some records of its database, as a
+        /// sync sends them (D313). It merges only into the database it came
+        /// from; it never restores an empty one.
+        partial?: bool,
     }
 }
 

@@ -159,6 +159,11 @@ pub fn preview_loaded(store: &Store, loaded: LoadedPackage) -> Result<PackageImp
     let connection = store.connection();
     let destination = destination_state(connection)?;
     let restore = destination.takes_restore();
+    if restore && loaded.partial {
+        return Err(Error::refused(
+            "This package holds only the records a sync sends. Merge it into the record it came from; it cannot fill an empty database",
+        ));
+    }
     let mut conflicts = Vec::new();
     if !restore && destination.database_id != loaded.database_id {
         conflicts.push(PackageImportConflict {

@@ -101,7 +101,8 @@ const RECORD_TYPES_FROM_3_0_0: [&str; 5] =
     ["intensity_reference", "event", "approval", "calculation_result", "device_recording"];
 
 /// Fields 3.0.0 adds to record types that existed before it (spec section 4).
-const FIELDS_FROM_3_0_0: [&str; 27] = [
+const FIELDS_FROM_3_0_0: [&str; 28] = [
+    "partial",
     "preferences",
     "sport",
     "machine",
@@ -244,8 +245,8 @@ fn manifest_schema_matches_published_layout() {
     compare(
         json_schema::document(package::ExportManifest::schema(), &id, "Athletic Standard export manifest"),
         "export-manifest.schema.json",
-        // The five new names in the record-count type list.
-        5,
+        // The five new names in the record-count type list, and `partial` (D313).
+        6,
     );
 }
 

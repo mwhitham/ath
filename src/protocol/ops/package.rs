@@ -200,7 +200,7 @@ fn export(call: &mut Call<'_>) -> Outcome {
         Some(value) => Some(input::checked_text("UtcTimestamp", value)?),
         None => None,
     };
-    let options = crate::package::ExportOptions { exported_at };
+    let options = crate::package::ExportOptions { exported_at, ..Default::default() };
     let result = crate::package::export_package(call.store()?, Path::new(&directory), &options)?;
     Ok(json::to_value(&result))
 }
@@ -375,6 +375,7 @@ fn preview_summary(value: &Value) -> Result<PackageImportPreview, Failure> {
         source_directory: PathBuf::new(),
         attachment_files: Default::default(),
         recording_files: Default::default(),
+        partial: false,
     };
     let conflicts = value
         .get("conflicts")

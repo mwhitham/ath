@@ -1366,6 +1366,7 @@ The manifest has:
 | `files` | file entries |
 | `record_counts` | one count entry per record type |
 | `erasure_marker_count` | nonnegative integer |
+| `partial` | optional `true` |
 
 Each file entry contains `file`, `sha256`, and `byte_count`.
 
@@ -1377,6 +1378,11 @@ file, not the manifest itself. `exported_at` is absent by default. The reference
 writer uses UTF-8, two-space indentation, sorted object keys, stable array ordering,
 and one final newline. Two exports of the same database revision with the same
 explicit options are byte-identical.
+
+`partial: true` marks a package that holds only some records of its database, each
+with its complete history, as a sync sends them (D313). Its counts cover only those
+records. It merges only into the database named by `source_database_id`. It never
+restores an empty database.
 
 ### 8.5 Complete history rules
 

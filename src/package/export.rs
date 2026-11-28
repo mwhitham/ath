@@ -33,6 +33,10 @@ pub struct ExportOptions {
     /// An exact UTC time to write in the manifest. Without it the manifest has
     /// no time, so two exports of one database revision are byte-identical.
     pub exported_at: Option<String>,
+    /// Export only these records, each with its complete history, as a sync
+    /// sends them (D313). The manifest then says `partial`. Erased records in
+    /// the list bring their erasure markers.
+    pub records: Option<std::collections::BTreeSet<String>>,
 }
 
 /// The `ath export --json` result.
@@ -66,7 +70,7 @@ pub fn export_package(store: &Store, output_directory: &Path, options: &ExportOp
     files::create_private_dir(&staging_path)?;
     let written = (|| {
         staging::write_export_staging_marker(&staging_path)?;
-        let written = write_package(store, &staging_path, options.exported_at.clone())?;
+        let written = write_package(store, &staging_path, options.exported_at.clone(), options.records.as_ref())?;
         failpoint!("export.before_rename");
         publish(&staging_path, &output)?;
         Ok(written)
@@ -115,10 +119,60 @@ fn publish(staging_path: &Path, output: &Path) -> Result<()> {
 
 type Written = (String, u64, ExportManifest);
 
-fn write_package(store: &Store, staging_path: &Path, exported_at: Option<String>) -> Result<Written> {
+/// The tables an export reads that hold rows of one record. A partial export
+/// puts a filtered view of each in the `temp` schema under the same name.
+/// SQLite looks up a name in `temp` before `main`, so every query below reads
+/// only the chosen records without a second copy of the export code. The
+/// views go when the snapshot is rolled back.
+const RECORD_TABLES: [(&str, &str); 8] = [
+    ("records", "record_id"),
+    ("record_revisions", "record_id"),
+    ("record_deletions", "record_id"),
+    ("record_erasure_markers", "record_id"),
+    ("record_import_keys", "record_id"),
+    ("measurement_samples", "record_id"),
+    ("device_recordings", "record_id"),
+    ("device_recording_blocks", "recording_id"),
+];
+
+fn only_these_records(
+    snapshot: &rusqlite::Transaction<'_>,
+    records: &std::collections::BTreeSet<String>,
+) -> Result<()> {
+    snapshot.execute_batch("CREATE TEMP TABLE export_only (record_id TEXT PRIMARY KEY) WITHOUT ROWID")?;
+    {
+        let mut insert = snapshot.prepare("INSERT INTO temp.export_only (record_id) VALUES (?1)")?;
+        for record_id in records {
+            insert.execute([record_id])?;
+        }
+    }
+    for (table, column) in RECORD_TABLES {
+        let present: bool = snapshot.query_row(
+            "SELECT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = ?1)",
+            [table],
+            |row| row.get(0),
+        )?;
+        if present {
+            snapshot.execute_batch(&format!(
+                "CREATE TEMP VIEW {table} AS SELECT * FROM main.{table} WHERE {column} IN (SELECT record_id FROM temp.export_only)"
+            ))?;
+        }
+    }
+    Ok(())
+}
+
+fn write_package(
+    store: &Store,
+    staging_path: &Path,
+    exported_at: Option<String>,
+    records: Option<&std::collections::BTreeSet<String>>,
+) -> Result<Written> {
     let connection = store.connection();
     // One deferred read transaction: every query below sees the same snapshot.
     let snapshot = connection.unchecked_transaction()?;
+    if let Some(records) = records {
+        only_these_records(&snapshot, records)?;
+    }
     let (version, database_id): (String, String) = snapshot.query_row(
         "SELECT athleticstandard_version, database_id FROM database_metadata WHERE singleton_id = 1",
         [],
@@ -151,6 +205,7 @@ fn write_package(store: &Store, staging_path: &Path, exported_at: Option<String>
         files: manifest_files,
         record_counts: record_counts(&snapshot)?,
         erasure_marker_count,
+        partial: records.map(|_| true),
     };
     let value = json::to_value(&manifest);
     ExportManifest::schema().validate(&value)?;
