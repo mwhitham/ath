@@ -211,6 +211,96 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$TAG" archives/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG"
 
+  # The iPhone and Android packages (D332). The tested XCFramework zip and both
+  # reports join the GitHub release. The tested Maven bundle is uploaded to Maven
+  # Central as a deployment the maintainer must publish there; until then nothing
+  # can resolve it. A missing Central credential skips that upload and says so.
+  # The Swift package repository is tagged later, by the maintainer, with
+  # release-mobile-packages.yml.
+  publish-mobile:
+    name: Stage the iPhone and Android packages
+    needs: [version, validate, publish]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+      CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
+      SIGNING_PASSPHRASE: ${{ secrets.MAVEN_SIGNING_PASSPHRASE }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-apple
+          path: apple
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-android
+          path: android
+      - name: Check both packages are this version
+        run: |
+          version="${TAG#v}"
+          for report in apple/apple-report.json android/android-report.json; do
+            found="$(jq -r .version "$report")"
+            [ "$found" = "$version" ] || { echo "::error::$report is version $found, not $version"; exit 1; }
+          done
+          zip="apple/AthleticStandardFFI-$version.xcframework.zip"
+          [ "$(sha256sum "$zip" | cut -d ' ' -f 1)" = "$(jq -r .asset_sha256 apple/apple-report.json)" ] ||
+            { echo "::error::the zip is not the tested one"; exit 1; }
+      - name: Add the tested XCFramework and the reports to the GitHub release
+        run: |
+          version="${TAG#v}"
+          zip="apple/AthleticStandardFFI-$version.xcframework.zip"
+          tested="$(sha256sum "$zip" | cut -d ' ' -f 1)"
+          if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$(basename "$zip")" --dir published 2> /dev/null; then
+            [ "$(sha256sum "published/$(basename "$zip")" | cut -d ' ' -f 1)" = "$tested" ] ||
+              { echo "::error::$TAG already holds a different $(basename "$zip")"; exit 1; }
+            echo "The release already holds the tested zip."
+          else
+            gh release upload "$TAG" "$zip" apple/apple-report.json android/android-report.json --repo "$GITHUB_REPOSITORY"
+          fi
+      - name: Upload the tested Maven bundle for the maintainer to publish
+        run: |
+          version="${TAG#v}"
+          path="ai/athleticstandard/athleticstandard/$version"
+          public="https://repo1.maven.org/maven2/$path/athleticstandard-$version.pom"
+          if curl -fsS -o published.pom "$public"; then
+            cmp -s published.pom "android/maven/$path/athleticstandard-$version.pom" ||
+              { echo "::error::Maven Central already holds a different $version"; exit 1; }
+            echo "Maven Central already holds this version with the same POM."
+            exit 0
+          fi
+          if [ -z "$CENTRAL_USERNAME" ] || [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::No Maven Central credential: the Android library was not uploaded. The release is partial."
+            exit 0
+          fi
+          echo "$SIGNING_KEY" | gpg --batch --import
+          cd android/maven
+          for file in "$path"/*; do
+            case "$file" in *.asc|*.md5|*.sha1|*.sha256|*.sha512|maven-metadata*) continue ;; esac
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$SIGNING_PASSPHRASE" -ab "$file"
+            md5sum "$file" | cut -d ' ' -f 1 > "$file.md5"
+            sha1sum "$file" | cut -d ' ' -f 1 > "$file.sha1"
+          done
+          zip -q -r ../bundle.zip "$path"
+          cd ..
+          deployment="$(curl -fsS -u "$CENTRAL_USERNAME:$CENTRAL_PASSWORD" \
+            -F "bundle=@bundle.zip" "https://central.sonatype.com/api/v1/publisher/upload?publishingType=USER_MANAGED")"
+          echo "Uploaded deployment $deployment. Publish it at https://central.sonatype.com/publishing/deployments."
+      - name: Report
+        run: |
+          {
+            echo "### iPhone and Android packages for $TAG"
+            echo
+            echo "- XCFramework: \`$(jq -r .asset_sha256 apple/apple-report.json)\` on the GitHub release."
+            echo "- Android archive: \`$(jq -r .aar_sha256 android/android-report.json)\`, uploaded to Maven Central for approval when a credential is set."
+            echo "- Next: publish the Maven deployment, then run release-mobile-packages.yml for $TAG to tag the Swift package and check both public installs."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   report:
     name: Report on the pull request
     needs: [version, validate, publish]

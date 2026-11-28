@@ -61,6 +61,14 @@ data class PreparedWrite(
 data class WriteResult(val databaseRevision: Long, val records: List<WrittenRecord>)
 data class WrittenRecord(val recordId: String, val revision: Long)
 data class ProtectedResource(val resource: String, val authorizationServers: List<String>)
+data class Capabilities(
+    val apiVersion: Int,
+    val athleticstandardVersion: String,
+    val storage: String,
+    /** Who runs the host and where it keeps records. Show it before the person signs in. */
+    val operatorDisclosure: String,
+    val openEnrollment: Boolean,
+)
 data class Me(val principalId: String, val clientId: String, val coachId: String, val athletes: List<String>)
 data class CreatedAthlete(val athleteId: String, val databaseRevision: Long, val operatorDisclosure: String)
 data class OwnedAthlete(val athleteId: String, val displayName: String?, val state: String)
@@ -104,6 +112,13 @@ class HostClient(
     fun protectedResource(): ProtectedResource {
         val json = JSONObject(send("GET", listOf(".well-known", "oauth-protected-resource"), signedIn = false).text())
         return ProtectedResource(json.getString("resource"), json.getJSONArray("authorization_servers").strings())
+    }
+
+    /** The API version, the storage kind, and who runs the host. No token. */
+    fun capabilities(): Capabilities {
+        val json = JSONObject(send("GET", listOf("v1", "capabilities"), signedIn = false).text())
+        return Capabilities(json.getInt("api_version"), json.getString("athleticstandard_version"),
+            json.getString("storage"), json.getString("operator_disclosure"), json.getBoolean("open_enrollment"))
     }
 
     fun me(): Me {

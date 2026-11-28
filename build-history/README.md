@@ -41,7 +41,7 @@ build-history/
 | [v2.1.1](v2.1.1/spec.md) | Built, not yet released: the complete native rebuild. See its [decisions](v2.1.1/decisions.md), [progress](v2.1.1/progress.md), and [release evidence](v2.1.1/appendix/release-evidence.md). |
 | [v2.1.2](v2.1.2/spec.md) | Built, not released: calculation repairs, session effort, the CrossFit and HYROX coaching skills, and setup guidance in every skill. See its [decisions](v2.1.2/decisions.md) and [progress](v2.1.2/progress.md). |
 | [v2.1.3](v2.1.3/spec.md) | Built, not released: an optional host for sharing a record, coach authorship, and native and libSQL storage backends. See its [decisions](v2.1.3/decisions.md), [progress](v2.1.3/progress.md), [storage study](v2.1.3/appendix/hosted-storage-options.md), and [build evidence](v2.1.3/appendix/release-evidence.md). |
-| [v3.0.0](v3.0.0/spec.md) | Planned and approved, not built: thresholds, events, approvals, interval targets, device recordings, saved calculations, injury and illness reports, one engine with a WebAssembly build, and a clearer version rule. The iPhone and Android packages are being built under the same version ([plan](v3.0.0/appendix/mobile-library-plan.md)). See its [decisions](v3.0.0/decisions.md) and [progress](v3.0.0/progress.md). |
+| [v3.0.0](v3.0.0/spec.md) | Planned and approved, not built: thresholds, events, approvals, interval targets, device recordings, saved calculations, injury and illness reports, one engine with a WebAssembly build, and a clearer version rule. The iPhone and Android packages are built under the same version and not published ([plan](v3.0.0/appendix/mobile-library-plan.md)). See its [decisions](v3.0.0/decisions.md) and [progress](v3.0.0/progress.md). |
 
 ## Drafts that were not approved
 

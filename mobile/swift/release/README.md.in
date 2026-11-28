@@ -1,0 +1,17 @@
+# Athletic Standard for iPhone apps
+
+Version @VERSION@, built from commit @COMMIT@ of
+[mwhitham/ath](https://github.com/mwhitham/ath). This repository holds only what Swift
+Package Manager needs. The source, the documentation, and the issue tracker are in
+`mwhitham/ath`; see `mobile/README.md` there.
+
+```swift
+.package(url: "https://github.com/mwhitham/athleticstandard-swift", exact: "@VERSION@")
+```
+
+- `AthleticStandard`: record checks, calculations, and `.ath.sqlite` files, through the
+  same Rust library as the desktop `ath` program. iOS 17 and later.
+- `AthleticStandardHost`: the optional client for `ath-host`, with browser sign-in.
+
+The native library is `AthleticStandardFFI-@VERSION@.xcframework.zip` in the release
+`v@VERSION@` of mwhitham/ath, with SHA-256 `@CHECKSUM@`. MIT license.

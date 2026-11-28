@@ -71,6 +71,7 @@ class HostTest {
     @Test
     fun signInWriteRetryAndStaleCorrection() {
         val client = signIn("athlete-app", "owner-${UUID.randomUUID()}").client()
+        assertTrue(client.capabilities().operatorDisclosure.isNotEmpty())
         assertEquals("athlete-app", client.me().clientId)
         val athlete = client.createAthlete("Synthetic athlete")
         assertTrue(client.athletes().any { it.athleteId == athlete.athleteId })

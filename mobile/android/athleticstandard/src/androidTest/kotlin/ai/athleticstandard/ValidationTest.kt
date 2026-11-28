@@ -30,7 +30,7 @@ class ValidationTest {
 
     @Test
     fun libraryReportsItsVersion() {
-        assertEquals("3.0.0", libraryVersion())
+        assertEquals(FixtureBundle.suite("library").getString("version"), libraryVersion())
     }
 
     @Test

@@ -1,0 +1,24 @@
+// swift-tools-version: 6.0
+// Athletic Standard @VERSION@ for iPhone apps (D325, D332).
+// Built from commit @COMMIT@ of https://github.com/mwhitham/ath by
+// mobile/scripts/stage-apple.sh. Do not edit; the next release replaces it.
+
+import PackageDescription
+
+let package = Package(
+    name: "AthleticStandard",
+    platforms: [.iOS(.v17), .macOS(.v14)],
+    products: [
+        .library(name: "AthleticStandard", targets: ["AthleticStandard"]),
+        .library(name: "AthleticStandardHost", targets: ["AthleticStandardHost"]),
+    ],
+    targets: [
+        @BINARY_TARGET@,
+        .target(
+            name: "AthleticStandard",
+            dependencies: ["AthleticStandardFFI"],
+            linkerSettings: [.linkedFramework("CoreFoundation"), .linkedLibrary("iconv")]
+        ),
+        .target(name: "AthleticStandardHost"),
+    ]
+)

@@ -287,3 +287,66 @@ jobs:
       - name: Install and use the packed tarball
         shell: bash
         run: node packages/npm/scripts/smoke.mjs npm-tarball/athleticstandard-*.tgz
+
+  # The iPhone package (D331, D332). Builds the XCFramework, stages the Swift
+  # package repository, installs it by version in a consumer package, and runs the
+  # package tests on this Mac and on an iPhone simulator, with the desktop round
+  # trip and a real ath-host with the test sign-in provider. Nothing is published.
+  mobile-apple:
+    name: iPhone package
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-darwin x86_64-apple-darwin
+      - name: Stage the Swift package and test the installed copy
+        run: mobile/scripts/stage-apple.sh mobile-release/apple
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-apple
+          path: |
+            mobile-release/apple/AthleticStandardFFI-*.xcframework.zip
+            mobile-release/apple/athleticstandard-swift
+            mobile-release/apple/apple-report.json
+          if-no-files-found: error
+
+  # The Android library (D331, D332). Publishes it to a local Maven repository,
+  # builds a consumer app that resolves it by coordinate, checks 16 KB alignment
+  # of every native library in the shrunk release APK, and runs the library's
+  # tests through the installed copy on an emulator, in a debug and a shrunk
+  # release build. GitHub's Linux runners have no 16 KB x86_64 emulator image,
+  # so the 16 KB check here is the alignment check. Nothing is published.
+  mobile-android:
+    name: Android library
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install the pinned NDK, platform, and an emulator image
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" "platforms;android-36" \
+            "build-tools;36.1.0" "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64" > /dev/null
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the emulator
+        run: mobile/scripts/start-emulator.sh "system-images;android-36;google_apis;x86_64"
+      - name: Stage the Android library and test the installed copy
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" mobile/scripts/stage-android.sh mobile-release/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-android
+          path: |
+            mobile-release/android/maven
+            mobile-release/android/android-report.json
+          if-no-files-found: error

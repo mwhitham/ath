@@ -21,8 +21,9 @@ struct ValidationTests {
         return []
     }
 
-    @Test func libraryReportsItsVersion() {
-        #expect(libraryVersion() == "3.0.0")
+    @Test func libraryReportsItsVersion() throws {
+        let expected = try FixtureBundle.suite("library")["version"] as? String
+        #expect(libraryVersion() == expected)
     }
 
     @Test func measuredRecordWithSourceIsAccepted() throws {

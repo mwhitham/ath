@@ -24,6 +24,11 @@ let package = Package(
         // The optional client for ath-host, with browser sign-in (D330). It needs no
         // native library, and local files never need it.
         .target(name: "AthleticStandardHost"),
+        // The runnable example (`swift run AthleticStandardExample` on a Mac). Releases
+        // do not carry it.
+        .executableTarget(
+            name: "AthleticStandardExample", dependencies: ["AthleticStandard", "AthleticStandardHost"],
+            path: "Examples/AthleticStandardExample"),
         .testTarget(name: "AthleticStandardTests", dependencies: ["AthleticStandard"]),
         .testTarget(name: "AthleticStandardHostTests", dependencies: ["AthleticStandardHost"]),
     ]

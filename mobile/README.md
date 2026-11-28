@@ -242,3 +242,48 @@ the reading at revision 2, revision 1 kept, and `ath check` passing.
 
 `test-apple.sh` needs a full Xcode whose license has been accepted for the simulator
 run. On this Mac it uses `swift test`.
+
+## Release
+
+Both packages ship with each release and carry its version
+([D332](../build-history/v3.0.0/decisions.md#d332-how-the-packages-are-released)).
+Publication stays with the maintainer.
+
+- `mobile/scripts/stage-apple.sh <folder>` builds the release XCFramework, zips it with
+  fixed file times, and writes two copies of the Swift package repository: one whose
+  manifest names the release asset by address and checksum, and one, tagged with the
+  version, whose manifest points at the zip inside it. They differ only in that line.
+  A consumer package resolves the tagged copy by version and runs the package tests on
+  this Mac and on an iPhone simulator. `apple-report.json` records the hashes, slices,
+  and tool versions.
+- `mobile/scripts/stage-android.sh <folder>` publishes the Android library to a local
+  Maven repository and checks that its POM declares the JNA runtime. The consumer app
+  in `android/consumer/` resolves the library by coordinate from there, builds a shrunk
+  release APK, checks that every native library in it is aligned for 16 KB pages, and
+  runs the library's tests through the installed copy in a debug and a shrunk release
+  build on every connected device. `android-report.json` records the results.
+- The `mobile-apple` and `mobile-android` jobs in `.github/workflows/validate.yml` run
+  both scripts for every release check. The release job then adds the tested zip and
+  both reports to the GitHub release, and uploads the tested Maven bundle to Maven
+  Central as a deployment that the maintainer publishes there. With no Central
+  credential, it skips that upload and says the release is partial.
+- After that, the maintainer runs `.github/workflows/release-mobile-packages.yml` for
+  the tag. It writes the Swift package repository from the tagged sources, checks the
+  zip on the release against the tested checksum, tags the repository, and installs
+  both packages from their public locations. A version already published with the
+  same bytes is kept; one with different bytes stops the run.
+
+The proposed public coordinates are `ai.athleticstandard:athleticstandard` on Maven
+Central and the Swift package repository `mwhitham/athleticstandard-swift`. Before the
+first release, the maintainer verifies the `ai.athleticstandard` namespace on Maven
+Central, creates the Swift package repository, and adds the `MAVEN_CENTRAL_USERNAME`,
+`MAVEN_CENTRAL_PASSWORD`, `MAVEN_SIGNING_KEY`, `MAVEN_SIGNING_PASSPHRASE`, and
+`SWIFT_PACKAGE_REPOSITORY_TOKEN` secrets to the `release` environment.
+
+An Android app that uses the library should keep only the two ABIs it ships, because
+JNA carries more:
+
+```kotlin
+android { defaultConfig { ndk { abiFilters += setOf("arm64-v8a", "x86_64") } } }
+```
+

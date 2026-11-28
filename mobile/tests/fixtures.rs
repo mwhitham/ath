@@ -153,6 +153,10 @@ fn storage_files_are_exported() {
         std::fs::create_dir_all(folder).unwrap();
         std::fs::copy(&outdated, folder.join("outdated-2-1-0.ath.sqlite")).unwrap();
     }
+    // The version every phone build must report.
+    let mut library = Map::new();
+    library.insert("version".into(), Value::String(athleticstandard_mobile::library_version()));
+    export("library", Value::Object(library));
 }
 
 /// A request as the phone tests read it: full record IDs and the binding's

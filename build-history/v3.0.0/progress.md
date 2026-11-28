@@ -20,7 +20,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 14 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | Mac and two Android emulators pass; iPhone simulator and iCloud not run |
 | 15 | Calculations from memory and SQLite through one reader interface | Mac and two Android emulators pass; iPhone simulator not run |
 | 16 | Host client for Swift and Kotlin with browser sign-in | Mac and two Android emulators pass against a real host; live WorkOS not run |
-| 17 | Release packaging, phone test runs, release gate | not started |
+| 17 | Release packaging, phone test runs, release gate | staged and installed locally; CI, simulator, and publication not run |
 
 ## Step 2: what was built
 
@@ -788,3 +788,22 @@ These follow the guide and the decisions. Each is open to review.
   person, and a live WorkOS environment with expired, wrong-audience, wrong-issuer,
   and wrong-app tokens. Both belong with issue 57 and need a WorkOS test environment
   and registered public apps.
+
+## Step 17: release packaging and the phone release gate
+
+- `mobile/scripts/stage-apple.sh` and `mobile/scripts/stage-android.sh` build the
+  release packages, install them the way an app does, and run every phone test
+  through the installed copy. Results are in
+  [release-evidence.md](appendix/release-evidence.md#6-iphone-and-android-packages).
+- The Android consumer app keeps only the library's two ABIs, because JNA carries
+  more. Its shrunk release build needed two test-only rules, both in the consumer: the
+  AndroidX test libraries name annotation classes they do not ship, and the test APK
+  uses the app's copies of the Kotlin standard library and `androidx.tracing`. The
+  library's own consumer rules needed no change.
+- The `mobile-apple` and `mobile-android` jobs in `validate.yml`, the
+  `publish-mobile` job in `release-cross-platform.yml`, and
+  `release-mobile-packages.yml` are written but have not run on GitHub. The 16 KB
+  emulator run is local only: GitHub's Linux runners have no 16 KB x86_64 image.
+- Runnable examples: the consumer app is the Android example, and
+  `swift run AthleticStandardExample` is the Swift one. The Android example ran
+  offline on an emulator. The Swift example builds; its window was not opened.
