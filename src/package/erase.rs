@@ -103,6 +103,7 @@ const DEPENDENCY_SQL: &str = "
         FROM record_attachment_links
       UNION ALL SELECT attachment_record_id, owner_record_id
         FROM record_attachment_links
+      UNION ALL SELECT linked_record_id, owner_record_id FROM record_links
     ),
     dependencies(record_id) AS (
       VALUES (?1)

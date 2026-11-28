@@ -9,6 +9,7 @@ use super::schema::{
     custom, decode, from_checked_value, leak, literal, Field, Issue, Kind, PathSegment, Schema, SchemaRef, Shape,
     ValidationError,
 };
+use super::training::*;
 use crate::json::{Map, Value};
 use crate::model_object;
 
@@ -83,6 +84,10 @@ record_types! {
     SavedTrainingReview => SavedTrainingReviewData,
     Goal => GoalData,
     NutritionModelInterpretation => NutritionModelInterpretationData,
+    IntensityReference => IntensityReferenceData,
+    Event => EventData,
+    Approval => ApprovalData,
+    CalculationResult => CalculationResultData,
 }
 
 /// Which of the three record classes a type belongs to.
@@ -115,17 +120,27 @@ impl RecordType {
             | CoachingNote
             | SavedTrainingReview
             | Goal
-            | NutritionModelInterpretation => RecordClass::Authored,
+            | NutritionModelInterpretation
+            | IntensityReference
+            | Event
+            | Approval
+            | CalculationResult => RecordClass::Authored,
             AthleteProfile | Source | SourceDevice => RecordClass::Reference,
         }
     }
 }
 
-/// The record types a coach may author and change (D255). A coach writes
-/// advice, like an agent. A coach never writes a measured record or an
-/// athlete report, so the two-tier wall holds.
-pub const COACH_RECORD_TYPES: &[RecordType] =
-    &[RecordType::CoachingNote, RecordType::TrainingPlan, RecordType::PlannedSession];
+/// The record types a coach may author and change (D255, spec section 4.12).
+/// A coach writes advice, like an agent. A coach never writes a measured
+/// record or an athlete report, so the two-tier wall holds.
+pub const COACH_RECORD_TYPES: &[RecordType] = &[
+    RecordType::CoachingNote,
+    RecordType::TrainingPlan,
+    RecordType::PlannedSession,
+    RecordType::Approval,
+    RecordType::IntensityReference,
+    RecordType::Event,
+];
 
 impl RecordType {
     /// Whether a coach may author this type or change one of its records.
@@ -136,7 +151,9 @@ impl RecordType {
 
 /// The refusal for a coach named on any other record type.
 pub fn coach_record_type_message(record_type: &str) -> String {
-    format!("A coach may write only coaching_note, training_plan, and planned_session records, not {record_type}")
+    format!(
+        "A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not {record_type}"
+    )
 }
 
 /// The refusal for a deletion by a coach. A coach cannot delete history (D255).
@@ -210,7 +227,22 @@ impl RecordData {
             RecordData::SavedTrainingReview(data) => Some(&data.authorship),
             RecordData::Goal(data) => Some(&data.authorship),
             RecordData::NutritionModelInterpretation(data) => Some(&data.authorship),
+            RecordData::IntensityReference(data) => Some(&data.authorship),
+            RecordData::Event(data) => Some(&data.authorship),
+            RecordData::Approval(data) => Some(&data.authorship),
+            RecordData::CalculationResult(data) => Some(&data.authorship),
             _ => None,
+        }
+    }
+
+    /// The references this record makes to other records from inside its
+    /// data, in data order. They are stored in `record_links` (SQL schema 8).
+    pub fn record_links(&self) -> Vec<RecordLink> {
+        match self {
+            RecordData::IntensityReference(data) => data.record_links(),
+            RecordData::Event(data) => data.record_links(),
+            RecordData::Approval(data) => data.record_links(),
+            _ => Vec::new(),
         }
     }
 

@@ -260,7 +260,7 @@ fn a_coach_writes_only_notes_plans_and_planned_sessions() {
     assert_eq!(goal.len(), 1, "{goal:?}");
     assert!(goal[0].contains(r#""path":["data","authorship","author"]"#), "{goal:?}");
     assert!(
-        goal[0].contains("A coach may write only coaching_note, training_plan, and planned_session records, not goal"),
+        goal[0].contains("A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not goal"),
         "{goal:?}"
     );
     let review = json!({
@@ -300,12 +300,12 @@ fn a_coach_writes_only_notes_plans_and_planned_sessions() {
     let report = new_record(RecordType::AthleteReport, REPORT, report_data(), coach());
     assert_eq!(
         refuse(&mut store, Changes { creates: vec![report], ..Changes::default() }),
-        "changed_by: A coach may write only coaching_note, training_plan, and planned_session records, not athlete_report"
+        "changed_by: A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not athlete_report"
     );
     let goal = new_record(RecordType::Goal, GOAL, goal_data(coach_json()), athlete());
     assert_eq!(
         refuse(&mut store, Changes { creates: vec![goal], ..Changes::default() }),
-        "data.authorship.author: A coach may write only coaching_note, training_plan, and planned_session records, not goal"
+        "data.authorship.author: A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not goal"
     );
     let workout = store.get_record(WORKOUT).unwrap().unwrap();
     let correction = Correction {
@@ -320,7 +320,7 @@ fn a_coach_writes_only_notes_plans_and_planned_sessions() {
     };
     assert_eq!(
         refuse(&mut store, Changes { corrections: vec![correction], ..Changes::default() }),
-        "changed_by: A coach may write only coaching_note, training_plan, and planned_session records, not workout_session"
+        "changed_by: A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not workout_session"
     );
     assert_eq!(store.database_revision().unwrap(), before, "a refused write writes nothing");
     assert!(store.get_record(REPORT).unwrap().is_none() && store.get_record(GOAL).unwrap().is_none());

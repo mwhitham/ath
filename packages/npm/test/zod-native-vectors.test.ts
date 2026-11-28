@@ -208,3 +208,128 @@ describe("the 2.1.3 coach author", () => {
     });
   });
 });
+
+/**
+ * The 3.0.0 shapes and record types have no recorded vector. These cases hold
+ * the facade and the native validator to the same verdict on each new rule.
+ */
+describe("the 3.0.0 shapes and record types", () => {
+  const coach = { author_type: "coach", coach: "Example Coach", coach_id: "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f" };
+  const agent = { author_type: "agent", agent: "planner", model: "example-model" };
+  const at = "2026-11-20T12:00:00.000Z";
+  const id = "01890f3e-e7d3-7cc0-88c8-0000000000d1";
+  const authorship = (author: unknown, evidence: unknown[] = [], status = "active") => ({
+    author,
+    authored_at: at,
+    evidence,
+    content_version: 1,
+    status,
+  });
+  const evidence = [{ record_id: "01890f3e-e7d3-7cc0-88c8-0000000000d2", revision: 1 }];
+  const threshold = {
+    authorship: authorship(coach),
+    quantity: "threshold_power",
+    value: 250,
+    unit: "W",
+    sport: "cycling",
+    machine: "stationary_bike",
+    effective_date: "2026-11-20",
+    basis: "set",
+    method: "coach_set",
+  };
+  const event = {
+    authorship: authorship(coach),
+    title: "Race",
+    completion_status: "planned",
+    start_date: "2026-12-01",
+    segments: [{ label: "run", sport: "running", machine: "none", distance_m: 1000 }],
+  };
+  const approval = { authorship: authorship(coach), subjects: evidence };
+  const result = {
+    authorship: authorship({ author_type: "athlete" }, evidence),
+    calculation: "best-efforts",
+    method: "best_average_power",
+    parameters: [{ name: "durations_s", value: [300] }],
+    results: [{ name: "best_300_s", value: 281.5, unit: "W" }],
+  };
+  const record = (recordType: string, data: unknown) => ({
+    record_id: id,
+    created_at: at,
+    current_revision: 1,
+    is_deleted: false,
+    record_type: recordType,
+    data,
+  });
+  const packageAt = (version: string) => ({
+    athleticstandard_version: version,
+    database_id: "01890f3e-e7d3-7cc0-88c8-000000000001",
+    database_revision: 1,
+    records: [record("event", event)],
+    record_revisions: [
+      {
+        record_id: id,
+        revision: 1,
+        previous_revision: null,
+        became_known_at: at,
+        became_known_at_basis: "local_write",
+        changed_by: coach,
+        record_type: "event",
+        data: event,
+      },
+    ],
+    record_deletions: [],
+    record_erasure_markers: [],
+    record_import_keys: [],
+    measurement_series_files: [],
+  });
+  const cases: Array<{ schema: string; input: unknown; valid: boolean }> = [
+    { schema: "Sport", input: "cross_country_skiing", valid: true },
+    { schema: "Sport", input: "indoor_cycling", valid: false },
+    { schema: "Machine", input: "unknown", valid: true },
+    { schema: "MachineDetails", input: {}, valid: false },
+    { schema: "Environment", input: { humidity_pct: 40, indoor: true }, valid: true },
+    { schema: "Environment", input: { humidity_pct: 140 }, valid: false },
+    { schema: "Environment", input: {}, valid: false },
+    { schema: "After", input: { time_s: 3600 }, valid: true },
+    { schema: "After", input: { work_above_threshold_kj: 8 }, valid: false },
+    { schema: "After", input: { work_above_threshold_kj: 8, threshold_reference: evidence[0] }, valid: true },
+    { schema: "IntensityReferenceRecord", input: record("intensity_reference", threshold), valid: true },
+    { schema: "IntensityReferenceData", input: { ...threshold, unit: "kW" }, valid: false },
+    { schema: "IntensityReferenceData", input: { ...threshold, sport: undefined, machine: undefined }, valid: false },
+    { schema: "IntensityReferenceData", input: { ...threshold, basis: "test" }, valid: false },
+    {
+      schema: "IntensityReferenceData",
+      input: { ...threshold, basis: "recorded", authorship: authorship(coach, evidence) },
+      valid: true,
+    },
+    { schema: "IntensityReferenceData", input: { ...threshold, movement: "back squat" }, valid: false },
+    { schema: "EventRecord", input: record("event", event), valid: true },
+    { schema: "EventData", input: { ...event, segments: [] }, valid: false },
+    { schema: "EventData", input: { ...event, end_date: "2026-11-30" }, valid: false },
+    { schema: "ApprovalRecord", input: record("approval", approval), valid: true },
+    { schema: "ApprovalData", input: { ...approval, authorship: authorship(agent) }, valid: false },
+    { schema: "ApprovalData", input: { ...approval, authorship: authorship(coach, [], "draft") }, valid: false },
+    { schema: "ApprovalData", input: { ...approval, subjects: [] }, valid: false },
+    { schema: "CalculationResultRecord", input: record("calculation_result", result), valid: true },
+    {
+      schema: "CalculationResultRecord",
+      input: record("calculation_result", { ...result, authorship: authorship(coach, evidence) }),
+      valid: false,
+    },
+    { schema: "CalculationResultData", input: { ...result, authorship: authorship({ author_type: "athlete" }) }, valid: false },
+    { schema: "AthleticStandardPackage", input: packageAt("3.0.0"), valid: true },
+    { schema: "AthleticStandardPackage", input: packageAt("2.1.3"), valid: false },
+  ];
+
+  it("gets the same verdict from the facade and the native validator", async () => {
+    const facade = schemas as unknown as Record<string, ZodType>;
+    const native = await callAsync("model.validate_many", {
+      cases: cases.map((entry) => ({ schema: entry.schema, json_text: JSON.stringify(entry.input) })),
+    });
+    cases.forEach((entry, index) => {
+      const label = `${entry.schema} ${JSON.stringify(entry.input).slice(0, 80)}`;
+      expect(facade[entry.schema]!.safeParse(entry.input).success, `facade: ${label}`).toBe(entry.valid);
+      expect(native.items[index]!.valid, `native: ${label}`).toBe(entry.valid);
+    });
+  });
+});

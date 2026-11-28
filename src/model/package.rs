@@ -473,6 +473,7 @@ fn refine_package(value: &Value, issues: &mut Vec<Issue>) {
         }
     }
     coach_version_issues(value, issues);
+    version_3_issues(value, issues);
 }
 
 /// A coach author or actor first appears in 2.1.3 (D255). A package that
@@ -488,6 +489,31 @@ fn coach_version_issues(value: &Value, issues: &mut Vec<Issue>) {
         for (index, item) in array(value, list).iter().enumerate() {
             for path in coach_paths(item) {
                 issue(issues, at(&[list], index, path), &message);
+            }
+        }
+    }
+}
+
+/// The record types that first appear in 3.0.0. A package that declares an
+/// earlier version cannot contain one, because a program of that version does
+/// not know the type (D290).
+pub const RECORD_TYPES_FROM_3_0_0: &[RecordType] =
+    &[RecordType::IntensityReference, RecordType::Event, RecordType::Approval, RecordType::CalculationResult];
+
+fn version_3_issues(value: &Value, issues: &mut Vec<Issue>) {
+    let declared = text(value, "athleticstandard_version");
+    if !RecordFormatVersion::parse(declared).is_some_and(|version| version < RecordFormatVersion::V3_0_0) {
+        return;
+    }
+    for list in ["records", "record_revisions"] {
+        for (index, item) in array(value, list).iter().enumerate() {
+            let record_type = item.get("record_type").and_then(Value::as_str).and_then(RecordType::parse);
+            if let Some(record_type) = record_type.filter(|record_type| RECORD_TYPES_FROM_3_0_0.contains(record_type)) {
+                let message = format!(
+                    "A {} record needs Athletic Standard 3.0.0 or later; this package declares {declared}",
+                    record_type.as_str()
+                );
+                issue(issues, at(&[list], index, &["record_type"]), &message);
             }
         }
     }

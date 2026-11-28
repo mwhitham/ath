@@ -41,8 +41,35 @@ pub fn table_for(record_type: RecordType) -> &'static str {
         SavedTrainingReview => "saved_training_reviews",
         Goal => "goals",
         NutritionModelInterpretation => "nutrition_model_interpretations",
+        IntensityReference => "intensity_references",
+        Event => "events",
+        Approval => "approvals",
+        CalculationResult => "calculation_results",
     }
 }
+
+/// Tables that SQL schema steps before 8 do not have.
+const STEP_8_TABLES: &[&str] = &[
+    "record_types",
+    "intensity_references",
+    "events",
+    "event_segments",
+    "approvals",
+    "calculation_results",
+    "calculation_result_values",
+    "record_links",
+];
+
+/// Columns that SQL schema steps before 8 do not have.
+const STEP_8_COLUMNS: &[(&str, &str)] = &[
+    ("goals", "event_id"),
+    ("training_plans", "event_id"),
+    ("athlete_reports", "first_report_id"),
+    ("workout_sessions", "sport"),
+    ("workout_sessions", "machine"),
+    ("planned_sessions", "sport"),
+    ("planned_sessions", "machine"),
+];
 
 /// Columns that SQL schema steps before 3 do not have.
 const STEP_3_WORKOUT_COLUMNS: &[&str] = &["name", "description", "text_result"];
@@ -259,6 +286,46 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
             columns.extend(authored(&d.authorship));
             columns
         }
+        RecordData::IntensityReference(d) => {
+            let mut columns = vec![
+                ("quantity", text(d.quantity.as_str())),
+                ("value", real(d.value)),
+                ("unit", text(&d.unit)),
+                ("sport", d.sport.map_or(Sql::Null, |sport| text(sport.as_str()))),
+                ("machine", d.machine.map_or(Sql::Null, |machine| text(machine.as_str()))),
+                ("movement", opt_text(&d.movement)),
+                ("effective_date", text(&d.effective_date)),
+                ("basis", text(d.basis.as_str())),
+                ("method", text(&d.method)),
+                ("for_conditions", Sql::Integer(i64::from(d.environment.is_some() || d.after.is_some()))),
+            ];
+            columns.extend(authored(&d.authorship));
+            columns
+        }
+        RecordData::Event(d) => {
+            let mut columns = vec![
+                ("title", text(&d.title)),
+                ("completion_status", text(d.completion_status.as_str())),
+                ("start_date", text(&d.start_date)),
+                ("end_date", opt_text(&d.end_date)),
+                ("start_at", opt_text(&d.start_at)),
+                ("priority", d.priority.map_or(Sql::Null, |priority| text(priority.as_str()))),
+                ("event_type", opt_text(&d.event_type)),
+            ];
+            columns.extend(authored(&d.authorship));
+            columns
+        }
+        RecordData::Approval(d) => authored(&d.authorship).to_vec(),
+        RecordData::CalculationResult(d) => {
+            let mut columns = vec![
+                ("calculation", text(&d.calculation)),
+                ("method", text(&d.method)),
+                ("period_start", opt_text(&d.period_start)),
+                ("period_end", opt_text(&d.period_end)),
+            ];
+            columns.extend(authored(&d.authorship));
+            columns
+        }
     }
 }
 
@@ -375,7 +442,44 @@ pub fn child_rows(data: &RecordData) -> Vec<ChildRows> {
             &["block_order", "block_json"],
             &d.blocks,
         )),
+        RecordData::Event(d) => {
+            children.push(json_children("event_segments", "event_id", &["segment_order", "segment_json"], &d.segments))
+        }
+        RecordData::CalculationResult(d) => children.push(ChildRows {
+            table: "calculation_result_values",
+            owner_column: "calculation_result_id",
+            columns: &["value_order", "name", "value", "unit"],
+            rows: d
+                .results
+                .iter()
+                .enumerate()
+                .map(|(index, value)| {
+                    vec![Sql::Integer(index as i64), text(&value.name), real(value.value), text(&value.unit)]
+                })
+                .collect(),
+        }),
         _ => {}
+    }
+    // References from inside a record's data to other records (SQL schema 8).
+    {
+        children.push(ChildRows {
+            table: "record_links",
+            owner_column: "owner_record_id",
+            columns: &["link_order", "link_role", "linked_record_id", "linked_revision"],
+            rows: data
+                .record_links()
+                .iter()
+                .enumerate()
+                .map(|(index, link)| {
+                    vec![
+                        Sql::Integer(index as i64),
+                        text(link.role.as_str()),
+                        text(&link.record_id),
+                        opt_int(link.revision),
+                    ]
+                })
+                .collect(),
+        });
     }
     children.push(ChildRows {
         table: "provider_reporting_periods",
@@ -453,14 +557,15 @@ impl Layout {
         let before_step_3 =
             self.sql_schema_version < 3 && table == "workout_sessions" && STEP_3_WORKOUT_COLUMNS.contains(&column);
         let before_step_6 = self.sql_schema_version < 6 && table == "athlete_reports" && column == "workout_session_id";
-        !(before_step_3 || before_step_6)
+        let before_step_8 = self.sql_schema_version < 8 && STEP_8_COLUMNS.contains(&(table, column));
+        !(before_step_3 || before_step_6 || before_step_8)
     }
 
     pub fn has_table(self, table: &str) -> bool {
         let before_step_3 = self.sql_schema_version < 3 && table == "workout_route_points";
         let before_step_7 = self.sql_schema_version < 7
             && matches!(table, "internal_change_log" | "internal_write_receipts" | "internal_access_state");
-        let before_step_8 = self.sql_schema_version < 8 && table == "record_types";
+        let before_step_8 = self.sql_schema_version < 8 && STEP_8_TABLES.contains(&table);
         !(before_step_3 || before_step_7 || before_step_8)
     }
 }

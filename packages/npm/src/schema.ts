@@ -83,6 +83,10 @@ export const RecordType = z.enum([
   "saved_training_review",
   "goal",
   "nutrition_model_interpretation",
+  "intensity_reference",
+  "event",
+  "approval",
+  "calculation_result",
 ]);
 
 export type RecordTypeT = z.infer<typeof RecordType>;
@@ -143,8 +147,15 @@ export const AuthoredRecordAuthor = z.discriminatedUnion("author_type", [
   CoachActor,
 ]);
 
-/** The record types a coach may author and change (D255). */
-const COACH_RECORD_TYPES: readonly string[] = ["coaching_note", "training_plan", "planned_session"];
+/** The record types a coach may author and change (D255, 3.0.0 spec section 4.12). */
+const COACH_RECORD_TYPES: readonly string[] = [
+  "coaching_note",
+  "training_plan",
+  "planned_session",
+  "approval",
+  "intensity_reference",
+  "event",
+];
 
 /** Where a record, revision, or deletion names an actor or author. */
 const ACTOR_PATHS: ReadonlyArray<readonly string[]> = [
@@ -181,7 +192,7 @@ function addCoachRecordTypeIssues(recordType: string, value: unknown, context: z
     context.addIssue({
       code: "custom",
       path: [...path],
-      message: `A coach may write only coaching_note, training_plan, and planned_session records, not ${recordType}`,
+      message: `A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not ${recordType}`,
     });
   }
 }
@@ -1001,6 +1012,296 @@ export const NutritionModelInterpretationData = z.strictObject({
   explanation: z.string().min(1).optional(),
 });
 
+// ---- 3.0.0: shared training shapes (spec section 4.1, D295, D296) --------
+
+export const Sport = z.enum([
+  "running",
+  "walking",
+  "cycling",
+  "swimming",
+  "rowing",
+  "cross_country_skiing",
+  "strength",
+  "functional_fitness",
+  "other",
+]);
+
+export const Machine = z.enum([
+  "none",
+  "treadmill",
+  "stationary_bike",
+  "air_bike",
+  "rowing_machine",
+  "ski_erg",
+  "other",
+  "unknown",
+]);
+
+export const MachineDetails = z
+  .strictObject({
+    manufacturer: z.string().min(1).optional(),
+    model: z.string().min(1).optional(),
+  })
+  .refine((value) => value.manufacturer !== undefined || value.model !== undefined, {
+    message: "machine_details needs a manufacturer, a model, or both",
+  });
+
+export const Environment = z
+  .strictObject({
+    altitude_m: z.number().optional(),
+    temperature_c: z.number().optional(),
+    humidity_pct: z.number().min(0).max(100).optional(),
+    indoor: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "environment needs at least one of altitude_m, temperature_c, humidity_pct, or indoor",
+  });
+
+export const After = z
+  .strictObject({
+    time_s: z.number().nonnegative().optional(),
+    distance_m: z.number().nonnegative().optional(),
+    work_kj: z.number().nonnegative().optional(),
+    work_above_threshold_kj: z.number().nonnegative().optional(),
+    threshold_reference: EvidenceReference.optional(),
+  })
+  .superRefine((value, context) => {
+    const measured = [value.time_s, value.distance_m, value.work_kj, value.work_above_threshold_kj];
+    if (measured.every((item) => item === undefined)) {
+      context.addIssue({
+        code: "custom",
+        message: "after needs at least one of time_s, distance_m, work_kj, or work_above_threshold_kj",
+      });
+    }
+    if (value.work_above_threshold_kj !== undefined && value.threshold_reference === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["threshold_reference"],
+        message: "work_above_threshold_kj needs threshold_reference, the threshold the work is counted above",
+      });
+    }
+    if (value.threshold_reference !== undefined && value.work_above_threshold_kj === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["threshold_reference"],
+        message: "threshold_reference is used only with work_above_threshold_kj",
+      });
+    }
+  });
+
+function addSportNeedsMachineIssues(
+  value: { sport?: unknown; machine?: unknown; machine_details?: unknown },
+  context: z.RefinementCtx,
+): void {
+  if (value.sport !== undefined && value.machine === undefined) {
+    context.addIssue({
+      code: "custom",
+      path: ["machine"],
+      message: "machine is required wherever sport is present; use unknown when the source did not say",
+    });
+  }
+  if (value.machine_details !== undefined && value.machine === undefined) {
+    context.addIssue({ code: "custom", path: ["machine"], message: "machine_details needs machine" });
+  }
+}
+
+// ---- 3.0.0: intensity_reference (spec section 4.3, D294, D318, D319) -----
+
+const INTENSITY_UNITS = {
+  threshold_power: "W",
+  threshold_heart_rate: "bpm",
+  threshold_speed: "m/s",
+  maximum_heart_rate: "bpm",
+  one_rep_max: "kg",
+  work_capacity_above_threshold: "kJ",
+  peak_power: "W",
+  time_to_exhaustion: "s",
+  aerobic_threshold_heart_rate: "bpm",
+  aerobic_threshold_power: "W",
+  aerobic_threshold_speed: "m/s",
+  distance_capacity_above_threshold: "m",
+} as const;
+
+export const IntensityQuantity = z.enum(
+  Object.keys(INTENSITY_UNITS) as [keyof typeof INTENSITY_UNITS, ...Array<keyof typeof INTENSITY_UNITS>],
+);
+
+export const IntensityBasis = z.enum(["test", "model", "device", "set", "recorded"]);
+
+export const IntensityReferenceData = z
+  .strictObject({
+    ...authoredRecordFields,
+    quantity: IntensityQuantity,
+    value: z.number().positive(),
+    unit: z.string().min(1),
+    sport: Sport.optional(),
+    machine: Machine.optional(),
+    machine_details: MachineDetails.optional(),
+    movement: z.string().min(1).optional(),
+    effective_date: CalendarDate,
+    basis: IntensityBasis,
+    method: z.string().min(1),
+    environment: Environment.optional(),
+    after: After.optional(),
+    note: z.string().min(1).optional(),
+  })
+  .superRefine((value, context) => {
+    const unit = INTENSITY_UNITS[value.quantity];
+    if (value.unit !== unit) {
+      context.addIssue({ code: "custom", path: ["unit"], message: `${value.quantity} is written in ${unit}` });
+    }
+    const needsSport = value.quantity !== "maximum_heart_rate" && value.quantity !== "one_rep_max";
+    if (needsSport && value.sport === undefined) {
+      context.addIssue({ code: "custom", path: ["sport"], message: `${value.quantity} needs sport and machine` });
+    }
+    if (value.quantity === "one_rep_max" && value.movement === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["movement"],
+        message: "one_rep_max needs the movement, in the same words as strength sets",
+      });
+    }
+    if (value.quantity !== "one_rep_max" && value.movement !== undefined) {
+      context.addIssue({ code: "custom", path: ["movement"], message: "movement is used only with one_rep_max" });
+    }
+    addSportNeedsMachineIssues(value, context);
+    if ((value.basis === "test" || value.basis === "recorded") && value.authorship.evidence.length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["authorship", "evidence"],
+        message: `basis ${value.basis} needs evidence: the records the value came from`,
+      });
+    }
+  });
+
+// ---- 3.0.0: event (spec section 4.4, D299) --------------------------------
+
+export const EventSegment = z.strictObject({
+  label: z.string().min(1),
+  sport: Sport,
+  machine: Machine,
+  machine_details: MachineDetails.optional(),
+  distance_m: z.number().positive().optional(),
+  expected_duration_s: z.number().positive().optional(),
+});
+
+export const KeyEffort = z.strictObject({
+  description: z.string().min(1),
+  after: After.optional(),
+  expected_duration_s: z.number().positive().optional(),
+});
+
+export const EventData = z
+  .strictObject({
+    ...authoredRecordFields,
+    title: z.string().min(1),
+    completion_status: z.enum(["planned", "completed", "skipped", "did_not_finish", "cancelled"]),
+    start_date: CalendarDate,
+    end_date: CalendarDate.optional(),
+    start_at: UtcTimestamp.optional(),
+    priority: z.enum(["A", "B", "C"]).optional(),
+    event_type: z.string().min(1).optional(),
+    segments: z.array(EventSegment),
+    expected_environment: Environment.optional(),
+    key_efforts: z.array(KeyEffort).optional(),
+    description: z.string().min(1).optional(),
+    result_record_ids: z.array(RecordId).optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.segments.length === 0) {
+      context.addIssue({ code: "custom", path: ["segments"], message: "An event needs at least one segment" });
+    }
+    if (value.end_date !== undefined && value.end_date < value.start_date) {
+      context.addIssue({ code: "custom", path: ["end_date"], message: "An event cannot end before it starts" });
+    }
+    const seen = new Set<string>();
+    for (const id of value.result_record_ids ?? []) {
+      if (seen.has(id)) {
+        context.addIssue({ code: "custom", path: ["result_record_ids"], message: `${id} is listed twice` });
+      }
+      seen.add(id);
+    }
+  });
+
+// ---- 3.0.0: approval (spec section 4.2, D293) -----------------------------
+
+export const ApprovalData = z
+  .strictObject({
+    ...authoredRecordFields,
+    subjects: z.array(EvidenceReference),
+    note: z.string().min(1).optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.subjects.length === 0) {
+      context.addIssue({ code: "custom", path: ["subjects"], message: "An approval names at least one record version" });
+    }
+    const seen = new Set<string>();
+    for (const subject of value.subjects) {
+      const key = `${subject.record_id}@${subject.revision}`;
+      if (seen.has(key)) {
+        context.addIssue({ code: "custom", path: ["subjects"], message: "An approval names each record version once" });
+      }
+      seen.add(key);
+    }
+    const author = value.authorship.author.author_type;
+    if (author !== "athlete" && author !== "coach") {
+      context.addIssue({
+        code: "custom",
+        path: ["authorship", "author"],
+        message: `An approval is authored by a coach or the athlete, not by an ${author}`,
+      });
+    }
+    const status = value.authorship.status;
+    if (status !== "active" && status !== "cancelled") {
+      context.addIssue({
+        code: "custom",
+        path: ["authorship", "status"],
+        message: `An approval is active or cancelled, not ${status}; withdrawing saves a new revision with cancelled`,
+      });
+    }
+  });
+
+// ---- 3.0.0: calculation_result (spec section 4.8, D308) -------------------
+
+export const CalculationResultData = z
+  .strictObject({
+    ...authoredRecordFields,
+    calculation: z.string().min(1),
+    method: z.string().min(1),
+    method_file_sha256: Sha256.optional(),
+    parameters: z.array(z.strictObject({ name: z.string().min(1), value: z.json() })),
+    period_start: CalendarDate.optional(),
+    period_end: CalendarDate.optional(),
+    results: z.array(z.strictObject({ name: z.string().min(1), value: z.number(), unit: z.string().min(1) })),
+    note: z.string().min(1).optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.results.length === 0) {
+      context.addIssue({ code: "custom", path: ["results"], message: "A calculation result holds at least one value" });
+    }
+    if (value.authorship.evidence.length === 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["authorship", "evidence"],
+        message: "A calculation result lists every record and revision it read",
+      });
+    }
+    if (value.period_start !== undefined && value.period_end !== undefined && value.period_end < value.period_start) {
+      context.addIssue({ code: "custom", path: ["period_end"], message: "A period cannot end before it starts" });
+    }
+    const seen = new Set<string>();
+    for (const parameter of value.parameters) {
+      if (seen.has(parameter.name)) {
+        context.addIssue({
+          code: "custom",
+          path: ["parameters"],
+          message: `The parameter ${parameter.name} is listed twice`,
+        });
+      }
+      seen.add(parameter.name);
+    }
+  });
+
 const currentRecordFields = {
   record_id: RecordId,
   created_at: UtcTimestamp,
@@ -1087,6 +1388,10 @@ export const NutritionModelInterpretationRecord = currentRecordVariant(
   "nutrition_model_interpretation",
   NutritionModelInterpretationData,
 );
+export const IntensityReferenceRecord = currentRecordVariant("intensity_reference", IntensityReferenceData);
+export const EventRecord = currentRecordVariant("event", EventData);
+export const ApprovalRecord = currentRecordVariant("approval", ApprovalData);
+export const CalculationResultRecord = currentRecordVariant("calculation_result", CalculationResultData);
 
 const nonSampleRecordSchemas = [
   AthleteProfileRecord,
@@ -1112,6 +1417,10 @@ const nonSampleRecordSchemas = [
   SavedTrainingReviewRecord,
   GoalRecord,
   NutritionModelInterpretationRecord,
+  IntensityReferenceRecord,
+  EventRecord,
+  ApprovalRecord,
+  CalculationResultRecord,
 ] as const;
 
 export const NonSampleRecord = z.discriminatedUnion("record_type", nonSampleRecordSchemas);
@@ -1238,6 +1547,10 @@ export const NutritionModelInterpretationRevision = recordRevisionVariant(
   "nutrition_model_interpretation",
   NutritionModelInterpretationData,
 );
+export const IntensityReferenceRevision = recordRevisionVariant("intensity_reference", IntensityReferenceData);
+export const EventRevision = recordRevisionVariant("event", EventData);
+export const ApprovalRevision = recordRevisionVariant("approval", ApprovalData);
+export const CalculationResultRevision = recordRevisionVariant("calculation_result", CalculationResultData);
 
 const nonSampleRevisionSchemas = [
   AthleteProfileRevision,
@@ -1263,6 +1576,10 @@ const nonSampleRevisionSchemas = [
   SavedTrainingReviewRevision,
   GoalRevision,
   NutritionModelInterpretationRevision,
+  IntensityReferenceRevision,
+  EventRevision,
+  ApprovalRevision,
+  CalculationResultRevision,
 ] as const;
 
 export const NonSampleRecordRevision = z.union(nonSampleRevisionSchemas);
@@ -1606,7 +1923,25 @@ export const AthleticStandardPackage = z
         });
       }
     }
+    // The record types 3.0.0 adds (D290).
+    if (ACCEPTED_RECORD_VERSIONS.indexOf(declared) < ACCEPTED_RECORD_VERSIONS.indexOf("3.0.0")) {
+      for (const list of ["records", "record_revisions"] as const) {
+        (value[list] as ReadonlyArray<{ record_type?: unknown }>).forEach((item, index) => {
+          const recordType = item.record_type;
+          if (typeof recordType === "string" && RECORD_TYPES_FROM_3_0_0.includes(recordType)) {
+            context.addIssue({
+              code: "custom",
+              path: [list, index, "record_type"],
+              message: `A ${recordType} record needs Athletic Standard 3.0.0 or later; this package declares ${declared}`,
+            });
+          }
+        });
+      }
+    }
   });
+
+/** The record types that first appear in 3.0.0. */
+const RECORD_TYPES_FROM_3_0_0: readonly string[] = ["intensity_reference", "event", "approval", "calculation_result"];
 
 export const ManifestFile = z.strictObject({
   file: PackageRelativePath,

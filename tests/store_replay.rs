@@ -61,14 +61,25 @@ const TABLES: &[&str] = &[
     "authored_record_evidence",
 ];
 
-/// The 2.1.0 columns of a table. A column added later (migration 6 adds
-/// `athlete_reports.workout_session_id`) is compared only for being empty.
+const COLUMNS_ADDED_AFTER_2_1_0: &[(&str, &str)] = &[
+    ("athlete_reports", "workout_session_id"),
+    ("goals", "event_id"),
+    ("training_plans", "event_id"),
+    ("athlete_reports", "first_report_id"),
+    ("workout_sessions", "sport"),
+    ("workout_sessions", "machine"),
+    ("planned_sessions", "sport"),
+    ("planned_sessions", "machine"),
+];
+
+/// The 2.1.0 columns of a table. A column added later (by migrations 6 and 8)
+/// is compared only for being empty.
 fn dump(connection: &Connection, table: &str) -> Vec<String> {
     let mut names = connection.prepare(&format!("SELECT name FROM pragma_table_info('{table}')")).unwrap();
     let names: Vec<String> = names.query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
     let mut kept = Vec::new();
     for name in names {
-        if table == "athlete_reports" && name == "workout_session_id" {
+        if COLUMNS_ADDED_AFTER_2_1_0.contains(&(table, name.as_str())) {
             let filled: i64 = connection
                 .query_row(&format!("SELECT count(*) FROM {table} WHERE {name} IS NOT NULL"), [], |row| row.get(0))
                 .unwrap();

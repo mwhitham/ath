@@ -3484,7 +3484,11 @@
           "coaching_note",
           "saved_training_review",
           "goal",
-          "nutrition_model_interpretation"
+          "nutrition_model_interpretation",
+          "intensity_reference",
+          "event",
+          "approval",
+          "calculation_result"
         ]
       },
       "ErasureReasonCode": {

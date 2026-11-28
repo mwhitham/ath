@@ -45,6 +45,16 @@ fn at_step_7(fixture: &Path, prefix: &str) -> PathBuf {
     path
 }
 
+const STEP_8_TABLES: [&str; 7] = [
+    "intensity_references",
+    "events",
+    "event_segments",
+    "approvals",
+    "calculation_results",
+    "calculation_result_values",
+    "record_links",
+];
+
 /// Every row of every table, except the new lookup table and the version row,
 /// which the step changes on purpose. Table definitions are not compared.
 fn every_row(path: &Path) -> BTreeMap<String, Vec<String>> {
@@ -56,6 +66,14 @@ fn every_row(path: &Path) -> BTreeMap<String, Vec<String>> {
     tables
         .into_iter()
         .filter(|table| table != "record_types" && table != "database_metadata")
+        // A table step 8 adds is compared only for being empty.
+        .filter(|table| {
+            let empty = maintenance_support::dump_table(&connection, table).is_empty();
+            !STEP_8_TABLES.contains(&table.as_str()) || {
+                assert!(empty, "{table} is new in step 8 and must start empty");
+                false
+            }
+        })
         .map(|table| {
             let rows = maintenance_support::dump_table(&connection, &table);
             (table, rows)
@@ -318,4 +336,330 @@ fn a_new_workout_or_correction_cannot_set_a_retired_field() {
     assert!(old.without_retired_fields().retired_fields().is_empty());
     store.close().unwrap();
     fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+// ---- The four 3.0.0 record types (spec sections 4.2 to 4.4 and 4.8) -------
+
+mod new_types {
+    use super::*;
+    use athleticstandard::json;
+    use athleticstandard::model::{
+        registry, ErasureReasonCode, IntensityQuantity, Machine, RecordActor, RecordData, Sport,
+    };
+    use athleticstandard::package::{erase_record, export_package, preview_erasure, ExportOptions, PACKAGE_DOCUMENT};
+    use athleticstandard::store::intensity::InEffectQuery;
+    use athleticstandard::store::{Changes, NewRecord};
+    use serde_json::{json, Value};
+
+    pub const COACH_ID: &str = "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f";
+    const PLAN: &str = "01890f3e-e7d3-7cc0-88c8-000000000014";
+    const PLANNED: &str = "01890f3e-e7d3-7cc0-88c8-000000000015";
+    const WORKOUT: &str = "01890f3e-e7d3-7cc0-88c8-00000000000a";
+    const APPROVAL: &str = "01890f3e-e7d3-7cc0-88c8-000000000022";
+
+    fn coach() -> Value {
+        json!({ "author_type": "coach", "coach": "Example Coach", "coach_id": COACH_ID })
+    }
+
+    fn authorship(author: Value, evidence: Value) -> Value {
+        json!({ "author": author, "authored_at": "2026-08-12T09:00:00.000Z", "evidence": evidence,
+                "content_version": 1, "status": "active" })
+    }
+
+    fn issues(shape: &str, data: Value) -> Vec<String> {
+        let value = json::parse(&data.to_string()).unwrap();
+        registry::shape(shape).unwrap().issues(&value).iter().map(|issue| issue.message.clone()).collect()
+    }
+
+    fn threshold(value: f64, date: &str) -> Value {
+        json!({ "authorship": authorship(coach(), json!([])), "quantity": "threshold_power", "value": value,
+                "unit": "W", "sport": "cycling", "machine": "stationary_bike", "effective_date": date,
+                "basis": "set", "method": "coach_set" })
+    }
+
+    pub fn demo_store(prefix: &str) -> (PathBuf, Store) {
+        let directory = maintenance_support::temporary_dir(prefix);
+        let path = demo_support_path(&directory);
+        let store = Store::open(&path, OpenOptions { read_only: false, allow_outdated_schema: false }).unwrap();
+        (directory, store)
+    }
+
+    /// A copy of the committed current demo, with its attachment.
+    fn demo_support_path(directory: &std::path::Path) -> PathBuf {
+        let demo = repository().join("examples/demo-athlete");
+        let path = directory.join("athlete.ath.sqlite");
+        fs::copy(demo.join("athlete.ath.sqlite"), &path).unwrap();
+        let attachments = directory.join("attachments");
+        fs::create_dir_all(&attachments).unwrap();
+        for entry in fs::read_dir(demo.join("attachments")).unwrap() {
+            let entry = entry.unwrap();
+            fs::copy(entry.path(), attachments.join(entry.file_name())).unwrap();
+        }
+        path
+    }
+
+    fn create(
+        store: &mut Store,
+        record_type: RecordType,
+        data: Value,
+        actor: RecordActor,
+    ) -> athleticstandard::Result<String> {
+        let value = json::parse(&data.to_string()).unwrap();
+        let data = RecordData::decode(record_type, &value)?;
+        let applied = store.apply(Changes { creates: vec![NewRecord::new(data, actor)], ..Changes::default() })?;
+        Ok(applied.records[0].record_id.clone())
+    }
+
+    fn coach_actor() -> RecordActor {
+        serde_json::from_value(coach()).unwrap()
+    }
+
+    #[test]
+    fn an_intensity_reference_has_one_unit_per_quantity_and_needs_its_context() {
+        assert_eq!(issues("IntensityReferenceData", threshold(250.0, "2026-08-01")), Vec::<String>::new());
+        let mut wrong_unit = threshold(250.0, "2026-08-01");
+        wrong_unit["unit"] = json!("kW");
+        assert_eq!(issues("IntensityReferenceData", wrong_unit), ["threshold_power is written in W"]);
+        let mut no_sport = threshold(250.0, "2026-08-01");
+        no_sport.as_object_mut().unwrap().remove("sport");
+        assert!(issues("IntensityReferenceData", no_sport).contains(&"threshold_power needs sport and machine".into()));
+        let mut no_machine = threshold(250.0, "2026-08-01");
+        no_machine.as_object_mut().unwrap().remove("machine");
+        assert!(issues("IntensityReferenceData", no_machine)[0]
+            .starts_with("machine is required wherever sport is present"));
+        let mut tested = threshold(250.0, "2026-08-01");
+        tested["basis"] = json!("test");
+        assert_eq!(
+            issues("IntensityReferenceData", tested),
+            ["basis test needs evidence: the records the value came from"]
+        );
+        let mut recorded = threshold(188.0, "2026-08-01");
+        recorded["quantity"] = json!("maximum_heart_rate");
+        recorded["unit"] = json!("bpm");
+        recorded["basis"] = json!("recorded");
+        recorded["method"] = json!("highest_heart_rate_held_5_s");
+        recorded.as_object_mut().unwrap().remove("sport");
+        recorded.as_object_mut().unwrap().remove("machine");
+        assert_eq!(
+            issues("IntensityReferenceData", recorded.clone()),
+            ["basis recorded needs evidence: the records the value came from"]
+        );
+        recorded["authorship"]["evidence"] = json!([{ "record_id": WORKOUT, "revision": 1 }]);
+        assert_eq!(issues("IntensityReferenceData", recorded), Vec::<String>::new(), "a maximum needs no sport");
+        let lift = json!({ "authorship": authorship(json!({ "author_type": "athlete" }), json!([])),
+            "quantity": "one_rep_max", "value": 183.7, "unit": "kg", "effective_date": "2026-08-01",
+            "basis": "test", "method": "one_rep_max_single", "movement": "back squat" });
+        assert_eq!(
+            issues("IntensityReferenceData", lift.clone()),
+            ["basis test needs evidence: the records the value came from"]
+        );
+        let mut no_movement = lift;
+        no_movement["basis"] = json!("set");
+        no_movement.as_object_mut().unwrap().remove("movement");
+        assert_eq!(
+            issues("IntensityReferenceData", no_movement),
+            ["one_rep_max needs the movement, in the same words as strength sets"]
+        );
+        for (quantity, unit) in [
+            ("aerobic_threshold_heart_rate", "bpm"),
+            ("aerobic_threshold_power", "W"),
+            ("aerobic_threshold_speed", "m/s"),
+            ("distance_capacity_above_threshold", "m"),
+            ("work_capacity_above_threshold", "kJ"),
+            ("time_to_exhaustion", "s"),
+            ("threshold_speed", "m/s"),
+        ] {
+            let mut value = threshold(1.0, "2026-08-01");
+            value["quantity"] = json!(quantity);
+            value["unit"] = json!(unit);
+            assert_eq!(issues("IntensityReferenceData", value), Vec::<String>::new(), "{quantity}");
+        }
+    }
+
+    #[test]
+    fn an_event_needs_a_segment_and_an_approval_names_exact_versions() {
+        let event = json!({ "authorship": authorship(coach(), json!([])), "title": "Race", "completion_status": "planned",
+            "start_date": "2026-09-20", "segments": [] });
+        assert_eq!(issues("EventData", event.clone()), ["An event needs at least one segment"]);
+        let mut backwards = event.clone();
+        backwards["segments"] = json!([{ "label": "run", "sport": "running", "machine": "none" }]);
+        backwards["end_date"] = json!("2026-09-19");
+        assert_eq!(issues("EventData", backwards), ["An event cannot end before it starts"]);
+        let mut no_machine = event;
+        no_machine["segments"] = json!([{ "label": "run", "sport": "running" }]);
+        assert!(!issues("EventData", no_machine).is_empty(), "a segment needs its machine");
+
+        let approval = |author: Value, status: &str, subjects: Value| {
+            let mut data = json!({ "authorship": authorship(author, json!([])), "subjects": subjects });
+            data["authorship"]["status"] = json!(status);
+            issues("ApprovalData", data)
+        };
+        let subject = json!([{ "record_id": PLANNED, "revision": 1 }]);
+        assert_eq!(approval(coach(), "active", subject.clone()), Vec::<String>::new());
+        assert_eq!(approval(json!({ "author_type": "athlete" }), "cancelled", subject.clone()), Vec::<String>::new());
+        let agent = json!({ "author_type": "agent", "agent": "planner", "model": "example-model" });
+        assert_eq!(
+            approval(agent, "active", subject.clone()),
+            ["An approval is authored by a coach or the athlete, not by an agent"]
+        );
+        assert!(approval(coach(), "draft", subject.clone())[0].starts_with("An approval is active or cancelled"));
+        assert_eq!(approval(coach(), "active", json!([])), ["An approval names at least one record version"]);
+        assert_eq!(
+            approval(
+                coach(),
+                "active",
+                json!([{ "record_id": PLANNED, "revision": 1 }, { "record_id": PLANNED, "revision": 1 }])
+            ),
+            ["An approval names each record version once"]
+        );
+
+        let result = json!({ "authorship": authorship(json!({ "author_type": "athlete" }), json!([])),
+            "calculation": "best-efforts", "method": "best_average_power", "parameters": [],
+            "results": [{ "name": "best_5_min", "value": 280, "unit": "W" }] });
+        assert_eq!(
+            issues("CalculationResultData", result),
+            ["A calculation result lists every record and revision it read"]
+        );
+    }
+
+    #[test]
+    fn a_coach_writes_approvals_thresholds_and_events_but_not_calculation_results() {
+        let (directory, mut store) = demo_store("ath-new-types-coach-");
+        create(&mut store, RecordType::IntensityReference, threshold(260.0, "2026-08-20"), coach_actor()).unwrap();
+        let approval = json!({ "authorship": authorship(coach(), json!([])),
+            "subjects": [{ "record_id": PLAN, "revision": 1 }, { "record_id": PLANNED, "revision": 1 }] });
+        create(&mut store, RecordType::Approval, approval, coach_actor()).unwrap();
+        let result = json!({ "authorship": authorship(coach(), json!([{ "record_id": WORKOUT, "revision": 1 }])),
+            "calculation": "best-efforts", "method": "best_average_power", "parameters": [],
+            "results": [{ "name": "best_5_min", "value": 280, "unit": "W" }] });
+        let error = create(&mut store, RecordType::CalculationResult, result, coach_actor()).unwrap_err().to_string();
+        assert!(error.contains("not calculation_result"), "{error}");
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn links_point_only_at_records_of_the_right_kind() {
+        let (directory, mut store) = demo_store("ath-new-types-links-");
+        let athlete = RecordActor::Athlete;
+        let approve = |subject: &str| {
+            json!({ "authorship": authorship(json!({ "author_type": "athlete" }), json!([])),
+                    "subjects": [{ "record_id": subject, "revision": 1 }] })
+        };
+        let error =
+            create(&mut store, RecordType::Approval, approve(WORKOUT), athlete.clone()).unwrap_err().to_string();
+        assert!(error.contains("approval_subject must name an authored record other than an approval"), "{error}");
+        let error =
+            create(&mut store, RecordType::Approval, approve(APPROVAL), athlete.clone()).unwrap_err().to_string();
+        assert!(error.contains("approval_subject must name an authored record"), "{error}");
+        let mut missing = approve(PLANNED);
+        missing["subjects"][0]["revision"] = json!(9);
+        let error = create(&mut store, RecordType::Approval, missing, athlete.clone()).unwrap_err().to_string();
+        assert!(error.contains("names revision 9"), "{error}");
+        let event = json!({ "authorship": authorship(json!({ "author_type": "athlete" }), json!([])), "title": "Race",
+            "completion_status": "completed", "start_date": "2026-08-10",
+            "segments": [{ "label": "whole race", "sport": "functional_fitness", "machine": "none" }],
+            "result_record_ids": [PLANNED] });
+        let error = create(&mut store, RecordType::Event, event.clone(), athlete.clone()).unwrap_err().to_string();
+        assert!(error.contains("event_result must name a workout_session or benchmark_result"), "{error}");
+        let mut good = event;
+        good["result_record_ids"] = json!([WORKOUT]);
+        create(&mut store, RecordType::Event, good, athlete).unwrap();
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Erasing a subject erases its approvals (D293), through record_links.
+    #[test]
+    fn erasing_an_approved_session_erases_its_approval() {
+        let (directory, mut store) = demo_store("ath-new-types-erase-");
+        let preview = preview_erasure(&store, PLANNED, 1).unwrap();
+        let ids: Vec<&str> = preview.records.iter().map(|record| record.record_id.as_str()).collect();
+        assert!(ids.contains(&APPROVAL), "{ids:?}");
+        erase_record(&mut store, &preview, ErasureReasonCode::AthleteRequest, None).unwrap();
+        assert!(store.get_record(APPROVAL).unwrap().is_none());
+        let report = athleticstandard::store::check::check_database(&store).unwrap();
+        assert!(report.valid, "{:?}", report.issues);
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_package_before_3_0_0_cannot_hold_a_3_0_0_record_type() {
+        let (directory, store) = demo_store("ath-new-types-package-");
+        let out = directory.join("package");
+        export_package(&store, &out, &ExportOptions::default()).unwrap();
+        let text = fs::read_to_string(out.join(PACKAGE_DOCUMENT)).unwrap();
+        let current = json::parse(&text).unwrap();
+        assert_eq!(registry::shape("AthleticStandardPackage").unwrap().issues(&current).len(), 0);
+        let older = json::parse(&text.replacen(
+            "\"athleticstandard_version\": \"3.0.0\"",
+            "\"athleticstandard_version\": \"2.1.3\"",
+            1,
+        ))
+        .unwrap();
+        let messages: Vec<String> = registry::shape("AthleticStandardPackage")
+            .unwrap()
+            .issues(&older)
+            .iter()
+            .map(|issue| issue.message.clone())
+            .collect();
+        for record_type in ["intensity_reference", "event", "approval", "calculation_result"] {
+            let message =
+                format!("A {record_type} record needs Athletic Standard 3.0.0 or later; this package declares 2.1.3");
+            assert!(messages.contains(&message), "{messages:?}");
+        }
+        drop(store);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_value_in_effect_is_the_latest_known_on_or_before_the_date() {
+        let (directory, mut store) = demo_store("ath-new-types-in-effect-");
+        // The demo has 250 W from 2026-08-11.
+        let query = |date: &str, known_at: Option<&str>| InEffectQuery {
+            quantity: IntensityQuantity::ThresholdPower,
+            sport: Some(Sport::Cycling),
+            machine: Some(Machine::StationaryBike),
+            movement: None,
+            on_date: date.to_string(),
+            known_at: known_at.map(str::to_string),
+        };
+        let value = |store: &Store, date: &str, known_at: Option<&str>| {
+            store.intensity_in_effect(&query(date, known_at)).unwrap().map(|found| found.data.value)
+        };
+        assert_eq!(value(&store, "2026-08-10", None), None, "before the first effective date");
+        assert_eq!(value(&store, "2026-08-15", None), Some(250.0));
+        let mut later = NewRecord::new(
+            RecordData::decode(
+                RecordType::IntensityReference,
+                &json::parse(&threshold(265.0, "2026-09-01").to_string()).unwrap(),
+            )
+            .unwrap(),
+            coach_actor(),
+        );
+        later.became_known_at = Some("2026-08-20T00:00:00.000Z".into());
+        store.apply(Changes { creates: vec![later], ..Changes::default() }).unwrap();
+        assert_eq!(value(&store, "2026-09-02", None), Some(265.0));
+        assert_eq!(value(&store, "2026-08-31", None), Some(250.0));
+        assert_eq!(value(&store, "2026-09-02", Some("2026-08-19T00:00:00.000Z")), Some(250.0), "not known yet");
+
+        // A value for given conditions is used only when named.
+        let mut hot = threshold(240.0, "2026-09-05");
+        hot["environment"] = json!({ "temperature_c": 35 });
+        create(&mut store, RecordType::IntensityReference, hot, coach_actor()).unwrap();
+        assert_eq!(value(&store, "2026-09-06", None), Some(265.0));
+
+        // An unknown machine never matches.
+        let mut unknown = query("2026-09-06", None);
+        unknown.machine = Some(Machine::Unknown);
+        assert!(store.intensity_in_effect(&unknown).unwrap().is_none());
+
+        // A tie is refused.
+        create(&mut store, RecordType::IntensityReference, threshold(270.0, "2026-09-01"), coach_actor()).unwrap();
+        let error = store.intensity_in_effect(&query("2026-09-02", None)).unwrap_err().to_string();
+        assert!(error.contains("2 intensity references for threshold_power take effect on 2026-09-01"), "{error}");
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
 }

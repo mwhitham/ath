@@ -29,6 +29,7 @@ mod demo_support;
 #[path = "temporary_root.rs"]
 mod temporary_root;
 
+use athleticstandard::model::RecordType;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -288,8 +289,8 @@ fn the_demo_holds_every_record_type_a_correction_a_deletion_and_an_attachment() 
     let path = generated.join(demo_support::DATABASE);
     let connection = open_read_only(&path);
     let count = |sql: &str| -> i64 { connection.query_row(sql, [], |row| row.get(0)).unwrap() };
-    assert_eq!(count("SELECT count(DISTINCT record_type) FROM records"), 24);
-    assert_eq!(count("SELECT count(*) FROM records"), 25);
+    assert_eq!(count("SELECT count(DISTINCT record_type) FROM records"), RecordType::ALL.len() as i64);
+    assert_eq!(count("SELECT count(*) FROM records"), 25 + 4);
     assert_eq!(count("SELECT count(*) FROM record_revisions WHERE revision = 2"), 1);
     assert_eq!(count("SELECT count(*) FROM record_deletions"), 1);
     assert_eq!(count("SELECT count(*) FROM measurement_samples"), 1);
@@ -310,6 +311,14 @@ fn the_demo_holds_every_record_type_a_correction_a_deletion_and_an_attachment() 
     assert!(result.valid, "{:?}", result.issues);
 }
 
+/// The demo records of the types 3.0.0 adds.
+const ADDED_IN_3_0_0: [&str; 4] = [
+    "01890f3e-e7d3-7cc0-88c8-000000000020",
+    "01890f3e-e7d3-7cc0-88c8-000000000021",
+    "01890f3e-e7d3-7cc0-88c8-000000000022",
+    "01890f3e-e7d3-7cc0-88c8-000000000023",
+];
+
 #[test]
 fn the_demo_keeps_the_records_of_the_2_1_0_demo() {
     let generated = generated_demo();
@@ -328,11 +337,25 @@ fn the_demo_keeps_the_records_of_the_2_1_0_demo() {
         let old_columns = table_columns(&old_connection, name);
         let new_columns = table_columns(&new_connection, name);
         assert_eq!(&new_columns[..old_columns.len()], &old_columns[..], "{table} keeps its columns in order");
-        assert_eq!(
-            table_rows_of(&new_connection, name, &old_columns),
-            table_rows_of(&old_connection, name, &old_columns),
-            "{table}"
-        );
+        // Every 2.1.0 row is still there with every old value. The rows the
+        // 3.0.0 demo records add come after them.
+        let new_rows = table_rows_of(&new_connection, name, &old_columns);
+        let old_rows = table_rows_of(&old_connection, name, &old_columns);
+        if name == "database_state" {
+            // The 3.0.0 batch is one more committed write.
+            assert_eq!(old_rows, ["Integer(1) | Integer(3)"]);
+            assert_eq!(new_rows, ["Integer(1) | Integer(4)"]);
+            continue;
+        }
+        for row in &old_rows {
+            assert!(new_rows.contains(row), "{table} lost a 2.1.0 row: {row}");
+        }
+        for row in new_rows.iter().filter(|row| !old_rows.contains(row)) {
+            assert!(
+                ADDED_IN_3_0_0.iter().any(|id| row.contains(id)),
+                "{table} has a row that no 3.0.0 demo record explains: {row}"
+            );
+        }
         for added in &new_columns[old_columns.len()..] {
             let filled: i64 = new_connection
                 .query_row(&format!("SELECT count(*) FROM \"{name}\" WHERE \"{added}\" IS NOT NULL"), [], |row| {

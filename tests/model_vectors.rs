@@ -46,6 +46,30 @@ fn as_2_1_2_issue(text: String) -> String {
 
 /// The one message 2.1.3 changes on purpose: the author-type list names
 /// `coach` (D255). Every case still runs, with that list extended.
+/// The one message 3.0.0 changes on purpose: the record-type list names the
+/// four record types 3.0.0 adds. Every case still runs, with that list extended.
+fn as_3_0_0_issue(text: String) -> String {
+    // Only a list of every record type, which starts with athlete_profile,
+    // changes. A message that names one type stays as it was.
+    if text.contains("intensity_reference") || !text.contains("athlete_profile") {
+        return text;
+    }
+    // Error lists quote the types two ways: 'a' | 'b' and "a"|"b".
+    for (last, added) in [
+        ("'nutrition_model_interpretation'", " | 'intensity_reference' | 'event' | 'approval' | 'calculation_result'"),
+        (
+            r#"\"nutrition_model_interpretation\""#,
+            r#"|\"intensity_reference\"|\"event\"|\"approval\"|\"calculation_result\""#,
+        ),
+        (r#""nutrition_model_interpretation""#, r#"|"intensity_reference"|"event"|"approval"|"calculation_result""#),
+    ] {
+        if text.contains(last) {
+            return text.replacen(last, &format!("{last}{added}"), 1);
+        }
+    }
+    text
+}
+
 fn as_2_1_3_issue(text: String) -> String {
     const AUTHOR_TYPES: &str = "Expected 'athlete' | 'agent' | 'tool'";
     if text.ends_with(AUTHOR_TYPES) {
@@ -105,6 +129,7 @@ fn every_recorded_vector_matches() {
                 .map(issue_text)
                 .map(as_2_1_2_issue)
                 .map(as_2_1_3_issue)
+                .map(as_3_0_0_issue)
                 .collect();
             if actual != expected {
                 failures.push(format!("{schema_name} / {name}:\n    expected {expected:?}\n    actual   {actual:?}"));

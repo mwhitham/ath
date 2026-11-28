@@ -1,5 +1,5 @@
 {
-  "description": "The deterministic demo database: one batch that creates every record type, one correction, and one deletion. These are the fixed IDs, times, and records that the 2.1.0 generator wrote. tests/generated.rs writes examples/demo-athlete/ from this file.",
+  "description": "The deterministic demo database: one batch that creates every record type of 2.1.0, one correction, one deletion, and one batch that creates a record of each type 3.0.0 adds. The first three changes are the fixed IDs, times, and records that the 2.1.0 generator wrote. tests/generated.rs writes examples/demo-athlete/ from this file.",
   "database": {
     "database_id": "01890f3e-e7d3-7cc0-88c8-000000000001",
     "created_at": "2026-08-09T12:00:00.000Z"
@@ -933,6 +933,154 @@
             "tool_version": "1.0.0"
           },
           "deleted_at": "2026-08-11T12:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "creates": [
+        {
+          "record_type": "intensity_reference",
+          "record_id": "01890f3e-e7d3-7cc0-88c8-000000000020",
+          "created_at": "2026-08-11T09:00:00.000Z",
+          "changed_by": {
+            "author_type": "coach",
+            "coach": "Demo Coach",
+            "coach_id": "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f"
+          },
+          "data": {
+            "authorship": {
+              "author": {
+                "author_type": "coach",
+                "coach": "Demo Coach",
+                "coach_id": "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f"
+              },
+              "authored_at": "2026-08-11T09:00:00.000Z",
+              "evidence": [],
+              "content_version": 1,
+              "status": "active"
+            },
+            "quantity": "threshold_power",
+            "value": 250,
+            "unit": "W",
+            "sport": "cycling",
+            "machine": "stationary_bike",
+            "effective_date": "2026-08-11",
+            "basis": "set",
+            "method": "coach_set",
+            "note": "Set from the coach's review of recent rides."
+          }
+        },
+        {
+          "record_type": "event",
+          "record_id": "01890f3e-e7d3-7cc0-88c8-000000000021",
+          "created_at": "2026-08-11T09:05:00.000Z",
+          "changed_by": {
+            "author_type": "coach",
+            "coach": "Demo Coach",
+            "coach_id": "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f"
+          },
+          "data": {
+            "authorship": {
+              "author": {
+                "author_type": "coach",
+                "coach": "Demo Coach",
+                "coach_id": "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f"
+              },
+              "authored_at": "2026-08-11T09:05:00.000Z",
+              "evidence": [],
+              "content_version": 1,
+              "status": "active"
+            },
+            "title": "Demo fitness race",
+            "completion_status": "planned",
+            "start_date": "2026-09-20",
+            "priority": "A",
+            "event_type": "fitness_race",
+            "segments": [
+              {
+                "label": "run 1",
+                "sport": "running",
+                "machine": "none",
+                "distance_m": 1000
+              },
+              {
+                "label": "station 1",
+                "sport": "cross_country_skiing",
+                "machine": "ski_erg",
+                "distance_m": 1000
+              }
+            ],
+            "expected_environment": {
+              "indoor": true
+            }
+          }
+        },
+        {
+          "record_type": "approval",
+          "record_id": "01890f3e-e7d3-7cc0-88c8-000000000022",
+          "created_at": "2026-08-11T09:10:00.000Z",
+          "changed_by": {
+            "author_type": "athlete"
+          },
+          "data": {
+            "authorship": {
+              "author": {
+                "author_type": "athlete"
+              },
+              "authored_at": "2026-08-11T09:10:00.000Z",
+              "evidence": [],
+              "content_version": 1,
+              "status": "active"
+            },
+            "subjects": [
+              {
+                "record_id": "01890f3e-e7d3-7cc0-88c8-000000000015",
+                "revision": 1
+              }
+            ],
+            "note": "Approved the pacing session."
+          }
+        },
+        {
+          "record_type": "calculation_result",
+          "record_id": "01890f3e-e7d3-7cc0-88c8-000000000023",
+          "created_at": "2026-08-11T09:15:00.000Z",
+          "changed_by": {
+            "author_type": "tool",
+            "tool": "ath",
+            "tool_version": "3.0.0"
+          },
+          "data": {
+            "authorship": {
+              "author": {
+                "author_type": "tool",
+                "tool": "ath",
+                "tool_version": "3.0.0",
+                "calculation_version": "1"
+              },
+              "authored_at": "2026-08-11T09:15:00.000Z",
+              "evidence": [
+                {
+                  "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+                  "revision": 1
+                }
+              ],
+              "content_version": 1,
+              "status": "active"
+            },
+            "calculation": "workout-duration",
+            "method": "workout_elapsed_time",
+            "parameters": [],
+            "period_start": "2026-08-10",
+            "period_end": "2026-08-10",
+            "results": [
+              {
+                "name": "elapsed_time",
+                "value": 1380,
+                "unit": "s"
+              }
+            ]
+          }
         }
       ]
     }

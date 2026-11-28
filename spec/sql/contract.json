@@ -196,7 +196,14 @@
     "saved_training_reviews",
     "goals",
     "nutrition_model_interpretations",
-    "authored_record_evidence"
+    "authored_record_evidence",
+    "intensity_references",
+    "events",
+    "event_segments",
+    "approvals",
+    "calculation_results",
+    "calculation_result_values",
+    "record_links"
   ],
   "internal_tables": [
     "database_metadata",
@@ -277,6 +284,21 @@
         "table": "planned_session_blocks",
         "parent_column": "planned_session_id",
         "applies_when": "planned_session corrections"
+      },
+      {
+        "table": "event_segments",
+        "parent_column": "event_id",
+        "applies_when": "event corrections"
+      },
+      {
+        "table": "calculation_result_values",
+        "parent_column": "calculation_result_id",
+        "applies_when": "calculation_result corrections"
+      },
+      {
+        "table": "record_links",
+        "parent_column": "owner_record_id",
+        "applies_when": "every create or correction at SQL schema 8 or later; the rows come from the references inside record_json (approval subjects, event results, pinned targets, and after thresholds)"
       }
     ]
   },

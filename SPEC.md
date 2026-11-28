@@ -126,7 +126,7 @@ Every current record has these fields:
 | Field | Type | Meaning |
 |---|---|---|
 | `record_id` | lowercase UUIDv7 | Stable logical record ID |
-| `record_type` | one of 24 values | Selects the typed `data` object |
+| `record_type` | one of 28 values | Selects the typed `data` object |
 | `created_at` | UTC timestamp | Time the Athletic Standard record was created |
 | `current_revision` | positive integer | Latest retained revision |
 | `is_deleted` | boolean | Whether normal deletion hides the record from current views |
@@ -419,7 +419,7 @@ the same version.
 The field that holds `after` says its role: a threshold applies after it, a block
 starts after it, a key effort comes after it.
 
-## 6. The 24 record types
+## 6. The 28 record types
 
 ### 6.1 `athlete_profile`
 
@@ -853,6 +853,113 @@ This is an authored record.
 The athlete's original nutrition claim remains in the linked source-free
 `nutrition_entry`.
 
+### 6.25 `intensity_reference`
+
+This is an authored record, new in 3.0.0 (D294, D318, D319). It holds one dated
+value that training intensity is set against. A threshold is a judgment or an
+estimate, so it is authored. The test it came from stays a measured record.
+
+| Data field | Required | Type |
+|---|---|---|
+| `authorship` | yes | authorship object. Evidence lists the tests, workouts, or device values it came from |
+| `quantity` | yes | one of the quantities below |
+| `value` | yes | positive number |
+| `unit` | yes | the unit the quantity fixes |
+| `sport`, `machine` | for every quantity except `maximum_heart_rate` and `one_rep_max` | section 5.8 |
+| `machine_details` | no | section 5.8 |
+| `movement` | for `one_rep_max` only | nonempty string, the same words as strength sets |
+| `effective_date` | yes | calendar date |
+| `basis` | yes | `test`, `model`, `device`, `set`, or `recorded` |
+| `method` | yes | nonempty string from an open list, naming the test or model |
+| `environment`, `after` | no | section 5.8: a value for given conditions |
+| `note` | no | nonempty string |
+
+| `quantity` | Unit |
+|---|---|
+| `threshold_power`, `peak_power`, `aerobic_threshold_power` | W |
+| `threshold_heart_rate`, `maximum_heart_rate`, `aerobic_threshold_heart_rate` | bpm |
+| `threshold_speed`, `aerobic_threshold_speed` | m/s |
+| `one_rep_max` | kg |
+| `work_capacity_above_threshold` | kJ |
+| `distance_capacity_above_threshold` | m |
+| `time_to_exhaustion` | s |
+
+`basis: test` and `basis: recorded` need at least one evidence reference.
+`recorded` means the value was taken from the athlete's own ordinary recordings,
+such as the highest heart rate held for 5 seconds.
+
+The value in effect on a date: among the values known at that time, with the same
+quantity, sport, machine, and movement, with `authorship.status: active`, and with
+no `environment` or `after`, the one with the latest `effective_date` on or before
+the date. A tie is refused. `machine: unknown` never matches. A value with
+`environment` or `after` is used only when a plan or an app names it.
+
+### 6.26 `event`
+
+This is an authored record, new in 3.0.0 (D299). It describes a race or
+competition.
+
+| Data field | Required | Type |
+|---|---|---|
+| `authorship` | yes | authorship object |
+| `title` | yes | nonempty string |
+| `completion_status` | yes | `planned`, `completed`, `skipped`, `did_not_finish`, or `cancelled` |
+| `start_date` | yes | calendar date |
+| `end_date` | no | calendar date, not before `start_date` |
+| `start_at` | no | normalized UTC timestamp |
+| `priority` | no | `A`, `B`, or `C` |
+| `event_type` | no | nonempty string |
+| `segments` | yes | at least one `{ label, sport, machine, machine_details?, distance_m?, expected_duration_s? }` |
+| `expected_environment` | no | environment (section 5.8) |
+| `key_efforts` | no | array of `{ description, after?, expected_duration_s? }` |
+| `description` | no | nonempty string |
+| `result_record_ids` | no | workout session or benchmark result UUIDv7s, each once |
+
+`completion_status` records what happened at the event. `authorship.status`
+records whether the record is in effect. Segment labels match the result's segment
+labels, so plan and result line up. A sport's own details go in its extension,
+which may sit on the event.
+
+### 6.27 `approval`
+
+This is an authored record, new in 3.0.0 (D293). It lists the exact record versions
+a coach or the athlete approved.
+
+| Data field | Required | Type |
+|---|---|---|
+| `authorship` | yes | authorship object. The author is a coach or the athlete. `status` is `active` or `cancelled` |
+| `subjects` | yes | at least one `{ record_id, revision }`, each once. Each names an authored record other than an approval |
+| `note` | no | nonempty string |
+
+An approval covers only the versions it names. A new version of a subject is not
+approved until approved again. Withdrawing an approval saves a new revision with
+`status: cancelled`. Erasing a subject erases its approvals. An agent or a tool
+cannot author an approval.
+
+### 6.28 `calculation_result`
+
+This is an authored record, new in 3.0.0 (D308). It saves one calculation result,
+only when someone asks, after a preview.
+
+| Data field | Required | Type |
+|---|---|---|
+| `authorship` | yes | authorship object. Evidence lists every record and revision the calculation read, at least one |
+| `calculation` | yes | nonempty string: the calculation's name |
+| `method` | yes | nonempty string: the operation name (D230) |
+| `method_file_sha256` | no | SHA-256 of the calculation file that ran |
+| `parameters` | yes, may be empty | array of `{ name, value }`, every setting the method used, each name once |
+| `period_start`, `period_end` | no | calendar dates, end not before start |
+| `results` | yes | at least one `{ name, value, unit }` |
+| `note` | no | nonempty string |
+
+A saved result does not change when its inputs change. A stale result is visible
+through its evidence, which names the exact revisions it read.
+
+Who may write the new types: a coach may author `intensity_reference`, `event`,
+and `approval` records, as well as `coaching_note`, `training_plan`, and
+`planned_session` records (D255, 3.0.0 spec section 4.12). A package that declares
+a version before 3.0.0 cannot contain a record of a 3.0.0 type.
+
 ## 7. SQLite encoding
 
 ### 7.1 Database metadata
@@ -924,6 +1031,10 @@ The current typed tables are:
 | `saved_training_review` | `saved_training_reviews` |
 | `goal` | `goals` |
 | `nutrition_model_interpretation` | `nutrition_model_interpretations` |
+| `intensity_reference` | `intensity_references` |
+| `event` | `events` |
+| `approval` | `approvals` |
+| `calculation_result` | `calculation_results` |
 
 Each typed table stores indexed fields in named columns and the complete current
 logical `data` object in `data_json`. The typed row and latest revision are updated
@@ -941,6 +1052,22 @@ Ordered nested values use child tables:
 - `authored_record_evidence`
 - `prediction_error_causes`
 - `planned_session_blocks`
+- `event_segments` (from SQL schema step 8)
+- `calculation_result_values` (from SQL schema step 8)
+- `record_links` (from SQL schema step 8)
+
+`record_links` holds the references a record makes to other records from inside its
+data: the versions an approval names (`approval_subject`), an event's results
+(`event_result`), a target pinned to one intensity reference (`target_reference`),
+and the threshold an `after` value counts work from (`after_threshold`). Its columns
+are `owner_record_id`, `link_order`, `link_role`, `linked_record_id`, and
+`linked_revision`, which is null when the reference names a record and not one
+revision. A write checks that each link names a record of the kind its role allows.
+Erasure follows these links.
+
+Step 8 also adds nullable columns where readers filter on a new field:
+`goals.event_id`, `training_plans.event_id`, `athlete_reports.first_report_id`, and
+`sport` and `machine` on `workout_sessions` and `planned_sessions`.
 
 These child rows belong to their parent record state. They do not get independent
 record IDs. Correcting one creates a revision of the parent.

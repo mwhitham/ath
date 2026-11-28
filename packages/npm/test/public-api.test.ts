@@ -44,11 +44,36 @@ const packageJson = JSON.parse(readFileSync(join(packageRoot, "package.json"), "
  * Value exports added after 2.1.0. Each one was reviewed when it was added.
  * Any other new export fails the test below.
  */
+// 3.0.0: the shared training shapes and the four new record types.
+const schemaAdditions3_0_0 = [
+  "After",
+  "ApprovalData",
+  "ApprovalRecord",
+  "ApprovalRevision",
+  "CalculationResultData",
+  "CalculationResultRecord",
+  "CalculationResultRevision",
+  "Environment",
+  "EventData",
+  "EventRecord",
+  "EventRevision",
+  "EventSegment",
+  "IntensityBasis",
+  "IntensityQuantity",
+  "IntensityReferenceData",
+  "IntensityReferenceRecord",
+  "IntensityReferenceRevision",
+  "KeyEffort",
+  "Machine",
+  "MachineDetails",
+  "Sport",
+];
+
 const reviewedAdditions: Record<string, string[]> = {
   // 2.1.3: the host connection (D266).
-  ".": ["HostError", "connectHost"],
+  ".": ["HostError", "connectHost", ...schemaAdditions3_0_0],
   "./database": [],
-  "./schema": [],
+  "./schema": [...schemaAdditions3_0_0],
 };
 
 describe("public exports", () => {

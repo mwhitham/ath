@@ -214,6 +214,63 @@ fn checked_record(record: CurrentRecord) -> Result<CurrentRecord> {
     Ok(CurrentRecord::from_value(&record.to_value())?)
 }
 
+/// Check what each reference from inside a record's data points to (SQL
+/// schema 8). The record must exist, the revision when one is named, and the
+/// record must be of a type the role allows.
+fn checked_links(tx: &rusqlite::Connection, data: &RecordData) -> Result<()> {
+    for link in data.record_links() {
+        let found: Option<String> = tx
+            .query_row("SELECT record_type FROM records WHERE record_id = ?1", [&link.record_id], |row| row.get(0))
+            .optional()?;
+        let Some(found) = found else {
+            return Err(Error::refused(format!(
+                "{} names {}, which is not in this record",
+                link.role.as_str(),
+                link.record_id
+            )));
+        };
+        if let Some(revision) = link.revision {
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM record_revisions WHERE record_id = ?1 AND revision = ?2)",
+                rusqlite::params![link.record_id, revision as i64],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err(Error::refused(format!(
+                    "{} names revision {revision} of {}, which does not exist",
+                    link.role.as_str(),
+                    link.record_id
+                )));
+            }
+        }
+        let record_type = RecordType::parse(&found);
+        let allowed = match link.role {
+            RecordLinkRole::ApprovalSubject => record_type.is_some_and(|record_type| {
+                record_type.class() == RecordClass::Authored && record_type != RecordType::Approval
+            }),
+            RecordLinkRole::EventResult => {
+                matches!(record_type, Some(RecordType::WorkoutSession | RecordType::BenchmarkResult))
+            }
+            RecordLinkRole::TargetReference | RecordLinkRole::AfterThreshold => {
+                record_type == Some(RecordType::IntensityReference)
+            }
+        };
+        if !allowed {
+            let wanted = match link.role {
+                RecordLinkRole::ApprovalSubject => "an authored record other than an approval",
+                RecordLinkRole::EventResult => "a workout_session or benchmark_result",
+                RecordLinkRole::TargetReference | RecordLinkRole::AfterThreshold => "an intensity_reference",
+            };
+            return Err(Error::refused(format!(
+                "{} must name {wanted}; {} is a {found}",
+                link.role.as_str(),
+                link.record_id
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Refuse an actor who cannot change a record of this type: a coach changes
 /// only coaching notes, training plans, and planned sessions (D255).
 /// Refuse a new revision that sets a retired workout field (D301). Package
@@ -520,6 +577,7 @@ fn linked(tx: &rusqlite::Connection, link: &PredictionResultLinkData) -> Result<
 /// result for the same benchmark, and a saved grade's arithmetic matches the
 /// exact revisions it names.
 pub(crate) fn validate_relationships(tx: &rusqlite::Connection, data: &RecordData) -> Result<()> {
+    checked_links(tx, data)?;
     match data {
         RecordData::PredictionResultLink(link) => {
             linked(tx, link)?;

@@ -241,6 +241,34 @@ fn step_five_as_four(text: &str) -> String {
             .replace(&format!(" to {step} with verified backup"), " to 4 with verified backup")
             .replace(&format!("must be upgraded to {step} before"), "must be upgraded to 4 before");
     }
+    // 3.0.0 adds four record types, so a list of every type names them too,
+    // and an export manifest counts them.
+    let out = out
+        .replace(", intensity_reference, event, approval, calculation_result", "")
+        .replace(r#"|"intensity_reference"|"event"|"approval"|"calculation_result""#, "");
+    without_3_0_0_zero_counts(&out)
+}
+
+/// Remove an export manifest's count entries for the record types 3.0.0 adds,
+/// when every count in them is zero, as `tests/package_support` does.
+fn without_3_0_0_zero_counts(text: &str) -> String {
+    let mut out = text.to_string();
+    for record_type in ["intensity_reference", "event", "approval", "calculation_result"] {
+        let marker = format!("\"record_type\": \"{record_type}\"");
+        while let Some(position) = out.find(&marker) {
+            let open = out[..position].rfind('{').expect("the count object opens");
+            let close = position + out[position..].find('}').expect("the count object closes") + 1;
+            if out[open..close]
+                .split(':')
+                .skip(2)
+                .any(|part| part.trim_start().starts_with(|c: char| c.is_ascii_digit() && c != '0'))
+            {
+                break;
+            }
+            let start = out[..open].rfind(',').expect("a count entry follows another");
+            out.replace_range(start..close, "");
+        }
+    }
     out
 }
 

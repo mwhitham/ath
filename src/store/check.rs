@@ -819,12 +819,12 @@ fn child_query(child: &encode::ChildRows) -> String {
 
 /// The statements the check runs: the two ordered passes, then the lookups
 /// it makes for one record with this data. Each lookup reads by key.
-pub fn check_statements(data: &RecordData) -> Vec<String> {
+pub fn check_statements(data: &RecordData, layout: Layout) -> Vec<String> {
     let mut statements = vec![RECORDS_IN_ORDER.to_string(), REVISIONS_IN_ORDER.to_string()];
     statements.push(typed_row_query(encode::table_for(data.record_type())));
     let authored = data.authorship().is_some();
     for child in encode::child_rows(data) {
-        if child.table == "authored_record_evidence" && !authored {
+        if (child.table == "authored_record_evidence" && !authored) || !layout.has_table(child.table) {
             continue;
         }
         statements.push(child_query(&child));
@@ -913,6 +913,9 @@ pub(crate) fn typed_denormalized_findings(
     let mut findings = Vec::new();
     for record_type in RecordType::ALL {
         let table = encode::table_for(*record_type);
+        if !layout.has_table(table) {
+            continue;
+        }
         let mut statement = connection.prepare(&format!(
             "SELECT records.record_id, records.current_revision, records.created_at, record_revisions.record_json
              FROM records

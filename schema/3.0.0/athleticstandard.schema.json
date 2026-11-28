@@ -6630,6 +6630,1326 @@
               "data"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "description": "Stable UUIDv7 record ID"
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              "current_revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "is_deleted": {
+                "type": "boolean"
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "record_type": {
+                "type": "string",
+                "const": "intensity_reference"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "authorship": {
+                    "type": "object",
+                    "properties": {
+                      "author": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "athlete"
+                              }
+                            },
+                            "required": [
+                              "author_type"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "model_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "agent",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "tool"
+                              },
+                              "tool": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tool_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "calculation_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "tool",
+                              "tool_version",
+                              "calculation_version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "coach"
+                              },
+                              "coach": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "coach_id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "coach",
+                              "coach_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "authored_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "record_id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "description": "Stable UUIDv7 record ID"
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "record_id",
+                            "revision"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "content_version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "active",
+                          "completed",
+                          "superseded",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "author",
+                      "authored_at",
+                      "evidence",
+                      "content_version",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "quantity": {
+                    "type": "string",
+                    "enum": [
+                      "threshold_power",
+                      "threshold_heart_rate",
+                      "threshold_speed",
+                      "maximum_heart_rate",
+                      "one_rep_max",
+                      "work_capacity_above_threshold",
+                      "peak_power",
+                      "time_to_exhaustion",
+                      "aerobic_threshold_heart_rate",
+                      "aerobic_threshold_power",
+                      "aerobic_threshold_speed",
+                      "distance_capacity_above_threshold"
+                    ]
+                  },
+                  "value": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "running",
+                      "walking",
+                      "cycling",
+                      "swimming",
+                      "rowing",
+                      "cross_country_skiing",
+                      "strength",
+                      "functional_fitness",
+                      "other"
+                    ]
+                  },
+                  "machine": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "treadmill",
+                      "stationary_bike",
+                      "air_bike",
+                      "rowing_machine",
+                      "ski_erg",
+                      "other",
+                      "unknown"
+                    ]
+                  },
+                  "machine_details": {
+                    "type": "object",
+                    "properties": {
+                      "manufacturer": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "movement": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "effective_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "basis": {
+                    "type": "string",
+                    "enum": [
+                      "test",
+                      "model",
+                      "device",
+                      "set",
+                      "recorded"
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "environment": {
+                    "type": "object",
+                    "properties": {
+                      "altitude_m": {
+                        "type": "number"
+                      },
+                      "temperature_c": {
+                        "type": "number"
+                      },
+                      "humidity_pct": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "indoor": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "after": {
+                    "type": "object",
+                    "properties": {
+                      "time_s": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "work_kj": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "work_above_threshold_kj": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "threshold_reference": {
+                        "type": "object",
+                        "properties": {
+                          "record_id": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                            "description": "Stable UUIDv7 record ID"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "record_id",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "authorship",
+                  "quantity",
+                  "value",
+                  "unit",
+                  "effective_date",
+                  "basis",
+                  "method"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "record_id",
+              "created_at",
+              "current_revision",
+              "is_deleted",
+              "record_type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "description": "Stable UUIDv7 record ID"
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              "current_revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "is_deleted": {
+                "type": "boolean"
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "record_type": {
+                "type": "string",
+                "const": "event"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "authorship": {
+                    "type": "object",
+                    "properties": {
+                      "author": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "athlete"
+                              }
+                            },
+                            "required": [
+                              "author_type"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "model_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "agent",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "tool"
+                              },
+                              "tool": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tool_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "calculation_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "tool",
+                              "tool_version",
+                              "calculation_version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "coach"
+                              },
+                              "coach": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "coach_id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "coach",
+                              "coach_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "authored_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "record_id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "description": "Stable UUIDv7 record ID"
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "record_id",
+                            "revision"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "content_version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "active",
+                          "completed",
+                          "superseded",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "author",
+                      "authored_at",
+                      "evidence",
+                      "content_version",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "completion_status": {
+                    "type": "string",
+                    "enum": [
+                      "planned",
+                      "completed",
+                      "skipped",
+                      "did_not_finish",
+                      "cancelled"
+                    ]
+                  },
+                  "start_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "end_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "start_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                    "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "event_type": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "segments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sport": {
+                          "type": "string",
+                          "enum": [
+                            "running",
+                            "walking",
+                            "cycling",
+                            "swimming",
+                            "rowing",
+                            "cross_country_skiing",
+                            "strength",
+                            "functional_fitness",
+                            "other"
+                          ]
+                        },
+                        "machine": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "treadmill",
+                            "stationary_bike",
+                            "air_bike",
+                            "rowing_machine",
+                            "ski_erg",
+                            "other",
+                            "unknown"
+                          ]
+                        },
+                        "machine_details": {
+                          "type": "object",
+                          "properties": {
+                            "manufacturer": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "model": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "distance_m": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "expected_duration_s": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "sport",
+                        "machine"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "expected_environment": {
+                    "type": "object",
+                    "properties": {
+                      "altitude_m": {
+                        "type": "number"
+                      },
+                      "temperature_c": {
+                        "type": "number"
+                      },
+                      "humidity_pct": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "indoor": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "key_efforts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "description": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "after": {
+                          "type": "object",
+                          "properties": {
+                            "time_s": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "distance_m": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "work_kj": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "work_above_threshold_kj": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "threshold_reference": {
+                              "type": "object",
+                              "properties": {
+                                "record_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                  "description": "Stable UUIDv7 record ID"
+                                },
+                                "revision": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "record_id",
+                                "revision"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "expected_duration_s": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "description"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "result_record_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                      "description": "Stable UUIDv7 record ID"
+                    }
+                  }
+                },
+                "required": [
+                  "authorship",
+                  "title",
+                  "completion_status",
+                  "start_date",
+                  "segments"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "record_id",
+              "created_at",
+              "current_revision",
+              "is_deleted",
+              "record_type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "description": "Stable UUIDv7 record ID"
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              "current_revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "is_deleted": {
+                "type": "boolean"
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "record_type": {
+                "type": "string",
+                "const": "approval"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "authorship": {
+                    "type": "object",
+                    "properties": {
+                      "author": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "athlete"
+                              }
+                            },
+                            "required": [
+                              "author_type"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "model_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "agent",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "tool"
+                              },
+                              "tool": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tool_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "calculation_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "tool",
+                              "tool_version",
+                              "calculation_version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "coach"
+                              },
+                              "coach": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "coach_id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "coach",
+                              "coach_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "authored_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "record_id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "description": "Stable UUIDv7 record ID"
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "record_id",
+                            "revision"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "content_version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "active",
+                          "completed",
+                          "superseded",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "author",
+                      "authored_at",
+                      "evidence",
+                      "content_version",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "subjects": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "record_id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                          "description": "Stable UUIDv7 record ID"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "record_id",
+                        "revision"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "authorship",
+                  "subjects"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "record_id",
+              "created_at",
+              "current_revision",
+              "is_deleted",
+              "record_type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "description": "Stable UUIDv7 record ID"
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              "current_revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "is_deleted": {
+                "type": "boolean"
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "record_type": {
+                "type": "string",
+                "const": "calculation_result"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "authorship": {
+                    "type": "object",
+                    "properties": {
+                      "author": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "athlete"
+                              }
+                            },
+                            "required": [
+                              "author_type"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "model_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "agent",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "tool"
+                              },
+                              "tool": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tool_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "calculation_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "tool",
+                              "tool_version",
+                              "calculation_version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "coach"
+                              },
+                              "coach": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "coach_id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "coach",
+                              "coach_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "authored_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "record_id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "description": "Stable UUIDv7 record ID"
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "record_id",
+                            "revision"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "content_version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "active",
+                          "completed",
+                          "superseded",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "author",
+                      "authored_at",
+                      "evidence",
+                      "content_version",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "calculation": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method_file_sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "parameters": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "value": {
+                          "$ref": "#/$defs/__schema1"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "period_start": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "period_end": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "results": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "value": {
+                          "type": "number"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value",
+                        "unit"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "authorship",
+                  "calculation",
+                  "method",
+                  "parameters",
+                  "results"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "record_id",
+              "created_at",
+              "current_revision",
+              "is_deleted",
+              "record_type",
+              "data"
+            ],
+            "additionalProperties": false
           }
         ]
       }
@@ -15629,6 +16949,1746 @@
                   "nutrition_entry_id",
                   "confidence",
                   "interpreted_items"
+                ],
+                "additionalProperties": false
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            },
+            "required": [
+              "record_id",
+              "revision",
+              "previous_revision",
+              "became_known_at",
+              "became_known_at_basis",
+              "changed_by",
+              "record_type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "description": "Stable UUIDv7 record ID"
+              },
+              "revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "previous_revision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "became_known_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              "became_known_at_basis": {
+                "type": "string",
+                "enum": [
+                  "local_write",
+                  "provider_import",
+                  "package_restore",
+                  "package_merge"
+                ]
+              },
+              "changed_by": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "athlete"
+                      }
+                    },
+                    "required": [
+                      "author_type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "agent"
+                      },
+                      "agent": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "agent_version": {
+                        "type": "string",
+                        "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "agent"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "tool"
+                      },
+                      "tool": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "tool_version": {
+                        "type": "string",
+                        "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "tool",
+                      "tool_version"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "coach"
+                      },
+                      "coach": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "coach_id": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "coach",
+                      "coach_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "record_type": {
+                "type": "string",
+                "const": "intensity_reference"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "authorship": {
+                    "type": "object",
+                    "properties": {
+                      "author": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "athlete"
+                              }
+                            },
+                            "required": [
+                              "author_type"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "model_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "agent",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "tool"
+                              },
+                              "tool": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tool_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "calculation_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "tool",
+                              "tool_version",
+                              "calculation_version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "coach"
+                              },
+                              "coach": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "coach_id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "coach",
+                              "coach_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "authored_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "record_id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "description": "Stable UUIDv7 record ID"
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "record_id",
+                            "revision"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "content_version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "active",
+                          "completed",
+                          "superseded",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "author",
+                      "authored_at",
+                      "evidence",
+                      "content_version",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "quantity": {
+                    "type": "string",
+                    "enum": [
+                      "threshold_power",
+                      "threshold_heart_rate",
+                      "threshold_speed",
+                      "maximum_heart_rate",
+                      "one_rep_max",
+                      "work_capacity_above_threshold",
+                      "peak_power",
+                      "time_to_exhaustion",
+                      "aerobic_threshold_heart_rate",
+                      "aerobic_threshold_power",
+                      "aerobic_threshold_speed",
+                      "distance_capacity_above_threshold"
+                    ]
+                  },
+                  "value": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "running",
+                      "walking",
+                      "cycling",
+                      "swimming",
+                      "rowing",
+                      "cross_country_skiing",
+                      "strength",
+                      "functional_fitness",
+                      "other"
+                    ]
+                  },
+                  "machine": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "treadmill",
+                      "stationary_bike",
+                      "air_bike",
+                      "rowing_machine",
+                      "ski_erg",
+                      "other",
+                      "unknown"
+                    ]
+                  },
+                  "machine_details": {
+                    "type": "object",
+                    "properties": {
+                      "manufacturer": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "movement": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "effective_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "basis": {
+                    "type": "string",
+                    "enum": [
+                      "test",
+                      "model",
+                      "device",
+                      "set",
+                      "recorded"
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "environment": {
+                    "type": "object",
+                    "properties": {
+                      "altitude_m": {
+                        "type": "number"
+                      },
+                      "temperature_c": {
+                        "type": "number"
+                      },
+                      "humidity_pct": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "indoor": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "after": {
+                    "type": "object",
+                    "properties": {
+                      "time_s": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "work_kj": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "work_above_threshold_kj": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "threshold_reference": {
+                        "type": "object",
+                        "properties": {
+                          "record_id": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                            "description": "Stable UUIDv7 record ID"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "record_id",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "authorship",
+                  "quantity",
+                  "value",
+                  "unit",
+                  "effective_date",
+                  "basis",
+                  "method"
+                ],
+                "additionalProperties": false
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            },
+            "required": [
+              "record_id",
+              "revision",
+              "previous_revision",
+              "became_known_at",
+              "became_known_at_basis",
+              "changed_by",
+              "record_type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "description": "Stable UUIDv7 record ID"
+              },
+              "revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "previous_revision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "became_known_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              "became_known_at_basis": {
+                "type": "string",
+                "enum": [
+                  "local_write",
+                  "provider_import",
+                  "package_restore",
+                  "package_merge"
+                ]
+              },
+              "changed_by": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "athlete"
+                      }
+                    },
+                    "required": [
+                      "author_type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "agent"
+                      },
+                      "agent": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "agent_version": {
+                        "type": "string",
+                        "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "agent"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "tool"
+                      },
+                      "tool": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "tool_version": {
+                        "type": "string",
+                        "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "tool",
+                      "tool_version"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "coach"
+                      },
+                      "coach": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "coach_id": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "coach",
+                      "coach_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "record_type": {
+                "type": "string",
+                "const": "event"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "authorship": {
+                    "type": "object",
+                    "properties": {
+                      "author": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "athlete"
+                              }
+                            },
+                            "required": [
+                              "author_type"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "model_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "agent",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "tool"
+                              },
+                              "tool": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tool_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "calculation_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "tool",
+                              "tool_version",
+                              "calculation_version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "coach"
+                              },
+                              "coach": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "coach_id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "coach",
+                              "coach_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "authored_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "record_id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "description": "Stable UUIDv7 record ID"
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "record_id",
+                            "revision"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "content_version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "active",
+                          "completed",
+                          "superseded",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "author",
+                      "authored_at",
+                      "evidence",
+                      "content_version",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "completion_status": {
+                    "type": "string",
+                    "enum": [
+                      "planned",
+                      "completed",
+                      "skipped",
+                      "did_not_finish",
+                      "cancelled"
+                    ]
+                  },
+                  "start_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "end_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "start_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                    "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "A",
+                      "B",
+                      "C"
+                    ]
+                  },
+                  "event_type": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "segments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sport": {
+                          "type": "string",
+                          "enum": [
+                            "running",
+                            "walking",
+                            "cycling",
+                            "swimming",
+                            "rowing",
+                            "cross_country_skiing",
+                            "strength",
+                            "functional_fitness",
+                            "other"
+                          ]
+                        },
+                        "machine": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "treadmill",
+                            "stationary_bike",
+                            "air_bike",
+                            "rowing_machine",
+                            "ski_erg",
+                            "other",
+                            "unknown"
+                          ]
+                        },
+                        "machine_details": {
+                          "type": "object",
+                          "properties": {
+                            "manufacturer": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "model": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "distance_m": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "expected_duration_s": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "sport",
+                        "machine"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "expected_environment": {
+                    "type": "object",
+                    "properties": {
+                      "altitude_m": {
+                        "type": "number"
+                      },
+                      "temperature_c": {
+                        "type": "number"
+                      },
+                      "humidity_pct": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "indoor": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "key_efforts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "description": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "after": {
+                          "type": "object",
+                          "properties": {
+                            "time_s": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "distance_m": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "work_kj": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "work_above_threshold_kj": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "threshold_reference": {
+                              "type": "object",
+                              "properties": {
+                                "record_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                  "description": "Stable UUIDv7 record ID"
+                                },
+                                "revision": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "record_id",
+                                "revision"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "expected_duration_s": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "description"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "result_record_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                      "description": "Stable UUIDv7 record ID"
+                    }
+                  }
+                },
+                "required": [
+                  "authorship",
+                  "title",
+                  "completion_status",
+                  "start_date",
+                  "segments"
+                ],
+                "additionalProperties": false
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            },
+            "required": [
+              "record_id",
+              "revision",
+              "previous_revision",
+              "became_known_at",
+              "became_known_at_basis",
+              "changed_by",
+              "record_type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "description": "Stable UUIDv7 record ID"
+              },
+              "revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "previous_revision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "became_known_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              "became_known_at_basis": {
+                "type": "string",
+                "enum": [
+                  "local_write",
+                  "provider_import",
+                  "package_restore",
+                  "package_merge"
+                ]
+              },
+              "changed_by": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "athlete"
+                      }
+                    },
+                    "required": [
+                      "author_type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "agent"
+                      },
+                      "agent": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "agent_version": {
+                        "type": "string",
+                        "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "agent"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "tool"
+                      },
+                      "tool": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "tool_version": {
+                        "type": "string",
+                        "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "tool",
+                      "tool_version"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "coach"
+                      },
+                      "coach": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "coach_id": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "coach",
+                      "coach_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "record_type": {
+                "type": "string",
+                "const": "approval"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "authorship": {
+                    "type": "object",
+                    "properties": {
+                      "author": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "athlete"
+                              }
+                            },
+                            "required": [
+                              "author_type"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "model_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "agent",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "tool"
+                              },
+                              "tool": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tool_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "calculation_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "tool",
+                              "tool_version",
+                              "calculation_version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "coach"
+                              },
+                              "coach": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "coach_id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "coach",
+                              "coach_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "authored_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "record_id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "description": "Stable UUIDv7 record ID"
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "record_id",
+                            "revision"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "content_version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "active",
+                          "completed",
+                          "superseded",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "author",
+                      "authored_at",
+                      "evidence",
+                      "content_version",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "subjects": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "record_id": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                          "description": "Stable UUIDv7 record ID"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "record_id",
+                        "revision"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "authorship",
+                  "subjects"
+                ],
+                "additionalProperties": false
+              },
+              "extensions": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            },
+            "required": [
+              "record_id",
+              "revision",
+              "previous_revision",
+              "became_known_at",
+              "became_known_at_basis",
+              "changed_by",
+              "record_type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "record_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "description": "Stable UUIDv7 record ID"
+              },
+              "revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "previous_revision": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "became_known_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              "became_known_at_basis": {
+                "type": "string",
+                "enum": [
+                  "local_write",
+                  "provider_import",
+                  "package_restore",
+                  "package_merge"
+                ]
+              },
+              "changed_by": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "athlete"
+                      }
+                    },
+                    "required": [
+                      "author_type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "agent"
+                      },
+                      "agent": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "agent_version": {
+                        "type": "string",
+                        "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "agent"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "tool"
+                      },
+                      "tool": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "tool_version": {
+                        "type": "string",
+                        "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "tool",
+                      "tool_version"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "author_type": {
+                        "type": "string",
+                        "const": "coach"
+                      },
+                      "coach": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "coach_id": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      }
+                    },
+                    "required": [
+                      "author_type",
+                      "coach",
+                      "coach_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "record_type": {
+                "type": "string",
+                "const": "calculation_result"
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "authorship": {
+                    "type": "object",
+                    "properties": {
+                      "author": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "athlete"
+                              }
+                            },
+                            "required": [
+                              "author_type"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "agent"
+                              },
+                              "agent": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "model": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "model_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "agent",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "tool"
+                              },
+                              "tool": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tool_version": {
+                                "type": "string",
+                                "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                              },
+                              "calculation_version": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "tool",
+                              "tool_version",
+                              "calculation_version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "author_type": {
+                                "type": "string",
+                                "const": "coach"
+                              },
+                              "coach": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "coach_id": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              }
+                            },
+                            "required": [
+                              "author_type",
+                              "coach",
+                              "coach_id"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "authored_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+                      },
+                      "evidence": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "record_id": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                              "description": "Stable UUIDv7 record ID"
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "record_id",
+                            "revision"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "content_version": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "active",
+                          "completed",
+                          "superseded",
+                          "cancelled"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "author",
+                      "authored_at",
+                      "evidence",
+                      "content_version",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "calculation": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method_file_sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "parameters": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "value": {
+                          "$ref": "#/$defs/__schema1"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "period_start": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "period_end": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "results": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "value": {
+                          "type": "number"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value",
+                        "unit"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "authorship",
+                  "calculation",
+                  "method",
+                  "parameters",
+                  "results"
                 ],
                 "additionalProperties": false
               },

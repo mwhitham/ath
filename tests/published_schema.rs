@@ -96,10 +96,38 @@ fn remove_2_1_3_additions(value: &mut Value) -> usize {
     removed
 }
 
-/// Remove exactly the 3.0.0 additions. Returns how many it removed. Each
-/// build step that adds to the record adds its fields here.
-fn remove_3_0_0_additions(_value: &mut Value) -> usize {
-    0
+/// The record types 3.0.0 adds (spec section 4).
+const RECORD_TYPES_FROM_3_0_0: [&str; 4] = ["intensity_reference", "event", "approval", "calculation_result"];
+
+/// Remove exactly the 3.0.0 additions: the record variants of the four new
+/// record types, and those four names in the record-type lists. Returns how
+/// many it removed. Each build step that adds to the record adds its fields
+/// here.
+fn remove_3_0_0_additions(value: &mut Value) -> usize {
+    let mut removed = 0;
+    match value {
+        Value::Array(items) => {
+            let before = items.len();
+            items.retain(|item| {
+                let is_new_name = item.as_str().is_some_and(|name| RECORD_TYPES_FROM_3_0_0.contains(&name));
+                let is_new_variant = item["properties"]["record_type"]["const"]
+                    .as_str()
+                    .is_some_and(|name| RECORD_TYPES_FROM_3_0_0.contains(&name));
+                !(is_new_name || is_new_variant)
+            });
+            removed += before - items.len();
+            for item in items.iter_mut() {
+                removed += remove_3_0_0_additions(item);
+            }
+        }
+        Value::Object(map) => {
+            for item in map.values_mut() {
+                removed += remove_3_0_0_additions(item);
+            }
+        }
+        _ => {}
+    }
+    removed
 }
 
 fn first_difference(expected: &str, actual: &str, name: &str) {
@@ -126,7 +154,9 @@ fn package_schema_matches_published_layout() {
         "https://athleticstandard.ai/schema/{}/athleticstandard.schema.json",
         package::ATHLETIC_STANDARD_VERSION
     );
-    let additions = 0;
+    // Each new record type has a variant for current records and one for
+    // retained revisions.
+    let additions = 2 * 4;
     compare(
         json_schema::document(package::package_schema(), &id, "Athletic Standard portable package document"),
         "athleticstandard.schema.json",
@@ -161,7 +191,8 @@ fn manifest_schema_matches_published_layout() {
     compare(
         json_schema::document(package::ExportManifest::schema(), &id, "Athletic Standard export manifest"),
         "export-manifest.schema.json",
-        0,
+        // The four new names in the record-count type list.
+        4,
     );
 }
 

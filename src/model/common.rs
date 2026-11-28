@@ -257,6 +257,10 @@ model_enum! {
         SavedTrainingReview = "saved_training_review",
         Goal = "goal",
         NutritionModelInterpretation = "nutrition_model_interpretation",
+        IntensityReference = "intensity_reference",
+        Event = "event",
+        Approval = "approval",
+        CalculationResult = "calculation_result",
     }
 }
 

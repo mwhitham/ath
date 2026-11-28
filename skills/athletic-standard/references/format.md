@@ -17,7 +17,7 @@ A current logical record is:
 ```json
 {
   "record_id": "<lowercase UUIDv7>",
-  "record_type": "<one of 24 types>",
+  "record_type": "<one of 28 types>",
   "created_at": "2026-10-13T04:00:00.000Z",
   "current_revision": 1,
   "is_deleted": false,
@@ -89,7 +89,7 @@ with a coach author declares 2.1.3 or later.
 The remaining records are `athlete_profile`, `source`, `source_device`, and
 `attachment`.
 
-## The 24 record types
+## The 28 record types
 
 | Type | Main `data` fields |
 |---|---|
@@ -99,7 +99,7 @@ The remaining records are `athlete_profile`, `source`, `source_device`, and
 | `point_measurement` | measured fields, `quantity`, optional `recorded_at`, input timestamp receipt, source value, optional calculations |
 | `measurement_sample` | measured fields, `quantity`, `recorded_at`, input timestamp receipt, source value, optional duration and reconstruction receipt |
 | `sleep_session` | measured fields, start/end and input receipts, source summaries |
-| `workout_session` | measured fields, start/end and input receipts, activity, name, description, text result, known maximum and resting heart rate, heart-rate samples, strength sets (with `movement` and `load_basis` since 2.1.2), route, source summaries, optional segments |
+| `workout_session` | measured fields, start/end and input receipts, activity, name, description, text result, heart-rate samples (the retired maximum and resting heart-rate fields are refused on new writes from 3.0.0), strength sets (with `movement` and `load_basis` since 2.1.2), route, source summaries, optional segments |
 | `benchmark_result` | measured fields, benchmark ID, time receipt, score, scaling, optional workout ID and segments |
 | `provider_summary` | measured fields, summary type, source value, instant or provider period |
 | `provider_score` | measured fields, metric, source value, scale, instant or provider period |
@@ -117,6 +117,10 @@ The remaining records are `athlete_profile`, `source`, `source_device`, and
 | `saved_training_review` | authorship, period, summary, optional recommendations |
 | `goal` | authorship, title, description, date, optional benchmark target and score |
 | `nutrition_model_interpretation` | authorship, nutrition entry ID, confidence, interpreted items, explanation |
+| `intensity_reference` | authorship, quantity, value and its fixed unit, sport and machine (or movement for `one_rep_max`), effective date, basis (`test`, `model`, `device`, `set`, `recorded`), method, optional environment and after (3.0.0) |
+| `event` | authorship, title, completion status, dates, priority, event type, segments with sport and machine, expected environment, key efforts, result IDs (3.0.0) |
+| `approval` | authorship by a coach or the athlete, the exact `{record_id, revision}` subjects approved, note (3.0.0) |
+| `calculation_result` | authorship with every record read as evidence, calculation, method, method file hash, parameters, period, results (3.0.0) |
 
 ## Measured value receipts
 

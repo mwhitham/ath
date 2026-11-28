@@ -177,6 +177,9 @@ pub(crate) fn repair_provider_encoding_rows(tx: &Transaction<'_>) -> Result<usiz
     let mut ids = Vec::new();
     for record_type in crate::model::RecordType::ALL {
         let table = encode::table_for(*record_type);
+        if !layout.has_table(table) {
+            continue;
+        }
         let mut statement = tx.prepare(&format!(
             "SELECT records.record_id, record_revisions.record_json, {table}.data_json
              FROM records
