@@ -206,6 +206,53 @@ model_object! {
 pub const PROGRAMMING_TYPES: &[&str] = &["intensity_reference", "event", "approval"];
 
 model_object! {
+    /// One record of a staged write: as in `POST /v1/athletes/{id}/records`. A
+    /// device recording's blocks and counts are filled from its pieces.
+    pub struct StagedRecord {
+        record_type: RecordType,
+        data: Value = record_data("The record's data. A device recording gives `reading_count` 0 and an empty `blocks` list; its readings follow in pieces"),
+        record_id?: String = record_id(),
+        /// How many pieces of readings follow: required for a device
+        /// recording, and only for one. The commit waits for all of them.
+        piece_count?: u64 = positive_int(),
+    }
+}
+
+model_object! {
+    /// `POST /v1/athletes/{id}/staged-writes`: the records of one large write (#62).
+    pub struct StagedWriteRequest {
+        records: Vec<StagedRecord>,
+    }
+}
+
+model_object! {
+    /// One piece of a recording's readings, in reading order. Pieces join in
+    /// number order; the offsets go on rising from one piece to the next.
+    pub struct ReadingsPiece {
+        offsets_ms: Vec<u64> = array_of(nonnegative_int()),
+        values: Vec<Value> = array_of(json_value()),
+        durations_ms?: Vec<u64> = array_of(nonnegative_int()),
+    }
+}
+
+model_object! {
+    pub struct PieceRef {
+        record_index: u64 = count(),
+        piece: u64 = count(),
+    }
+}
+
+model_object! {
+    /// A staged write: nothing in it is in the record until it is committed.
+    pub struct StagedWrite {
+        write_id: String,
+        record_count: u64 = count(),
+        pieces: Vec<PieceRef>,
+        expires_at: String = utc_timestamp(),
+    }
+}
+
+model_object! {
     /// `PUT /v1/athletes/{id}/grants/{grant_id}/permissions`: the permissions to
     /// keep. Each must already be in the grant; a new one needs a new offer.
     pub struct GrantPermissionsRequest {
@@ -676,6 +723,11 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("ProgrammingRequest", ProgrammingRequest::schema()),
         ("GrantPermissionsRequest", GrantPermissionsRequest::schema()),
         ("ChangedGrant", ChangedGrant::schema()),
+        ("StagedRecord", StagedRecord::schema()),
+        ("StagedWriteRequest", StagedWriteRequest::schema()),
+        ("ReadingsPiece", ReadingsPiece::schema()),
+        ("PieceRef", PieceRef::schema()),
+        ("StagedWrite", StagedWrite::schema()),
         ("FrozenRecord", FrozenRecord::schema()),
         ("RetiredRecord", RetiredRecord::schema()),
         ("ReopenedRecord", ReopenedRecord::schema()),

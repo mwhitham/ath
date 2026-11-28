@@ -945,6 +945,225 @@ pub(crate) async fn upload(
     ))
 }
 
+// ---- Owner: staged writes (#62) -------------------------------------------------------
+
+/// The most pieces one staged write takes.
+const MAX_PIECES: u64 = 100_000;
+
+/// A write ID this host issued: 32 lowercase hexadecimal digits, so it is never a path.
+fn valid_write_id(write_id: &str) -> bool {
+    write_id.len() == 32 && write_id.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+fn staged_folder(state: &AppState, id: &str, write_id: &str) -> ApiResult<PathBuf> {
+    if !valid_write_id(write_id) {
+        return Err(ApiError::not_found());
+    }
+    let folder = state.storage.staging().join("writes").join(id).join(write_id);
+    if !folder.join("request.json").exists() {
+        return Err(ApiError::not_found());
+    }
+    Ok(folder)
+}
+
+/// What a staged write has received, in record and piece order.
+fn staged_view(folder: &std::path::Path, write_id: &str) -> ApiResult<shapes::StagedWrite> {
+    let failed = |error: std::io::Error| ApiError::internal("reading a staged write", error);
+    let request: shapes::StagedWriteRequest = body_json(&std::fs::read(folder.join("request.json")).map_err(failed)?)?;
+    let mut pieces: Vec<(u64, u64)> = std::fs::read_dir(folder)
+        .map_err(failed)?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rest = name.strip_prefix("piece-")?.strip_suffix(".json")?;
+            let (record, piece) = rest.split_once('-')?;
+            Some((record.parse().ok()?, piece.parse().ok()?))
+        })
+        .collect();
+    pieces.sort_unstable();
+    let modified =
+        std::fs::metadata(folder.join("request.json")).and_then(|metadata| metadata.modified()).map_err(failed)?;
+    let expires = chrono::DateTime::<chrono::Utc>::from(modified + crate::storage::STAGED_WRITE_LIFETIME);
+    Ok(shapes::StagedWrite {
+        write_id: write_id.to_string(),
+        record_count: request.records.len() as u64,
+        pieces: pieces.into_iter().map(|(record_index, piece)| shapes::PieceRef { record_index, piece }).collect(),
+        expires_at: expires.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+    })
+}
+
+/// Start a staged write: the records, checked now; their readings follow in pieces.
+pub(crate) async fn start_staged_write(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> ApiResult<(StatusCode, Json<shapes::StagedWrite>)> {
+    let athlete = owner(&state, &caller, &id).await?;
+    not_moving(&athlete)?;
+    let request: shapes::StagedWriteRequest = body_json(&body)?;
+    if request.records.is_empty() {
+        return Err(ApiError::invalid("A staged write names at least one record"));
+    }
+    for (index, record) in request.records.iter().enumerate() {
+        let data = decode(record.record_type, &record.data)?;
+        match (matches!(data, RecordData::DeviceRecording(_)), record.piece_count) {
+            (true, None) => {
+                return Err(ApiError::invalid(format!("record {index} is a device recording and needs piece_count")))
+            }
+            (false, Some(_)) => {
+                return Err(ApiError::invalid(format!(
+                    "record {index} is not a device recording, so it takes no pieces"
+                )))
+            }
+            (_, Some(count)) if count > MAX_PIECES => {
+                return Err(ApiError::limit(format!("a recording takes at most {MAX_PIECES} pieces")))
+            }
+            _ => {}
+        }
+    }
+    let write_id = uuid::Uuid::new_v4().simple().to_string();
+    let folder = state.storage.staging().join("writes").join(&id).join(&write_id);
+    std::fs::create_dir_all(&folder).map_err(|e| ApiError::internal("staging a write", e))?;
+    std::fs::write(folder.join("request.json"), &body).map_err(|e| ApiError::internal("staging a write", e))?;
+    Ok((StatusCode::CREATED, Json(staged_view(&folder, &write_id)?)))
+}
+
+pub(crate) async fn staged_write(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, write_id)): Path<(String, String)>,
+) -> ApiResult<Json<shapes::StagedWrite>> {
+    owner(&state, &caller, &id).await?;
+    let folder = staged_folder(&state, &id, &write_id)?;
+    Ok(Json(staged_view(&folder, &write_id)?))
+}
+
+/// One piece of readings. The same piece again changes nothing; a different
+/// piece under the same number is a conflict.
+pub(crate) async fn put_piece(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, write_id, record_index, piece)): Path<(String, String, u64, u64)>,
+    body: Bytes,
+) -> ApiResult<Json<shapes::StagedWrite>> {
+    owner(&state, &caller, &id).await?;
+    let folder = staged_folder(&state, &id, &write_id)?;
+    let view = staged_view(&folder, &write_id)?;
+    if record_index >= view.record_count {
+        return Err(ApiError::not_found());
+    }
+    let _: shapes::ReadingsPiece = body_json(&body)?;
+    // Check the piece against its recording now, so a bad piece is refused
+    // when it arrives rather than at the commit.
+    let failed = |error: std::io::Error| ApiError::internal("reading a staged write", error);
+    let request: shapes::StagedWriteRequest = body_json(&std::fs::read(folder.join("request.json")).map_err(failed)?)?;
+    let record = &request.records[record_index as usize];
+    let RecordData::DeviceRecording(recording) = decode(record.record_type, &record.data)? else {
+        return Err(ApiError::refused(format!(
+            "record {record_index} is not a device recording, so it takes no readings"
+        )));
+    };
+    if piece >= record.piece_count.unwrap_or(0) {
+        return Err(ApiError::not_found());
+    }
+    let block: athleticstandard::model::BlockReadings =
+        serde_json::from_slice(&body).map_err(|error| ApiError::invalid(error.to_string()))?;
+    block.readings(recording.quantity).map_err(ApiError::refused)?;
+    let path = folder.join(format!("piece-{record_index}-{piece}.json"));
+    match std::fs::read(&path) {
+        Ok(existing) if canonical_body(&existing) == canonical_body(&body) => {}
+        Ok(_) => return Err(ApiError::request_conflict()),
+        Err(_) => {
+            let partial = folder.join(format!(".piece-{record_index}-{piece}.partial"));
+            std::fs::write(&partial, &body).map_err(|e| ApiError::internal("staging a piece", e))?;
+            // A piece appears whole or not at all.
+            std::fs::rename(&partial, &path).map_err(|e| ApiError::internal("staging a piece", e))?;
+        }
+    }
+    Ok(Json(staged_view(&folder, &write_id)?))
+}
+
+/// Read a staged write's records with their readings joined from the pieces.
+fn staged_changes(folder: &std::path::Path, actor: RecordActor) -> athleticstandard::Result<Changes> {
+    let refuse = |message: String| athleticstandard::Error::refused(message);
+    let read = |path: std::path::PathBuf| std::fs::read(&path).map_err(athleticstandard::Error::from);
+    let request: Value = serde_json::from_slice(&read(folder.join("request.json"))?)
+        .map_err(|error| refuse(format!("the staged write is unreadable: {error}")))?;
+    let mut changes = Changes::default();
+    for (index, record) in request["records"].as_array().into_iter().flatten().enumerate() {
+        let record_type = record["record_type"]
+            .as_str()
+            .and_then(RecordType::parse)
+            .ok_or_else(|| refuse("a staged record has no record type".into()))?;
+        let data = RecordData::decode(record_type, &json::parse(&record["data"].to_string())?)?;
+        let record_id =
+            record["record_id"].as_str().map(str::to_string).unwrap_or_else(athleticstandard::ids::new_record_id);
+        if let RecordData::DeviceRecording(recording) = &data {
+            let piece_count = record["piece_count"].as_u64().unwrap_or(0);
+            let mut readings: Vec<athleticstandard::model::Reading> = Vec::new();
+            for piece in 0..piece_count {
+                let path = folder.join(format!("piece-{index}-{piece}.json"));
+                if !path.exists() {
+                    return Err(refuse(format!(
+                        "piece {piece} of record {index} is missing; send it before the commit"
+                    )));
+                }
+                let block: athleticstandard::model::BlockReadings = serde_json::from_slice(&read(path)?)
+                    .map_err(|error| refuse(format!("piece {piece} of record {index} is unreadable: {error}")))?;
+                let more = block.readings(recording.quantity).map_err(refuse)?;
+                if let (Some(last), Some(first)) = (readings.last(), more.first()) {
+                    if first.offset_ms < last.offset_ms {
+                        return Err(refuse(format!(
+                            "piece {piece} of record {index} starts before piece {} ends",
+                            piece - 1
+                        )));
+                    }
+                }
+                readings.extend(more);
+            }
+            if readings.is_empty() {
+                return Err(refuse(format!("record {index} is a device recording with no readings")));
+            }
+            changes
+                .recording_readings
+                .push(athleticstandard::store::recording::RecordingReadings { record_id: record_id.clone(), readings });
+        }
+        changes.creates.push(NewRecord { record_id: Some(record_id), ..NewRecord::new(data, actor.clone()) });
+    }
+    Ok(changes)
+}
+
+/// Commit a staged write: every record and its readings in one change, once.
+/// A repeat with the same key gets the first answer, even after the staged
+/// pieces are gone.
+pub(crate) async fn commit_staged_write(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, write_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> ApiResult<(StatusCode, Json<WriteResult>)> {
+    let athlete = owner(&state, &caller, &id).await?;
+    not_moving(&athlete)?;
+    let key = idempotency_key(&headers)?;
+    if !valid_write_id(&write_id) {
+        return Err(ApiError::not_found());
+    }
+    let folder = state.storage.staging().join("writes").join(&id).join(&write_id);
+    let receipt = receipt(&state, &caller, "commit_staged_write", key, write_id.as_bytes());
+    let actor = RecordActor::Athlete;
+    let staged = folder.clone();
+    let result = write_with_receipt(&state, &id, None, receipt, Vec::new(), move |_| {
+        if !staged.join("request.json").exists() {
+            return Err(athleticstandard::Error::not_found("no such staged write"));
+        }
+        staged_changes(&staged, actor.clone())
+    })
+    .await?;
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok((StatusCode::CREATED, Json(result)))
+}
+
 pub(crate) async fn download_attachment(
     State(state): State<Shared>,
     caller: Caller,

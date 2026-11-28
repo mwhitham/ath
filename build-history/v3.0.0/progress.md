@@ -12,7 +12,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 6 | Calculations and their research | done |
 | 7 | References and lookup command | done |
 | 8 | Core and WebAssembly | done |
-| 9 | `ath` connects to a host; host permissions; large writes; test kit | in progress: permissions done |
+| 9 | `ath` connects to a host; host permissions; large writes; test kit | in progress: permissions and large writes done; gate 2 passes |
 | 10 | Guides | not started |
 | 11 | Synthetic journey and release evidence | not started |
 
@@ -444,4 +444,40 @@ These follow the guide and the decisions. Each is open to review.
 61. **Switching a permission off raises the access epoch,** as revocation does, so a
     coach write already waiting fails. Adding one needs a new offer the athlete
     approves.
+
+## Step 9, part 2: large writes in pieces
+
+- `ath-host` takes a large write in pieces (#62). The owner starts a staged write
+  with its records, sends each recording's readings in numbered pieces, and commits.
+  Four new routes: `POST /v1/athletes/{id}/staged-writes`, `GET` and
+  `PUT .../pieces/{record_index}/{piece}` on one staged write, and
+  `POST .../commit` with an `Idempotency-Key`. They are in
+  `schema/3.0.0/host-api.json` and `docs/hosting.md` section 7.4.
+- In remote mode, a change whose JSON is larger than 1 MiB is not written to the
+  replication log, because a libSQL server refuses one value of more than about
+  5 MB. Another host copy finds the gap and rebuilds its working copy from the
+  server. The host and the library's `commit_replicated` follow the same rule
+  (`MAX_LOGGED_CHANGESET_BYTES`).
+- Gate 2 passes: `host/tests/staged_writes.rs` sends a three-hour ride with eight
+  recordings (24 pieces, 86,400 readings) and a 24-hour ride (24 pieces, 86,400
+  readings), interrupted at several points. Each finishes exactly once. Nothing is
+  visible on either host copy before its commit. It runs in directory mode and in
+  remote mode with two host copies. `tests/replica.rs` checks the log rule in the
+  library.
+- 892 Rust tests and 104 npm tests pass; 17 Rust tests and 1 npm test are ignored.
+
+62. **A staged write names each recording's piece count when it starts.** Without
+    it, the host cannot tell a finished upload from an interrupted one, and a commit
+    after the first hour would save a short ride. A commit is refused until every
+    piece has arrived, and names the first missing one.
+63. **Each piece is checked against its recording when it arrives.** A reading that
+    does not fit its quantity, such as a number for a position, is refused at once,
+    not at the commit. The same piece sent again changes nothing; a different piece
+    under the same number is a conflict.
+64. **Pieces wait on the local disk of the host copy that received them,** for at
+    most 24 hours, as uploads do for one hour. They are not cleared when the host
+    restarts, so an upload can resume after a restart.
+65. **The commit's receipt is keyed on the write ID.** A repeat with the same key
+    gets the first answer even after the pieces are removed, so a client that lost
+    the answer can ask again safely.
 

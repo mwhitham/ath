@@ -34,6 +34,10 @@ const ATTEMPTS: usize = 3;
 /// How long an upload waits for the record that uses it.
 pub const UPLOAD_LIFETIME: Duration = Duration::from_secs(3600);
 
+/// How long a staged write waits for its commit (#62). It outlives a restart,
+/// so an interrupted upload can go on.
+pub const STAGED_WRITE_LIFETIME: Duration = Duration::from_secs(24 * 3600);
+
 pub struct Storage {
     data: PathBuf,
     mode: Mode,
@@ -386,6 +390,7 @@ impl Storage {
     /// Delete idle working copies (D268). Directory mode keeps every record.
     pub fn sweep_idle(&self) {
         self.expire_uploads(UPLOAD_LIFETIME);
+        self.expire_staged_writes(STAGED_WRITE_LIFETIME);
         if let Mode::Remote(remote) = &self.mode {
             let idle: Vec<String> = remote
                 .last_used
@@ -417,6 +422,26 @@ impl Storage {
             let _ = std::fs::remove_dir_all(self.staging().join(folder));
         }
         self.expire_uploads(Duration::ZERO);
+    }
+
+    /// Remove staged writes nobody touched for `age`.
+    pub fn expire_staged_writes(&self, age: Duration) {
+        let Ok(athletes) = std::fs::read_dir(self.staging().join("writes")) else {
+            return;
+        };
+        for athlete in athletes.filter_map(|entry| entry.ok()) {
+            for write in std::fs::read_dir(athlete.path()).into_iter().flatten().filter_map(|entry| entry.ok()) {
+                let old = write
+                    .metadata()
+                    .and_then(|metadata| metadata.modified())
+                    .ok()
+                    .and_then(|modified| modified.elapsed().ok())
+                    .is_none_or(|elapsed| elapsed >= age);
+                if old {
+                    let _ = std::fs::remove_dir_all(write.path());
+                }
+            }
+        }
     }
 
     /// Remove uploads older than `age` that no record used (spec 6.10).
@@ -648,18 +673,23 @@ impl Remote {
         if revision != Some(base_revision as i64) || epoch != Some(access_epoch as i64) {
             return Err(ApiError::stale("The record changed on the server; the request will run again"));
         }
-        transaction
-            .execute(
-                "INSERT INTO internal_replication_log (database_revision, base_revision, changeset, committed_at) VALUES (?1, ?2, ?3, ?4)",
-                vec![
-                    SqlValue::Integer(new_revision as i64),
-                    SqlValue::Integer(base_revision as i64),
-                    SqlValue::Text(changeset.to_json()),
-                    SqlValue::Text(crate::directory::now()),
-                ],
-            )
-            .await
-            .map_err(failed)?;
+        // A changeset too large for one server value is not logged; another
+        // copy rebuilds from the server instead (#62).
+        let logged = changeset.to_json();
+        if logged.len() <= athleticstandard::store::replica::MAX_LOGGED_CHANGESET_BYTES {
+            transaction
+                .execute(
+                    "INSERT INTO internal_replication_log (database_revision, base_revision, changeset, committed_at) VALUES (?1, ?2, ?3, ?4)",
+                    vec![
+                        SqlValue::Integer(new_revision as i64),
+                        SqlValue::Integer(base_revision as i64),
+                        SqlValue::Text(logged),
+                        SqlValue::Text(crate::directory::now()),
+                    ],
+                )
+                .await
+                .map_err(failed)?;
+        }
         // Insertions go in scripts of many statements, one round trip each (spec 5.2).
         // An insertion either adds its row or fails the script, so no row count is
         // needed. Updates and deletions run one at a time so their row counts can be

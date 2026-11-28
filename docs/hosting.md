@@ -436,6 +436,10 @@ against your own server.
 - **Round trips.** New rows go to the server in scripts of up to 500 statements, or
   1 MiB, with one round trip for each script. Updates and deletions go one statement
   at a time, so the host can check that each changed exactly the rows it expected.
+- **Large changes.** A libSQL server refuses one value of more than about 5 MB. So a
+  change whose JSON is larger than 1 MiB, such as a long ride's recordings, is not
+  written to the replication log. Another host copy then finds a gap in the log and
+  rebuilds its working copy from the server.
 - **Foreign keys.** The host refuses to commit when the server does not report
   foreign keys as on for the connection.
 - **Several host copies** can serve the same athletes. They share the athletes'
@@ -445,6 +449,9 @@ against your own server.
 - **Uploads wait on local disk.** An uploaded file stays in the `staging/uploads/`
   folder of the host copy that received it, for at most one hour. Send the upload and
   the request that uses it to the same host copy.
+- **Staged writes wait on local disk too.** The pieces of a staged write stay in
+  `staging/writes/` of the host copy that received them, for at most 24 hours. Send
+  every piece and the commit to the same host copy.
 - **Database names.** The database for resource ID `ath_<hex>` is named `ath-<hex>`.
 
 ### 5.2 Turso Cloud
@@ -853,6 +860,10 @@ While a record is frozen or staged for a move, every write below gets
 | `POST /v1/athletes/{id}/records/{record_id}/deletion` | `expected_revision`. `Idempotency-Key` required. | `database_revision` and `records`. |
 | `POST /v1/athletes/{id}/records/{record_id}/erasure` | `expected_revision`, `reason_code`: `athlete_request`, `legal_requirement`, `recorded_in_error`, or `other`. | `database_revision`. Erasure runs as in `ath erase` (D107). The host notes the erasure in its directory before it applies it (section 10.4). Without a key, a repeat fails, because the record is gone. |
 | `POST /v1/athletes/{id}/uploads` | The file's bytes, not JSON: a PNG, JPEG, WebP, or PDF file. | `201`: `upload_id`, `byte_count`, `sha256`, `media_type`. Other file types get `422 refused`. Pass the `upload_id` in `attachments` when creating the record, within one hour. |
+| `POST /v1/athletes/{id}/staged-writes` | `records`: one or more, each with `record_type`, `data`, and optional `record_id`. A device recording also gives `piece_count`, the number of pieces its readings come in, with `reading_count` 0 and an empty `blocks` list in `data`. Each record is checked now. | `201`: `write_id`, `record_count`, `pieces` (none yet), `expires_at`. Nothing is in the record until the commit. A staged write that is not committed within 24 hours is removed. |
+| `GET /v1/athletes/{id}/staged-writes/{write_id}` | None | The same shape, with `pieces`: each piece received, as `record_index` and `piece`. After an interrupted upload, send only the pieces not listed. |
+| `PUT /v1/athletes/{id}/staged-writes/{write_id}/pieces/{record_index}/{piece}` | `offsets_ms`, `values`, optional `durations_ms`: readings for the device recording at `record_index` in `records`, counted from 0. Pieces are numbered from 0 to `piece_count` − 1 and join in number order. | The staged write. A piece is checked against its recording when it arrives: a reading that does not fit gets `422 refused`, and a piece number outside the recording's count gets `404 not_found`. The same piece sent again changes nothing. A different piece under the same number gets `409 request_conflict`. |
+| `POST /v1/athletes/{id}/staged-writes/{write_id}/commit` | None. `Idempotency-Key` required. | `201`: `database_revision` and `records`. Every record and all its readings are written in one change. Until every piece of every recording has arrived, the commit gets `422 refused` and names the first missing piece. A repeat with the same key gets the first answer, even though the staged pieces are gone. |
 | `GET /v1/athletes/{id}/attachments/{record_id}` | `record_id` is the attachment record's ID. | The file's bytes, with its media type. In remote mode the host fetches the file from the bucket and sends it on. |
 
 ### 7.5 Grant and app routes
