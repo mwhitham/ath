@@ -397,3 +397,162 @@ kit (D314). A study follows (#61).
 This release uses migration step 8 and D290 onward. The Open Wearables plan follows as
 3.1.0 with migration step 9 and keeps D272–D289, so neither plan renumbers its
 decisions.
+
+## D318. A value from the athlete's own recordings has basis `recorded`
+
+`intensity_reference.basis` gains a fifth value, `recorded`: a value taken from the
+athlete's own ordinary recordings, such as the highest heart rate held for 5 seconds
+in the past year. This amends D294. The maintainer approved it on 2026-11-28.
+
+A recorded peak is neither a planned test nor a formula. Calling it a test makes an
+ordinary run look like a formal maximal test. A recorded maximum is usually below the
+true maximum, and the label tells a reader that. The study is
+[maximum-heart-rate-study.md](appendix/maximum-heart-rate-study.md).
+
+Rejected alternatives:
+
+- `test` with the workout as evidence. Rejected because it calls an ordinary session
+  a test.
+- `model`. Rejected because no formula produced the value.
+
+## D319. Aerobic thresholds and the distance capacity above critical speed
+
+`intensity_reference.quantity` gains four values. This amends D294.
+
+| `quantity` | Unit |
+|---|---|
+| `aerobic_threshold_heart_rate` | bpm |
+| `aerobic_threshold_power` | W |
+| `aerobic_threshold_speed` | m/s |
+| `distance_capacity_above_threshold` | m |
+
+The three aerobic quantities need `sport` and `machine`, as the threshold quantities
+do. The aerobic threshold is the lower of the two thresholds that lab tests and some
+devices report; `threshold_power`, `threshold_heart_rate`, and `threshold_speed` stay
+the upper one. `distance_capacity_above_threshold` is the distance a runner, rower, or
+swimmer can cover above critical speed, the counterpart of
+`work_capacity_above_threshold` for speed. It needs `sport` and `machine`.
+
+Coaches set easy-training zones from the aerobic threshold, and devices such as Polar
+already export one. Adding the quantities now avoids keeping those values in source
+fields and moving them later. The maintainer approved it on 2026-11-28.
+
+Rejected alternatives:
+
+- Keep the aerobic threshold in source fields and add a quantity later. Rejected
+  because the value has a settled meaning now and the move would be easy to forget.
+- Keep the distance capacity in the calculation result only. Rejected for the same
+  reason; the calculation that produces it ships in this version.
+
+## D320. A labelled estimate of maximum heart rate
+
+`ath` ships two ways to estimate maximum heart rate. This amends D172, narrowly.
+
+- `highest_heart_rate_held_5_s`: the highest heart rate held for 5 seconds in the
+  athlete's heart-rate recordings of the past 365 days, with spikes and readings that
+  match the running step rate left out and listed. It is saved with `basis: recorded`
+  and is a lower bound.
+- `age_formula_208_minus_0_7_age`: 208 − 0.7 × age, for ages 18 to 80. It runs only
+  when the athlete asks for it or agrees to it. It is saved with `basis: model`, and
+  every answer that uses it says it may be about 10 bpm off.
+
+Neither is saved without the athlete's yes, even with `ask_none` (D298). The zone and
+load calculations never fall back to a formula on their own. When no maximum is in
+effect they report it missing. When the workout's sport has no maximum of its own,
+they may use the maximum with no sport and say which one they used.
+
+D172 refused every age estimate. Its real rule is "never guess silently", and a
+labelled estimate the athlete asked for keeps that rule. The other published formulas
+and the tests get method names only, so values from outside tools are labelled the
+same way. The study is [maximum-heart-rate-study.md](appendix/maximum-heart-rate-study.md).
+
+Rejected alternatives:
+
+- Also ship 220 − age. Rejected because it has no research basis and one formula is
+  easier to explain.
+- Keep D172 unchanged. Rejected because it leaves an athlete who wants a starting
+  value with nothing labelled.
+- Use the single highest reading. Rejected because one bad reading becomes the
+  maximum.
+
+## D321. A device's maximum heart rate setting does not replace a stronger value
+
+When an import finds a device's maximum heart rate setting, `ath` writes it as an
+`intensity_reference` with `basis: device` only if no maximum with basis `test`,
+`recorded`, or `set` is in effect for that sport and machine. Otherwise it reports the
+difference and writes nothing. This amends D303 for maximum heart rate only; the other
+device settings follow D303.
+
+Devices often start the setting from 220 − age. Under D303 alone, a factory default
+could replace a lab test as the value in effect.
+
+## D322. Threshold methods shipped in 3.0.0
+
+`ath` ships every threshold method with published evidence, each under its own
+operation name (D230, D309). The arithmetic is in
+[thresholds-from-rides-study.md](appendix/thresholds-from-rides-study.md) and
+[threshold-methods-supplement.md](appendix/threshold-methods-supplement.md). This
+extends D309.
+
+- Results are shown first. A result is saved as an intensity reference only when a
+  person asks. If nobody confirmed that the efforts were maximal, the saved record
+  says so in its note.
+- Calculations do not write `peak_power` from the critical power fits. A recorded
+  best short effort may be saved as `peak_power` with `basis: recorded` where the
+  supplement specifies it.
+- `distance_capacity_above_threshold` is written by the critical speed methods
+  (D319).
+- The skills are `critical-power`, which holds the power methods and the fixed
+  fraction rules, and `critical-speed`, which holds the speed methods.
+
+The maintainer asked for every method that exists with evidence, not only the three
+the first study recommended.
+
+## D323. How file imports map device settings, labels, and readings
+
+These rules come from the device settings study for issue #52
+([device-settings-study.md](appendix/device-settings-study.md)). The maintainer
+approved them on 2026-11-28.
+
+1. A FIT file can hold a threshold setting in its zone settings, in the session's
+   zone record, and on the session. The session's zone record wins, because it is what
+   the device used for that workout.
+2. A threshold from a FIT file's zone settings gets the sport and machine of the
+   workout in the same file.
+3. A smart trainer with the athlete's own bike is `stationary_bike`.
+4. A device's resting heart rate setting is kept in the workout's `supplied_fields`.
+   It is a setting, not a measurement (D301).
+5. HIIT, cross training, and similar labels become `functional_fitness`.
+6. A device's own temperature sensor writes a temperature recording and summaries
+   only. Weather values fill `environment`.
+7. A session's average altitude stays a summary. It does not fill
+   `environment.altitude_m`.
+8. `environment.indoor` is set only from an explicit indoor flag, never from a
+   machine label.
+9. A FIT developer field is read only when it declares the standard field it stands
+   for. Other developer fields are listed as left out.
+10. Strava power totals are written only when the original file has power readings.
+11. Polar's anaerobic threshold becomes `threshold_heart_rate` and its aerobic
+    threshold becomes `aerobic_threshold_heart_rate` (D319).
+12. A device's own fitness test result has `basis: test` with the test workout as
+    evidence when that workout is in the record, and `basis: device` otherwise.
+13. Speed and distance from a virtual-riding app are kept as recordings marked as
+    computed by the app. Its position in a virtual world is left out.
+14. Rowing-machine watts that the monitor computes from pace are kept as a power
+    recording marked as computed.
+15. A ski erg is `sport: cross_country_skiing` with `machine: ski_erg` (D295).
+
+## D324. The host API description is kept with each release
+
+The host API stays at version 1 in 3.0.0, because every 3.0.0 change to it adds
+something and removes nothing. Its description is generated into
+`schema/<version>/host-api.json` beside that version's record schemas, and a released
+copy never changes. `schema/host-api/1/openapi.json` stays as released with 2.1.3.
+
+The description links to the record schemas of its version, so it changes with every
+release. Keeping one copy per release lets a builder read the exact API of the version
+they run. The maintainer approved it on 2026-11-28.
+
+Rejected alternatives:
+
+- API version 2 for 3.0.0. Rejected because nothing an existing app uses changes.
