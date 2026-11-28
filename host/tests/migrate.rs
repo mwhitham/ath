@@ -230,3 +230,154 @@ fn remote_mode_copies_exports_and_then_moves_an_older_record() {
     assert_eq!(record_count(&served, &owner, &id), demo_record_count());
     assert_eq!(call("GET", &format!("{}/v1/athletes/{id}/export", served.url), &owner, None, None).status, 200);
 }
+
+/// Every step-7 row of a server database, in the same form as [`every_row`].
+fn server_rows(server: &ath_host::db::Db, columns: &Columns) -> BTreeMap<String, Vec<String>> {
+    columns
+        .iter()
+        .map(|(table, names)| {
+            let list = names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
+            let rows =
+                runtime().block_on(server.query(&format!("SELECT {list} FROM \"{table}\""), Vec::new())).unwrap();
+            let mut rows: Vec<String> = rows
+                .into_iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|value| match value {
+                            athleticstandard::store::replica::SqlValue::Null => "Null".to_string(),
+                            athleticstandard::store::replica::SqlValue::Integer(value) => format!("Integer({value})"),
+                            athleticstandard::store::replica::SqlValue::Real(value) => format!("Real({value:?})"),
+                            athleticstandard::store::replica::SqlValue::Text(value) => {
+                                format!("Text({:?})", value.as_bytes())
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join("|")
+                })
+                .collect();
+            rows.sort();
+            (table.clone(), rows)
+        })
+        .collect()
+}
+
+/// Fill an empty server database from a local file: its tables, its rows, and
+/// then its indexes, views, and triggers, with foreign keys off.
+fn load_onto_server(server: &ath_host::db::Db, file: &Path) {
+    let connection = rusqlite::Connection::open(file).unwrap();
+    let objects: Vec<(String, String, Option<String>)> = connection
+        .prepare(
+            "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'
+             ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, rowid",
+        )
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    runtime().block_on(async {
+        let mut transaction = server.rebuild_transaction().await.unwrap();
+        for (kind, _, sql) in &objects {
+            if kind == "table" {
+                transaction.execute(sql.as_deref().unwrap(), Vec::new()).await.unwrap();
+            }
+        }
+        for (kind, name, _) in &objects {
+            if kind != "table" {
+                continue;
+            }
+            let mut statement = connection.prepare(&format!("SELECT * FROM \"{name}\"")).unwrap();
+            let width = statement.column_count();
+            let rows: Vec<Vec<athleticstandard::store::replica::SqlValue>> = statement
+                .query_map([], |row| {
+                    (0..width)
+                        .map(|index| {
+                            Ok(match row.get_ref(index)? {
+                                rusqlite::types::ValueRef::Null => athleticstandard::store::replica::SqlValue::Null,
+                                rusqlite::types::ValueRef::Integer(value) => {
+                                    athleticstandard::store::replica::SqlValue::Integer(value)
+                                }
+                                rusqlite::types::ValueRef::Real(value) => {
+                                    athleticstandard::store::replica::SqlValue::Real(value)
+                                }
+                                rusqlite::types::ValueRef::Text(bytes) => {
+                                    athleticstandard::store::replica::SqlValue::Text(
+                                        String::from_utf8_lossy(bytes).into_owned(),
+                                    )
+                                }
+                                rusqlite::types::ValueRef::Blob(_) => panic!("binary value in {name}"),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            let marks = vec!["?"; width].join(", ");
+            for row in rows {
+                transaction.execute(&format!("INSERT INTO \"{name}\" VALUES ({marks})"), row).await.unwrap();
+            }
+        }
+        for (kind, _, sql) in &objects {
+            if kind != "table" {
+                if let Some(sql) = sql {
+                    transaction.execute(sql, Vec::new()).await.unwrap();
+                }
+            }
+        }
+        transaction.commit().await.unwrap();
+    });
+}
+
+/// `ath-host migrate` against a real libSQL server, with the variables the
+/// qualification suite reads (`host_api.rs`). Run with
+/// `cargo test -p athleticstandard-host --test migrate -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs a libSQL server; see the qualification suite in host_api.rs"]
+fn remote_mode_moves_an_older_record_on_a_libsql_server() {
+    let jwks = key_server();
+    let (bucket_url, bucket) = bucket_server();
+    let remote = |prefix: &str| config(&temporary(prefix), Mode::Libsql { bucket: &bucket_url }, &jwks);
+    let owner = token("migrate-on-server", ATHLETE_APP);
+    let id = create_athlete(&host(remote("ath-host-migrate-libsql-first-")), &owner);
+
+    let step_7_file = temporary("ath-host-migrate-libsql-file-").join("athlete.ath.sqlite");
+    demo_at_step_7(&step_7_file);
+    let step_7 = columns(&step_7_file);
+    let before = every_row(&step_7_file, &step_7);
+    let url = std::env::var("ATH_QUALIFY_LIBSQL_URL_TEMPLATE").unwrap().replace("{database}", &id.replace('_', "-"));
+    let token_value = std::env::var("ATH_QUALIFY_LIBSQL_TOKEN").unwrap();
+    // The server database an older host left: the host's new database is
+    // removed through the server's admin address and made again, empty.
+    let admin = std::env::var("ATH_QUALIFY_PROVISION").unwrap();
+    let admin = admin.strip_prefix("sqld-admin:").expect("a sqld-admin provisioner");
+    let namespace = id.replace('_', "-");
+    ureq::delete(&format!("{admin}/v1/namespaces/{namespace}")).call().unwrap();
+    ureq::post(&format!("{admin}/v1/namespaces/{namespace}/create")).send_json(json!({})).unwrap();
+    let server = runtime().block_on(ath_host::db::Db::open_remote(&url, &token_value)).unwrap();
+    load_onto_server(&server, &step_7_file);
+    assert_eq!(server_rows(&server, &step_7), before);
+    for entry in std::fs::read_dir(fixture().join("attachments")).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        bucket
+            .objects
+            .lock()
+            .unwrap()
+            .insert(ath_host::objects::ObjectStore::key(&id, &name), std::fs::read(entry.path()).unwrap());
+    }
+
+    let backup = temporary("ath-host-migrate-libsql-backup-");
+    let state = runtime().block_on(ath_host::state(remote("ath-host-migrate-libsql-run-"))).unwrap();
+    let started = std::time::Instant::now();
+    let done = runtime().block_on(state.storage.migrate(&id, &backup)).unwrap();
+    println!("migrated on the server in {:?}", started.elapsed());
+    assert_eq!((done.from_step, done.to_step), (7, SQL_SCHEMA_VERSION));
+    assert_eq!(every_row(&done.restore_copy.unwrap(), &step_7), before);
+    assert_eq!(server_rows(&server, &step_7), before);
+    let step =
+        runtime().block_on(server.query("SELECT sql_schema_version FROM database_metadata", Vec::new())).unwrap();
+    assert_eq!(ath_host::db::first_integer(&step), Some(SQL_SCHEMA_VERSION as i64));
+    let served = host(remote("ath-host-migrate-libsql-served-"));
+    assert_eq!(record_count(&served, &owner, &id), demo_record_count());
+}

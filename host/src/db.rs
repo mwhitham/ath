@@ -144,18 +144,39 @@ impl Db {
                 Ok(Tx::Local { guard: Some(guard), foreign_keys_off: true })
             }
             Db::Remote(database) => {
+                // A statement sent outside a transaction runs on a stream of
+                // its own, so a pragma sent alone is lost. The pragma and the
+                // BEGIN go in one batch, and the connection stays on that
+                // stream until the transaction ends.
                 let connection = database.connect()?;
-                connection.execute("PRAGMA foreign_keys = OFF", ()).await?;
-                let transaction = connection.transaction_with_behavior(libsql::TransactionBehavior::Immediate).await?;
-                Ok(Tx::Remote { transaction: Some(transaction), _connection: connection })
+                connection.execute_batch("PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE;").await?;
+                let mut tx = Tx::RemoteManual { connection: Some(connection) };
+                let enforced = tx.query("PRAGMA foreign_keys", Vec::new()).await?;
+                if first_integer(&enforced) != Some(0) {
+                    tx.rollback().await;
+                    return Err(DbError(
+                        "The server keeps foreign keys on, so a step that rebuilds a table cannot run".into(),
+                    ));
+                }
+                Ok(tx)
             }
         }
     }
 }
 
 pub enum Tx {
-    Local { guard: Option<OwnedMutexGuard<rusqlite::Connection>>, foreign_keys_off: bool },
-    Remote { transaction: Option<libsql::Transaction>, _connection: libsql::Connection },
+    Local {
+        guard: Option<OwnedMutexGuard<rusqlite::Connection>>,
+        foreign_keys_off: bool,
+    },
+    Remote {
+        transaction: Option<libsql::Transaction>,
+        _connection: libsql::Connection,
+    },
+    /// A transaction begun with its own BEGIN, for a rebuild step.
+    RemoteManual {
+        connection: Option<libsql::Connection>,
+    },
 }
 
 impl Tx {
@@ -169,6 +190,10 @@ impl Tx {
                 let transaction = transaction.as_ref().expect("open transaction");
                 Ok(transaction.execute(sql, libsql::params_from_iter(params.into_iter().map(to_libsql))).await?)
             }
+            Tx::RemoteManual { connection } => {
+                let connection = connection.as_ref().expect("open transaction");
+                Ok(connection.execute(sql, libsql::params_from_iter(params.into_iter().map(to_libsql))).await?)
+            }
         }
     }
 
@@ -181,6 +206,9 @@ impl Tx {
                     transaction.query(sql, libsql::params_from_iter(params.into_iter().map(to_libsql))).await?;
                 collect_remote(&mut rows).await
             }
+            Tx::RemoteManual { connection } => {
+                query_remote(connection.as_ref().expect("open transaction"), sql, params).await
+            }
         }
     }
 
@@ -190,6 +218,10 @@ impl Tx {
             Tx::Local { guard, .. } => Ok(guard.as_ref().expect("open transaction").execute_batch(sql)?),
             Tx::Remote { transaction, .. } => {
                 transaction.as_ref().expect("open transaction").execute_batch(sql).await?;
+                Ok(())
+            }
+            Tx::RemoteManual { connection } => {
+                connection.as_ref().expect("open transaction").execute_batch(sql).await?;
                 Ok(())
             }
         }
@@ -211,6 +243,26 @@ impl Tx {
             Tx::Remote { transaction, .. } => {
                 transaction.take().expect("open transaction").commit().await?;
                 Ok(())
+            }
+            Tx::RemoteManual { connection } => {
+                let connection = connection.take().expect("open transaction");
+                if let Err(error) = connection.execute("COMMIT", ()).await {
+                    let _ = connection.execute("ROLLBACK", ()).await;
+                    return Err(error.into());
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// End the transaction without its changes. A local or client-managed
+    /// transaction also rolls back when dropped; a rebuild step's remote
+    /// transaction needs this call, or the server ends it when its stream
+    /// expires.
+    pub async fn rollback(mut self) {
+        if let Tx::RemoteManual { connection } = &mut self {
+            if let Some(connection) = connection.take() {
+                let _ = connection.execute("ROLLBACK", ()).await;
             }
         }
     }

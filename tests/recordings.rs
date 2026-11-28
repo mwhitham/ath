@@ -447,6 +447,11 @@ fn assert_gate_1(days: u64) {
     let expected: f64 = (1_800..1_860u64).map(|second| ((day + second) % 400) as f64).sum();
     assert_eq!(sum, expected, "the minute's 60 readings");
     eprintln!("gate 1: {days} days, {blocks} blocks read, {elapsed:?}");
+    // For the release evidence: keep the database, so a separate client can
+    // run the documented query on it.
+    if let Ok(keep) = std::env::var("ATH_GATE_1_KEEP") {
+        fs::copy(&path, &keep).unwrap();
+    }
     fs::remove_dir_all(directory).unwrap();
 }
 

@@ -641,3 +641,15 @@ These follow the guide and the decisions. Each is open to review.
   each available.
 - 910 Rust tests and 105 npm tests pass; 17 Rust tests and 1 npm test are ignored.
 
+## Step 11, part 2: `ath-host migrate` on a libSQL server
+
+- On a real libSQL server (sqld 0.24.32), foreign keys stayed on inside the
+  migration's transaction, so step 8 could not run. A statement sent outside a
+  transaction runs on its own stream, so the pragma sent first was lost. The
+  pragma and `BEGIN IMMEDIATE` now go in one batch, the transaction checks that
+  foreign keys are off, and a failure rolls it back.
+- `host/tests/migrate.rs` gains a test against a libSQL server, skipped by default
+  like the qualification suite. The invented 2.1.0 demo at step 7 moved to step 8
+  on the server in 0.55 s, with every step-7 row unchanged. The qualification suite
+  passes on the same server: scenarios in 5.9 s, a report save in 53 ms (median).
+

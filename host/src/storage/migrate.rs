@@ -321,35 +321,44 @@ impl Storage {
             .map_err(|error| format!("the complete export failed, so the server was not changed: {error}"))?;
         }
 
-        // 3. The server, in one transaction.
+        // 3. The server, in one transaction. Any failure rolls it back.
         let mut transaction = server.rebuild_transaction().await.map_err(|error| error.to_string())?;
-        let now = transaction
-            .query("SELECT current_revision FROM database_state WHERE singleton_id = 1", Vec::new())
-            .await
-            .map_err(|error| error.to_string())?;
-        if integer_of(&now) != Some(revision) {
-            return Err("the server database changed after it was copied; nothing was changed. Stop every host copy and run migrate again".into());
+        let outcome = async {
+            let now = transaction
+                .query("SELECT current_revision FROM database_state WHERE singleton_id = 1", Vec::new())
+                .await
+                .map_err(|error| error.to_string())?;
+            if integer_of(&now) != Some(revision) {
+                return Err("the server database changed after it was copied; nothing was changed. Stop every host copy and run migrate again".to_string());
+            }
+            for step in &steps {
+                for statement in split_statements(step.sql).map_err(|error| error.to_string())? {
+                    transaction.execute(&statement, Vec::new()).await.map_err(|error| {
+                        format!("step {} failed on the server, and nothing was changed: {error}", step.version)
+                    })?;
+                }
+            }
+            let broken = transaction.query("PRAGMA foreign_key_check", Vec::new()).await.map_err(|error| error.to_string())?;
+            if !broken.is_empty() {
+                return Err(format!("the migration would leave {} broken link(s); nothing was changed", broken.len()));
+            }
+            let reached = transaction
+                .query("SELECT sql_schema_version FROM database_metadata WHERE singleton_id = 1", Vec::new())
+                .await
+                .map_err(|error| error.to_string())?;
+            if integer_of(&reached) != Some(SQL_SCHEMA_VERSION as u64) {
+                return Err("the migration did not reach this version's SQL step; nothing was changed".to_string());
+            }
+            Ok(())
         }
-        for step in &steps {
-            for statement in split_statements(step.sql).map_err(|error| error.to_string())? {
-                transaction.execute(&statement, Vec::new()).await.map_err(|error| {
-                    format!("step {} failed on the server, and nothing was changed: {error}", step.version)
-                })?;
+        .await;
+        match outcome {
+            Ok(()) => transaction.commit().await.map_err(|error| error.to_string())?,
+            Err(message) => {
+                transaction.rollback().await;
+                return Err(message);
             }
         }
-        let broken =
-            transaction.query("PRAGMA foreign_key_check", Vec::new()).await.map_err(|error| error.to_string())?;
-        if !broken.is_empty() {
-            return Err(format!("the migration would leave {} broken link(s); nothing was changed", broken.len()));
-        }
-        let reached = transaction
-            .query("SELECT sql_schema_version FROM database_metadata WHERE singleton_id = 1", Vec::new())
-            .await
-            .map_err(|error| error.to_string())?;
-        if integer_of(&reached) != Some(SQL_SCHEMA_VERSION as u64) {
-            return Err("the migration did not reach this version's SQL step; nothing was changed".into());
-        }
-        transaction.commit().await.map_err(|error| error.to_string())?;
 
         // 4. The server now holds exactly what the migrated copy holds.
         if server_rows(&server).await? != local_rows(&trial).await? {
