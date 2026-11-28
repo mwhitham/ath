@@ -15,6 +15,12 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 9 | `ath` connects to a host; host permissions; large writes; test kit | done: gate 2 passes, and the test kit passes against `ath-host` in both modes |
 | 10 | Guides | done: each followed by an independent reader, and fixed |
 | 11 | Synthetic journey and release evidence | done: gate 6 passes; release notes name step 8 |
+| 12 | Phone library plan, decisions D325–D333 ([plan](appendix/mobile-library-plan.md)) | done |
+| 13 | UniFFI crate, validation from the Swift package and the Android library | not started |
+| 14 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | not started |
+| 15 | Calculations from memory and SQLite through one reader interface | not started |
+| 16 | Host client for Swift and Kotlin with browser sign-in | not started |
+| 17 | Release packaging, phone test runs, release gate | not started |
 
 ## Step 2: what was built
 
