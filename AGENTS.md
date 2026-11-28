@@ -62,6 +62,9 @@ Committed prose follows D24 above.
   what you did.
 - Do not invent nicknames, use a metaphor in place of the rule, restate a point
   in fancier words, or write a summary longer than the work.
+- Be specific. Name the exact thing every time, even when it costs a few words:
+  "the maximum heart rate setting the watch uses for zones", not "the maximum".
+  Concise is good. Shorthand that leaves the reader unsure what you mean is not.
 
 ## Skills
 
