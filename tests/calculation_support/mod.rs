@@ -17,6 +17,16 @@
 //! - `benchmark_result`: `benchmark` (a key), `at`, `score`, optional
 //!   `segments` and `extensions`.
 //!
+//! - `device_recording`: `quantity`, `start`, optional `workout` (the `id` of
+//!   a workout), `unit` (the quantity's usual unit), and the readings as
+//!   `values` one every `every_s` seconds (default 1; `null` is a gap) or as
+//!   `readings`, a list of `[offset_s, value]`. `pauses` is a list of
+//!   `[start_s, end_s]`.
+//! - `intensity_reference`: data fields as written; the athlete authors it
+//!   unless `authorship` is given.
+//! - `planned_session`: data fields as written, with optional
+//!   `completed_workout` (the `id` of a workout); the athlete authors it.
+//!
 //! Any record may name a second `source` (`"source": "b"`); it gets its own
 //! wearable source.
 
@@ -123,6 +133,18 @@ impl Lab {
         extensions: Option<serde_json::Value>,
         actor: RecordActor,
     ) {
+        self.create_with(record_type, id, data, extensions, actor, Vec::new());
+    }
+
+    fn create_with(
+        &mut self,
+        record_type: RecordType,
+        id: &str,
+        data: serde_json::Value,
+        extensions: Option<serde_json::Value>,
+        actor: RecordActor,
+        readings: Vec<athleticstandard::model::Reading>,
+    ) {
         let mut value: Value = json::parse(&data.to_string()).unwrap();
         let retired = split_retired_workout_fields(record_type, &mut value);
         let data =
@@ -137,7 +159,12 @@ impl Lab {
             extensions,
             ..NewRecord::new(data, actor)
         };
-        self.store.apply(Changes { creates: vec![record], ..Changes::default() }).unwrap();
+        let recording_readings = if record_type == RecordType::DeviceRecording {
+            vec![athleticstandard::store::recording::RecordingReadings { record_id: id.to_string(), readings }]
+        } else {
+            Vec::new()
+        };
+        self.store.apply(Changes { creates: vec![record], recording_readings, ..Changes::default() }).unwrap();
         store_retired_workout_fields(self.store.path(), id, &retired);
     }
 
@@ -245,6 +272,90 @@ impl Lab {
                 data.insert("input_timestamp".into(), receipt(&when));
                 let extensions = record.get("extensions").cloned();
                 self.create(RecordType::BenchmarkResult, &id, serde_json::Value::Object(data), extensions, tool());
+            }
+            "device_recording" => {
+                use athleticstandard::model::{Reading, ReadingValue};
+                let source = self.source(&source_name);
+                let quantity = record["quantity"].as_str().unwrap();
+                let unit =
+                    record.get("unit").and_then(|value| value.as_str()).map(str::to_string).unwrap_or_else(|| {
+                        match quantity {
+                            "power" => "W",
+                            "heart_rate" => "bpm",
+                            "cadence" => "rpm",
+                            "speed" => "m/s",
+                            "temperature" => "°C",
+                            "position" => "deg",
+                            _ => "m",
+                        }
+                        .to_string()
+                    });
+                let start = at("start").unwrap();
+                let every = record.get("every_s").and_then(|value| value.as_f64()).unwrap_or(1.0);
+                let mut readings: Vec<Reading> = Vec::new();
+                let number = |offset_s: f64, value: &serde_json::Value| {
+                    value.as_f64().map(|value| Reading {
+                        offset_ms: (offset_s * 1000.0).round() as u64,
+                        value: ReadingValue::Number(value),
+                        duration_ms: None,
+                    })
+                };
+                if let Some(values) = record.get("values").and_then(|value| value.as_array()) {
+                    readings.extend(
+                        values.iter().enumerate().filter_map(|(index, value)| number(index as f64 * every, value)),
+                    );
+                }
+                if let Some(pairs) = record.get("readings").and_then(|value| value.as_array()) {
+                    readings.extend(pairs.iter().filter_map(|pair| number(pair[0].as_f64()?, &pair[1])));
+                }
+                let mut data = json!({
+                    "source_id": source,
+                    "received_at": start,
+                    "received_at_basis": "import_time",
+                    "quantity": quantity,
+                    "unit": unit,
+                    "reading_kind": "instant",
+                    "start_at": start,
+                    "end_at": start,
+                    "input_start_timestamp": receipt(&start),
+                    "window_ms": 1000,
+                    "reading_count": 0,
+                    "blocks": [],
+                });
+                if let Some(workout) = at("workout") {
+                    data["workout_session_id"] = json!(self.id(&workout));
+                }
+                if let Some(pauses) = record.get("pauses").and_then(|value| value.as_array()) {
+                    data["pauses"] = serde_json::Value::Array(
+                        pauses
+                            .iter()
+                            .map(|pause| {
+                                let ms = |index: usize| (pause[index].as_f64().unwrap() * 1000.0).round() as u64;
+                                json!({ "start_offset_ms": ms(0), "end_offset_ms": ms(1) })
+                            })
+                            .collect(),
+                    );
+                }
+                self.create_with(RecordType::DeviceRecording, &id, data, None, tool(), readings);
+            }
+            "intensity_reference" | "planned_session" => {
+                let mut data = rest(record, &["id", "record_type", "completed_workout"]);
+                data.entry("authorship").or_insert(json!({
+                    "author": { "author_type": "athlete" },
+                    "authored_at": "2026-01-01T00:00:00.000Z",
+                    "evidence": [],
+                    "content_version": 1,
+                    "status": "active"
+                }));
+                if let Some(workout) = at("completed_workout") {
+                    data.insert("completed_workout_session_id".into(), json!(self.id(&workout)));
+                }
+                let record_type = if kind == "intensity_reference" {
+                    RecordType::IntensityReference
+                } else {
+                    RecordType::PlannedSession
+                };
+                self.create(record_type, &id, serde_json::Value::Object(data), None, athlete());
             }
             other => panic!("the lab does not write {other}"),
         }

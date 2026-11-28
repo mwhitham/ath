@@ -366,7 +366,9 @@ fn without_2_1_2_apply_fields(text: &str) -> String {
 /// Calculation skills added after 2.1.0. `ath init` installs them too; the
 /// lines and entries that name them are removed so the rest of the 2.1.0
 /// output is compared exactly. They are tested in `skill_examples.rs`.
-const SKILLS_ADDED_AFTER_2_1_0: &[&str] = &["hyrox-race-splits"];
+/// Skills added after 2.1.0: one in 2.1.2, and the 3.0.0 calculations.
+const SKILLS_ADDED_AFTER_2_1_0: &[&str] =
+    &["hyrox-race-splits", "best-efforts", "power-zones", "work-capacity-balance", "plan-against-result"];
 
 fn without_new_skills(text: &str) -> String {
     let names_new = |line: &str| SKILLS_ADDED_AFTER_2_1_0.iter().any(|name| line.contains(&format!("/skills/{name}")));

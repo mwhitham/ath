@@ -68,6 +68,12 @@ pub enum OneRecordResult {
     StageSplit(methods::StageSplitResult),
     ClockTimes(methods::ClockTimesResult),
     HyroxSplits(super::hyrox::HyroxSplitsResult),
+    BestEfforts(super::workout_ops::BestEffortsResult),
+    PowerZones(super::workout_ops::PowerZonesResult),
+    ReferenceZones(super::workout_ops::ReferenceZonesResult),
+    ReferenceTrimp(super::workout_ops::ReferenceTrimpResult),
+    Balance(super::workout_ops::BalanceResult),
+    Plan(super::workout_ops::PlanAgainstResult),
 }
 
 /// The `ath apply --json` object.
@@ -102,6 +108,32 @@ pub struct MethodInputs {
     pub linked_workout: Option<StoredRecord>,
     /// Heart-rate samples from the source during a sleep session.
     pub heart_rate: Vec<SeriesSample>,
+    /// 3.0.0: what the recording operations read (`workout_ops`).
+    pub recorded: RecordedInputs,
+}
+
+/// What a 3.0.0 operation read besides the record: the workout's recordings,
+/// the intensity references in effect, and the resting heart rate. Each is
+/// listed in the result's inputs.
+#[derive(Debug, Clone, Default)]
+pub struct RecordedInputs {
+    pub power: Vec<super::recorded::ReadRecording>,
+    pub speed: Vec<super::recorded::ReadRecording>,
+    pub heart_rate: Vec<super::recorded::ReadRecording>,
+    pub maximum: Option<super::workout_ops::ReferenceUsed>,
+    pub threshold: Option<super::workout_ops::ReferenceUsed>,
+    pub capacity: Option<super::workout_ops::ReferenceUsed>,
+    pub resting: Option<super::workout_ops::RestingUsed>,
+    /// Why a reference or reading could not be found, in plain words. Any
+    /// problem means no result.
+    pub problems: Vec<String>,
+    /// What the result leaves out and why, such as a target with no
+    /// reference in effect.
+    pub notes: Vec<String>,
+    /// For a planned session: the workout that carried it out.
+    pub workout: Option<StoredRecord>,
+    /// For a planned session: each percent target in order, worked out.
+    pub resolved_targets: Vec<Option<super::workout_ops::ResolvedTarget>>,
 }
 
 /// A current, not deleted record's stored data.
@@ -307,6 +339,15 @@ fn method_inputs(connection: &Connection, file: &CalculationFile, record: &Store
             }
         }
         BanisterTrimp(_) | SleepClockTimes { .. } => inputs.profile = athlete_profile(connection)?,
+        BestMeanEfforts { .. }
+        | TimeInPowerZones { .. }
+        | TimeInZonesFromMaximumReference { .. }
+        | BanisterTrimpFromReferences { .. }
+        | WorkCapacityBalance { .. }
+        | PlannedBlocksAgainstLaps => {
+            inputs.profile = athlete_profile(connection)?;
+            inputs.recorded = super::recorded_inputs::read(connection, &file.calculation, record, &inputs.profile)?;
+        }
         LowestRollingMean(_) if record.record_type == "sleep_session" => {
             inputs.heart_rate = session_heart_rate(connection, record)?;
         }
@@ -377,6 +418,12 @@ pub fn run(file: &CalculationFile, record: &StoredRecord, extra: &MethodInputs) 
             methods::sleep_clock_times(&mut context, start_field, end_field, &extra.profile)
         }
         HyroxSplits => super::hyrox::hyrox_splits(&mut context, record),
+        BestMeanEfforts { .. }
+        | TimeInPowerZones { .. }
+        | TimeInZonesFromMaximumReference { .. }
+        | BanisterTrimpFromReferences { .. }
+        | WorkCapacityBalance { .. }
+        | PlannedBlocksAgainstLaps => super::recorded_inputs::run(&mut context, &file.calculation, record, extra),
         Range(name) => {
             context.missing.push(format!("unknown calculation {name}"));
             None
@@ -836,9 +883,10 @@ mod tests {
             &MethodInputs::default(),
         );
         assert_eq!(old.missing, vec!["maximum_heart_rate_bpm".to_string()]);
+        // 3.0.0 reads the maximum from an intensity reference (D301).
         let result =
             run(&file, &record(json::parse(r#"{"heart_rate_samples":[]}"#).unwrap()), &MethodInputs::default());
-        assert_eq!(result.missing, vec!["maximum_heart_rate_bpm".to_string()]);
+        assert_eq!(result.missing, vec!["maximum_heart_rate".to_string()]);
         assert_eq!(json::encode(&result.result), "null");
     }
 }

@@ -11,8 +11,12 @@ pub mod hyrox;
 pub mod methods;
 pub mod range;
 pub mod record;
+pub mod recorded;
+mod recorded_inputs;
 #[cfg(test)]
 mod snapshot_tests;
+pub mod thresholds;
+pub mod workout_ops;
 
 use std::path::Path;
 

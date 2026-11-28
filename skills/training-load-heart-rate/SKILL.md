@@ -1,6 +1,6 @@
 ---
 name: training-load-heart-rate
-description: Computes Banister's heart-rate training load (TRIMP) for one workout from its heart-rate samples, the athlete's resting and maximum heart rate, and their sex-specific weighting. Use when someone asks how much load a session put on them by heart rate, or wants to compare the internal load of two sessions or weeks. Not for load from the athlete's own effort rating (use training-load-effort) or time in zones (use heart-rate-zones).
+description: Computes Banister's heart-rate training load (TRIMP) for one workout from its heart rate, the maximum heart rate in effect that day, the latest measured resting heart rate on or before it, and the athlete's sex-specific weighting. Use when someone asks how much load a session put on them by heart rate, or wants to compare the internal load of two sessions or weeks. Not for load from the athlete's own effort rating (use training-load-effort) or time in zones (use heart-rate-zones).
 license: MIT
 compatibility: Requires the ath CLI 3.0.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply training-load-heart-rate --record <workout-session-id>.
 metadata:
@@ -10,8 +10,7 @@ metadata:
 
 # Training load from heart rate
 
-Banister's training impulse (TRIMP): minutes of exercise weighted by how high the
-heart rate sat between resting and maximum. Harder minutes count more.
+Banister's training impulse: minutes weighted by how far heart rate sits between resting and maximum.
 
 ## Before the first ath command
 
@@ -38,89 +37,135 @@ that creates or changes a file.
 ath apply training-load-heart-rate --record <workout-session-id> --json
 ```
 
-It needs, on the workout, `heart_rate_samples`, `resting_heart_rate_bpm`, and
-`maximum_heart_rate_bpm` (the athlete's known values), and `sex` on the athlete
-profile. If any is missing, `missing` names it. Nothing is guessed.
+The maximum is the `maximum_heart_rate` intensity reference in effect on the
+workout's day, as for `heart-rate-zones`. The resting heart rate is the latest
+measured `resting_heart_rate` on or before that day. Neither is estimated. The
+weighting needs the athlete's sex in the profile; it is not guessed.
 
 ## Method
 
-Operation `banister_trimp` (D240).
+Operation `banister_trimp_from_references` (D240's arithmetic with its inputs
+read from the record, D301, D302).
 
-For each sample, the heart-rate reserve fraction is
-`x = (bpm − resting) / (maximum − resting)`, limited to 0–1. The load adds
-`minutes × x × a × e^(b × x)` over the samples, where:
-
-| Athlete profile `sex` | a | b |
-|---|---|---|
-| `male` | 0.64 | 1.92 |
-| `female` | 0.86 | 1.67 |
-
-These are the weightings later papers give for Banister (1991) and Morton et al.
-(1990). Each sample lasts until the next one, and the last until the workout end,
-never longer than 60 s. Longer gaps are reported as `uncovered_minutes` and add
-no load.
+1. Heart rate comes from the workout's heart-rate recording, else from its
+   `heart_rate_samples`. Each reading lasts until the next, at most 60 s.
+2. For each covered stretch, `reserve = (bpm − resting) / (maximum − resting)`,
+   held between 0 and 1.
+3. Load adds `minutes × reserve × coefficient × e^(exponent × reserve)`, with
+   coefficient 0.64 and exponent 1.92 for men, 0.86 and 1.67 for women.
 
 ## Reading the result
 
 | Field | Meaning |
 |---|---|
-| `load` | TRIMP in arbitrary units, to 0.1. |
-| `weighting`, `coefficient`, `exponent` | Which weighting was used. |
-| `covered_minutes`, `uncovered_minutes` | How much of the session the samples cover. |
+| `load` | The training impulse, to one decimal. |
+| `weighting`, `coefficient`, `exponent` | The weighting used. |
+| `covered_minutes`, `uncovered_minutes` | Time the readings cover, and time they do not. |
+| `maximum`, `resting` | The intensity reference and the measurement used. |
 
-How to describe it:
-
-- TRIMP compares sessions for the **same athlete** with the same device. It is
-  not comparable between people or with a session-RPE load.
-- A week's load is the sum of its sessions. Compare weeks, not single sessions,
-  and say when a week is missing sessions.
-- Heart rate underestimates the load of short, heavy, or intermittent work, such
-  as lifting, sled pushes, or a 3-minute CrossFit couplet. For those, also use
-  `training-load-effort`.
+Compare loads of the same athlete only. The number has no meaning across
+athletes.
 
 ## Limits
 
-- The resting and maximum heart rates must be the athlete's real values. A wrong
-  maximum changes every weight.
-- The sex-specific weighting comes from lactate studies in small groups. It is a
-  convention, not an individual measurement.
-- Optical sensors drop out during grip-heavy work; check `uncovered_minutes`.
+- A wrong maximum or resting value moves every load.
+- Heart rate lags short efforts, so loads for intermittent work run low.
 
 ## Worked example
 
-A 10-minute effort, one sample a minute at 110, 125, 135, 145, 150, 160, 165, 172,
-178, and 182 bpm, with resting 50 and maximum 190 bpm. For a female athlete the
-weighted minutes add up to 23.2. With the male weighting the same session would
-be 21.1.
+A 10-minute effort, one reading a minute at 110, 125, 135, 145, 150, 160, 165,
+172, 178, and 182 bpm, with a measured resting heart rate of 50 that morning and a
+maximum of 190 bpm. For a female athlete the weighted minutes add up to 23.2.
 
 ```json ath-example
 {
   "records": [
-    { "id": "me", "record_type": "athlete_profile", "sex": "female" },
-    { "id": "w", "record_type": "workout_session", "start": "2026-10-01T10:00:00.000Z", "end": "2026-10-01T10:10:00.000Z",
-      "resting_heart_rate_bpm": 50, "maximum_heart_rate_bpm": 190,
-      "heart_rate_samples": [
-        { "offset_ms": 0, "bpm": 110 }, { "offset_ms": 60000, "bpm": 125 }, { "offset_ms": 120000, "bpm": 135 },
-        { "offset_ms": 180000, "bpm": 145 }, { "offset_ms": 240000, "bpm": 150 }, { "offset_ms": 300000, "bpm": 160 },
-        { "offset_ms": 360000, "bpm": 165 }, { "offset_ms": 420000, "bpm": 172 }, { "offset_ms": 480000, "bpm": 178 },
-        { "offset_ms": 540000, "bpm": 182 }] }
+    {
+      "id": "me",
+      "record_type": "athlete_profile",
+      "sex": "female"
+    },
+    {
+      "id": "w",
+      "record_type": "workout_session",
+      "start": "2026-10-01T10:00:00.000Z",
+      "end": "2026-10-01T10:10:00.000Z",
+      "sport": "running",
+      "machine": "none"
+    },
+    {
+      "id": "max",
+      "record_type": "intensity_reference",
+      "quantity": "maximum_heart_rate",
+      "value": 190,
+      "unit": "bpm",
+      "effective_date": "2026-09-01",
+      "basis": "set",
+      "method": "athlete_statement"
+    },
+    {
+      "id": "rest",
+      "record_type": "point_measurement",
+      "quantity": "resting_heart_rate",
+      "at": "2026-10-01T06:00:00.000Z",
+      "value": 50
+    },
+    {
+      "id": "hr",
+      "record_type": "device_recording",
+      "quantity": "heart_rate",
+      "start": "2026-10-01T10:00:00.000Z",
+      "workout": "w",
+      "every_s": 60,
+      "values": [
+        110,
+        125,
+        135,
+        145,
+        150,
+        160,
+        165,
+        172,
+        178,
+        182
+      ]
+    }
   ],
   "apply": "w",
-  "result": { "load": 23.2, "weighting": "female", "coefficient": 0.86, "exponent": 1.67, "covered_minutes": 10, "uncovered_minutes": 0 }
+  "result": {
+    "load": 23.2,
+    "weighting": "female",
+    "coefficient": 0.86,
+    "exponent": 1.67,
+    "covered_minutes": 10,
+    "uncovered_minutes": 0,
+    "maximum": {
+      "record_id": "max",
+      "revision": 1,
+      "value": 190,
+      "unit": "bpm",
+      "basis": "set",
+      "method": "athlete_statement",
+      "effective_date": "2026-09-01"
+    },
+    "resting": {
+      "record_id": "rest",
+      "revision": 1,
+      "bpm": 50,
+      "recorded_at": "2026-10-01T06:00:00.000Z"
+    },
+    "heart_rate_from": "heart_rate recording"
+  }
 }
 ```
 
 ## Related
 
-`heart-rate-zones` for time in zones, `training-load-effort` for the athlete's own
-rating of the session.
+`heart-rate-zones` splits the same readings into zones. `training-load-effort` uses the athlete's rating instead.
 
 ```ath-calculation
 name: training-load-heart-rate
-use: banister_trimp
-sample_field: heart_rate_samples
-rest_field: resting_heart_rate_bpm
-maximum_field: maximum_heart_rate_bpm
+use: banister_trimp_from_references
 max_gap_ms: 60000
 male_coefficient: 0.64
 male_exponent: 1.92

@@ -390,8 +390,12 @@ Start: `CP₀ = 252.74685193`, `W′₀ = 17275.11940947`, `k₀ = 6.97164905`.
 | `time_offset_standard_error_pct` | 4.0377 % |
 | `maximal_power_from_model_standard_error` | 32.3048 W |
 | `fit_acceptable` | true |
-| `iterations` | 6 |
+| `iterations` | 5 |
 | `sum_of_squares` | 6.4324 W² |
+
+The first draft of this table said 6 iterations. The stopping rule in section 3
+stops at 5: the largest relative change is about 7 × 10⁻⁷ after iteration 4 and
+about 2 × 10⁻¹⁶ after iteration 5. Every other value is unchanged.
 
 The four longer efforts are those of 4.1. `CP` is 2.9212 W below the work-time
 result and `W′` is 2.6189 kJ larger, the direction the evidence predicts.

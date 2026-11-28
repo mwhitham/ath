@@ -40,7 +40,7 @@ pub struct SeriesSample {
     pub reference: EvidenceReference,
 }
 
-fn round_to(value: f64, places: i32) -> f64 {
+pub(super) fn round_to(value: f64, places: i32) -> f64 {
     let factor = 10f64.powi(places);
     (value * factor).round() / factor
 }
@@ -93,7 +93,7 @@ fn instant(data: &Value, field: &str) -> Option<i64> {
 }
 
 /// Heart-rate samples `(offset_ms, bpm)`, sorted by offset.
-fn sorted_samples(value: &Value) -> Vec<(i64, f64)> {
+pub(super) fn sorted_samples(value: &Value) -> Vec<(i64, f64)> {
     let mut samples: Vec<(i64, f64)> = value
         .as_array()
         .map(|items| {
@@ -122,7 +122,11 @@ fn workout_span_ms(data: &Value) -> Option<i64> {
 /// last one, but never longer than `max_gap_ms`. Returns each sample's covered
 /// milliseconds and the uncovered milliseconds, including any time before the
 /// first sample (D240).
-fn covered_durations(samples: &[(i64, f64)], end_ms: Option<i64>, max_gap_ms: i64) -> (Vec<(f64, i64)>, i64) {
+pub(super) fn covered_durations(
+    samples: &[(i64, f64)],
+    end_ms: Option<i64>,
+    max_gap_ms: i64,
+) -> (Vec<(f64, i64)>, i64) {
     let mut out = Vec::with_capacity(samples.len());
     let mut uncovered = samples.first().map_or(0, |first| first.0.max(0));
     for (index, (offset, bpm)) in samples.iter().enumerate() {

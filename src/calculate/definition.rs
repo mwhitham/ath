@@ -142,6 +142,22 @@ pub enum OneRecordCalculation {
     SleepClockTimes { start_field: String, end_field: String },
     /// A HYROX result divided into runs, stations, Roxzone, and penalties (D245).
     HyroxSplits,
+
+    // ---- 3.0.0 operations (D309). They read the workout's device recordings
+    // and the intensity references in effect, not fields on the workout.
+    /// The best mean power and speed over each duration (D306).
+    BestMeanEfforts { durations_s: Vec<u64>, max_gap_s: u64 },
+    /// Seconds in each zone of the threshold power in effect.
+    TimeInPowerZones { cuts: Vec<f64>, max_gap_s: u64 },
+    /// Heart-rate zones from the maximum heart rate in effect (D301).
+    TimeInZonesFromMaximumReference { cuts: Vec<f64>, max_gap_ms: i64 },
+    /// Banister's TRIMP with the maximum in effect and the latest measured
+    /// resting heart rate on or before the day.
+    BanisterTrimpFromReferences { max_gap_ms: i64, male: (f64, f64), female: (f64, f64) },
+    /// The exponential model of work capacity above threshold (Skiba et al., 2012).
+    WorkCapacityBalance { max_gap_s: u64 },
+    /// Each planned block against the lap that carried it out.
+    PlannedBlocksAgainstLaps,
     /// A range calculation, which `ath apply` refuses (D243).
     Range(String),
     /// An operation this program does not have.
@@ -219,6 +235,12 @@ impl OneRecordCalculation {
             SleepStageSplit { .. } => "sleep_stage_split",
             SleepClockTimes { .. } => "sleep_clock_times",
             HyroxSplits => "hyrox_splits",
+            BestMeanEfforts { .. } => "best_mean_efforts",
+            TimeInPowerZones { .. } => "time_in_power_zones",
+            TimeInZonesFromMaximumReference { .. } => "time_in_zones_from_maximum_reference",
+            BanisterTrimpFromReferences { .. } => "banister_trimp_from_references",
+            WorkCapacityBalance { .. } => "work_capacity_balance_exponential",
+            PlannedBlocksAgainstLaps => "planned_blocks_against_laps",
             Range(name) | Unknown(name) => name,
         }
     }
@@ -389,6 +411,39 @@ impl CalculationFile {
                 end_field: text_setting(block, "end_field", "end_at"),
             },
             "hyrox_splits" => HyroxSplits,
+            "best_mean_efforts" => BestMeanEfforts {
+                durations_s: block
+                    .all("duration_s")
+                    .map(|values| values.iter().filter_map(|value| value.parse().ok()).collect())
+                    .unwrap_or_else(|| super::workout_ops::DEFAULT_EFFORT_DURATIONS_S.to_vec()),
+                max_gap_s: number_setting(block, "max_gap_s", super::recorded::DEFAULT_MAX_GAP_S),
+            },
+            "time_in_power_zones" => TimeInPowerZones {
+                cuts: block
+                    .all("zone")
+                    .map(|values| values.iter().filter_map(|value| value.parse().ok()).collect())
+                    .unwrap_or_else(|| super::workout_ops::DEFAULT_POWER_CUTS.to_vec()),
+                max_gap_s: number_setting(block, "max_gap_s", super::recorded::DEFAULT_MAX_GAP_S),
+            },
+            "time_in_zones_from_maximum_reference" => TimeInZonesFromMaximumReference {
+                cuts: block
+                    .all("zone")
+                    .map(|values| values.iter().filter_map(|value| value.parse().ok()).collect())
+                    .unwrap_or_else(|| vec![0.6, 0.7, 0.8, 0.9]),
+                max_gap_ms: number_setting(block, "max_gap_ms", 60_000),
+            },
+            "banister_trimp_from_references" => BanisterTrimpFromReferences {
+                max_gap_ms: number_setting(block, "max_gap_ms", 60_000),
+                male: (number_setting(block, "male_coefficient", 0.64), number_setting(block, "male_exponent", 1.92)),
+                female: (
+                    number_setting(block, "female_coefficient", 0.86),
+                    number_setting(block, "female_exponent", 1.67),
+                ),
+            },
+            "work_capacity_balance_exponential" => WorkCapacityBalance {
+                max_gap_s: number_setting(block, "max_gap_s", super::recorded::DEFAULT_MAX_GAP_S),
+            },
+            "planned_blocks_against_laps" => PlannedBlocksAgainstLaps,
             other if is_range_block(block, other) => Range(block.name.clone()),
             other => Unknown(other.to_string()),
         }
@@ -414,11 +469,9 @@ mod tests {
         let zones = CalculationFile::parse(shipped_skill_file("heart-rate-zones").unwrap()).unwrap();
         assert_eq!(
             zones.calculation,
-            OneRecordCalculation::TimeInZones {
-                sample_field: "heart_rate_samples".into(),
-                maximum_field: "maximum_heart_rate_bpm".into(),
+            OneRecordCalculation::TimeInZonesFromMaximumReference {
                 cuts: vec![0.6, 0.7, 0.8, 0.9],
-                max_gap_ms: 60_000,
+                max_gap_ms: 60_000
             }
         );
         let change = CalculationFile::parse(shipped_skill_file("hrv-change").unwrap()).unwrap();

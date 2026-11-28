@@ -9,7 +9,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 3 | New record types and fields | done |
 | 4 | Follow-up questions and `ath log` | done |
 | 5 | Recordings and import changes | done |
-| 6 | Calculations and their research | not started |
+| 6 | Calculations and their research | in progress: workout calculations and threshold arithmetic done; threshold and maximum heart-rate skills next |
 | 7 | References and lookup command | not started |
 | 8 | Core and WebAssembly | not started |
 | 9 | `ath` connects to a host; host permissions; large writes; test kit | not started |
@@ -299,4 +299,46 @@ These follow the guide and the decisions. Each is open to review.
 43. **An Apple workout's own climb wins over the climb worked out from its route,**
     and a `WorkoutStatistics` total fills a total only when the workout's
     attributes and metadata do not give it.
+
+## Step 6, part 1: calculations on one workout, and the threshold arithmetic
+
+- Calculations now read device recordings and intensity references
+  (`src/calculate/recorded.rs`, `recorded_inputs.rs`, `workout_ops.rs`) and list
+  every record and revision they read (D302).
+- New skills: `best-efforts` (`best_mean_efforts`, D306), `power-zones`
+  (`time_in_power_zones`), `work-capacity-balance`
+  (`work_capacity_balance_exponential`, Skiba et al., 2012), and
+  `plan-against-result` (`planned_blocks_against_laps`).
+- `heart-rate-zones` and `training-load-heart-rate` move to new operations,
+  `time_in_zones_from_maximum_reference` and `banister_trimp_from_references`.
+  They read the maximum from an intensity reference and the resting heart rate
+  from the latest measurement on or before the day. The old operations keep their
+  arithmetic (D230).
+- `src/calculate/thresholds.rs` holds the arithmetic of the 17 threshold methods
+  and the two maximum heart-rate estimates, with every worked example in the three
+  studies as a test (36 tests).
+- An unedited calculation copy installed by 2.1.2 or 2.1.3 is now recognised and
+  updated (D231). The list held only the 2.0.0 to 2.1.1 files, so such a copy
+  would have kept the retired workout field.
+- The supplement's three-parameter example (4.3) printed 6 iterations; its own
+  stopping rule gives 5, which an independent script confirms. The study now says
+  5 and explains the correction.
+- Tests: 882 Rust tests and 103 npm tests pass; 16 are ignored.
+
+44. **The best-efforts gap rule.** D306 names a gap rule without stating it. A
+    reading holds its value until the next reading for at most 5 seconds
+    (`max_gap_s`); a timer stop ends the hold; a second no reading holds is
+    uncovered; a stored zero is a value. An effort counts only when every second is
+    held. Readings are read on a one-second grid from the recording's start.
+45. **Power zones use seven levels at 55, 75, 90, 105, 120, and 150 % of threshold
+    power,** the scheme in common use. They are `zone:` lines, so an athlete can
+    change them.
+46. **Work-capacity balance treats an uncovered second as no spending,** with
+    recovery going on through it. When a workout has two power recordings, the one
+    with more covered seconds is used.
+47. **Plan against result pairs blocks with laps by position.** A rounds group
+    repeats its blocks; any other group is one step. A percent target uses the
+    reference it pins, else the one in effect when the workout started (D300).
+48. **A maximum heart rate with no sport is used when the workout's sport has none
+    of its own,** and the result names the one used (D320).
 
