@@ -41,7 +41,7 @@ use athleticstandard::store::{Changes, Deletion, Store};
 use rusqlite::Connection;
 
 use super::{golden, materialize};
-use crate::import_support::{assert_same_json, direct, fit_fold, new_store, replace_uuids, TempDir};
+use crate::import_support::{assert_same_json, direct, fit_fold, new_store, replace_uuids, v3_0_0, TempDir};
 
 /// The fixed import time of a step, which the comparison names `<step N>`.
 pub fn step_time(index: usize) -> String {
@@ -267,9 +267,12 @@ fn fit_as_2_1_0(connection: &Connection, labels: &KeyedLabels, records: Vec<(Str
         }
     }
     for (label, record) in &mut kept {
+        let record_type = record["record_type"].as_str().unwrap().to_string();
         for revision in record["revisions"].as_array_mut().unwrap() {
             let Value::Object(data) = &mut revision["record"] else { continue };
-            if !fit_fold::is_fit_workout(&Value::Object(data.clone())) {
+            let is_fit = fit_fold::is_fit_workout(&Value::Object(data.clone()));
+            v3_0_0::as_2_1_0(&record_type, data);
+            if !is_fit {
                 continue;
             }
             fit_fold::strip(data);
@@ -285,8 +288,19 @@ fn fit_as_2_1_0(connection: &Connection, labels: &KeyedLabels, records: Vec<(Str
 
 /// A report as 2.1.0 wrote it for a FIT file: without the recordings and
 /// device settings in `record_ids`, the fields 3.0.0 adds to `understood`,
-/// and with the 2.1.0 wording of one refusal (`import_support::fit_fold`).
+/// lines about Strava's original uploads, which 2.1.0 never opened, and with
+/// the 2.1.0 wording of one refusal (`import_support::fit_fold`).
 fn report_as_2_1_0(mut report: Value, has_fit: bool) -> Value {
+    // 2.1.0 never opened a Strava original upload such as `swim.fit.gz`.
+    if let Some(Value::Array(lines)) = report.get_mut("left_out") {
+        lines.retain(|line| {
+            let line = line.as_str().unwrap_or_default();
+            let about_original = line.split(": ").next().unwrap_or_default().ends_with(".fit.gz");
+            let as_in_2_1_0 = line.ends_with(": not a training or recovery file")
+                || line.ends_with(": named in activities.csv and not in the export");
+            !about_original || as_in_2_1_0
+        });
+    }
     if !has_fit {
         return report;
     }
@@ -310,7 +324,10 @@ fn report_as_2_1_0(mut report: Value, has_fit: bool) -> Value {
 /// True when a step's input names a FIT file.
 fn has_fit_file(step: &Value) -> bool {
     let input = &step["input"];
-    let name_is_fit = |name: &str| name.to_ascii_lowercase().ends_with(".fit");
+    let name_is_fit = |name: &str| {
+        let lower = name.to_ascii_lowercase();
+        lower.ends_with(".fit") || lower.ends_with(".fit.gz")
+    };
     input["name"].as_str().is_some_and(name_is_fit)
         || input["files"].as_object().is_some_and(|files| files.keys().any(|name| name_is_fit(name)))
 }

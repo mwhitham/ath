@@ -79,3 +79,34 @@ Every other import keeps its 2.1.0 output. Tests: `tests/import_fit.rs`;
 `tests/import_garmin.rs` and `tests/cli_golden.rs` compare with 2.1.0 through
 `tests/import_support/fit_fold.rs`, which puts each recording's readings back into
 the workout and requires them to equal what 2.1.0 stored.
+
+## 6. Every import fills `sport` and `machine`, and three importers read more (spec section 7)
+
+Each importer fills a workout's `sport` and `machine` from the source's own label,
+with `field_basis.machine: source` (D297). A label that does not say where the
+athlete trained gives machine `unknown`. Matching then fills an `unknown` machine
+from the athlete's saved default for the sport, with `field_basis.machine:
+preference_default`; a source's own machine is never replaced. The label tables are
+in `src/import/labels.rs`.
+
+- **Apple Health.** A workout gains `environment` from `HKIndoorWorkout`,
+  `HKWeatherTemperature`, and `HKWeatherHumidity`, totals from `WorkoutStatistics`
+  when its attributes and metadata do not give them, `HKElevationAscended`,
+  `HKElevationDescended`, `HKAverageSpeed`, and `HKMaximumSpeed`. Cycling power,
+  cadence, and speed records inside a workout become device recordings linked to
+  it, with its pauses; one outside every workout is counted under the new skip
+  reason "cycling readings outside any workout". The cycling threshold power
+  estimate becomes an intensity reference with `basis: device`, written only when
+  the value changed. These types were counted before as "unmapped HealthKit type".
+- **WHOOP.** A "yes" to "Feeling sick or unwell?" is an `illness` report, and a
+  "yes" to an injury or pain question an `injury` report (D310). The import key
+  keeps the 2.1.0 kind, so a report stored before 3.0.0 is corrected, not doubled.
+- **Strava.** A row's original FIT upload, plain or `.fit.gz`, is read with the FIT
+  reader: its readings become recordings linked to the row's workout, and its
+  totals, laps, sport, machine, and zone settings join it. An upload that cannot be
+  read is left out with the reason. Strava's own power columns stay under their
+  own names (D323, rule 10).
+
+Tests: `tests/import_labels.rs`. The 2.1.0 comparisons remove the new workout fields
+and read the new report kinds back as `note` and `soreness` through
+`tests/import_support/v3_0_0.rs`.

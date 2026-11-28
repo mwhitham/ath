@@ -1455,6 +1455,17 @@ is not saved over a maximum from a test, the recordings, or a person (D321). A f
 whose fingerprint is already stored under another name is left out with the stored
 record's ID.
 
+Every provider import fills a workout's `sport` and `machine` from the source's
+label, with `field_basis.machine: source`; an `unknown` machine then takes the
+athlete's saved default for the sport, with `field_basis.machine:
+preference_default` (D297). An Apple Health workout also gains `environment` from
+its indoor flag and the weather, and its `WorkoutStatistics` totals; its cycling
+power, cadence, and speed become device recordings, and Apple's cycling threshold
+power estimate an `intensity_reference` with `basis: device`. A WHOOP journal "yes"
+to feeling sick is an `illness` report, and a "yes" to an injury or pain question an
+`injury` report (D310). A Strava row's original FIT upload is read as a FIT file
+whose readings join the row's workout.
+
 An empty destination at database revision zero adopts the package database ID and
 exact database revision. A nonempty destination may merge only a package with the
 same database ID. A different database ID is refused.

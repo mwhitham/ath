@@ -281,6 +281,8 @@ pub fn workout_from_json(
     }
     let has_activity_type = data.contains_key("activity_type");
     data.insert("field_basis".into(), provider_basis(has_activity_type));
+    let labels = data.get("activity_type").and_then(Value::as_str).and_then(super::labels::garmin);
+    super::labels::fill(&mut data, labels);
     Ok(Workout { data, understood, preserved, untimed: 0 })
 }
 
@@ -620,8 +622,9 @@ mod tests {
         let workout = workout_from_json("preview", named.as_object().unwrap(), RECEIVED).unwrap();
         assert_eq!(
             workout.data["field_basis"],
-            serde_json::json!({ "value": "provider", "activity_type": "provider_label" })
+            serde_json::json!({ "value": "provider", "activity_type": "provider_label", "machine": "source" })
         );
+        assert_eq!((workout.data["sport"].as_str(), workout.data["machine"].as_str()), (Some("running"), Some("none")));
         let unnamed = serde_json::json!({ "activityId": "1003", "startTimeGMT": "2026-01-02T15:00:00.000Z" });
         let workout = workout_from_json("preview", unnamed.as_object().unwrap(), RECEIVED).unwrap();
         assert_eq!(workout.data["field_basis"], serde_json::json!({ "value": "provider" }));

@@ -133,6 +133,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "clap",
+ "flate2",
  "quick-xml",
  "rusqlite",
  "ryu-js",

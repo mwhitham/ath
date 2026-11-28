@@ -24,6 +24,7 @@ pub mod fit_workout;
 pub mod garmin;
 pub mod input;
 pub mod instant;
+pub mod labels;
 pub mod mapping;
 pub mod oura;
 pub mod provider;

@@ -13,6 +13,8 @@
 //!   (D321).
 //! - [`workout_with_same_file`]: a workout whose file fingerprint is already
 //!   stored is the same file under another name (D307).
+//! - [`fill_machine_default`]: a workout whose label gives a sport but no
+//!   machine takes the athlete's saved default for that sport (D297).
 
 use std::collections::HashMap;
 
@@ -186,8 +188,36 @@ fn stored_device_values(connection: &Connection, quantity: IntensityQuantity) ->
     Ok(out)
 }
 
-/// A current workout stored from a file with this fingerprint: its ID and file name.
-pub(crate) fn workout_with_same_file(connection: &Connection, sha256: &str) -> Result<Option<(String, String)>> {
+/// Fill an unknown machine from the athlete's saved default for the workout's
+/// sport, with `field_basis.machine: preference_default` (D297). A source's
+/// own machine is never replaced.
+pub(crate) fn fill_machine_default(preferences: Option<&crate::model::AthletePreferences>, data: &mut Value) {
+    if data.get("machine").and_then(Value::as_str) != Some(Machine::Unknown.as_str()) {
+        return;
+    }
+    let Some(sport) = data.get("sport").and_then(Value::as_str).and_then(Sport::parse) else { return };
+    let Some(default) = crate::follow_up::default_machine(preferences, sport) else { return };
+    if default.machine == Machine::Unknown {
+        return;
+    }
+    data["machine"] = Value::String(default.machine.as_str().into());
+    if let Some(details) = &default.machine_details {
+        data["machine_details"] = crate::json::to_value(details);
+    }
+    if !data.get("field_basis").is_some_and(Value::is_object) {
+        data["field_basis"] = Value::Object(Default::default());
+    }
+    data["field_basis"]["machine"] = Value::String("preference_default".into());
+}
+
+/// A current workout an import by the same route stored from a file with this
+/// fingerprint: its ID and file name. Another route's workout from the same
+/// file is a different source's record of it, so it does not count.
+pub(crate) fn workout_with_same_file(
+    connection: &Connection,
+    sha256: &str,
+    match_key_method: &str,
+) -> Result<Option<(String, String)>> {
     let found: Option<(String, String)> = connection
         .query_row(
             "SELECT workout_sessions.record_id, record_revisions.record_json FROM workout_sessions
@@ -195,8 +225,10 @@ pub(crate) fn workout_with_same_file(connection: &Connection, sha256: &str) -> R
              JOIN record_revisions ON record_revisions.record_id = records.record_id
               AND record_revisions.revision = records.current_revision
              WHERE workout_sessions.original_file_sha256 = ?1 AND records.is_deleted = 0
+               AND EXISTS (SELECT 1 FROM record_import_keys AS keys
+                           WHERE keys.record_id = records.record_id AND keys.match_key_method = ?2)
              ORDER BY records.created_at, records.record_id LIMIT 1",
-            [sha256],
+            [sha256, match_key_method],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;

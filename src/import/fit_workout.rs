@@ -173,20 +173,36 @@ fn workout(
     let name = if index == 0 { file.name.to_string() } else { format!("{} (session {})", file.name, index + 1) };
     data.insert("name".into(), Value::String(name));
     data.insert("provider_record_id".into(), Value::String(file.key.into()));
-    let sport = labels.map(|(sport, _)| sport);
-    let totals = session.map(|session| summaries(&session.totals, sport)).unwrap_or_default();
-    data.insert("source_reported_summaries".into(), Value::Array(totals));
+    data.insert("source_reported_summaries".into(), Value::Array(Vec::new()));
     let label = session.and_then(activity_label);
     if let Some(label) = &label {
         data.insert("activity_type".into(), Value::String(label.clone()));
     }
-    let mut basis = provider_basis(label.is_some());
-    if let Some((sport, machine)) = labels {
-        data.insert("sport".into(), Value::String(sport.as_str().into()));
-        data.insert("machine".into(), Value::String(machine.as_str().into()));
-        basis["machine"] = Value::String("source".into());
+    data.insert("field_basis".into(), provider_basis(label.is_some()));
+    add_fit_fields(&mut data, file, activity, (start_ms, end_ms), session, labels, index);
+    data
+}
+
+/// Add what a FIT file says about a workout to its data: the device's totals,
+/// sport and machine, the weather, laps, the file's fingerprint, and the
+/// settings kept under `supplied_fields`. The totals and sport and machine
+/// replace what the data held, because the file is the device's own record.
+pub fn add_fit_fields(
+    data: &mut Map<String, Value>,
+    file: &FitFile<'_>,
+    activity: &FitActivity,
+    (start_ms, end_ms): (i64, i64),
+    session: Option<&FitPeriod>,
+    labels: Option<(Sport, Machine)>,
+    index: usize,
+) {
+    let sport = labels.map(|(sport, _)| sport);
+    if let Some(session) = session {
+        data.insert("source_reported_summaries".into(), Value::Array(summaries(&session.totals, sport)));
     }
-    data.insert("field_basis".into(), basis);
+    if let Some((sport, machine)) = labels {
+        super::labels::fill(data, Some((sport, machine)));
+    }
     if index == 0 {
         let mut environment = Map::new();
         if let Some(temperature) = activity.weather_temperature_c {
@@ -224,6 +240,7 @@ fn workout(
     }
     let digest = sha256_hex_bytes(file.bytes);
     let base_name = file.name.rsplit('/').next().unwrap_or(file.name);
+    let base_name = base_name.strip_suffix(".gz").unwrap_or(base_name);
     let mut original = json!({
         "sha256": digest,
         "format": "fit",
@@ -235,7 +252,10 @@ fn workout(
         original["entry"] = Value::String(file.name.into());
     }
     data.insert("original_file".into(), original);
-    let mut supplied = Map::new();
+    let mut supplied = match data.remove("supplied_fields") {
+        Some(Value::Object(fields)) => fields,
+        _ => Map::new(),
+    };
     let resting = activity
         .session_zones
         .get(&index)
@@ -253,7 +273,47 @@ fn workout(
     if !supplied.is_empty() {
         data.insert("supplied_fields".into(), Value::Object(supplied));
     }
-    data
+}
+
+/// What a FIT file adds to a workout another file describes, such as a Strava
+/// row: its span, first session, and labels.
+pub struct FitPlan<'a> {
+    pub span: (i64, i64),
+    pub session: Option<&'a FitPeriod>,
+    pub labels: Option<(Sport, Machine)>,
+}
+
+/// Plan a FIT file as the readings of one workout: the whole file, read as
+/// its first session. None when it has no timed record and no session.
+pub fn plan_for_workout(activity: &FitActivity) -> Option<FitPlan<'_>> {
+    let periods = workout_periods(activity);
+    let start = periods.iter().map(|period| period.0).min()?;
+    let end = periods.iter().map(|period| period.1).max()?;
+    let session = periods.first().and_then(|period| period.2);
+    let labels = session.and_then(|session| sport_and_machine(session, activity.manufacturer));
+    Some(FitPlan { span: (start, end), session, labels })
+}
+
+/// Add the recordings and device settings of a FIT file planned with
+/// [`plan_for_workout`], linked to that workout.
+#[allow(clippy::too_many_arguments)]
+pub fn add_fit_children(
+    sink: &mut CandidateSink<'_>,
+    source_id: &str,
+    received_at: &str,
+    file: &FitFile<'_>,
+    activity: &FitActivity,
+    plan: &FitPlan<'_>,
+    workout_key: &str,
+    workout_id: &str,
+) -> Result<()> {
+    for line in &activity.left_out {
+        sink.leave_out(format!("{}: {line}", file.name));
+    }
+    let records: Vec<&FitRecord> = activity.records.iter().collect();
+    let (sport, machine) = plan.labels.map_or((None, None), |(sport, machine)| (Some(sport), Some(machine)));
+    add_recordings(sink, source_id, received_at, file, activity, &records, workout_key, workout_id, sport, machine)?;
+    add_settings(sink, received_at, file, activity, workout_key, plan.span.0, sport, machine)
 }
 
 fn sha256_hex_bytes(bytes: &[u8]) -> String {

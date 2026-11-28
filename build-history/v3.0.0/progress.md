@@ -8,7 +8,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 2 | Shared shapes, `record_types` lookup table, migration step 8, version 3.0.0, retired workout fields | done |
 | 3 | New record types and fields | done |
 | 4 | Follow-up questions and `ath log` | done |
-| 5 | Recordings and import changes | in progress: recordings and the FIT reader done; Apple, WHOOP, and Strava next |
+| 5 | Recordings and import changes | done |
 | 6 | Calculations and their research | not started |
 | 7 | References and lookup command | not started |
 | 8 | Core and WebAssembly | not started |
@@ -255,4 +255,48 @@ These follow the guide and the decisions. Each is open to review.
 33. **Rowing-machine and ski-erg power is marked `computed_by_source`** whatever the
     manufacturer, because those monitors work out watts from the flywheel (D323,
     rule 14).
+
+## Step 5, part 3: Apple, WHOOP, and Strava
+
+- Every importer fills `sport` and `machine` from its label (`src/import/labels.rs`),
+  and matching fills an `unknown` machine from the athlete's saved default (D297).
+- Apple: indoor flag and weather as `environment`; `WorkoutStatistics`, climb,
+  descent, and speed totals; cycling power, cadence, and speed as recordings with
+  pauses; the cycling threshold power estimate as a device intensity reference.
+- WHOOP: a "yes" to feeling sick is an illness report, and a "yes" to an injury
+  or pain question an injury report (D310).
+- Strava: original FIT uploads, plain or `.fit.gz`, give the row's workout its
+  recordings, totals, laps, sport, machine, and settings.
+- The provider matcher now links recordings to their workout and applies the device
+  setting rule, as the keyed matcher does.
+- The changes are in [cli-changes.md](appendix/cli-changes.md), change 6.
+- Step 5 is done: release gates 1 and 3 pass (`tests/recordings.rs`).
+- Tests: 841 Rust tests and 103 npm tests pass; 16 are ignored.
+
+34. **Apple running power and running speed stay sample series,** as 2.1.0 stores
+    them. Only the cycling types, which 2.1.0 did not read, become recordings.
+    Moving the running types would change where every earlier Apple import keeps
+    them; it can be a later change.
+35. **An Apple workout has no `original_file`.** The smallest file that holds it is
+    the whole `export.xml`, which changes with every export, so a fingerprint would
+    make each new export rewrite every workout.
+36. **`HKWeatherHumidity` from 0 to 100 is the percent itself;** from 100 to 10,000
+    it is divided by 100, because exports write `7600 %` for 76%.
+37. **Apple's cycling threshold power has machine `unknown`,** because Apple does
+    not say whether the rides were on a trainer. It applies automatically only after
+    the athlete says which machine (D295).
+38. **The saved default machine fills only `unknown`.** A machine the source named
+    is never replaced.
+39. **The WHOOP import key keeps the 2.1.0 kind,** so re-importing an export saved
+    before 3.0.0 corrects the old report instead of adding a second one. Only a
+    2.1.0 note becomes an illness and only a 2.1.0 soreness report an injury.
+40. **A Strava row's original FIT file gives the sport and machine,** because the
+    device's label says more than the typed activity type.
+41. **A renamed copy is found only within one route.** The same FIT file imported
+    from Garmin and from Strava stays two records, one per source.
+42. **A cycling reading belongs to the first workout whose time holds it.** One
+    outside every workout is counted as left out.
+43. **An Apple workout's own climb wins over the climb worked out from its route,**
+    and a `WorkoutStatistics` total fills a total only when the workout's
+    attributes and metadata do not give it.
 

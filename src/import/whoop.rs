@@ -293,6 +293,10 @@ impl Reader<'_, '_> {
             if activity.is_some() {
                 field_basis.activity_type = Some(ActivityTypeBasis::ProviderLabel);
             }
+            let labels = activity.as_deref().and_then(super::labels::whoop);
+            if labels.is_some() {
+                field_basis.machine = Some(MachineBasis::Source);
+            }
             let data = WorkoutSessionData {
                 source_id: self.source_id.clone(),
                 provider_record_id: None,
@@ -319,8 +323,8 @@ impl Reader<'_, '_> {
                 route: None,
                 source_reported_summaries: source_reported_summaries(&aggregates),
                 segments: None,
-                sport: None,
-                machine: None,
+                sport: labels.map(|(sport, _)| sport),
+                machine: labels.map(|(_, machine)| machine),
                 machine_details: None,
                 environment: None,
                 original_file: None,
@@ -363,10 +367,13 @@ impl Reader<'_, '_> {
             if let Some(notes) = cell(row, &["Notes"]) {
                 note = format!("{note} — {notes}");
             }
+            // The key keeps the 2.1.0 kind, so a later import corrects a report
+            // stored before 3.0.0 instead of adding a second one.
             let kind = journal_kind(&question);
+            let reported_kind = problem_kind(kind, &question, affirmative).unwrap_or(kind);
             let reported_at = normalized_utc(&reported)?;
             let receipt = timestamp_receipt(&reported_text.unwrap_or_default(), offset.as_deref());
-            let data = match kind {
+            let data = match reported_kind {
                 JournalKind::Nutrition => RecordData::NutritionEntry(NutritionEntryData {
                     reported_at: reported_at.clone(),
                     input_reported_at: receipt,
@@ -417,6 +424,28 @@ impl JournalKind {
             JournalKind::Nutrition => "nutrition",
             JournalKind::Report(report_type) => report_type.as_str(),
         }
+    }
+}
+
+/// An illness or injury the athlete answered yes to (D310): "Feeling sick or
+/// unwell?" is an illness, and a question about an injury or pain is an
+/// injury. Only a 2.1.0 note becomes an illness and only a 2.1.0 soreness
+/// report an injury, so a question 2.1.0 read as sleep or stress keeps its
+/// kind. A "no" keeps the 2.1.0 kind.
+fn problem_kind(kind: JournalKind, question: &str, affirmative: bool) -> Option<JournalKind> {
+    if !affirmative {
+        return None;
+    }
+    let lower = question.to_lowercase();
+    let any = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    match kind {
+        JournalKind::Report(AthleteReportType::Note) if any(&["sick", "unwell", "illness", " ill"]) => {
+            Some(JournalKind::Report(AthleteReportType::Illness))
+        }
+        JournalKind::Report(AthleteReportType::Soreness) if any(&["injur", "pain"]) => {
+            Some(JournalKind::Report(AthleteReportType::Injury))
+        }
+        _ => None,
     }
 }
 
@@ -683,5 +712,19 @@ mod tests {
         assert_eq!(journal_kind("Practice mediation or breathwork?"), JournalKind::Report(AthleteReportType::Stress));
         assert_eq!(journal_kind("Read in bed?"), JournalKind::Report(AthleteReportType::SleepQuality));
         assert_eq!(journal_kind("Feeling sick or unwell?"), JournalKind::Report(AthleteReportType::Note));
+    }
+
+    #[test]
+    fn a_yes_to_sick_or_injured_is_an_illness_or_injury_report() {
+        let illness = Some(JournalKind::Report(AthleteReportType::Illness));
+        let injury = Some(JournalKind::Report(AthleteReportType::Injury));
+        let kind = |question: &str, yes: bool| problem_kind(journal_kind(question), question, yes);
+        assert_eq!(kind("Feeling sick or unwell?", true), illness);
+        assert_eq!(kind("Feeling sick or unwell?", false), None);
+        assert_eq!(kind("Have any injuries or pain?", true), injury);
+        assert_eq!(kind("Experiencing muscle pain?", true), injury);
+        assert_eq!(kind("Feel sore?", true), None);
+        assert_eq!(kind("Pain medication before bed?", true), None, "2.1.0 read it as sleep");
+        assert_eq!(kind("Have any alcoholic drinks?", true), None);
     }
 }

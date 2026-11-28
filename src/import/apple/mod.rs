@@ -55,7 +55,7 @@ use super::instant::{normalized_utc, parse_instant};
 use super::provider::{CandidateSink, ProviderReader};
 use scratch::Scratch;
 use writers::{Device, Spaces, Writers};
-use xml::{ActivityRecord, PointRecord, SeriesRecord, SleepFragment, WorkoutRecord};
+use xml::{ActivityRecord, PointRecord, RecordingSample, SeriesRecord, SleepFragment, ThresholdSample, WorkoutRecord};
 
 pub use ecg::{beats_from_ecg, is_usable_rhythm, parse_ecg_csv, EcgBeats, EcgProblem, EcgRecording};
 pub use writers::{parse_device, vendor_of, writer_slug};
@@ -124,6 +124,9 @@ struct WorkoutMeta {
     elevation_gain_m: Option<f64>,
     splits_from: Option<usize>,
     route_summaries_calculated: bool,
+    /// The workout states its own climb (`HKElevationAscended`), which wins
+    /// over a climb worked out from its route (3.0.0).
+    has_source_elevation: bool,
 }
 
 /// A beat-derived RMSSD that waits until ECG readings have been planned.
@@ -200,12 +203,18 @@ impl<'s, 'a> Import<'s, 'a> {
     }
 
     fn add(&mut self, stage: Stage, candidate: Candidate) -> Result<()> {
-        match self.sink.add(candidate) {
+        self.add_with_id(stage, candidate).map(|_| ())
+    }
+
+    /// Stage a candidate and return its staged ID, or none when its problem
+    /// is kept for later.
+    fn add_with_id(&mut self, stage: Stage, candidate: Candidate) -> Result<Option<String>> {
+        match self.sink.add_with_id(candidate) {
             Err(Error::Invalid(error)) => {
                 Deferred::keep(&mut self.deferred.invalid, stage, Error::Invalid(error));
-                Ok(())
+                Ok(None)
             }
-            other => other,
+            other => other.map(Some),
         }
     }
 
@@ -365,7 +374,7 @@ impl<'s, 'a> Import<'s, 'a> {
             };
             matched.insert(found);
             let route = &present[found].1;
-            if route.elevation_gain_m > 0.0 {
+            if route.elevation_gain_m > 0.0 && !workout.has_source_elevation {
                 workout.elevation_gain_m = Some(route.elevation_gain_m);
                 workout.route_summaries_calculated = true;
             }
@@ -473,6 +482,19 @@ impl<'s, 'a> Import<'s, 'a> {
         if !record.activity.is_empty() {
             field_basis.activity_type = Some(ActivityTypeBasis::ProviderLabel);
         }
+        let labels = super::labels::apple(&record.activity, record.indoor);
+        if labels.is_some() {
+            field_basis.machine = Some(MachineBasis::Source);
+        }
+        // `indoor` comes only from the workout's own flag (D323, rule 8).
+        let environment = Environment {
+            altitude_m: None,
+            temperature_c: record.weather_temperature_c,
+            humidity_pct: record.weather_humidity_pct,
+            indoor: record.indoor,
+        };
+        let has_environment =
+            environment.temperature_c.is_some() || environment.humidity_pct.is_some() || environment.indoor.is_some();
         if meta.route_summaries_calculated {
             field_basis.route_summaries = Some(RouteSummariesBasis::CalculatedOnImport);
         }
@@ -482,6 +504,8 @@ impl<'s, 'a> Import<'s, 'a> {
             fields
         });
         let zone = record.source_time_zone.as_deref();
+        let zone_owned = record.source_time_zone.clone();
+        let (meta_start_ms, meta_end_ms) = (meta.start_ms, meta.end_ms);
         let data = WorkoutSessionData {
             source_id,
             provider_record_id: None,
@@ -505,20 +529,143 @@ impl<'s, 'a> Import<'s, 'a> {
             route: (!route.is_empty()).then_some(route),
             source_reported_summaries: source_reported_summaries(&aggregates),
             segments,
-            sport: None,
-            machine: None,
+            sport: labels.map(|(sport, _)| sport),
+            machine: labels.map(|(_, machine)| machine),
             machine_details: None,
-            environment: None,
+            environment: has_environment.then_some(environment),
             original_file: None,
         };
-        self.add(
+        let workout_id = self.add_with_id(
             Stage::Workouts,
             Candidate::new(
                 RecordData::WorkoutSession(data),
                 MatchKey::session(RecordType::WorkoutSession, &start_at),
                 Section::Record,
             ),
-        )
+        )?;
+        let (Some(workout_id), Some(start_ms), Some(end_ms)) = (workout_id, meta_start_ms, meta_end_ms) else {
+            return Ok(());
+        };
+        self.cycling_recordings(&workout_id, &start_at, start_ms, end_ms, &record.timers, zone_owned.as_deref())
+    }
+
+    /// The cycling readings inside a workout's time, as one device recording
+    /// per source and quantity, linked to the workout (3.0.0). A reading is
+    /// used by the first workout it falls in.
+    fn cycling_recordings(
+        &mut self,
+        workout_id: &str,
+        workout_start: &str,
+        start_ms: i64,
+        end_ms: i64,
+        timers: &[(i64, bool)],
+        zone: Option<&str>,
+    ) -> Result<()> {
+        type Row = (String, String, i64, i64, String, f64);
+        let rows: Vec<Row> = self
+            .scratch
+            .connection()
+            .prepare_cached(
+                "SELECT source_id, quantity, start_ms, end_ms, input_start, value FROM cycling
+                 WHERE used = 0 AND start_ms >= ?1 AND start_ms <= ?2 ORDER BY source_id, quantity, start_ms, seq",
+            )?
+            .query_map(params![start_ms, end_ms], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        self.scratch.connection().execute(
+            "UPDATE cycling SET used = 1 WHERE used = 0 AND start_ms >= ?1 AND start_ms <= ?2",
+            params![start_ms, end_ms],
+        )?;
+        let mut index = 0;
+        while index < rows.len() {
+            let (source_id, quantity) = (rows[index].0.clone(), rows[index].1.clone());
+            let mut end = index;
+            while end < rows.len() && rows[end].0 == source_id && rows[end].1 == quantity {
+                end += 1;
+            }
+            let group = &rows[index..end];
+            index = end;
+            let Some(quantity) = RecordingQuantity::parse(&quantity) else { continue };
+            let first_ms = group[0].2;
+            let held = group.iter().any(|row| row.3 > row.2);
+            let readings: Vec<Reading> = group
+                .iter()
+                .map(|row| Reading {
+                    offset_ms: (row.2 - first_ms) as u64,
+                    value: ReadingValue::Number(row.5),
+                    duration_ms: held.then_some((row.3 - row.2) as u64),
+                })
+                .collect();
+            let last_ms = group.iter().map(|row| row.3).max().unwrap_or(first_ms);
+            let unit = match quantity {
+                RecordingQuantity::Power => "W",
+                RecordingQuantity::Cadence => "rpm",
+                _ => "m/s",
+            };
+            let start_at = iso_string(first_ms)?;
+            let mut stops = timers.to_vec();
+            stops.sort_by_key(|(at, _)| *at);
+            let mut pauses = Vec::new();
+            let mut stopped: Option<i64> = None;
+            for (at, is_stop) in stops {
+                match (is_stop, stopped) {
+                    (true, None) => stopped = Some(at),
+                    (false, Some(stop)) => {
+                        if stop >= first_ms && stop <= last_ms {
+                            pauses.push(RecordingPause {
+                                start_offset_ms: (stop - first_ms) as u64,
+                                end_offset_ms: (at.max(stop) - first_ms) as u64,
+                            });
+                        }
+                        stopped = None;
+                    }
+                    _ => {}
+                }
+            }
+            let mut data = DeviceRecordingData {
+                source_id: source_id.clone(),
+                provider_record_id: None,
+                provider_reporting_periods: None,
+                received_at: self.sink.received_at().to_string(),
+                received_at_basis: ReceivedAtBasis::ImportTime,
+                supplied_fields: None,
+                field_basis: Some(FieldBasis {
+                    activity_type: None,
+                    value: Some(ValueBasis::Provider),
+                    route_summaries: None,
+                    machine: None,
+                }),
+                quantity,
+                unit: unit.to_string(),
+                reading_kind: if held { ReadingKind::IntervalHeld } else { ReadingKind::Instant },
+                start_at: start_at.clone(),
+                end_at: start_at,
+                input_start_timestamp: xml::timestamp_receipt(&group[0].4, zone),
+                window_ms: 1000,
+                reading_count: 0,
+                workout_session_id: Some(workout_id.to_string()),
+                source_device_id: None,
+                computed_by_source: None,
+                pauses: (!pauses.is_empty()).then_some(pauses),
+                blocks: Vec::new(),
+            };
+            data.fill_from_readings(&readings);
+            let key = MatchKey::unique(vec![
+                KeyPart::text("device_recording"),
+                KeyPart::Source,
+                KeyPart::text(quantity.as_str()),
+                KeyPart::text(workout_start),
+            ]);
+            self.add(
+                Stage::Samples,
+                Candidate::new(RecordData::DeviceRecording(data), key, Section::Sample).with_readings(readings),
+            )?;
+        }
+        Ok(())
     }
 
     // ---- Sleep --------------------------------------------------------------
@@ -751,6 +898,11 @@ impl<'s, 'a> Import<'s, 'a> {
     // ---- Finish ---------------------------------------------------------------
 
     fn finish(mut self) -> Result<()> {
+        let unused: i64 =
+            self.scratch.connection().query_row("SELECT count(*) FROM cycling WHERE used = 0", [], |row| row.get(0))?;
+        if unused > 0 {
+            self.sink.skip_count("cycling readings outside any workout", unused as u64);
+        }
         if self.short_windows > 0 {
             self.sink.skip_count("HRV beat windows too short or sparse for RMSSD", self.short_windows);
         }
@@ -1075,7 +1227,70 @@ impl Night {
     }
 }
 
+/// The `calculation_version` of a device setting `ath` copies from an Apple export.
+const APPLE_SETTINGS_VERSION: &str = "apple-settings/1";
+
 impl xml::Events for Import<'_, '_> {
+    fn recording(&mut self, reading: RecordingSample) -> Result<()> {
+        let writer = self.writers.resolve(self.sink, &reading.writer, &reading.device_raw, &reading.on_day);
+        self.scratch
+            .connection()
+            .prepare_cached(
+                "INSERT INTO cycling (source_id, quantity, start_ms, end_ms, input_start, value)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?
+            .execute(params![
+                writer.source_id,
+                reading.quantity.as_str(),
+                reading.start_ms,
+                reading.end_ms,
+                reading.input_start,
+                reading.value
+            ])?;
+        Ok(())
+    }
+
+    /// Apple's cycling threshold power estimate, as an intensity reference
+    /// with `basis: device` (D303). Apple does not say whether the ride was on
+    /// a trainer, so its machine is `unknown` until the athlete says.
+    fn threshold(&mut self, setting: ThresholdSample) -> Result<()> {
+        let data = serde_json::json!({
+            "authorship": {
+                "author": {
+                    "author_type": "tool",
+                    "tool": "ath",
+                    "tool_version": ATHLETIC_STANDARD_VERSION,
+                    "calculation_version": APPLE_SETTINGS_VERSION,
+                },
+                "authored_at": self.sink.received_at(),
+                "evidence": [],
+                "content_version": 1,
+                "status": "active",
+            },
+            "quantity": "threshold_power",
+            "value": setting.value_w,
+            "unit": "W",
+            "sport": "cycling",
+            "machine": "unknown",
+            "effective_date": &setting.at[..10],
+            "basis": "device",
+            "method": "apple_cycling_functional_threshold_power",
+            "note": format!("Apple's estimate of cycling threshold power, written by {}.", setting.writer),
+        });
+        let record = RecordData::decode(RecordType::IntensityReference, &json::parse(&data.to_string())?)?;
+        let key = MatchKey::unique(vec![
+            KeyPart::text("intensity_reference"),
+            KeyPart::text("cycling_functional_threshold_power"),
+            KeyPart::text(&setting.writer),
+            KeyPart::text(&setting.at),
+        ]);
+        self.add(
+            Stage::Summaries,
+            Candidate::new(record, key, Section::Report)
+                .with_rule(super::candidate::CandidateRule::DeviceSetting { at: setting.at }),
+        )
+    }
+
     fn sleep_opened(&mut self, writer: &str, device_raw: &str, on_day: &str) -> Result<()> {
         self.writers.resolve(self.sink, writer, device_raw, on_day);
         Ok(())
@@ -1214,6 +1429,7 @@ impl xml::Events for Import<'_, '_> {
             elevation_gain_m: None,
             splits_from: None,
             route_summaries_calculated: false,
+            has_source_elevation: workout.aggregates.iter().any(|(name, _)| name == "elevation_gain_m"),
         });
         let stored = StoredWorkout { record: workout, source_id: writer.source_id, manual: writer.manual };
         let body = serde_json::to_string(&stored).map_err(|error| Error::other(error.to_string()))?;

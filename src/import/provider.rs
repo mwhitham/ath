@@ -713,6 +713,9 @@ fn match_plan(
     }
     staging.commit()?;
 
+    let preferences = crate::follow_up::preferences(connection)?;
+    let mut linker = super::rules::Linker::default();
+    let mut settings = super::rules::DeviceSettings::default();
     let mut after = None;
     loop {
         let rows = staging.rows_after(after, IMPORT_BATCH_RECORDS)?;
@@ -738,6 +741,16 @@ fn match_plan(
                         map.insert("source_id".into(), Value::String(final_id.clone()));
                     }
                 }
+            }
+            if row.record_type == RecordType::WorkoutSession.as_str() {
+                super::rules::fill_machine_default(preferences.as_ref(), &mut data);
+            }
+            // A recording of a workout in conflict is refused with the import,
+            // so only the workout's ID matters here.
+            let _ = linker.link(&row.record_type, &mut data);
+            let rule = row.rule_json.as_deref().and_then(super::staging::parse_rule);
+            if let Some(super::candidate::CandidateRule::DeviceSetting { at }) = &rule {
+                super::rules::date_device_setting(connection, &mut data, at)?;
             }
             let data_json = json::to_string(&data);
 
@@ -781,6 +794,18 @@ fn match_plan(
                 }
             }
             let Some(current) = current else {
+                // A device setting the device already held is not written
+                // again (D303). No provider route reads a maximum heart rate
+                // setting, so D321 does not arise here.
+                let action = match &rule {
+                    Some(_) if settings.decide(connection, &data, "")? != super::rules::Setting::Write => {
+                        Action::LeftOut
+                    }
+                    _ => Action::New,
+                };
+                if action == Action::New {
+                    linker.note(&row.record_type, &row.record_id, Some(&row.record_id));
+                }
                 staging.decide(
                     row.position,
                     &Decision {
@@ -788,7 +813,7 @@ fn match_plan(
                         data_json: &data_json,
                         match_key: &match_key,
                         collision_group: collision_group.as_deref(),
-                        action: Action::New,
+                        action,
                         current_revision: None,
                     },
                 )?;
@@ -814,8 +839,16 @@ fn match_plan(
                 )?;
                 continue;
             }
-            let action =
-                if same_logical_data(&current.data.to_value(), &data) { Action::Matching } else { Action::Changed };
+            linker.note(&row.record_type, &row.record_id, Some(&current.record_id));
+            let stored = current.data.to_value();
+            let mut data = data;
+            if rule.is_some() {
+                if let Some(authored_at) = stored.pointer("/authorship/authored_at").cloned() {
+                    data["authorship"]["authored_at"] = authored_at;
+                }
+            }
+            let data_json = json::to_string(&data);
+            let action = if same_logical_data(&stored, &data) { Action::Matching } else { Action::Changed };
             staging.decide(
                 row.position,
                 &Decision {
@@ -911,6 +944,7 @@ fn match_keyed(
     let mut deleted_source_groups = std::collections::HashSet::new();
     // Groups left out whole: a file already imported under another name.
     let mut left_out_groups = std::collections::HashSet::new();
+    let preferences = crate::follow_up::preferences(connection)?;
     let mut linker = super::rules::Linker::default();
     let mut settings = super::rules::DeviceSettings::default();
     let mut after = None;
@@ -960,6 +994,9 @@ fn match_keyed(
                     None => return Err(Error::other("A staged candidate names an unknown source")),
                 }
             }
+            if row.record_type == RecordType::WorkoutSession.as_str() {
+                super::rules::fill_machine_default(preferences.as_ref(), &mut data);
+            }
             if row.group_seq.is_some() && left_out_groups.contains(&seq) {
                 linker.note(&row.record_type, &row.record_id, None);
                 staging.decide(row.position, &decision)?;
@@ -992,8 +1029,10 @@ fn match_keyed(
             let Some(current) = record_by_import_key(connection, &route.match_key_method, &match_key)? else {
                 if row.record_type == RecordType::WorkoutSession.as_str() {
                     let sha = data.pointer("/original_file/sha256").and_then(Value::as_str);
-                    if let Some((stored_id, stored_name)) =
-                        sha.map(|sha| super::rules::workout_with_same_file(connection, sha)).transpose()?.flatten()
+                    if let Some((stored_id, stored_name)) = sha
+                        .map(|sha| super::rules::workout_with_same_file(connection, sha, &route.match_key_method))
+                        .transpose()?
+                        .flatten()
                     {
                         report.left_out.push((
                             seq,

@@ -270,6 +270,14 @@ pub const SUMMARY_NAMES: &[(&str, &str, &str)] = &[
     ("energy_kcal", "energy", "kcal"),
     ("distance_m", "distance", "m"),
     ("elevation_gain_m", "elevation_gain", "m"),
+    // 3.0.0 device totals (D304).
+    ("elevation_loss_m", "elevation_loss", "m"),
+    ("average_power_w", "average_power", "W"),
+    ("max_power_w", "max_power", "W"),
+    ("average_cadence_rpm", "average_cadence", "rpm"),
+    ("max_cadence_rpm", "max_cadence", "rpm"),
+    ("average_speed_mps", "average_speed", "m/s"),
+    ("max_speed_mps", "max_speed", "m/s"),
 ];
 
 /// One session total a reader found, by its 2.1.0 name, with what the source wrote.

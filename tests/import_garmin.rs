@@ -12,7 +12,7 @@ mod route_support;
 
 use athleticstandard::import::{self, ImportOptions, SharedImport};
 use athleticstandard::json::Value;
-use athleticstandard::model::{RecordData, RecordType};
+use athleticstandard::model::{Machine, RecordData, RecordType, Sport};
 use athleticstandard::runtime::garmin_pull;
 use athleticstandard::store::read::ListOptions;
 use athleticstandard::store::Store;
@@ -201,10 +201,12 @@ fn garmin_and_strava_imports_keep_their_meaning() {
     let workout = store.get_record(&record_ids[0]).unwrap().unwrap();
     let RecordData::WorkoutSession(data) = &workout.data else { panic!("not a workout") };
     assert_eq!(data.maximum_heart_rate_bpm, None);
+    // 3.0.0 also says the machine came from the activity's label (D297).
     assert_eq!(
         athleticstandard::json::to_value(&data.field_basis),
-        serde_json::json!({ "activity_type": "provider_label", "value": "provider" })
+        serde_json::json!({ "activity_type": "provider_label", "value": "provider", "machine": "source" })
     );
+    assert_eq!((data.sport, data.machine), (Some(Sport::Running), Some(Machine::None)));
     let summary = store.get_record(&record_ids[1]).unwrap().unwrap();
     let RecordData::ProviderSummary(summary) = &summary.data else { panic!("not a summary") };
     assert_eq!(summary.summary_type, "max_heart_rate");
@@ -224,8 +226,10 @@ fn garmin_and_strava_imports_keep_their_meaning() {
     let RecordData::WorkoutSession(ride) = &ride.data else { panic!("not a workout") };
     assert_eq!(
         athleticstandard::json::to_value(&ride.field_basis),
-        serde_json::json!({ "activity_type": "provider_label", "value": "provider" })
+        serde_json::json!({ "activity_type": "provider_label", "value": "provider", "machine": "source" })
     );
+    // A Strava ride does not say whether it was on a trainer.
+    assert_eq!((ride.sport, ride.machine), (Some(Sport::Cycling), Some(Machine::Unknown)));
     // Garmin and Strava stay two sources.
     let sources: i64 = direct(store.path()).query_row("SELECT COUNT(*) FROM sources", [], |row| row.get(0)).unwrap();
     assert_eq!(sources, 2);

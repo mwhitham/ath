@@ -130,12 +130,18 @@ pub fn read_snapshot(connection: &Connection) -> Snapshot {
         .unwrap();
     let records = statement
         .query_map([], |row| {
+            let record_type: String = row.get(1)?;
+            let mut data = parse_json(row.get(4)?);
+            // The fields 3.0.0 adds on every import (`v3_0_0`).
+            if let Value::Object(map) = &mut data {
+                super::v3_0_0::as_2_1_0(&record_type, map);
+            }
             Ok(StoredRecord {
                 record_id: row.get(0)?,
-                record_type: row.get(1)?,
+                record_type,
                 current_revision: row.get(2)?,
                 is_deleted: row.get::<_, i64>(3)? == 1,
-                data: parse_json(row.get(4)?),
+                data,
                 extensions: parse_json(row.get(5)?),
             })
         })
