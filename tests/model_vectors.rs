@@ -49,6 +49,16 @@ fn as_2_1_2_issue(text: String) -> String {
 /// The one message 3.0.0 changes on purpose: the record-type list names the
 /// four record types 3.0.0 adds. Every case still runs, with that list extended.
 fn as_3_0_0_issue(text: String) -> String {
+    // 3.0.0 also adds report types, score types, and score fields (D304, D310).
+    let text = text
+        .replace(r#""note"|"session_effort""#, r#""note"|"session_effort"|"injury"|"illness""#)
+        .replace(r#"\"note\"|\"session_effort\""#, r#"\"note\"|\"session_effort\"|\"injury\"|\"illness\""#)
+        .replace(r#""time"|"reps"|"load""#, r#""time"|"reps"|"load"|"power"|"distance"|"energy""#)
+        .replace(r#"\"time\"|\"reps\"|\"load\""#, r#"\"time\"|\"reps\"|\"load\"|\"power\"|\"distance\"|\"energy\""#)
+        .replace(
+            "A score needs duration_s, reps, or weight_kg",
+            "A score needs duration_s, reps, weight_kg, power_w, distance_m, or energy_kcal",
+        );
     // Only a list of every record type, which starts with athlete_profile,
     // changes. A message that names one type stays as it was.
     if text.contains("intensity_reference") || !text.contains("athlete_profile") {

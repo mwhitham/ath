@@ -162,6 +162,8 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
             ("text_result", opt_text(&d.text_result)),
             ("provider_record_id", opt_text(&d.provider_record_id)),
             ("received_at", text(&d.received_at)),
+            ("sport", d.sport.map_or(Sql::Null, |sport| text(sport.as_str()))),
+            ("machine", d.machine.map_or(Sql::Null, |machine| text(machine.as_str()))),
         ],
         RecordData::BenchmarkResult(d) => vec![
             ("source_id", text(&d.source_id)),
@@ -194,6 +196,7 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
             ("report_type", text(d.report_type.as_str())),
             ("reported_at", text(&d.reported_at)),
             ("workout_session_id", opt_text(&d.workout_session_id)),
+            ("first_report_id", opt_text(&d.first_report_id)),
         ],
         RecordData::NutritionEntry(d) => {
             vec![("reported_at", text(&d.reported_at)), ("athlete_description", text(&d.athlete_description))]
@@ -251,6 +254,7 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
                 ("end_date", opt_text(&d.end_date)),
             ];
             columns.extend(authored(&d.authorship));
+            columns.push(("event_id", opt_text(&d.event_id)));
             columns
         }
         RecordData::PlannedSession(d) => {
@@ -263,6 +267,8 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
                 ("completed_workout_session_id", opt_text(&d.completed_workout_session_id)),
             ];
             columns.extend(authored(&d.authorship));
+            columns.push(("sport", d.sport.map_or(Sql::Null, |sport| text(sport.as_str()))));
+            columns.push(("machine", d.machine.map_or(Sql::Null, |machine| text(machine.as_str()))));
             columns
         }
         RecordData::CoachingNote(d) => authored(&d.authorship).to_vec(),
@@ -278,6 +284,7 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
                 ("target_benchmark_definition_id", opt_text(&d.target_benchmark_definition_id)),
             ];
             columns.extend(authored(&d.authorship));
+            columns.push(("event_id", opt_text(&d.event_id)));
             columns
         }
         RecordData::NutritionModelInterpretation(d) => {

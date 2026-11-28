@@ -271,6 +271,24 @@ fn checked_links(tx: &rusqlite::Connection, data: &RecordData) -> Result<()> {
     Ok(())
 }
 
+/// A follow-up injury or illness report names the first report of the same
+/// problem, which has the same report type (D310).
+fn checked_first_report(tx: &rusqlite::Connection, report: &AthleteReportData) -> Result<()> {
+    let Some(first) = &report.first_report_id else { return Ok(()) };
+    let found: Option<String> = tx
+        .query_row("SELECT report_type FROM athlete_reports WHERE record_id = ?1", [first], |row| row.get(0))
+        .optional()?;
+    match found {
+        None => Err(Error::refused(format!("first_report_id names {first}, which is not an athlete report in this record"))),
+        Some(found) if found != report.report_type.as_str() => Err(Error::refused(format!(
+            "first_report_id names a {found} report; a follow-up {} report names the first {} report of the same problem",
+            report.report_type.as_str(),
+            report.report_type.as_str()
+        ))),
+        Some(_) => Ok(()),
+    }
+}
+
 /// Refuse an actor who cannot change a record of this type: a coach changes
 /// only coaching notes, training plans, and planned sessions (D255).
 /// Refuse a new revision that sets a retired workout field (D301). Package
@@ -578,6 +596,9 @@ fn linked(tx: &rusqlite::Connection, link: &PredictionResultLinkData) -> Result<
 /// exact revisions it names.
 pub(crate) fn validate_relationships(tx: &rusqlite::Connection, data: &RecordData) -> Result<()> {
     checked_links(tx, data)?;
+    if let RecordData::AthleteReport(report) = data {
+        checked_first_report(tx, report)?;
+    }
     match data {
         RecordData::PredictionResultLink(link) => {
             linked(tx, link)?;

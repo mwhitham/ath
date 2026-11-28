@@ -500,6 +500,78 @@ fn coach_version_issues(value: &Value, issues: &mut Vec<Issue>) {
 pub const RECORD_TYPES_FROM_3_0_0: &[RecordType] =
     &[RecordType::IntensityReference, RecordType::Event, RecordType::Approval, RecordType::CalculationResult];
 
+/// Fields that first appear in 3.0.0 on record types that existed before it.
+const FIELDS_FROM_3_0_0: &[&str] = &[
+    "preferences",
+    "sport",
+    "machine",
+    "machine_details",
+    "environment",
+    "original_file",
+    "side",
+    "onset",
+    "onset_date",
+    "problem_status",
+    "training_impact",
+    "first_report_id",
+    "score_duration_s",
+    "event_id",
+    "power_w",
+    "distance_m",
+    "energy_kcal",
+    "group_format",
+    "round_count",
+    "time_cap_s",
+    "round_interval_s",
+    "block_role",
+    "reps_by_round",
+    "planned_energy_kcal",
+    "ends_by",
+    "targets",
+    "after",
+];
+
+/// List values that first appear in 3.0.0.
+const VALUES_FROM_3_0_0: &[(&str, &str)] = &[
+    ("report_type", "injury"),
+    ("report_type", "illness"),
+    ("score_type", "power"),
+    ("score_type", "distance"),
+    ("score_type", "energy"),
+];
+
+/// The paths of 3.0.0 fields and values inside the data of an earlier type.
+/// A block's `movement` and a block inside a block are new; a strength set's
+/// `movement` (2.1.2) and a session's `blocks` are not.
+fn fields_from_3_0_0(value: &Value, path: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
+    match value {
+        Value::Object(map) => {
+            let in_block = path.iter().any(|segment| segment == "blocks");
+            for (key, item) in map {
+                let new_key =
+                    FIELDS_FROM_3_0_0.contains(&key.as_str()) || (in_block && (key == "movement" || key == "blocks"));
+                let new_value =
+                    VALUES_FROM_3_0_0.iter().any(|(field, text)| key == field && item.as_str() == Some(text));
+                path.push(key.clone());
+                if new_key || new_value {
+                    found.push(path.clone());
+                } else {
+                    fields_from_3_0_0(item, path, found);
+                }
+                path.pop();
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                path.push(index.to_string());
+                fields_from_3_0_0(item, path, found);
+                path.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
 fn version_3_issues(value: &Value, issues: &mut Vec<Issue>) {
     let declared = text(value, "athleticstandard_version");
     if !RecordFormatVersion::parse(declared).is_some_and(|version| version < RecordFormatVersion::V3_0_0) {
@@ -514,6 +586,19 @@ fn version_3_issues(value: &Value, issues: &mut Vec<Issue>) {
                     record_type.as_str()
                 );
                 issue(issues, at(&[list], index, &["record_type"]), &message);
+                continue;
+            }
+            let Some(data) = item.get("data") else { continue };
+            let mut found = Vec::new();
+            fields_from_3_0_0(data, &mut Vec::new(), &mut found);
+            for path in found {
+                let name = path.last().cloned().unwrap_or_default();
+                let message =
+                    format!("{name} needs Athletic Standard 3.0.0 or later; this package declares {declared}");
+                let mut full = vec!["data".to_string()];
+                full.extend(path);
+                let tail: Vec<&str> = full.iter().map(String::as_str).collect();
+                issue(issues, at(&[list], index, &tail), &message);
             }
         }
     }

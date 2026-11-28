@@ -343,6 +343,7 @@ fn a_plan_is_refused_when_the_database_changed_after_the_preview() {
                     sex: None,
                     display_units: None,
                     default_time_zone: None,
+                    preferences: None,
                 }),
                 RecordActor::Athlete,
             )],
@@ -506,6 +507,11 @@ impl ProviderReader for TwoWatches {
                 route: None,
                 source_reported_summaries: Vec::new(),
                 segments: None,
+                sport: None,
+                machine: None,
+                machine_details: None,
+                environment: None,
+                original_file: None,
             };
             sink.add(Candidate::new(
                 RecordData::WorkoutSession(data),

@@ -95,6 +95,95 @@
                     "description": "IANA timezone for calendar calculations",
                     "type": "string",
                     "minLength": 1
+                  },
+                  "preferences": {
+                    "type": "object",
+                    "properties": {
+                      "main_sports": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "running",
+                            "walking",
+                            "cycling",
+                            "swimming",
+                            "rowing",
+                            "cross_country_skiing",
+                            "strength",
+                            "functional_fitness",
+                            "other"
+                          ]
+                        }
+                      },
+                      "machine_defaults": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "sport": {
+                              "type": "string",
+                              "enum": [
+                                "running",
+                                "walking",
+                                "cycling",
+                                "swimming",
+                                "rowing",
+                                "cross_country_skiing",
+                                "strength",
+                                "functional_fitness",
+                                "other"
+                              ]
+                            },
+                            "machine": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "treadmill",
+                                "stationary_bike",
+                                "air_bike",
+                                "rowing_machine",
+                                "ski_erg",
+                                "other",
+                                "unknown"
+                              ]
+                            },
+                            "machine_details": {
+                              "type": "object",
+                              "properties": {
+                                "manufacturer": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "model": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "sport",
+                            "machine"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "follow_up_questions": {
+                        "type": "string",
+                        "enum": [
+                          "ask_all",
+                          "ask_required_only",
+                          "ask_none"
+                        ]
+                      },
+                      "communication": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -582,6 +671,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -1082,6 +1180,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -1589,6 +1696,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -2029,6 +2145,113 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "running",
+                      "walking",
+                      "cycling",
+                      "swimming",
+                      "rowing",
+                      "cross_country_skiing",
+                      "strength",
+                      "functional_fitness",
+                      "other"
+                    ]
+                  },
+                  "machine": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "treadmill",
+                      "stationary_bike",
+                      "air_bike",
+                      "rowing_machine",
+                      "ski_erg",
+                      "other",
+                      "unknown"
+                    ]
+                  },
+                  "machine_details": {
+                    "type": "object",
+                    "properties": {
+                      "manufacturer": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "environment": {
+                    "type": "object",
+                    "properties": {
+                      "altitude_m": {
+                        "type": "number"
+                      },
+                      "temperature_c": {
+                        "type": "number"
+                      },
+                      "humidity_pct": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "indoor": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "original_file": {
+                    "type": "object",
+                    "properties": {
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "fit",
+                          "gpx",
+                          "tcx",
+                          "apple_health_export",
+                          "other"
+                        ]
+                      },
+                      "byte_count": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "file_name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "entry": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "scope": {
+                        "type": "string",
+                        "enum": [
+                          "workout",
+                          "account_export"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "sha256",
+                      "format",
+                      "byte_count",
+                      "scope"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -2333,6 +2556,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -2421,6 +2653,18 @@
                       "weight_kg": {
                         "type": "number",
                         "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
                       }
                     },
                     "additionalProperties": false
@@ -2463,6 +2707,18 @@
                               "maximum": 9007199254740991
                             },
                             "weight_kg": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "power_w": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "distance_m": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "energy_kcal": {
                               "type": "number",
                               "exclusiveMinimum": 0
                             }
@@ -2778,6 +3034,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -3191,6 +3456,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -3377,7 +3651,9 @@
                       "mood",
                       "energy",
                       "note",
-                      "session_effort"
+                      "session_effort",
+                      "injury",
+                      "illness"
                     ]
                   },
                   "reported_at": {
@@ -3480,6 +3756,48 @@
                     }
                   },
                   "workout_session_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                    "description": "Stable UUIDv7 record ID"
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right",
+                      "both"
+                    ]
+                  },
+                  "onset": {
+                    "type": "string",
+                    "enum": [
+                      "sudden",
+                      "gradual"
+                    ]
+                  },
+                  "onset_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "problem_status": {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "ongoing",
+                      "resolved"
+                    ]
+                  },
+                  "training_impact": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "reduced",
+                      "none"
+                    ]
+                  },
+                  "first_report_id": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                     "description": "Stable UUIDv7 record ID"
@@ -3987,7 +4305,10 @@
                     "enum": [
                       "time",
                       "reps",
-                      "load"
+                      "load",
+                      "power",
+                      "distance",
+                      "energy"
                     ]
                   },
                   "definition": {
@@ -4000,6 +4321,10 @@
                       "type": "string",
                       "minLength": 1
                     }
+                  },
+                  "score_duration_s": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
                   }
                 },
                 "required": [
@@ -4236,6 +4561,18 @@
                       "weight_kg": {
                         "type": "number",
                         "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
                       }
                     },
                     "additionalProperties": false
@@ -4258,6 +4595,18 @@
                           "weight_kg": {
                             "type": "number",
                             "exclusiveMinimum": 0
+                          },
+                          "power_w": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "distance_m": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "energy_kcal": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
                           }
                         },
                         "additionalProperties": false
@@ -4275,6 +4624,18 @@
                             "maximum": 9007199254740991
                           },
                           "weight_kg": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "power_w": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "distance_m": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "energy_kcal": {
                             "type": "number",
                             "exclusiveMinimum": 0
                           }
@@ -4766,6 +5127,18 @@
                       "weight_kg": {
                         "type": "number",
                         "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
                       }
                     },
                     "additionalProperties": false
@@ -4783,6 +5156,18 @@
                         "maximum": 9007199254740991
                       },
                       "weight_kg": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
                         "type": "number",
                         "exclusiveMinimum": 0
                       }
@@ -5322,6 +5707,11 @@
                     "format": "date",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
                     "description": "ISO 8601 calendar date"
+                  },
+                  "event_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                    "description": "Stable UUIDv7 record ID"
                   }
                 },
                 "required": [
@@ -5593,6 +5983,747 @@
                         "planned_weight_kg": {
                           "type": "number",
                           "exclusiveMinimum": 0
+                        },
+                        "blocks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "block_type": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "instructions": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "planned_duration_s": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "planned_distance_m": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "planned_reps": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "planned_weight_kg": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "blocks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "block_type": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "instructions": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "planned_duration_s": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "planned_distance_m": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "planned_reps": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "planned_weight_kg": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "group_format": {
+                                      "type": "string",
+                                      "enum": [
+                                        "rounds",
+                                        "amrap",
+                                        "emom",
+                                        "for_time"
+                                      ]
+                                    },
+                                    "round_count": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "time_cap_s": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "round_interval_s": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "block_role": {
+                                      "type": "string",
+                                      "enum": [
+                                        "warm_up",
+                                        "work",
+                                        "recovery",
+                                        "rest",
+                                        "cool_down"
+                                      ]
+                                    },
+                                    "movement": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "sport": {
+                                      "type": "string",
+                                      "enum": [
+                                        "running",
+                                        "walking",
+                                        "cycling",
+                                        "swimming",
+                                        "rowing",
+                                        "cross_country_skiing",
+                                        "strength",
+                                        "functional_fitness",
+                                        "other"
+                                      ]
+                                    },
+                                    "machine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "none",
+                                        "treadmill",
+                                        "stationary_bike",
+                                        "air_bike",
+                                        "rowing_machine",
+                                        "ski_erg",
+                                        "other",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "machine_details": {
+                                      "type": "object",
+                                      "properties": {
+                                        "manufacturer": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "model": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "reps_by_round": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "planned_energy_kcal": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "ends_by": {
+                                      "type": "string",
+                                      "enum": [
+                                        "time",
+                                        "distance",
+                                        "reps",
+                                        "energy",
+                                        "open"
+                                      ]
+                                    },
+                                    "targets": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "quantity": {
+                                            "type": "string",
+                                            "enum": [
+                                              "power",
+                                              "heart_rate",
+                                              "speed",
+                                              "cadence",
+                                              "load",
+                                              "effort",
+                                              "work_capacity_used"
+                                            ]
+                                          },
+                                          "low": {
+                                            "type": "number"
+                                          },
+                                          "high": {
+                                            "type": "number"
+                                          },
+                                          "unit": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "relative_to": {
+                                            "type": "string",
+                                            "enum": [
+                                              "threshold_power",
+                                              "threshold_heart_rate",
+                                              "threshold_speed",
+                                              "maximum_heart_rate",
+                                              "one_rep_max",
+                                              "work_capacity_above_threshold",
+                                              "peak_power",
+                                              "time_to_exhaustion",
+                                              "aerobic_threshold_heart_rate",
+                                              "aerobic_threshold_power",
+                                              "aerobic_threshold_speed",
+                                              "distance_capacity_above_threshold"
+                                            ]
+                                          },
+                                          "relative_to_record": {
+                                            "type": "object",
+                                            "properties": {
+                                              "record_id": {
+                                                "type": "string",
+                                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                                "description": "Stable UUIDv7 record ID"
+                                              },
+                                              "revision": {
+                                                "type": "integer",
+                                                "exclusiveMinimum": 0,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "record_id",
+                                              "revision"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "method": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          }
+                                        },
+                                        "required": [
+                                          "quantity",
+                                          "low",
+                                          "high",
+                                          "unit"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "after": {
+                                      "type": "object",
+                                      "properties": {
+                                        "time_s": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "distance_m": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "work_kj": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "work_above_threshold_kj": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "threshold_reference": {
+                                          "type": "object",
+                                          "properties": {
+                                            "record_id": {
+                                              "type": "string",
+                                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                              "description": "Stable UUIDv7 record ID"
+                                            },
+                                            "revision": {
+                                              "type": "integer",
+                                              "exclusiveMinimum": 0,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "record_id",
+                                            "revision"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "block_type",
+                                    "title"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "group_format": {
+                                "type": "string",
+                                "enum": [
+                                  "rounds",
+                                  "amrap",
+                                  "emom",
+                                  "for_time"
+                                ]
+                              },
+                              "round_count": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "time_cap_s": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "round_interval_s": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "block_role": {
+                                "type": "string",
+                                "enum": [
+                                  "warm_up",
+                                  "work",
+                                  "recovery",
+                                  "rest",
+                                  "cool_down"
+                                ]
+                              },
+                              "movement": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "sport": {
+                                "type": "string",
+                                "enum": [
+                                  "running",
+                                  "walking",
+                                  "cycling",
+                                  "swimming",
+                                  "rowing",
+                                  "cross_country_skiing",
+                                  "strength",
+                                  "functional_fitness",
+                                  "other"
+                                ]
+                              },
+                              "machine": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "treadmill",
+                                  "stationary_bike",
+                                  "air_bike",
+                                  "rowing_machine",
+                                  "ski_erg",
+                                  "other",
+                                  "unknown"
+                                ]
+                              },
+                              "machine_details": {
+                                "type": "object",
+                                "properties": {
+                                  "manufacturer": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "model": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "reps_by_round": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "planned_energy_kcal": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "ends_by": {
+                                "type": "string",
+                                "enum": [
+                                  "time",
+                                  "distance",
+                                  "reps",
+                                  "energy",
+                                  "open"
+                                ]
+                              },
+                              "targets": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quantity": {
+                                      "type": "string",
+                                      "enum": [
+                                        "power",
+                                        "heart_rate",
+                                        "speed",
+                                        "cadence",
+                                        "load",
+                                        "effort",
+                                        "work_capacity_used"
+                                      ]
+                                    },
+                                    "low": {
+                                      "type": "number"
+                                    },
+                                    "high": {
+                                      "type": "number"
+                                    },
+                                    "unit": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "relative_to": {
+                                      "type": "string",
+                                      "enum": [
+                                        "threshold_power",
+                                        "threshold_heart_rate",
+                                        "threshold_speed",
+                                        "maximum_heart_rate",
+                                        "one_rep_max",
+                                        "work_capacity_above_threshold",
+                                        "peak_power",
+                                        "time_to_exhaustion",
+                                        "aerobic_threshold_heart_rate",
+                                        "aerobic_threshold_power",
+                                        "aerobic_threshold_speed",
+                                        "distance_capacity_above_threshold"
+                                      ]
+                                    },
+                                    "relative_to_record": {
+                                      "type": "object",
+                                      "properties": {
+                                        "record_id": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                          "description": "Stable UUIDv7 record ID"
+                                        },
+                                        "revision": {
+                                          "type": "integer",
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "record_id",
+                                        "revision"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "method": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "quantity",
+                                    "low",
+                                    "high",
+                                    "unit"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "after": {
+                                "type": "object",
+                                "properties": {
+                                  "time_s": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "distance_m": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "work_kj": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "work_above_threshold_kj": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "threshold_reference": {
+                                    "type": "object",
+                                    "properties": {
+                                      "record_id": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                        "description": "Stable UUIDv7 record ID"
+                                      },
+                                      "revision": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "record_id",
+                                      "revision"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "block_type",
+                              "title"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "group_format": {
+                          "type": "string",
+                          "enum": [
+                            "rounds",
+                            "amrap",
+                            "emom",
+                            "for_time"
+                          ]
+                        },
+                        "round_count": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "time_cap_s": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "round_interval_s": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "block_role": {
+                          "type": "string",
+                          "enum": [
+                            "warm_up",
+                            "work",
+                            "recovery",
+                            "rest",
+                            "cool_down"
+                          ]
+                        },
+                        "movement": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sport": {
+                          "type": "string",
+                          "enum": [
+                            "running",
+                            "walking",
+                            "cycling",
+                            "swimming",
+                            "rowing",
+                            "cross_country_skiing",
+                            "strength",
+                            "functional_fitness",
+                            "other"
+                          ]
+                        },
+                        "machine": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "treadmill",
+                            "stationary_bike",
+                            "air_bike",
+                            "rowing_machine",
+                            "ski_erg",
+                            "other",
+                            "unknown"
+                          ]
+                        },
+                        "machine_details": {
+                          "type": "object",
+                          "properties": {
+                            "manufacturer": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "model": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "reps_by_round": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "planned_energy_kcal": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "ends_by": {
+                          "type": "string",
+                          "enum": [
+                            "time",
+                            "distance",
+                            "reps",
+                            "energy",
+                            "open"
+                          ]
+                        },
+                        "targets": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "quantity": {
+                                "type": "string",
+                                "enum": [
+                                  "power",
+                                  "heart_rate",
+                                  "speed",
+                                  "cadence",
+                                  "load",
+                                  "effort",
+                                  "work_capacity_used"
+                                ]
+                              },
+                              "low": {
+                                "type": "number"
+                              },
+                              "high": {
+                                "type": "number"
+                              },
+                              "unit": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "relative_to": {
+                                "type": "string",
+                                "enum": [
+                                  "threshold_power",
+                                  "threshold_heart_rate",
+                                  "threshold_speed",
+                                  "maximum_heart_rate",
+                                  "one_rep_max",
+                                  "work_capacity_above_threshold",
+                                  "peak_power",
+                                  "time_to_exhaustion",
+                                  "aerobic_threshold_heart_rate",
+                                  "aerobic_threshold_power",
+                                  "aerobic_threshold_speed",
+                                  "distance_capacity_above_threshold"
+                                ]
+                              },
+                              "relative_to_record": {
+                                "type": "object",
+                                "properties": {
+                                  "record_id": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "description": "Stable UUIDv7 record ID"
+                                  },
+                                  "revision": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "record_id",
+                                  "revision"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "method": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "quantity",
+                              "low",
+                              "high",
+                              "unit"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "after": {
+                          "type": "object",
+                          "properties": {
+                            "time_s": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "distance_m": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "work_kj": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "work_above_threshold_kj": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "threshold_reference": {
+                              "type": "object",
+                              "properties": {
+                                "record_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                  "description": "Stable UUIDv7 record ID"
+                                },
+                                "revision": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "record_id",
+                                "revision"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -5615,6 +6746,47 @@
                     "type": "string",
                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                     "description": "Stable UUIDv7 record ID"
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "running",
+                      "walking",
+                      "cycling",
+                      "swimming",
+                      "rowing",
+                      "cross_country_skiing",
+                      "strength",
+                      "functional_fitness",
+                      "other"
+                    ]
+                  },
+                  "machine": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "treadmill",
+                      "stationary_bike",
+                      "air_bike",
+                      "rowing_machine",
+                      "ski_erg",
+                      "other",
+                      "unknown"
+                    ]
+                  },
+                  "machine_details": {
+                    "type": "object",
+                    "properties": {
+                      "manufacturer": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -6333,9 +7505,26 @@
                       "weight_kg": {
                         "type": "number",
                         "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "event_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                    "description": "Stable UUIDv7 record ID"
                   }
                 },
                 "required": [
@@ -8117,6 +9306,95 @@
                     "description": "IANA timezone for calendar calculations",
                     "type": "string",
                     "minLength": 1
+                  },
+                  "preferences": {
+                    "type": "object",
+                    "properties": {
+                      "main_sports": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "running",
+                            "walking",
+                            "cycling",
+                            "swimming",
+                            "rowing",
+                            "cross_country_skiing",
+                            "strength",
+                            "functional_fitness",
+                            "other"
+                          ]
+                        }
+                      },
+                      "machine_defaults": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "sport": {
+                              "type": "string",
+                              "enum": [
+                                "running",
+                                "walking",
+                                "cycling",
+                                "swimming",
+                                "rowing",
+                                "cross_country_skiing",
+                                "strength",
+                                "functional_fitness",
+                                "other"
+                              ]
+                            },
+                            "machine": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "treadmill",
+                                "stationary_bike",
+                                "air_bike",
+                                "rowing_machine",
+                                "ski_erg",
+                                "other",
+                                "unknown"
+                              ]
+                            },
+                            "machine_details": {
+                              "type": "object",
+                              "properties": {
+                                "manufacturer": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "model": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "sport",
+                            "machine"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "follow_up_questions": {
+                        "type": "string",
+                        "enum": [
+                          "ask_all",
+                          "ask_required_only",
+                          "ask_none"
+                        ]
+                      },
+                      "communication": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -8919,6 +10197,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -9524,6 +10811,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -10136,6 +11432,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -10576,6 +11881,113 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "running",
+                      "walking",
+                      "cycling",
+                      "swimming",
+                      "rowing",
+                      "cross_country_skiing",
+                      "strength",
+                      "functional_fitness",
+                      "other"
+                    ]
+                  },
+                  "machine": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "treadmill",
+                      "stationary_bike",
+                      "air_bike",
+                      "rowing_machine",
+                      "ski_erg",
+                      "other",
+                      "unknown"
+                    ]
+                  },
+                  "machine_details": {
+                    "type": "object",
+                    "properties": {
+                      "manufacturer": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "environment": {
+                    "type": "object",
+                    "properties": {
+                      "altitude_m": {
+                        "type": "number"
+                      },
+                      "temperature_c": {
+                        "type": "number"
+                      },
+                      "humidity_pct": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "indoor": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "original_file": {
+                    "type": "object",
+                    "properties": {
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "format": {
+                        "type": "string",
+                        "enum": [
+                          "fit",
+                          "gpx",
+                          "tcx",
+                          "apple_health_export",
+                          "other"
+                        ]
+                      },
+                      "byte_count": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "file_name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "entry": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "scope": {
+                        "type": "string",
+                        "enum": [
+                          "workout",
+                          "account_export"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "sha256",
+                      "format",
+                      "byte_count",
+                      "scope"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -10985,6 +12397,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -11073,6 +12494,18 @@
                       "weight_kg": {
                         "type": "number",
                         "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
                       }
                     },
                     "additionalProperties": false
@@ -11115,6 +12548,18 @@
                               "maximum": 9007199254740991
                             },
                             "weight_kg": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "power_w": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "distance_m": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "energy_kcal": {
                               "type": "number",
                               "exclusiveMinimum": 0
                             }
@@ -11535,6 +12980,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -12053,6 +13507,15 @@
                       "route_summaries": {
                         "type": "string",
                         "const": "calculated_on_import"
+                      },
+                      "machine": {
+                        "type": "string",
+                        "enum": [
+                          "source",
+                          "athlete",
+                          "preference_default",
+                          "assumed"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -12344,7 +13807,9 @@
                       "mood",
                       "energy",
                       "note",
-                      "session_effort"
+                      "session_effort",
+                      "injury",
+                      "illness"
                     ]
                   },
                   "reported_at": {
@@ -12447,6 +13912,48 @@
                     }
                   },
                   "workout_session_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                    "description": "Stable UUIDv7 record ID"
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right",
+                      "both"
+                    ]
+                  },
+                  "onset": {
+                    "type": "string",
+                    "enum": [
+                      "sudden",
+                      "gradual"
+                    ]
+                  },
+                  "onset_date": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "ISO 8601 calendar date"
+                  },
+                  "problem_status": {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "ongoing",
+                      "resolved"
+                    ]
+                  },
+                  "training_impact": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "reduced",
+                      "none"
+                    ]
+                  },
+                  "first_report_id": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                     "description": "Stable UUIDv7 record ID"
@@ -13269,7 +14776,10 @@
                     "enum": [
                       "time",
                       "reps",
-                      "load"
+                      "load",
+                      "power",
+                      "distance",
+                      "energy"
                     ]
                   },
                   "definition": {
@@ -13282,6 +14792,10 @@
                       "type": "string",
                       "minLength": 1
                     }
+                  },
+                  "score_duration_s": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
                   }
                 },
                 "required": [
@@ -13623,6 +15137,18 @@
                       "weight_kg": {
                         "type": "number",
                         "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
                       }
                     },
                     "additionalProperties": false
@@ -13645,6 +15171,18 @@
                           "weight_kg": {
                             "type": "number",
                             "exclusiveMinimum": 0
+                          },
+                          "power_w": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "distance_m": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "energy_kcal": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
                           }
                         },
                         "additionalProperties": false
@@ -13662,6 +15200,18 @@
                             "maximum": 9007199254740991
                           },
                           "weight_kg": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "power_w": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "distance_m": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "energy_kcal": {
                             "type": "number",
                             "exclusiveMinimum": 0
                           }
@@ -14363,6 +15913,18 @@
                       "weight_kg": {
                         "type": "number",
                         "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
                       }
                     },
                     "additionalProperties": false
@@ -14380,6 +15942,18 @@
                         "maximum": 9007199254740991
                       },
                       "weight_kg": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
                         "type": "number",
                         "exclusiveMinimum": 0
                       }
@@ -15129,6 +16703,11 @@
                     "format": "date",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
                     "description": "ISO 8601 calendar date"
+                  },
+                  "event_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                    "description": "Stable UUIDv7 record ID"
                   }
                 },
                 "required": [
@@ -15505,6 +17084,747 @@
                         "planned_weight_kg": {
                           "type": "number",
                           "exclusiveMinimum": 0
+                        },
+                        "blocks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "block_type": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "instructions": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "planned_duration_s": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "planned_distance_m": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "planned_reps": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "planned_weight_kg": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "blocks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "block_type": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "instructions": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "planned_duration_s": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "planned_distance_m": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "planned_reps": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "planned_weight_kg": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "group_format": {
+                                      "type": "string",
+                                      "enum": [
+                                        "rounds",
+                                        "amrap",
+                                        "emom",
+                                        "for_time"
+                                      ]
+                                    },
+                                    "round_count": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "time_cap_s": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "round_interval_s": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "block_role": {
+                                      "type": "string",
+                                      "enum": [
+                                        "warm_up",
+                                        "work",
+                                        "recovery",
+                                        "rest",
+                                        "cool_down"
+                                      ]
+                                    },
+                                    "movement": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "sport": {
+                                      "type": "string",
+                                      "enum": [
+                                        "running",
+                                        "walking",
+                                        "cycling",
+                                        "swimming",
+                                        "rowing",
+                                        "cross_country_skiing",
+                                        "strength",
+                                        "functional_fitness",
+                                        "other"
+                                      ]
+                                    },
+                                    "machine": {
+                                      "type": "string",
+                                      "enum": [
+                                        "none",
+                                        "treadmill",
+                                        "stationary_bike",
+                                        "air_bike",
+                                        "rowing_machine",
+                                        "ski_erg",
+                                        "other",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "machine_details": {
+                                      "type": "object",
+                                      "properties": {
+                                        "manufacturer": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "model": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "reps_by_round": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "planned_energy_kcal": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "ends_by": {
+                                      "type": "string",
+                                      "enum": [
+                                        "time",
+                                        "distance",
+                                        "reps",
+                                        "energy",
+                                        "open"
+                                      ]
+                                    },
+                                    "targets": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "quantity": {
+                                            "type": "string",
+                                            "enum": [
+                                              "power",
+                                              "heart_rate",
+                                              "speed",
+                                              "cadence",
+                                              "load",
+                                              "effort",
+                                              "work_capacity_used"
+                                            ]
+                                          },
+                                          "low": {
+                                            "type": "number"
+                                          },
+                                          "high": {
+                                            "type": "number"
+                                          },
+                                          "unit": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "relative_to": {
+                                            "type": "string",
+                                            "enum": [
+                                              "threshold_power",
+                                              "threshold_heart_rate",
+                                              "threshold_speed",
+                                              "maximum_heart_rate",
+                                              "one_rep_max",
+                                              "work_capacity_above_threshold",
+                                              "peak_power",
+                                              "time_to_exhaustion",
+                                              "aerobic_threshold_heart_rate",
+                                              "aerobic_threshold_power",
+                                              "aerobic_threshold_speed",
+                                              "distance_capacity_above_threshold"
+                                            ]
+                                          },
+                                          "relative_to_record": {
+                                            "type": "object",
+                                            "properties": {
+                                              "record_id": {
+                                                "type": "string",
+                                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                                "description": "Stable UUIDv7 record ID"
+                                              },
+                                              "revision": {
+                                                "type": "integer",
+                                                "exclusiveMinimum": 0,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "record_id",
+                                              "revision"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "method": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          }
+                                        },
+                                        "required": [
+                                          "quantity",
+                                          "low",
+                                          "high",
+                                          "unit"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "after": {
+                                      "type": "object",
+                                      "properties": {
+                                        "time_s": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "distance_m": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "work_kj": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "work_above_threshold_kj": {
+                                          "type": "number",
+                                          "minimum": 0
+                                        },
+                                        "threshold_reference": {
+                                          "type": "object",
+                                          "properties": {
+                                            "record_id": {
+                                              "type": "string",
+                                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                              "description": "Stable UUIDv7 record ID"
+                                            },
+                                            "revision": {
+                                              "type": "integer",
+                                              "exclusiveMinimum": 0,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "record_id",
+                                            "revision"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "block_type",
+                                    "title"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "group_format": {
+                                "type": "string",
+                                "enum": [
+                                  "rounds",
+                                  "amrap",
+                                  "emom",
+                                  "for_time"
+                                ]
+                              },
+                              "round_count": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "time_cap_s": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "round_interval_s": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "block_role": {
+                                "type": "string",
+                                "enum": [
+                                  "warm_up",
+                                  "work",
+                                  "recovery",
+                                  "rest",
+                                  "cool_down"
+                                ]
+                              },
+                              "movement": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "sport": {
+                                "type": "string",
+                                "enum": [
+                                  "running",
+                                  "walking",
+                                  "cycling",
+                                  "swimming",
+                                  "rowing",
+                                  "cross_country_skiing",
+                                  "strength",
+                                  "functional_fitness",
+                                  "other"
+                                ]
+                              },
+                              "machine": {
+                                "type": "string",
+                                "enum": [
+                                  "none",
+                                  "treadmill",
+                                  "stationary_bike",
+                                  "air_bike",
+                                  "rowing_machine",
+                                  "ski_erg",
+                                  "other",
+                                  "unknown"
+                                ]
+                              },
+                              "machine_details": {
+                                "type": "object",
+                                "properties": {
+                                  "manufacturer": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "model": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "reps_by_round": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "planned_energy_kcal": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "ends_by": {
+                                "type": "string",
+                                "enum": [
+                                  "time",
+                                  "distance",
+                                  "reps",
+                                  "energy",
+                                  "open"
+                                ]
+                              },
+                              "targets": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "quantity": {
+                                      "type": "string",
+                                      "enum": [
+                                        "power",
+                                        "heart_rate",
+                                        "speed",
+                                        "cadence",
+                                        "load",
+                                        "effort",
+                                        "work_capacity_used"
+                                      ]
+                                    },
+                                    "low": {
+                                      "type": "number"
+                                    },
+                                    "high": {
+                                      "type": "number"
+                                    },
+                                    "unit": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "relative_to": {
+                                      "type": "string",
+                                      "enum": [
+                                        "threshold_power",
+                                        "threshold_heart_rate",
+                                        "threshold_speed",
+                                        "maximum_heart_rate",
+                                        "one_rep_max",
+                                        "work_capacity_above_threshold",
+                                        "peak_power",
+                                        "time_to_exhaustion",
+                                        "aerobic_threshold_heart_rate",
+                                        "aerobic_threshold_power",
+                                        "aerobic_threshold_speed",
+                                        "distance_capacity_above_threshold"
+                                      ]
+                                    },
+                                    "relative_to_record": {
+                                      "type": "object",
+                                      "properties": {
+                                        "record_id": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                          "description": "Stable UUIDv7 record ID"
+                                        },
+                                        "revision": {
+                                          "type": "integer",
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "record_id",
+                                        "revision"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "method": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "quantity",
+                                    "low",
+                                    "high",
+                                    "unit"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "after": {
+                                "type": "object",
+                                "properties": {
+                                  "time_s": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "distance_m": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "work_kj": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "work_above_threshold_kj": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "threshold_reference": {
+                                    "type": "object",
+                                    "properties": {
+                                      "record_id": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                        "description": "Stable UUIDv7 record ID"
+                                      },
+                                      "revision": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "record_id",
+                                      "revision"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "block_type",
+                              "title"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "group_format": {
+                          "type": "string",
+                          "enum": [
+                            "rounds",
+                            "amrap",
+                            "emom",
+                            "for_time"
+                          ]
+                        },
+                        "round_count": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "time_cap_s": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "round_interval_s": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "block_role": {
+                          "type": "string",
+                          "enum": [
+                            "warm_up",
+                            "work",
+                            "recovery",
+                            "rest",
+                            "cool_down"
+                          ]
+                        },
+                        "movement": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sport": {
+                          "type": "string",
+                          "enum": [
+                            "running",
+                            "walking",
+                            "cycling",
+                            "swimming",
+                            "rowing",
+                            "cross_country_skiing",
+                            "strength",
+                            "functional_fitness",
+                            "other"
+                          ]
+                        },
+                        "machine": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "treadmill",
+                            "stationary_bike",
+                            "air_bike",
+                            "rowing_machine",
+                            "ski_erg",
+                            "other",
+                            "unknown"
+                          ]
+                        },
+                        "machine_details": {
+                          "type": "object",
+                          "properties": {
+                            "manufacturer": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "model": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "reps_by_round": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "planned_energy_kcal": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "ends_by": {
+                          "type": "string",
+                          "enum": [
+                            "time",
+                            "distance",
+                            "reps",
+                            "energy",
+                            "open"
+                          ]
+                        },
+                        "targets": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "quantity": {
+                                "type": "string",
+                                "enum": [
+                                  "power",
+                                  "heart_rate",
+                                  "speed",
+                                  "cadence",
+                                  "load",
+                                  "effort",
+                                  "work_capacity_used"
+                                ]
+                              },
+                              "low": {
+                                "type": "number"
+                              },
+                              "high": {
+                                "type": "number"
+                              },
+                              "unit": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "relative_to": {
+                                "type": "string",
+                                "enum": [
+                                  "threshold_power",
+                                  "threshold_heart_rate",
+                                  "threshold_speed",
+                                  "maximum_heart_rate",
+                                  "one_rep_max",
+                                  "work_capacity_above_threshold",
+                                  "peak_power",
+                                  "time_to_exhaustion",
+                                  "aerobic_threshold_heart_rate",
+                                  "aerobic_threshold_power",
+                                  "aerobic_threshold_speed",
+                                  "distance_capacity_above_threshold"
+                                ]
+                              },
+                              "relative_to_record": {
+                                "type": "object",
+                                "properties": {
+                                  "record_id": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                    "description": "Stable UUIDv7 record ID"
+                                  },
+                                  "revision": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "record_id",
+                                  "revision"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "method": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "quantity",
+                              "low",
+                              "high",
+                              "unit"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "after": {
+                          "type": "object",
+                          "properties": {
+                            "time_s": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "distance_m": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "work_kj": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "work_above_threshold_kj": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "threshold_reference": {
+                              "type": "object",
+                              "properties": {
+                                "record_id": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                  "description": "Stable UUIDv7 record ID"
+                                },
+                                "revision": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "record_id",
+                                "revision"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -15527,6 +17847,47 @@
                     "type": "string",
                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
                     "description": "Stable UUIDv7 record ID"
+                  },
+                  "sport": {
+                    "type": "string",
+                    "enum": [
+                      "running",
+                      "walking",
+                      "cycling",
+                      "swimming",
+                      "rowing",
+                      "cross_country_skiing",
+                      "strength",
+                      "functional_fitness",
+                      "other"
+                    ]
+                  },
+                  "machine": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "treadmill",
+                      "stationary_bike",
+                      "air_bike",
+                      "rowing_machine",
+                      "ski_erg",
+                      "other",
+                      "unknown"
+                    ]
+                  },
+                  "machine_details": {
+                    "type": "object",
+                    "properties": {
+                      "manufacturer": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -16560,9 +18921,26 @@
                       "weight_kg": {
                         "type": "number",
                         "exclusiveMinimum": 0
+                      },
+                      "power_w": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "distance_m": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "energy_kcal": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "event_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                    "description": "Stable UUIDv7 record ID"
                   }
                 },
                 "required": [

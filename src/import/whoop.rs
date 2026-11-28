@@ -319,6 +319,11 @@ impl Reader<'_, '_> {
                 route: None,
                 source_reported_summaries: source_reported_summaries(&aggregates),
                 segments: None,
+                sport: None,
+                machine: None,
+                machine_details: None,
+                environment: None,
+                original_file: None,
             };
             self.sink.add(Candidate::new(
                 RecordData::WorkoutSession(data),
@@ -382,6 +387,12 @@ impl Reader<'_, '_> {
                     duration_seconds: None,
                     attachment_ids: None,
                     workout_session_id: None,
+                    side: None,
+                    onset: None,
+                    onset_date: None,
+                    problem_status: None,
+                    training_impact: None,
+                    first_report_id: None,
                 }),
             };
             self.sink.add(Candidate::new(

@@ -495,3 +495,493 @@ impl ApprovalData {
         self.subjects.iter().map(|subject| RecordLink::exact(RecordLinkRole::ApprovalSubject, subject)).collect()
     }
 }
+
+// ---- Planned blocks: groups, roles, and targets (spec section 4.5, D300) --
+
+model_enum! {
+    /// How a group of blocks runs.
+    pub enum GroupFormat {
+        /// A set number of rounds.
+        Rounds = "rounds",
+        /// As many rounds as possible in `time_cap_s`.
+        Amrap = "amrap",
+        /// A new round starts every `round_interval_s`.
+        Emom = "emom",
+        /// The work done as fast as possible, with an optional `time_cap_s`.
+        ForTime = "for_time",
+    }
+}
+
+model_enum! {
+    pub enum BlockRole {
+        WarmUp = "warm_up",
+        Work = "work",
+        Recovery = "recovery",
+        Rest = "rest",
+        CoolDown = "cool_down",
+    }
+}
+
+model_enum! {
+    /// What ends a block.
+    pub enum EndsBy {
+        Time = "time",
+        Distance = "distance",
+        Reps = "reps",
+        Energy = "energy",
+        Open = "open",
+    }
+}
+
+model_enum! {
+    pub enum TargetQuantity {
+        Power = "power",
+        HeartRate = "heart_rate",
+        Speed = "speed",
+        Cadence = "cadence",
+        Load = "load",
+        Effort = "effort",
+        WorkCapacityUsed = "work_capacity_used",
+    }
+}
+
+impl TargetQuantity {
+    /// The intensity reference quantities a percent target of this quantity
+    /// may be relative to.
+    pub fn relative_quantities(self) -> &'static [IntensityQuantity] {
+        use IntensityQuantity::*;
+        match self {
+            TargetQuantity::Power => &[ThresholdPower, AerobicThresholdPower, PeakPower],
+            TargetQuantity::HeartRate => &[ThresholdHeartRate, MaximumHeartRate, AerobicThresholdHeartRate],
+            TargetQuantity::Speed => &[ThresholdSpeed, AerobicThresholdSpeed],
+            TargetQuantity::Load => &[OneRepMax],
+            TargetQuantity::WorkCapacityUsed => &[WorkCapacityAboveThreshold],
+            TargetQuantity::Cadence | TargetQuantity::Effort => &[],
+        }
+    }
+
+    /// The fixed units of a target that is not a percent.
+    pub fn fixed_units(self) -> &'static [&'static str] {
+        match self {
+            TargetQuantity::Power => &["W"],
+            TargetQuantity::HeartRate => &["bpm"],
+            TargetQuantity::Speed => &["m/s"],
+            TargetQuantity::Cadence => &CADENCE_UNITS,
+            TargetQuantity::WorkCapacityUsed => &["kJ"],
+            // A load target is always a percent of one_rep_max (D300); a fixed
+            // load stays in planned_weight_kg.
+            TargetQuantity::Load => &[],
+            // An effort is a rating on a named scale, such as rpe_1_10.
+            TargetQuantity::Effort => &[],
+        }
+    }
+}
+
+/// Cadence units by sport (D304): rpm for cycling, steps per minute for
+/// running and walking, strokes per minute for rowing, swimming, and ski erg.
+pub const CADENCE_UNITS: [&str; 3] = ["rpm", "steps/min", "strokes/min"];
+
+model_object! {
+    /// A range a block asks for: fixed, or a percent of an intensity reference
+    /// (D300). One value is written as the same number twice.
+    pub struct PlannedTarget {
+        quantity: TargetQuantity,
+        low: f64,
+        high: f64,
+        unit: String,
+        relative_to?: IntensityQuantity,
+        relative_to_record?: EvidenceReference,
+        method?: String,
+    }
+    refine(refine_target)
+}
+
+fn refine_target(value: &Value, issues: &mut Vec<Issue>) {
+    let number = |key: &str| value.get(key).and_then(Value::as_f64);
+    if let (Some(low), Some(high)) = (number("low"), number("high")) {
+        if low > high {
+            custom(issues, &["high"], "A target's high cannot be below its low");
+        }
+        if low < 0.0 {
+            custom(issues, &["low"], "A target cannot be below zero");
+        }
+    }
+    let Some(quantity) = value.get("quantity").and_then(Value::as_str).and_then(TargetQuantity::parse) else { return };
+    let unit = value.get("unit").and_then(Value::as_str).unwrap_or_default();
+    let relative_to = value.get("relative_to").and_then(Value::as_str);
+    if unit == "%" {
+        match relative_to.and_then(IntensityQuantity::parse) {
+            None => {
+                custom(issues, &["relative_to"], "A percent target names the intensity reference it is a percent of")
+            }
+            Some(reference) if !quantity.relative_quantities().contains(&reference) => custom(
+                issues,
+                &["relative_to"],
+                format!("A {} target cannot be a percent of {}", quantity.as_str(), reference.as_str()),
+            ),
+            Some(_) => {}
+        }
+    } else {
+        if relative_to.is_some() || value.get("relative_to_record").is_some() {
+            custom(issues, &["unit"], "A target relative to an intensity reference is written in %");
+        }
+        match quantity {
+            TargetQuantity::Load => custom(
+                issues,
+                &["unit"],
+                "A load target is a percent of one_rep_max; a fixed load is planned_weight_kg",
+            ),
+            TargetQuantity::Effort => {}
+            _ if !quantity.fixed_units().contains(&unit) => custom(
+                issues,
+                &["unit"],
+                format!("A {} target is written in {} or %", quantity.as_str(), quantity.fixed_units().join(", ")),
+            ),
+            _ => {}
+        }
+    }
+    if quantity == TargetQuantity::WorkCapacityUsed && value.get("method").is_none() {
+        custom(issues, &["method"], "A work_capacity_used target names the method that works it out");
+    }
+}
+
+/// One planned block's fields, at each level (D300). The leaf level has no
+/// `blocks`, so groups nest at most two levels deep.
+macro_rules! planned_block {
+    ($(#[$meta:meta])* $name:ident, $refine:path, [$($children:tt)*]) => {
+        model_object! {
+            $(#[$meta])*
+            pub struct $name {
+                block_type: String,
+                title: String,
+                instructions?: String,
+                planned_duration_s?: f64 = super::schema::positive(),
+                planned_distance_m?: f64 = super::schema::positive(),
+                planned_reps?: u64 = super::schema::positive_int(),
+                planned_weight_kg?: f64 = super::schema::positive(),
+                $($children)*
+                group_format?: GroupFormat,
+                round_count?: u64 = super::schema::positive_int(),
+                time_cap_s?: f64 = super::schema::positive(),
+                round_interval_s?: f64 = super::schema::positive(),
+                block_role?: BlockRole,
+                movement?: String,
+                sport?: Sport,
+                machine?: Machine,
+                machine_details?: MachineDetails,
+                reps_by_round?: Vec<u64> = reps_by_round(),
+                planned_energy_kcal?: f64 = super::schema::positive(),
+                ends_by?: EndsBy,
+                targets?: Vec<PlannedTarget>,
+                after?: After,
+            }
+            refine($refine)
+        }
+    };
+}
+
+fn reps_by_round() -> SchemaRef {
+    static SCHEMA: LazyLock<Schema> =
+        LazyLock::new(|| Schema::new(super::schema::Kind::Array(super::schema::positive_int())));
+    &SCHEMA
+}
+
+fn refine_block(value: &Value, issues: &mut Vec<Issue>) {
+    sport_needs_machine(value, &[], issues);
+    let has = |key: &str| value.get(key).is_some();
+    let children = value.get("blocks").and_then(Value::as_array).map_or(0, Vec::len);
+    let format = value.get("group_format").and_then(Value::as_str).and_then(GroupFormat::parse);
+    if has("blocks") && children == 0 {
+        custom(issues, &["blocks"], "A group holds at least one block");
+    }
+    if children > 0 && format.is_none() {
+        custom(issues, &["group_format"], "A group of blocks says how it runs: rounds, amrap, emom, or for_time");
+    }
+    if format.is_some() && children == 0 {
+        custom(issues, &["blocks"], "group_format needs the blocks it runs");
+    }
+    for key in ["round_count", "time_cap_s", "round_interval_s"] {
+        if has(key) && format.is_none() {
+            custom(issues, &[key], format!("{key} is used only with group_format"));
+        }
+    }
+    match format {
+        Some(GroupFormat::Rounds) if !has("round_count") => {
+            custom(issues, &["round_count"], "A rounds group needs round_count");
+        }
+        Some(GroupFormat::Amrap) if !has("time_cap_s") => {
+            custom(issues, &["time_cap_s"], "An amrap group needs time_cap_s");
+        }
+        Some(GroupFormat::Amrap) if has("round_count") => {
+            custom(issues, &["round_count"], "An amrap group counts rounds as its result, not as its plan");
+        }
+        Some(GroupFormat::Emom) if !has("round_interval_s") => {
+            custom(issues, &["round_interval_s"], "An emom group needs round_interval_s");
+        }
+        Some(format) if format != GroupFormat::Emom && has("round_interval_s") => {
+            custom(issues, &["round_interval_s"], "round_interval_s is used only with emom");
+        }
+        _ => {}
+    }
+    if let (Some(rounds), Some(Value::Array(reps))) =
+        (value.get("round_count").and_then(Value::as_u64), value.get("reps_by_round"))
+    {
+        if reps.len() as u64 != rounds {
+            custom(issues, &["reps_by_round"], "reps_by_round lists one number for each round");
+        }
+    }
+    if value.get("targets").and_then(Value::as_array).is_some_and(Vec::is_empty) {
+        custom(issues, &["targets"], "targets, when present, holds at least one target");
+    }
+}
+
+planned_block!(
+    /// A block inside a group inside a group: the deepest level (D300).
+    PlannedLeafBlock,
+    refine_block,
+    []
+);
+
+planned_block!(
+    /// A block inside a group (D300).
+    PlannedChildBlock,
+    refine_block,
+    [blocks?: Vec<PlannedLeafBlock>,]
+);
+
+/// Every target in a block and its children, with whether a sport and machine
+/// apply to it from the block, a parent block, or the session.
+pub(crate) fn block_target_links(block: &Value, links: &mut Vec<RecordLink>) {
+    if let Some(after) = block.get("after") {
+        if let Some(reference) = after.get("threshold_reference") {
+            push_reference_link(RecordLinkRole::AfterThreshold, reference, links);
+        }
+    }
+    for target in block.get("targets").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(reference) = target.get("relative_to_record") {
+            push_reference_link(RecordLinkRole::TargetReference, reference, links);
+        }
+    }
+    for child in block.get("blocks").and_then(Value::as_array).into_iter().flatten() {
+        block_target_links(child, links);
+    }
+}
+
+fn push_reference_link(role: RecordLinkRole, reference: &Value, links: &mut Vec<RecordLink>) {
+    if let (Some(record_id), Some(revision)) =
+        (reference.get("record_id").and_then(Value::as_str), reference.get("revision").and_then(Value::as_u64))
+    {
+        links.push(RecordLink { role, record_id: record_id.to_string(), revision: Some(revision) });
+    }
+}
+
+/// A target relative to a threshold needs a sport and machine from its block,
+/// a parent block, or the session (D300). Issues are added under `path`.
+pub(crate) fn threshold_targets_need_sport(
+    block: &Value,
+    inherited: bool,
+    path: &mut Vec<String>,
+    issues: &mut Vec<Issue>,
+) {
+    let has_sport = inherited || block.get("sport").is_some();
+    for (index, target) in block.get("targets").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let relative = target.get("relative_to").and_then(Value::as_str).and_then(IntensityQuantity::parse);
+        if relative.is_some_and(IntensityQuantity::needs_sport) && !has_sport {
+            let mut full: Vec<&str> = path.iter().map(String::as_str).collect();
+            let index = index.to_string();
+            full.extend(["targets", index.as_str(), "relative_to"]);
+            custom(
+                issues,
+                &full,
+                "A target relative to a threshold needs a sport and machine on its block, a parent block, or the session",
+            );
+        }
+    }
+    for (index, child) in block.get("blocks").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        path.push("blocks".into());
+        path.push(index.to_string());
+        threshold_targets_need_sport(child, has_sport, path, issues);
+        path.pop();
+        path.pop();
+    }
+}
+
+// ---- Athlete preferences (spec section 4.10, D297) ------------------------
+
+model_enum! {
+    /// How many follow-up questions to ask (D298).
+    pub enum FollowUpQuestions {
+        AskAll = "ask_all",
+        AskRequiredOnly = "ask_required_only",
+        AskNone = "ask_none",
+    }
+}
+
+model_object! {
+    /// The machine the athlete uses for a sport unless they say otherwise.
+    pub struct MachineDefault {
+        sport: Sport,
+        machine: Machine,
+        machine_details?: MachineDetails,
+    }
+}
+
+model_object! {
+    /// The athlete's own statements about how they train and want to be
+    /// asked (D297). An agent saves them only after the athlete confirms.
+    pub struct AthletePreferences {
+        main_sports?: Vec<Sport>,
+        machine_defaults?: Vec<MachineDefault>,
+        follow_up_questions?: FollowUpQuestions,
+        communication?: String,
+    }
+    refine(refine_preferences)
+}
+
+fn refine_preferences(value: &Value, issues: &mut Vec<Issue>) {
+    let Value::Object(fields) = value else { return };
+    if fields.is_empty() {
+        custom(issues, &[], "preferences needs at least one preference");
+    }
+    let mut seen = std::collections::HashSet::new();
+    for default in value.get("machine_defaults").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(sport) = default.get("sport").and_then(Value::as_str) {
+            if !seen.insert(sport) {
+                custom(issues, &["machine_defaults"], format!("machine_defaults names {sport} twice"));
+            }
+        }
+    }
+    let mut sports = std::collections::HashSet::new();
+    for sport in value.get("main_sports").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+        if !sports.insert(sport) {
+            custom(issues, &["main_sports"], format!("main_sports names {sport} twice"));
+        }
+    }
+}
+
+// ---- Original file fingerprint (spec section 4.6, D307) -------------------
+
+model_enum! {
+    pub enum OriginalFileFormat {
+        Fit = "fit",
+        Gpx = "gpx",
+        Tcx = "tcx",
+        AppleHealthExport = "apple_health_export",
+        Other = "other",
+    }
+}
+
+model_enum! {
+    /// Whether the file holds this workout or a whole account export.
+    pub enum OriginalFileScope {
+        Workout = "workout",
+        AccountExport = "account_export",
+    }
+}
+
+model_object! {
+    /// The fingerprint of the smallest file that holds the workout. The file
+    /// itself is not kept (D153, D307).
+    pub struct OriginalFile {
+        sha256: String = super::common::sha256(),
+        format: OriginalFileFormat,
+        byte_count: u64 = super::schema::positive_int(),
+        file_name?: String,
+        entry?: String,
+        scope: OriginalFileScope,
+    }
+}
+
+// ---- Injury and illness reports (spec section 4.9, D310) ------------------
+
+model_enum! {
+    pub enum Side {
+        Left = "left",
+        Right = "right",
+        Both = "both",
+    }
+}
+
+model_enum! {
+    pub enum Onset {
+        Sudden = "sudden",
+        Gradual = "gradual",
+    }
+}
+
+model_enum! {
+    pub enum ProblemStatus {
+        New = "new",
+        Ongoing = "ongoing",
+        Resolved = "resolved",
+    }
+}
+
+model_enum! {
+    /// How much the problem changed training over the past 7 days.
+    pub enum TrainingImpact {
+        Full = "full",
+        Reduced = "reduced",
+        None = "none",
+    }
+}
+
+/// The athlete report fields that only an injury or illness report has.
+pub const PROBLEM_REPORT_FIELDS: [&str; 6] =
+    ["side", "onset", "onset_date", "problem_status", "training_impact", "first_report_id"];
+
+// ---- Device totals (spec section 4.6, D304) -------------------------------
+
+/// The standard summary names for device totals on workouts and laps, with
+/// their units (D304). Cadence uses its sport's unit.
+pub const DEVICE_TOTAL_UNITS: [(&str, &[&str]); 7] = [
+    ("average_power", &["W"]),
+    ("max_power", &["W"]),
+    ("work", &["kJ"]),
+    ("average_cadence", &CADENCE_UNITS),
+    ("max_cadence", &CADENCE_UNITS),
+    ("average_speed", &["m/s"]),
+    ("max_speed", &["m/s"]),
+];
+
+/// The cadence unit for a sport (D304).
+pub fn cadence_unit(sport: Sport) -> Option<&'static str> {
+    match sport {
+        Sport::Cycling => Some("rpm"),
+        Sport::Running | Sport::Walking => Some("steps/min"),
+        Sport::Rowing | Sport::Swimming | Sport::CrossCountrySkiing => Some("strokes/min"),
+        _ => None,
+    }
+}
+
+/// Check the unit of every device total in a summary list at `path`.
+pub(crate) fn device_total_units(summaries: &Value, sport: Option<Sport>, path: &[&str], issues: &mut Vec<Issue>) {
+    for (index, summary) in summaries.as_array().into_iter().flatten().enumerate() {
+        let Some(name) = summary.get("summary_type").and_then(Value::as_str) else { continue };
+        let Some((_, units)) = DEVICE_TOTAL_UNITS.iter().find(|(standard, _)| *standard == name) else { continue };
+        let unit = summary.get("standard_unit").and_then(Value::as_str).unwrap_or_default();
+        let index = index.to_string();
+        let mut full: Vec<&str> = path.to_vec();
+        full.extend([index.as_str(), "standard_unit"]);
+        if !units.contains(&unit) {
+            custom(issues, &full, format!("{name} is written in {}", units.join(" or ")));
+        } else if name.ends_with("_cadence") {
+            if let Some(expected) = sport.and_then(cadence_unit) {
+                if unit != expected {
+                    custom(
+                        issues,
+                        &full,
+                        format!("{name} for {} is written in {expected}", sport.map_or("", Sport::as_str)),
+                    );
+                }
+            }
+        }
+    }
+}
+
+planned_block!(
+    /// A block of a planned session. It may hold a group of child blocks (D300).
+    PlannedSessionBlock,
+    refine_block,
+    [blocks?: Vec<PlannedChildBlock>,]
+);

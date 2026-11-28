@@ -235,7 +235,7 @@ fn input_timestamp(timestamp: &str) -> InputTimestampReceipt {
 }
 
 fn entered_by_hand() -> FieldBasis {
-    FieldBasis { activity_type: None, value: Some(ValueBasis::EnteredByHand), route_summaries: None }
+    FieldBasis { activity_type: None, value: Some(ValueBasis::EnteredByHand), route_summaries: None, machine: None }
 }
 
 fn manual_source_id(connection: &Connection) -> Result<String> {
@@ -384,6 +384,7 @@ fn plan_plain_text(
                         score_type: ScoreType::Time,
                         definition: if supplied_name.is_empty() { trimmed.to_string() } else { supplied_name.clone() },
                         tags: None,
+                        score_duration_s: None,
                     }),
                 ));
                 benchmark_id
@@ -401,7 +402,14 @@ fn plan_plain_text(
             benchmark_definition_id: benchmark_id,
             recorded_at: created_at.into(),
             input_timestamp: input_timestamp(created_at),
-            score: Score { duration_s: Some(duration), reps: None, weight_kg: None },
+            score: Score {
+                duration_s: Some(duration),
+                reps: None,
+                weight_kg: None,
+                power_w: None,
+                distance_m: None,
+                energy_kcal: None,
+            },
             input_score_text: Some(found.duration.to_string()),
             scaling: found
                 .scaling
@@ -425,6 +433,12 @@ fn plan_plain_text(
         duration_seconds: None,
         attachment_ids: None,
         workout_session_id: None,
+        side: None,
+        onset: None,
+        onset_date: None,
+        problem_status: None,
+        training_impact: None,
+        first_report_id: None,
     };
     if let Some(found) = match_rating(trimmed) {
         let report_type = rating_report_type(js_trim(found.words));
@@ -469,7 +483,8 @@ fn structured_issue(index: usize, message: impl std::fmt::Display) -> Error {
 /// file (D187). An explicit basis is kept.
 fn with_entered_basis(data: RecordData) -> RecordData {
     fn mark(basis: &mut Option<FieldBasis>) {
-        let basis = basis.get_or_insert(FieldBasis { activity_type: None, value: None, route_summaries: None });
+        let basis =
+            basis.get_or_insert(FieldBasis { activity_type: None, value: None, route_summaries: None, machine: None });
         if basis.value.is_none() {
             basis.value = Some(ValueBasis::EnteredByHand);
         }

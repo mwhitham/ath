@@ -99,10 +99,41 @@ fn remove_2_1_3_additions(value: &mut Value) -> usize {
 /// The record types 3.0.0 adds (spec section 4).
 const RECORD_TYPES_FROM_3_0_0: [&str; 4] = ["intensity_reference", "event", "approval", "calculation_result"];
 
+/// Fields 3.0.0 adds to record types that existed before it (spec section 4).
+const FIELDS_FROM_3_0_0: [&str; 27] = [
+    "preferences",
+    "sport",
+    "machine",
+    "machine_details",
+    "environment",
+    "original_file",
+    "side",
+    "onset",
+    "onset_date",
+    "problem_status",
+    "training_impact",
+    "first_report_id",
+    "score_duration_s",
+    "event_id",
+    "power_w",
+    "distance_m",
+    "energy_kcal",
+    "group_format",
+    "round_count",
+    "time_cap_s",
+    "round_interval_s",
+    "block_role",
+    "reps_by_round",
+    "planned_energy_kcal",
+    "ends_by",
+    "targets",
+    "after",
+];
+
 /// Remove exactly the 3.0.0 additions: the record variants of the four new
-/// record types, and those four names in the record-type lists. Returns how
-/// many it removed. Each build step that adds to the record adds its fields
-/// here.
+/// record types and their names in the record-type lists, the fields 3.0.0
+/// adds to earlier types, a planned block's `movement` and child `blocks`, and
+/// the new report and score types. Returns how many it removed.
 fn remove_3_0_0_additions(value: &mut Value) -> usize {
     let mut removed = 0;
     match value {
@@ -121,6 +152,25 @@ fn remove_3_0_0_additions(value: &mut Value) -> usize {
             }
         }
         Value::Object(map) => {
+            if let Some(Value::Object(properties)) = map.get_mut("properties") {
+                let block = properties.contains_key("block_type");
+                let before = properties.len();
+                properties.retain(|name, _| {
+                    !(FIELDS_FROM_3_0_0.contains(&name.as_str()) || (block && (name == "movement" || name == "blocks")))
+                });
+                removed += before - properties.len();
+                for (property, list) in
+                    [("report_type", &["injury", "illness"][..]), ("score_type", &["power", "distance", "energy"][..])]
+                {
+                    if let Some(Value::Array(values)) =
+                        properties.get_mut(property).and_then(|schema| schema.get_mut("enum"))
+                    {
+                        let before = values.len();
+                        values.retain(|item| !item.as_str().is_some_and(|text| list.contains(&text)));
+                        removed += before - values.len();
+                    }
+                }
+            }
             for item in map.values_mut() {
                 removed += remove_3_0_0_additions(item);
             }
@@ -155,8 +205,9 @@ fn package_schema_matches_published_layout() {
         package::ATHLETIC_STANDARD_VERSION
     );
     // Each new record type has a variant for current records and one for
-    // retained revisions.
-    let additions = 2 * 4;
+    // retained revisions (2 × 4). The rest are the new fields and list values
+    // on earlier types, counted in every place their shapes appear.
+    let additions = 144;
     compare(
         json_schema::document(package::package_schema(), &id, "Athletic Standard portable package document"),
         "athleticstandard.schema.json",
@@ -177,7 +228,8 @@ fn series_schema_matches_published_layout() {
             "Athletic Standard measurement-series file",
         ),
         "measurement-series.schema.json",
-        0,
+        // field_basis.machine on the sample record and its revision.
+        2,
     );
 }
 

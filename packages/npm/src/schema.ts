@@ -447,6 +447,118 @@ export const ValueBasis = z.enum([
   "entered_by_hand",
 ]);
 
+// ---- 3.0.0: shared training shapes (spec section 4.1, D295, D296) --------
+
+export const Sport = z.enum([
+  "running",
+  "walking",
+  "cycling",
+  "swimming",
+  "rowing",
+  "cross_country_skiing",
+  "strength",
+  "functional_fitness",
+  "other",
+]);
+
+export const Machine = z.enum([
+  "none",
+  "treadmill",
+  "stationary_bike",
+  "air_bike",
+  "rowing_machine",
+  "ski_erg",
+  "other",
+  "unknown",
+]);
+
+export const MachineDetails = z
+  .strictObject({
+    manufacturer: z.string().min(1).optional(),
+    model: z.string().min(1).optional(),
+  })
+  .refine((value) => value.manufacturer !== undefined || value.model !== undefined, {
+    message: "machine_details needs a manufacturer, a model, or both",
+  });
+
+export const Environment = z
+  .strictObject({
+    altitude_m: z.number().optional(),
+    temperature_c: z.number().optional(),
+    humidity_pct: z.number().min(0).max(100).optional(),
+    indoor: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "environment needs at least one of altitude_m, temperature_c, humidity_pct, or indoor",
+  });
+
+export const After = z
+  .strictObject({
+    time_s: z.number().nonnegative().optional(),
+    distance_m: z.number().nonnegative().optional(),
+    work_kj: z.number().nonnegative().optional(),
+    work_above_threshold_kj: z.number().nonnegative().optional(),
+    threshold_reference: EvidenceReference.optional(),
+  })
+  .superRefine((value, context) => {
+    const measured = [value.time_s, value.distance_m, value.work_kj, value.work_above_threshold_kj];
+    if (measured.every((item) => item === undefined)) {
+      context.addIssue({
+        code: "custom",
+        message: "after needs at least one of time_s, distance_m, work_kj, or work_above_threshold_kj",
+      });
+    }
+    if (value.work_above_threshold_kj !== undefined && value.threshold_reference === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["threshold_reference"],
+        message: "work_above_threshold_kj needs threshold_reference, the threshold the work is counted above",
+      });
+    }
+    if (value.threshold_reference !== undefined && value.work_above_threshold_kj === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["threshold_reference"],
+        message: "threshold_reference is used only with work_above_threshold_kj",
+      });
+    }
+  });
+
+function addSportNeedsMachineIssues(
+  value: { sport?: unknown; machine?: unknown; machine_details?: unknown },
+  context: z.RefinementCtx,
+): void {
+  if (value.sport !== undefined && value.machine === undefined) {
+    context.addIssue({
+      code: "custom",
+      path: ["machine"],
+      message: "machine is required wherever sport is present; use unknown when the source did not say",
+    });
+  }
+  if (value.machine_details !== undefined && value.machine === undefined) {
+    context.addIssue({ code: "custom", path: ["machine"], message: "machine_details needs machine" });
+  }
+}
+
+const INTENSITY_UNITS = {
+  threshold_power: "W",
+  threshold_heart_rate: "bpm",
+  threshold_speed: "m/s",
+  maximum_heart_rate: "bpm",
+  one_rep_max: "kg",
+  work_capacity_above_threshold: "kJ",
+  peak_power: "W",
+  time_to_exhaustion: "s",
+  aerobic_threshold_heart_rate: "bpm",
+  aerobic_threshold_power: "W",
+  aerobic_threshold_speed: "m/s",
+  distance_capacity_above_threshold: "m",
+} as const;
+
+export const IntensityQuantity = z.enum(
+  Object.keys(INTENSITY_UNITS) as [keyof typeof INTENSITY_UNITS, ...Array<keyof typeof INTENSITY_UNITS>],
+);
+
 /** Where a workout's activity type came from (D185, D187, D192). */
 export const ActivityTypeBasis = z.enum(["aggregator_normalized", "provider_label"]);
 
@@ -455,6 +567,8 @@ export const FieldBasis = z.strictObject({
   activity_type: ActivityTypeBasis.optional(),
   value: ValueBasis.optional(),
   route_summaries: z.literal("calculated_on_import").optional(),
+  /** How a workout's machine was filled (D297). New in 3.0.0. */
+  machine: z.enum(["source", "athlete", "preference_default", "assumed"]).optional(),
 });
 
 export type FieldBasisT = z.infer<typeof FieldBasis>;
@@ -535,6 +649,40 @@ export const AthleteProfileData = z.strictObject({
     .refine(isIanaTimeZone, "IANA timezone")
     .optional()
     .describe("IANA timezone for calendar calculations"),
+  /** The athlete's own preferences (D297). New in 3.0.0. */
+  preferences: z
+    .strictObject({
+      main_sports: z.array(Sport).optional(),
+      machine_defaults: z
+        .array(z.strictObject({ sport: Sport, machine: Machine, machine_details: MachineDetails.optional() }))
+        .optional(),
+      follow_up_questions: z.enum(["ask_all", "ask_required_only", "ask_none"]).optional(),
+      communication: z.string().min(1).optional(),
+    })
+    .superRefine((value, context) => {
+      if (Object.keys(value).length === 0) {
+        context.addIssue({ code: "custom", message: "preferences needs at least one preference" });
+      }
+      const defaults = new Set<string>();
+      for (const item of value.machine_defaults ?? []) {
+        if (defaults.has(item.sport)) {
+          context.addIssue({
+            code: "custom",
+            path: ["machine_defaults"],
+            message: `machine_defaults names ${item.sport} twice`,
+          });
+        }
+        defaults.add(item.sport);
+      }
+      const sports = new Set<string>();
+      for (const sport of value.main_sports ?? []) {
+        if (sports.has(sport)) {
+          context.addIssue({ code: "custom", path: ["main_sports"], message: `main_sports names ${sport} twice` });
+        }
+        sports.add(sport);
+      }
+    })
+    .optional(),
 });
 
 export const SourceType = z.enum(["wearable", "export_file", "connector", "manual"]);
@@ -738,22 +886,113 @@ export const WorkoutSessionData = z
     route: z.array(RoutePoint).optional(),
     source_reported_summaries: z.array(SourceReportedSummary),
     segments: z.array(WorkoutSessionSegment).optional(),
+    /** New in 3.0.0 (D295, D296, D307). */
+    sport: Sport.optional(),
+    machine: Machine.optional(),
+    machine_details: MachineDetails.optional(),
+    environment: Environment.optional(),
+    original_file: z
+      .strictObject({
+        sha256: Sha256,
+        format: z.enum(["fit", "gpx", "tcx", "apple_health_export", "other"]),
+        byte_count: z.number().int().positive(),
+        file_name: z.string().min(1).optional(),
+        entry: z.string().min(1).optional(),
+        scope: z.enum(["workout", "account_export"]),
+      })
+      .optional(),
   })
-  .refine((value) => Date.parse(value.end_at) >= Date.parse(value.start_at), {
-    path: ["end_at"],
-    message: "Workout session end cannot precede its start",
+  .superRefine((value, context) => {
+    if (Date.parse(value.end_at) < Date.parse(value.start_at)) {
+      context.addIssue({ code: "custom", path: ["end_at"], message: "Workout session end cannot precede its start" });
+    }
+    addSportNeedsMachineIssues(value, context);
+    if (value.field_basis?.machine !== undefined && value.machine === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["field_basis", "machine"],
+        message: "field_basis.machine says how machine was filled, so it needs machine",
+      });
+    }
+    addDeviceTotalIssues(value.source_reported_summaries, value.sport, ["source_reported_summaries"], context);
+    (value.segments ?? []).forEach((segment, index) =>
+      addDeviceTotalIssues(segment.source_reported_summaries, value.sport, ["segments", index, "source_reported_summaries"], context),
+    );
   });
+
+/** Standard names for device totals and their units (D304). */
+const CADENCE_UNITS = ["rpm", "steps/min", "strokes/min"];
+const DEVICE_TOTAL_UNITS: Record<string, readonly string[]> = {
+  average_power: ["W"],
+  max_power: ["W"],
+  work: ["kJ"],
+  average_cadence: CADENCE_UNITS,
+  max_cadence: CADENCE_UNITS,
+  average_speed: ["m/s"],
+  max_speed: ["m/s"],
+};
+
+function cadenceUnit(sport: string | undefined): string | undefined {
+  switch (sport) {
+    case "cycling":
+      return "rpm";
+    case "running":
+    case "walking":
+      return "steps/min";
+    case "rowing":
+    case "swimming":
+    case "cross_country_skiing":
+      return "strokes/min";
+    default:
+      return undefined;
+  }
+}
+
+function addDeviceTotalIssues(
+  summaries: ReadonlyArray<{ summary_type: string; standard_unit: string }>,
+  sport: string | undefined,
+  path: Array<string | number>,
+  context: z.RefinementCtx,
+): void {
+  summaries.forEach((summary, index) => {
+    const units = DEVICE_TOTAL_UNITS[summary.summary_type];
+    if (units === undefined) {
+      return;
+    }
+    const at = [...path, index, "standard_unit"];
+    if (!units.includes(summary.standard_unit)) {
+      context.addIssue({ code: "custom", path: at, message: `${summary.summary_type} is written in ${units.join(" or ")}` });
+    } else if (summary.summary_type.endsWith("_cadence")) {
+      const expected = cadenceUnit(sport);
+      if (expected !== undefined && summary.standard_unit !== expected) {
+        context.addIssue({
+          code: "custom",
+          path: at,
+          message: `${summary.summary_type} for ${sport} is written in ${expected}`,
+        });
+      }
+    }
+  });
+}
 
 export const Score = z
   .strictObject({
     duration_s: z.number().positive().optional(),
     reps: z.number().int().positive().optional(),
     weight_kg: z.number().positive().optional(),
+    power_w: z.number().positive().optional(),
+    distance_m: z.number().positive().optional(),
+    energy_kcal: z.number().positive().optional(),
   })
   .refine(
     (value) =>
-      value.duration_s !== undefined || value.reps !== undefined || value.weight_kg !== undefined,
-    { message: "A score needs duration_s, reps, or weight_kg" },
+      value.duration_s !== undefined ||
+      value.reps !== undefined ||
+      value.weight_kg !== undefined ||
+      value.power_w !== undefined ||
+      value.distance_m !== undefined ||
+      value.energy_kcal !== undefined,
+    { message: "A score needs duration_s, reps, weight_kg, power_w, distance_m, or energy_kcal" },
   );
 
 export const BenchmarkResultSegment = z.strictObject({
@@ -820,6 +1059,8 @@ export const AthleteReportType = z.enum([
   "energy",
   "note",
   "session_effort",
+  "injury",
+  "illness",
 ]);
 
 export const AthleteReportData = z
@@ -836,6 +1077,13 @@ export const AthleteReportData = z
     attachment_ids: z.array(RecordId).optional(),
     /** The workout this report describes (D238). */
     workout_session_id: RecordId.optional(),
+    /** Injury and illness details (D310). New in 3.0.0. */
+    side: z.enum(["left", "right", "both"]).optional(),
+    onset: z.enum(["sudden", "gradual"]).optional(),
+    onset_date: CalendarDate.optional(),
+    problem_status: z.enum(["new", "ongoing", "resolved"]).optional(),
+    training_impact: z.enum(["full", "reduced", "none"]).optional(),
+    first_report_id: RecordId.optional(),
   })
   .superRefine((value, context) => {
     if (value.rating !== undefined && value.rating_scale === undefined) {
@@ -843,6 +1091,15 @@ export const AthleteReportData = z
     }
     if (value.report_type === "session_effort" && value.rating === undefined) {
       context.addIssue({ code: "custom", path: ["rating"], message: "A session effort report needs a rating" });
+    }
+    const problem = value.report_type === "injury" || value.report_type === "illness";
+    for (const field of ["side", "onset", "onset_date", "problem_status", "training_impact", "first_report_id"] as const) {
+      if (value[field] !== undefined && !problem) {
+        context.addIssue({ code: "custom", path: [field], message: `${field} is used only on an injury or illness report` });
+      }
+    }
+    if (value.report_type === "illness" && value.side !== undefined) {
+      context.addIssue({ code: "custom", path: ["side"], message: "side is used only on an injury report" });
     }
   });
 
@@ -880,16 +1137,36 @@ const authoredRecordFields = {
   authorship: AuthoredRecordMetadata,
 } as const;
 
-export const BenchmarkDefinitionData = z.strictObject({
-  ...authoredRecordFields,
-  benchmark_key: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9_-]*$/, "lowercase key with hyphens or underscores"),
-  benchmark_type: z.enum(["named_wod", "run", "hyrox", "lift", "custom"]),
-  score_type: z.enum(["time", "reps", "load"]),
-  definition: z.string().min(1),
-  tags: z.array(z.string().min(1)).optional(),
-});
+export const BenchmarkDefinitionData = z
+  .strictObject({
+    ...authoredRecordFields,
+    benchmark_key: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9_-]*$/, "lowercase key with hyphens or underscores"),
+    benchmark_type: z.enum(["named_wod", "run", "hyrox", "lift", "custom"]),
+    score_type: z.enum(["time", "reps", "load", "power", "distance", "energy"]),
+    definition: z.string().min(1),
+    tags: z.array(z.string().min(1)).optional(),
+    /** How long a power, distance, or energy test lasts (D304). New in 3.0.0. */
+    score_duration_s: z.number().positive().optional(),
+  })
+  .superRefine((value, context) => {
+    const needs = value.score_type === "power" || value.score_type === "distance" || value.score_type === "energy";
+    if (needs && value.score_duration_s === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["score_duration_s"],
+        message: `A ${value.score_type} benchmark says how long it lasts in score_duration_s`,
+      });
+    }
+    if (!needs && value.score_duration_s !== undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["score_duration_s"],
+        message: "score_duration_s is used only with power, distance, and energy",
+      });
+    }
+  });
 
 export const Confidence = z.enum(["low", "moderate", "high"]);
 
@@ -947,9 +1224,93 @@ export const TrainingPlanData = z.strictObject({
   objective: z.string().min(1).optional(),
   start_date: CalendarDate.optional(),
   end_date: CalendarDate.optional(),
+  /** The event the plan prepares for (D299). New in 3.0.0. */
+  event_id: RecordId.optional(),
 });
 
-export const PlannedSessionBlock = z.strictObject({
+/** Which intensity reference quantities a percent target may name (D300). */
+const TARGET_RELATIVE: Record<string, readonly string[]> = {
+  power: ["threshold_power", "aerobic_threshold_power", "peak_power"],
+  heart_rate: ["threshold_heart_rate", "maximum_heart_rate", "aerobic_threshold_heart_rate"],
+  speed: ["threshold_speed", "aerobic_threshold_speed"],
+  load: ["one_rep_max"],
+  work_capacity_used: ["work_capacity_above_threshold"],
+  cadence: [],
+  effort: [],
+};
+const TARGET_FIXED_UNITS: Record<string, readonly string[]> = {
+  power: ["W"],
+  heart_rate: ["bpm"],
+  speed: ["m/s"],
+  cadence: CADENCE_UNITS,
+  work_capacity_used: ["kJ"],
+  load: [],
+  effort: [],
+};
+
+export const PlannedTarget = z
+  .strictObject({
+    quantity: z.enum(["power", "heart_rate", "speed", "cadence", "load", "effort", "work_capacity_used"]),
+    low: z.number(),
+    high: z.number(),
+    unit: z.string().min(1),
+    relative_to: IntensityQuantity.optional(),
+    relative_to_record: EvidenceReference.optional(),
+    method: z.string().min(1).optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.low > value.high) {
+      context.addIssue({ code: "custom", path: ["high"], message: "A target's high cannot be below its low" });
+    }
+    if (value.low < 0) {
+      context.addIssue({ code: "custom", path: ["low"], message: "A target cannot be below zero" });
+    }
+    if (value.unit === "%") {
+      if (value.relative_to === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["relative_to"],
+          message: "A percent target names the intensity reference it is a percent of",
+        });
+      } else if (!TARGET_RELATIVE[value.quantity]!.includes(value.relative_to)) {
+        context.addIssue({
+          code: "custom",
+          path: ["relative_to"],
+          message: `A ${value.quantity} target cannot be a percent of ${value.relative_to}`,
+        });
+      }
+    } else {
+      if (value.relative_to !== undefined || value.relative_to_record !== undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["unit"],
+          message: "A target relative to an intensity reference is written in %",
+        });
+      }
+      if (value.quantity === "load") {
+        context.addIssue({
+          code: "custom",
+          path: ["unit"],
+          message: "A load target is a percent of one_rep_max; a fixed load is planned_weight_kg",
+        });
+      } else if (value.quantity !== "effort" && !TARGET_FIXED_UNITS[value.quantity]!.includes(value.unit)) {
+        context.addIssue({
+          code: "custom",
+          path: ["unit"],
+          message: `A ${value.quantity} target is written in ${TARGET_FIXED_UNITS[value.quantity]!.join(", ")} or %`,
+        });
+      }
+    }
+    if (value.quantity === "work_capacity_used" && value.method === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["method"],
+        message: "A work_capacity_used target names the method that works it out",
+      });
+    }
+  });
+
+const plannedBlockFields = {
   block_type: z.string().min(1),
   title: z.string().min(1),
   instructions: z.string().min(1).optional(),
@@ -957,7 +1318,121 @@ export const PlannedSessionBlock = z.strictObject({
   planned_distance_m: z.number().positive().optional(),
   planned_reps: z.number().int().positive().optional(),
   planned_weight_kg: z.number().positive().optional(),
-});
+} as const;
+
+const plannedBlockAdditions = {
+  group_format: z.enum(["rounds", "amrap", "emom", "for_time"]).optional(),
+  round_count: z.number().int().positive().optional(),
+  time_cap_s: z.number().positive().optional(),
+  round_interval_s: z.number().positive().optional(),
+  block_role: z.enum(["warm_up", "work", "recovery", "rest", "cool_down"]).optional(),
+  movement: z.string().min(1).optional(),
+  sport: Sport.optional(),
+  machine: Machine.optional(),
+  machine_details: MachineDetails.optional(),
+  reps_by_round: z.array(z.number().int().positive()).optional(),
+  planned_energy_kcal: z.number().positive().optional(),
+  ends_by: z.enum(["time", "distance", "reps", "energy", "open"]).optional(),
+  targets: z.array(PlannedTarget).optional(),
+  after: After.optional(),
+} as const;
+
+type BlockShape = {
+  blocks?: unknown[] | undefined;
+  group_format?: string | undefined;
+  round_count?: number | undefined;
+  time_cap_s?: number | undefined;
+  round_interval_s?: number | undefined;
+  reps_by_round?: number[] | undefined;
+  targets?: unknown[] | undefined;
+  sport?: string | undefined;
+  machine?: string | undefined;
+  machine_details?: unknown;
+};
+
+function addBlockIssues(value: BlockShape, context: z.RefinementCtx): void {
+  addSportNeedsMachineIssues(value, context);
+  const children = value.blocks?.length ?? 0;
+  const format = value.group_format;
+  if (value.blocks !== undefined && children === 0) {
+    context.addIssue({ code: "custom", path: ["blocks"], message: "A group holds at least one block" });
+  }
+  if (children > 0 && format === undefined) {
+    context.addIssue({
+      code: "custom",
+      path: ["group_format"],
+      message: "A group of blocks says how it runs: rounds, amrap, emom, or for_time",
+    });
+  }
+  if (format !== undefined && children === 0) {
+    context.addIssue({ code: "custom", path: ["blocks"], message: "group_format needs the blocks it runs" });
+  }
+  for (const key of ["round_count", "time_cap_s", "round_interval_s"] as const) {
+    if (value[key] !== undefined && format === undefined) {
+      context.addIssue({ code: "custom", path: [key], message: `${key} is used only with group_format` });
+    }
+  }
+  if (format === "rounds" && value.round_count === undefined) {
+    context.addIssue({ code: "custom", path: ["round_count"], message: "A rounds group needs round_count" });
+  } else if (format === "amrap" && value.time_cap_s === undefined) {
+    context.addIssue({ code: "custom", path: ["time_cap_s"], message: "An amrap group needs time_cap_s" });
+  } else if (format === "amrap" && value.round_count !== undefined) {
+    context.addIssue({
+      code: "custom",
+      path: ["round_count"],
+      message: "An amrap group counts rounds as its result, not as its plan",
+    });
+  } else if (format === "emom" && value.round_interval_s === undefined) {
+    context.addIssue({ code: "custom", path: ["round_interval_s"], message: "An emom group needs round_interval_s" });
+  } else if (format !== undefined && format !== "emom" && value.round_interval_s !== undefined) {
+    context.addIssue({ code: "custom", path: ["round_interval_s"], message: "round_interval_s is used only with emom" });
+  }
+  if (value.round_count !== undefined && value.reps_by_round !== undefined && value.reps_by_round.length !== value.round_count) {
+    context.addIssue({ code: "custom", path: ["reps_by_round"], message: "reps_by_round lists one number for each round" });
+  }
+  if (value.targets !== undefined && value.targets.length === 0) {
+    context.addIssue({ code: "custom", path: ["targets"], message: "targets, when present, holds at least one target" });
+  }
+}
+
+/** Blocks nest at most two levels deep (D300). */
+export const PlannedLeafBlock = z
+  .strictObject({ ...plannedBlockFields, ...plannedBlockAdditions })
+  .superRefine(addBlockIssues);
+export const PlannedChildBlock = z
+  .strictObject({ ...plannedBlockFields, blocks: z.array(PlannedLeafBlock).optional(), ...plannedBlockAdditions })
+  .superRefine(addBlockIssues);
+export const PlannedSessionBlock = z
+  .strictObject({ ...plannedBlockFields, blocks: z.array(PlannedChildBlock).optional(), ...plannedBlockAdditions })
+  .superRefine(addBlockIssues);
+
+const SPORT_QUANTITIES: readonly string[] = ["maximum_heart_rate", "one_rep_max"];
+
+function addThresholdTargetIssues(
+  block: {
+    targets?: Array<{ relative_to?: string | undefined }> | undefined;
+    blocks?: unknown[] | undefined;
+    sport?: string | undefined;
+  },
+  inherited: boolean,
+  path: Array<string | number>,
+  context: z.RefinementCtx,
+): void {
+  const hasSport = inherited || block.sport !== undefined;
+  (block.targets ?? []).forEach((target, index) => {
+    if (target.relative_to !== undefined && !SPORT_QUANTITIES.includes(target.relative_to) && !hasSport) {
+      context.addIssue({
+        code: "custom",
+        path: [...path, "targets", index, "relative_to"],
+        message:
+          "A target relative to a threshold needs a sport and machine on its block, a parent block, or the session",
+      });
+    }
+  });
+  (block.blocks ?? []).forEach((child, index) =>
+    addThresholdTargetIssues(child as typeof block, hasSport, [...path, "blocks", index], context),
+  );
+}
 
 export const PlannedSessionData = z
   .strictObject({
@@ -970,14 +1445,24 @@ export const PlannedSessionData = z
     blocks: z.array(PlannedSessionBlock),
     completion_status: z.enum(["planned", "completed", "skipped", "cancelled"]),
     completed_workout_session_id: RecordId.optional(),
+    /** The sport and machine of the whole session (D295). New in 3.0.0. */
+    sport: Sport.optional(),
+    machine: Machine.optional(),
+    machine_details: MachineDetails.optional(),
   })
-  .refine(
-    (value) => value.scheduled_date !== undefined || value.scheduled_start_at !== undefined,
-    {
-      path: ["scheduled_date"],
-      message: "A planned session needs a date or start instant",
-    },
-  );
+  .superRefine((value, context) => {
+    if (value.scheduled_date === undefined && value.scheduled_start_at === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["scheduled_date"],
+        message: "A planned session needs a date or start instant",
+      });
+    }
+    addSportNeedsMachineIssues(value, context);
+    value.blocks.forEach((block, index) =>
+      addThresholdTargetIssues(block, value.sport !== undefined, ["blocks", index], context),
+    );
+  });
 
 export const CoachingNoteData = z.strictObject({
   ...authoredRecordFields,
@@ -1002,6 +1487,11 @@ export const GoalData = z.strictObject({
   target_date: CalendarDate.optional(),
   target_benchmark_definition_id: RecordId.optional(),
   target_score: Score.optional(),
+  /** The event this goal is for (D299). New in 3.0.0. */
+  event_id: RecordId.optional(),
+}).refine((value) => value.event_id === undefined || value.target_date === undefined, {
+  path: ["target_date"],
+  message: "A goal with an event takes its date from the event, so it has no target_date",
 });
 
 export const NutritionModelInterpretationData = z.strictObject({
@@ -1012,119 +1502,7 @@ export const NutritionModelInterpretationData = z.strictObject({
   explanation: z.string().min(1).optional(),
 });
 
-// ---- 3.0.0: shared training shapes (spec section 4.1, D295, D296) --------
-
-export const Sport = z.enum([
-  "running",
-  "walking",
-  "cycling",
-  "swimming",
-  "rowing",
-  "cross_country_skiing",
-  "strength",
-  "functional_fitness",
-  "other",
-]);
-
-export const Machine = z.enum([
-  "none",
-  "treadmill",
-  "stationary_bike",
-  "air_bike",
-  "rowing_machine",
-  "ski_erg",
-  "other",
-  "unknown",
-]);
-
-export const MachineDetails = z
-  .strictObject({
-    manufacturer: z.string().min(1).optional(),
-    model: z.string().min(1).optional(),
-  })
-  .refine((value) => value.manufacturer !== undefined || value.model !== undefined, {
-    message: "machine_details needs a manufacturer, a model, or both",
-  });
-
-export const Environment = z
-  .strictObject({
-    altitude_m: z.number().optional(),
-    temperature_c: z.number().optional(),
-    humidity_pct: z.number().min(0).max(100).optional(),
-    indoor: z.boolean().optional(),
-  })
-  .refine((value) => Object.keys(value).length > 0, {
-    message: "environment needs at least one of altitude_m, temperature_c, humidity_pct, or indoor",
-  });
-
-export const After = z
-  .strictObject({
-    time_s: z.number().nonnegative().optional(),
-    distance_m: z.number().nonnegative().optional(),
-    work_kj: z.number().nonnegative().optional(),
-    work_above_threshold_kj: z.number().nonnegative().optional(),
-    threshold_reference: EvidenceReference.optional(),
-  })
-  .superRefine((value, context) => {
-    const measured = [value.time_s, value.distance_m, value.work_kj, value.work_above_threshold_kj];
-    if (measured.every((item) => item === undefined)) {
-      context.addIssue({
-        code: "custom",
-        message: "after needs at least one of time_s, distance_m, work_kj, or work_above_threshold_kj",
-      });
-    }
-    if (value.work_above_threshold_kj !== undefined && value.threshold_reference === undefined) {
-      context.addIssue({
-        code: "custom",
-        path: ["threshold_reference"],
-        message: "work_above_threshold_kj needs threshold_reference, the threshold the work is counted above",
-      });
-    }
-    if (value.threshold_reference !== undefined && value.work_above_threshold_kj === undefined) {
-      context.addIssue({
-        code: "custom",
-        path: ["threshold_reference"],
-        message: "threshold_reference is used only with work_above_threshold_kj",
-      });
-    }
-  });
-
-function addSportNeedsMachineIssues(
-  value: { sport?: unknown; machine?: unknown; machine_details?: unknown },
-  context: z.RefinementCtx,
-): void {
-  if (value.sport !== undefined && value.machine === undefined) {
-    context.addIssue({
-      code: "custom",
-      path: ["machine"],
-      message: "machine is required wherever sport is present; use unknown when the source did not say",
-    });
-  }
-  if (value.machine_details !== undefined && value.machine === undefined) {
-    context.addIssue({ code: "custom", path: ["machine"], message: "machine_details needs machine" });
-  }
-}
-
 // ---- 3.0.0: intensity_reference (spec section 4.3, D294, D318, D319) -----
-
-const INTENSITY_UNITS = {
-  threshold_power: "W",
-  threshold_heart_rate: "bpm",
-  threshold_speed: "m/s",
-  maximum_heart_rate: "bpm",
-  one_rep_max: "kg",
-  work_capacity_above_threshold: "kJ",
-  peak_power: "W",
-  time_to_exhaustion: "s",
-  aerobic_threshold_heart_rate: "bpm",
-  aerobic_threshold_power: "W",
-  aerobic_threshold_speed: "m/s",
-  distance_capacity_above_threshold: "m",
-} as const;
-
-export const IntensityQuantity = z.enum(
-  Object.keys(INTENSITY_UNITS) as [keyof typeof INTENSITY_UNITS, ...Array<keyof typeof INTENSITY_UNITS>],
-);
 
 export const IntensityBasis = z.enum(["test", "model", "device", "set", "recorded"]);
 

@@ -6,7 +6,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 |---|---|---|
 | 1 | Plan, decisions D290–D317, device recordings study, reasoning guide | done |
 | 2 | Shared shapes, `record_types` lookup table, migration step 8, version 3.0.0, retired workout fields | done |
-| 3 | New record types and fields | not started |
+| 3 | New record types and fields | done |
 | 4 | Follow-up questions and `ath log` | not started |
 | 5 | Recordings and import changes | not started |
 | 6 | Calculations and their research | not started |
@@ -77,4 +77,59 @@ These follow the guide and the decisions. Each is open to review.
 - One citation in `build-history/v3.0.0/appendix/maximum-heart-rate-study.md` has an
   author surname that the pre-push word check flags. A push needs the maintainer to
   review that line.
+
+## Step 3: what was built
+
+- Four authored record types: `intensity_reference`, `event`, `approval`, and
+  `calculation_result`, each with its model, typed table, writer, export and
+  import, erasure, Zod mirror, generated schema, demo record, and tests. The store
+  finds the intensity reference in effect on a date, as known at a time, and refuses
+  a tie.
+- New fields on earlier types: preferences on the athlete profile; sport, machine,
+  environment, the original file's fingerprint, `field_basis.machine`, and standard
+  device-total names on workouts; groups, roles, and targets on planned blocks, and
+  sport and machine on planned sessions; `event_id` on goals and training plans;
+  injury and illness reports; power, distance, and energy scores.
+- A package that declares a version before 3.0.0 cannot hold a 3.0.0 record type,
+  field, or list value.
+- Tests: 804 Rust tests and 103 npm tests pass. With every 3.0.0 addition removed,
+  the generated JSON Schema equals the published 2.1.3 schema exactly (144 additions
+  in the package schema, 2 in the series schema, 4 in the manifest schema).
+
+## Choices made in step 3
+
+6. **One link table for references inside a record's data.** `record_links` holds
+   approval subjects, event results, pinned targets, and the threshold an `after`
+   counts from, with a role for each. A write checks the kind of record each link
+   names. Plain ID links (`goals.event_id`, `training_plans.event_id`,
+   `athlete_reports.first_report_id`) are columns, as earlier ID links are.
+7. **Erasure follows every new link, as it follows earlier ones (D107).** Erasing a
+   threshold erases the sessions that pin it. Erasing an event erases the goals and
+   plans that name it. Erasing a workout erases an event that lists it as a result,
+   as erasing a workout already erases the planned session it completed. The
+   preview lists each one.
+8. **An approval cannot approve an approval,** and needs at least one subject.
+9. **Blocks nest through three shapes.** A shape that contains itself cannot be
+   built by the model, so the session block, the child block, and the leaf block are
+   three shapes with the same fields; the leaf has no `blocks`.
+10. **Group rules.** `rounds` needs `round_count`; `amrap` needs `time_cap_s` and
+    refuses `round_count`; `emom` needs `round_interval_s`, which no other format
+    takes; `reps_by_round` has one number for each round; a group needs blocks and
+    blocks need a group format.
+11. **Target units.** An effort target's unit names its rating scale, such as
+    `rpe_1_10`. Cadence uses the sport's unit (D304).
+12. **Problem reports.** `side` is used only on an injury report. The other problem
+    fields are used only on injury and illness reports. `first_report_id` names a
+    report of the same type.
+13. **Evidence is required** for `basis: test` and `basis: recorded`, and for every
+    calculation result.
+14. **The export manifest counts all 28 record types,** including those with no
+    records, as 2.1.x counted all of its types.
+15. **The demo holds one record of each 3.0.0 type.** The tests that compare with
+    2.1.0 output read the preserved 2.1.0 fixture or leave the 3.0.0 records, their
+    zero counts, and the step 8 columns out of the comparison.
+16. **The threshold methods that the supplement opens to rowing** also accept a
+    rowing machine for `critical_power_linear_work_time`, and
+    `critical_speed_linear_distance_time` also writes
+    `distance_capacity_above_threshold` (D319). Both are recorded here for step 6.
 

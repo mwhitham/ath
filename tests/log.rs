@@ -30,6 +30,7 @@ fn initialized() -> (std::path::PathBuf, Store) {
                 sex: None,
                 display_units: Some(DisplayUnits::Metric),
                 default_time_zone: None,
+                preferences: None,
             }),
             tool.clone(),
         ),

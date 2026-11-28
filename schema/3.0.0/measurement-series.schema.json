@@ -343,6 +343,15 @@
                   "route_summaries": {
                     "type": "string",
                     "const": "calculated_on_import"
+                  },
+                  "machine": {
+                    "type": "string",
+                    "enum": [
+                      "source",
+                      "athlete",
+                      "preference_default",
+                      "assumed"
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -892,6 +901,15 @@
                   "route_summaries": {
                     "type": "string",
                     "const": "calculated_on_import"
+                  },
+                  "machine": {
+                    "type": "string",
+                    "enum": [
+                      "source",
+                      "athlete",
+                      "preference_default",
+                      "assumed"
+                    ]
                   }
                 },
                 "additionalProperties": false

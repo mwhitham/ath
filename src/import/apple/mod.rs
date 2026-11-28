@@ -505,6 +505,11 @@ impl<'s, 'a> Import<'s, 'a> {
             route: (!route.is_empty()).then_some(route),
             source_reported_summaries: source_reported_summaries(&aggregates),
             segments,
+            sport: None,
+            machine: None,
+            machine_details: None,
+            environment: None,
+            original_file: None,
         };
         self.add(
             Stage::Workouts,

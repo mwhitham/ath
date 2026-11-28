@@ -378,6 +378,12 @@ A score is an object with at least one of:
 | `duration_s` | positive number |
 | `reps` | positive integer |
 | `weight_kg` | positive number |
+| `power_w` | positive number (3.0.0) |
+| `distance_m` | positive number (3.0.0) |
+| `energy_kcal` | positive number (3.0.0) |
+
+A zero score is refused. A higher score is better for power, distance, energy,
+reps, and load; a lower score is better for time (D249, D304).
 
 ### 5.7 Field basis
 
@@ -398,6 +404,11 @@ measured record an import or `ath log` writes from version 2.1.0 on has
 | `activity_type` | `provider_label`: the writer named the activity. The software may drop Apple's `HKWorkoutActivityType` prefix and change the letter case |
 | | `aggregator_normalized`: a service that passed the data on, such as Open Wearables, chose the activity word |
 | `route_summaries` | `calculated_on_import`: the software calculated an Apple workout's elevation gain or kilometre splits from its route file |
+
+From 3.0.0 a workout may also have `field_basis.machine`: `source` (the source's
+own label), `athlete` (the athlete said so), `preference_default` (the athlete's
+saved default for the sport), or `assumed` (an agent assumed it from context
+because the athlete chose not to be asked) (D297, D298). It needs `machine`.
 
 A record written before version 2.1.0 has no `field_basis`. It stays valid.
 `ath migrate` does not add one.
@@ -430,8 +441,16 @@ starts after it, a key effort comes after it.
 | `sex` | no | `male` or `female` |
 | `display_units` | no | `metric` or `imperial` |
 | `default_time_zone` | no | valid IANA timezone |
+| `preferences` | no | preferences object (3.0.0) |
 
 Stored measurement units do not change with `display_units`.
+
+`preferences` holds the athlete's own statements (D297): `main_sports` (an array of
+`sport`), `machine_defaults` (an array of `{ sport, machine, machine_details? }`,
+one per sport), `follow_up_questions` (`ask_all`, `ask_required_only`, or
+`ask_none`), and `communication` (nonempty text about how the athlete wants to be
+spoken to). It needs at least one of them. An agent saves preferences only after
+the athlete confirms. They are not the excluded model preferences of section 10.
 
 ### 6.2 `source`
 
@@ -557,6 +576,20 @@ In addition to the measured fields:
 | `route` | no | route point array |
 | `source_reported_summaries` | yes | source summary array |
 | `segments` | no | workout segment array |
+| `sport`, `machine`, `machine_details` | no | section 5.8 (3.0.0) |
+| `environment` | no | section 5.8 (3.0.0) |
+| `original_file` | no | `{ sha256, format, byte_count, file_name?, entry?, scope }` (3.0.0) |
+
+`original_file` is the fingerprint of the smallest file that holds the workout
+(D307). `format` is `fit`, `gpx`, `tcx`, `apple_health_export`, or `other`. `entry`
+is the path inside a zip. `scope` is `workout` or `account_export`. The file itself
+is not kept (D153).
+
+Device totals use standard summary names on the workout and on each segment (D304):
+`average_power` and `max_power` in W, `work` in kJ, `average_cadence` and
+`max_cadence` in rpm for cycling, steps/min for running and walking, and
+strokes/min for rowing, swimming, and cross-country skiing, and `average_speed` and
+`max_speed` in m/s.
 
 New writes refuse `maximum_heart_rate_bpm` and `resting_heart_rate_bpm` from
 version 3.0.0 (D301). A workout saved earlier stays valid with them, and its
@@ -636,7 +669,7 @@ or sleep score. It is not a sensor measurement.
 
 | Data field | Required | Type |
 |---|---|---|
-| `report_type` | yes | `sleep_quality`, `soreness`, `stress`, `mood`, `energy`, `note`, or `session_effort` |
+| `report_type` | yes | `sleep_quality`, `soreness`, `stress`, `mood`, `energy`, `note`, `session_effort`, `injury`, or `illness` |
 | `reported_at` | yes | normalized UTC timestamp |
 | `input_reported_at` | yes | input timestamp receipt |
 | `reported_via` | yes | `text`, `voice`, or `photo` |
@@ -647,8 +680,19 @@ or sleep score. It is not a sensor measurement.
 | `duration_seconds` | no | positive number of seconds |
 | `attachment_ids` | no | attachment UUIDv7 array |
 | `workout_session_id` | no | workout session UUIDv7 (2.1.2) |
+| `side` | no, injury only | `left`, `right`, or `both` (3.0.0) |
+| `onset` | no, injury or illness | `sudden` or `gradual` (3.0.0) |
+| `onset_date` | no, injury or illness | calendar date (3.0.0) |
+| `problem_status` | no, injury or illness | `new`, `ongoing`, or `resolved` (3.0.0) |
+| `training_impact` | no, injury or illness | `full`, `reduced`, or `none`, over the past 7 days (3.0.0) |
+| `first_report_id` | no, injury or illness | the first report of the same problem, an athlete report of the same type (3.0.0) |
 
 This record has no source field. Unknown fields are rejected.
+
+An `injury` or `illness` report holds what the athlete said about a problem that
+changes training (D310). It comes only from the athlete's own answers, including a
+device app's journal. It is not a diagnosis. Soreness after training stays a
+`soreness` report.
 
 A `session_effort` report is the athlete's rating of a whole training session, such
 as a session RPE. It needs `rating` and `rating_scale`. Its `duration_seconds` is
@@ -696,9 +740,10 @@ This is an authored record.
 | `authorship` | yes | authorship object |
 | `benchmark_key` | yes | lowercase letters, digits, hyphens, and underscores |
 | `benchmark_type` | yes | `named_wod`, `run`, `hyrox`, `lift`, or `custom` |
-| `score_type` | yes | `time`, `reps`, or `load` |
+| `score_type` | yes | `time`, `reps`, `load`, `power`, `distance`, or `energy` |
 | `definition` | yes | nonempty string |
 | `tags` | no | nonempty string array |
+| `score_duration_s` | for `power`, `distance`, and `energy` only | positive number of seconds: how long the test lasts (3.0.0) |
 
 ### 6.15 `prediction`
 
@@ -775,6 +820,7 @@ This is an authored record.
 | `title` | yes | nonempty string |
 | `objective` | no | nonempty string |
 | `start_date`, `end_date` | no | calendar dates |
+| `event_id` | no | the event the plan prepares for (3.0.0) |
 
 Storing a plan does not authorize the CLI or an agent to prescribe training.
 
@@ -793,12 +839,44 @@ This is an authored record.
 | `blocks` | yes | planned block array |
 | `completion_status` | yes | `planned`, `completed`, `skipped`, or `cancelled` |
 | `completed_workout_session_id` | no | workout session UUIDv7 |
+| `sport`, `machine`, `machine_details` | no | section 5.8 (3.0.0) |
 
 At least one of `scheduled_date` and `scheduled_start_at` is required.
 
 A block requires `block_type` and `title`. It may contain `instructions`,
 `planned_duration_s`, `planned_distance_m`, `planned_reps`, and
-`planned_weight_kg`.
+`planned_weight_kg`. From 3.0.0 it may also contain (D300):
+
+| Block field | Type | Meaning |
+|---|---|---|
+| `blocks` | block array | Child blocks, at most two levels deep |
+| `group_format` | `rounds`, `amrap`, `emom`, or `for_time` | How the group runs. Required with `blocks` |
+| `round_count` | positive integer | Required for `rounds`; allowed for `emom` and `for_time` |
+| `time_cap_s` | positive number | Required for `amrap`; allowed for `for_time` |
+| `round_interval_s` | positive number | Required for `emom` |
+| `block_role` | `warm_up`, `work`, `recovery`, `rest`, or `cool_down` | |
+| `movement` | nonempty string | The same words as strength sets |
+| `sport`, `machine`, `machine_details` | section 5.8 | |
+| `reps_by_round` | positive integer array | One number for each round |
+| `planned_energy_kcal` | positive number | A calorie amount, such as on a rowing machine |
+| `ends_by` | `time`, `distance`, `reps`, `energy`, or `open` | What ends the block |
+| `targets` | target array, at least one | |
+| `after` | after (section 5.8) | The block starts after this |
+
+A target is `{ quantity, low, high, unit, relative_to?, relative_to_record?, method? }`.
+`quantity` is `power`, `heart_rate`, `speed`, `cadence`, `load`, `effort`, or
+`work_capacity_used`. One value is the same number in `low` and `high`. `unit` is the
+quantity's unit (W, bpm, m/s; rpm, steps/min, or strokes/min for cadence; kJ for
+work capacity used; the name of a rating scale for effort) or `%`. A `%` target
+names `relative_to`, an intensity-reference quantity that fits the target, and may
+pin one record with `relative_to_record`. A `load` target is always a percent of
+`one_rep_max`; a fixed load stays in `planned_weight_kg`. A `work_capacity_used`
+target names its `method`.
+
+A percent target uses the intensity reference in effect on the session date, as
+known when the session started, unless it pins one record (section 6.25). The
+resolved numbers are not stored. A block with a target relative to a threshold
+needs a sport and machine on itself, a parent block, or the session.
 
 The planned session owns the optional completion link. The measured workout does
 not store a second link back.
@@ -837,6 +915,10 @@ This is an authored record.
 | `target_date` | no | calendar date |
 | `target_benchmark_definition_id` | no | benchmark definition UUIDv7 |
 | `target_score` | no | score |
+| `event_id` | no | the event this goal is for (3.0.0) |
+
+A goal with `event_id` has no `target_date`; it takes its date from the event.
+Several goals can share one event (D299).
 
 ### 6.24 `nutrition_model_interpretation`
 

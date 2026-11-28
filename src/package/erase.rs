@@ -104,6 +104,9 @@ const DEPENDENCY_SQL: &str = "
       UNION ALL SELECT attachment_record_id, owner_record_id
         FROM record_attachment_links
       UNION ALL SELECT linked_record_id, owner_record_id FROM record_links
+      UNION ALL SELECT event_id, record_id FROM goals WHERE event_id IS NOT NULL
+      UNION ALL SELECT event_id, record_id FROM training_plans WHERE event_id IS NOT NULL
+      UNION ALL SELECT first_report_id, record_id FROM athlete_reports WHERE first_report_id IS NOT NULL
     ),
     dependencies(record_id) AS (
       VALUES (?1)

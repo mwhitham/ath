@@ -66,6 +66,9 @@ const schemaAdditions3_0_0 = [
   "KeyEffort",
   "Machine",
   "MachineDetails",
+  "PlannedChildBlock",
+  "PlannedLeafBlock",
+  "PlannedTarget",
   "Sport",
 ];
 

@@ -340,7 +340,7 @@ fn a_new_workout_or_correction_cannot_set_a_retired_field() {
 
 // ---- The four 3.0.0 record types (spec sections 4.2 to 4.4 and 4.8) -------
 
-mod new_types {
+pub mod new_types {
     use super::*;
     use athleticstandard::json;
     use athleticstandard::model::{
@@ -659,6 +659,337 @@ mod new_types {
         create(&mut store, RecordType::IntensityReference, threshold(270.0, "2026-09-01"), coach_actor()).unwrap();
         let error = store.intensity_in_effect(&query("2026-09-02", None)).unwrap_err().to_string();
         assert!(error.contains("2 intensity references for threshold_power take effect on 2026-09-01"), "{error}");
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+}
+
+// ---- New fields on earlier record types (spec sections 4.4 to 4.11) ------
+
+mod new_fields {
+    use super::new_types::demo_store;
+    use super::*;
+    use athleticstandard::json;
+    use athleticstandard::model::{registry, ErasureReasonCode, RecordActor, RecordData};
+    use athleticstandard::package::{erase_record, preview_erasure};
+    use athleticstandard::store::{Changes, Correction, ExtensionsUpdate, NewRecord};
+    use serde_json::{json, Value};
+
+    const PLANNED: &str = "01890f3e-e7d3-7cc0-88c8-000000000015";
+    const THRESHOLD: &str = "01890f3e-e7d3-7cc0-88c8-000000000020";
+    const EVENT: &str = "01890f3e-e7d3-7cc0-88c8-000000000021";
+    const WORKOUT: &str = "01890f3e-e7d3-7cc0-88c8-00000000000a";
+    const GOAL: &str = "01890f3e-e7d3-7cc0-88c8-000000000018";
+    const REPORT: &str = "01890f3e-e7d3-7cc0-88c8-00000000000d";
+
+    fn issues(shape: &str, data: Value) -> Vec<String> {
+        let value = json::parse(&data.to_string()).unwrap();
+        registry::shape(shape).unwrap().issues(&value).iter().map(|issue| issue.message.clone()).collect()
+    }
+
+    fn current(store: &Store, id: &str) -> (Value, u64) {
+        let record = store.get_record(id).unwrap().unwrap();
+        (serde_json::from_str(&record.data.to_json()).unwrap(), record.current_revision)
+    }
+
+    fn correct(store: &mut Store, id: &str, data: Value) -> athleticstandard::Result<()> {
+        let record = store.get_record(id).unwrap().unwrap();
+        let decoded = RecordData::decode(record.record_type(), &json::parse(&data.to_string()).unwrap())?;
+        store.apply(Changes {
+            corrections: vec![Correction {
+                record_id: id.into(),
+                expected_revision: record.current_revision,
+                data: decoded,
+                extensions: ExtensionsUpdate::Keep,
+                changed_by: RecordActor::Athlete,
+                became_known_at: None,
+                became_known_at_basis: athleticstandard::model::BecameKnownAtBasis::LocalWrite,
+                stale_style: athleticstandard::store::write::StaleStyle::Revision,
+            }],
+            ..Changes::default()
+        })?;
+        Ok(())
+    }
+
+    fn block(extra: Value) -> Value {
+        let mut base = json!({ "block_type": "interval", "title": "Work" });
+        for (key, value) in extra.as_object().unwrap() {
+            base[key] = value.clone();
+        }
+        base
+    }
+
+    #[test]
+    fn groups_and_targets_follow_their_rules() {
+        let shape = "PlannedSessionBlock";
+        let ok = |data: Value| assert_eq!(issues(shape, data.clone()), Vec::<String>::new(), "{data}");
+        let child = json!({ "block_type": "movement", "title": "Burpees", "planned_reps": 10 });
+        ok(block(json!({ "group_format": "emom", "round_interval_s": 60, "round_count": 10, "blocks": [child] })));
+        ok(block(json!({ "group_format": "amrap", "time_cap_s": 720, "blocks": [child] })));
+        ok(block(
+            json!({ "group_format": "rounds", "round_count": 3, "reps_by_round": [21, 15, 9], "blocks": [child] }),
+        ));
+        ok(block(json!({ "group_format": "rounds", "round_count": 2,
+            "blocks": [{ "block_type": "group", "title": "Pair", "group_format": "for_time", "blocks": [child] }] })));
+        let first = |data: Value| issues(shape, data).first().cloned().unwrap_or_default();
+        assert_eq!(
+            first(block(json!({ "blocks": [child] }))),
+            "A group of blocks says how it runs: rounds, amrap, emom, or for_time"
+        );
+        assert_eq!(
+            first(block(json!({ "group_format": "amrap", "blocks": [child] }))),
+            "An amrap group needs time_cap_s"
+        );
+        assert_eq!(
+            first(block(json!({ "group_format": "emom", "blocks": [child] }))),
+            "An emom group needs round_interval_s"
+        );
+        assert_eq!(
+            first(block(json!({ "group_format": "rounds", "blocks": [child] }))),
+            "A rounds group needs round_count"
+        );
+        assert_eq!(
+            first(block(
+                json!({ "group_format": "rounds", "round_count": 3, "reps_by_round": [21, 15], "blocks": [child] })
+            )),
+            "reps_by_round lists one number for each round"
+        );
+        // A third level of groups is refused by the shape itself.
+        let deep =
+            block(json!({ "group_format": "rounds", "round_count": 2, "blocks": [{ "block_type": "g", "title": "g",
+            "group_format": "rounds", "round_count": 2, "blocks": [{ "block_type": "g", "title": "g",
+            "group_format": "rounds", "round_count": 2, "blocks": [child] }] }] }));
+        assert!(!issues(shape, deep).is_empty(), "groups nest at most two levels deep");
+
+        let target = |target: Value| issues("PlannedTarget", target).first().cloned().unwrap_or_default();
+        assert_eq!(
+            target(
+                json!({ "quantity": "power", "low": 88, "high": 94, "unit": "%", "relative_to": "threshold_power" })
+            ),
+            ""
+        );
+        assert_eq!(target(json!({ "quantity": "power", "low": 240, "high": 260, "unit": "W" })), "");
+        assert_eq!(target(json!({ "quantity": "cadence", "low": 85, "high": 95, "unit": "rpm" })), "");
+        assert_eq!(target(json!({ "quantity": "effort", "low": 7, "high": 8, "unit": "rpe_1_10" })), "");
+        assert_eq!(
+            target(json!({ "quantity": "power", "low": 88, "high": 94, "unit": "%" })),
+            "A percent target names the intensity reference it is a percent of"
+        );
+        assert_eq!(
+            target(
+                json!({ "quantity": "power", "low": 88, "high": 94, "unit": "%", "relative_to": "maximum_heart_rate" })
+            ),
+            "A power target cannot be a percent of maximum_heart_rate"
+        );
+        assert_eq!(
+            target(json!({ "quantity": "load", "low": 100, "high": 100, "unit": "kg" })),
+            "A load target is a percent of one_rep_max; a fixed load is planned_weight_kg"
+        );
+        assert_eq!(
+            target(json!({ "quantity": "work_capacity_used", "low": 50, "high": 60, "unit": "%",
+                "relative_to": "work_capacity_above_threshold" })),
+            "A work_capacity_used target names the method that works it out"
+        );
+        assert_eq!(
+            target(json!({ "quantity": "power", "low": 300, "high": 250, "unit": "W" })),
+            "A target's high cannot be below its low"
+        );
+    }
+
+    #[test]
+    fn a_threshold_target_needs_a_sport_and_pins_and_erases_with_its_threshold() {
+        let (directory, mut store) = demo_store("ath-new-fields-targets-");
+        let (mut session, _) = current(&store, PLANNED);
+        session["blocks"] =
+            json!([block(json!({ "targets": [{ "quantity": "power", "low": 90, "high": 95, "unit": "%",
+            "relative_to": "threshold_power", "relative_to_record": { "record_id": THRESHOLD, "revision": 1 } }] }))]);
+        let error = correct(&mut store, PLANNED, session.clone()).unwrap_err().to_string();
+        assert!(error.contains("A target relative to a threshold needs a sport and machine"), "{error}");
+        session["sport"] = json!("cycling");
+        session["machine"] = json!("stationary_bike");
+        correct(&mut store, PLANNED, session.clone()).unwrap();
+
+        // A pinned target must name an intensity reference.
+        let mut wrong = session.clone();
+        wrong["blocks"][0]["targets"][0]["relative_to_record"] = json!({ "record_id": WORKOUT, "revision": 1 });
+        let error = correct(&mut store, PLANNED, wrong).unwrap_err().to_string();
+        assert!(error.contains("target_reference must name an intensity_reference"), "{error}");
+
+        // Erasing the threshold erases the session that pins it, and the session's approval.
+        let preview = preview_erasure(&store, THRESHOLD, 1).unwrap();
+        let ids: Vec<&str> = preview.records.iter().map(|record| record.record_id.as_str()).collect();
+        assert!(ids.contains(&PLANNED), "{ids:?}");
+        erase_record(&mut store, &preview, ErasureReasonCode::AthleteRequest, None).unwrap();
+        assert!(store.get_record(PLANNED).unwrap().is_none());
+        assert!(athleticstandard::store::check::check_database(&store).unwrap().valid);
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn goals_and_plans_name_their_event() {
+        let (directory, mut store) = demo_store("ath-new-fields-event-");
+        let (mut goal, _) = current(&store, GOAL);
+        goal["event_id"] = json!(EVENT);
+        let messages = issues("GoalData", goal.clone());
+        if goal.get("target_date").is_some() {
+            assert_eq!(messages, ["A goal with an event takes its date from the event, so it has no target_date"]);
+            goal.as_object_mut().unwrap().remove("target_date");
+        }
+        correct(&mut store, GOAL, goal.clone()).unwrap();
+        let preview = preview_erasure(&store, EVENT, 1).unwrap();
+        assert!(preview.records.iter().any(|record| record.record_id == GOAL), "erasing the event erases its goal");
+        let mut not_event = goal;
+        not_event["event_id"] = json!(WORKOUT);
+        assert!(correct(&mut store, GOAL, not_event).is_err(), "event_id must name an event");
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn injury_and_illness_reports_keep_their_own_fields() {
+        let report = |extra: Value| {
+            let mut data = json!({ "report_type": "injury", "reported_at": "2026-08-12T08:00:00.000Z",
+                "input_reported_at": { "timestamp_missing_reason": "not_applicable", "utc_offset_missing_reason": "not_applicable" },
+                "reported_via": "text", "body_region": "knee", "note": "Sharp pain on the stairs." });
+            for (key, value) in extra.as_object().unwrap() {
+                data[key] = value.clone();
+            }
+            issues("AthleteReportData", data)
+        };
+        assert_eq!(
+            report(
+                json!({ "side": "left", "onset": "sudden", "onset_date": "2026-08-11", "problem_status": "new", "training_impact": "reduced" })
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            report(json!({ "report_type": "illness", "side": "left" })),
+            ["side is used only on an injury report"]
+        );
+        assert_eq!(
+            report(json!({ "report_type": "soreness", "onset": "gradual" })),
+            ["onset is used only on an injury or illness report"]
+        );
+
+        let (directory, mut store) = demo_store("ath-new-fields-reports-");
+        let new_report = |store: &mut Store, data: Value| {
+            let decoded =
+                RecordData::decode(RecordType::AthleteReport, &json::parse(&data.to_string()).unwrap()).unwrap();
+            store
+                .apply(Changes { creates: vec![NewRecord::new(decoded, RecordActor::Athlete)], ..Changes::default() })
+                .map(|applied| applied.records[0].record_id.clone())
+        };
+        let base = json!({ "report_type": "injury", "reported_at": "2026-08-12T08:00:00.000Z",
+            "input_reported_at": { "timestamp_missing_reason": "not_applicable", "utc_offset_missing_reason": "not_applicable" },
+            "reported_via": "text", "side": "left", "problem_status": "new", "note": "Knee pain." });
+        let first = new_report(&mut store, base.clone()).unwrap();
+        let mut follow_up = base.clone();
+        follow_up["problem_status"] = json!("ongoing");
+        follow_up["first_report_id"] = json!(first);
+        new_report(&mut store, follow_up.clone()).unwrap();
+        let mut wrong = follow_up;
+        wrong["first_report_id"] = json!(REPORT);
+        let error = new_report(&mut store, wrong).unwrap_err().to_string();
+        assert!(error.contains("first_report_id names a sleep_quality report"), "{error}");
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn workouts_profiles_and_benchmarks_take_their_new_fields() {
+        let (directory, mut store) = demo_store("ath-new-fields-workout-");
+        let (mut workout, _) = current(&store, WORKOUT);
+        workout["sport"] = json!("functional_fitness");
+        let error = correct(&mut store, WORKOUT, workout.clone()).unwrap_err().to_string();
+        assert!(error.contains("machine is required wherever sport is present"), "{error}");
+        workout["machine"] = json!("none");
+        workout["field_basis"]["machine"] = json!("preference_default");
+        workout["environment"] = json!({ "indoor": true, "temperature_c": 21 });
+        workout["original_file"] = json!({ "sha256": "a".repeat(64), "format": "fit", "byte_count": 108250,
+            "file_name": "ride.fit", "scope": "workout" });
+        correct(&mut store, WORKOUT, workout.clone()).unwrap();
+        let stored: (String, String) = {
+            let connection = inspect(store.path());
+            connection
+                .query_row("SELECT sport, machine FROM workout_sessions WHERE record_id = ?1", [WORKOUT], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .unwrap()
+        };
+        assert_eq!(stored, ("functional_fitness".into(), "none".into()));
+        let mut ride = workout.clone();
+        ride["sport"] = json!("cycling");
+        ride["source_reported_summaries"] = json!([
+            { "summary_type": "average_cadence", "standard_value": 88, "standard_unit": "steps/min",
+              "input_value": 88, "input_unit": "steps/min" }
+        ]);
+        let error = correct(&mut store, WORKOUT, ride).unwrap_err().to_string();
+        assert!(error.contains("average_cadence for cycling is written in rpm"), "{error}");
+        store.close().unwrap();
+        fs::remove_dir_all(directory).unwrap();
+
+        let profile = |preferences: Value| issues("AthleteProfileData", json!({ "preferences": preferences }));
+        assert_eq!(
+            profile(json!({ "main_sports": ["rowing", "running"], "follow_up_questions": "ask_required_only",
+                "machine_defaults": [{ "sport": "rowing", "machine": "rowing_machine" }], "communication": "Short answers." })),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            profile(
+                json!({ "machine_defaults": [{ "sport": "rowing", "machine": "rowing_machine" }, { "sport": "rowing", "machine": "none" }] })
+            ),
+            ["machine_defaults names rowing twice"]
+        );
+        assert_eq!(profile(json!({})), ["preferences needs at least one preference"]);
+
+        let definition = |score_type: &str, duration: Option<f64>| {
+            let mut data = json!({ "authorship": { "author": { "author_type": "athlete" }, "authored_at": "2026-08-12T08:00:00.000Z",
+                "evidence": [], "content_version": 1, "status": "active" }, "benchmark_key": "row-20-min",
+                "benchmark_type": "custom", "score_type": score_type, "definition": "20 minute row for distance" });
+            if let Some(duration) = duration {
+                data["score_duration_s"] = json!(duration);
+            }
+            issues("BenchmarkDefinitionData", data)
+        };
+        assert_eq!(definition("distance", Some(1200.0)), Vec::<String>::new());
+        assert_eq!(definition("power", None), ["A power benchmark says how long it lasts in score_duration_s"]);
+        assert_eq!(definition("time", Some(60.0)), ["score_duration_s is used only with power, distance, and energy"]);
+        assert_eq!(issues("Score", json!({ "power_w": 0 })).len(), 1, "a zero score is refused");
+        assert_eq!(issues("Score", json!({ "energy_kcal": 42 })), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_package_before_3_0_0_cannot_hold_a_3_0_0_field() {
+        use athleticstandard::package::{export_package, ExportOptions, PACKAGE_DOCUMENT};
+        let (directory, mut store) = demo_store("ath-new-fields-package-");
+        let (mut workout, _) = current(&store, WORKOUT);
+        workout["sport"] = json!("functional_fitness");
+        workout["machine"] = json!("none");
+        correct(&mut store, WORKOUT, workout).unwrap();
+        let out = directory.join("package");
+        export_package(&store, &out, &ExportOptions::default()).unwrap();
+        let text = fs::read_to_string(out.join(PACKAGE_DOCUMENT)).unwrap();
+        let older = json::parse(&text.replacen(
+            "\"athleticstandard_version\": \"3.0.0\"",
+            "\"athleticstandard_version\": \"2.1.3\"",
+            1,
+        ))
+        .unwrap();
+        let messages: Vec<String> = registry::shape("AthleticStandardPackage")
+            .unwrap()
+            .issues(&older)
+            .iter()
+            .map(|issue| issue.message.clone())
+            .collect();
+        assert!(
+            messages.contains(&"sport needs Athletic Standard 3.0.0 or later; this package declares 2.1.3".into()),
+            "{messages:?}"
+        );
+        assert!(
+            messages.contains(&"machine needs Athletic Standard 3.0.0 or later; this package declares 2.1.3".into()),
+            "{messages:?}"
+        );
         store.close().unwrap();
         fs::remove_dir_all(directory).unwrap();
     }

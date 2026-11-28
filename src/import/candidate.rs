@@ -313,7 +313,7 @@ pub fn value_basis(facts: BasisFacts<'_>) -> ValueBasis {
 
 /// A `field_basis` that names only the value basis.
 pub fn value_field_basis(basis: ValueBasis) -> FieldBasis {
-    FieldBasis { activity_type: None, value: Some(basis), route_summaries: None }
+    FieldBasis { activity_type: None, value: Some(basis), route_summaries: None, machine: None }
 }
 
 /// True when two record data objects are the same once `received_at` and

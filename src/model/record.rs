@@ -16,7 +16,12 @@ use crate::model_object;
 macro_rules! record_types {
     ($($variant:ident => $data:ident),* $(,)?) => {
         /// The data object of a record, by record type.
+        ///
+        /// A workout is the largest variant. Records are built and read one
+        /// at a time, so boxing it would add a heap allocation to every read
+        /// and change every match for no measured gain.
         #[derive(Debug, Clone, PartialEq)]
+        #[allow(clippy::large_enum_variant)]
         pub enum RecordData {
             $($variant($data)),*
         }
@@ -242,6 +247,13 @@ impl RecordData {
             RecordData::IntensityReference(data) => data.record_links(),
             RecordData::Event(data) => data.record_links(),
             RecordData::Approval(data) => data.record_links(),
+            RecordData::PlannedSession(data) => {
+                let mut links = Vec::new();
+                for block in &data.blocks {
+                    super::training::block_target_links(&crate::json::to_value(block), &mut links);
+                }
+                links
+            }
             _ => Vec::new(),
         }
     }

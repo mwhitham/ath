@@ -333,3 +333,59 @@ describe("the 3.0.0 shapes and record types", () => {
     });
   });
 });
+
+/**
+ * The 3.0.0 fields on earlier record types: blocks, targets, preferences,
+ * injury and illness reports, scores, and workout context.
+ */
+describe("the 3.0.0 fields on earlier record types", () => {
+  const block = (extra: Record<string, unknown>) => ({ block_type: "interval", title: "Work", ...extra });
+  const child = { block_type: "movement", title: "Burpees", planned_reps: 10 };
+  const percent = { quantity: "power", low: 88, high: 94, unit: "%", relative_to: "threshold_power" };
+  const report = (extra: Record<string, unknown>) => ({
+    report_type: "injury",
+    reported_at: "2026-08-12T08:00:00.000Z",
+    input_reported_at: { timestamp_missing_reason: "not_applicable", utc_offset_missing_reason: "not_applicable" },
+    reported_via: "text",
+    note: "Knee pain.",
+    ...extra,
+  });
+  const cases: Array<{ schema: string; input: unknown; valid: boolean }> = [
+    { schema: "PlannedSessionBlock", input: block({ group_format: "emom", round_interval_s: 60, blocks: [child] }), valid: true },
+    { schema: "PlannedSessionBlock", input: block({ group_format: "amrap", blocks: [child] }), valid: false },
+    { schema: "PlannedSessionBlock", input: block({ blocks: [child] }), valid: false },
+    {
+      schema: "PlannedSessionBlock",
+      input: block({ group_format: "rounds", round_count: 3, reps_by_round: [21, 15], blocks: [child] }),
+      valid: false,
+    },
+    { schema: "PlannedTarget", input: percent, valid: true },
+    { schema: "PlannedTarget", input: { ...percent, relative_to: "maximum_heart_rate" }, valid: false },
+    { schema: "PlannedTarget", input: { quantity: "load", low: 100, high: 100, unit: "kg" }, valid: false },
+    { schema: "PlannedTarget", input: { quantity: "cadence", low: 85, high: 95, unit: "rpm" }, valid: true },
+    { schema: "PlannedTarget", input: { quantity: "power", low: 300, high: 250, unit: "W" }, valid: false },
+    { schema: "AthleteReportData", input: report({ side: "left", problem_status: "new", training_impact: "reduced" }), valid: true },
+    { schema: "AthleteReportData", input: report({ report_type: "illness", side: "left" }), valid: false },
+    { schema: "AthleteReportData", input: report({ report_type: "soreness", onset: "gradual" }), valid: false },
+    { schema: "Score", input: { energy_kcal: 42 }, valid: true },
+    { schema: "Score", input: { power_w: 0 }, valid: false },
+    {
+      schema: "AthleteProfileData",
+      input: { preferences: { main_sports: ["rowing"], machine_defaults: [{ sport: "rowing", machine: "rowing_machine" }] } },
+      valid: true,
+    },
+    { schema: "AthleteProfileData", input: { preferences: {} }, valid: false },
+  ];
+
+  it("gets the same verdict from the facade and the native validator", async () => {
+    const facade = schemas as unknown as Record<string, ZodType>;
+    const native = await callAsync("model.validate_many", {
+      cases: cases.map((entry) => ({ schema: entry.schema, json_text: JSON.stringify(entry.input) })),
+    });
+    cases.forEach((entry, index) => {
+      const label = `${entry.schema} ${JSON.stringify(entry.input).slice(0, 80)}`;
+      expect(facade[entry.schema]!.safeParse(entry.input).success, `facade: ${label}`).toBe(entry.valid);
+      expect(native.items[index]!.valid, `native: ${label}`).toBe(entry.valid);
+    });
+  });
+});
