@@ -626,3 +626,18 @@ These follow the guide and the decisions. Each is open to review.
 80. **The kit reads only, unless asked to write.** A real record is not changed by a
     check. `--write` adds one note, so it is for test records.
 
+## Step 11, part 1: gate 6, the synthetic journey
+
+- Gate 6 passes (`host/tests/journey.rs`). The athlete works through the real `ath`
+  commands on a local copy connected to `ath-host`, and the coach through the host
+  API: a threshold and an event; a plan and a session with a power target pinned to
+  the threshold, drafted by an agent; the coach's approval of both, received by
+  `ath host sync`; an invented 20-minute FIT ride imported with its recordings,
+  which completes the session through `ath correct`; `ath apply power-zones --save
+  --yes`; an injury report and a correction of it; `ath export`, and a restore with
+  `ath init --empty` and `ath import` that passes `ath check`. The restored record
+  matches the host's export, and every reference in it resolves: 6 versioned
+  references through `ath lookup`, each available or changed since, and 4 record IDs,
+  each available.
+- 910 Rust tests and 105 npm tests pass; 17 Rust tests and 1 npm test are ignored.
+
