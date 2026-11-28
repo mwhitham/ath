@@ -415,6 +415,32 @@ model_object! {
     refine(refine_workout_session)
 }
 
+/// Workout fields that new writes refuse from 3.0.0 (D301). Saved workouts
+/// keep them until edited. The athlete's maximum heart rate is an
+/// `intensity_reference`, and resting heart rate comes from measured readings.
+pub const RETIRED_WORKOUT_FIELDS: [&str; 2] = ["maximum_heart_rate_bpm", "resting_heart_rate_bpm"];
+
+impl WorkoutSessionData {
+    /// The retired fields this workout holds, in published order (D301).
+    pub fn retired_fields(&self) -> Vec<&'static str> {
+        let mut fields = Vec::new();
+        if self.maximum_heart_rate_bpm.is_some() {
+            fields.push(RETIRED_WORKOUT_FIELDS[0]);
+        }
+        if self.resting_heart_rate_bpm.is_some() {
+            fields.push(RETIRED_WORKOUT_FIELDS[1]);
+        }
+        fields
+    }
+
+    /// The workout without its retired fields (D301).
+    pub fn without_retired_fields(mut self) -> Self {
+        self.maximum_heart_rate_bpm = None;
+        self.resting_heart_rate_bpm = None;
+        self
+    }
+}
+
 fn refine_workout_session(value: &Value, issues: &mut Vec<Issue>) {
     if !end_not_before_start(value, "start_at", "end_at") {
         custom(issues, &["end_at"], "Workout session end cannot precede its start");

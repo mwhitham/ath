@@ -216,6 +216,27 @@ fn checked_record(record: CurrentRecord) -> Result<CurrentRecord> {
 
 /// Refuse an actor who cannot change a record of this type: a coach changes
 /// only coaching notes, training plans, and planned sessions (D255).
+/// Refuse a new revision that sets a retired workout field (D301). Package
+/// restores keep older revisions as they were and do not come through here.
+fn checked_retired_fields(data: &RecordData) -> Result<()> {
+    let RecordData::WorkoutSession(workout) = data else { return Ok(()) };
+    match workout.retired_fields().first() {
+        Some(field) => Err(Error::Invalid(ValidationError::single(
+            vec![PathSegment::Key("data".into()), PathSegment::Key((*field).into())],
+            retired_field_message(field),
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Why a retired workout field is refused, and where its value goes (D301).
+pub fn retired_field_message(field: &str) -> String {
+    match field {
+        "maximum_heart_rate_bpm" => "From Athletic Standard 3.0.0 a workout cannot set maximum_heart_rate_bpm (D301). Save the athlete's maximum heart rate as an intensity_reference with quantity maximum_heart_rate. The workout's own peak is the max_heart_rate summary.".to_string(),
+        _ => format!("From Athletic Standard 3.0.0 a workout cannot set {field} (D301). Resting heart rate comes from measured resting heart-rate readings."),
+    }
+}
+
 fn checked_actor(actor: &RecordActor, record_type: RecordType) -> Result<()> {
     match actor_problem(actor, record_type) {
         Some(message) => {
@@ -272,6 +293,7 @@ fn insert_record(tx: &Transaction<'_>, layout: Layout, create: NewRecord, now: &
     })?;
     let record_type = record.record_type();
     checked_actor(&create.changed_by, record_type)?;
+    checked_retired_fields(&record.data)?;
     let record_json = record.data.to_json();
     tx.prepare_cached(
         "INSERT INTO records (record_id, record_type, current_revision, created_at, is_deleted) VALUES (?1, ?2, 1, ?3, 0)",
@@ -382,6 +404,7 @@ fn correct_record(tx: &Transaction<'_>, layout: Layout, correction: Correction, 
         data: correction.data,
     })?;
     checked_actor(&correction.changed_by, record.record_type())?;
+    checked_retired_fields(&record.data)?;
     let record_json = record.data.to_json();
     insert_revision(
         tx,

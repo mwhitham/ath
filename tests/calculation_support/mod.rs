@@ -123,7 +123,8 @@ impl Lab {
         extensions: Option<serde_json::Value>,
         actor: RecordActor,
     ) {
-        let value: Value = json::parse(&data.to_string()).unwrap();
+        let mut value: Value = json::parse(&data.to_string()).unwrap();
+        let retired = split_retired_workout_fields(record_type, &mut value);
         let data =
             RecordData::decode(record_type, &value).unwrap_or_else(|error| panic!("{record_type:?} {id}: {error:?}"));
         let extensions = extensions.map(|value| match json::parse(&value.to_string()).unwrap() {
@@ -137,6 +138,7 @@ impl Lab {
             ..NewRecord::new(data, actor)
         };
         self.store.apply(Changes { creates: vec![record], ..Changes::default() }).unwrap();
+        store_retired_workout_fields(self.store.path(), id, &retired);
     }
 
     /// Write short-form records in order.
@@ -349,5 +351,43 @@ impl Lab {
 impl Drop for Lab {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.directory);
+    }
+}
+
+/// Save a workout as a program before 3.0.0 could: without the two retired
+/// fields through the library, which refuses them (D301), then with them
+/// added by direct SQL to the stored revision and the typed row. Tests of the
+/// calculations that read saved workouts use this.
+pub fn split_retired_workout_fields(record_type: RecordType, value: &mut Value) -> Vec<(String, Value)> {
+    let mut retired = Vec::new();
+    if record_type == RecordType::WorkoutSession {
+        if let Value::Object(fields) = value {
+            for field in athleticstandard::model::RETIRED_WORKOUT_FIELDS {
+                if let Some(found) = fields.remove(field) {
+                    retired.push((field.to_string(), found));
+                }
+            }
+        }
+    }
+    retired
+}
+
+pub fn store_retired_workout_fields(database: &std::path::Path, record_id: &str, retired: &[(String, Value)]) {
+    if retired.is_empty() {
+        return;
+    }
+    let connection = rusqlite::Connection::open(database).unwrap();
+    connection.busy_timeout(std::time::Duration::from_secs(5)).unwrap();
+    for (table, column) in [("record_revisions", "record_json"), ("workout_sessions", "data_json")] {
+        for (field, value) in retired {
+            connection
+                .execute(
+                    &format!(
+                        "UPDATE {table} SET {column} = json_set({column}, '$.{field}', json(?2)) WHERE record_id = ?1"
+                    ),
+                    rusqlite::params![record_id, json::to_string(value)],
+                )
+                .unwrap();
+        }
     }
 }

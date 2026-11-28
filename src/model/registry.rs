@@ -9,6 +9,7 @@ use super::extensions::record_extensions;
 use super::package::*;
 use super::record::*;
 use super::schema::{self, SchemaRef, Shape};
+use super::training::*;
 
 /// The shape exported under `name`, if there is one.
 pub fn shape(name: &str) -> Option<SchemaRef> {
@@ -17,6 +18,7 @@ pub fn shape(name: &str) -> Option<SchemaRef> {
     }
     Some(match name {
         "ActivityTypeBasis" => ActivityTypeBasis::schema(),
+        "After" => After::schema(),
         "AgentActor" => agent_actor(),
         "AgentAuthor" => agent_author(),
         "AthleteActor" => athlete_actor(),
@@ -32,6 +34,7 @@ pub fn shape(name: &str) -> Option<SchemaRef> {
         "CurrentRecord" => current_record_schema(),
         "DatabaseId" => database_id(),
         "ErasureReasonCode" => ErasureReasonCode::schema(),
+        "Environment" => Environment::schema(),
         "EvidenceReference" => EvidenceReference::schema(),
         "ExportManifest" => ExportManifest::schema(),
         "ExtensionId" => extension_id(),
@@ -39,6 +42,8 @@ pub fn shape(name: &str) -> Option<SchemaRef> {
         "HeartRateSample" => HeartRateSample::schema(),
         "InputTimestampBasis" => InputTimestampBasis::schema(),
         "InputTimestampReceipt" => InputTimestampReceipt::schema(),
+        "Machine" => Machine::schema(),
+        "MachineDetails" => MachineDetails::schema(),
         "ManifestFile" => ManifestFile::schema(),
         "ManifestRecordCount" => ManifestRecordCount::schema(),
         "MeasurementSeriesFile" => measurement_series_file_schema(),
@@ -76,6 +81,7 @@ pub fn shape(name: &str) -> Option<SchemaRef> {
         "SourceTimeZoneMeaning" => SourceTimeZoneMeaning::schema(),
         "SourceType" => SourceType::schema(),
         "SourceValue" => SourceValue::schema(),
+        "Sport" => Sport::schema(),
         "StrengthSet" => StrengthSet::schema(),
         "SuppliedFields" => schema::supplied_fields(),
         "ToolActor" => tool_actor(),

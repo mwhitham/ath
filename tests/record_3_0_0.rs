@@ -196,3 +196,126 @@ fn step_8_runs_from_the_published_file_with_foreign_keys_off() {
     drop(store);
     fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
+
+// ---- Shared shapes (spec section 4.1) ------------------------------------
+
+fn shape_issues(name: &str, data: serde_json::Value) -> Vec<String> {
+    let value = athleticstandard::json::parse(&data.to_string()).unwrap();
+    athleticstandard::model::registry::shape(name)
+        .unwrap_or_else(|| panic!("no shape {name}"))
+        .issues(&value)
+        .iter()
+        .map(|issue| issue.message.clone())
+        .collect()
+}
+
+#[test]
+fn the_shared_shapes_accept_their_values_and_refuse_empty_or_wrong_ones() {
+    use serde_json::json;
+    for sport in [
+        "running",
+        "walking",
+        "cycling",
+        "swimming",
+        "rowing",
+        "cross_country_skiing",
+        "strength",
+        "functional_fitness",
+        "other",
+    ] {
+        assert_eq!(shape_issues("Sport", json!(sport)), Vec::<String>::new(), "{sport}");
+    }
+    for machine in ["none", "treadmill", "stationary_bike", "air_bike", "rowing_machine", "ski_erg", "other", "unknown"]
+    {
+        assert_eq!(shape_issues("Machine", json!(machine)), Vec::<String>::new(), "{machine}");
+    }
+    assert!(!shape_issues("Sport", json!("indoor_cycling")).is_empty(), "a machine is not a sport");
+    assert!(!shape_issues("Machine", json!("smart_trainer")).is_empty());
+
+    assert_eq!(shape_issues("MachineDetails", json!({ "manufacturer": "Example Works" })), Vec::<String>::new());
+    assert_eq!(shape_issues("MachineDetails", json!({})), ["machine_details needs a manufacturer, a model, or both"]);
+
+    assert_eq!(
+        shape_issues(
+            "Environment",
+            json!({ "altitude_m": 1600, "temperature_c": -4.5, "humidity_pct": 35, "indoor": false })
+        ),
+        Vec::<String>::new()
+    );
+    assert!(!shape_issues("Environment", json!({ "humidity_pct": 101 })).is_empty());
+    assert_eq!(
+        shape_issues("Environment", json!({})),
+        ["environment needs at least one of altitude_m, temperature_c, humidity_pct, or indoor"]
+    );
+    assert!(!shape_issues("Environment", json!({ "heart_rate_bpm": 150 })).is_empty(), "only the surroundings");
+
+    let threshold = json!({ "record_id": "01890f3e-e7d3-7cc0-88c8-0000000000f2", "revision": 1 });
+    assert_eq!(shape_issues("After", json!({ "time_s": 5400, "distance_m": 160000 })), Vec::<String>::new());
+    assert_eq!(
+        shape_issues("After", json!({ "work_above_threshold_kj": 12.5, "threshold_reference": threshold })),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        shape_issues("After", json!({ "work_above_threshold_kj": 12.5 })),
+        ["work_above_threshold_kj needs threshold_reference, the threshold the work is counted above"]
+    );
+    assert_eq!(
+        shape_issues("After", json!({ "time_s": 60, "threshold_reference": threshold })),
+        ["threshold_reference is used only with work_above_threshold_kj"]
+    );
+    assert_eq!(
+        shape_issues("After", json!({})),
+        ["after needs at least one of time_s, distance_m, work_kj, or work_above_threshold_kj"]
+    );
+    assert!(!shape_issues("After", json!({ "time_s": -1 })).is_empty());
+}
+
+// ---- Retired workout fields (D301) ---------------------------------------
+
+#[test]
+fn a_new_workout_or_correction_cannot_set_a_retired_field() {
+    use athleticstandard::model::{RecordActor, RecordData};
+    use athleticstandard::store::{Changes, Correction, ExtensionsUpdate, NewRecord};
+    let path = at_step_7(&demo_fixture(), "ath-retired-fields-");
+    migrate(&path);
+    let mut store = Store::open(&path, OpenOptions { read_only: false, allow_outdated_schema: false }).unwrap();
+    let workout = store.get_record("01890f3e-e7d3-7cc0-88c8-00000000000a").unwrap().unwrap();
+    let RecordData::WorkoutSession(data) = workout.data.clone() else { panic!("the demo workout") };
+    for (field, message) in [
+        ("maximum_heart_rate_bpm", "intensity_reference with quantity maximum_heart_rate"),
+        ("resting_heart_rate_bpm", "measured resting heart-rate readings"),
+    ] {
+        let mut changed = data.clone();
+        if field == "maximum_heart_rate_bpm" {
+            changed.maximum_heart_rate_bpm = Some(190.0);
+        } else {
+            changed.resting_heart_rate_bpm = Some(50.0);
+        }
+        let mut new_workout = NewRecord::new(RecordData::WorkoutSession(changed.clone()), RecordActor::Athlete);
+        new_workout.record_id = None;
+        let error = store.apply(Changes { creates: vec![new_workout], ..Changes::default() }).unwrap_err().to_string();
+        assert!(error.contains(field) && error.contains(message) && error.contains("D301"), "{error}");
+        let correction = Correction {
+            record_id: workout.record_id.clone(),
+            expected_revision: workout.current_revision,
+            data: RecordData::WorkoutSession(changed),
+            extensions: ExtensionsUpdate::Keep,
+            changed_by: RecordActor::Athlete,
+            became_known_at: None,
+            became_known_at_basis: athleticstandard::model::BecameKnownAtBasis::LocalWrite,
+            stale_style: athleticstandard::store::write::StaleStyle::Revision,
+        };
+        let error =
+            store.apply(Changes { corrections: vec![correction], ..Changes::default() }).unwrap_err().to_string();
+        assert!(error.contains(field), "{error}");
+    }
+    // The model still reads a workout that holds them, so saved history stays valid.
+    let mut old = data.clone();
+    old.maximum_heart_rate_bpm = Some(190.0);
+    let value = RecordData::WorkoutSession(old.clone()).to_value();
+    assert!(RecordData::decode(athleticstandard::model::RecordType::WorkoutSession, &value).is_ok());
+    assert_eq!(old.retired_fields(), ["maximum_heart_rate_bpm"]);
+    assert!(old.without_retired_fields().retired_fields().is_empty());
+    store.close().unwrap();
+    fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}

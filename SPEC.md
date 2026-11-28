@@ -402,6 +402,23 @@ measured record an import or `ath log` writes from version 2.1.0 on has
 A record written before version 2.1.0 has no `field_basis`. It stays valid.
 `ath migrate` does not add one.
 
+### 5.8 Sport, machine, environment, and after
+
+Version 3.0.0 adds shared shapes for training context (D295, D296). Each has one
+meaning wherever a record uses it. The record types that use them are added in
+the same version.
+
+| Shape | Values |
+|---|---|
+| `sport` | What the body is doing: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other` |
+| `machine` | The machine that produced the numbers: `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown`. Required wherever `sport` is present. `unknown` means the source did not say, and it never matches a threshold automatically |
+| `machine_details` | `manufacturer` and `model`, nonempty strings, at least one of them |
+| `environment` | The surroundings only: `altitude_m`, `temperature_c`, `humidity_pct` (0 to 100), `indoor` (boolean). At least one field |
+| `after` | What was already done, counted from the start of the session or event: `time_s`, `distance_m`, `work_kj`, `work_above_threshold_kj`, each zero or more, at least one of them. `threshold_reference` (`{record_id, revision}`) is required with `work_above_threshold_kj` and used only with it |
+
+The field that holds `after` says its role: a threshold applies after it, a block
+starts after it, a key effort comes after it.
+
 ## 6. The 24 record types
 
 ### 6.1 `athlete_profile`
@@ -533,13 +550,21 @@ In addition to the measured fields:
 | `input_start_timestamp`, `input_end_timestamp` | yes | input timestamp receipts |
 | `activity_type` | no | nonempty string |
 | `name`, `description`, `text_result` | no | nonempty strings |
-| `maximum_heart_rate_bpm` | no | the athlete's known maximum, positive |
-| `resting_heart_rate_bpm` | no | the athlete's known resting rate, positive |
+| `maximum_heart_rate_bpm` | retired | refused on new writes from 3.0.0 (D301) |
+| `resting_heart_rate_bpm` | retired | refused on new writes from 3.0.0 (D301) |
 | `heart_rate_samples` | no | array of `{ offset_ms, bpm }` from the start |
 | `sets` | no | strength set array |
 | `route` | no | route point array |
 | `source_reported_summaries` | yes | source summary array |
 | `segments` | no | workout segment array |
+
+New writes refuse `maximum_heart_rate_bpm` and `resting_heart_rate_bpm` from
+version 3.0.0 (D301). A workout saved earlier stays valid with them, and its
+earlier revisions keep them. A correction drops both: `ath correct` lists them in
+its preview as `dropped_fields` and offers the maximum as an intensity reference.
+The athlete's maximum heart rate is an intensity reference. Resting heart rate
+comes from measured readings. The workout's own peak stays the `max_heart_rate`
+summary.
 
 A segment requires `label` and `source_reported_summaries`. It may have
 `start_offset_ms` and `end_offset_ms`.
