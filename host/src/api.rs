@@ -659,9 +659,146 @@ pub(crate) async fn put_package(
     Ok(Json(shapes::DatabaseRevision { database_revision: result? }))
 }
 
-pub(crate) async fn export(State(state): State<Shared>, caller: Caller, Path(id): Path<String>) -> ApiResult<Response> {
+/// The optional `since` of an export.
+#[derive(Deserialize, serde::Serialize, Default)]
+pub(crate) struct ExportSince {
+    since: Option<u64>,
+}
+
+/// Refuse what an owner may not send in a merge: a coach's revision or
+/// deletion, or a coach's authorship this record does not already hold (D255).
+/// A coach's changes reach a host only through the coach routes.
+fn owner_may_send(store: &Store, loaded: &athleticstandard::package::LoadedPackage) -> athleticstandard::Result<()> {
+    let refuse = |message: String| Err(athleticstandard::Error::refused(message));
+    let coach_authorship = |value: &json::Value| {
+        value
+            .get("authorship")
+            .filter(|authorship| {
+                authorship.get("author").and_then(|author| author.get("author_type")).and_then(json::Value::as_str)
+                    == Some("coach")
+            })
+            .cloned()
+    };
+    for revision in &loaded.revisions {
+        let here = store.revisions(&revision.record_id)?;
+        if here.iter().any(|known| known.revision == revision.revision) {
+            continue;
+        }
+        if revision.changed_by.is_coach() {
+            return refuse(format!(
+                "Record {} has a coach's revision. A coach's changes reach the host only through the coach routes",
+                revision.record_id
+            ));
+        }
+        if let Some(authorship) = coach_authorship(&revision.data.to_value()) {
+            let held = here.iter().any(|known| {
+                coach_authorship(&known.data.to_value()).is_some_and(|known| json::semantic_eq(&known, &authorship))
+            });
+            if !held {
+                return refuse(format!(
+                    "Record {} names a coach as its author. Only the host writes a coach's authorship",
+                    revision.record_id
+                ));
+            }
+        }
+    }
+    for deletion in &loaded.deletions {
+        if deletion.deleted_by.is_coach() {
+            return refuse(format!("Record {} has a coach's deletion", deletion.record_id));
+        }
+    }
+    Ok(())
+}
+
+/// Merge a partial package of the owner's changes (D313).
+pub(crate) async fn merge(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> ApiResult<Json<shapes::MergeResult>> {
+    let (athlete, epoch) = owner_write(&state, &caller, &id).await?;
+    not_moving(&athlete)?;
+    let folder = state.storage.staging().join("merges").join(uuid::Uuid::new_v4().simple().to_string());
+    crate::package_zip::unpack(&body, &folder)
+        .map_err(|error| ApiError::invalid(format!("The package is not a readable zip: {error}")))?;
+    let result = merge_folder(&state, &id, epoch, &folder).await;
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(Json(result?))
+}
+
+async fn merge_folder(
+    state: &AppState,
+    id: &str,
+    epoch: u64,
+    folder: &std::path::Path,
+) -> ApiResult<shapes::MergeResult> {
+    // Erasures are noted in the directory before they are made (section 10.4).
+    let package = folder.to_path_buf();
+    let to_erase = state
+        .storage
+        .read(id, move |store| {
+            let loaded = athleticstandard::package::load_package(&package)?;
+            if !loaded.partial {
+                return Err(athleticstandard::Error::refused(
+                    "A merge takes a partial package, as a sync sends it; restore a complete package with PUT /package",
+                ));
+            }
+            owner_may_send(store, &loaded)?;
+            let mut erasures = Vec::new();
+            for marker in loaded.erasure_markers {
+                if store.get_record(&marker.record_id)?.is_some() {
+                    erasures.push((marker.record_id, marker.reason_code));
+                }
+            }
+            Ok(erasures)
+        })
+        .await?;
+    let mut intents = Vec::new();
+    for (record_id, reason) in &to_erase {
+        intents.push(
+            state
+                .directory
+                .record_erasure_intent(id, record_id, reason.as_str())
+                .await
+                .map_err(|e| ApiError::internal("directory", e))?,
+        );
+    }
+    let package = folder.to_path_buf();
+    let result = state
+        .storage
+        .write(id, Some(epoch), move |store, epoch| {
+            same_epoch(store, epoch)?;
+            let from_revision = store.database_revision()?;
+            let merged = athleticstandard::package::sync::merge_changes(
+                store,
+                &package,
+                &athleticstandard::package::sync::OnConflict::Refuse,
+            )?;
+            Ok(shapes::MergeResult {
+                from_revision,
+                database_revision: store.database_revision()?,
+                added: merged.added,
+                changed: merged.changed,
+                deleted: merged.deleted,
+                erased: merged.erased,
+            })
+        })
+        .await?;
+    for intent in &intents {
+        state.directory.complete_erasure_intent(intent).await.map_err(|e| ApiError::internal("directory", e))?;
+    }
+    Ok(result)
+}
+
+pub(crate) async fn export(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Query(query): Query<ExportSince>,
+) -> ApiResult<Response> {
     owner(&state, &caller, &id).await?;
-    let (bytes, digest) = export_zip(&state, &id).await?;
+    let (bytes, digest) = export_zip_since(&state, &id, query.since).await?;
     let mut response = (StatusCode::OK, bytes).into_response();
     response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
     response.headers_mut().insert("x-manifest-digest", HeaderValue::from_str(&digest).expect("hex digest"));
@@ -670,6 +807,12 @@ pub(crate) async fn export(State(state): State<Shared>, caller: Caller, Path(id)
 
 /// The complete package as a zip, and the SHA-256 of its manifest (D263).
 pub async fn export_zip(state: &AppState, id: &str) -> ApiResult<(Vec<u8>, String)> {
+    export_zip_since(state, id, None).await
+}
+
+/// The complete package, or with `since` the partial package of the records
+/// changed after that revision (D313).
+pub async fn export_zip_since(state: &AppState, id: &str, since: Option<u64>) -> ApiResult<(Vec<u8>, String)> {
     state.storage.ensure_attachment_files(id).await?;
     let exports = state.storage.staging().join("exports");
     std::fs::create_dir_all(&exports).map_err(|error| ApiError::internal("creating the export folder", error))?;
@@ -678,7 +821,17 @@ pub async fn export_zip(state: &AppState, id: &str) -> ApiResult<(Vec<u8>, Strin
     let result = state
         .storage
         .read(id, move |store| {
-            export_package(store, &output, &ExportOptions::default())?;
+            let records = match since {
+                None => None,
+                Some(since) => {
+                    Some(athleticstandard::package::sync::records_changed_since(store, since)?.ok_or_else(|| {
+                        athleticstandard::Error::stale(format!(
+                            "The change list no longer reaches back to revision {since}; download the complete export"
+                        ))
+                    })?)
+                }
+            };
+            export_package(store, &output, &ExportOptions { records, ..ExportOptions::default() })?;
             Ok(())
         })
         .await;

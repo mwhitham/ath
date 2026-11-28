@@ -142,3 +142,23 @@ the lookup can say: the record type, current revision, and the times of the
 revision, the change, the deletion, or the erasure. An erased record's answer names
 no record type. The root help lists the command after `ath records`. Tests:
 `tests/lookup.rs`, `tests/cli_inventory.rs`, and `tests/cli_executable.rs`.
+
+## 9. `ath host` keeps a local copy of a hosted record (spec section 11, D313)
+
+`ath host connect <url>` signs the owner in through the system browser, with the
+authorization code flow and PKCE, and downloads the complete record into a new local
+database. `--client-id` names the app ID the host's sign-in provider gave `ath`.
+`--athlete` picks a record when the owner has more than one, `--issuer` names the
+provider when the host does not, and `--to` names the new file. The refresh token is
+kept in the computer's password store; `ATH_HOST_TOKEN`, an access token, takes its
+place for scripts.
+
+`ath host sync` receives the host's changes and then sends the changes made here, as
+partial packages, so both copies hold the same history. `ath host status` shows what
+waits to be sent. A record changed here and on the host is held as it is here and
+not sent; `ath host resolve <record-id> --keep host|mine` settles it. `ath host
+sign-in` signs in again, and `ath host disconnect` forgets the host and its saved
+sign-in. Every other command works on the local copy, offline too.
+
+The root help lists the command after `ath export`. Tests: `host/tests/sync.rs`,
+`tests/cli_inventory.rs`, and `tests/cli_executable.rs`.

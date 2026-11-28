@@ -17,15 +17,20 @@ const NEW_VERSION: &str = athleticstandard::model::package::ATHLETIC_STANDARD_VE
 /// (`build-history/v2.1.1/appendix/cli-changes.md`, change 6).
 const SQLITE3_SENTENCE: &str = "\n\nRequires the `sqlite3` command-line tool on PATH for verified backups (same as\n`ath repair` when repair candidates exist).";
 
-/// 3.0.0 adds `ath recordings` to the root help, after `ath series`, and
-/// `ath lookup` after `ath records`
-/// (`build-history/v3.0.0/appendix/cli-changes.md`, changes 4 and 8).
+/// 3.0.0 adds `ath recordings` to the root help, after `ath series`,
+/// `ath lookup` after `ath records`, and `ath host` after `ath export`
+/// (`build-history/v3.0.0/appendix/cli-changes.md`, changes 4, 8, and 9).
 fn with_3_0_0_commands(text: &str) -> String {
     const SERIES: &str = "  series [options] <quantity>                 read a sample series back: one row per day, or the raw samples\n";
     const RECORDINGS: &str = "  recordings [options] [recording]            read a device recording's readings, or one quantity across recordings in a time range\n";
     const RECORDS: &str = "  records                                     find stable record IDs, inspect one record, and read its revision history\n";
     const LOOKUP: &str = "  lookup [options] <reference>                look up a reference to a record: available, changed since, deleted, erased, not found, or another database\n";
-    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}")).replace(RECORDS, &format!("{RECORDS}{LOOKUP}"))
+    const EXPORT: &str =
+        "  export [options] <directory>                write a complete deterministic Athletic Standard JSON package\n";
+    const HOST: &str = "  host                                        keep a local copy of a record on a host, and work on it offline\n";
+    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
+        .replace(RECORDS, &format!("{RECORDS}{LOOKUP}"))
+        .replace(EXPORT, &format!("{EXPORT}{HOST}"))
 }
 
 fn inventory() -> Value {

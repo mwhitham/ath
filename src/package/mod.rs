@@ -19,6 +19,7 @@ pub mod load;
 pub mod restore;
 pub(crate) mod series;
 pub mod sync;
+pub mod zipped;
 
 #[cfg(test)]
 pub(crate) mod failpoints;

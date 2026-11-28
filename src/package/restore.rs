@@ -158,7 +158,9 @@ fn destination_state(connection: &rusqlite::Connection) -> Result<Destination> {
 pub fn preview_loaded(store: &Store, loaded: LoadedPackage) -> Result<PackageImportPreview> {
     let connection = store.connection();
     let destination = destination_state(connection)?;
-    let restore = destination.takes_restore();
+    // A partial package from this same database merges, even into a record
+    // that is still empty: a device's first sync to a new record (D313).
+    let restore = destination.takes_restore() && !(loaded.partial && destination.database_id == loaded.database_id);
     if restore && loaded.partial {
         return Err(Error::refused(
             "This package holds only the records a sync sends. Merge it into the record it came from; it cannot fill an empty database",

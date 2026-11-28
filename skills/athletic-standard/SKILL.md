@@ -216,6 +216,7 @@ Import, export, and create:
 | `ath conflicts show` | Show complete local and imported values from a package conflict |
 | `ath conflicts resolve <record-id>` | Record a local, imported, or corrected choice without changing athlete data |
 | `ath export <directory>` | Write a complete deterministic JSON package |
+| `ath host connect <url>` | Sign in to a host and download the record into a new local database; `ath host sync` keeps it in step, `ath host status` shows what waits to be sent |
 | `ath log [entry...]` | Create one plain-text record or one structured object or array |
 | `ath link <result-id> <session-id> --revision <n>` | Revise a benchmark result to link a workout session |
 | `ath correct <record-id>` | Replace complete current data and retain the old revision |

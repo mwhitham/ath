@@ -22,6 +22,13 @@ is offered, it shows the write and writes nothing.
 - [ath conflicts show](#ath-conflicts-show) — show complete local and imported values from the current conflict preview
 - [ath conflicts resolve](#ath-conflicts-resolve) — choose the local, imported, or a corrected value for one conflict
 - [ath export](#ath-export) — write a complete deterministic Athletic Standard JSON package
+- [ath host](#ath-host) — keep a local copy of a record on a host, and work on it offline
+- [ath host connect](#ath-host-connect) — sign in through the browser and download your record into a new local database
+- [ath host sign-in](#ath-host-sign-in) — sign in to the host again through the browser
+- [ath host sync](#ath-host-sync) — receive the host's changes, then send the changes made here
+- [ath host status](#ath-host-status) — show the host, what waits to be sent, and records waiting for your choice
+- [ath host resolve](#ath-host-resolve) — choose the version to keep of a record changed here and on the host
+- [ath host disconnect](#ath-host-disconnect) — forget the host and its saved sign-in; the local copy stays as it is
 - [ath log](#ath-log) — write one plain-text record or one validated structured batch
 - [ath link](#ath-link) — attach a benchmark result to the workout session it happened in
 - [ath correct](#ath-correct) — replace one record's complete data and retain its prior revision
@@ -72,6 +79,7 @@ Get your data in:
   import [options] <path>                     preview and import a package or an Apple Health, WHOOP, Oura, Garmin, or Strava export
   conflicts                                   review and resolve the temporary conflicts from a package import
   export [options] <directory>                write a complete deterministic Athletic Standard JSON package
+  host                                        keep a local copy of a record on a host, and work on it offline
   log [options] [entry...]                    write one plain-text record or one validated structured batch
   link [options] <result-id> <session-id>     attach a benchmark result to the workout session it happened in
   correct [options] <record-id>               replace one record's complete data and retain its prior revision
@@ -437,6 +445,143 @@ attachments. The manifest is written last.
 The export has no time by default, so two exports of the same database
 revision are byte-identical. Supply a fixed --exported-at only when a
 manifest time is needed.
+```
+
+## ath host
+
+```
+Usage: ath host [options] [command]
+
+keep a local copy of a record on a host, and work on it offline
+
+Options:
+  -h, --help                     display help for command
+
+Commands:
+  connect [options] <url>        sign in through the browser and download your
+                                 record into a new local database
+  sign-in [options]              sign in to the host again through the browser
+  sync [options]                 receive the host's changes, then send the
+                                 changes made here
+  status [options]               show the host, what waits to be sent, and
+                                 records waiting for your choice
+  resolve [options] <record-id>  choose the version to keep of a record changed
+                                 here and on the host
+  disconnect [options]           forget the host and its saved sign-in; the
+                                 local copy stays as it is
+  help [command]                 display help for command
+
+Examples:
+
+  Sign in through the browser and download your record into a new database:
+    $ ath host connect https://records.example.org --client-id <app ID>
+
+  Receive the host's changes, then send the changes made here:
+    $ ath host sync
+
+  See what waits to be sent, and records waiting for your choice:
+    $ ath host status
+
+  A record changed here and on the host waits until you choose. Keep the
+  host's version, or keep the host's history with your version on top:
+    $ ath host resolve <record-id> --keep host
+    $ ath host resolve <record-id> --keep mine
+
+Every other ath command works on the local copy, offline too. The sign-in is
+kept in the computer's password store. For scripts, ATH_HOST_TOKEN can hold an
+access token instead.
+```
+
+## ath host connect
+
+```
+Usage: ath host connect [options] <url>
+
+sign in through the browser and download your record into a new local database
+
+Arguments:
+  url               the host's address, such as https://records.example.org
+
+Options:
+  --client-id <id>  the app ID the host's sign-in provider gave ath
+  --athlete <id>    the record to download, when you own more than one on the
+                    host
+  --issuer <url>    the sign-in provider, when the host does not name the one to
+                    use
+  --to <path>       the new database file; athlete.ath.sqlite in this folder
+                    unless named
+  --json            structured output
+  -h, --help        display help for command
+```
+
+## ath host sign-in
+
+```
+Usage: ath host sign-in [options]
+
+sign in to the host again through the browser
+
+Options:
+  --file <path>  a connected database other than the one in this folder
+  -h, --help     display help for command
+```
+
+## ath host sync
+
+```
+Usage: ath host sync [options]
+
+receive the host's changes, then send the changes made here
+
+Options:
+  --file <path>  a connected database other than the one in this folder
+  --json         structured output
+  -h, --help     display help for command
+```
+
+## ath host status
+
+```
+Usage: ath host status [options]
+
+show the host, what waits to be sent, and records waiting for your choice
+
+Options:
+  --file <path>  a connected database other than the one in this folder
+  --json         structured output
+  -h, --help     display help for command
+```
+
+## ath host resolve
+
+```
+Usage: ath host resolve [options] <record-id>
+
+choose the version to keep of a record changed here and on the host
+
+Arguments:
+  record-id           the record waiting for your choice
+
+Options:
+  --keep <host|mine>  host keeps the host's version; mine keeps the host's
+                      history with yours on top
+  --file <path>       a connected database other than the one in this folder
+  --json              structured output
+  -h, --help          display help for command
+```
+
+## ath host disconnect
+
+```
+Usage: ath host disconnect [options]
+
+forget the host and its saved sign-in; the local copy stays as it is
+
+Options:
+  --file <path>  a connected database other than the one in this folder
+  -y, --yes      disconnect even when records wait for your choice
+  --json         structured output
+  -h, --help     display help for command
 ```
 
 ## ath log

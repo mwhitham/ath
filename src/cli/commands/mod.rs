@@ -9,6 +9,7 @@
 //! [`handler`] and its path to [`CONNECTED`].
 
 mod edit;
+mod host;
 mod init;
 mod model;
 mod package;
@@ -18,6 +19,7 @@ mod setup;
 mod shared;
 mod write;
 
+pub use host::{open_system_browser, HOST_TOKEN_VARIABLE};
 pub use package::render_package_preview;
 pub use write::render_provider_preview;
 
@@ -44,6 +46,12 @@ pub fn handler(path: &[&str]) -> Handler {
         ["conflicts", "show"] => package::conflicts_show,
         ["conflicts", "resolve"] => package::conflicts_resolve,
         ["export"] => package::export,
+        ["host", "connect"] => host::connect,
+        ["host", "sign-in"] => host::sign_in_again,
+        ["host", "sync"] => host::sync,
+        ["host", "status"] => host::status,
+        ["host", "resolve"] => host::resolve,
+        ["host", "disconnect"] => host::disconnect,
         ["erase"] => package::erase,
         ["pull"] => routes::pull,
         ["log"] => write::log,
@@ -85,6 +93,12 @@ pub const CONNECTED: &[&[&str]] = &[
     &["conflicts", "show"],
     &["conflicts", "resolve"],
     &["export"],
+    &["host", "connect"],
+    &["host", "sign-in"],
+    &["host", "sync"],
+    &["host", "status"],
+    &["host", "resolve"],
+    &["host", "disconnect"],
     &["erase"],
     &["pull"],
     &["log"],

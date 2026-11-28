@@ -82,6 +82,8 @@ pub struct Services {
     pub prompt_secret: fn(&str) -> Result<String, KeyRefusal>,
     /// The latest published version, for `ath --update`.
     pub latest_version: fn() -> Result<String, String>,
+    /// Open an address in the system browser, for `ath host` sign-in.
+    pub open_browser: fn(&str) -> Result<(), String>,
 }
 
 impl Default for Services {
@@ -92,6 +94,7 @@ impl Default for Services {
             gateway_endpoints: None,
             prompt_secret: crate::runtime::keyring::prompt_secret,
             latest_version: published_version,
+            open_browser: crate::cli::commands::open_system_browser,
         }
     }
 }

@@ -325,7 +325,7 @@
         "tags": [
           "records"
         ],
-        "summary": "The complete package as a zip. `x-manifest-digest` is the SHA-256 of its manifest.",
+        "summary": "The complete package as a zip, or with `since` the partial package of what changed after that revision. `x-manifest-digest` is the SHA-256 of its manifest. A `since` the change list no longer reaches gets `409 stale`.",
         "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
         "parameters": [
           {
@@ -336,6 +336,17 @@
               "type": "string",
               "pattern": "^ath_[0-9a-f]{32}$",
               "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "Only the records changed after this database revision, each with its complete history: a partial package for a sync (D313).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
             }
           }
         ],
@@ -354,6 +365,9 @@
               "application/zip": {}
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
           "401": {
             "$ref": "#/components/responses/Error401"
           },
@@ -362,6 +376,71 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/merge": {
+      "post": {
+        "operationId": "mergeChanges",
+        "tags": [
+          "records"
+        ],
+        "summary": "Merge a partial package of the owner's changes from another copy of this record (D313). A record that changed here too gets `409 stale`, and nothing changes. The same package again changes nothing.",
+        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A zip of a complete package folder: the files `ath export` writes, at the root of the zip.",
+          "content": {
+            "application/zip": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4299,6 +4378,54 @@
           "record_count",
           "pieces",
           "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "MergeResult": {
+        "type": "object",
+        "properties": {
+          "from_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "database_revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "added": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "changed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "erased": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "from_revision",
+          "database_revision",
+          "added",
+          "changed",
+          "deleted",
+          "erased"
         ],
         "additionalProperties": false
       },

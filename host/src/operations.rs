@@ -128,6 +128,13 @@ const SINCE: &[Query] = &[Query {
     description: "The database revision the device last verified.",
 }];
 
+const EXPORT_SINCE: &[Query] = &[Query {
+    name: "since",
+    required: false,
+    schema: nonnegative_int,
+    description: "Only the records changed after this database revision, each with its complete history: a partial package for a sync (D313).",
+}];
+
 const RECORD_QUERY: &[Query] = &[
     Query {
         name: "record_type",
@@ -187,8 +194,11 @@ pub fn routes() -> Vec<Route> {
             "restorePackage", "records", "Restore a complete package into an empty record: the first transfer of an existing record.",
             { who: Owner, request: Zip, status: 200, response: json(shapes::DatabaseRevision::schema), key: Key::Optional }),
         operation!(GET "/v1/athletes/{id}/export" => api::export,
-            "exportPackage", "records", "The complete package as a zip. `x-manifest-digest` is the SHA-256 of its manifest.",
-            { who: Owner, request: Empty, status: 200, response: Zip, key: Key::None }),
+            "exportPackage", "records", "The complete package as a zip, or with `since` the partial package of what changed after that revision. `x-manifest-digest` is the SHA-256 of its manifest. A `since` the change list no longer reaches gets `409 stale`.",
+            { who: Owner, request: Empty, status: 200, response: Zip, key: Key::None, query: EXPORT_SINCE }),
+        operation!(POST "/v1/athletes/{id}/merge" => api::merge,
+            "mergeChanges", "records", "Merge a partial package of the owner's changes from another copy of this record (D313). A record that changed here too gets `409 stale`, and nothing changes. The same package again changes nothing.",
+            { who: Owner, request: Zip, status: 200, response: json(shapes::MergeResult::schema), key: Key::None }),
         operation!(GET "/v1/athletes/{id}/changes" => api::changes,
             "listChanges", "records", "The record changes since a database revision, in order (D263). When `complete` is false, download the export.",
             { who: Owner, request: Empty, status: 200, response: json(shapes::ChangeList::schema), key: Key::None, query: SINCE }),

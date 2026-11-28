@@ -253,6 +253,20 @@ model_object! {
 }
 
 model_object! {
+    /// What `POST /v1/athletes/{id}/merge` did.
+    pub struct MergeResult {
+        /// The database revision before the merge. When it is the revision the
+        /// sending copy last received, nothing else changed in between.
+        from_revision: u64 = nonnegative_int(),
+        database_revision: u64 = nonnegative_int(),
+        added: u64 = nonnegative_int(),
+        changed: u64 = nonnegative_int(),
+        deleted: Vec<String>,
+        erased: Vec<String>,
+    }
+}
+
+model_object! {
     /// `PUT /v1/athletes/{id}/grants/{grant_id}/permissions`: the permissions to
     /// keep. Each must already be in the grant; a new one needs a new offer.
     pub struct GrantPermissionsRequest {
@@ -728,6 +742,7 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("ReadingsPiece", ReadingsPiece::schema()),
         ("PieceRef", PieceRef::schema()),
         ("StagedWrite", StagedWrite::schema()),
+        ("MergeResult", MergeResult::schema()),
         ("FrozenRecord", FrozenRecord::schema()),
         ("RetiredRecord", RetiredRecord::schema()),
         ("ReopenedRecord", ReopenedRecord::schema()),

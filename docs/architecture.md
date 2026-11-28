@@ -28,7 +28,8 @@ Paths below are relative to the repository root.
 | Series and record views, calendar ranges | `src/view/` | model, store |
 | Prediction evidence, grading, backtest | `src/prediction/` | model, store, calculate |
 | `ath log` planning | `src/log.rs` | model, store |
-| Optional network and system services: password store, model gateways, updates, the Garmin pull | `src/runtime/` | model, import |
+| Optional network and system services: password store, model gateways, updates, the Garmin pull, and a local copy of a hosted record (browser sign-in and sync, D313) | `src/runtime/` | model, import, package |
+| Partial packages and the sync merge two copies of one record share | `src/package/sync.rs` | store |
 | Shipped skills and mappings built into the program | `src/assets/` | files |
 | Limits on untrusted input | `src/input_policy.rs` | nothing |
 | Arguments, help, prompts, rendering | `src/cli/` | everything above |

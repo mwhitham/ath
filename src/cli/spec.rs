@@ -238,7 +238,7 @@ pub static ROOT: CommandSpec = CommandSpec {
         ),
     ],
     subcommands: &[
-        INIT, SKILL, MIGRATE, REPAIR, IMPORT, CONFLICTS, EXPORT, LOG, LINK, CORRECT, DELETE, ERASE, CHECK, KEY, MODELS,
+        INIT, SKILL, MIGRATE, REPAIR, IMPORT, CONFLICTS, EXPORT, HOST, LOG, LINK, CORRECT, DELETE, ERASE, CHECK, KEY, MODELS,
         PREDICT, BACKTEST, SHARE, GRADE, APPLY, PULL, CALCULATE, SERIES, RECORDINGS, STATS, RECORDS, LOOKUP,
     ],
     action: true,
@@ -420,6 +420,108 @@ pub const CONFLICTS_RESOLVE: CommandSpec = CommandSpec {
         value("choice", "--choice <choice>", "local, imported, or corrected").mandatory(),
         value("data", "--data <json>", "complete corrected data object; required with corrected"),
         value("file", "--file <path>", "resolve conflicts for a database other than the one in this folder"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST: CommandSpec = CommandSpec {
+    name: "host",
+    description: "keep a local copy of a record on a host, and work on it offline",
+    group: Some(GROUP_GET_IN),
+    arguments: &[],
+    options: &[],
+    subcommands: &[HOST_CONNECT, HOST_SIGN_IN, HOST_SYNC, HOST_STATUS, HOST_RESOLVE, HOST_DISCONNECT],
+    action: false,
+    examples: Some(include_str!("examples/host.txt")),
+};
+
+pub const HOST_CONNECT: CommandSpec = CommandSpec {
+    name: "connect",
+    description: "sign in through the browser and download your record into a new local database",
+    group: None,
+    arguments: &[required("url", "the host's address, such as https://records.example.org")],
+    options: &[
+        value("client_id", "--client-id <id>", "the app ID the host's sign-in provider gave ath"),
+        value("athlete", "--athlete <id>", "the record to download, when you own more than one on the host"),
+        value("issuer", "--issuer <url>", "the sign-in provider, when the host does not name the one to use"),
+        value("to", "--to <path>", "the new database file; athlete.ath.sqlite in this folder unless named"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_SIGN_IN: CommandSpec = CommandSpec {
+    name: "sign-in",
+    description: "sign in to the host again through the browser",
+    group: None,
+    arguments: &[],
+    options: &[value("file", "--file <path>", "a connected database other than the one in this folder")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_SYNC: CommandSpec = CommandSpec {
+    name: "sync",
+    description: "receive the host's changes, then send the changes made here",
+    group: None,
+    arguments: &[],
+    options: &[
+        value("file", "--file <path>", "a connected database other than the one in this folder"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_STATUS: CommandSpec = CommandSpec {
+    name: "status",
+    description: "show the host, what waits to be sent, and records waiting for your choice",
+    group: None,
+    arguments: &[],
+    options: &[
+        value("file", "--file <path>", "a connected database other than the one in this folder"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_RESOLVE: CommandSpec = CommandSpec {
+    name: "resolve",
+    description: "choose the version to keep of a record changed here and on the host",
+    group: None,
+    arguments: &[required("record-id", "the record waiting for your choice")],
+    options: &[
+        value(
+            "keep",
+            "--keep <host|mine>",
+            "host keeps the host's version; mine keeps the host's history with yours on top",
+        )
+        .mandatory(),
+        value("file", "--file <path>", "a connected database other than the one in this folder"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_DISCONNECT: CommandSpec = CommandSpec {
+    name: "disconnect",
+    description: "forget the host and its saved sign-in; the local copy stays as it is",
+    group: None,
+    arguments: &[],
+    options: &[
+        value("file", "--file <path>", "a connected database other than the one in this folder"),
+        flag("yes", "-y, --yes", "disconnect even when records wait for your choice"),
         flag("json", "--json", "structured output"),
     ],
     subcommands: &[],

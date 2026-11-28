@@ -12,7 +12,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 6 | Calculations and their research | done |
 | 7 | References and lookup command | done |
 | 8 | Core and WebAssembly | done |
-| 9 | `ath` connects to a host; host permissions; large writes; test kit | in progress: permissions, large writes, and `ath-host migrate` done; gate 2 passes |
+| 9 | `ath` connects to a host; host permissions; large writes; test kit | in progress: permissions, large writes, `ath-host migrate`, and `ath host` done; gate 2 passes; test kit next |
 | 10 | Guides | not started |
 | 11 | Synthetic journey and release evidence | not started |
 
@@ -555,4 +555,43 @@ These follow the guide and the decisions. Each is open to review.
     host's history, or keeps the host's history with the person's version as a new
     revision on top, so both versions stay in the record. The person's version is
     saved to a file until the choice is complete.
+
+## Step 9, part 5: `ath` connects to a host
+
+- `ath host connect <url>` signs the owner in through the system browser
+  (authorization code with PKCE, a loopback redirect, `resource` set to the host)
+  and downloads the complete record into a new local database. `ath host sync`
+  receives the host's changes and sends the local ones as partial packages.
+  `ath host status`, `ath host resolve`, `ath host sign-in`, and `ath host
+  disconnect` complete the set (`build-history/v3.0.0/appendix/cli-changes.md`,
+  change 9). Every other command works on the local copy offline.
+- The host gains `GET /export?since=<revision>`, the partial package of what
+  changed, and `POST /merge`, which takes the owner's partial package. A merge
+  refuses a coach's revision, deletion, or new coach authorship, and notes
+  erasures in the directory before it makes them. `docs/hosting.md` sections 6.3
+  and 7.9.
+- The library holds the client (`runtime::host_sync`, `runtime::sign_in`) and the
+  zip helpers the host used (`package::zipped`), so `ath` and the host pack
+  packages the same way.
+- Tests: `host/tests/sync.rs` runs two devices against one host in directory mode,
+  and against two host copies in remote mode: offline logs, a ride with 10,800
+  readings, a change from another app, a record changed on both devices and
+  resolved, an erasure, and a refused coach authorship. It also signs in through an
+  invented sign-in provider and drives the commands in-process. 906 Rust tests and
+  104 npm tests pass; 17 Rust tests and 1 npm test are ignored.
+
+74. **A sync receives first, then sends.** The host's changes are merged before the
+    local ones go, so a record changed on both sides is found on the device, where
+    the person can choose, and the host refuses only in a race.
+75. **The local copy is a new file.** `connect` refuses an existing file, so no local
+    record is replaced by a download. To bring an existing local record to a host,
+    restore its package into an empty hosted record with `PUT /package`, then
+    connect.
+76. **No secret is written beside the database.** The connection file holds the
+    host's address, the athlete ID, the database ID (D256), and the two revisions
+    the last sync reached. The refresh token is in the password store.
+    `ATH_HOST_TOKEN` gives an access token to scripts instead.
+77. **A partial package from the same database merges into an empty record.** A
+    device's first sync to a new hosted record would otherwise look like a restore,
+    which a partial package may never do.
 
