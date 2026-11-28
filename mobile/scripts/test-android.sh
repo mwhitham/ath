@@ -24,10 +24,24 @@ ATH_MOBILE_FIXTURES="$FIXTURES" cargo test --locked -p athleticstandard-mobile -
 cargo build --locked --bin ath --manifest-path "$ROOT/Cargo.toml"
 "$ROOT/mobile/scripts/roundtrip.sh" create "$FIXTURES/roundtrip"
 
+# A real ath-host and the test sign-in provider on this computer, forwarded to
+# each device's own 127.0.0.1 so the same addresses work on both sides.
+HOST_ENV="$ROOT/target/host-test"
+"$ROOT/mobile/scripts/host-test-env.sh" start "$HOST_ENV"
+trap '"$ROOT/mobile/scripts/host-test-env.sh" stop "$HOST_ENV"' EXIT
+# shellcheck disable=SC1091
+source "$HOST_ENV/env"
+for device in $(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }'); do
+  adb -s "$device" reverse "tcp:$ATH_TEST_HOST_PORT" "tcp:$ATH_TEST_HOST_PORT" > /dev/null
+  adb -s "$device" reverse "tcp:$ATH_TEST_ISSUER_PORT" "tcp:$ATH_TEST_ISSUER_PORT" > /dev/null
+done
+
 cd "$ROOT/mobile/android"
 rm -rf athleticstandard/build/outputs/connected_android_test_additional_output
 ./gradlew --no-daemon :athleticstandard:connectedDebugAndroidTest \
-  -Pathleticstandard.rustProfile="$PROFILE" -Pathleticstandard.fixtures="$FIXTURES"
+  -Pathleticstandard.rustProfile="$PROFILE" -Pathleticstandard.fixtures="$FIXTURES" \
+  -Pandroid.testInstrumentationRunnerArguments.hostUrl="$ATH_TEST_HOST_URL" \
+  -Pandroid.testInstrumentationRunnerArguments.issuer="$ATH_TEST_ISSUER"
 for report in athleticstandard/build/outputs/androidTest-results/connected/debug/TEST-*.xml; do
   grep -o '<testsuites [^>]*>' "$report"
 done

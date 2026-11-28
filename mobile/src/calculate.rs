@@ -180,11 +180,20 @@ impl RecordSnapshotBuilder {
     }
 
     /// Add a batch: a UTF-8 JSON array of current records, the shape
-    /// `listRecords` returns. Include sources, the athlete profile, and the
-    /// samples a calculation reads. Deleted records may be included. Returns
-    /// the number of records held after the batch.
+    /// `listRecords` returns, or an object that holds that array under
+    /// `records`, as the host's record list and `ath records list --json` do.
+    /// Include sources, the athlete profile, and the samples a calculation
+    /// reads. Deleted records may be included. Returns the number of records
+    /// held after the batch.
     pub fn add_records(&self, records: Vec<u8>) -> Result<u64, AthleticStandardError> {
-        let batch = parse_json(&records)?;
+        let mut batch = parse_json(&records)?;
+        // The host's record list and `ath records list --json` hold the array
+        // under `records`.
+        if let json::Value::Object(map) = &mut batch {
+            if let Some(list @ json::Value::Array(_)) = map.remove("records") {
+                batch = list;
+            }
+        }
         let mut guard = self.builder.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let builder = guard
             .as_mut()

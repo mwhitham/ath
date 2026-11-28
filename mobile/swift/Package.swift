@@ -12,6 +12,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "AthleticStandard", targets: ["AthleticStandard"]),
+        .library(name: "AthleticStandardHost", targets: ["AthleticStandardHost"]),
     ],
     targets: [
         .binaryTarget(name: "AthleticStandardFFI", path: "build/AthleticStandardFFI.xcframework"),
@@ -20,6 +21,10 @@ let package = Package(
             dependencies: ["AthleticStandardFFI"],
             linkerSettings: [.linkedFramework("CoreFoundation"), .linkedLibrary("iconv")]
         ),
+        // The optional client for ath-host, with browser sign-in (D330). It needs no
+        // native library, and local files never need it.
+        .target(name: "AthleticStandardHost"),
         .testTarget(name: "AthleticStandardTests", dependencies: ["AthleticStandard"]),
+        .testTarget(name: "AthleticStandardHostTests", dependencies: ["AthleticStandardHost"]),
     ]
 )

@@ -53,7 +53,7 @@ android {
 
 // Build the native library and generate the Kotlin bindings before anything
 // reads them. The script checks 16 KB page alignment for each ABI.
-val buildRust by tasks.registering(Exec::class) {
+val buildRust = tasks.register<Exec>("buildRust") {
     group = "build"
     description = "Builds libathleticstandard_mobile.so for each ABI and generates the Kotlin bindings."
     val output = rustOutput.get().asFile
@@ -76,6 +76,8 @@ dependencies {
     // app resolves it with this library.
     api("net.java.dev.jna:jna:5.19.1@aar")
     implementation("androidx.annotation:annotation:1.9.1")
+    // Custom Tabs for browser sign-in to a host (D330). Local use never opens it.
+    implementation("androidx.browser:browser:1.9.0")
 
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

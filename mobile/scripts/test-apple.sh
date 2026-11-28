@@ -34,6 +34,15 @@ ROUNDTRIP_OUT="$ROOT/target/mobile-roundtrip"
 rm -rf "$ROUNDTRIP_OUT"
 mkdir -p "$ROUNDTRIP_OUT"
 
+# A real ath-host and the test sign-in provider for the host client tests.
+HOST_ENV="$ROOT/target/host-test"
+"$ROOT/mobile/scripts/host-test-env.sh" start "$HOST_ENV"
+trap '"$ROOT/mobile/scripts/host-test-env.sh" stop "$HOST_ENV"' EXIT
+set -a
+# shellcheck disable=SC1091
+source "$HOST_ENV/env"
+set +a
+
 cd "$ROOT/mobile/swift"
 # Some Command Line Tools releases leave the Swift Testing macro plugin out of
 # the search path; naming its folder is harmless when it is already found.
@@ -63,6 +72,7 @@ if [ -z "$SIMULATOR" ]; then
 fi
 # xcodebuild passes TEST_RUNNER_ variables to the test process without the prefix.
 TEST_RUNNER_ATH_MOBILE_FIXTURES="$FIXTURES" TEST_RUNNER_ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/simulator" \
+  TEST_RUNNER_ATH_TEST_HOST_URL="$ATH_TEST_HOST_URL" TEST_RUNNER_ATH_TEST_ISSUER="$ATH_TEST_ISSUER" \
   xcodebuild test -scheme AthleticStandard \
   -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$ROOT/mobile/swift/.build/xcode" \
   | tail -n 40

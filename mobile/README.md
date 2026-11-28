@@ -115,6 +115,90 @@ through iCloud Drive can cause sync conflicts."
   On Android, take a persistable permission for the document's URI.
 - A single-file save does not carry attachment files. Use a package export for them.
 
+## Connect to a host
+
+Local files need no account and no network. Connecting to an `ath-host` is optional
+([D330](../build-history/v3.0.0/decisions.md#d330-the-packages-include-a-host-client-with-browser-sign-in)).
+The Swift module `AthleticStandardHost` and the Kotlin package `ai.athleticstandard.host`
+hold the same client. It needs no native library.
+
+Give it the host's address, the app's registered public client ID, and its registered
+callback address, then sign in. The client reads the host's protected-resource
+metadata and the sign-in provider's discovery document, opens the provider in the
+system browser with the authorization code flow and S256 PKCE, checks that the
+callback carries this sign-in's `state`, and asks for a token for the host's resource.
+It refreshes the token before it expires.
+
+```swift
+import AthleticStandardHost
+
+let configuration = HostSignInConfiguration(
+    hostURL: URL(string: "https://records.example.org")!, clientID: "client_01EXAMPLE",
+    redirectURI: URL(string: "org.example.athlete:/oauth/callback")!)
+let signIn = HostSignIn(configuration: configuration, store: KeychainTokenStore(configuration: configuration))
+try await signIn.signIn(browser: SystemBrowser { window })  // ASWebAuthenticationSession
+let host = signIn.client()
+let me = try await host.me()  // the records this person owns
+```
+
+```kotlin
+val configuration = HostSignInConfiguration(
+    hostUrl = "https://records.example.org", clientId = "client_01EXAMPLE",
+    redirectUri = "org.example.athlete:/oauth/callback",
+)
+val signIn = HostSignIn(configuration, KeystoreTokenStore(context))
+signIn.signIn(CustomTabsBrowser(activity))  // away from the main thread
+val host = signIn.client()
+```
+
+On Android, add the `INTERNET` permission, and route the callback address to the
+library's redirect activity in the app's manifest. The library declares neither, so
+an app that only uses local files gets neither:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+<activity android:name="ai.athleticstandard.host.SignInRedirectActivity" android:exported="true"
+    android:launchMode="singleTask">
+    <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="org.example.athlete" />
+    </intent-filter>
+</activity>
+```
+
+Call `CustomTabsBrowser.cancelPendingSignIn()` from the activity's `onResume` when the
+person comes back without signing in.
+
+Tokens stay in the iOS Keychain (`KeychainTokenStore`) or in a private file encrypted
+with an Android Keystore key (`KeystoreTokenStore`), never in an athlete file or
+export. `signOut()` forgets them. An app that already has a session for this host and
+app can skip `HostSignIn` and give `HostClient` a function that returns a current
+access token.
+
+**Writes.** `prepareRecordCreation`, `prepareCorrection`, and `prepareDeletion` build a
+`PreparedWrite`: the exact request bytes and a new `Idempotency-Key`. Keep it with the
+unsent edit, and send the same `PreparedWrite` again after a lost reply; the host
+returns the first answer and writes nothing new. A correction carries the revision the
+person edited. If the record changed since, the host answers `stale`; keep the
+person's edit for review. Connecting never links a local file or uploads it. Keeping a
+local copy in step with a host is [issue 58](https://github.com/mwhitham/ath/issues/58).
+
+**Setting up WorkOS.** Follow [docs/hosting.md section 6.5](../docs/hosting.md#65-recipe-workos-authkit).
+Register each app as a public OAuth application under Connect, and register its
+callback address exactly. iOS and Android apps with different client IDs are different
+apps to the host: a coach grant names one client ID, so each needs its own grant. Set
+the host's public address as the Resource Indicator and the host's `audience`.
+
+**Tests.** `mobile/scripts/host-test-env.sh` starts a real `ath-host` and
+`host/examples/test-sign-in-provider.rs`, a test-only provider that answers like the
+WorkOS recipe and signs with the fixed test key. The tests sign in through a stand-in
+browser, write with retries, refresh and rotate tokens, and check a stale correction, a
+key reused for another request, a cancelled and a foreign callback, a revoked coach,
+and a disconnected app. They do not run the system browser or a real WorkOS account;
+that check belongs with [issue 57](https://github.com/mwhitham/ath/issues/57).
+
 ## Build
 
 You need the Rust toolchain from `rust-toolchain.toml` with these targets:

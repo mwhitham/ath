@@ -19,7 +19,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 13 | UniFFI crate, validation from the Swift package and the Android library | Mac and Android emulator pass; iPhone simulator not run |
 | 14 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | Mac and two Android emulators pass; iPhone simulator and iCloud not run |
 | 15 | Calculations from memory and SQLite through one reader interface | Mac and two Android emulators pass; iPhone simulator not run |
-| 16 | Host client for Swift and Kotlin with browser sign-in | not started |
+| 16 | Host client for Swift and Kotlin with browser sign-in | Mac and two Android emulators pass against a real host; live WorkOS not run |
 | 17 | Release packaging, phone test runs, release gate | not started |
 
 ## Step 2: what was built
@@ -766,3 +766,25 @@ These follow the guide and the decisions. Each is open to review.
 - One clock fallback remains in range arithmetic: a calendar date that does not read
   falls back to today. The calendar range check refuses such a date first, so no
   request reaches it.
+
+## Step 16: the host client with browser sign-in
+
+- The Swift package gains the `AthleticStandardHost` module, built from the example
+  client with the owner record routes, changes, export, app connections, and prepared
+  writes. The Android library gains `ai.athleticstandard.host` with the same calls.
+- Sign-in is the library's own code on the platform browser APIs: discovery, S256
+  PKCE, a `state` check, the code exchange with `resource`, refresh with rotation, and
+  sign-out. Tokens are kept in the Keychain on iOS and in a file encrypted with an
+  Android Keystore key.
+- `host/examples/test-sign-in-provider.rs` is a test-only provider that answers like
+  the WorkOS recipe: `client_id` in the token, the audience from `resource`, and
+  rotated refresh tokens. It signs with the fixed test key.
+- Against a real `ath-host`, the Swift tests on a Mac and the Kotlin tests on both
+  Android emulators each pass five cases: sign-in and owner writes with a retried
+  write, a stale correction, and a key reused for another request; refresh and a
+  refused refresh; a cancelled sign-in and callbacks with another `state` or address;
+  a revoked coach and a disconnected app; and a token supplied by the app.
+- Not run: the system browser sheets (`ASWebAuthenticationSession`, Custom Tabs) with a
+  person, and a live WorkOS environment with expired, wrong-audience, wrong-issuer,
+  and wrong-app tokens. Both belong with issue 57 and need a WorkOS test environment
+  and registered public apps.
