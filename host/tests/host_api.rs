@@ -806,3 +806,121 @@ fn a_workout_page_cursor_is_checked() {
     assert_eq!(seen.len(), count, "paging one at a time shows every workout once");
     assert_eq!(call("GET", &athlete_url(host, &id, "/workouts?after=not-a-cursor"), &coach, None, None).status, 400);
 }
+
+// ---- 3.0.0: the seven coach permissions (D315) -------------------------------------
+
+const DEMO_WORKOUT: &str = "01890f3e-e7d3-7cc0-88c8-00000000000a";
+const DEMO_POWER: &str = "01890f3e-e7d3-7cc0-88c8-000000000024";
+
+fn seven_permissions(host: &Host) {
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(host, &owner);
+    let loaded = send_bytes("PUT", &athlete_url(host, &id, "/package"), &owner, &demo_package_zip());
+    assert_eq!(loaded.status, 200, "{}", loaded.json);
+    let mut injury = report("left knee pain");
+    injury["report_type"] = json!("injury");
+    injury["body_region"] = json!("knee");
+    injury["side"] = json!("left");
+    let written = call(
+        "POST",
+        &athlete_url(host, &id, "/records"),
+        &owner,
+        Some(json!({ "record_type": "athlete_report", "data": injury })),
+        Some("injury-1"),
+    );
+    assert_eq!(written.status, 201, "{}", written.json);
+
+    let permissions = [
+        "read_workout_summaries",
+        "read_workout_details",
+        "read_injury_illness_reports",
+        "read_training_setup",
+        "add_programming",
+    ];
+    let offer = call(
+        "POST",
+        &athlete_url(host, &id, "/grant-offers"),
+        &owner,
+        Some(json!({ "permissions": permissions, "client_id": COACH_APP })),
+        None,
+    );
+    assert_eq!(offer.status, 201, "{}", offer.json);
+    let coach = token("coach-1", COACH_APP);
+    let accepted = call(
+        "POST",
+        &format!("{}/v1/grant-offers/accept", host.url),
+        &coach,
+        Some(json!({ "code": offer.json["code"] })),
+        None,
+    );
+    let grant_id = accepted.json["grant"]["grant_id"].as_str().unwrap().to_string();
+
+    // Details, without GPS: no route, and the power recording with its readings.
+    let detail = call("GET", &athlete_url(host, &id, &format!("/workouts/{DEMO_WORKOUT}")), &coach, None, None);
+    assert_eq!(detail.status, 200, "{}", detail.json);
+    assert!(detail.json["record"]["data"].get("route").is_none());
+    let recordings = detail.json["recordings"].as_array().unwrap();
+    assert!(recordings
+        .iter()
+        .any(|recording| recording["record_id"] == DEMO_POWER && recording["quantity"] == "power"));
+    let readings = call("GET", &athlete_url(host, &id, &format!("/recordings/{DEMO_POWER}")), &coach, None, None);
+    assert_eq!(readings.status, 200, "{}", readings.json);
+    assert_eq!(
+        readings.json["offsets_ms"].as_array().unwrap().len(),
+        readings.json["values"].as_array().unwrap().len()
+    );
+    assert!(!readings.json["values"].as_array().unwrap().is_empty());
+
+    // Problem reports are injuries and illnesses only.
+    let problems = call("GET", &athlete_url(host, &id, "/problem-reports"), &coach, None, None);
+    assert_eq!(problems.status, 200, "{}", problems.json);
+    let types: BTreeSet<String> = problems.json["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| record["data"]["report_type"].as_str().unwrap().to_string())
+        .collect();
+    assert!(types.contains("injury") && types.iter().all(|kind| kind == "injury" || kind == "illness"), "{types:?}");
+
+    // The training setup, then programming: a threshold, and approvals.
+    let setup = call("GET", &athlete_url(host, &id, "/training-setup"), &coach, None, None);
+    assert_eq!(setup.status, 200, "{}", setup.json);
+    let records = setup.json["records"].as_array().unwrap();
+    let of_type = |kind: &str| records.iter().find(|record| record["record_type"] == kind).cloned();
+    assert!(of_type("intensity_reference").is_some() && of_type("event").is_some());
+    let threshold = json!({ "record_type": "intensity_reference", "data": {
+        "quantity": "threshold_power", "value": 255, "unit": "W", "sport": "cycling", "machine": "none",
+        "effective_date": "2026-12-01", "basis": "set", "method": "coach_statement" } });
+    assert_eq!(call("POST", &athlete_url(host, &id, "/programming"), &coach, Some(threshold), Some("t-1")).status, 201);
+    let event = of_type("event").unwrap();
+    let not_a_plan = json!({ "record_type": "approval", "data": { "subjects": [{ "record_id": event["record_id"], "revision": event["current_revision"] }] } });
+    assert_eq!(
+        call("POST", &athlete_url(host, &id, "/programming"), &coach, Some(not_a_plan), Some("a-1")).status,
+        422
+    );
+    let plan = of_type("training_plan").unwrap();
+    let approval = json!({ "record_type": "approval", "data": { "subjects": [{ "record_id": plan["record_id"], "revision": plan["current_revision"] }] } });
+    let approved = call("POST", &athlete_url(host, &id, "/programming"), &coach, Some(approval), Some("a-2"));
+    assert_eq!(approved.status, 201, "{}", approved.json);
+
+    // The athlete switches permissions off; adding one needs a new offer.
+    let grants_url = athlete_url(host, &id, &format!("/grants/{grant_id}/permissions"));
+    let widen = call("PUT", &grants_url, &owner, Some(json!({ "permissions": ["read_gps_routes"] })), None);
+    assert_eq!(widen.status, 422, "{}", widen.json);
+    let narrowed = call("PUT", &grants_url, &owner, Some(json!({ "permissions": ["read_workout_summaries"] })), None);
+    assert_eq!(narrowed.status, 200, "{}", narrowed.json);
+    assert_eq!(narrowed.json["grant"]["permissions"], json!(["read_workout_summaries"]));
+    assert_eq!(call("GET", &athlete_url(host, &id, "/training-setup"), &coach, None, None).status, 403);
+    assert_eq!(call("GET", &athlete_url(host, &id, "/workouts"), &coach, None, None).status, 200);
+    assert_eq!(call("GET", &grants_url, &coach, None, None).status, 405);
+}
+
+#[test]
+fn directory_mode_a_coach_sees_and_adds_only_what_the_seven_permissions_allow() {
+    seven_permissions(&directory_host().hosts[0]);
+}
+
+#[test]
+fn remote_mode_a_coach_sees_and_adds_only_what_the_seven_permissions_allow() {
+    seven_permissions(&remote_hosts(1).hosts[0]);
+}

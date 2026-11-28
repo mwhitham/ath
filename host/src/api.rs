@@ -1053,6 +1053,37 @@ pub(crate) async fn revoke_grant(
     Ok(Json(shapes::RevokedGrant { revoked: grant_id, access_epoch: epoch }))
 }
 
+/// Switch permissions off (D315): keep only those named. A permission the grant
+/// does not hold needs a new offer, so it is refused. The access epoch rises, so
+/// a coach write that is already waiting fails.
+pub(crate) async fn narrow_grant(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, grant_id)): Path<(String, String)>,
+    body: Bytes,
+) -> ApiResult<Json<shapes::ChangedGrant>> {
+    owner(&state, &caller, &id).await?;
+    let request: shapes::GrantPermissionsRequest = body_json(&body)?;
+    let grants = state.directory.grants_for_athlete(&id).await.map_err(|e| ApiError::internal("directory", e))?;
+    let grant = grants
+        .into_iter()
+        .find(|grant| grant.grant_id == grant_id && grant.revoked_at.is_none())
+        .ok_or_else(ApiError::not_found)?;
+    if let Some(added) = request.permissions.iter().find(|permission| !grant.permissions.contains(permission)) {
+        return Err(ApiError::refused(format!(
+            "The grant does not hold {}; adding a permission needs a new offer the athlete approves",
+            added.as_str()
+        )));
+    }
+    let mut kept: Vec<Permission> =
+        Permission::ALL.iter().copied().filter(|p| request.permissions.contains(p)).collect();
+    kept.dedup();
+    state.directory.set_permissions(&id, &grant_id, &kept).await.map_err(|e| ApiError::internal("directory", e))?;
+    let epoch = state.storage.raise_access_epoch(&id).await?;
+    let changed = Grant { permissions: kept, ..grant };
+    Ok(Json(shapes::ChangedGrant { grant: GrantView::from(&changed), access_epoch: epoch }))
+}
+
 // ---- Owner: apps (D270) --------------------------------------------------------------
 
 /// The apps the owner has used with this record. Coach apps are listed with grants.
@@ -1199,6 +1230,212 @@ pub(crate) async fn workout_summaries(
         None
     };
     Ok(Json(shapes::WorkoutPage { workouts: page, next }))
+}
+
+/// A workout's data and its recordings under `read_workout_details` (D315).
+/// Without `read_gps_routes` the route and position recordings are left out.
+pub(crate) async fn workout_detail(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, record_id)): Path<(String, String)>,
+) -> ApiResult<Json<shapes::WorkoutDetail>> {
+    let (grant, _) = coach_grant(&state, &caller, &id, Permission::ReadWorkoutDetails).await?;
+    let routes = grant.allows(Permission::ReadGpsRoutes);
+    let detail = state
+        .storage
+        .read(&id, move |store| {
+            let Some(record) = store.get_record(&record_id)? else { return Ok(None) };
+            if record.is_deleted || record.record_type() != RecordType::WorkoutSession {
+                return Ok(None);
+            }
+            let mut value = record.to_value();
+            if !routes {
+                if let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) {
+                    data.shift_remove("route");
+                }
+            }
+            let recordings = store
+                .list_records(&ListOptions {
+                    record_type: Some(RecordType::DeviceRecording),
+                    include_deleted: false,
+                    limit: 10_000,
+                })?
+                .into_iter()
+                .filter_map(|recording| match &recording.data {
+                    RecordData::DeviceRecording(data)
+                        if data.workout_session_id.as_deref() == Some(record_id.as_str())
+                            && (routes || data.quantity.as_str() != "position") =>
+                    {
+                        Some(shapes::RecordingSummary {
+                            record_id: recording.record_id.clone(),
+                            revision: recording.current_revision,
+                            quantity: data.quantity.as_str().to_string(),
+                            unit: data.unit.clone(),
+                            start_at: data.start_at.clone(),
+                            end_at: data.end_at.clone(),
+                            reading_count: data.reading_count,
+                        })
+                    }
+                    _ => None,
+                })
+                .collect();
+            Ok(Some(shapes::WorkoutDetail { record: value, recordings }))
+        })
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(Json(detail))
+}
+
+/// A recording's current readings. A position recording needs `read_gps_routes`.
+pub(crate) async fn recording_readings(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, record_id)): Path<(String, String)>,
+) -> ApiResult<Json<shapes::RecordingReadings>> {
+    let (grant, _) = coach_grant(&state, &caller, &id, Permission::ReadWorkoutDetails).await?;
+    let routes = grant.allows(Permission::ReadGpsRoutes);
+    let found = state
+        .storage
+        .read(&id, move |store| {
+            let Some(record) = store.get_record(&record_id)? else { return Ok(None) };
+            let RecordData::DeviceRecording(data) = &record.data else { return Ok(None) };
+            if record.is_deleted {
+                return Ok(None);
+            }
+            if data.quantity.as_str() == "position" && !routes {
+                return Ok(Some(Err(())));
+            }
+            let readings = store.recording_readings(&record_id, None)?;
+            let blocks = athleticstandard::model::BlockReadings::from_readings(&readings);
+            Ok(Some(Ok(shapes::RecordingReadings {
+                record_id: record.record_id.clone(),
+                revision: record.current_revision,
+                start_at: data.start_at.clone(),
+                offsets_ms: blocks.offsets_ms,
+                values: blocks.values,
+            })))
+        })
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    found.map(Json).map_err(|_| ApiError::permission_denied("A position recording needs read_gps_routes"))
+}
+
+/// Current records of some types, oldest first, filtered by `keep`.
+async fn records_of(
+    state: &Shared,
+    id: &str,
+    types: &'static [RecordType],
+    keep: fn(&RecordData) -> bool,
+) -> ApiResult<shapes::RecordList> {
+    state
+        .storage
+        .read(id, move |store| {
+            let mut records = Vec::new();
+            for record_type in types {
+                for record in store.list_records(&ListOptions {
+                    record_type: Some(*record_type),
+                    include_deleted: false,
+                    limit: 10_000,
+                })? {
+                    if keep(&record.data) {
+                        records.push(record);
+                    }
+                }
+            }
+            records
+                .sort_by(|left, right| (&left.created_at, &left.record_id).cmp(&(&right.created_at, &right.record_id)));
+            Ok(shapes::RecordList { records: records.iter().map(|record| record.to_value()).collect() })
+        })
+        .await
+}
+
+/// Injury and illness reports under `read_injury_illness_reports` (D315).
+pub(crate) async fn problem_reports(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> ApiResult<Json<shapes::RecordList>> {
+    coach_grant(&state, &caller, &id, Permission::ReadInjuryIllnessReports).await?;
+    let keep = |data: &RecordData| matches!(data, RecordData::AthleteReport(report) if matches!(report.report_type.as_str(), "injury" | "illness"));
+    Ok(Json(records_of(&state, &id, &[RecordType::AthleteReport], keep).await?))
+}
+
+/// The training setup under `read_training_setup` (D315).
+pub(crate) async fn training_setup(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> ApiResult<Json<shapes::RecordList>> {
+    coach_grant(&state, &caller, &id, Permission::ReadTrainingSetup).await?;
+    const TYPES: &[RecordType] = &[
+        RecordType::Goal,
+        RecordType::Event,
+        RecordType::IntensityReference,
+        RecordType::TrainingPlan,
+        RecordType::PlannedSession,
+        RecordType::CalculationResult,
+    ];
+    Ok(Json(records_of(&state, &id, TYPES, |_| true).await?))
+}
+
+/// An intensity reference, an event, or an approval of a plan or planned
+/// session, under `add_programming` (D315). The host writes the coach author. An
+/// approval may name only plans and planned sessions.
+pub(crate) async fn add_programming(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<(StatusCode, Json<WriteResult>)> {
+    let (grant, epoch) = coach_grant(&state, &caller, &id, Permission::AddProgramming).await?;
+    let athlete = state
+        .directory
+        .athlete(&id)
+        .await
+        .map_err(|e| ApiError::internal("directory", e))?
+        .ok_or_else(ApiError::not_found)?;
+    not_moving(&athlete)?;
+    let request: shapes::ProgrammingRequest = body_json(&body)?;
+    let record_type =
+        RecordType::parse(&request.record_type).ok_or_else(|| ApiError::invalid("unknown record_type"))?;
+    let mut data = request.data.as_object().cloned().ok_or_else(|| ApiError::invalid("data must be an object"))?;
+    if data.contains_key("authorship") {
+        return Err(ApiError::invalid("The host writes the authorship"));
+    }
+    let subjects: Vec<String> = if record_type == RecordType::Approval {
+        data.get("subjects")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(|item| item.get("record_id")?.as_str().map(str::to_string)).collect())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let evidence =
+        if record_type == RecordType::Approval { data.get("subjects").cloned().unwrap_or(j!([])) } else { j!([]) };
+    data.insert(
+        "authorship".into(),
+        j!({ "author": coach_author(&caller, &grant), "authored_at": now(), "evidence": evidence, "content_version": 1, "status": "active" }),
+    );
+    let record = decode(record_type, &Value::Object(data))?;
+    let actor = coach_actor(&caller, &grant)?;
+    let receipt = receipt(&state, &caller, "add_programming", idempotency_key(&headers)?, &body);
+    let result = write_with_receipt(&state, &id, Some(epoch), receipt, Vec::new(), move |store| {
+        for subject in &subjects {
+            let is_plan = store.get_record(subject)?.is_some_and(|record| {
+                !record.is_deleted
+                    && matches!(record.record_type(), RecordType::TrainingPlan | RecordType::PlannedSession)
+            });
+            if !is_plan {
+                return Err(athleticstandard::Error::refused(format!(
+                    "A coach approves plans and planned sessions only; {subject} is not one"
+                )));
+            }
+        }
+        Ok(Changes { creates: vec![NewRecord::new(record.clone(), actor.clone())], ..Changes::default() })
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(result)))
 }
 
 pub(crate) async fn add_note(

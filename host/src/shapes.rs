@@ -18,10 +18,19 @@ use serde_json::Value;
 use crate::directory::{valid_resource_id, AppConnection, Grant};
 
 model_enum! {
-    /// The three grants (D262).
+    /// What a coach may do with one record (D262, D315). The athlete approves the
+    /// set in the offer and can switch any of them off later.
     pub enum Permission {
         ReadWorkoutSummaries = "read_workout_summaries",
+        /// A workout's data and its recordings, without GPS routes.
+        ReadWorkoutDetails = "read_workout_details",
+        /// GPS routes: a workout's `route` and its position recordings.
+        ReadGpsRoutes = "read_gps_routes",
+        ReadInjuryIllnessReports = "read_injury_illness_reports",
+        /// Goals, events, intensity references, plans, planned sessions, and saved calculations.
+        ReadTrainingSetup = "read_training_setup",
         AddCoachNotes = "add_coach_notes",
+        /// Plans and sessions, intensity references, events, and approvals of plans.
         AddProgramming = "add_programming",
     }
 }
@@ -181,6 +190,26 @@ model_object! {
         sessions?: Vec<Value> = array_of(record_data(
             "Planned session data, without `authorship`, `training_plan_id`, `completion_status`, or `completed_workout_session_id`",
         )),
+    }
+}
+
+model_object! {
+    /// `POST /v1/athletes/{id}/programming`: one intensity reference, event, or
+    /// approval of a plan or planned session, without `authorship` (D315).
+    pub struct ProgrammingRequest {
+        record_type: String = one_of(PROGRAMMING_TYPES),
+        data: Value = record_data("The record's data, without `authorship`"),
+    }
+}
+
+/// The record types `add_programming` adds besides plans and sessions.
+pub const PROGRAMMING_TYPES: &[&str] = &["intensity_reference", "event", "approval"];
+
+model_object! {
+    /// `PUT /v1/athletes/{id}/grants/{grant_id}/permissions`: the permissions to
+    /// keep. Each must already be in the grant; a new one needs a new offer.
+    pub struct GrantPermissionsRequest {
+        permissions: Vec<Permission>,
     }
 }
 
@@ -428,6 +457,13 @@ model_object! {
 }
 
 model_object! {
+    pub struct ChangedGrant {
+        grant: GrantView,
+        access_epoch: u64 = count(),
+    }
+}
+
+model_object! {
     pub struct RevokedGrant {
         revoked: String,
         access_epoch: u64 = count(),
@@ -503,6 +539,39 @@ model_object! {
         start_at: String = utc_timestamp(),
         end_at: String = utc_timestamp(),
         activity_type: Option<String> = nullable(any_string()),
+    }
+}
+
+model_object! {
+    /// One device recording of a workout, without its readings.
+    pub struct RecordingSummary {
+        record_id: String = record_id(),
+        revision: u64 = revision(),
+        quantity: String,
+        unit: String,
+        start_at: String = utc_timestamp(),
+        end_at: String = utc_timestamp(),
+        reading_count: u64 = count(),
+    }
+}
+
+model_object! {
+    /// A workout's data and its recordings, under `read_workout_details`. Without
+    /// `read_gps_routes`, the route and position recordings are left out.
+    pub struct WorkoutDetail {
+        record: Value = current_record_schema(),
+        recordings: Vec<RecordingSummary>,
+    }
+}
+
+model_object! {
+    /// A recording's readings: offsets in milliseconds from `start_at`, and values.
+    pub struct RecordingReadings {
+        record_id: String = record_id(),
+        revision: u64 = revision(),
+        start_at: String = utc_timestamp(),
+        offsets_ms: Vec<u64> = array_of(nonnegative_int()),
+        values: Vec<Value> = array_of(json_value()),
     }
 }
 
@@ -601,6 +670,12 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("Roster", Roster::schema()),
         ("WorkoutSummary", WorkoutSummary::schema()),
         ("WorkoutPage", WorkoutPage::schema()),
+        ("RecordingSummary", RecordingSummary::schema()),
+        ("WorkoutDetail", WorkoutDetail::schema()),
+        ("RecordingReadings", RecordingReadings::schema()),
+        ("ProgrammingRequest", ProgrammingRequest::schema()),
+        ("GrantPermissionsRequest", GrantPermissionsRequest::schema()),
+        ("ChangedGrant", ChangedGrant::schema()),
         ("FrozenRecord", FrozenRecord::schema()),
         ("RetiredRecord", RetiredRecord::schema()),
         ("ReopenedRecord", ReopenedRecord::schema()),

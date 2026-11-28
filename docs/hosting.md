@@ -830,7 +830,7 @@ itself, such as a malformed query, an unknown route, or a body that is too large
 | Method and path | Who | Request | Response |
 |---|---|---|---|
 | `GET /.well-known/oauth-protected-resource` | Anyone | None | Protected-resource metadata (section 6.4). |
-| `GET /v1/capabilities` | Anyone | None | `api_version` (1), `athleticstandard_version`, `storage` (`directory` or `libsql`), `permissions` (the three grant names), `operator_disclosure`, `open_enrollment`. |
+| `GET /v1/capabilities` | Anyone | None | `api_version` (1), `athleticstandard_version`, `storage` (`directory` or `libsql`), `permissions` (the seven permission names), `operator_disclosure`, `open_enrollment`. |
 | `GET /v1/me` | Signed in | None | `principal_id`, `client_id`, `coach_id` (the ID written into this person's coach notes), and `athletes`: the resource IDs they own, leaving out records this app was disconnected from. |
 | `POST /v1/athletes` | Signed in | Optional `display_name`, optional `invitation`, optional `incoming`. An empty body is allowed. | `201`: `athlete_id`, `database_revision`, `operator_disclosure`. Without open enrollment, a valid unused invitation is required. With `"incoming": true` the record is created `staged`, for a record arriving by a move (section 9). |
 | `GET /v1/athletes` | Signed in | None | `athletes`: each record the caller owns, with `athlete_id`, `display_name`, and `state` (`active`, `frozen`, or `staged`). Retired records, and records this app was disconnected from, are not listed. |
@@ -859,7 +859,7 @@ While a record is frozen or staged for a move, every write below gets
 
 | Method and path | Who | Request | Response |
 |---|---|---|---|
-| `POST /v1/athletes/{id}/grant-offers` | Owner | `permissions` (one or more of `read_workout_summaries`, `add_coach_notes`, `add_programming`), `client_id` (the app the coach must use), optional `coach_label`, optional `valid_seconds`. | `201`: `code`, `expires_at`, `permissions`, `client_id`. An offer lasts 7 days unless `valid_seconds` says otherwise, from 60 seconds to 30 days. A repeat makes a second offer; cancel the one you do not use. |
+| `POST /v1/athletes/{id}/grant-offers` | Owner | `permissions` (one or more of the seven in section 8), `client_id` (the app the coach must use), optional `coach_label`, optional `valid_seconds`. | `201`: `code`, `expires_at`, `permissions`, `client_id`. An offer lasts 7 days unless `valid_seconds` says otherwise, from 60 seconds to 30 days. A repeat makes a second offer; cancel the one you do not use. |
 | `GET /v1/athletes/{id}/grant-offers/pending` | Owner | None | `offers`: each offer that nobody accepted and that has not expired, with `offer_id`, `permissions`, `client_id`, `coach_label`, `created_at`, and `expires_at`. The code is never shown again. |
 | `DELETE /v1/athletes/{id}/grant-offers/{offer_id}` | Owner | None | `cancelled` (the offer ID). An offer that is unknown, already accepted, or for another record gets `404 not_found`. |
 | `GET /v1/athletes/{id}/grants` | Owner | None | `grants`, revoked ones included. Each has `grant_id`, `resource_id`, `coach_principal_id`, `client_id`, `permissions`, `coach_label`, `created_at`, and `revoked_at`. |
@@ -867,6 +867,7 @@ While a record is frozen or staged for a move, every write below gets
 | `GET /v1/athletes/{id}/apps` | Owner | None | `apps`: each app the owner has used with this record, with `client_id`, `state` (`connected` or `disconnected`), `connected_at`, `last_used_at` (updated at most once an hour), `disconnected_at`, and `this_app` (true for the app that asked). Coach apps are not listed here; they appear in the grants. |
 | `DELETE /v1/athletes/{id}/apps/{client_id}` | Owner | None. Percent-encode the client ID. | `app` and `access_epoch`. The app's next request for this record gets `403 app_disconnected`, and an owner write from it that is already waiting fails. Disconnecting the record's last connected app gets `422 refused`. A repeat gives the same answer. An app this record never used gets `404 not_found`. |
 | `PUT /v1/athletes/{id}/apps/{client_id}` | Owner, from a connected app | None | `app`, connected again. An app this record never used gets `404 not_found`. A disconnected app cannot connect itself: it gets `403 app_disconnected`. |
+| `PUT /v1/athletes/{id}/grants/{grant_id}/permissions` | Owner | `permissions`: the ones to keep. Each must already be in the grant. | `grant` and `access_epoch`. A permission the grant does not hold gets `422 refused`; adding one needs a new offer. A coach write already waiting fails. |
 | `POST /v1/grant-offers/accept` | Signed in, through the app the offer names | `code` | `grant`. A code that is unknown, used, cancelled, expired, for another app, or the caller's own offer gets `404 not_found`. |
 
 ### 7.6 Coach routes
@@ -875,6 +876,11 @@ While a record is frozen or staged for a move, every write below gets
 |---|---|---|---|
 | `GET /v1/roster` | Signed in | None | `athletes`: each record that granted the caller access through this app, with `athlete_id`, `display_name`, `permissions`, and `grant_id`. |
 | `GET /v1/athletes/{id}/workouts?limit=<n>&after=<next>` | Coach with `read_workout_summaries` | Both parameters optional. `after` is a `next` value from an earlier page. | `workouts`, newest start first, each with exactly `record_id`, `revision`, `start_at`, `end_at`, and `activity_type`. `next` is the value to send as `after` for the next page, or null on the last page. Treat it as opaque. A workout deleted between pages does not end the list early. |
+| `GET /v1/athletes/{id}/workouts/{record_id}` | Coach with `read_workout_details` | None | `record`: the workout's current data, and `recordings`: each of its device recordings with `record_id`, `revision`, `quantity`, `unit`, `start_at`, `end_at`, and `reading_count`. Without `read_gps_routes`, the workout's `route` and its position recordings are left out. |
+| `GET /v1/athletes/{id}/recordings/{record_id}` | Coach with `read_workout_details` | None | `record_id`, `revision`, `start_at`, `offsets_ms`, and `values`: the current readings. A position recording also needs `read_gps_routes`, else `403 permission_denied`. |
+| `GET /v1/athletes/{id}/problem-reports` | Coach with `read_injury_illness_reports` | None | `records`: current injury and illness reports, oldest first. |
+| `GET /v1/athletes/{id}/training-setup` | Coach with `read_training_setup` | None | `records`: current goals, events, intensity references, training plans, planned sessions, and saved calculation results, oldest first. |
+| `POST /v1/athletes/{id}/programming` | Coach with `add_programming` | `record_type`: `intensity_reference`, `event`, or `approval`; `data` without `authorship`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. An approval may name only training plans and planned sessions; anything else gets `422 refused`. |
 | `POST /v1/athletes/{id}/notes` | Coach with `add_coach_notes` | `note`, optional `title`, `applies_from`, `applies_to`, and `evidence`: a list of `record_id` and `revision`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. Evidence needs the read permission too, and each item must be the current revision of a workout that is not deleted. |
 | `POST /v1/athletes/{id}/programs` | Coach with `add_programming` | `plan`: training plan data. `sessions`: a list of planned session data. Neither may contain `authorship`. A session may not contain `training_plan_id`, `completion_status`, or `completed_workout_session_id`. `Idempotency-Key` required. | `201`: `database_revision` and `records`: the plan, then its sessions. |
 
@@ -922,8 +928,16 @@ What each permission allows:
 | Permission | Allows | Does not allow |
 |---|---|---|
 | `read_workout_summaries` | Listing current workouts: record ID, revision, start, end, and activity type. | Routes, descriptions, samples, source IDs, reports, attachments, extensions, full record JSON. |
+| `read_workout_details` | One workout's full data and its device recordings with their readings (3.0.0). | Its GPS route and position recordings, without `read_gps_routes`. |
+| `read_gps_routes` | With `read_workout_details`: a workout's `route` and its position recordings (3.0.0). | Anything else. |
+| `read_injury_illness_reports` | Current injury and illness reports (3.0.0). | Other athlete reports, such as soreness, mood, or notes. |
+| `read_training_setup` | Current goals, events, intensity references, plans, planned sessions, and saved calculation results (3.0.0). | Workouts, reports, measurements. |
 | `add_coach_notes` | Adding a coaching note with an optional title and dates. Evidence may name only workouts the read permission shows. | Reading notes, correcting, deleting. |
-| `add_programming` | Creating a training plan with its planned sessions in one request. | Personal records, completion, links to completed workouts, editing existing plans, deleting. |
+| `add_programming` | Creating a training plan with its planned sessions in one request; and, from 3.0.0, an intensity reference, an event, or an approval of a plan or planned session. | Personal records, completion, links to completed workouts, editing existing plans, approving anything else, deleting. |
+
+The athlete approves the set in the offer and can switch any permission off later
+with `PUT /v1/athletes/{id}/grants/{grant_id}/permissions` (D315). Switching one off
+raises the access epoch, as revocation does. Adding a permission needs a new offer.
 
 The owner keeps every other right: full reads, export, corrections, imports, deletion,
 erasure, and grants. A coach cannot correct, delete, or export the athlete's history.

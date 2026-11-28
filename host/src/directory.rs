@@ -652,6 +652,23 @@ impl Directory {
         Ok(changed == 1)
     }
 
+    /// Keep only these permissions in an active grant (D315). True when it changed.
+    pub async fn set_permissions(
+        &self,
+        resource_id: &str,
+        grant_id: &str,
+        permissions: &[Permission],
+    ) -> DbResult<bool> {
+        let changed = self
+            .db
+            .execute(
+                "UPDATE grants SET permissions = ?3 WHERE resource_id = ?1 AND grant_id = ?2 AND revoked_at IS NULL",
+                vec![t(resource_id), t(grant_id), t(&permissions_text(permissions))],
+            )
+            .await?;
+        Ok(changed == 1)
+    }
+
     pub async fn setting(&self, key: &str) -> DbResult<Option<String>> {
         let rows = self.db.query("SELECT value FROM host_settings WHERE key = ?1", vec![t(key)]).await?;
         Ok(rows.first().and_then(|row| get_opt(row, 0)))

@@ -12,7 +12,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 6 | Calculations and their research | done |
 | 7 | References and lookup command | done |
 | 8 | Core and WebAssembly | done |
-| 9 | `ath` connects to a host; host permissions; large writes; test kit | not started |
+| 9 | `ath` connects to a host; host permissions; large writes; test kit | in progress: permissions done |
 | 10 | Guides | not started |
 | 11 | Synthetic journey and release evidence | not started |
 
@@ -422,4 +422,26 @@ These follow the guide and the decisions. Each is open to review.
     needs no bindings library and runs in any WebAssembly host.
 58. **Building the module needs the `wasm32-unknown-unknown` target.** It was
     installed on this machine with `rustup target add wasm32-unknown-unknown`.
+
+## Step 9, part 1: the seven coach permissions
+
+- `ath-host` has the seven permissions of D315: `read_workout_summaries`,
+  `read_workout_details`, `read_gps_routes`, `read_injury_illness_reports`,
+  `read_training_setup`, `add_coach_notes`, and `add_programming`.
+- New coach routes: a workout's details and recordings, a recording's readings,
+  injury and illness reports, the training setup, and programming of intensity
+  references, events, and approvals of plans. The owner switches permissions off
+  with `PUT /v1/athletes/{id}/grants/{grant_id}/permissions`. The routes are in
+  `schema/3.0.0/host-api.json` and `docs/hosting.md`, sections 7.5, 7.6, and 8.
+- Tests: `host/tests/host_api.rs`, in directory mode and remote mode. 889 Rust tests
+  and 104 npm tests pass; 17 are ignored.
+
+59. **GPS needs its own permission on top of workout details.** Details without it
+    leave out the workout's `route` and its position recordings, and a position
+    recording's readings are refused.
+60. **A coach approves plans and planned sessions only,** under `add_programming`.
+    An approval of anything else is refused.
+61. **Switching a permission off raises the access epoch,** as revocation does, so a
+    coach write already waiting fails. Adding one needs a new offer the athlete
+    approves.
 
