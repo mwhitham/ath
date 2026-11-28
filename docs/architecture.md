@@ -1,7 +1,8 @@
 # Architecture
 
-Athletic Standard is one Rust library, the `ath` executable, and the optional
-`ath-host` program. This document names who owns each job and follows two ordinary operations from input to the
+Athletic Standard is one Rust core (`core/`), one Rust library and the `ath`
+executable built on it, a WebAssembly build of the core (`wasm/`), and the
+optional `ath-host` program. This document names who owns each job and follows two ordinary operations from input to the
 database file. It describes the current code. Read `build-history/` for why a
 choice was made; read this to find where to change something.
 
@@ -11,8 +12,13 @@ Paths below are relative to the repository root.
 
 | Job | Owner | Depends on |
 |---|---|---|
-| Record shapes, validation, JSON Schema | `src/model/` | `src/json.rs` |
-| JSON text with JavaScript's rules | `src/json.rs` | nothing |
+| The core: no file, database, or network access (D312) | `core/` (`athleticstandard-core`) | serde, chrono |
+| Record shapes, validation, JSON Schema | `core/src/model/` | `core/src/json.rs` |
+| The typed rows of a record and the statements that save them | `core/src/save.rs` | model |
+| Threshold and maximum heart-rate arithmetic | `core/src/thresholds.rs` | nothing |
+| One JSON request in, one answer out, for every caller of the core | `core/src/engine.rs` | model, save, thresholds |
+| The core as WebAssembly, with no logic of its own | `wasm/` (`athleticstandard-wasm`) | the core |
+| JSON text with JavaScript's rules | `core/src/json.rs` | nothing |
 | JavaScript text rules (`trim`, `Number()`) | `src/text.rs` | nothing |
 | Private files, staging, durable writes, attachment files | `src/files/` | `src/error.rs` |
 | SQLite connections, the one record encoder, writes, reads, migrations, backup, check, repair, stats | `src/store/` | model, files |
@@ -27,12 +33,14 @@ Paths below are relative to the repository root.
 | Limits on untrusted input | `src/input_policy.rs` | nothing |
 | Arguments, help, prompts, rendering | `src/cli/` | everything above |
 | The npm launcher, JavaScript client, and Zod compatibility facade | `packages/npm/` | the `ath` executable |
+| The npm loader for the WebAssembly core (`athleticstandard/core`) | `packages/npm/src/core.ts` | the WebAssembly core |
 | Hosting many athletes' records: sign-in checks, grants, the HTTPS API, write receipts, working copies, attachment buckets | `host/` (`ath-host`) | the library with its `changesets` feature |
 | The npm host connection (`connectHost`) | `packages/npm/src/host.ts` | the host API |
 
 Rules that keep this table true:
 
-- `src/model/` has no database, terminal, network, or process dependency.
+- `core/` has no database, terminal, network, or process dependency, so the
+  WebAssembly build runs the same code (gate 5, `tests/wasm_gate.rs`).
 - `src/store/` never prompts and never calls a model.
 - `src/store/` keeps its SQLite connection and transactions private (D223).
   Public operations take a `Store`. Code outside the library that needs SQL
@@ -51,11 +59,12 @@ Rules that keep this table true:
 
 A record's current state lives in three places that must agree: the complete
 JSON in `record_revisions`, a typed row in the record type's table, and ordered
-child rows for its collections. `src/store/encode.rs` is the only code that maps
+child rows for its collections. `core/src/save.rs` is the only code that maps
 a record onto those rows. `typed_columns` and `child_rows` describe the mapping
-as data. `write_current_state` writes it. `ath check` compares the same
+as data, and `save_statements` lists the exact statements that store it.
+`src/store/encode.rs` runs those statements in the write's transaction. `ath check` compares the same
 description with what is stored, and `ath repair` rebuilds rows from it. A new
-field is mapped once, in `encode.rs`, or not at all if it lives only in the JSON.
+field is mapped once, in `save.rs`, or not at all if it lives only in the JSON.
 
 ## One correction, from input to disk
 
@@ -68,7 +77,7 @@ field is mapped once, in `encode.rs`, or not at all if it lives only in the JSON
    `ath migrate` in a terminal, and finishes any pending attachment cleanup.
 2. The command reads the current record (`Store::get_record`) and parses
    `--data` with the record type's shape: `RecordData::decode` in
-   `src/model/record.rs`. A bad field is refused here with the published
+   `core/src/model/record.rs`. A bad field is refused here with the published
    message, such as `data.end_at: Workout session end cannot precede its start`.
 3. The command renders the preview and asks for confirmation, unless `--yes`.
    `--json` prints the preview and writes nothing.
@@ -133,7 +142,7 @@ finishes or cleans up that work; `ath check` reports it.
 - `spec/sql/migrations/*.sql` are the executable migrations, embedded unchanged.
   `spec/sql/contract.json` describes what direct-SQL clients may rely on.
 - `schema/<version>/` holds the published JSON Schema files, generated from
-  `src/model/` (`src/model/json_schema.rs`).
+  `core/src/model/` (`core/src/model/json_schema.rs`).
 - `skills/` and `mappings/` are built into the program by `build.rs`.
 - `tests/vectors/` and `tests/golden/` hold the recorded 2.1.0 behavior that
   the native code is compared with. `tools/reference/` holds the generators
@@ -145,8 +154,8 @@ finishes or cleans up that work; `ath check` reports it.
 
 ## Adding things
 
-- A new optional field on a record: declare it in `src/model/data.rs`, add a
-  typed column in `src/store/encode.rs` only if direct SQL needs it, then run
+- A new optional field on a record: declare it in `core/src/model/data.rs`, add a
+  typed column in `core/src/save.rs` only if direct SQL needs it, then run
   `ATH_WRITE_GENERATED=1 cargo test --test generated`. Nothing else maps fields.
 - A new provider: write a reader that implements `ProviderReader` and a
   detection rule (`src/import/README.md`). It needs no SQL and no command code.

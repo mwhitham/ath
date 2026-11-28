@@ -12,7 +12,7 @@ Published migration files never change. A new SQL schema step adds a new file.
 
 | Field | Meaning |
 |---|---|
-| `athleticstandard_version` | Record and JSON package format (see `src/model/`). |
+| `athleticstandard_version` | Record and JSON package format (see `core/src/model/`). |
 | `sql_schema_version` | SQLite encoding in `database_metadata.sql_schema_version`. |
 | `PRAGMA user_version` | Local mirror of `sql_schema_version` on file-backed databases. |
 

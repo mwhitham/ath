@@ -15,7 +15,7 @@ pub mod recorded;
 mod recorded_inputs;
 #[cfg(test)]
 mod snapshot_tests;
-pub mod thresholds;
+pub use athleticstandard_core::thresholds;
 pub mod window;
 pub mod workout_ops;
 

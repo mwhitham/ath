@@ -130,6 +130,7 @@ dependencies = [
 name = "athleticstandard"
 version = "3.0.0"
 dependencies = [
+ "athleticstandard-core",
  "chrono",
  "chrono-tz",
  "clap",
@@ -145,6 +146,18 @@ dependencies = [
  "ureq",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "athleticstandard-core"
+version = "3.0.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "ryu-js",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -166,6 +179,13 @@ dependencies = [
  "url",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "athleticstandard-wasm"
+version = "3.0.0"
+dependencies = [
+ "athleticstandard-core",
 ]
 
 [[package]]

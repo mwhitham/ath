@@ -8,8 +8,8 @@ license = "MIT"
 publish = false
 
 [workspace]
-members = [".", "host"]
-default-members = [".", "host"]
+members = [".", "core", "host", "wasm"]
+default-members = [".", "core", "host", "wasm"]
 resolver = "2"
 
 [lib]
@@ -29,6 +29,7 @@ path = "tools/performance/library.rs"
 test = true
 
 [dependencies]
+athleticstandard-core = { path = "core" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 chrono-tz = { version = "0.10.4", features = ["case-insensitive"] }
 clap = { version = "4.6.7", features = ["derive", "wrap_help"] }

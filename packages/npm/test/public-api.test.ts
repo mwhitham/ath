@@ -156,8 +156,9 @@ describe("package layout", () => {
     expect(packageJson.name).toBe("athleticstandard");
     expect(packageJson.version).toBe("3.0.0");
     expect(Object.keys(packageJson.bin)).toEqual(["ath"]);
+    // 3.0.0 adds the WebAssembly core and its loader (D312).
     expect(Object.keys(packageJson.exports).sort()).toEqual(
-      [".", "./database", "./schema", ...inventory.json_only_subpaths.map((entry) => entry.subpath)].sort(),
+      [".", "./database", "./schema", "./core", "./core/wasm", ...inventory.json_only_subpaths.map((entry) => entry.subpath)].sort(),
     );
   });
 

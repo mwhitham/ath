@@ -172,18 +172,18 @@ pub fn actor_problem(actor: &RecordActor, record_type: RecordType) -> Option<Str
 }
 
 /// Whether a JSON actor or author names a coach.
-pub(crate) fn names_coach(value: Option<&Value>) -> bool {
+pub fn names_coach(value: Option<&Value>) -> bool {
     value.and_then(|value| value.get("author_type")).and_then(Value::as_str) == Some("coach")
 }
 
 /// The places in a record, revision, or deletion where an actor or author
 /// is written: a revision's `changed_by`, a deletion's `deleted_by`, an
 /// authored record's author, and a link's `created_by`.
-pub(crate) const ACTOR_PATHS: &[&[&str]] =
+pub const ACTOR_PATHS: &[&[&str]] =
     &[&["changed_by"], &["deleted_by"], &["data", "authorship", "author"], &["data", "created_by"]];
 
 /// The actor paths of `value` that name a coach.
-pub(crate) fn coach_paths(value: &Value) -> impl Iterator<Item = &'static [&'static str]> + '_ {
+pub fn coach_paths(value: &Value) -> impl Iterator<Item = &'static [&'static str]> + '_ {
     ACTOR_PATHS
         .iter()
         .copied()
@@ -311,7 +311,7 @@ impl CurrentRecord {
     /// Decode a value that already passed this record's published shape, for
     /// example an item of a package file whose schema checked every item.
     /// The check is not repeated.
-    pub(crate) fn from_checked(value: &Value) -> Result<Self, ValidationError> {
+    pub fn from_checked(value: &Value) -> Result<Self, ValidationError> {
         let record_type = record_type_of(value)?;
         Ok(CurrentRecord {
             record_id: string_field(value, "record_id"),
@@ -370,7 +370,7 @@ impl RecordRevision {
     /// Decode a value that already passed this revision's published shape.
     /// The check is not repeated. `RecordRevision` is a plain union of 24
     /// variants, so checking it again tries every earlier variant first.
-    pub(crate) fn from_checked(value: &Value) -> Result<Self, ValidationError> {
+    pub fn from_checked(value: &Value) -> Result<Self, ValidationError> {
         let record_type = record_type_of(value)?;
         Ok(RecordRevision {
             record_id: string_field(value, "record_id"),

@@ -198,6 +198,6 @@ Builders can write their own data now without waiting for a release (D118).
 - An extension sits on an existing record and has that record's class. It cannot
   add a source to an athlete report.
 - Size limits apply: 16 KB per value, 64 KB per record, 32 keys, 256 items in an
-  array, and 8 levels of nesting (`src/model/extensions.rs`).
+  array, and 8 levels of nesting (`core/src/model/extensions.rs`).
 - Use the field names planned for the record, so that switching over later only
   copies values. Earlier records keep their extension values in their history.

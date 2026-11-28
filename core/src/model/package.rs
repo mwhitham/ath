@@ -162,7 +162,7 @@ fn at(parts: &[&str], index: usize, tail: &[&str]) -> Vec<PathSegment> {
 
 /// What the history rules read from one current record of a package file.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct RecordFacts {
+pub struct RecordFacts {
     pub record_id: String,
     pub record_type: String,
     pub current_revision: Option<f64>,
@@ -177,7 +177,7 @@ pub(crate) struct RecordFacts {
 }
 
 impl RecordFacts {
-    pub(crate) fn of(record: &Value) -> Self {
+    pub fn of(record: &Value) -> Self {
         let data = record.get("data").unwrap_or(&Value::Null);
         RecordFacts {
             record_id: text(record, "record_id").to_string(),
@@ -194,7 +194,7 @@ impl RecordFacts {
 
 /// What the history rules read from one retained revision.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct RevisionFacts {
+pub struct RevisionFacts {
     pub record_id: String,
     pub record_type: String,
     /// The `revision` value as JSON text, which identifies a repeated revision.
@@ -204,7 +204,7 @@ pub(crate) struct RevisionFacts {
 }
 
 impl RevisionFacts {
-    pub(crate) fn of(revision: &Value) -> Self {
+    pub fn of(revision: &Value) -> Self {
         RevisionFacts {
             record_id: text(revision, "record_id").to_string(),
             record_type: text(revision, "record_type").to_string(),
@@ -217,14 +217,14 @@ impl RevisionFacts {
 
 /// What the history rules read from one deletion record.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct DeletionFacts {
+pub struct DeletionFacts {
     pub record_id: String,
     pub record_revision: Option<f64>,
 }
 
 /// What the history rules read from one provider import key.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ImportKeyFacts {
+pub struct ImportKeyFacts {
     pub record_id: String,
     pub match_key_method: String,
     pub match_key: String,
@@ -234,7 +234,7 @@ pub(crate) struct ImportKeyFacts {
 /// can be reduced to these one item at a time, so its whole JSON tree need
 /// not be held to check it.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct HistoryFacts {
+pub struct HistoryFacts {
     pub records: Vec<RecordFacts>,
     pub revisions: Vec<RevisionFacts>,
     pub deletions: Vec<DeletionFacts>,
@@ -243,7 +243,7 @@ pub(crate) struct HistoryFacts {
 
 impl HistoryFacts {
     /// The facts of a package document or series file.
-    pub(crate) fn of(value: &Value) -> Self {
+    pub fn of(value: &Value) -> Self {
         let mut facts = HistoryFacts {
             records: array(value, "records").iter().map(RecordFacts::of).collect(),
             revisions: array(value, "record_revisions").iter().map(RevisionFacts::of).collect(),
@@ -254,7 +254,7 @@ impl HistoryFacts {
     }
 
     /// Add the deletion records and import keys of a file.
-    pub(crate) fn add_deletions_and_import_keys(&mut self, value: &Value) {
+    pub fn add_deletions_and_import_keys(&mut self, value: &Value) {
         self.deletions = array(value, "record_deletions")
             .iter()
             .map(|deletion| DeletionFacts {
@@ -275,7 +275,7 @@ impl HistoryFacts {
 
 /// The SHA-256 of a record's or revision's data, written as JSON text the way
 /// its record type outputs it.
-pub(crate) type DataDigest = [u8; 32];
+pub type DataDigest = [u8; 32];
 
 /// The history rules compare the data of a record with its latest revision
 /// as text, as the published check does: key order inside supplied fields is
@@ -616,7 +616,7 @@ fn refine_series_file(value: &Value, issues: &mut Vec<Issue>) {
 /// The series-file rules: complete history, then the time bounds, then each
 /// sample's source, quantity, and time. `file` supplies the declared
 /// `source_id`, `quantity`, `start_at`, and `end_at`; `facts` hold the items.
-pub(crate) fn series_issues(file: &Value, facts: &HistoryFacts, issues: &mut Vec<Issue>) {
+pub fn series_issues(file: &Value, facts: &HistoryFacts, issues: &mut Vec<Issue>) {
     history_issues(facts, issues);
     let start = js_date_parse(text(file, "start_at"));
     let end = js_date_parse(text(file, "end_at"));

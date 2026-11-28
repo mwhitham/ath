@@ -17,7 +17,7 @@ use crate::files;
 use crate::model::time;
 
 /// The SQL schema step this software writes.
-pub const SQL_SCHEMA_VERSION: u32 = 8;
+pub use athleticstandard_core::save::SQL_SCHEMA_VERSION;
 
 /// One published migration step.
 pub struct MigrationStep {

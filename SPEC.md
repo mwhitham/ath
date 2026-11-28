@@ -3,7 +3,7 @@
 **Status:** current format
 **Live local file:** `athlete.ath.sqlite`
 **Portable package:** `athlete.ath.json` plus generated files
-**Normative model:** the Rust record model in [`src/model/`](src/model/) and its
+**Normative model:** the Rust record model in [`core/src/model/`](core/src/model/) and its
 semantic checks
 **Generated JSON Schemas:** [`schema/3.0.0/`](schema/3.0.0/), generated from that
 model. The published 2.0.0, 2.1.0, 2.1.1, 2.1.2, and 2.1.3 schemas stay in
@@ -53,7 +53,7 @@ Local use needs no account, network connection, subscription, or hosted service.
 
 ## 1. One logical model, two encodings
 
-The Rust model in `src/model/` defines athlete-owned records. Each record shape is
+The Rust model in `core/src/model/` defines athlete-owned records. Each record shape is
 declared once there, and its checks include the rules JSON Schema cannot express
 ([semantic rules](build-history/v2.1.1/appendix/semantic-rules.md)). The npm package
 keeps Zod schemas with the same accepted and refused inputs for JavaScript callers.

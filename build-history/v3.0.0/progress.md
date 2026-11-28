@@ -11,7 +11,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 5 | Recordings and import changes | done |
 | 6 | Calculations and their research | done |
 | 7 | References and lookup command | done |
-| 8 | Core and WebAssembly | not started |
+| 8 | Core and WebAssembly | done |
 | 9 | `ath` connects to a host; host permissions; large writes; test kit | not started |
 | 10 | Guides | not started |
 | 11 | Synthetic journey and release evidence | not started |
@@ -390,4 +390,36 @@ These follow the guide and the decisions. Each is open to review.
 54. **A deleted record answers `deleted` even when a later revision exists,** because
     deletion is the newer fact.
 55. **A revision number the record never had answers `not_found`.**
+
+## Step 8: one core, with a WebAssembly build
+
+- `core/` (`athleticstandard-core`) holds the record model and its checks, the JSON
+  rules, the threshold arithmetic, and the exact statements a save needs
+  (`save.rs`). It has no file, database, or network access. `src/` re-exports it,
+  so every existing path still works, and runs the save statements on SQLite.
+- `core/src/engine.rs` answers one JSON request: `version`, `model.validate`,
+  `save.statements`, and `thresholds.<operation>`. The protocol's validator calls
+  it too, so the native program and the WebAssembly build run one function.
+- `wasm/` (`athleticstandard-wasm`) exports three functions (`ath_alloc`,
+  `ath_call`, `ath_free`) and imports nothing. It adds no logic and no new
+  dependency.
+- **Gate 5 passes:** 7,452 requests, 0 different (`tests/wasm_gate.rs`, run with
+  `--ignored` because it builds the module). The requests are every case of every
+  model vector, the save statements of every current record in the demo database,
+  and the threshold worked examples.
+- **Size:** 1,793,841 bytes; 433,388 bytes with gzip and 316,832 with brotli. That
+  is under Vercel's edge limit of 1 MB after gzip on its smallest plan, and far
+  under Cloudflare Workers' 64 MiB uncompressed limit.
+- The npm package ships the module as `athleticstandard/core/wasm`, loaded by
+  `athleticstandard/core`. `pack.mjs` takes the tested module with `--core`, as it
+  takes the tested executables; the module is not committed.
+- Tests: 887 Rust tests and 104 npm tests pass; 17 are ignored, including gate 5.
+
+56. **Gate 5 compares the core's operations, not database calculations.** The core
+    has no database by design (D312), so a calculation that reads records runs in
+    the native program. Everything the core does is compared byte for byte.
+57. **The WebAssembly interface is three plain functions with JSON text,** so it
+    needs no bindings library and runs in any WebAssembly host.
+58. **Building the module needs the `wasm32-unknown-unknown` target.** It was
+    installed on this machine with `rustup target add wasm32-unknown-unknown`.
 

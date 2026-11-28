@@ -53,6 +53,11 @@
       "types": "./dist/schema.d.ts",
       "import": "./dist/schema.js"
     },
+    "./core": {
+      "types": "./dist/core.d.ts",
+      "import": "./dist/core.js"
+    },
+    "./core/wasm": "./core/athleticstandard_core.wasm",
     "./json-schema": "./schema/3.0.0/athleticstandard.schema.json",
     "./json-schema/export-manifest": "./schema/3.0.0/export-manifest.schema.json",
     "./json-schema/measurement-series": "./schema/3.0.0/measurement-series.schema.json",
@@ -64,6 +69,7 @@
   "files": [
     "dist",
     "native",
+    "core",
     "schema",
     "skills",
     "REMOTE-TARGETS.md"

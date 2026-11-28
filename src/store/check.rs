@@ -864,7 +864,7 @@ fn typed_mismatch(
         if !context.layout.has_column(table, column) {
             continue;
         }
-        if !sql_values_equal(row.column(column), &expected) {
+        if !sql_values_equal(row.column(column), &encode::to_sqlite(&expected)) {
             return Ok(TypedOutcome::Different);
         }
     }
@@ -887,8 +887,9 @@ fn typed_mismatch(
             let Some(expected) = expected_rows.next() else { return Ok(TypedOutcome::Different) };
             for (index, column) in child.columns.iter().enumerate() {
                 let value: Sql = stored.get(index)?;
+                let expected_value = encode::to_sqlite(&expected[index]);
                 if column.ends_with("_json") {
-                    let (Sql::Text(stored_text), Sql::Text(expected_text)) = (&value, &expected[index]) else {
+                    let (Sql::Text(stored_text), Sql::Text(expected_text)) = (&value, &expected_value) else {
                         return Ok(TypedOutcome::Different);
                     };
                     match json::parse(stored_text) {
@@ -896,7 +897,7 @@ fn typed_mismatch(
                         Ok(_) => return Ok(TypedOutcome::Different),
                         Err(_) => return Ok(TypedOutcome::Unreadable),
                     }
-                } else if !sql_values_equal(&value, &expected[index]) {
+                } else if !sql_values_equal(&value, &expected_value) {
                     return Ok(TypedOutcome::Different);
                 }
             }

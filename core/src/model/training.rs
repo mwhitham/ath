@@ -751,7 +751,7 @@ planned_block!(
 
 /// Every target in a block and its children, with whether a sport and machine
 /// apply to it from the block, a parent block, or the session.
-pub(crate) fn block_target_links(block: &Value, links: &mut Vec<RecordLink>) {
+pub fn block_target_links(block: &Value, links: &mut Vec<RecordLink>) {
     if let Some(after) = block.get("after") {
         if let Some(reference) = after.get("threshold_reference") {
             push_reference_link(RecordLinkRole::AfterThreshold, reference, links);
@@ -777,12 +777,7 @@ fn push_reference_link(role: RecordLinkRole, reference: &Value, links: &mut Vec<
 
 /// A target relative to a threshold needs a sport and machine from its block,
 /// a parent block, or the session (D300). Issues are added under `path`.
-pub(crate) fn threshold_targets_need_sport(
-    block: &Value,
-    inherited: bool,
-    path: &mut Vec<String>,
-    issues: &mut Vec<Issue>,
-) {
+pub fn threshold_targets_need_sport(block: &Value, inherited: bool, path: &mut Vec<String>, issues: &mut Vec<Issue>) {
     let has_sport = inherited || block.get("sport").is_some();
     for (index, target) in block.get("targets").and_then(Value::as_array).into_iter().flatten().enumerate() {
         let relative = target.get("relative_to").and_then(Value::as_str).and_then(IntensityQuantity::parse);
@@ -955,7 +950,7 @@ pub fn cadence_unit(sport: Sport) -> Option<&'static str> {
 }
 
 /// Check the unit of every device total in a summary list at `path`.
-pub(crate) fn device_total_units(summaries: &Value, sport: Option<Sport>, path: &[&str], issues: &mut Vec<Issue>) {
+pub fn device_total_units(summaries: &Value, sport: Option<Sport>, path: &[&str], issues: &mut Vec<Issue>) {
     for (index, summary) in summaries.as_array().into_iter().flatten().enumerate() {
         let Some(name) = summary.get("summary_type").and_then(Value::as_str) else { continue };
         let Some((_, units)) = DEVICE_TOTAL_UNITS.iter().find(|(standard, _)| *standard == name) else { continue };
