@@ -20,11 +20,15 @@
 -- erasure marker changes. The index and the four triggers on records are
 -- created again with their published definitions.
 --
--- PRAGMA legacy_alter_table is on while the rebuilt table takes the name
--- records. The rename then leaves the views and triggers that read records
--- as they are, and they read the rebuilt table.
+-- Two stable views and two triggers on record_revisions read records. SQLite
+-- 3.45, which libSQL servers use, refuses to rename a table while a view or
+-- trigger names a table that is missing. So the step drops those four
+-- objects before it drops the old table, and creates them again, with their
+-- published definitions, after the rebuilt table takes the name records. The
+-- step uses no temporary table and no connection setting other than foreign
+-- keys, because a libSQL server refuses both.
 
-CREATE TEMP TABLE step_8_guard (
+CREATE TABLE step_8_guard (
   allowed INTEGER NOT NULL,
   CONSTRAINT step_8_needs_foreign_keys_off_while_records_exist CHECK (allowed = 1)
 );
@@ -65,8 +69,6 @@ INSERT INTO record_types (record_type) VALUES
   ('goal'),
   ('nutrition_model_interpretation');
 
-PRAGMA legacy_alter_table = ON;
-
 CREATE TABLE records_step_8 (
   record_id TEXT PRIMARY KEY,
   record_type TEXT NOT NULL REFERENCES record_types (record_type),
@@ -84,11 +86,76 @@ SELECT record_id, record_type, current_revision, created_at, is_deleted
 FROM records
 ORDER BY record_id;
 
+DROP VIEW sql_v1_current_records;
+DROP VIEW sql_v1_active_records;
+DROP TRIGGER record_revisions_record_type_matches_parent_insert;
+DROP TRIGGER record_revisions_record_type_matches_parent_update;
+
 DROP TABLE records;
 
 ALTER TABLE records_step_8 RENAME TO records;
 
-PRAGMA legacy_alter_table = OFF;
+CREATE VIEW sql_v1_current_records AS
+SELECT
+  records.record_id,
+  records.record_type,
+  records.current_revision,
+  records.created_at,
+  records.is_deleted,
+  record_revisions.became_known_at,
+  record_revisions.became_known_at_basis,
+  record_revisions.changed_by_json,
+  record_revisions.previous_revision,
+  record_revisions.record_json,
+  record_revisions.extensions_json
+FROM records
+JOIN record_revisions
+  ON record_revisions.record_id = records.record_id
+ AND record_revisions.revision = records.current_revision;
+
+CREATE VIEW sql_v1_active_records AS
+SELECT
+  records.record_id,
+  records.record_type,
+  records.current_revision,
+  records.created_at,
+  record_revisions.became_known_at,
+  record_revisions.became_known_at_basis,
+  record_revisions.changed_by_json,
+  record_revisions.previous_revision,
+  record_revisions.record_json,
+  record_revisions.extensions_json
+FROM records
+JOIN record_revisions
+  ON record_revisions.record_id = records.record_id
+ AND record_revisions.revision = records.current_revision
+WHERE records.is_deleted = 0;
+
+CREATE TRIGGER record_revisions_record_type_matches_parent_insert
+BEFORE INSERT ON record_revisions
+FOR EACH ROW
+WHEN (
+  SELECT record_type FROM records WHERE record_id = NEW.record_id
+) IS NOT NULL
+  AND (
+    SELECT record_type FROM records WHERE record_id = NEW.record_id
+  ) <> NEW.record_type
+BEGIN
+  SELECT RAISE(ABORT, 'record_revisions.record_type must match records.record_type');
+END;
+
+CREATE TRIGGER record_revisions_record_type_matches_parent_update
+BEFORE UPDATE OF record_type ON record_revisions
+FOR EACH ROW
+WHEN (
+  SELECT record_type FROM records WHERE record_id = NEW.record_id
+) IS NOT NULL
+  AND (
+    SELECT record_type FROM records WHERE record_id = NEW.record_id
+  ) <> NEW.record_type
+BEGIN
+  SELECT RAISE(ABORT, 'record_revisions.record_type must match records.record_type');
+END;
 
 CREATE INDEX records_record_type_idx
   ON records (record_type, record_id);
