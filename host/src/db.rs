@@ -81,6 +81,25 @@ impl Db {
         }
     }
 
+    /// A script whose exact text must reach the server, such as the published
+    /// migrations. The libSQL client prints a batch's statements again from its
+    /// own parse, and that printing drops the comma in `STRICT, WITHOUT ROWID`,
+    /// which the server then refuses. A request with one statement keeps its
+    /// text, so a remote script is sent one statement at a time on one
+    /// connection. A local script runs as one batch.
+    pub async fn execute_script(&self, sql: &str) -> DbResult<()> {
+        match self {
+            Db::Local(connection) => Ok(connection.lock().await.execute_batch(sql)?),
+            Db::Remote(database) => {
+                let connection = database.connect()?;
+                for statement in split_statements(sql)? {
+                    connection.execute(&statement, ()).await?;
+                }
+                Ok(())
+            }
+        }
+    }
+
     pub async fn query(&self, sql: &str, params: Vec<SqlValue>) -> DbResult<Vec<Row>> {
         match self {
             Db::Local(connection) => query_local(&*connection.lock().await, sql, &params),
@@ -178,6 +197,34 @@ impl Drop for Tx {
     }
 }
 
+/// Split a script into complete statements, each with its own text. A
+/// semicolon ends a statement only where SQLite says the text so far is
+/// complete, so semicolons inside strings, comments, and trigger bodies stay
+/// inside their statement. Text after the last statement that holds only
+/// comments and spaces is dropped.
+pub fn split_statements(sql: &str) -> DbResult<Vec<String>> {
+    let mut statements = Vec::new();
+    let mut start = 0;
+    for (index, _) in sql.match_indices(';') {
+        let candidate = &sql[start..=index];
+        let text = std::ffi::CString::new(candidate).map_err(|_| DbError("A script holds a NUL character".into()))?;
+        // SAFETY: the pointer is a NUL-terminated string that lives for the call.
+        if unsafe { rusqlite::ffi::sqlite3_complete(text.as_ptr()) } == 1 {
+            statements.push(candidate.trim().to_string());
+            start = index + 1;
+        }
+    }
+    let rest = &sql[start..];
+    let only_comments = rest.lines().all(|line| {
+        let line = line.trim();
+        line.is_empty() || line.starts_with("--")
+    });
+    if !only_comments {
+        return Err(DbError("A script ends with an incomplete statement".into()));
+    }
+    Ok(statements)
+}
+
 /// The first value of the first row as an integer.
 pub fn first_integer(rows: &[Row]) -> Option<i64> {
     match rows.first().and_then(|row| row.first()) {
@@ -259,5 +306,30 @@ fn to_libsql(value: SqlValue) -> libsql::Value {
         SqlValue::Integer(value) => libsql::Value::Integer(value),
         SqlValue::Real(value) => libsql::Value::Real(value),
         SqlValue::Text(value) => libsql::Value::Text(value),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_statements;
+
+    #[test]
+    fn a_script_splits_only_where_a_statement_is_complete() {
+        let script = "-- a comment; with a semicolon\nCREATE TABLE t (a TEXT) STRICT, WITHOUT ROWID;\n\
+                      INSERT INTO t VALUES ('x;y');\nCREATE TRIGGER g AFTER INSERT ON t BEGIN\n  SELECT 1;\n  SELECT 2;\nEND;\n-- the end\n";
+        let statements = split_statements(script).unwrap();
+        assert_eq!(statements.len(), 3, "{statements:?}");
+        assert!(statements[0].ends_with("STRICT, WITHOUT ROWID;"));
+        assert_eq!(statements[1], "INSERT INTO t VALUES ('x;y');");
+        assert!(statements[2].starts_with("CREATE TRIGGER g") && statements[2].ends_with("END;"));
+        assert!(split_statements("SELECT 1").is_err());
+    }
+
+    #[test]
+    fn every_published_migration_splits_into_statements() {
+        for step in athleticstandard::store::migrate::MIGRATION_CHAIN {
+            let statements = split_statements(step.sql).unwrap();
+            assert!(!statements.is_empty(), "{}", step.file);
+        }
     }
 }

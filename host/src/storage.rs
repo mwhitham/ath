@@ -138,7 +138,7 @@ impl Storage {
                 let created_at = crate::directory::now();
                 for script in schema_scripts(&database_id, &created_at) {
                     server
-                        .execute_batch(&script)
+                        .execute_script(&script)
                         .await
                         .map_err(|error| ApiError::internal("creating a database", error))?;
                 }

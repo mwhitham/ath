@@ -263,7 +263,7 @@ fn grant(row: &Row) -> Grant {
 
 impl Directory {
     pub async fn open(db: Db) -> DbResult<Directory> {
-        db.execute_batch(SCHEMA).await?;
+        db.execute_script(SCHEMA).await?;
         Ok(Directory { db })
     }
 

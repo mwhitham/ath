@@ -395,10 +395,14 @@ fn app_disconnection(host: &Host) {
             "{method} {path}"
         );
     }
+    // Other scenarios on the same host may have given this owner and app other
+    // records, so the check is that this record is no longer listed.
     let listing = call("GET", &format!("{}/v1/athletes", host.url), &watch, None, None);
-    assert_eq!(listing.json["athletes"], json!([]));
+    assert!(listing.json["athletes"].is_array(), "{}", listing.json);
+    assert!(!listing.json["athletes"].to_string().contains(&id), "{}", listing.json);
     let me = call("GET", &format!("{}/v1/me", host.url), &watch, None, None);
-    assert_eq!(me.json["athletes"], json!([]));
+    assert!(me.json["athletes"].is_array(), "{}", me.json);
+    assert!(!me.json["athletes"].to_string().contains(&id), "{}", me.json);
     // The training app cannot connect itself again.
     let itself = call("PUT", &athlete_url(host, &id, &format!("/apps/{TRAINING_APP}")), &watch, None, None);
     assert_eq!(itself.status, 403);
