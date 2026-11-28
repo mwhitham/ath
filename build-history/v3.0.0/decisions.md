@@ -1,0 +1,399 @@
+# v3.0.0 decisions
+
+Decisions continue after D271. D272–D289 stay reserved for the Open Wearables plan,
+which follows this release (D317). The plan is [spec.md](spec.md).
+
+## D290. Version 3.0.0, under a clearer version rule
+
+This release is 3.0.0. The version rule in SPEC.md section 13 is replaced:
+
+- **Patch:** fixes only. The format does not change.
+- **Minor:** additions only. All existing data stays valid. New optional fields, new
+  record types, new values in a list, and new tables are minor.
+- **Major:** something existing data or programs relied on changes or goes away:
+  removing or refusing a field, renaming, or changing a unit or a meaning.
+
+The old rule named only optional fields, so most releases fell outside it and needed
+an exception (D227, D254). The new rule says what each kind of change is, so no
+exception is needed. 3.0.0 is major because new writes refuse two workout fields
+(D301). Everything else in it is minor.
+
+Rejected alternatives:
+
+- 2.2.0 with a recorded exception. Rejected because it would be the third exception in
+  a row.
+- Keep the old wording. Rejected because it does not cover record types, list values,
+  or tables.
+
+## D291. New data follows the reasoning guide
+
+Every proposal for new data is checked against
+[What goes in the record](../../docs/what-goes-in-the-record.md). This decision adopts
+the rules the guide marked as proposed:
+
+- Independent tools and file formats count as evidence that an idea's meaning is
+  settled (refines D118).
+- A new record type is added only when the thing has its own identity and history.
+- A new record type or list value is a minor change (D290).
+- Accuracy comes before convenience. A value goes where it belongs.
+- Ask the athlete for what measured data and preferences cannot show (D298).
+- Names: one idea, one name everywhere; different shapes get different names; a plan
+  and its result share names when they describe the same pieces; `planned_`,
+  `expected_`, and no prefix mean told, forecast, and fact; authored records use
+  `title`; every number field ends in its unit; and no brand names in field names,
+  value lists, or the methods `ath` ships.
+- Method-specific values and targets are allowed when they name their method. Skills
+  supply the arithmetic.
+
+The guide turns earlier decisions into one ordered set of questions, so each new
+field is reasoned about the same way.
+
+## D292. Record types are rows in a lookup table
+
+Migration step 8 rebuilds `records` once and replaces the CHECK constraint on
+`record_type` with a foreign key to a new table, `record_types`. Later releases add a
+record type by inserting a row.
+
+SQLite cannot change a CHECK constraint in place, so each new type needed a table
+rebuild. A rebuild must switch foreign keys off, which some online databases do not
+allow, and without that the old table's removal deletes linked rows. This release
+rebuilds `records` anyway to add its new types, so the switch costs little now and
+removes the rebuild from later releases.
+
+`ath check` verifies the rows of `record_types` against the version's list, because
+the database no longer refuses an unlisted type by itself.
+
+Rejected alternatives:
+
+- Keep the CHECK constraint. Rejected because every new record type would need
+  another rebuild.
+- Edit the stored schema text in place. Rejected because hosted databases do not allow
+  it and it bypasses SQLite's checks.
+
+## D293. A coach or the athlete approves exact versions
+
+A new authored record type, `approval`, lists the exact record versions it approves
+(`subjects`). Its author is a coach or the athlete. An agent or tool cannot approve.
+A new version of a subject is not approved until approved again. Withdrawing saves a
+new revision with status `cancelled`. Erasing a subject erases its approvals (D107).
+
+Coaching skills already require the athlete's approval before saving advice (D228),
+but nothing recorded it. Approval needs its own history, because it can be withdrawn
+and has a different author from the plan.
+
+Rejected alternatives:
+
+- A field on the plan. Rejected because changing the plan to record approval creates
+  the version the approval was meant to cover.
+- A coaching note that mentions approval. Rejected because software cannot tell which
+  versions it covers.
+
+## D294. Thresholds and other intensity references
+
+A new authored record type, `intensity_reference`, holds one dated value that training
+intensity is set against: threshold power, threshold heart rate, threshold speed,
+maximum heart rate, one-rep maximum, work capacity above threshold, peak power, or time
+to exhaustion. It names its basis (`test`, `model`, `device`, `set`) and its method,
+and points at its evidence.
+
+The value in effect on a date is the latest one on or before that date, known at that
+time, matching quantity, sport, machine, and movement. A value with `environment` or
+`after` is used only when a plan or app names it. A tie is refused.
+
+A threshold is a judgment or an estimate, so it is authored. The test it came from
+stays a measured record. Pace is stored as speed. The name covers one-rep maximums and
+maximum heart rate, which are not thresholds.
+
+Rejected alternatives:
+
+- A record named `threshold`. Rejected because a one-rep maximum is not a threshold.
+- One fixed threshold per athlete. Rejected because values differ by sport, machine,
+  and conditions.
+- Leave the power-model values to extensions. Rejected because several tools already
+  compute them, and naming the method keeps the record neutral.
+
+## D295. Sport, machine, and machine details
+
+Records that need sport context use two fields: `sport` (what the body is doing) and
+`machine` (the machine that produced the numbers). `machine` is required wherever
+`sport` is present, and includes `none` and `unknown`. Optional `machine_details`
+holds manufacturer and model.
+
+Thresholds and results must be compared only when the numbers are produced the same
+way: a rowing-machine threshold does not apply on water. Garmin's FIT format already
+separates sport and sub-sport. `unknown` keeps an unsaid machine from becoming a guess.
+
+Rejected alternatives:
+
+- One flat list including machines. Rejected because it grows with every combination.
+- Sport plus an indoor flag. Rejected because indoors does not mean a machine (an
+  indoor track or pool) and a ski erg is not skiing.
+
+## D296. Environment and after
+
+Two shared objects describe conditions. `environment` holds altitude, temperature,
+humidity, and indoor or outdoor. `after` holds time, distance, work, and work above
+threshold since the start of a session or event, with the threshold it is counted
+from. The field that holds `after` says its role: a threshold applies after it, a
+block starts after it, a key effort comes after it.
+
+Surroundings and the athlete's state partway through a session are different ideas.
+Keeping them apart lets one plain name, `after`, read correctly everywhere. Training
+load and body weight are referenced as evidence, not copied.
+
+Rejected alternatives:
+
+- One `conditions` object holding both. Rejected because its field names had to carry
+  "already done" on their own and became hard to read.
+
+## D297. Athlete preferences, and how a workout's machine is filled
+
+`athlete_profile` gains `preferences`: main sports, machine defaults per sport, how
+many follow-up questions to ask, and how the athlete wants to be spoken to. An agent
+saves them only after the athlete confirms.
+
+A workout's machine comes from the source, then the athlete's statement, then the
+saved default, then a question or, with `ask_none`, an assumption from context. Only
+then is it `unknown`. `field_basis.machine` records which (`source`, `athlete`,
+`preference_default`, `assumed`).
+
+Preferences are the athlete's own statements and travel with the record to every app.
+They are not the excluded model preferences of SPEC.md section 10.
+
+## D298. Fill in, then ask; never guess silently
+
+For every field, fill in what measured data or saved preferences show. Ask for the
+rest. Say how many questions there are, allow skipping, and leave a skipped answer
+empty. When the athlete chose not to be asked, an agent may assume from context and
+labels the value as assumed. Each new record type lists its follow-up questions in the
+tool skill.
+
+A record is only as good as its inputs. A typed "405 lb back squat" saved only as a
+note loses the lift. A silent guess looks like a fact.
+
+## D299. Events
+
+A new authored record type, `event`, describes a race or competition: title, dates,
+priority, event type, segments with sport and machine, expected environment, key
+efforts, and the results afterwards. `completion_status` records what happened.
+Goals and training plans gain `event_id`. A goal with an event has no `target_date`.
+
+Several goals can share one event, and an event is rescheduled or cancelled on its
+own. Segment labels match the result's segment labels, so plan and result line up.
+Sport details stay in the sport's extension, which may sit on the event.
+
+Rejected alternatives:
+
+- Event fields on each goal. Rejected because shared events would be copied.
+- `status` inside authorship for the outcome. Rejected because it mixes whether the
+  record is in effect with what happened at the race.
+
+## D300. Groups and targets on planned blocks
+
+Planned blocks gain groups (`rounds`, `amrap`, `emom`, `for_time`, at most two levels
+deep), roles, movements, sport and machine, per-round reps, calorie amounts, an end
+condition, `after`, and targets. A target is a range, fixed or a percent of an
+intensity reference. A percent uses the reference in effect on the session date as
+known when the session started, unless the target pins one record. A
+method-dependent target names its method; `ath` works it out and asks the writer when
+the method is missing. A fixed load stays in `planned_weight_kg`.
+
+Coaches expect targets to follow the current threshold. Using the value known at the
+session start keeps every past prescription checkable.
+
+Rejected alternatives:
+
+- Store resolved watts. Rejected because they can be worked out again and would go
+  stale.
+- Pin every target to one threshold record. Rejected because a plan written weeks
+  ahead would ignore a new test.
+
+## D301. Two workout fields are retired
+
+New writes refuse `maximum_heart_rate_bpm` and `resting_heart_rate_bpm` on workouts.
+Saved workouts stay valid until edited; an edit drops the field and offers its number
+as an intensity reference. The athlete's maximum heart rate lives in
+`intensity_reference`. Resting heart rate comes from measured readings. This amends
+D172. D172 also said FIT files do not include the athlete's maximum heart rate. A FIT
+file can include the maximum heart rate setting the device uses for zones
+(`zones_target`, `max_heart_rate`), which is a setting, not the workout's peak.
+
+The fields existed only so one-record calculations could reach them (D158). Nothing
+filled them, and their names read like the workout's peak, which imports already store
+as the `max_heart_rate` summary.
+
+Rejected alternatives:
+
+- Keep them, unused. Rejected because a field whose name reads like the workout's
+  peak invites wrong use, and few records hold a value.
+- Move old values in the upgrade. Rejected because upgrades do not change athlete
+  records (D211).
+
+## D302. A calculation reads every record it needs
+
+A calculation reads every record it needs, not only the one it was run on, and lists
+each record and revision in its result. This amends D158.
+
+Accuracy comes before convenience. Putting athlete-level values on each workout so a
+calculation could reach them is how D172's fields arose.
+
+## D303. Device threshold settings become intensity references when they change
+
+When an import finds a device's threshold or zone setting, and the device's own value
+has changed since its last device reference, `ath` writes a new
+`intensity_reference` with `basis: device`, authored by `ath` as a tool. The newest
+value in effect wins, whoever set it. Which devices provide which settings is
+researched first (#52).
+
+The athlete should not retype values their device already knows. Writing only on
+change avoids one record per workout.
+
+## D304. Power, cadence, and speed totals; power, distance, and energy scores
+
+Device totals use standard summary names on workouts and laps: average and maximum
+power, work, average and maximum cadence, and average and maximum speed. Cadence uses
+rpm, steps per minute, or strokes per minute by sport. Benchmark scores gain power,
+distance, and energy, each with a test length in the definition.
+
+## D305. Device recordings keep every reading in bounded blocks
+
+Every supported reading a device supplies is kept. Each device recording of a quantity
+is a measured record with its own ID, source, and revisions. A route is its own
+recording. Readings are stored in blocks covering fixed clock windows counted from the
+recording's first timestamp, sized for about 300 readings, split when over a cap. A
+correction saves only the affected blocks. `ath` does the arithmetic locally and gives
+an AI the result and the recording it came from, or only the readings it asked for.
+
+The current one-record-per-reading form costs about 1.9 KB per reading, about 62 MB
+for a three-hour ride with three streams. The study measured about 508 KB for the same
+ride in blocks. The record type's names, encoding, and caps are fixed during the build
+and must pass the release gates in spec section 14. If a gate fails, readings move to
+one small indexed row per reading before release. The study is
+[device-recordings-study.md](appendix/device-recordings-study.md).
+
+Rejected alternatives:
+
+- One record per reading. Rejected for size.
+- Keep only the original file. Rejected because it breaks D25 and some sources have no
+  file.
+- One array per stream. Rejected because a correction copies the whole stream and a
+  long recording can exceed hosted row limits.
+
+## D306. Best efforts are a calculation
+
+Best efforts are worked out from recordings when asked, and saved only as a
+calculation result. They are not fields on the workout.
+
+The readings are the one source. A stored copy could go stale.
+
+## D307. A workout records its original file's fingerprint
+
+Workouts gain `original_file`: the SHA-256, format, size, name, path inside a zip, and
+whether the file holds this workout or a whole account export. The fingerprint is of
+the smallest file that holds the workout. The file itself is not kept; D153 stands
+(#54).
+
+It proves which file a workout came from and catches a renamed duplicate file.
+
+## D308. Saved calculation results
+
+A new authored record type, `calculation_result`, saves one result: the calculation,
+the method, the calculation file's fingerprint, every setting used, the period, the
+results, and every record read. It is saved only when asked. It does not change when
+inputs change.
+
+Results disappear today when the command ends. Outside tools save their own methods
+in the same shape, so no method is built into the record.
+
+## D309. Methods ship as code, skill, tests, and a decision
+
+Each calculation method has its arithmetic in `src/calculate/` under a brand-free
+operation name, a skill file, tests including a worked example (D246), and a decision
+with its sources. This release ships best efforts, power zones, new heart-rate zone
+and load operations, work-capacity balance (the published exponential model),
+thresholds from rides, a maximum heart-rate estimate, and plan against result.
+Thresholds from rides and the maximum heart-rate estimate need research first. A new
+guide explains how to contribute a method.
+
+Apps do not carry their own copies of formulas; `ath` does the arithmetic (D312).
+
+## D310. Injury and illness reports
+
+`report_type` gains `injury` and `illness`, with side, onset, onset date, problem
+status, training impact over the past 7 days, and a link to the first report of the
+same problem. These reports come only from the athlete's own answers, including a
+device app's journal. A WHOOP "yes" to feeling sick becomes `illness`; a "no" stays as
+today. Coaches may read them when granted (D315).
+
+An injury or illness changes training and is information a coach needs. Soreness is
+expected after training and stays its own type. Nothing here is a diagnosis (D228).
+
+## D311. A standard reference to a record
+
+A reference from outside a record has three pieces: `database_id`, `record_id`, and
+`revision`. Its text form is `athleticstandard:<database_id>/<record_id>@<revision>`.
+A lookup answers available, changed since, deleted, erased, not found, or wrong
+database. `ath` gains a lookup command.
+
+Nothing enforces a link across databases, so the lookup answers matter most. A
+registered URN namespace is unnecessary for this.
+
+## D312. One core, with a WebAssembly build
+
+A new workspace package, `core/`, holds the model, checks, arithmetic, and the exact
+database changes a save needs, with no file, database, or network access. A thin
+`wasm/` package builds it as WebAssembly for the npm package. iPhone and Android
+builds follow later (#64).
+
+Edge platforms and browsers cannot run the `ath` program. Teams that share one Rust
+core across platforms use this layout, and moving native-only work out of a
+WebAssembly build keeps it small enough for edge platforms.
+
+Rejected alternatives:
+
+- Edge apps go through `ath-host` only. Rejected because a record check would need a
+  server round trip.
+- Apps build their own checks from JSON Schema and Zod. Rejected because they miss
+  rules and all arithmetic.
+
+## D313. `ath` connects to a record on a host
+
+`ath` gains a way to sign the owner in to a host, download the complete record, keep a
+local copy in step, and send the owner's changes. This partly supersedes D254, which
+kept all network code out of the CLI. The host itself stays a separate program.
+
+An athlete must be able to use their record in `ath` whoever hosts it.
+
+## D314. The owner can always download the complete record
+
+Any host that says it stores Athletic Standard records must let the owner download the
+complete record, in the standard export format, at any time. The host test kit checks
+it.
+
+This keeps the promise that the record is the athlete's, for hosts the project does
+not build.
+
+## D315. Coach permissions on `ath-host`
+
+A coach can be granted: read workout summaries, read workout details, read GPS routes,
+read injury and illness reports, read training setup (goals, events, thresholds,
+plans, saved calculations), add coach notes, and add programming (plans, sessions,
+thresholds, events, and approvals of plans). The athlete approves the set and can
+switch any off. This extends D262.
+
+Coaches need detailed data and injury information to coach safely. Routes stay
+separate because location is sensitive.
+
+## D316. Edge platform databases are not supported yet
+
+Storing records in edge platform databases such as Cloudflare D1 or Durable Objects is
+not supported in 3.0.0. A builder who tries should use a store with a real transaction
+per athlete, keep the version in the metadata table (D258), make every save all or
+nothing with the revision check inside it, use the engine (D312), and pass the test
+kit (D314). A study follows (#61).
+
+## D317. 3.0.0 ships before the Open Wearables plan
+
+This release uses migration step 8 and D290 onward. The Open Wearables plan follows as
+3.1.0 with migration step 9 and keeps D272–D289, so neither plan renumbers its
+decisions.
