@@ -21,6 +21,8 @@ case "$PROFILE" in
 esac
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# Cargo builds into CARGO_TARGET_DIR when it is set.
+TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 OUT="${2:-$ROOT/mobile/android/athleticstandard/build/rust}"
 NDK_VERSION=29.0.14206865
 API=24
@@ -54,7 +56,7 @@ build_abi() {
     cargo rustc --locked -p athleticstandard-mobile --lib --crate-type cdylib \
     --target "$target" --profile "$CARGO_PROFILE" --manifest-path "$ROOT/Cargo.toml"
   mkdir -p "$OUT/jniLibs/$abi"
-  cp "$ROOT/target/$target/$PROFILE_DIR/libathleticstandard_mobile.so" "$OUT/jniLibs/$abi/"
+  cp "$TARGET_DIR/$target/$PROFILE_DIR/libathleticstandard_mobile.so" "$OUT/jniLibs/$abi/"
   if [ "$PROFILE" = release ]; then
     "$TOOLCHAIN/llvm-strip" --strip-debug "$OUT/jniLibs/$abi/libathleticstandard_mobile.so"
   fi
@@ -77,9 +79,9 @@ build_abi x86_64-linux-android x86_64 "x86_64-linux-android$API-clang"
 cargo build --locked -p athleticstandard-mobile --profile "$CARGO_PROFILE"
 cargo build --locked -p athleticstandard-uniffi-bindgen
 case "$(uname -s)" in
-  Darwin) HOST_LIBRARY="$ROOT/target/$PROFILE_DIR/libathleticstandard_mobile.dylib" ;;
-  *) HOST_LIBRARY="$ROOT/target/$PROFILE_DIR/libathleticstandard_mobile.so" ;;
+  Darwin) HOST_LIBRARY="$TARGET_DIR/$PROFILE_DIR/libathleticstandard_mobile.dylib" ;;
+  *) HOST_LIBRARY="$TARGET_DIR/$PROFILE_DIR/libathleticstandard_mobile.so" ;;
 esac
-"$ROOT/target/debug/uniffi-bindgen" generate --no-format --language kotlin \
+"$TARGET_DIR/debug/uniffi-bindgen" generate --no-format --language kotlin \
   --library "$HOST_LIBRARY" --out-dir "$OUT/kotlin"
 echo "wrote $OUT"

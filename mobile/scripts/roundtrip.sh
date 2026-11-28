@@ -16,7 +16,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-ATH="${ATH:-$ROOT/target/debug/ath}"
+# Cargo builds into CARGO_TARGET_DIR when it is set.
+TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
+ATH="${ATH:-$TARGET_DIR/debug/ath}"
 COMMAND="${1:-}"
 FOLDER="${2:-}"
 if [ -z "$FOLDER" ]; then

@@ -13,6 +13,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# Cargo builds into CARGO_TARGET_DIR when it is set.
+TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 COMMAND="${1:-}"
 FOLDER="${2:-}"
 if [ -z "$FOLDER" ]; then
@@ -45,7 +47,7 @@ case "$COMMAND" in
     cargo build --locked -p athleticstandard-host --bin ath-host --example test-sign-in-provider \
       --manifest-path "$ROOT/Cargo.toml"
     provider_port="$(free_port)"
-    "$ROOT/target/debug/examples/test-sign-in-provider" --listen "127.0.0.1:$provider_port" \
+    "$TARGET_DIR/debug/examples/test-sign-in-provider" --listen "127.0.0.1:$provider_port" \
       > "$FOLDER/provider.log" 2>&1 &
     echo $! > "$FOLDER/provider.pid"
     issuer="http://127.0.0.1:$provider_port"
@@ -62,7 +64,7 @@ case "$COMMAND" in
   "open_enrollment": true
 }
 CONFIG
-    "$ROOT/target/debug/ath-host" serve --config "$FOLDER/host-config.json" > "$FOLDER/host.log" 2>&1 &
+    "$TARGET_DIR/debug/ath-host" serve --config "$FOLDER/host-config.json" > "$FOLDER/host.log" 2>&1 &
     echo $! > "$FOLDER/host.pid"
     for _ in $(seq 1 100); do
       if curl -fsS "$host_url/v1/capabilities" > /dev/null 2>&1 &&

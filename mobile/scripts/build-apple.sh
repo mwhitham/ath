@@ -24,6 +24,8 @@ case "$PROFILE" in
 esac
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# Cargo builds into CARGO_TARGET_DIR when it is set.
+TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 SWIFT_DIR="$ROOT/mobile/swift"
 OUT="$SWIFT_DIR/build"
 FRAMEWORK="$OUT/AthleticStandardFFI.xcframework"
@@ -83,8 +85,8 @@ cargo build --locked -p athleticstandard-uniffi-bindgen
 BINDINGS="$OUT/bindings"
 rm -rf "$BINDINGS"
 mkdir -p "$BINDINGS"
-"$ROOT/target/debug/uniffi-bindgen" generate --no-format --language swift \
-  --library "$ROOT/target/$PROFILE_DIR/libathleticstandard_mobile.dylib" --out-dir "$BINDINGS"
+"$TARGET_DIR/debug/uniffi-bindgen" generate --no-format --language swift \
+  --library "$TARGET_DIR/$PROFILE_DIR/libathleticstandard_mobile.dylib" --out-dir "$BINDINGS"
 
 rm -rf "$FRAMEWORK" "$GENERATED"
 mkdir -p "$FRAMEWORK" "$GENERATED"
@@ -98,10 +100,10 @@ slice() {
   cp "$BINDINGS/AthleticStandardFFI.h" "$dir/Headers/AthleticStandardFFI.h"
   cp "$BINDINGS/AthleticStandardFFI.modulemap" "$dir/Headers/module.modulemap"
   if [ "$#" -eq 1 ]; then
-    cp "$ROOT/target/$1/$PROFILE_DIR/$LIB" "$dir/$LIB"
+    cp "$TARGET_DIR/$1/$PROFILE_DIR/$LIB" "$dir/$LIB"
   else
     local inputs=()
-    for target in "$@"; do inputs+=("$ROOT/target/$target/$PROFILE_DIR/$LIB"); done
+    for target in "$@"; do inputs+=("$TARGET_DIR/$target/$PROFILE_DIR/$LIB"); done
     lipo -create "${inputs[@]}" -output "$dir/$LIB"
   fi
 }
