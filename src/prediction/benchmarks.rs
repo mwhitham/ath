@@ -93,6 +93,7 @@ pub fn seed_benchmark_records(created_at: &str) -> Vec<NewRecord> {
                 score_type: seed.score_type,
                 definition: seed.definition.into(),
                 tags: Some(seed.tags.iter().map(|tag| tag.to_string()).collect()),
+                score_duration_s: None,
             };
             let mut record = NewRecord::new(RecordData::BenchmarkDefinition(data), tool.clone());
             record.created_at = Some(created_at.into());

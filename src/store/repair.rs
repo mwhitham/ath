@@ -108,10 +108,13 @@ fn semantic_json_equal(left: &str, right: &str) -> bool {
 
 /// Every typed row whose `data_json` differs from its current revision, by
 /// record type and then record ID. Deleted records are included.
-pub(crate) fn typed_table_mismatches(connection: &Connection) -> Result<Vec<TypedTableMismatch>> {
+pub(crate) fn typed_table_mismatches(connection: &Connection, layout: Layout) -> Result<Vec<TypedTableMismatch>> {
     let mut mismatches = Vec::new();
     for record_type in RecordType::ALL {
         let table = encode::table_for(*record_type);
+        if !layout.has_table(table) {
+            continue;
+        }
         let mut statement = connection.prepare(&format!(
             "SELECT records.record_id, record_revisions.record_json, {table}.data_json
              FROM records
@@ -142,7 +145,7 @@ pub(crate) fn typed_table_mismatches(connection: &Connection) -> Result<Vec<Type
 pub fn repair_candidates(store: &Store) -> Result<RepairCandidates> {
     let connection = store.connection();
     let layout = store.layout();
-    let mismatches = typed_table_mismatches(connection)?;
+    let mismatches = typed_table_mismatches(connection, layout)?;
     let revision_align_record_ids: Vec<String> =
         mismatches.iter().filter(|row| !row.encoding_only).map(|row| row.record_id.clone()).collect();
     let mut encoding_record_ids: Vec<String> = Vec::new();
@@ -233,7 +236,7 @@ pub fn repair_provider_encoding(store: &mut Store) -> Result<ProviderEncodingRep
     store.transaction(|tx| {
         // Every data_json difference is rebuilt. One that differs in meaning
         // stops the repair.
-        let ids: Vec<String> = typed_table_mismatches(tx)?.into_iter().map(|row| row.record_id).collect();
+        let ids: Vec<String> = typed_table_mismatches(tx, layout)?.into_iter().map(|row| row.record_id).collect();
         let repaired = rebuild_typed_rows(tx, layout, &ids, false)?;
         let database_revision = if repaired == 0 { database_revision(tx)? } else { bump_revision(tx)? };
         Ok(ProviderEncodingRepairResult { repaired_record_count: repaired, database_revision })

@@ -104,11 +104,37 @@ pub struct Candidate {
     pub data: RecordData,
     pub key: MatchKey,
     pub section: Section,
+    /// A device recording's readings (D305). Its data's blocks must be the
+    /// ones `DeviceRecordingData::fill_from_readings` gives for them.
+    pub readings: Option<Vec<Reading>>,
+    pub rule: Option<CandidateRule>,
+}
+
+/// A rule matching applies to a new candidate, because it needs what the
+/// database already holds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CandidateRule {
+    /// A setting a device holds, as an `intensity_reference` with `basis:
+    /// device`. It is written only when the device's own value changed
+    /// (D303). A maximum heart rate is not written over a maximum from a test,
+    /// the recordings, or a person (D321). `at` is the instant the workout
+    /// started; its date in the athlete's time zone is the effective date.
+    DeviceSetting { at: String },
 }
 
 impl Candidate {
     pub fn new(data: RecordData, key: MatchKey, section: Section) -> Self {
-        Candidate { data, key, section }
+        Candidate { data, key, section, readings: None, rule: None }
+    }
+
+    pub fn with_readings(mut self, readings: Vec<Reading>) -> Self {
+        self.readings = Some(readings);
+        self
+    }
+
+    pub fn with_rule(mut self, rule: CandidateRule) -> Self {
+        self.rule = Some(rule);
+        self
     }
 
     /// Route points this record would store.
@@ -244,6 +270,14 @@ pub const SUMMARY_NAMES: &[(&str, &str, &str)] = &[
     ("energy_kcal", "energy", "kcal"),
     ("distance_m", "distance", "m"),
     ("elevation_gain_m", "elevation_gain", "m"),
+    // 3.0.0 device totals (D304).
+    ("elevation_loss_m", "elevation_loss", "m"),
+    ("average_power_w", "average_power", "W"),
+    ("max_power_w", "max_power", "W"),
+    ("average_cadence_rpm", "average_cadence", "rpm"),
+    ("max_cadence_rpm", "max_cadence", "rpm"),
+    ("average_speed_mps", "average_speed", "m/s"),
+    ("max_speed_mps", "max_speed", "m/s"),
 ];
 
 /// One session total a reader found, by its 2.1.0 name, with what the source wrote.
@@ -313,7 +347,7 @@ pub fn value_basis(facts: BasisFacts<'_>) -> ValueBasis {
 
 /// A `field_basis` that names only the value basis.
 pub fn value_field_basis(basis: ValueBasis) -> FieldBasis {
-    FieldBasis { activity_type: None, value: Some(basis), route_summaries: None }
+    FieldBasis { activity_type: None, value: Some(basis), route_summaries: None, machine: None }
 }
 
 /// True when two record data objects are the same once `received_at` and

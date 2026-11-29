@@ -21,6 +21,9 @@ use athleticstandard::store::replica::{
     schema_scripts, Changeset, ReplayStatement, SqlValue, TableRows, TableShape, NOT_COPIED,
 };
 use athleticstandard::store::{CreateOptions, OpenOptions, Store};
+
+mod migrate;
+pub use migrate::Migrated;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::config::{Config, Provision, StorageConfig};
@@ -33,6 +36,10 @@ const ATTEMPTS: usize = 3;
 
 /// How long an upload waits for the record that uses it.
 pub const UPLOAD_LIFETIME: Duration = Duration::from_secs(3600);
+
+/// How long a staged write waits for its commit (#62). It outlives a restart,
+/// so an interrupted upload can go on.
+pub const STAGED_WRITE_LIFETIME: Duration = Duration::from_secs(24 * 3600);
 
 pub struct Storage {
     data: PathBuf,
@@ -138,7 +145,7 @@ impl Storage {
                 let created_at = crate::directory::now();
                 for script in schema_scripts(&database_id, &created_at) {
                     server
-                        .execute_batch(&script)
+                        .execute_script(&script)
                         .await
                         .map_err(|error| ApiError::internal("creating a database", error))?;
                 }
@@ -386,6 +393,7 @@ impl Storage {
     /// Delete idle working copies (D268). Directory mode keeps every record.
     pub fn sweep_idle(&self) {
         self.expire_uploads(UPLOAD_LIFETIME);
+        self.expire_staged_writes(STAGED_WRITE_LIFETIME);
         if let Mode::Remote(remote) = &self.mode {
             let idle: Vec<String> = remote
                 .last_used
@@ -417,6 +425,26 @@ impl Storage {
             let _ = std::fs::remove_dir_all(self.staging().join(folder));
         }
         self.expire_uploads(Duration::ZERO);
+    }
+
+    /// Remove staged writes nobody touched for `age`.
+    pub fn expire_staged_writes(&self, age: Duration) {
+        let Ok(athletes) = std::fs::read_dir(self.staging().join("writes")) else {
+            return;
+        };
+        for athlete in athletes.filter_map(|entry| entry.ok()) {
+            for write in std::fs::read_dir(athlete.path()).into_iter().flatten().filter_map(|entry| entry.ok()) {
+                let old = write
+                    .metadata()
+                    .and_then(|metadata| metadata.modified())
+                    .ok()
+                    .and_then(|modified| modified.elapsed().ok())
+                    .is_none_or(|elapsed| elapsed >= age);
+                if old {
+                    let _ = std::fs::remove_dir_all(write.path());
+                }
+            }
+        }
     }
 
     /// Remove uploads older than `age` that no record used (spec 6.10).
@@ -597,6 +625,22 @@ impl Remote {
 
     async fn rebuild(&self, storage: &Storage, resource_id: &str) -> ApiResult<()> {
         let server = self.server(resource_id).await?;
+        // A database an older host wrote needs `ath-host migrate` first. The reason
+        // goes to the operator's log; the caller sees an internal error.
+        let step = server
+            .query("SELECT sql_schema_version FROM database_metadata WHERE singleton_id = 1", Vec::new())
+            .await
+            .map_err(|error| ApiError::internal("reading a server database", error))?;
+        let step = crate::db::first_integer(&step).unwrap_or(0) as u32;
+        if step != athleticstandard::store::migrate::SQL_SCHEMA_VERSION {
+            return Err(ApiError::internal(
+                "opening a server database",
+                format!(
+                    "{resource_id} is at SQL step {step}, and this host writes step {}; stop the host and run ath-host migrate",
+                    athleticstandard::store::migrate::SQL_SCHEMA_VERSION
+                ),
+            ));
+        }
         let mut tables = Vec::new();
         for shape in &self.shapes {
             if NOT_COPIED.contains(&shape.name.as_str()) {
@@ -648,18 +692,23 @@ impl Remote {
         if revision != Some(base_revision as i64) || epoch != Some(access_epoch as i64) {
             return Err(ApiError::stale("The record changed on the server; the request will run again"));
         }
-        transaction
-            .execute(
-                "INSERT INTO internal_replication_log (database_revision, base_revision, changeset, committed_at) VALUES (?1, ?2, ?3, ?4)",
-                vec![
-                    SqlValue::Integer(new_revision as i64),
-                    SqlValue::Integer(base_revision as i64),
-                    SqlValue::Text(changeset.to_json()),
-                    SqlValue::Text(crate::directory::now()),
-                ],
-            )
-            .await
-            .map_err(failed)?;
+        // A changeset too large for one server value is not logged; another
+        // copy rebuilds from the server instead (#62).
+        let logged = changeset.to_json();
+        if logged.len() <= athleticstandard::store::replica::MAX_LOGGED_CHANGESET_BYTES {
+            transaction
+                .execute(
+                    "INSERT INTO internal_replication_log (database_revision, base_revision, changeset, committed_at) VALUES (?1, ?2, ?3, ?4)",
+                    vec![
+                        SqlValue::Integer(new_revision as i64),
+                        SqlValue::Integer(base_revision as i64),
+                        SqlValue::Text(logged),
+                        SqlValue::Text(crate::directory::now()),
+                    ],
+                )
+                .await
+                .map_err(failed)?;
+        }
         // Insertions go in scripts of many statements, one round trip each (spec 5.2).
         // An insertion either adds its row or fails the script, so no row count is
         // needed. Updates and deletions run one at a time so their row counts can be

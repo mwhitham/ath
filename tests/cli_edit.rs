@@ -301,3 +301,72 @@ fn readable_paths_are_warned_about_except_in_json() {
         assert_eq!(json.stderr, "");
     }
 }
+
+/// D301: a workout saved before 3.0.0 may hold `maximum_heart_rate_bpm` or
+/// `resting_heart_rate_bpm`. `ath correct` drops both, says so in the
+/// preview, and offers the maximum as an intensity reference. A new revision
+/// never keeps them.
+#[test]
+fn correct_drops_the_retired_workout_fields_and_offers_the_maximum() {
+    let folder = private_folder();
+    let fixture = fixture(folder.path());
+    let id = fixture.session.as_str();
+    // Make the saved workout look like one written before 3.0.0.
+    {
+        let connection = rusqlite::Connection::open(&fixture.path).unwrap();
+        for table in ["record_revisions", "workout_sessions"] {
+            let column = if table == "record_revisions" { "record_json" } else { "data_json" };
+            connection
+                .execute(
+                    &format!(
+                        "UPDATE {table} SET {column} = json_set({column}, '$.maximum_heart_rate_bpm', 191, '$.resting_heart_rate_bpm', 48) WHERE record_id = ?1"
+                    ),
+                    [id],
+                )
+                .unwrap();
+        }
+    }
+    let current: serde_json::Value = {
+        let connection = rusqlite::Connection::open(&fixture.path).unwrap();
+        let text: String = connection
+            .query_row("SELECT record_json FROM record_revisions WHERE record_id = ?1", [id], |row| row.get(0))
+            .unwrap();
+        serde_json::from_str(&text).unwrap()
+    };
+    assert_eq!(current["maximum_heart_rate_bpm"], 191);
+    let mut data = current.clone();
+    data["name"] = serde_json::json!("Corrected name");
+    let data = data.to_string();
+    let session = Session::piped(folder.path());
+
+    let preview = session.run(&["correct", id, "--revision", "1", "--data", &data, "--json"]);
+    assert_eq!((preview.status, preview.stderr.as_str()), (0, ""), "{}", preview.stdout);
+    let shown: serde_json::Value = serde_json::from_str(&preview.stdout).unwrap();
+    assert!(shown["after"].get("maximum_heart_rate_bpm").is_none(), "{}", preview.stdout);
+    assert!(shown["after"].get("resting_heart_rate_bpm").is_none(), "{}", preview.stdout);
+    let dropped = shown["dropped_fields"].as_array().unwrap();
+    assert_eq!(dropped.len(), 2);
+    assert_eq!(dropped[0]["field"], "maximum_heart_rate_bpm");
+    assert_eq!(
+        dropped[0]["offered_intensity_reference"],
+        serde_json::json!({ "quantity": "maximum_heart_rate", "value": 191, "unit": "bpm" })
+    );
+    assert_eq!(dropped[1]["field"], "resting_heart_rate_bpm");
+    assert!(dropped[1].get("offered_intensity_reference").is_none());
+    assert_eq!(shown["write_confirmed"], false);
+
+    let written = session.run(&["correct", id, "--revision", "1", "--data", &data, "--yes"]);
+    assert_eq!((written.status, written.stderr.as_str()), (0, ""), "{}", written.stdout);
+    let connection = rusqlite::Connection::open(&fixture.path).unwrap();
+    let (first, second): (String, String) = connection
+        .query_row(
+            "SELECT (SELECT record_json FROM record_revisions WHERE record_id = ?1 AND revision = 1),
+                    (SELECT record_json FROM record_revisions WHERE record_id = ?1 AND revision = 2)",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert!(first.contains("maximum_heart_rate_bpm"), "the earlier revision keeps its value");
+    assert!(!second.contains("maximum_heart_rate_bpm") && !second.contains("resting_heart_rate_bpm"), "{second}");
+    assert!(second.contains("Corrected name"));
+}

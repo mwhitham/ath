@@ -15,7 +15,15 @@
 import type { CurrentRecordT, RecordRevisionT, RecordTypeT } from "./schema.js";
 
 /** The three permissions an athlete can grant a coach (D262). */
-export type HostPermission = "read_workout_summaries" | "add_coach_notes" | "add_programming";
+/** The seven permissions an athlete can grant a coach (D315). */
+export type HostPermission =
+  | "read_workout_summaries"
+  | "read_workout_details"
+  | "read_gps_routes"
+  | "read_injury_illness_reports"
+  | "read_training_setup"
+  | "add_coach_notes"
+  | "add_programming";
 
 /** The stable error codes of host API version 1. */
 export type HostErrorCode =
@@ -243,6 +251,71 @@ export interface HostProgramRequest {
 }
 
 /** One method for each operation of host API version 1. */
+/** One record of a staged write. A device recording names its `piece_count`. */
+export interface HostStagedRecord {
+  record_type: RecordTypeT;
+  data: Record<string, unknown>;
+  record_id?: string;
+  piece_count?: number;
+}
+
+/** A staged write and the pieces it has received (#62). */
+export interface HostStagedWrite {
+  write_id: string;
+  record_count: number;
+  pieces: Array<{ record_index: number; piece: number }>;
+  expires_at: string;
+}
+
+/** One piece of a recording's readings. A position value is `[latitude, longitude]`. */
+export interface HostReadingsPiece {
+  offsets_ms: number[];
+  values: Array<number | [number, number]>;
+  durations_ms?: number[];
+}
+
+/** What `POST /merge` did (D313). */
+export interface HostMergeResult {
+  /** The database revision before the merge. */
+  from_revision: number;
+  database_revision: number;
+  added: number;
+  changed: number;
+  deleted: string[];
+  erased: string[];
+}
+
+export interface HostRecordingSummary {
+  record_id: string;
+  revision: number;
+  quantity: string;
+  unit: string;
+  start_at: string;
+  end_at: string;
+  reading_count: number;
+}
+
+/** A workout and its recordings, under `read_workout_details`. */
+export interface HostWorkoutDetail {
+  record: CurrentRecordT;
+  recordings: HostRecordingSummary[];
+}
+
+/** A recording's readings: offsets in milliseconds from `start_at`, and values. */
+export interface HostRecordingReadings {
+  record_id: string;
+  revision: number;
+  start_at: string;
+  offsets_ms: number[];
+  values: Array<number | [number, number]>;
+}
+
+/** A threshold, an event, or an approval of plans a coach adds. */
+export interface HostProgrammingRequest {
+  record_type: "intensity_reference" | "event" | "approval";
+  data: Record<string, unknown>;
+}
+
 export interface HostConnection {
   /** The host's address, without a trailing slash. */
   readonly url: string;
@@ -260,6 +333,27 @@ export interface HostConnection {
   /** Restore a complete package, as a zip, into the athlete's empty record. */
   putPackage(athleteId: string, zip: Uint8Array, options?: HostWriteOptions): Promise<{ database_revision: number }>;
   exportPackage(athleteId: string): Promise<HostExport>;
+  /** The partial package of the records changed after `since`, for a sync (D313). */
+  exportChanges(athleteId: string, since: number): Promise<HostExport>;
+  /** Merge a partial package of the owner's changes from another copy (D313). */
+  mergeChanges(athleteId: string, zip: Uint8Array): Promise<HostMergeResult>;
+  /** Start a large write sent in pieces (#62). Nothing is in the record until the commit. */
+  startStagedWrite(
+    athleteId: string,
+    records: HostStagedRecord[],
+    options?: HostWriteOptions,
+  ): Promise<HostStagedWrite>;
+  stagedWrite(athleteId: string, writeId: string): Promise<HostStagedWrite>;
+  /** Send one piece. Sending the same piece again changes nothing. */
+  putReadingsPiece(
+    athleteId: string,
+    writeId: string,
+    recordIndex: number,
+    piece: number,
+    readings: HostReadingsPiece,
+  ): Promise<HostStagedWrite>;
+  /** Write every record and its readings in one change. A repeat with the same key gets the first answer. */
+  commitStagedWrite(athleteId: string, writeId: string, options?: HostWriteOptions): Promise<HostWriteResult>;
   changes(athleteId: string, since: number): Promise<HostChanges>;
   listRecords(
     athleteId: string,
@@ -302,6 +396,13 @@ export interface HostConnection {
     grantId: string,
     options?: HostWriteOptions,
   ): Promise<{ revoked: string; access_epoch: number }>;
+  /** Keep only these permissions of a grant. Adding one needs a new offer. */
+  narrowGrant(
+    athleteId: string,
+    grantId: string,
+    permissions: HostPermission[],
+    options?: HostWriteOptions,
+  ): Promise<{ grant: HostGrant; access_epoch: number }>;
 
   // The owner's apps (D270). An app connects on its first use with a record.
   listApps(athleteId: string): Promise<{ apps: HostApp[] }>;
@@ -324,6 +425,18 @@ export interface HostConnection {
   workouts(athleteId: string, options?: { limit?: number; after?: string }): Promise<HostWorkoutPage>;
   addNote(athleteId: string, note: HostNoteRequest, options?: HostWriteOptions): Promise<HostWriteResult>;
   addProgram(athleteId: string, program: HostProgramRequest, options?: HostWriteOptions): Promise<HostWriteResult>;
+  /** Under `read_workout_details`; without `read_gps_routes` the route and position recordings are left out. */
+  workout(athleteId: string, workoutId: string): Promise<HostWorkoutDetail>;
+  recording(athleteId: string, recordingId: string): Promise<HostRecordingReadings>;
+  /** Injury and illness reports, under `read_injury_illness_reports`. */
+  problemReports(athleteId: string): Promise<{ records: CurrentRecordT[] }>;
+  /** Goals, events, thresholds, plans, sessions, and saved results, under `read_training_setup`. */
+  trainingSetup(athleteId: string): Promise<{ records: CurrentRecordT[] }>;
+  addProgramming(
+    athleteId: string,
+    programming: HostProgrammingRequest,
+    options?: HostWriteOptions,
+  ): Promise<HostWriteResult>;
 }
 
 type CallBody = { json: unknown } | { bytes: Uint8Array; contentType: string } | undefined;
@@ -417,6 +530,32 @@ export function connectHost(options: HostConnectionOptions): HostConnection {
       }
       return { bytes: new Uint8Array(await response.arrayBuffer()), manifestDigest };
     },
+    exportChanges: async (athleteId, since) => {
+      const response = await call({ method: "GET", path: athletePath(athleteId, "/export"), query: { since } });
+      const manifestDigest = response.headers.get("x-manifest-digest");
+      if (manifestDigest === null) {
+        throw new HostError(response.status, "unexpected_response", "The export has no x-manifest-digest header");
+      }
+      return { bytes: new Uint8Array(await response.arrayBuffer()), manifestDigest };
+    },
+    mergeChanges: (athleteId, zip) =>
+      json({ method: "POST", path: athletePath(athleteId, "/merge"), body: { bytes: zip, contentType: "application/zip" } }),
+    startStagedWrite: (athleteId, records, options = {}) =>
+      json({ method: "POST", path: athletePath(athleteId, "/staged-writes"), body: { json: { records } }, write: options }),
+    stagedWrite: (athleteId, writeId) =>
+      json({ method: "GET", path: athletePath(athleteId, `/staged-writes/${encodeURIComponent(writeId)}`) }),
+    putReadingsPiece: (athleteId, writeId, recordIndex, piece, readings) =>
+      json({
+        method: "PUT",
+        path: athletePath(athleteId, `/staged-writes/${encodeURIComponent(writeId)}/pieces/${recordIndex}/${piece}`),
+        body: { json: readings },
+      }),
+    commitStagedWrite: (athleteId, writeId, options = {}) =>
+      json({
+        method: "POST",
+        path: athletePath(athleteId, `/staged-writes/${encodeURIComponent(writeId)}/commit`),
+        write: options,
+      }),
     changes: (athleteId, since) =>
       json({ method: "GET", path: athletePath(athleteId, "/changes"), query: { since } }),
     listRecords: (athleteId, options = {}) =>
@@ -474,6 +613,14 @@ export function connectHost(options: HostConnectionOptions): HostConnection {
         write: options,
       }),
 
+    narrowGrant: (athleteId, grantId, permissions, options = {}) =>
+      json({
+        method: "PUT",
+        path: athletePath(athleteId, `/grants/${encodeURIComponent(grantId)}/permissions`),
+        body: { json: { permissions } },
+        write: options,
+      }),
+
     listApps: (athleteId) => json({ method: "GET", path: athletePath(athleteId, "/apps") }),
     disconnectApp: (athleteId, clientId, options = {}) =>
       json({ method: "DELETE", path: athletePath(athleteId, `/apps/${encodeURIComponent(clientId)}`), write: options }),
@@ -493,6 +640,19 @@ export function connectHost(options: HostConnectionOptions): HostConnection {
       json({ method: "POST", path: athletePath(athleteId, "/notes"), body: { json: note }, write: options }),
     addProgram: (athleteId, program, options = {}) =>
       json({ method: "POST", path: athletePath(athleteId, "/programs"), body: { json: program }, write: options }),
+    workout: (athleteId, workoutId) =>
+      json({ method: "GET", path: athletePath(athleteId, `/workouts/${encodeURIComponent(workoutId)}`) }),
+    recording: (athleteId, recordingId) =>
+      json({ method: "GET", path: athletePath(athleteId, `/recordings/${encodeURIComponent(recordingId)}`) }),
+    problemReports: (athleteId) => json({ method: "GET", path: athletePath(athleteId, "/problem-reports") }),
+    trainingSetup: (athleteId) => json({ method: "GET", path: athletePath(athleteId, "/training-setup") }),
+    addProgramming: (athleteId, programming, options = {}) =>
+      json({
+        method: "POST",
+        path: athletePath(athleteId, "/programming"),
+        body: { json: programming },
+        write: options,
+      }),
   };
 }
 

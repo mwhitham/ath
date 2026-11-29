@@ -21,6 +21,7 @@ fn request(input: &Value) -> LogRequest {
         actor: serde_json::from_value::<RecordActor>(input["actor"].clone()).unwrap(),
         created_at: opt_string(input, "created_at"),
         benchmark: opt_string(input, "benchmark"),
+        answers: Default::default(),
     }
 }
 

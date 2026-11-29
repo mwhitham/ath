@@ -5,10 +5,12 @@ athlete can let a coach read workout summaries and add notes and programming. Ap
 reach the records through a versioned API. This guide is for people who run a host
 and for people who write apps that call one.
 
-The guide describes the code in [`host/`](../host/) as it is now. Version 2.1.3 is
-not finished. Where the [2.1.3 plan](../build-history/v2.1.3/spec.md) asks for
-something the code does not do yet, the guide says so. The decisions behind the host
-are D254–D268 in [decisions.md](../build-history/v2.1.3/decisions.md).
+The guide describes the code in [`host/`](../host/) as it is in version 3.0.0.
+Where a plan asks for something the code does not do yet, the guide says so. The
+host was planned in [2.1.3](../build-history/v2.1.3/spec.md) (D254–D271); version
+[3.0.0](../build-history/v3.0.0/spec.md) adds the seven coach permissions (D315),
+large writes in pieces, `ath-host migrate`, the sync routes `ath` uses (D313), and
+the test kit (D314).
 
 ## 1. What ath-host is and is not
 
@@ -39,7 +41,7 @@ What is built today:
 | `ath-host backup` and `ath-host restore` (section 10) | Built and covered by tests. `restore` works in directory mode only. |
 | A Litestream recipe | Not published. It has not been run with the library (D264). |
 | Clients: the npm host client `connectHost`, a starter app, and an example MCP server | Built. See section 7. |
-| A generated description of the API in `schema/host-api/1/` (D266) | Not built. Section 7 is written from `host/src/api.rs` and `host/src/moves.rs`. |
+| A generated description of the API (D266) | Built: `schema/3.0.0/host-api.json`, from the operation table in `host/src/operations.rs` (section 7). |
 
 ## 2. Choosing a backend
 
@@ -246,6 +248,7 @@ ath-host setup   --config <file> --issuer <issuer> --subject <subject> [--name <
 ath-host invite  --config <file> [--days <n>]
 ath-host backup  --config <file> --output <folder>
 ath-host restore --config <file> --athlete <athlete id> --package <zip>
+ath-host migrate --config <file> --backup <folder> [--athlete <athlete id>]
 ath-host version
 ```
 
@@ -262,13 +265,16 @@ ath-host version
 - `backup` writes each athlete's complete package as a zip (section 10.2).
 - `restore` replaces one athlete's record from such a zip, in directory mode only
   (section 10.3).
-- `version` prints `ath-host 2.1.3`.
+- `migrate` brings athletes' databases an older host wrote to this version's SQL
+  step, keeping a restore copy of each first (section 10.8).
+- `version` prints `ath-host 3.0.0`.
 
 `setup`, `invite`, and `backup` can run while the host serves. They do not delete the
 host's working copies or staged files. In remote mode, give `backup` its own data
 folder: copy the configuration file and change `data_directory`. `backup` builds a
 working copy of every athlete in its data folder, and two processes must not share
-one working copy. `restore` refuses to run while a host serves the data folder.
+one working copy. `restore` and `migrate` refuse to run while a host serves the data
+folder.
 
 ### 4.3 The data folder
 
@@ -281,6 +287,7 @@ In directory mode the data folder looks like this:
 <data>/athletes/<resource-id>/attachments/         that athlete's attachment files
 <data>/athletes/<resource-id>.replaced-<time>/     the record a restore replaced, kept until you remove it
 <data>/staging/uploads/<resource-id>/<upload-id>   uploaded files waiting for a record, for at most one hour
+<data>/staging/writes/<resource-id>/<write-id>     staged writes waiting for their commit, for at most 24 hours (section 7.4)
 <data>/staging/exports/  packages/  verify/  restore/   temporary folders for exports, package uploads, backup checks, and restores
 ```
 
@@ -339,7 +346,7 @@ ath-host invite --config /etc/ath-host/ath-host.json --days 14
 ```
 
 The command prints a code and the time it expires. A code lasts 7 days unless
-`--days` says otherwise, from 1 to 90. It works once. The person signs in through an
+`--days` says otherwise, from 1 to 90; a larger number is cut to 90. It works once. The person signs in through an
 app, and the app sends `POST /v1/athletes` with `{"invitation": "<code>"}`. The host
 stores only a hash of the code.
 
@@ -436,6 +443,10 @@ against your own server.
 - **Round trips.** New rows go to the server in scripts of up to 500 statements, or
   1 MiB, with one round trip for each script. Updates and deletions go one statement
   at a time, so the host can check that each changed exactly the rows it expected.
+- **Large changes.** A libSQL server refuses one value of more than about 5 MB. So a
+  change whose JSON is larger than 1 MiB, such as a long ride's recordings, is not
+  written to the replication log. Another host copy then finds a gap in the log and
+  rebuilds its working copy from the server.
 - **Foreign keys.** The host refuses to commit when the server does not report
   foreign keys as on for the connection.
 - **Several host copies** can serve the same athletes. They share the athletes'
@@ -445,6 +456,9 @@ against your own server.
 - **Uploads wait on local disk.** An uploaded file stays in the `staging/uploads/`
   folder of the host copy that received it, for at most one hour. Send the upload and
   the request that uses it to the same host copy.
+- **Staged writes wait on local disk too.** The pieces of a staged write stay in
+  `staging/writes/` of the host copy that received them, for at most 24 hours. Send
+  every piece and the commit to the same host copy.
 - **Database names.** The database for resource ID `ath_<hex>` is named `ath-<hex>`.
 
 ### 5.2 Turso Cloud
@@ -642,6 +656,13 @@ is then useless to anyone else.
   provider supports it, or rely on the provider's audience setting (sections 6.5 and
   6.6).
 
+`ath host connect <public_url> --client-id <app ID>` signs an owner in this way: it
+reads the provider from the host's protected-resource metadata (section 6.4), waits
+on a loopback address, and keeps the refresh token in the computer's password store.
+Register `ath` with the provider as a public client with the redirect
+`http://127.0.0.1/callback` on any port, and add its app ID to `allowed_clients` if
+you set that list. Section 7.8 describes how the copy then stays in step.
+
 ### 6.4 MCP clients and protected-resource metadata
 
 The host publishes protected-resource metadata
@@ -748,6 +769,8 @@ for the `basic` scope.
 ## 7. API version 1
 
 The routes are described in OpenAPI 3.1 in
+[`schema/3.0.0/host-api.json`](../schema/3.0.0/host-api.json), beside the record
+schemas of the same version (D324). The copy released with 2.1.3 stays in
 [`schema/host-api/1/openapi.json`](../schema/host-api/1/openapi.json). The description
 is generated from the same Rust table the host builds its routes from, so it lists
 exactly the routes the host serves (D266, D271). Records and revisions in it point to
@@ -828,7 +851,7 @@ itself, such as a malformed query, an unknown route, or a body that is too large
 | Method and path | Who | Request | Response |
 |---|---|---|---|
 | `GET /.well-known/oauth-protected-resource` | Anyone | None | Protected-resource metadata (section 6.4). |
-| `GET /v1/capabilities` | Anyone | None | `api_version` (1), `athleticstandard_version`, `storage` (`directory` or `libsql`), `permissions` (the three grant names), `operator_disclosure`, `open_enrollment`. |
+| `GET /v1/capabilities` | Anyone | None | `api_version` (1), `athleticstandard_version`, `storage` (`directory` or `libsql`), `permissions` (the seven permission names), `operator_disclosure`, `open_enrollment`. |
 | `GET /v1/me` | Signed in | None | `principal_id`, `client_id`, `coach_id` (the ID written into this person's coach notes), and `athletes`: the resource IDs they own, leaving out records this app was disconnected from. |
 | `POST /v1/athletes` | Signed in | Optional `display_name`, optional `invitation`, optional `incoming`. An empty body is allowed. | `201`: `athlete_id`, `database_revision`, `operator_disclosure`. Without open enrollment, a valid unused invitation is required. With `"incoming": true` the record is created `staged`, for a record arriving by a move (section 9). |
 | `GET /v1/athletes` | Signed in | None | `athletes`: each record the caller owns, with `athlete_id`, `display_name`, and `state` (`active`, `frozen`, or `staged`). Retired records, and records this app was disconnected from, are not listed. |
@@ -842,7 +865,8 @@ While a record is frozen or staged for a move, every write below gets
 | Method and path | Request | Response |
 |---|---|---|
 | `PUT /v1/athletes/{id}/package` | A zip of a complete package folder (the files `ath export` writes, at the root of the zip). Not JSON. | `database_revision`. Only an empty record accepts a package: otherwise `422 refused`. |
-| `GET /v1/athletes/{id}/export` | None | The complete package as `application/zip`. The `x-manifest-digest` header is the SHA-256 of `export-manifest.json`. |
+| `GET /v1/athletes/{id}/export?since=<revision>` | `since` is optional. | The complete package as `application/zip`. The `x-manifest-digest` header is the SHA-256 of `export-manifest.json`. With `since`, the partial package of the records changed after that revision, each with its complete history; its manifest says `partial: true` (D313). A `since` the change list no longer reaches gets `409 stale`; download the complete package instead. |
+| `POST /v1/athletes/{id}/merge` | A zip of a partial package from another copy of this record. Not JSON. | `from_revision` (the database revision before the merge), `database_revision`, `added`, `changed`, `deleted`, `erased`. The package merges as section 7.8 describes. A record that changed here too gets `409 stale`, and nothing changes. A coach's revision or deletion, or a coach's authorship the record does not already hold, gets `422 refused`. The same package again changes nothing. |
 | `GET /v1/athletes/{id}/changes?since=<revision>` | `since` is required. | `from`, `to`, `complete`, and `changes`: each with `database_revision`, `record_id`, `record_revision`, and `kind` (`revision`, `deletion`, or `erasure`; an erasure has `record_revision` 0). When `complete` is false, the log does not reach back to `since`; download the export instead. A `since` beyond the current revision gets `409 stale`. |
 | `GET /v1/athletes/{id}/records?record_type=<type>&limit=<n>` | Both parameters optional. | `records`: current records, oldest first, at most `limit` (default and maximum `page_size`). There is no next-page cursor in version 1. Use the export or the changes route to read everything. |
 | `GET /v1/athletes/{id}/records/{record_id}` | None | `record` and `revisions`, the complete history. |
@@ -851,13 +875,17 @@ While a record is frozen or staged for a move, every write below gets
 | `POST /v1/athletes/{id}/records/{record_id}/deletion` | `expected_revision`. `Idempotency-Key` required. | `database_revision` and `records`. |
 | `POST /v1/athletes/{id}/records/{record_id}/erasure` | `expected_revision`, `reason_code`: `athlete_request`, `legal_requirement`, `recorded_in_error`, or `other`. | `database_revision`. Erasure runs as in `ath erase` (D107). The host notes the erasure in its directory before it applies it (section 10.4). Without a key, a repeat fails, because the record is gone. |
 | `POST /v1/athletes/{id}/uploads` | The file's bytes, not JSON: a PNG, JPEG, WebP, or PDF file. | `201`: `upload_id`, `byte_count`, `sha256`, `media_type`. Other file types get `422 refused`. Pass the `upload_id` in `attachments` when creating the record, within one hour. |
+| `POST /v1/athletes/{id}/staged-writes` | `records`: one or more, each with `record_type`, `data`, and optional `record_id`. A device recording also gives `piece_count`, the number of pieces its readings come in, with `reading_count` 0 and an empty `blocks` list in `data`. Each record is checked now. | `201`: `write_id`, `record_count`, `pieces` (none yet), `expires_at`. Nothing is in the record until the commit. A staged write that is not committed within 24 hours is removed. |
+| `GET /v1/athletes/{id}/staged-writes/{write_id}` | None | The same shape, with `pieces`: each piece received, as `record_index` and `piece`. After an interrupted upload, send only the pieces not listed. |
+| `PUT /v1/athletes/{id}/staged-writes/{write_id}/pieces/{record_index}/{piece}` | `offsets_ms`, `values`, optional `durations_ms`: readings for the device recording at `record_index` in `records`, counted from 0. Pieces are numbered from 0 to `piece_count` − 1 and join in number order. | The staged write. A piece is checked against its recording when it arrives: a reading that does not fit gets `422 refused`, and a piece number outside the recording's count gets `404 not_found`. The same piece sent again changes nothing. A different piece under the same number gets `409 request_conflict`. |
+| `POST /v1/athletes/{id}/staged-writes/{write_id}/commit` | None. `Idempotency-Key` required. | `201`: `database_revision` and `records`. Every record and all its readings are written in one change. Until every piece of every recording has arrived, the commit gets `422 refused` and names the first missing piece. A repeat with the same key gets the first answer, even though the staged pieces are gone. |
 | `GET /v1/athletes/{id}/attachments/{record_id}` | `record_id` is the attachment record's ID. | The file's bytes, with its media type. In remote mode the host fetches the file from the bucket and sends it on. |
 
 ### 7.5 Grant and app routes
 
 | Method and path | Who | Request | Response |
 |---|---|---|---|
-| `POST /v1/athletes/{id}/grant-offers` | Owner | `permissions` (one or more of `read_workout_summaries`, `add_coach_notes`, `add_programming`), `client_id` (the app the coach must use), optional `coach_label`, optional `valid_seconds`. | `201`: `code`, `expires_at`, `permissions`, `client_id`. An offer lasts 7 days unless `valid_seconds` says otherwise, from 60 seconds to 30 days. A repeat makes a second offer; cancel the one you do not use. |
+| `POST /v1/athletes/{id}/grant-offers` | Owner | `permissions` (one or more of the seven in section 8), `client_id` (the app the coach must use), optional `coach_label`, optional `valid_seconds`. | `201`: `code`, `expires_at`, `permissions`, `client_id`. An offer lasts 7 days unless `valid_seconds` says otherwise, from 60 seconds to 30 days. A repeat makes a second offer; cancel the one you do not use. |
 | `GET /v1/athletes/{id}/grant-offers/pending` | Owner | None | `offers`: each offer that nobody accepted and that has not expired, with `offer_id`, `permissions`, `client_id`, `coach_label`, `created_at`, and `expires_at`. The code is never shown again. |
 | `DELETE /v1/athletes/{id}/grant-offers/{offer_id}` | Owner | None | `cancelled` (the offer ID). An offer that is unknown, already accepted, or for another record gets `404 not_found`. |
 | `GET /v1/athletes/{id}/grants` | Owner | None | `grants`, revoked ones included. Each has `grant_id`, `resource_id`, `coach_principal_id`, `client_id`, `permissions`, `coach_label`, `created_at`, and `revoked_at`. |
@@ -865,6 +893,7 @@ While a record is frozen or staged for a move, every write below gets
 | `GET /v1/athletes/{id}/apps` | Owner | None | `apps`: each app the owner has used with this record, with `client_id`, `state` (`connected` or `disconnected`), `connected_at`, `last_used_at` (updated at most once an hour), `disconnected_at`, and `this_app` (true for the app that asked). Coach apps are not listed here; they appear in the grants. |
 | `DELETE /v1/athletes/{id}/apps/{client_id}` | Owner | None. Percent-encode the client ID. | `app` and `access_epoch`. The app's next request for this record gets `403 app_disconnected`, and an owner write from it that is already waiting fails. Disconnecting the record's last connected app gets `422 refused`. A repeat gives the same answer. An app this record never used gets `404 not_found`. |
 | `PUT /v1/athletes/{id}/apps/{client_id}` | Owner, from a connected app | None | `app`, connected again. An app this record never used gets `404 not_found`. A disconnected app cannot connect itself: it gets `403 app_disconnected`. |
+| `PUT /v1/athletes/{id}/grants/{grant_id}/permissions` | Owner | `permissions`: the ones to keep. Each must already be in the grant. | `grant` and `access_epoch`. A permission the grant does not hold gets `422 refused`; adding one needs a new offer. A coach write already waiting fails. |
 | `POST /v1/grant-offers/accept` | Signed in, through the app the offer names | `code` | `grant`. A code that is unknown, used, cancelled, expired, for another app, or the caller's own offer gets `404 not_found`. |
 
 ### 7.6 Coach routes
@@ -873,6 +902,11 @@ While a record is frozen or staged for a move, every write below gets
 |---|---|---|---|
 | `GET /v1/roster` | Signed in | None | `athletes`: each record that granted the caller access through this app, with `athlete_id`, `display_name`, `permissions`, and `grant_id`. |
 | `GET /v1/athletes/{id}/workouts?limit=<n>&after=<next>` | Coach with `read_workout_summaries` | Both parameters optional. `after` is a `next` value from an earlier page. | `workouts`, newest start first, each with exactly `record_id`, `revision`, `start_at`, `end_at`, and `activity_type`. `next` is the value to send as `after` for the next page, or null on the last page. Treat it as opaque. A workout deleted between pages does not end the list early. |
+| `GET /v1/athletes/{id}/workouts/{record_id}` | Coach with `read_workout_details` | None | `record`: the workout's current data, and `recordings`: each of its device recordings with `record_id`, `revision`, `quantity`, `unit`, `start_at`, `end_at`, and `reading_count`. Without `read_gps_routes`, the workout's `route` and its position recordings are left out. |
+| `GET /v1/athletes/{id}/recordings/{record_id}` | Coach with `read_workout_details` | None | `record_id`, `revision`, `start_at`, `offsets_ms`, and `values`: the current readings. A position recording also needs `read_gps_routes`, else `403 permission_denied`. |
+| `GET /v1/athletes/{id}/problem-reports` | Coach with `read_injury_illness_reports` | None | `records`: current injury and illness reports, oldest first. |
+| `GET /v1/athletes/{id}/training-setup` | Coach with `read_training_setup` | None | `records`: current goals, events, intensity references, training plans, planned sessions, and saved calculation results, oldest first. |
+| `POST /v1/athletes/{id}/programming` | Coach with `add_programming` | `record_type`: `intensity_reference`, `event`, or `approval`; `data` without `authorship`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. An approval may name only training plans and planned sessions; anything else gets `422 refused`. |
 | `POST /v1/athletes/{id}/notes` | Coach with `add_coach_notes` | `note`, optional `title`, `applies_from`, `applies_to`, and `evidence`: a list of `record_id` and `revision`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. Evidence needs the read permission too, and each item must be the current revision of a workout that is not deleted. |
 | `POST /v1/athletes/{id}/programs` | Coach with `add_programming` | `plan`: training plan data. `sessions`: a list of planned session data. Neither may contain `authorship`. A session may not contain `training_plan_id`, `completion_status`, or `completed_workout_session_id`. `Idempotency-Key` required. | `201`: `database_revision` and `records`: the plan, then its sessions. |
 
@@ -894,7 +928,28 @@ Section 9 explains the order of the steps.
 | `POST /v1/transfers/{transfer_id}/verify` | Anyone who holds the code; the destination host calls it | `activation`, `destination`, `manifest_digest` | `verified`: `true`. The code works once. Anything that does not match gets `404 not_found`. |
 | `GET /v1/athletes/{id}/move/recovery-copy` | Owner, on the source, after `retire` | None | The retired record's package as `application/zip`, with `x-manifest-digest`. A record that is not retired gets `409 stale`. |
 
-### 7.8 Not in version 1 yet
+### 7.8 Keeping a copy in step
+
+`ath` keeps a local copy of a hosted record and works on it offline (D313). Any app
+can do the same with two routes:
+
+1. **Receive.** Ask `GET /changes?since=<revision>` whether anything changed. If it
+   did, download `GET /export?since=<revision>` and merge it into the local copy.
+   Use the `to` of the change list as the next `since`.
+2. **Send.** Find the local records changed since the last sync, export them as a
+   partial package, and send it to `POST /merge`. When `from_revision` equals the
+   revision you last received, nothing else changed in between, and the answer's
+   `database_revision` is the next `since`.
+
+Both copies merge complete histories, so they end with the same revisions, times,
+and authors. A merge adds new records and the later revisions of a record whose
+history is the start of the incoming one. It erases and deletes as the other copy
+did. A record that is further on in the copy that receives the package keeps its
+own history. A record that changed on both copies is a conflict: the host refuses
+the package, and the local copy holds the record until the person chooses which
+version to keep (D91). The library's `package::sync` module does all of this.
+
+### 7.9 Not in version 1 yet
 
 - Signed download links for attachments, and cancelling an upload.
 - A label for a record restored from a device copy when the source cannot be reached,
@@ -920,8 +975,16 @@ What each permission allows:
 | Permission | Allows | Does not allow |
 |---|---|---|
 | `read_workout_summaries` | Listing current workouts: record ID, revision, start, end, and activity type. | Routes, descriptions, samples, source IDs, reports, attachments, extensions, full record JSON. |
+| `read_workout_details` | One workout's full data and its device recordings with their readings (3.0.0). | Its GPS route and position recordings, without `read_gps_routes`. |
+| `read_gps_routes` | With `read_workout_details`: a workout's `route` and its position recordings (3.0.0). | Anything else. |
+| `read_injury_illness_reports` | Current injury and illness reports (3.0.0). | Other athlete reports, such as soreness, mood, or notes. |
+| `read_training_setup` | Current goals, events, intensity references, plans, planned sessions, and saved calculation results (3.0.0). | Workouts, reports, measurements. |
 | `add_coach_notes` | Adding a coaching note with an optional title and dates. Evidence may name only workouts the read permission shows. | Reading notes, correcting, deleting. |
-| `add_programming` | Creating a training plan with its planned sessions in one request. | Personal records, completion, links to completed workouts, editing existing plans, deleting. |
+| `add_programming` | Creating a training plan with its planned sessions in one request; and, from 3.0.0, an intensity reference, an event, or an approval of a plan or planned session. | Personal records, completion, links to completed workouts, editing existing plans, approving anything else, deleting. |
+
+The athlete approves the set in the offer and can switch any permission off later
+with `PUT /v1/athletes/{id}/grants/{grant_id}/permissions` (D315). Switching one off
+raises the access epoch, as revocation does. Adding a permission needs a new offer.
 
 The owner keeps every other right: full reads, export, corrections, imports, deletion,
 erasure, and grants. A coach cannot correct, delete, or export the athlete's history.
@@ -1111,6 +1174,39 @@ not rely on Litestream for these databases yet.
 - The host has no sessions of its own to end after a restore. Sign-in sessions belong
   to the provider.
 
+### 10.8 Upgrading: `ath-host migrate`
+
+A host of this version writes SQL step 8. A 2.1.3 host wrote step 7. A host that
+meets a database at an older step refuses requests for that record with
+`500 internal`, and its log names the record and says to run `migrate`. Run it once
+after you install the new version, before you start serving:
+
+1. Stop every host copy. `migrate` refuses to run while a host uses its data folder,
+   and in remote mode a database that changes during the run is left as it was.
+2. In remote mode on Turso Cloud, note the time. The provider's point-in-time
+   restore can return each database to that moment.
+3. Run `ath-host migrate --config <file> --backup <folder>`. With `--athlete`, it
+   migrates only that record. It prints one line for each athlete.
+
+What it keeps in `<folder>/<athlete id>/` before it changes anything:
+
+- **Directory mode:** `athlete-step-7.ath.sqlite`, the library's verified backup of
+  the record, as `ath migrate` makes (D124).
+- **Remote mode** (D258): `server-step-7.ath.sqlite`, a copy of every table of the
+  server database, checked row for row against the server. The host then migrates a
+  second copy with the library, checks it with the database check, and exports the
+  complete package from it with every attachment file from the bucket, as
+  `athlete-step-8.zip`. If the copy, the check, or the export fails, the server is
+  not changed. The server is then migrated in one transaction, with foreign keys
+  off and checked before the commit, and compared row for row with the migrated
+  copy.
+
+A record already at step 8 is left alone, so running `migrate` again is safe. To
+undo a remote migration, use the provider's restore to the time you noted (section
+10.5), or load `server-step-7.ath.sqlite` into the database with the server's own
+tools. Then run the earlier host version. To undo in directory mode, put
+`athlete-step-7.ath.sqlite` back as the record's `athlete.ath.sqlite`.
+
 ## 11. Security and trust
 
 - **Who can read records.** Whoever runs the host and its storage can read every
@@ -1161,6 +1257,8 @@ not rely on Litestream for these databases yet.
 | Working copies | Deleted after `working_copy_idle_seconds` without use, 900 by default, and when `serve` starts. |
 | Retries of a remote write | 3 attempts when another host copy wrote first. |
 | Remote commits | New rows in scripts of up to 500 statements or 1 MiB each. |
+| Staged write | Up to 100,000 pieces for each recording. Removed 24 hours after it starts if it is not committed. |
+| Replication log | A change whose JSON is larger than 1 MiB is not logged; other host copies rebuild instead (section 5.1). |
 
 Not built yet (spec section 6.10): limits on total upload bytes for each athlete, on
 job time, on concurrent jobs, and on temporary disk; cancelling an upload; and a limit
@@ -1169,3 +1267,56 @@ on how many records one person can create when enrollment is open.
 `host/tests/faults.rs` checks that a large job for one athlete does not delay a small
 write for another, in both modes, and that a failed remote commit leaves the server
 unchanged. These run with every `cargo test`.
+
+## 13. Building another host
+
+This section is for builders of their own host or app that stores Athletic Standard
+records.
+
+### 13.1 The owner can always take the record away
+
+Any host that says it stores Athletic Standard records must let the owner download
+the complete record, in the standard export format, at any time (D314). Check a host
+with the test kit:
+
+```text
+ath host test-kit https://records.example.org --client-id <app ID>
+```
+
+The kit signs the owner in, or reads an access token from `ATH_HOST_TOKEN`, and
+calls `GET /v1/athletes/{id}/export` of API version 1 (section 7.4). It checks that:
+
+- the export downloads as a zip;
+- it is a complete package that passes every check of the format;
+- `x-manifest-digest` is the SHA-256 of its manifest;
+- it restores into an empty database that passes `ath check`;
+- it holds every record the host's change list names;
+- a second export of the same revision has the same manifest;
+- with `--write`, a note written just before is in the next export. Use a test
+  record for this.
+
+It also reports, as optional, whether the host sends the partial packages that
+`ath host sync` uses (section 7.8). It exits 1 when a required check fails, and
+`--json` gives the report as data. `ath-host` passes it in both modes
+(`host/tests/test_kit.rs`).
+
+### 13.2 Accounts and records
+
+Keep your app's own account IDs in your app. Store the record's `database_id` beside
+each one, to recognise the record when it comes back, for example after a move or a
+restore. A `database_id` is not proof of ownership (D256): decide who may open a
+record with your own access checks, as `ath-host` does with grants.
+
+### 13.3 Edge platform databases
+
+Storing records in edge platform databases, such as Cloudflare D1 or Durable Objects,
+is not supported in 3.0.0 (D316). A study follows (#61). A builder who tries should:
+
+- use a store with a real transaction for each athlete's database;
+- keep the version in the metadata table, as a libSQL server needs (D258);
+- make every save all or nothing, with the revision check inside the same
+  transaction, so a save fails if someone else saved first;
+- use the engine for the rules, so the store never decides what a valid record is
+  (D312). The WebAssembly build gives the exact statements a save needs;
+- pass the test kit (section 13.1).
+

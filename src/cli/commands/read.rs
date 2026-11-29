@@ -7,12 +7,14 @@ use crate::calculate::{self, CalculateOptions, Group, Operation, RecordKind};
 use crate::cli::parse::Args;
 use crate::cli::runtime::{refuse, CommandResult, Context, Failure};
 use crate::json;
+use crate::model::recording::RecordingQuantity;
 use crate::model::{ProviderReportingPeriodType, RecordType, SeriesQuantity, ATHLETIC_STANDARD_VERSION};
 use crate::package::{export_package, ExportOptions};
 use crate::store::check::{self, Severity};
 use crate::store::read::ListOptions;
 use crate::store::stats;
 use crate::store::{OpenOptions, Store};
+use crate::view::recordings::{self, RecordingsOptions};
 use crate::view::records::{self, ShowOptions};
 use crate::view::series::{self, SeriesViewOptions};
 
@@ -170,6 +172,99 @@ pub fn series(context: &mut Context<'_>, args: &Args) -> CommandResult {
     })
 }
 
+/// `ath recordings`. The quantity is checked before the database is found.
+pub fn recordings(context: &mut Context<'_>, args: &Args) -> CommandResult {
+    let quantity = match args.value("quantity") {
+        None => None,
+        Some(text) => Some(RecordingQuantity::parse(text).ok_or_else(|| {
+            refuse(format!("unknown quantity '{text}'. Use {}", RecordingQuantity::NAMES.join(", ")))
+        })?),
+    };
+    let text = |id: &str| args.value(id).map(ToString::to_string);
+    let options = RecordingsOptions {
+        recording_id: args.argument("recording").map(ToString::to_string),
+        quantity,
+        from: text("from"),
+        to: text("to"),
+        time_zone: text("timezone"),
+        revision: args.positive_integer("revision").map(|value| value.get()),
+        limit: Some(limit(args)),
+    };
+    if options.recording_id.is_none() && options.revision.is_some() {
+        return Err(refuse("--revision needs a recording ID"));
+    }
+    let json = args.flag("json");
+    with_store(context, args, Open::ReadOnly, |context, store, _| {
+        let view = recordings::read_recordings(store, &options)?;
+        if view.reading_count() == 0 && !json {
+            return Err(refuse(match &options.recording_id {
+                Some(id) => format!("{id} has no readings in that range."),
+                None => format!(
+                    "no {} readings in that range. `ath records list --type device_recording` lists the recordings.",
+                    view.quantity
+                ),
+            }));
+        }
+        if json {
+            context.say_json(&json::to_value(&view))
+        } else {
+            context.say(&recordings::render_recordings(&view))
+        }
+    })
+}
+
+/// `ath lookup`. A text reference is read before the database is found.
+pub fn lookup(context: &mut Context<'_>, args: &Args) -> CommandResult {
+    use crate::store::lookup::{Answer, StandardReference, PREFIX};
+    let text = required_argument(args, "reference").trim().to_string();
+    let parsed = if text.starts_with(PREFIX) { Some(StandardReference::parse(&text)?) } else { None };
+    let json = args.flag("json");
+    with_store(context, args, Open::ReadOnly, |context, store, _| {
+        let reference = match &parsed {
+            Some(reference) => reference.clone(),
+            None => {
+                let (record_id, revision) = match text.split_once('@') {
+                    Some((id, revision)) => (
+                        id.to_string(),
+                        Some(
+                            revision
+                                .parse::<u64>()
+                                .map_err(|_| refuse(format!("{revision} is not a revision number")))?,
+                        ),
+                    ),
+                    None => (text.clone(), None),
+                };
+                store.reference_to(&record_id, revision)?
+            }
+        };
+        let found = store.lookup(&reference)?;
+        if json {
+            return context.say_json(&json::to_value(&found));
+        }
+        let line = match found.answer {
+            Answer::Available => format!("available: revision {} is the current revision", reference.revision),
+            Answer::ChangedSince => format!(
+                "changed since: revision {} is kept, and revision {} is current since {}",
+                reference.revision,
+                found.current_revision.unwrap_or_default(),
+                found.changed_at.clone().unwrap_or_default()
+            ),
+            Answer::Deleted => {
+                format!("deleted at {}; its revisions are kept", found.deleted_at.clone().unwrap_or_default())
+            }
+            Answer::Erased => format!(
+                "erased at {}; only a marker without values is left",
+                found.erased_at.clone().unwrap_or_default()
+            ),
+            Answer::NotFound => "not found: this database has no such record or revision".to_string(),
+            Answer::WrongDatabase => {
+                format!("another database: this one is {}", found.this_database_id.clone().unwrap_or_default())
+            }
+        };
+        context.say(&format!("{}\n{line}", found.reference))
+    })
+}
+
 /// `ath calculate`. The names are checked before the database is found.
 pub fn calculate(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let operation_text = required_argument(args, "operation");
@@ -215,16 +310,97 @@ pub fn calculate(context: &mut Context<'_>, args: &Args) -> CommandResult {
 /// read without the migration check or the file-permission warnings.
 pub fn apply(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let name = required_argument(args, "calculation").to_string();
-    let record_id = args.value("record").expect("the parser requires --record").to_string();
+    let record_id = args.value("record").map(str::to_string);
+    let mut parameters = std::collections::BTreeMap::new();
+    for pair in args.values("set") {
+        match pair.split_once('=') {
+            Some((key, value)) if !key.trim().is_empty() => {
+                parameters.insert(key.trim().to_string(), value.trim().to_string());
+            }
+            _ => return Err(refuse("--set takes <name>=<value>, such as sport=cycling")),
+        }
+    }
+    // A calculation on one record still needs --record, refused as 2.1.0's
+    // parser refused it, before any database is read.
+    if record_id.is_none() {
+        let file = crate::assets::resolve_calculation(&name, &context.io.cwd)?;
+        let threshold = calculate::CalculationFile::parse(&file.text)
+            .is_ok_and(|parsed| matches!(parsed.calculation, calculate::OneRecordCalculation::Thresholds { .. }));
+        if !threshold {
+            let _ = writeln!(context.io.stderr, "error: required option '--record <id>' not specified");
+            return Err(Failure::Exit(1));
+        }
+    }
+    let save = args.flag("save");
+    if args.flag("yes") && !save {
+        return Err(refuse("--yes saves a result only with --save"));
+    }
     let path = context.find_database(args.value("file"))?;
-    let store = Store::open(&path, OpenOptions { read_only: true, allow_outdated_schema: true })?;
-    let result = calculate::apply(&store, &name, &record_id, &context.io.cwd);
+    // As in 2.1.0, a calculation reads without the migration check; saving
+    // a result writes, so it opens the database for writing.
+    let options = OpenOptions { read_only: !(save && args.flag("yes")), allow_outdated_schema: !save };
+    let mut store = Store::open(&path, options)?;
+    let result = calculate::apply_with(&store, &name, record_id.as_deref(), &parameters, &context.io.cwd);
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            let _ = store.close();
+            return Err(error.into());
+        }
+    };
+    if !save {
+        store.close()?;
+        return if args.flag("json") {
+            context.say_json(&json::to_value(&result))
+        } else {
+            context.say(&calculate::render_apply_result(&result))
+        };
+    }
+    let file = crate::assets::resolve_calculation(&name, &context.io.cwd)?;
+    let record = match calculate::result_record(&result, &file.text) {
+        Ok(record) => record,
+        Err(error) => {
+            let _ = store.close();
+            return Err(error.into());
+        }
+    };
+    if !args.flag("yes") {
+        store.close()?;
+        let preview = serde_json::json!({
+            "result": json::to_value(&result),
+            "would_save": { "record_type": "calculation_result", "data": record.to_value() },
+            "write_confirmed": false,
+        });
+        return if args.flag("json") {
+            context.say_json(&preview)
+        } else {
+            context.say(&format!(
+                "{}\nwould save a calculation_result with {} values; nothing written; pass --yes to save it",
+                calculate::render_apply_result(&result),
+                match &record {
+                    crate::model::RecordData::CalculationResult(data) => data.results.len(),
+                    _ => 0,
+                }
+            ))
+        };
+    }
+    let new = crate::store::NewRecord::new(
+        record,
+        crate::model::RecordActor::Tool {
+            tool: "ath".into(),
+            tool_version: crate::model::ATHLETIC_STANDARD_VERSION.to_string(),
+        },
+    );
+    let written = store.apply(crate::store::Changes { creates: vec![new], ..Default::default() });
     let closed = store.close();
-    let result = result?;
+    let written = written?;
     closed?;
+    let saved_id = written.records.first().map(|record| record.record_id.clone()).unwrap_or_default();
     if args.flag("json") {
-        context.say_json(&json::to_value(&result))
+        context.say_json(
+            &serde_json::json!({ "result": json::to_value(&result), "saved": saved_id, "write_confirmed": true }),
+        )
     } else {
-        context.say(&calculate::render_apply_result(&result))
+        context.say(&format!("{}\nsaved calculation_result {saved_id}", calculate::render_apply_result(&result)))
     }
 }

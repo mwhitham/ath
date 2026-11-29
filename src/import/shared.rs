@@ -269,6 +269,11 @@ impl SharedFiles {
         &self.names
     }
 
+    /// True when the input is a zip archive, so each name is an entry in it.
+    pub fn is_archive(&self) -> bool {
+        matches!(self.kind, FilesKind::Zip(_))
+    }
+
     /// The bytes of one listed file, refused over `MAX_SHARED_FILE_BYTES`.
     pub fn read(&self, name: &str) -> Result<Vec<u8>> {
         let too_large = || Error::refused(format!("provider file exceeds {MAX_SHARED_FILE_BYTES} bytes: {name}"));
