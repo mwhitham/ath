@@ -4,7 +4,7 @@
 
 use super::shared::{confirm_flags, proceed, required_argument, with_store, Open};
 use crate::cli::parse::Args;
-use crate::cli::runtime::{refuse, CommandResult, Context};
+use crate::cli::runtime::{refuse, CommandResult, Context, Failure};
 use crate::ids::new_record_id;
 use crate::import::{self, ImportOptions, ImportRoute, ProviderPreview};
 use crate::json;
@@ -29,8 +29,33 @@ pub fn log(context: &mut Context<'_>, args: &Args) -> CommandResult {
             actor,
             created_at: args.value("at").map(ToString::to_string),
             benchmark: args.value("benchmark").map(ToString::to_string),
+            answers: crate::follow_up::Answers {
+                answers: answer_pairs(&args.values("answer"), "--answer")?,
+                assumed: answer_pairs(&args.values("assume"), "--assume")?,
+            },
         };
-        let plan = plan_log_entry(store, &request, &mut new_record_id)?;
+        let mut request = request;
+        let mut plan = plan_log_entry(store, &request, &mut new_record_id)?;
+        // At a terminal, ask each open question once, in order. Enter skips it,
+        // and a skipped answer leaves its field empty (D298).
+        if !flags.json && !flags.yes && !flags.dry_run && context.is_interactive() && !plan.asked.open.is_empty() {
+            let total = plan.asked.open.len();
+            context.say(&format!(
+                "{total} follow-up question{}. Press Enter to skip any of them.",
+                if total == 1 { "" } else { "s" }
+            ))?;
+            for (index, question) in plan.asked.open.clone().iter().enumerate() {
+                let choices =
+                    if question.choices.is_empty() { "YYYY-MM-DD".to_string() } else { question.choices.join(" / ") };
+                let answer = context
+                    .ask(&format!("{} of {total}: {} [{choices}] ", index + 1, question.question))
+                    .unwrap_or_default();
+                if !answer.is_empty() {
+                    request.answers.answers.push((question.id.clone(), answer));
+                }
+            }
+            plan = plan_log_entry(store, &request, &mut new_record_id)?;
+        }
         // Each attachment file is read and checked now; it is written only
         // with the records, and linked to the batch's one report or entry.
         let paths: Vec<PathBuf> = args.values("attachment").iter().map(|path| context.resolve(path)).collect();
@@ -164,4 +189,15 @@ pub fn render_provider_preview(preview: &ProviderPreview) -> String {
         lines.push(format!("    skipped {} — {reason}{example}", skipped.count));
     }
     lines.join("\n")
+}
+
+/// `--answer <id>=<value>` pairs, in the order given.
+fn answer_pairs(values: &[String], flag: &str) -> Result<Vec<(String, String)>, Failure> {
+    values
+        .iter()
+        .map(|pair| match pair.split_once('=') {
+            Some((id, value)) if !id.trim().is_empty() => Ok((id.trim().to_string(), value.trim().to_string())),
+            _ => Err(refuse(format!("{flag} takes <question>=<answer>, such as one_full_rep=yes"))),
+        })
+        .collect()
 }

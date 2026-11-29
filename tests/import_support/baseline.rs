@@ -130,12 +130,18 @@ pub fn read_snapshot(connection: &Connection) -> Snapshot {
         .unwrap();
     let records = statement
         .query_map([], |row| {
+            let record_type: String = row.get(1)?;
+            let mut data = parse_json(row.get(4)?);
+            // The fields 3.0.0 adds on every import (`v3_0_0`).
+            if let Value::Object(map) = &mut data {
+                super::v3_0_0::as_2_1_0(&record_type, map);
+            }
             Ok(StoredRecord {
                 record_id: row.get(0)?,
-                record_type: row.get(1)?,
+                record_type,
                 current_revision: row.get(2)?,
                 is_deleted: row.get::<_, i64>(3)? == 1,
-                data: parse_json(row.get(4)?),
+                data,
                 extensions: parse_json(row.get(5)?),
             })
         })
@@ -197,6 +203,48 @@ pub fn read_snapshot(connection: &Connection) -> Snapshot {
         }
     }
     Snapshot { records, keys, route_points, attachments, attachment_links, links }
+}
+
+impl Snapshot {
+    /// The snapshot as a 2.1.0 FIT import would have left it: each FIT
+    /// workout's heart rate and route back inside it, and the recordings,
+    /// device settings, and new workout fields removed (`fit_fold`).
+    pub fn with_fit_as_2_1_0(mut self, connection: &Connection) -> Snapshot {
+        let readings = super::fit_fold::recordings(connection);
+        let mut removed = std::collections::HashSet::new();
+        let mut moved: Vec<(String, super::fit_fold::Recorded)> = Vec::new();
+        for record in &self.records {
+            if record.record_type == "device_recording" {
+                let workout = record.data["workout_session_id"].as_str().unwrap_or_default().to_string();
+                moved.push((workout, readings[&record.record_id].clone()));
+                removed.insert(record.record_id.clone());
+            }
+            if record.record_type == "intensity_reference" && super::fit_fold::is_fit_setting(&record.data) {
+                removed.insert(record.record_id.clone());
+            }
+        }
+        for record in &mut self.records {
+            if !super::fit_fold::is_fit_workout(&record.data) {
+                continue;
+            }
+            let Value::Object(data) = &mut record.data else { continue };
+            super::fit_fold::strip(data);
+            for (workout, (quantity, start_ms, values)) in &moved {
+                if *workout == record.record_id {
+                    super::fit_fold::fold_into(data, quantity, *start_ms, values);
+                    if quantity == "position" {
+                        for (order, point) in data["route"].as_array().unwrap().iter().enumerate() {
+                            self.route_points.push((record.record_id.clone(), order as i64, point.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        self.records.retain(|record| !removed.contains(&record.record_id));
+        self.keys.retain(|id, _| !removed.contains(id));
+        self.links.retain(|link| !removed.contains(&link.owner));
+        self
+    }
 }
 
 fn without_times(value: &Value) -> Value {

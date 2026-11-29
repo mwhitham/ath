@@ -95,6 +95,20 @@ pub fn write(directory: &Path) -> PathBuf {
         let mut changes = Changes::default();
         for create in step.get("creates").and_then(Value::as_array).into_iter().flatten() {
             let record_type = RecordType::parse(&text(create, "record_type")).expect("a record type");
+            // A device recording's readings sit beside its data in the history.
+            if let Some(readings) = create.get("readings").and_then(Value::as_array) {
+                changes.recording_readings.push(athleticstandard::store::recording::RecordingReadings {
+                    record_id: text(create, "record_id"),
+                    readings: readings
+                        .iter()
+                        .map(|pair| athleticstandard::model::Reading {
+                            offset_ms: pair[0].as_u64().expect("an offset"),
+                            value: athleticstandard::model::ReadingValue::Number(pair[1].as_f64().expect("a value")),
+                            duration_ms: None,
+                        })
+                        .collect(),
+                });
+            }
             changes.creates.push(NewRecord {
                 data: data(record_type, create),
                 extensions: None,

@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use ath_host::description::{generate, GENERATED_PATH};
+use ath_host::description::{generate, generated_path};
 
 fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().expect("the repository folder").to_path_buf()
@@ -15,7 +15,7 @@ fn repository() -> PathBuf {
 #[test]
 fn the_api_description_matches_the_operations() {
     let expected = generate();
-    let path = repository().join(GENERATED_PATH);
+    let path = repository().join(generated_path());
     if std::env::var("ATH_WRITE_GENERATED").as_deref() == Ok("1") {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, &expected).unwrap();
@@ -25,8 +25,9 @@ fn the_api_description_matches_the_operations() {
     if committed != expected {
         let first = committed.lines().zip(expected.lines()).position(|(a, b)| a != b);
         panic!(
-            "{GENERATED_PATH} does not match its generator (first differing line {first:?}). \
-             Run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the result."
+            "{} does not match its generator (first differing line {first:?}). \
+             Run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the result.",
+            generated_path()
         );
     }
 }
@@ -39,7 +40,7 @@ fn the_api_description_points_at_published_record_schemas() {
         for option in schemas[name]["anyOf"].as_array().unwrap() {
             let reference = option["$ref"].as_str().unwrap();
             let (file, pointer) = reference.split_once('#').unwrap();
-            let target = repository().join(GENERATED_PATH).parent().unwrap().join(file);
+            let target = repository().join(generated_path()).parent().unwrap().join(file);
             let schema: serde_json::Value =
                 serde_json::from_str(&fs::read_to_string(&target).unwrap_or_else(|_| panic!("{reference}"))).unwrap();
             assert!(schema.pointer(pointer).is_some(), "{reference} points at nothing");

@@ -263,7 +263,10 @@ fn every_typed_column_disagreement_is_found_and_repaired() {
     {
         let table = athleticstandard::store::encode::table_for(record.record_type());
         for (column, _) in athleticstandard::store::encode::typed_columns(&record.data) {
-            cases.push((record.record_id.clone(), table, column));
+            // The fixture is at an earlier schema step; a later column is not there.
+            if store.layout().has_column(table, column) {
+                cases.push((record.record_id.clone(), table, column));
+            }
         }
     }
     drop(store);

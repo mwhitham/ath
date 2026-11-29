@@ -208,3 +208,223 @@ describe("the 2.1.3 coach author", () => {
     });
   });
 });
+
+/**
+ * The 3.0.0 shapes and record types have no recorded vector. These cases hold
+ * the facade and the native validator to the same verdict on each new rule.
+ */
+describe("the 3.0.0 shapes and record types", () => {
+  const coach = { author_type: "coach", coach: "Example Coach", coach_id: "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f" };
+  const agent = { author_type: "agent", agent: "planner", model: "example-model" };
+  const at = "2026-11-20T12:00:00.000Z";
+  const id = "01890f3e-e7d3-7cc0-88c8-0000000000d1";
+  const authorship = (author: unknown, evidence: unknown[] = [], status = "active") => ({
+    author,
+    authored_at: at,
+    evidence,
+    content_version: 1,
+    status,
+  });
+  const evidence = [{ record_id: "01890f3e-e7d3-7cc0-88c8-0000000000d2", revision: 1 }];
+  const threshold = {
+    authorship: authorship(coach),
+    quantity: "threshold_power",
+    value: 250,
+    unit: "W",
+    sport: "cycling",
+    machine: "stationary_bike",
+    effective_date: "2026-11-20",
+    basis: "set",
+    method: "coach_set",
+  };
+  const event = {
+    authorship: authorship(coach),
+    title: "Race",
+    completion_status: "planned",
+    start_date: "2026-12-01",
+    segments: [{ label: "run", sport: "running", machine: "none", distance_m: 1000 }],
+  };
+  const approval = { authorship: authorship(coach), subjects: evidence };
+  const result = {
+    authorship: authorship({ author_type: "athlete" }, evidence),
+    calculation: "best-efforts",
+    method: "best_average_power",
+    parameters: [{ name: "durations_s", value: [300] }],
+    results: [{ name: "best_300_s", value: 281.5, unit: "W" }],
+  };
+  const block = (window_index: number, first: number, last: number, reading_count: number) => ({
+    window_index,
+    part: 0,
+    version: 1,
+    reading_count,
+    first_offset_ms: first,
+    last_offset_ms: last,
+    sha256: "0".repeat(64),
+  });
+  const recording = {
+    source_id: "01890f3e-e7d3-7cc0-88c8-0000000000d2",
+    received_at: at,
+    received_at_basis: "import_time",
+    quantity: "power",
+    unit: "W",
+    reading_kind: "instant",
+    start_at: at,
+    end_at: "2026-11-20T12:09:59.000Z",
+    input_start_timestamp: {
+      timestamp_text: at,
+      utc_offset_text: "Z",
+      utc_offset_meaning: "documented_recording_offset",
+      timestamp_basis: "source_instant",
+    },
+    window_ms: 300_000,
+    reading_count: 600,
+    pauses: [{ start_offset_ms: 120_000, end_offset_ms: 150_000 }],
+    blocks: [block(0, 0, 299_000, 300), block(1, 300_000, 599_000, 300)],
+  };
+  const record = (recordType: string, data: unknown) => ({
+    record_id: id,
+    created_at: at,
+    current_revision: 1,
+    is_deleted: false,
+    record_type: recordType,
+    data,
+  });
+  const packageAt = (version: string) => ({
+    athleticstandard_version: version,
+    database_id: "01890f3e-e7d3-7cc0-88c8-000000000001",
+    database_revision: 1,
+    records: [record("event", event)],
+    record_revisions: [
+      {
+        record_id: id,
+        revision: 1,
+        previous_revision: null,
+        became_known_at: at,
+        became_known_at_basis: "local_write",
+        changed_by: coach,
+        record_type: "event",
+        data: event,
+      },
+    ],
+    record_deletions: [],
+    record_erasure_markers: [],
+    record_import_keys: [],
+    measurement_series_files: [],
+  });
+  const cases: Array<{ schema: string; input: unknown; valid: boolean }> = [
+    { schema: "Sport", input: "cross_country_skiing", valid: true },
+    { schema: "Sport", input: "indoor_cycling", valid: false },
+    { schema: "Machine", input: "unknown", valid: true },
+    { schema: "MachineDetails", input: {}, valid: false },
+    { schema: "Environment", input: { humidity_pct: 40, indoor: true }, valid: true },
+    { schema: "Environment", input: { humidity_pct: 140 }, valid: false },
+    { schema: "Environment", input: {}, valid: false },
+    { schema: "After", input: { time_s: 3600 }, valid: true },
+    { schema: "After", input: { work_above_threshold_kj: 8 }, valid: false },
+    { schema: "After", input: { work_above_threshold_kj: 8, threshold_reference: evidence[0] }, valid: true },
+    { schema: "IntensityReferenceRecord", input: record("intensity_reference", threshold), valid: true },
+    { schema: "IntensityReferenceData", input: { ...threshold, unit: "kW" }, valid: false },
+    { schema: "IntensityReferenceData", input: { ...threshold, sport: undefined, machine: undefined }, valid: false },
+    { schema: "IntensityReferenceData", input: { ...threshold, basis: "test" }, valid: false },
+    {
+      schema: "IntensityReferenceData",
+      input: { ...threshold, basis: "recorded", authorship: authorship(coach, evidence) },
+      valid: true,
+    },
+    { schema: "IntensityReferenceData", input: { ...threshold, movement: "back squat" }, valid: false },
+    { schema: "EventRecord", input: record("event", event), valid: true },
+    { schema: "EventData", input: { ...event, segments: [] }, valid: false },
+    { schema: "EventData", input: { ...event, end_date: "2026-11-30" }, valid: false },
+    { schema: "ApprovalRecord", input: record("approval", approval), valid: true },
+    { schema: "ApprovalData", input: { ...approval, authorship: authorship(agent) }, valid: false },
+    { schema: "ApprovalData", input: { ...approval, authorship: authorship(coach, [], "draft") }, valid: false },
+    { schema: "ApprovalData", input: { ...approval, subjects: [] }, valid: false },
+    { schema: "CalculationResultRecord", input: record("calculation_result", result), valid: true },
+    {
+      schema: "CalculationResultRecord",
+      input: record("calculation_result", { ...result, authorship: authorship(coach, evidence) }),
+      valid: false,
+    },
+    { schema: "CalculationResultData", input: { ...result, authorship: authorship({ author_type: "athlete" }) }, valid: false },
+    { schema: "DeviceRecordingRecord", input: record("device_recording", recording), valid: true },
+    { schema: "DeviceRecordingData", input: { ...recording, unit: "kW" }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, quantity: "position", unit: "deg" }, valid: true },
+    { schema: "DeviceRecordingData", input: { ...recording, reading_count: 599 }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, window_ms: 3_600_001 }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, end_at: "2026-11-20T11:59:59.000Z" }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, blocks: [recording.blocks[1], recording.blocks[0]] }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, blocks: [block(0, 0, 300_000, 600)] }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, pauses: [{ start_offset_ms: 9, end_offset_ms: 8 }] }, valid: false },
+    { schema: "DeviceRecordingData", input: { ...recording, source_id: undefined }, valid: false },
+    { schema: "AthleticStandardPackage", input: packageAt("3.0.0"), valid: true },
+    { schema: "AthleticStandardPackage", input: packageAt("2.1.3"), valid: false },
+  ];
+
+  it("gets the same verdict from the facade and the native validator", async () => {
+    const facade = schemas as unknown as Record<string, ZodType>;
+    const native = await callAsync("model.validate_many", {
+      cases: cases.map((entry) => ({ schema: entry.schema, json_text: JSON.stringify(entry.input) })),
+    });
+    cases.forEach((entry, index) => {
+      const label = `${entry.schema} ${JSON.stringify(entry.input).slice(0, 80)}`;
+      expect(facade[entry.schema]!.safeParse(entry.input).success, `facade: ${label}`).toBe(entry.valid);
+      expect(native.items[index]!.valid, `native: ${label}`).toBe(entry.valid);
+    });
+  });
+});
+
+/**
+ * The 3.0.0 fields on earlier record types: blocks, targets, preferences,
+ * injury and illness reports, scores, and workout context.
+ */
+describe("the 3.0.0 fields on earlier record types", () => {
+  const block = (extra: Record<string, unknown>) => ({ block_type: "interval", title: "Work", ...extra });
+  const child = { block_type: "movement", title: "Burpees", planned_reps: 10 };
+  const percent = { quantity: "power", low: 88, high: 94, unit: "%", relative_to: "threshold_power" };
+  const report = (extra: Record<string, unknown>) => ({
+    report_type: "injury",
+    reported_at: "2026-08-12T08:00:00.000Z",
+    input_reported_at: { timestamp_missing_reason: "not_applicable", utc_offset_missing_reason: "not_applicable" },
+    reported_via: "text",
+    note: "Knee pain.",
+    ...extra,
+  });
+  const cases: Array<{ schema: string; input: unknown; valid: boolean }> = [
+    { schema: "PlannedSessionBlock", input: block({ group_format: "emom", round_interval_s: 60, blocks: [child] }), valid: true },
+    { schema: "PlannedSessionBlock", input: block({ group_format: "amrap", blocks: [child] }), valid: false },
+    { schema: "PlannedSessionBlock", input: block({ blocks: [child] }), valid: false },
+    {
+      schema: "PlannedSessionBlock",
+      input: block({ group_format: "rounds", round_count: 3, reps_by_round: [21, 15], blocks: [child] }),
+      valid: false,
+    },
+    { schema: "PlannedTarget", input: percent, valid: true },
+    { schema: "PlannedTarget", input: { ...percent, relative_to: "maximum_heart_rate" }, valid: false },
+    { schema: "PlannedTarget", input: { quantity: "load", low: 100, high: 100, unit: "kg" }, valid: false },
+    { schema: "PlannedTarget", input: { quantity: "cadence", low: 85, high: 95, unit: "rpm" }, valid: true },
+    { schema: "PlannedTarget", input: { quantity: "power", low: 300, high: 250, unit: "W" }, valid: false },
+    { schema: "AthleteReportData", input: report({ side: "left", problem_status: "new", training_impact: "reduced" }), valid: true },
+    { schema: "AthleteReportData", input: report({ report_type: "illness", side: "left" }), valid: false },
+    { schema: "AthleteReportData", input: report({ report_type: "soreness", onset: "gradual" }), valid: false },
+    { schema: "Score", input: { energy_kcal: 42 }, valid: true },
+    { schema: "Score", input: { power_w: 0 }, valid: false },
+    {
+      schema: "AthleteProfileData",
+      input: { preferences: { main_sports: ["rowing"], machine_defaults: [{ sport: "rowing", machine: "rowing_machine" }] } },
+      valid: true,
+    },
+    { schema: "AthleteProfileData", input: { preferences: {} }, valid: false },
+  ];
+
+  it("gets the same verdict from the facade and the native validator", async () => {
+    const facade = schemas as unknown as Record<string, ZodType>;
+    const native = await callAsync("model.validate_many", {
+      cases: cases.map((entry) => ({ schema: entry.schema, json_text: JSON.stringify(entry.input) })),
+    });
+    cases.forEach((entry, index) => {
+      const label = `${entry.schema} ${JSON.stringify(entry.input).slice(0, 80)}`;
+      expect(facade[entry.schema]!.safeParse(entry.input).success, `facade: ${label}`).toBe(entry.valid);
+      expect(native.items[index]!.valid, `native: ${label}`).toBe(entry.valid);
+    });
+  });
+});

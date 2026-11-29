@@ -257,6 +257,11 @@ model_enum! {
         SavedTrainingReview = "saved_training_review",
         Goal = "goal",
         NutritionModelInterpretation = "nutrition_model_interpretation",
+        IntensityReference = "intensity_reference",
+        Event = "event",
+        Approval = "approval",
+        CalculationResult = "calculation_result",
+        DeviceRecording = "device_recording",
     }
 }
 
@@ -747,24 +752,45 @@ model_object! {
         activity_type?: ActivityTypeBasis,
         value?: ValueBasis,
         route_summaries?: RouteSummariesBasis = literal("calculated_on_import"),
+        /// How a workout's machine was filled (D297). New in 3.0.0.
+        machine?: MachineBasis,
+    }
+}
+
+model_enum! {
+    /// Where a workout's machine came from (D297).
+    pub enum MachineBasis {
+        /// The source's own label.
+        Source = "source",
+        /// The athlete said so.
+        Athlete = "athlete",
+        /// The athlete's saved default for the sport.
+        PreferenceDefault = "preference_default",
+        /// An agent assumed it from context, because the athlete chose not to
+        /// be asked (D298).
+        Assumed = "assumed",
     }
 }
 
 // ---- Scores -------------------------------------------------------------
 
 model_object! {
-    /// A benchmark score: time, repetitions, or load.
+    /// A benchmark score: time, repetitions, load, or, from 3.0.0, mean
+    /// power, distance, or energy (D304). Zero is refused.
     pub struct Score {
         duration_s?: f64 = positive(),
         reps?: u64 = positive_int(),
         weight_kg?: f64 = positive(),
+        power_w?: f64 = positive(),
+        distance_m?: f64 = positive(),
+        energy_kcal?: f64 = positive(),
     }
     refine(refine_score)
 }
 
 fn refine_score(value: &Value, issues: &mut Vec<Issue>) {
-    if !has(value, "duration_s") && !has(value, "reps") && !has(value, "weight_kg") {
-        custom(issues, &[], "A score needs duration_s, reps, or weight_kg");
+    if !["duration_s", "reps", "weight_kg", "power_w", "distance_m", "energy_kcal"].iter().any(|key| has(value, key)) {
+        custom(issues, &[], "A score needs duration_s, reps, weight_kg, power_w, distance_m, or energy_kcal");
     }
 }
 
@@ -775,6 +801,9 @@ impl Score {
             "time" => self.duration_s,
             "reps" => self.reps.map(|reps| reps as f64),
             "load" => self.weight_kg,
+            "power" => self.power_w,
+            "distance" => self.distance_m,
+            "energy" => self.energy_kcal,
             _ => None,
         }
     }

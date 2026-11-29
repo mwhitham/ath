@@ -247,6 +247,18 @@ fn record_label(record: &CurrentRecord) -> String {
         RecordData::TrainingPlan(data) => data.title.clone(),
         RecordData::PlannedSession(data) => data.title.clone(),
         RecordData::Goal(data) => data.title.clone(),
+        RecordData::IntensityReference(data) => {
+            format!("{} {}{}", data.quantity.as_str(), number(data.value), data.unit)
+        }
+        RecordData::Event(data) => format!("{} on {}", data.title, data.start_date),
+        RecordData::Approval(data) => match data.subjects.len() {
+            1 => "approves 1 record".to_string(),
+            count => format!("approves {count} records"),
+        },
+        RecordData::CalculationResult(data) => format!("{} by {}", data.calculation, data.method),
+        RecordData::DeviceRecording(data) => {
+            format!("{} from {}, {} readings", data.quantity.as_str(), data.start_at, data.reading_count)
+        }
         _ => String::new(),
     }
 }

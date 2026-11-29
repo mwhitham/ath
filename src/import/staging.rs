@@ -18,7 +18,8 @@ use crate::error::{Error, Result};
 use crate::files;
 use crate::json::{self, Value};
 
-use super::candidate::{Candidate, KeyPart, MatchKey};
+use super::candidate::{Candidate, CandidateRule, KeyPart, MatchKey};
+use crate::model::BlockReadings;
 
 /// What matching decided for one candidate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +79,8 @@ pub(crate) struct StagedRow {
     /// and the label those lines start with.
     pub group_seq: Option<i64>,
     pub group_label: Option<String>,
+    /// The candidate's rule, as JSON.
+    pub rule_json: Option<String>,
 }
 
 /// A keyed route's group: one source object, file, or row whose records a
@@ -99,6 +102,8 @@ pub struct PlannedRecord {
     pub match_key: String,
     /// The complete record data that would be stored.
     pub data_json: String,
+    /// A device recording's readings, as stored block readings JSON.
+    pub readings_json: Option<String>,
 }
 
 /// What matching decided for one staged row.
@@ -147,7 +152,9 @@ CREATE TABLE candidates (
   match_key TEXT,
   collision_group TEXT,
   action TEXT,
-  current_revision INTEGER
+  current_revision INTEGER,
+  readings_json TEXT,
+  rule_json TEXT
 );
 CREATE UNIQUE INDEX candidates_plan_order ON candidates (section, position);
 CREATE TABLE stems (stem TEXT PRIMARY KEY, count INTEGER NOT NULL) WITHOUT ROWID;
@@ -162,7 +169,7 @@ CREATE TABLE conflicts (
 
 const ROW_COLUMNS: &str =
     "position, section, record_id, record_type, data_json, source_id, key_parts, numbered, ordinal, \
-     existing_record_id, group_seq, group_label";
+     existing_record_id, group_seq, group_label, rule_json";
 
 fn staged_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StagedRow> {
     Ok(StagedRow {
@@ -178,7 +185,22 @@ fn staged_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StagedRow> {
         existing_record_id: row.get(9)?,
         group_seq: row.get(10)?,
         group_label: row.get(11)?,
+        rule_json: row.get(12)?,
     })
+}
+
+/// A candidate rule as stored.
+fn rule_json(rule: &CandidateRule) -> String {
+    match rule {
+        CandidateRule::DeviceSetting { at } => json::to_string(&serde_json::json!({ "device_setting": { "at": at } })),
+    }
+}
+
+/// A stored candidate rule.
+pub(crate) fn parse_rule(text: &str) -> Option<CandidateRule> {
+    let value = json::parse(text).ok()?;
+    let at = value.pointer("/device_setting/at")?.as_str()?;
+    Some(CandidateRule::DeviceSetting { at: at.to_string() })
 }
 
 /// The JSON array of key parts; `null` marks the source ID. A literal key is
@@ -277,8 +299,9 @@ impl Staging {
         self.connection()
             .prepare_cached(
                 "INSERT INTO candidates (position, section, record_id, record_type, data_json, source_id, key_parts,
-                    numbered, ordinal, existing_record_id, route_points, group_seq, group_label)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                    numbered, ordinal, existing_record_id, route_points, group_seq, group_label, readings_json,
+                    rule_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             )?
             .execute(params![
                 position,
@@ -294,6 +317,8 @@ impl Staging {
                 candidate.route_points() as i64,
                 group.map(|group| group.seq),
                 group.map(|group| group.label.as_str()),
+                candidate.readings.as_ref().map(|readings| BlockReadings::from_readings(readings).to_json()),
+                candidate.rule.as_ref().map(rule_json),
             ])?;
         Ok(())
     }
@@ -416,7 +441,8 @@ impl Staging {
         let (section, position) = after.unwrap_or((-1, -1));
         let filter = actions.iter().map(|action| format!("'{}'", action.as_str())).collect::<Vec<_>>().join(", ");
         let mut statement = self.connection().prepare_cached(&format!(
-            "SELECT section, position, record_id, record_type, action, current_revision, match_key, data_json
+            "SELECT section, position, record_id, record_type, action, current_revision, match_key, data_json,
+                    readings_json
                FROM candidates
               WHERE action IN ({filter}) AND (section, position) > (?1, ?2)
               ORDER BY section, position LIMIT ?3"
@@ -433,6 +459,7 @@ impl Staging {
                         current_revision: row.get::<_, Option<i64>>(5)?.map(|revision| revision as u64),
                         match_key: row.get(6)?,
                         data_json: row.get(7)?,
+                        readings_json: row.get(8)?,
                     },
                 ))
             })?

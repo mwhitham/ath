@@ -104,7 +104,9 @@ pub fn published_trigger_names() -> Vec<String> {
             rest = &rest[index + "CREATE TRIGGER".len()..];
             let name: String =
                 rest.trim_start().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-            if !name.is_empty() {
+            // A table rebuild creates a trigger again under its published
+            // name (step 8 rebuilds records), so each name is listed once.
+            if !name.is_empty() && !names.contains(&name) {
                 names.push(name);
             }
         }

@@ -1,11 +1,12 @@
 //! Read-only views for people and agents: calendar ranges, sample series by
-//! day, and records with their history and links.
+//! day, device recording readings, and records with their history and links.
 //!
 //! Views return typed values whose JSON matches the 2.1.0 `--json` output.
 //! The `render_*` functions return the human text the 2.1.0 commands printed.
 //! Nothing here writes athlete data or prints.
 
 pub mod calendar;
+pub mod recordings;
 pub mod records;
 pub mod series;
 
