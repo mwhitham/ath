@@ -18,7 +18,7 @@ Status: **being built; not released.** The plan is [spec.md](spec.md).
 | 12 | Phone library plan, decisions D325–D333 ([plan](appendix/mobile-library-plan.md)) | done |
 | 13 | UniFFI crate, validation from the Swift package and the Android library | Mac and Android emulator pass; iPhone simulator not run |
 | 14 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | Mac and two Android emulators pass; iPhone simulator and iCloud not run |
-| 15 | Calculations from memory and SQLite through one reader interface | not started |
+| 15 | Calculations from memory and SQLite through one reader interface | Mac and two Android emulators pass; iPhone simulator not run |
 | 16 | Host client for Swift and Kotlin with browser sign-in | not started |
 | 17 | Release packaging, phone test runs, release gate | not started |
 
@@ -731,3 +731,38 @@ These follow the guide and the decisions. Each is open to review.
 - Not run: the iPhone simulator (it needs Xcode's license accepted on this machine),
   and the iCloud Drive picker on a signed-in device.
 
+## Step 15: calculations from memory and from a file
+
+- The calculation settings, methods, range arithmetic, receipts, calendar rules, and
+  shipped skills moved into the core, with the 3.0.0 workout operations, their
+  results, and the threshold outcomes. The desktop keeps the SQL in
+  `src/calculate/sqlite.rs`, `recorded.rs`, `recorded_inputs.rs`, and `window.rs`,
+  unchanged, and every existing calculation, golden, and query-plan test passed
+  without a change to an expected value.
+- `tests/calculate_readers.rs` runs the 42 worked examples and 71 requests over seven
+  synthetic cases on both readers and compares the complete results. The cases cover
+  equal times, deleted records and a deleted source, a manual source, a corrected
+  record, both Chicago clock changes, a missing profile timezone, provider periods with
+  several periods in one record and periods that start before local midnight, two
+  summaries of one type in one session, mixed units, workout drift on a deleted
+  session, linked and removed workouts, edited, malformed, coaching, and range skill
+  text, and the receipt cap at 1,000 and 1,001 inputs.
+- A memory snapshot does not hold device recordings, so the methods that read
+  recordings or intensity references are refused from memory with a message that says
+  to run them on a database (D326). 12 worked examples and 2 case requests get that
+  refusal; the test checks its exact text. The other 30 examples and 69 requests match.
+- The input limit holds on both readers at 100,000 inputs and refuses 100,001.
+- The phone bundle's calculation suite has 49 cases and 113 requests. Through the
+  database, all of them match the desktop. Through the memory snapshot, 99 match and
+  14 give the documented refusal. Both hold in Rust, in the Swift package on a Mac,
+  and in the Android library on both emulators. The coaching suite checks the 20
+  record-example blocks as 53 shape checks.
+- `applyWith` on a snapshot and on a `Database` takes the options of
+  `ath apply --set`, so a phone runs the threshold methods on a file.
+- Building `ath` alone (`cargo check -p athleticstandard --bin ath`) failed, because
+  the root manifest did not turn on the `ureq` JSON and `uuid` v4 features the sign-in
+  runtime uses; a workspace build got them from `host/`. The `cli` feature now turns
+  them on.
+- One clock fallback remains in range arithmetic: a calendar date that does not read
+  falls back to today. The calendar range check refuses such a date first, so no
+  request reaches it.

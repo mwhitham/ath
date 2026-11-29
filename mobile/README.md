@@ -58,6 +58,40 @@ thread, so call them away from the main thread. The binding resolves the system 
 in front of app folders (`/var` on iOS, `/data/user/0` on Android) before it opens a
 file. The desktop store refuses a path through a symbolic link.
 
+## Calculations
+
+Calculations run the desktop methods on records from memory or from a file
+([D326](../build-history/v3.0.0/decisions.md#d326-calculations-ask-for-their-data-through-one-reader-interface)).
+Both entry points give the desktop JSON: the `ath apply --json` object and the
+`ath calculate --json` receipt.
+
+- **From memory.** `RecordSnapshotBuilder` takes batches of current records as a JSON
+  array, the shape `listRecords` returns. Supply the sources, the athlete profile, and
+  the samples the calculation reads; deleted records may be included. A batch with an
+  invalid record or a repeated ID is refused and leaves the builder as it was.
+  `finish()` gives a `RecordSnapshot`, which cannot change and can be shared between
+  threads. The records supplied are all the data a calculation sees: a range input
+  whose source is missing is left out, and a missing profile means no saved timezone.
+- **From a file.** `Database.apply` and `Database.calculate` read the file inside one
+  read snapshot.
+- `apply(recordId, skill)` runs one calculation skill on one record. `skill` is
+  `CalculationSkill.Shipped(name)` for a skill shipped with the library, or
+  `CalculationSkill.Text(text)` for an edited copy. A coaching skill or a range
+  calculation is refused with the command that runs it.
+- `applyWith(recordId, skill, parameters)` takes the options of `ath apply --set`. A
+  threshold method may run without a record and takes `name=value` parameters, such
+  as `operation` and `end_date`. Every other skill needs a record and takes none.
+- A `RecordSnapshot` does not hold device recordings yet. The 3.0.0 methods that read
+  recordings or the intensity reference in effect, such as `heart-rate-zones`,
+  `training-load-heart-rate`, and the threshold methods, are refused from memory with a
+  message that says to run them on a database. Run them on a `Database`.
+- `calculate(request)` runs one of the eight range calculations. `RangeRequest` has the
+  options `ath calculate` takes; `RangeGroup.Ungrouped` is the desktop's `none`.
+- `shippedCalculationNames()` and `shippedSkillText(name)` read the shipped skills.
+
+Calendar days use the bundled timezone data, never the phone's own timezone, so the
+same request gives the same answer on every device.
+
 ### Where to keep the file
 
 Recommend local storage, and keep iCloud Drive and other locations selectable

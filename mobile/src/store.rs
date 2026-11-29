@@ -14,6 +14,7 @@
 //! symbolic link, so the binding resolves the folder's real path first. A
 //! database file that is itself a link is still refused.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -23,6 +24,7 @@ use athleticstandard::store::{CreateOptions, OpenOptions, Store};
 use athleticstandard::Error;
 use sha2::{Digest, Sha256};
 
+use crate::calculate::{CalculationSkill, RangeRequest};
 use crate::error::AthleticStandardError;
 use crate::validate::parse_json;
 
@@ -334,6 +336,51 @@ impl Database {
     /// A normal deletion that keeps history: `deleteRecord`.
     pub fn delete_record(&self, request: Vec<u8>) -> Result<Vec<u8>, AthleticStandardError> {
         self.json_operation("records.delete", &request)
+    }
+
+    /// Run a calculation skill on one current record of this file, inside one
+    /// read snapshot: the `ath apply --json` object as UTF-8 JSON.
+    pub fn apply(&self, record_id: String, skill: CalculationSkill) -> Result<Vec<u8>, AthleticStandardError> {
+        let text = skill.text()?;
+        self.with_store(|store| {
+            let result =
+                athleticstandard::calculate::apply_text(store.as_ref().expect("checked open"), &text, &record_id)?;
+            Ok(json::encode(&result).into_bytes())
+        })
+    }
+
+    /// Run a calculation skill on this file with the options of `ath apply
+    /// --set`, inside one read snapshot: a threshold method may run without a
+    /// record, and takes `name=value` parameters. Every other skill needs a
+    /// record and takes none.
+    pub fn apply_with(
+        &self,
+        record_id: Option<String>,
+        skill: CalculationSkill,
+        parameters: HashMap<String, String>,
+    ) -> Result<Vec<u8>, AthleticStandardError> {
+        let text = skill.text()?;
+        let parameters = crate::calculate::parameters(parameters);
+        self.with_store(|store| {
+            let result = athleticstandard::calculate::apply_text_with(
+                store.as_ref().expect("checked open"),
+                &text,
+                record_id.as_deref(),
+                &parameters,
+            )?;
+            Ok(json::encode(&result).into_bytes())
+        })
+    }
+
+    /// Run a named range calculation on this file, inside one read snapshot:
+    /// the `ath calculate --json` receipt as UTF-8 JSON.
+    pub fn calculate(&self, request: RangeRequest) -> Result<Vec<u8>, AthleticStandardError> {
+        let options = request.options()?;
+        self.with_store(|store| {
+            let receipt =
+                athleticstandard::calculate::calculate_range(store.as_ref().expect("checked open"), &options)?;
+            Ok(json::encode(&receipt).into_bytes())
+        })
     }
 
     /// Run one of the protocol operations a phone may run on this database,

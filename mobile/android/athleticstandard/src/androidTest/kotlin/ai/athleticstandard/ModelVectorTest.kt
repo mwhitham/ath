@@ -14,8 +14,13 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ModelVectorTest {
     @Test
-    fun everyModelVectorMatchesTheDesktop() {
-        val suite = FixtureBundle.suite("model-vectors")
+    fun everyModelVectorMatchesTheDesktop() = run("model-vectors")
+
+    @Test
+    fun everyCoachingRecordExampleMatchesTheDesktop() = run("coaching-records")
+
+    private fun run(name: String) {
+        val suite = FixtureBundle.suite(name)
         val cases = suite.getJSONArray("cases")
         val counts = suite.getJSONObject("counts")
         var run = 0
@@ -47,7 +52,7 @@ class ModelVectorTest {
                 }
             }
         }
-        Log.i("AthleticStandard", "model-vectors: $run run, $skipped skipped, ${failures.size} failed")
+        Log.i("AthleticStandard", "$name: $run run, $skipped skipped, ${failures.size} failed")
         assertEquals(counts.getInt("run"), run)
         assertEquals(counts.getInt("skipped"), skipped)
         assertEquals(counts.getInt("cases"), cases.length())

@@ -11,11 +11,16 @@
 
 uniffi::setup_scaffolding!();
 
+mod calculate;
 mod error;
 #[cfg(feature = "sqlite")]
 mod store;
 mod validate;
 
+pub use calculate::{
+    shipped_calculation_names, shipped_skill_text, CalculationSkill, RangeGroup, RangeOperation, RangeRecordKind,
+    RangeRequest, RecordSnapshot, RecordSnapshotBuilder,
+};
 pub use error::{AthleticStandardError, PathSegment, ValidationIssue};
 #[cfg(feature = "sqlite")]
 pub use store::{
