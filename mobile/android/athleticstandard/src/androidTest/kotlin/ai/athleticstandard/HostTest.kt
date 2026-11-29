@@ -103,7 +103,8 @@ class HostTest {
     fun anExpiredTokenIsRefreshedAndARefusedRefreshAsksForSignIn() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = KeystoreTokenStore(context, "test-${UUID.randomUUID()}")
-        val signIn = signIn("athlete-app", "refresh-${UUID.randomUUID()}", store)
+        val person = "refresh-${UUID.randomUUID()}"
+        val signIn = signIn("athlete-app", person, store)
         val tokens = store.load()!!
         store.save(tokens.copy(expiresAtMillis = System.currentTimeMillis() - 10_000))
         signIn.client().me()
@@ -113,7 +114,8 @@ class HostTest {
         assertTrue(refreshed.expiresAtMillis > System.currentTimeMillis())
 
         // The provider ends the person's sessions: the next refresh is refused.
-        val revoke = URL("$issuer/test/revoke-refresh-tokens").openConnection() as HttpURLConnection
+        // Only this person's, so a test on another device keeps its own.
+        val revoke = URL("$issuer/test/revoke-refresh-tokens?subject=$person").openConnection() as HttpURLConnection
         revoke.requestMethod = "POST"
         assertEquals(204, revoke.responseCode)
         store.save(refreshed.copy(expiresAtMillis = System.currentTimeMillis() - 10_000))

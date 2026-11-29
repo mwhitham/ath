@@ -195,10 +195,16 @@ async fn token(State(provider): State<Arc<Provider>>, Form(form): Form<HashMap<S
     }
 }
 
-/// Test control: forget every refresh token, as a provider does when a
-/// person's sessions are ended.
-async fn revoke_all(State(provider): State<Arc<Provider>>) -> StatusCode {
-    provider.refresh_tokens.lock().unwrap().clear();
+/// Test control: forget the refresh tokens of the person `subject` names, as a
+/// provider does when a person's sessions are ended, or every refresh token
+/// without one. Tests that run on several devices at once name their own
+/// person, so one device does not end another's sessions.
+async fn revoke_all(State(provider): State<Arc<Provider>>, Query(query): Query<HashMap<String, String>>) -> StatusCode {
+    let mut tokens = provider.refresh_tokens.lock().unwrap();
+    match query.get("subject") {
+        Some(subject) => tokens.retain(|_, grant| &grant.subject != subject),
+        None => tokens.clear(),
+    }
     StatusCode::NO_CONTENT
 }
 

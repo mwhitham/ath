@@ -121,7 +121,8 @@ struct HostTests {
     @Test func anExpiredTokenIsRefreshedAndARefusedRefreshAsksForSignIn() async throws {
         let environment = try TestEnvironment.load()
         let store = MemoryTokenStore()
-        let signIn = try await AthleticStandardHostTests.signIn(environment, client: "athlete-app", person: "refresh-\(UUID().uuidString)", store: store)
+        let person = "refresh-\(UUID().uuidString)"
+        let signIn = try await AthleticStandardHostTests.signIn(environment, client: "athlete-app", person: person, store: store)
         var tokens = try #require(try store.load())
         let firstRefresh = tokens.refreshToken
         tokens.expiresAt = Date().addingTimeInterval(-10)
@@ -134,7 +135,10 @@ struct HostTests {
         #expect(refreshed.expiresAt > Date())
 
         // The provider ends the person's sessions: the next refresh is refused.
-        var request = URLRequest(url: environment.issuer.appending(path: "test/revoke-refresh-tokens"))
+        // Only this person's, so a test running at the same time keeps its own.
+        var request = URLRequest(
+            url: environment.issuer.appending(path: "test/revoke-refresh-tokens")
+                .appending(queryItems: [URLQueryItem(name: "subject", value: person)]))
         request.httpMethod = "POST"
         _ = try await URLSession.shared.data(for: request)
         var expired = refreshed
