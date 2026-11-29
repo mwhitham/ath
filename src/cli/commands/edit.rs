@@ -150,6 +150,40 @@ pub fn correct(context: &mut Context<'_>, args: &Args) -> CommandResult {
             ids.extend(prepared.iter().map(|file| Value::String(file.record_id.clone())));
             fields.insert("attachment_ids".into(), Value::Array(ids));
         }
+        // A workout saved before 3.0.0 may hold a retired field. The
+        // correction drops it, and the preview says so and offers the
+        // maximum heart rate as an intensity reference (D301).
+        let mut dropped = Vec::new();
+        if current.record_type() == RecordType::WorkoutSession {
+            if let Value::Object(fields) = &mut data {
+                for field in crate::model::RETIRED_WORKOUT_FIELDS {
+                    if let Some(value) = fields.remove(field) {
+                        dropped.push((field, value));
+                    }
+                }
+            }
+        }
+        let dropped_preview: Vec<Value> = dropped
+            .iter()
+            .map(|(field, value)| {
+                let mut entry = vec![
+                    ("field", Value::String((*field).to_string())),
+                    ("value", value.clone()),
+                    ("reason", Value::String(crate::store::write::retired_field_message(field))),
+                ];
+                if *field == "maximum_heart_rate_bpm" {
+                    entry.push((
+                        "offered_intensity_reference",
+                        object(vec![
+                            ("quantity", Value::String("maximum_heart_rate".into())),
+                            ("value", value.clone()),
+                            ("unit", Value::String("bpm".into())),
+                        ]),
+                    ));
+                }
+                object(entry)
+            })
+            .collect();
         let attachment_preview = prepared
             .iter()
             .map(|file| {
@@ -168,8 +202,14 @@ pub fn correct(context: &mut Context<'_>, args: &Args) -> CommandResult {
             ("before", current.data.to_value()),
             ("after", data.clone()),
             ("attachments", Value::Array(attachment_preview)),
-            ("write_confirmed", Value::Bool(false)),
         ]);
+        let mut preview = preview;
+        if let Value::Object(fields) = &mut preview {
+            if !dropped_preview.is_empty() {
+                fields.insert("dropped_fields".into(), Value::Array(dropped_preview));
+            }
+            fields.insert("write_confirmed".into(), Value::Bool(false));
+        }
         context.say_json(&preview)?;
         if flags.json || !proceed(context, flags, "Write this correction?")? {
             return Ok(());

@@ -1,14 +1,15 @@
-# Athletic Standard Format Specification v2.1.3
+# Athletic Standard Format Specification v3.0.0
 
 **Status:** current format
 **Live local file:** `athlete.ath.sqlite`
 **Portable package:** `athlete.ath.json` plus generated files
-**Normative model:** the Rust record model in [`src/model/`](src/model/) and its
+**Normative model:** the Rust record model in [`core/src/model/`](core/src/model/) and its
 semantic checks
-**Generated JSON Schemas:** [`schema/2.1.3/`](schema/2.1.3/), generated from that
-model. The published 2.0.0, 2.1.0, 2.1.1, and 2.1.2 schemas stay in
+**Generated JSON Schemas:** [`schema/3.0.0/`](schema/3.0.0/), generated from that
+model. The published 2.0.0, 2.1.0, 2.1.1, 2.1.2, and 2.1.3 schemas stay in
 [`schema/2.0.0/`](schema/2.0.0/), [`schema/2.1.0/`](schema/2.1.0/),
-[`schema/2.1.1/`](schema/2.1.1/), and [`schema/2.1.2/`](schema/2.1.2/).
+[`schema/2.1.1/`](schema/2.1.1/), [`schema/2.1.2/`](schema/2.1.2/), and
+[`schema/2.1.3/`](schema/2.1.3/).
 
 Version 2.0.0 adds workout names, descriptions, text results, heart-rate
 samples, strength sets, route points, and `supplied_fields` for names the
@@ -38,6 +39,12 @@ database upgrades with `ath migrate` to SQL schema step 7, which adds four inter
 tables (section 7.3). The optional host program that uses them is planned in
 [`build-history/v2.1.3/spec.md`](build-history/v2.1.3/spec.md).
 
+Version 3.0.0 is planned in
+[`build-history/v3.0.0/spec.md`](build-history/v3.0.0/spec.md) and is being built.
+A version 2.1.3 database upgrades with `ath migrate` to SQL schema step 8. Step 8
+rebuilds the `records` table once, so that record types are rows in a lookup
+table, `record_types` (section 7.2). Every record and revision stays as it is.
+
 Athletic Standard is an open, local-first record for one athlete's training and
 recovery data. SQLite is the sole live local record. JSON is an explicit, complete
 package for export, import, inspection, and backup.
@@ -46,7 +53,7 @@ Local use needs no account, network connection, subscription, or hosted service.
 
 ## 1. One logical model, two encodings
 
-The Rust model in `src/model/` defines athlete-owned records. Each record shape is
+The Rust model in `core/src/model/` defines athlete-owned records. Each record shape is
 declared once there, and its checks include the rules JSON Schema cannot express
 ([semantic rules](build-history/v2.1.1/appendix/semantic-rules.md)). The npm package
 keeps Zod schemas with the same accepted and refused inputs for JavaScript callers.
@@ -119,7 +126,7 @@ Every current record has these fields:
 | Field | Type | Meaning |
 |---|---|---|
 | `record_id` | lowercase UUIDv7 | Stable logical record ID |
-| `record_type` | one of 24 values | Selects the typed `data` object |
+| `record_type` | one of 29 values | Selects the typed `data` object |
 | `created_at` | UTC timestamp | Time the Athletic Standard record was created |
 | `current_revision` | positive integer | Latest retained revision |
 | `is_deleted` | boolean | Whether normal deletion hides the record from current views |
@@ -371,6 +378,12 @@ A score is an object with at least one of:
 | `duration_s` | positive number |
 | `reps` | positive integer |
 | `weight_kg` | positive number |
+| `power_w` | positive number (3.0.0) |
+| `distance_m` | positive number (3.0.0) |
+| `energy_kcal` | positive number (3.0.0) |
+
+A zero score is refused. A higher score is better for power, distance, energy,
+reps, and load; a lower score is better for time (D249, D304).
 
 ### 5.7 Field basis
 
@@ -392,10 +405,32 @@ measured record an import or `ath log` writes from version 2.1.0 on has
 | | `aggregator_normalized`: a service that passed the data on, such as Open Wearables, chose the activity word |
 | `route_summaries` | `calculated_on_import`: the software calculated an Apple workout's elevation gain or kilometre splits from its route file |
 
+From 3.0.0 a workout may also have `field_basis.machine`: `source` (the source's
+own label), `athlete` (the athlete said so), `preference_default` (the athlete's
+saved default for the sport), or `assumed` (an agent assumed it from context
+because the athlete chose not to be asked) (D297, D298). It needs `machine`.
+
 A record written before version 2.1.0 has no `field_basis`. It stays valid.
 `ath migrate` does not add one.
 
-## 6. The 24 record types
+### 5.8 Sport, machine, environment, and after
+
+Version 3.0.0 adds shared shapes for training context (D295, D296). Each has one
+meaning wherever a record uses it. The record types that use them are added in
+the same version.
+
+| Shape | Values |
+|---|---|
+| `sport` | What the body is doing: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other` |
+| `machine` | The machine that produced the numbers: `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown`. Required wherever `sport` is present. `unknown` means the source did not say, and it never matches a threshold automatically |
+| `machine_details` | `manufacturer` and `model`, nonempty strings, at least one of them |
+| `environment` | The surroundings only: `altitude_m`, `temperature_c`, `humidity_pct` (0 to 100), `indoor` (boolean). At least one field |
+| `after` | What was already done, counted from the start of the session or event: `time_s`, `distance_m`, `work_kj`, `work_above_threshold_kj`, each zero or more, at least one of them. `threshold_reference` (`{record_id, revision}`) is required with `work_above_threshold_kj` and used only with it |
+
+The field that holds `after` says its role: a threshold applies after it, a block
+starts after it, a key effort comes after it.
+
+## 6. The 29 record types
 
 ### 6.1 `athlete_profile`
 
@@ -406,8 +441,16 @@ A record written before version 2.1.0 has no `field_basis`. It stays valid.
 | `sex` | no | `male` or `female` |
 | `display_units` | no | `metric` or `imperial` |
 | `default_time_zone` | no | valid IANA timezone |
+| `preferences` | no | preferences object (3.0.0) |
 
 Stored measurement units do not change with `display_units`.
+
+`preferences` holds the athlete's own statements (D297): `main_sports` (an array of
+`sport`), `machine_defaults` (an array of `{ sport, machine, machine_details? }`,
+one per sport), `follow_up_questions` (`ask_all`, `ask_required_only`, or
+`ask_none`), and `communication` (nonempty text about how the athlete wants to be
+spoken to). It needs at least one of them. An agent saves preferences only after
+the athlete confirms. They are not the excluded model preferences of section 10.
 
 ### 6.2 `source`
 
@@ -526,13 +569,35 @@ In addition to the measured fields:
 | `input_start_timestamp`, `input_end_timestamp` | yes | input timestamp receipts |
 | `activity_type` | no | nonempty string |
 | `name`, `description`, `text_result` | no | nonempty strings |
-| `maximum_heart_rate_bpm` | no | the athlete's known maximum, positive |
-| `resting_heart_rate_bpm` | no | the athlete's known resting rate, positive |
+| `maximum_heart_rate_bpm` | retired | refused on new writes from 3.0.0 (D301) |
+| `resting_heart_rate_bpm` | retired | refused on new writes from 3.0.0 (D301) |
 | `heart_rate_samples` | no | array of `{ offset_ms, bpm }` from the start |
 | `sets` | no | strength set array |
 | `route` | no | route point array |
 | `source_reported_summaries` | yes | source summary array |
 | `segments` | no | workout segment array |
+| `sport`, `machine`, `machine_details` | no | section 5.8 (3.0.0) |
+| `environment` | no | section 5.8 (3.0.0) |
+| `original_file` | no | `{ sha256, format, byte_count, file_name?, entry?, scope }` (3.0.0) |
+
+`original_file` is the fingerprint of the smallest file that holds the workout
+(D307). `format` is `fit`, `gpx`, `tcx`, `apple_health_export`, or `other`. `entry`
+is the path inside a zip. `scope` is `workout` or `account_export`. The file itself
+is not kept (D153).
+
+Device totals use standard summary names on the workout and on each segment (D304):
+`average_power` and `max_power` in W, `work` in kJ, `average_cadence` and
+`max_cadence` in rpm for cycling, steps/min for running and walking, and
+strokes/min for rowing, swimming, and cross-country skiing, and `average_speed` and
+`max_speed` in m/s.
+
+New writes refuse `maximum_heart_rate_bpm` and `resting_heart_rate_bpm` from
+version 3.0.0 (D301). A workout saved earlier stays valid with them, and its
+earlier revisions keep them. A correction drops both: `ath correct` lists them in
+its preview as `dropped_fields` and offers the maximum as an intensity reference.
+The athlete's maximum heart rate is an intensity reference. Resting heart rate
+comes from measured readings. The workout's own peak stays the `max_heart_rate`
+summary.
 
 A segment requires `label` and `source_reported_summaries`. It may have
 `start_offset_ms` and `end_offset_ms`.
@@ -604,7 +669,7 @@ or sleep score. It is not a sensor measurement.
 
 | Data field | Required | Type |
 |---|---|---|
-| `report_type` | yes | `sleep_quality`, `soreness`, `stress`, `mood`, `energy`, `note`, or `session_effort` |
+| `report_type` | yes | `sleep_quality`, `soreness`, `stress`, `mood`, `energy`, `note`, `session_effort`, `injury`, or `illness` |
 | `reported_at` | yes | normalized UTC timestamp |
 | `input_reported_at` | yes | input timestamp receipt |
 | `reported_via` | yes | `text`, `voice`, or `photo` |
@@ -615,8 +680,19 @@ or sleep score. It is not a sensor measurement.
 | `duration_seconds` | no | positive number of seconds |
 | `attachment_ids` | no | attachment UUIDv7 array |
 | `workout_session_id` | no | workout session UUIDv7 (2.1.2) |
+| `side` | no, injury only | `left`, `right`, or `both` (3.0.0) |
+| `onset` | no, injury or illness | `sudden` or `gradual` (3.0.0) |
+| `onset_date` | no, injury or illness | calendar date (3.0.0) |
+| `problem_status` | no, injury or illness | `new`, `ongoing`, or `resolved` (3.0.0) |
+| `training_impact` | no, injury or illness | `full`, `reduced`, or `none`, over the past 7 days (3.0.0) |
+| `first_report_id` | no, injury or illness | the first report of the same problem, an athlete report of the same type (3.0.0) |
 
 This record has no source field. Unknown fields are rejected.
+
+An `injury` or `illness` report holds what the athlete said about a problem that
+changes training (D310). It comes only from the athlete's own answers, including a
+device app's journal. It is not a diagnosis. Soreness after training stays a
+`soreness` report.
 
 A `session_effort` report is the athlete's rating of a whole training session, such
 as a session RPE. It needs `rating` and `rating_scale`. Its `duration_seconds` is
@@ -664,9 +740,10 @@ This is an authored record.
 | `authorship` | yes | authorship object |
 | `benchmark_key` | yes | lowercase letters, digits, hyphens, and underscores |
 | `benchmark_type` | yes | `named_wod`, `run`, `hyrox`, `lift`, or `custom` |
-| `score_type` | yes | `time`, `reps`, or `load` |
+| `score_type` | yes | `time`, `reps`, `load`, `power`, `distance`, or `energy` |
 | `definition` | yes | nonempty string |
 | `tags` | no | nonempty string array |
+| `score_duration_s` | for `power`, `distance`, and `energy` only | positive number of seconds: how long the test lasts (3.0.0) |
 
 ### 6.15 `prediction`
 
@@ -743,6 +820,7 @@ This is an authored record.
 | `title` | yes | nonempty string |
 | `objective` | no | nonempty string |
 | `start_date`, `end_date` | no | calendar dates |
+| `event_id` | no | the event the plan prepares for (3.0.0) |
 
 Storing a plan does not authorize the CLI or an agent to prescribe training.
 
@@ -761,12 +839,44 @@ This is an authored record.
 | `blocks` | yes | planned block array |
 | `completion_status` | yes | `planned`, `completed`, `skipped`, or `cancelled` |
 | `completed_workout_session_id` | no | workout session UUIDv7 |
+| `sport`, `machine`, `machine_details` | no | section 5.8 (3.0.0) |
 
 At least one of `scheduled_date` and `scheduled_start_at` is required.
 
 A block requires `block_type` and `title`. It may contain `instructions`,
 `planned_duration_s`, `planned_distance_m`, `planned_reps`, and
-`planned_weight_kg`.
+`planned_weight_kg`. From 3.0.0 it may also contain (D300):
+
+| Block field | Type | Meaning |
+|---|---|---|
+| `blocks` | block array | Child blocks, at most two levels deep |
+| `group_format` | `rounds`, `amrap`, `emom`, or `for_time` | How the group runs. Required with `blocks` |
+| `round_count` | positive integer | Required for `rounds`; allowed for `emom` and `for_time` |
+| `time_cap_s` | positive number | Required for `amrap`; allowed for `for_time` |
+| `round_interval_s` | positive number | Required for `emom` |
+| `block_role` | `warm_up`, `work`, `recovery`, `rest`, or `cool_down` | |
+| `movement` | nonempty string | The same words as strength sets |
+| `sport`, `machine`, `machine_details` | section 5.8 | |
+| `reps_by_round` | positive integer array | One number for each round |
+| `planned_energy_kcal` | positive number | A calorie amount, such as on a rowing machine |
+| `ends_by` | `time`, `distance`, `reps`, `energy`, or `open` | What ends the block |
+| `targets` | target array, at least one | |
+| `after` | after (section 5.8) | The block starts after this |
+
+A target is `{ quantity, low, high, unit, relative_to?, relative_to_record?, method? }`.
+`quantity` is `power`, `heart_rate`, `speed`, `cadence`, `load`, `effort`, or
+`work_capacity_used`. One value is the same number in `low` and `high`. `unit` is the
+quantity's unit (W, bpm, m/s; rpm, steps/min, or strokes/min for cadence; kJ for
+work capacity used; the name of a rating scale for effort) or `%`. A `%` target
+names `relative_to`, an intensity-reference quantity that fits the target, and may
+pin one record with `relative_to_record`. A `load` target is always a percent of
+`one_rep_max`; a fixed load stays in `planned_weight_kg`. A `work_capacity_used`
+target names its `method`.
+
+A percent target uses the intensity reference in effect on the session date, as
+known when the session started, unless it pins one record (section 6.25). The
+resolved numbers are not stored. A block with a target relative to a threshold
+needs a sport and machine on itself, a parent block, or the session.
 
 The planned session owns the optional completion link. The measured workout does
 not store a second link back.
@@ -805,6 +915,10 @@ This is an authored record.
 | `target_date` | no | calendar date |
 | `target_benchmark_definition_id` | no | benchmark definition UUIDv7 |
 | `target_score` | no | score |
+| `event_id` | no | the event this goal is for (3.0.0) |
+
+A goal with `event_id` has no `target_date`; it takes its date from the event.
+Several goals can share one event (D299).
 
 ### 6.24 `nutrition_model_interpretation`
 
@@ -821,6 +935,162 @@ This is an authored record.
 The athlete's original nutrition claim remains in the linked source-free
 `nutrition_entry`.
 
+### 6.25 `intensity_reference`
+
+This is an authored record, new in 3.0.0 (D294, D318, D319). It holds one dated
+value that training intensity is set against. A threshold is a judgment or an
+estimate, so it is authored. The test it came from stays a measured record.
+
+| Data field | Required | Type |
+|---|---|---|
+| `authorship` | yes | authorship object. Evidence lists the tests, workouts, or device values it came from |
+| `quantity` | yes | one of the quantities below |
+| `value` | yes | positive number |
+| `unit` | yes | the unit the quantity fixes |
+| `sport`, `machine` | for every quantity except `maximum_heart_rate` and `one_rep_max` | section 5.8 |
+| `machine_details` | no | section 5.8 |
+| `movement` | for `one_rep_max` only | nonempty string, the same words as strength sets |
+| `effective_date` | yes | calendar date |
+| `basis` | yes | `test`, `model`, `device`, `set`, or `recorded` |
+| `method` | yes | nonempty string from an open list, naming the test or model |
+| `environment`, `after` | no | section 5.8: a value for given conditions |
+| `note` | no | nonempty string |
+
+| `quantity` | Unit |
+|---|---|
+| `threshold_power`, `peak_power`, `aerobic_threshold_power` | W |
+| `threshold_heart_rate`, `maximum_heart_rate`, `aerobic_threshold_heart_rate` | bpm |
+| `threshold_speed`, `aerobic_threshold_speed` | m/s |
+| `one_rep_max` | kg |
+| `work_capacity_above_threshold` | kJ |
+| `distance_capacity_above_threshold` | m |
+| `time_to_exhaustion` | s |
+
+`basis: test` and `basis: recorded` need at least one evidence reference.
+`recorded` means the value was taken from the athlete's own ordinary recordings,
+such as the highest heart rate held for 5 seconds.
+
+The value in effect on a date: among the values known at that time, with the same
+quantity, sport, machine, and movement, with `authorship.status: active`, and with
+no `environment` or `after`, the one with the latest `effective_date` on or before
+the date. A tie is refused. `machine: unknown` never matches. A value with
+`environment` or `after` is used only when a plan or an app names it.
+
+### 6.26 `event`
+
+This is an authored record, new in 3.0.0 (D299). It describes a race or
+competition.
+
+| Data field | Required | Type |
+|---|---|---|
+| `authorship` | yes | authorship object |
+| `title` | yes | nonempty string |
+| `completion_status` | yes | `planned`, `completed`, `skipped`, `did_not_finish`, or `cancelled` |
+| `start_date` | yes | calendar date |
+| `end_date` | no | calendar date, not before `start_date` |
+| `start_at` | no | normalized UTC timestamp |
+| `priority` | no | `A`, `B`, or `C` |
+| `event_type` | no | nonempty string |
+| `segments` | yes | at least one `{ label, sport, machine, machine_details?, distance_m?, expected_duration_s? }` |
+| `expected_environment` | no | environment (section 5.8) |
+| `key_efforts` | no | array of `{ description, after?, expected_duration_s? }` |
+| `description` | no | nonempty string |
+| `result_record_ids` | no | workout session or benchmark result UUIDv7s, each once |
+
+`completion_status` records what happened at the event. `authorship.status`
+records whether the record is in effect. Segment labels match the result's segment
+labels, so plan and result line up. A sport's own details go in its extension,
+which may sit on the event.
+
+### 6.27 `approval`
+
+This is an authored record, new in 3.0.0 (D293). It lists the exact record versions
+a coach or the athlete approved.
+
+| Data field | Required | Type |
+|---|---|---|
+| `authorship` | yes | authorship object. The author is a coach or the athlete. `status` is `active` or `cancelled` |
+| `subjects` | yes | at least one `{ record_id, revision }`, each once. Each names an authored record other than an approval |
+| `note` | no | nonempty string |
+
+An approval covers only the versions it names. A new version of a subject is not
+approved until approved again. Withdrawing an approval saves a new revision with
+`status: cancelled`. Erasing a subject erases its approvals. An agent or a tool
+cannot author an approval.
+
+### 6.28 `calculation_result`
+
+This is an authored record, new in 3.0.0 (D308). It saves one calculation result,
+only when someone asks, after a preview.
+
+| Data field | Required | Type |
+|---|---|---|
+| `authorship` | yes | authorship object. Evidence lists every record and revision the calculation read, at least one |
+| `calculation` | yes | nonempty string: the calculation's name |
+| `method` | yes | nonempty string: the operation name (D230) |
+| `method_file_sha256` | no | SHA-256 of the calculation file that ran |
+| `parameters` | yes, may be empty | array of `{ name, value }`, every setting the method used, each name once |
+| `period_start`, `period_end` | no | calendar dates, end not before start |
+| `results` | yes | at least one `{ name, value, unit }` |
+| `note` | no | nonempty string |
+
+A saved result does not change when its inputs change. A stale result is visible
+through its evidence, which names the exact revisions it read.
+
+`ath apply <calculation> --save` previews the result a run would save, and `--save
+--yes` saves it, with every number in the run's result as a `{ name, value, unit }`
+and every record it read as evidence. A true or false label is saved as 1 or 0
+with unit `boolean`.
+
+### 6.29 `device_recording`
+
+This is a measured record, new in 3.0.0 (D305). It is one device's recording of one
+quantity, such as one power meter's power for one ride. A route is its own
+recording, so it can be erased without touching power.
+
+In addition to the measured fields:
+
+| Data field | Required | Type |
+|---|---|---|
+| `quantity` | yes | `heart_rate`, `power`, `cadence`, `speed`, `distance`, `altitude`, `temperature`, or `position` |
+| `unit` | yes | bpm, W, rpm or steps/min or strokes/min for cadence, m/s, m, m, °C, or deg for position |
+| `reading_kind` | yes | `instant`, `interval_total`, `interval_held`, or `counter` (a running total since the start, such as distance) |
+| `start_at` | yes | the instant offset 0 stands for |
+| `end_at` | yes | the last instant a reading covers |
+| `input_start_timestamp` | yes | input timestamp receipt |
+| `window_ms` | yes | the length of every block window, 1 to 3,600,000 ms |
+| `reading_count` | yes | the number of readings, the sum of the blocks' counts |
+| `workout_session_id` | no | the workout it belongs to |
+| `source_device_id` | no | the device that recorded it |
+| `computed_by_source` | no | true when the source worked the values out instead of measuring them |
+| `pauses` | no | array of `{ start_offset_ms, end_offset_ms }`: timer stops |
+| `blocks` | yes | array of `{ window_index, part, version, reading_count, first_offset_ms, last_offset_ms, sha256 }`, in window and part order |
+
+The readings are not in the record's data. They are stored in blocks (section
+7.2), each covering a fixed window of `window_ms` counted from `start_at`. `ath`
+chooses the window once for each recording so a normal window holds about 300
+readings. A window with more than 2,000 readings or 256 KiB of readings splits into
+parts; its neighbours do not change. An empty window has no block. `blocks` lists
+the blocks of the revision: `version` is the revision that wrote each one, and
+`sha256` is the SHA-256 of its stored readings. A correction writes new versions of
+the changed blocks only, and every earlier revision keeps the blocks it used.
+
+A reading has an offset in milliseconds from `start_at`, a value, and, for an
+interval reading, a duration. A position value is `[latitude, longitude]` in
+degrees. Readings with the same offset keep their order. A measured zero is a
+reading with the value 0, a gap is the absence of readings, and a timer stop is a
+pause; the three stay distinct.
+
+Erasing a workout erases its recordings. Erasing a route recording erases the
+results built from it and leaves the other recordings. When a workout that stays
+holds a route inside it, from before 3.0.0, the erasure preview names it under
+`also_holding_locations`.
+
+Who may write the new types: a coach may author `intensity_reference`, `event`,
+and `approval` records, as well as `coaching_note`, `training_plan`, and
+`planned_session` records (D255, 3.0.0 spec section 4.12). A package that declares
+a version before 3.0.0 cannot contain a record of a 3.0.0 type.
+
 ## 7. SQLite encoding
 
 ### 7.1 Database metadata
@@ -831,7 +1101,7 @@ The athlete's original nutrition claim remains in the linked source-free
 |---|---|
 | `application_marker` | `ATH1` |
 | `sql_schema_version` | Positive SQL migration version |
-| `athleticstandard_version` | `2.1.3` |
+| `athleticstandard_version` | `3.0.0` |
 | `database_id` | Stable UUIDv7 database ID |
 | `created_at` | Database creation timestamp |
 
@@ -853,7 +1123,10 @@ Local files use WAL mode. Every athlete-data write uses one transaction.
 ### 7.2 Generic record tables
 
 `records` stores `record_id`, `record_type`, `current_revision`, `created_at`, and
-`is_deleted`.
+`is_deleted`. From SQL schema step 8, `record_type` refers to a row of
+`record_types`, which lists every record type of the version (D292). The database
+no longer refuses an unlisted type with a CHECK constraint, so `ath check` compares
+the rows of `record_types` with the version's list.
 
 `record_revisions` stores every complete revision as `record_json`, with its type,
 number, prior revision, knowledge time, knowledge-time basis, and change actor.
@@ -889,6 +1162,10 @@ The current typed tables are:
 | `saved_training_review` | `saved_training_reviews` |
 | `goal` | `goals` |
 | `nutrition_model_interpretation` | `nutrition_model_interpretations` |
+| `intensity_reference` | `intensity_references` |
+| `event` | `events` |
+| `approval` | `approvals` |
+| `calculation_result` | `calculation_results` |
 
 Each typed table stores indexed fields in named columns and the complete current
 logical `data` object in `data_json`. The typed row and latest revision are updated
@@ -906,6 +1183,47 @@ Ordered nested values use child tables:
 - `authored_record_evidence`
 - `prediction_error_causes`
 - `planned_session_blocks`
+- `event_segments` (from SQL schema step 8)
+- `calculation_result_values` (from SQL schema step 8)
+- `record_links` (from SQL schema step 8)
+- `device_recording_blocks` (from SQL schema step 8)
+
+`device_recording_blocks` holds every version of every block of every recording:
+`recording_id`, `window_index`, `part`, `valid_from_revision` (the revision that
+wrote it), `valid_to_revision` (the revision that replaced or removed it, or null
+for a current block), `quantity`, `first_ms` and `last_ms` (the instants of its
+first and last reading, in milliseconds since 1970), `reading_count`, `sha256`, and
+`readings_json` (`{ "offsets_ms": [...], "values": [...], "durations_ms": [...] }`).
+A block version never changes after it is written, except that
+`valid_to_revision` is set once. Unlike the other child tables, it keeps history.
+
+A block spans at most one window, and a window is at most 3,600,000 ms long. So the
+current blocks that hold a reading between `t0` and `t1` are:
+
+```sql
+SELECT recording_id, readings_json FROM device_recording_blocks
+WHERE quantity = ? AND valid_to_revision IS NULL
+  AND first_ms BETWEEN ?t0 - 3600000 AND ?t1 AND last_ms >= ?t0;
+```
+
+This seeks the index `device_recording_blocks_current_idx` and reads only those
+blocks. The view `sql_v8_current_recording_readings` gives one row per current
+reading, for a reader that filters by recording.
+
+`record_links` holds the references a record makes to other records from inside its
+data: the versions an approval names (`approval_subject`), an event's results
+(`event_result`), a target pinned to one intensity reference (`target_reference`),
+and the threshold an `after` value counts work from (`after_threshold`). Its columns
+are `owner_record_id`, `link_order`, `link_role`, `linked_record_id`, and
+`linked_revision`, which is null when the reference names a record and not one
+revision. A write checks that each link names a record of the kind its role allows.
+Erasure follows these links.
+
+Step 8 also adds nullable columns where readers filter on a new field:
+`goals.event_id`, `training_plans.event_id`, `athlete_reports.first_report_id`,
+`sport` and `machine` on `workout_sessions` and `planned_sessions`, and
+`workout_sessions.original_file_sha256`, the `original_file.sha256` an import uses
+to find a renamed copy of a file it already read.
 
 These child rows belong to their parent record state. They do not get independent
 record IDs. Correcting one creates a revision of the parent.
@@ -952,10 +1270,13 @@ series/
   <source-id>-<quantity>-000001.ath-series.json
 attachments/
   <stored attachment files>
+recordings/
+  <recording-id>.ath-recording.json
 export-manifest.json
 ```
 
-The `series/` and `attachments/` directories are present only when needed. One
+The `series/`, `attachments/`, and `recordings/` directories are present only when
+needed. One
 source and quantity can occupy several numbered files. Import finds them through
 `measurement_series_files`.
 
@@ -1011,6 +1332,21 @@ All revisions of a sample stay in the file chosen by its current source, quantit
 and time. Erasure markers stay in the main document because an erased sample no
 longer has source, quantity, or time values.
 
+### 8.2a Device recording files
+
+From 3.0.0, each `device_recording` has one file,
+`recordings/<recording-id>.ath-recording.json`, with exactly three fields:
+`athleticstandard_version` (3.0.0 or later), `recording_id`, and `blocks`. Each
+block has `window_index`, `part`, `valid_from_revision`, `valid_to_revision` (a
+revision or null), `reading_count`, `sha256`, and `readings_json`, the stored text
+of its readings. The file holds every version of every block. The manifest lists
+each file with its hash.
+
+An import refuses a recording file that is missing or not in the manifest, a block
+whose readings do not match its `sha256` or count, a revision that names a block
+the file does not hold at that revision, and a block that no revision uses. Nothing
+is written before the whole package passes.
+
 ### 8.3 Attachments
 
 Every current non-deleted attachment record must have matching bytes in the
@@ -1030,6 +1366,7 @@ The manifest has:
 | `files` | file entries |
 | `record_counts` | one count entry per record type |
 | `erasure_marker_count` | nonnegative integer |
+| `partial` | optional `true` |
 
 Each file entry contains `file`, `sha256`, and `byte_count`.
 
@@ -1041,6 +1378,11 @@ file, not the manifest itself. `exported_at` is absent by default. The reference
 writer uses UTF-8, two-space indentation, sorted object keys, stable array ordering,
 and one final newline. Two exports of the same database revision with the same
 explicit options are byte-identical.
+
+`partial: true` marks a package that holds only some records of its database, each
+with its complete history, as a sync sends them (D313). Its counts cover only those
+records. It merges only into the database named by `source_database_id`. It never
+restores an empty database.
 
 ### 8.5 Complete history rules
 
@@ -1093,6 +1435,23 @@ remain separate.
 Provider scores and source-reported summaries are retained as facts reported by a
 source. They do not replace the samples that support another question.
 
+## 9a. References to records
+
+A reference from outside a record names three things: the database ID, the record
+ID, and the revision (D311). Its text form is
+`athleticstandard:<database_id>/<record_id>@<revision>`. Inside a record a reference
+stays `{ record_id, revision }`. Nothing enforces a reference across databases, so
+`ath lookup` answers one of:
+
+| Answer | Meaning |
+|---|---|
+| `available` | The revision is the record's current one. |
+| `changed_since` | A later revision exists; the referenced revision is kept. |
+| `deleted` | The record was deleted; its revisions are kept. |
+| `erased` | The record was erased; only a marker without values is left. |
+| `not_found` | This database has no such record, or no such revision of it. |
+| `wrong_database` | The reference names another database. |
+
 ## 10. Import, export, and restore behavior
 
 Provider and package imports preview before writing. `--yes` applies a
@@ -1105,8 +1464,35 @@ A v1 package import:
   and erasure markers;
 - refuses unknown fields and records it cannot represent;
 - does not delete a local record merely because the package omits it;
-- accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, or `2.1.3` package;
+- accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, or `3.0.0` package;
 - refuses prerelease Athletic Standard versions below `1.0.0`.
+
+A FIT activity file (3.0.0) becomes one workout per session. The workout gets
+`sport` and `machine` from the session's sport and sub-sport, the device's totals
+under the standard summary names, one segment per lap, the weather as
+`environment`, and `original_file`. Each quantity the file's records hold becomes a
+`device_recording` linked to the workout: heart rate, position, power, cadence,
+speed, distance, altitude, and temperature. A reserved FIT value is a gap, a stored
+zero stays a zero, and a timer stop is a pause. Running and walking cadence is
+doubled to steps per minute. A developer field fills a standard field only when it
+says which one it stands for. The device's zone settings become `intensity_reference`
+records with `basis: device`, authored by `ath`, only when the device's own value
+changed (D303); a session's zone record wins over the file's zone settings, which
+win over the session's threshold power (D323). A device's maximum heart rate setting
+is not saved over a maximum from a test, the recordings, or a person (D321). A file
+whose fingerprint is already stored under another name is left out with the stored
+record's ID.
+
+Every provider import fills a workout's `sport` and `machine` from the source's
+label, with `field_basis.machine: source`; an `unknown` machine then takes the
+athlete's saved default for the sport, with `field_basis.machine:
+preference_default` (D297). An Apple Health workout also gains `environment` from
+its indoor flag and the weather, and its `WorkoutStatistics` totals; its cycling
+power, cadence, and speed become device recordings, and Apple's cycling threshold
+power estimate an `intensity_reference` with `basis: device`. A WHOOP journal "yes"
+to feeling sick is an `illness` report, and a "yes" to an injury or pain question an
+`injury` report (D310). A Strava row's original FIT upload is read as a FIT file
+whose readings join the row's workout.
 
 An empty destination at database revision zero adopts the package database ID and
 exact database revision. A nonempty destination may merge only a package with the
@@ -1172,20 +1558,27 @@ backup operation. A closed, checkpointed database may be copied.
 
 ## 13. Version behavior
 
-The program, the record, and the database use one version, `2.1.3` (D152, D184,
-D208, D227, D254). The portable document, generated series files, export manifest,
-and live database metadata all carry that version.
+The program, the record, and the database use one version, `3.0.0` (D152, D184,
+D208, D290). The portable document, generated series files, export manifest, and
+live database metadata all carry that version.
 
-A minor version only adds optional fields. A patch version adds no field. Versions
-2.1.2 and 2.1.3 are recorded exceptions. Version 2.1.2 (D227) adds optional fields
-and the `session_effort` report type, and removes or changes nothing. Version 2.1.3
-(D254) adds one author variant and four internal tables, and removes or changes
-nothing. A `2.0.0` record has no `field_basis` and stays valid, and every 2.1.1 and
-2.1.2 record is valid 2.1.3 data. A package with a coach author declares 2.1.3 or
-later. `ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, or `2.1.2` database to
-`2.1.3` without changing its records. Software before 2.1.1 refuses a database at SQL
-schema step 5, software before 2.1.2 refuses one at step 6, and software before 2.1.3
-refuses one at step 7.
+The version number says what kind of change a release makes (D290):
+
+- **Patch:** fixes only. The format does not change.
+- **Minor:** additions only. All existing data stays valid. New optional fields,
+  new record types, new values in a list, and new tables are minor changes.
+- **Major:** something existing data or programs relied on changes or goes away,
+  such as removing or refusing a field, renaming, or changing a unit or a meaning.
+
+Versions 2.1.2 and 2.1.3 were released under the earlier rule, which named only
+optional fields, and are recorded exceptions to it (D227, D254). Version 3.0.0 is
+major because new writes refuse two workout fields (D301). Every 2.x record that
+does not use them stays valid 3.0.0 data.
+
+`ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, or `2.1.3` database to
+`3.0.0` without changing its records. Software before 2.1.1 refuses a database at SQL
+schema step 5, software before 2.1.2 refuses one at step 6, software before 2.1.3
+refuses one at step 7, and software before 3.0.0 refuses one at step 8.
 
 Normative package and record data objects are strict. Unknown fields are rejected.
 The v1 importer refuses Athletic Standard `0.x` documents without modifying them.

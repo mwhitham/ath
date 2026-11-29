@@ -6,7 +6,7 @@
  *
  * Usage:
  *
- *   node packages/npm/scripts/pack.mjs --native-dir <dir> [--out <dir>]
+ *   node packages/npm/scripts/pack.mjs --native-dir <dir> --core <file> [--out <dir>]
  *   node packages/npm/scripts/pack.mjs --native <target>=<file> ... [--out <dir>]
  *   node packages/npm/scripts/pack.mjs --native darwin-arm64=target/release/ath --allow-missing-targets
  *
@@ -23,12 +23,18 @@
  *    File modes do not matter. Artifact downloads drop them, and the packed
  *    copies get mode 0755. --native <target>=<file> names one file and wins
  *    over --native-dir for that target.
- * 2. The repository's JSON Schema files schema/<version>/athleticstandard.schema.json,
+ * 2. The WebAssembly core (D312), built at the repository root with
+ *    `cargo build -p athleticstandard-wasm --target wasm32-unknown-unknown
+ *    --release --locked` and checked by `tests/wasm_gate.rs`, given with
+ *    --core target/wasm32-unknown-unknown/release/athleticstandard_wasm.wasm.
+ *    It is copied to core/athleticstandard_core.wasm. --allow-missing-targets
+ *    also lets a local check leave it out.
+ * 3. The repository's JSON Schema files schema/<version>/athleticstandard.schema.json,
  *    export-manifest.schema.json, and measurement-series.schema.json. They are
  *    committed and checked by tests/generated.rs.
- * 3. This package's Node dependencies (`npm ci` in packages/npm), for the
+ * 4. This package's Node dependencies (`npm ci` in packages/npm), for the
  *    TypeScript compiler.
- * 4. Node with its bundled npm.
+ * 5. Node with its bundled npm.
  *
  * Every target is required. --allow-missing-targets packs only the targets
  * given, for a local check on one machine. That tarball must not be published.
@@ -86,6 +92,7 @@ function readOptions() {
       options: {
         "native-dir": { type: "string" },
         native: { type: "string", multiple: true, default: [] },
+        core: { type: "string" },
         out: { type: "string", default: join(packageDirectory, "pack-output") },
         "allow-missing-targets": { type: "boolean", default: false },
         help: { type: "boolean", default: false },
@@ -213,6 +220,18 @@ async function main() {
   if (missing.length > 0 && !options["allow-missing-targets"]) {
     fail(`missing native executables for ${missing.join(", ")}. Every target is required; see the header of this script.`);
   }
+  // The WebAssembly core: a module file, starting with "\0asm".
+  let core = null;
+  if (options.core !== undefined) {
+    if (!existsSync(options.core) || !lstatSync(options.core).isFile()) fail(`the core module ${options.core} is not a file`);
+    const bytes = readFileSync(options.core);
+    if (bytes.length < 8 || bytes.subarray(0, 4).toString("latin1") !== "\0asm") {
+      fail(`the core module ${options.core} is not WebAssembly`);
+    }
+    core = { input: options.core, sha256: sha256(bytes), size: bytes.length };
+  } else if (!options["allow-missing-targets"]) {
+    fail("missing the WebAssembly core. Pass --core <file>; see the header of this script.");
+  }
   const packed = [];
   for (const { target, executable } of TARGETS) {
     const file = inputs.get(target);
@@ -241,7 +260,12 @@ async function main() {
   }
   const skillFiles = listFiles(skillSource);
 
-  const staged = [join(packageDirectory, "native"), join(packageDirectory, "skills"), join(packageDirectory, "schema")];
+  const staged = [
+    join(packageDirectory, "native"),
+    join(packageDirectory, "core"),
+    join(packageDirectory, "skills"),
+    join(packageDirectory, "schema"),
+  ];
   // npm puts the license and readme beside package.json in every tarball.
   const rootCopies = ["LICENSE", "README.md"].filter((name) => !existsSync(join(packageDirectory, name)));
   staged.push(...rootCopies.map((name) => join(packageDirectory, name)));
@@ -273,6 +297,10 @@ async function main() {
       copyFileSync(item.input, destination);
       chmodSync(destination, 0o755);
     }
+    if (core !== null) {
+      mkdirSync(join(packageDirectory, "core"), { recursive: true });
+      copyFileSync(core.input, join(packageDirectory, "core", "athleticstandard_core.wasm"));
+    }
     cpSync(skillSource, join(packageDirectory, "skills", SKILL_NAME), { recursive: true });
     for (const target of schemaTargets) {
       mkdirSync(dirname(join(packageDirectory, target)), { recursive: true });
@@ -283,6 +311,7 @@ async function main() {
     }
 
     for (const target of manifestTargets(manifest)) {
+      if (core === null && target.startsWith("core/")) continue;
       if (!existsSync(join(packageDirectory, target))) {
         fail(`package.json names ${target}, which the build did not produce`);
       }
@@ -312,6 +341,7 @@ async function main() {
       problems.push(`the packed package.json is ${packedPackage.name}@${packedPackage.version}`);
     }
     for (const target of manifestTargets(manifest)) {
+      if (core === null && target.startsWith("core/")) continue;
       if (!byPath.has(`package/${target}`)) problems.push(`the tarball has no ${target}`);
     }
     for (const file of skillFiles) {

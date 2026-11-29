@@ -10,8 +10,12 @@ use serde_json::{json, Map, Value};
 use crate::operations::{routes, Body, Key, Operation, Who};
 use crate::shapes;
 
-/// Where the description is committed, relative to the repository.
-pub const GENERATED_PATH: &str = "schema/host-api/1/openapi.json";
+/// Where the description of this version is committed, relative to the
+/// repository: beside the version's record schemas (D324). A released copy,
+/// such as `schema/host-api/1/openapi.json` from 2.1.3, never changes.
+pub fn generated_path() -> String {
+    format!("schema/{}/host-api.json", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION)
+}
 
 const PREFIX: &str = "#/components/schemas/";
 

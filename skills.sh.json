@@ -28,6 +28,11 @@
       "skills": ["training-load-effort", "training-load-heart-rate", "heart-rate-zones", "strength-volume", "workout-drift", "hyrox-race-splits"]
     },
     {
+      "title": "Power and intensity calculations",
+      "description": "Best efforts, thresholds from rides and runs, maximum heart rate, power zones, work-capacity balance, and a planned session against its laps.",
+      "skills": ["best-efforts", "critical-power", "critical-speed", "maximum-heart-rate", "power-zones", "work-capacity-balance", "plan-against-result"]
+    },
+    {
       "title": "Summaries",
       "description": "Baselines, trends, coverage, source comparison, and correlation across many records.",
       "skills": ["summary", "baseline", "trend", "coverage", "compare-sources", "correlation", "provider-period-summary"]

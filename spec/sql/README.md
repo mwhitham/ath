@@ -12,7 +12,7 @@ Published migration files never change. A new SQL schema step adds a new file.
 
 | Field | Meaning |
 |---|---|
-| `athleticstandard_version` | Record and JSON package format (see `src/model/`). |
+| `athleticstandard_version` | Record and JSON package format (see `core/src/model/`). |
 | `sql_schema_version` | SQLite encoding in `database_metadata.sql_schema_version`. |
 | `PRAGMA user_version` | Local mirror of `sql_schema_version` on file-backed databases. |
 
@@ -78,6 +78,7 @@ Then run the record steps below and `COMMIT`. On failure, `ROLLBACK`.
 | 5 | `migrations/005-version-2-1-1.sql` | 5 |
 | 6 | `migrations/006-version-2-1-2.sql` | 6 |
 | 7 | `migrations/007-version-2-1-3.sql` | 7 |
+| 8 | `migrations/008-version-3-0-0.sql` | 8 |
 
 Rules:
 
@@ -100,13 +101,26 @@ Rules:
   internal tables `internal_change_log`, `internal_write_receipts`, and
   `internal_access_state`, and the triggers that fill the change log. It changes no
   athlete-owned table, column, or row.
+- Migration `008-version-3-0-0.sql` records software version 3.0.0 and rebuilds the
+  `records` table once. The rebuilt table names its record type with a foreign key
+  to the new table `record_types` instead of a CHECK constraint (D292). A later
+  version adds a record type by inserting a row. Every record row is copied
+  unchanged, and no other athlete-owned row changes. Run this step with foreign keys
+  off: set `PRAGMA foreign_keys = OFF` before `BEGIN`, run the file, check that
+  `PRAGMA foreign_key_check` returns no rows, `COMMIT`, and set
+  `PRAGMA foreign_keys = ON` again. SQLite ignores `PRAGMA foreign_keys` inside a
+  transaction. With foreign keys on, dropping the old `records` table would delete
+  every row that refers to it, so the file's first statement stops the step when
+  foreign keys are on and records exist. A new, empty database may run it with
+  foreign keys on.
 - Roll back the transaction on failure. A failed migration must leave the prior file
   usable.
 - `ath migrate` makes a verified backup with SQLite's backup API first. It then runs
   every pending step in one write transaction. If the database changed after the
   backup, nothing is migrated and the preview must be made again.
 - Software before 2.1.1 refuses a database at SQL schema 5, software before 2.1.2
-  refuses one at schema 6, and software before 2.1.3 refuses one at schema 7. To go
+  refuses one at schema 6, software before 2.1.3 refuses one at schema 7, and software
+  before 3.0.0 refuses one at schema 8. To go
   back, restore the
   verified pre-migration backup and keep the newer file separately. The backup does
   not contain work recorded after it was made.

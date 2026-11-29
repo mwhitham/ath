@@ -68,6 +68,13 @@ pub enum OneRecordResult {
     StageSplit(methods::StageSplitResult),
     ClockTimes(methods::ClockTimesResult),
     HyroxSplits(super::hyrox::HyroxSplitsResult),
+    BestEfforts(super::workout_ops::BestEffortsResult),
+    PowerZones(super::workout_ops::PowerZonesResult),
+    ReferenceZones(super::workout_ops::ReferenceZonesResult),
+    ReferenceTrimp(super::workout_ops::ReferenceTrimpResult),
+    Balance(super::workout_ops::BalanceResult),
+    Plan(super::workout_ops::PlanAgainstResult),
+    Threshold(super::window::ThresholdOutcome),
 }
 
 /// The `ath apply --json` object.
@@ -76,7 +83,9 @@ pub struct ApplyResult {
     pub calculation: String,
     /// The operation the file named (`use:`), which carries the method (D230).
     pub operation: String,
-    pub record_id: String,
+    /// The record it ran on; none for a method that reads a window of records.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<String>,
     pub fields_read: Vec<FieldRead>,
     pub missing: Vec<String>,
     /// Null when an input is missing.
@@ -90,6 +99,10 @@ pub struct ApplyResult {
     /// For an operation replaced in 2.1.2: what replaced it and why.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub method_notice: Option<String>,
+    /// Every record and revision read, without the receipt's cap. A saved
+    /// result cites all of them (D302, D308).
+    #[serde(skip)]
+    pub evidence: Vec<EvidenceReference>,
 }
 
 /// What a method reads besides the target record.
@@ -102,6 +115,32 @@ pub struct MethodInputs {
     pub linked_workout: Option<StoredRecord>,
     /// Heart-rate samples from the source during a sleep session.
     pub heart_rate: Vec<SeriesSample>,
+    /// 3.0.0: what the recording operations read (`workout_ops`).
+    pub recorded: RecordedInputs,
+}
+
+/// What a 3.0.0 operation read besides the record: the workout's recordings,
+/// the intensity references in effect, and the resting heart rate. Each is
+/// listed in the result's inputs.
+#[derive(Debug, Clone, Default)]
+pub struct RecordedInputs {
+    pub power: Vec<super::recorded::ReadRecording>,
+    pub speed: Vec<super::recorded::ReadRecording>,
+    pub heart_rate: Vec<super::recorded::ReadRecording>,
+    pub maximum: Option<super::workout_ops::ReferenceUsed>,
+    pub threshold: Option<super::workout_ops::ReferenceUsed>,
+    pub capacity: Option<super::workout_ops::ReferenceUsed>,
+    pub resting: Option<super::workout_ops::RestingUsed>,
+    /// Why a reference or reading could not be found, in plain words. Any
+    /// problem means no result.
+    pub problems: Vec<String>,
+    /// What the result leaves out and why, such as a target with no
+    /// reference in effect.
+    pub notes: Vec<String>,
+    /// For a planned session: the workout that carried it out.
+    pub workout: Option<StoredRecord>,
+    /// For a planned session: each percent target in order, worked out.
+    pub resolved_targets: Vec<Option<super::workout_ops::ResolvedTarget>>,
 }
 
 /// A current, not deleted record's stored data.
@@ -230,7 +269,7 @@ fn window_related(connection: &Connection, record: &StoredRecord, days: u32) -> 
 }
 
 /// The current athlete profile's time zone and sex.
-fn athlete_profile(connection: &Connection) -> Result<Profile> {
+pub(crate) fn athlete_profile(connection: &Connection) -> Result<Profile> {
     let json: Option<String> = connection
         .query_row(
             "SELECT record_revisions.record_json
@@ -250,7 +289,11 @@ fn athlete_profile(connection: &Connection) -> Result<Profile> {
     };
     let data = json::parse(&json)?;
     let text = |key: &str| data.get(key).and_then(Value::as_str).map(str::to_string);
-    Ok(Profile { time_zone: text("default_time_zone"), sex: text("sex") })
+    Ok(Profile {
+        time_zone: text("default_time_zone"),
+        sex: text("sex"),
+        birth_year: data.get("birth_year").and_then(Value::as_i64).map(|year| year as i32),
+    })
 }
 
 /// Heart-rate samples from the session's source inside the session.
@@ -307,6 +350,15 @@ fn method_inputs(connection: &Connection, file: &CalculationFile, record: &Store
             }
         }
         BanisterTrimp(_) | SleepClockTimes { .. } => inputs.profile = athlete_profile(connection)?,
+        BestMeanEfforts { .. }
+        | TimeInPowerZones { .. }
+        | TimeInZonesFromMaximumReference { .. }
+        | BanisterTrimpFromReferences { .. }
+        | WorkCapacityBalance { .. }
+        | PlannedBlocksAgainstLaps => {
+            inputs.profile = athlete_profile(connection)?;
+            inputs.recorded = super::recorded_inputs::read(connection, &file.calculation, record, &inputs.profile)?;
+        }
         LowestRollingMean(_) if record.record_type == "sleep_session" => {
             inputs.heart_rate = session_heart_rate(connection, record)?;
         }
@@ -377,6 +429,16 @@ pub fn run(file: &CalculationFile, record: &StoredRecord, extra: &MethodInputs) 
             methods::sleep_clock_times(&mut context, start_field, end_field, &extra.profile)
         }
         HyroxSplits => super::hyrox::hyrox_splits(&mut context, record),
+        BestMeanEfforts { .. }
+        | TimeInPowerZones { .. }
+        | TimeInZonesFromMaximumReference { .. }
+        | BanisterTrimpFromReferences { .. }
+        | WorkCapacityBalance { .. }
+        | PlannedBlocksAgainstLaps => super::recorded_inputs::run(&mut context, &file.calculation, record, extra),
+        Thresholds { .. } => {
+            context.missing.push("a threshold calculation runs through calculate::apply_with".into());
+            None
+        }
         Range(name) => {
             context.missing.push(format!("unknown calculation {name}"));
             None
@@ -396,11 +458,16 @@ pub fn run(file: &CalculationFile, record: &StoredRecord, extra: &MethodInputs) 
     ApplyResult {
         calculation: file.name.clone(),
         operation: file.calculation.operation().to_string(),
-        record_id: record.record_id.clone(),
+        record_id: Some(record.record_id.clone()),
         fields_read: context.fields_read,
         missing: context.missing,
         result,
         inputs,
+        evidence: {
+            let mut all = vec![EvidenceReference { record_id: record.record_id.clone(), revision: record.revision }];
+            all.extend(context.inputs.iter().cloned());
+            all
+        },
         exclusions: context.exclusions,
         method_notice: file.calculation.method_notice(),
     }
@@ -836,9 +903,10 @@ mod tests {
             &MethodInputs::default(),
         );
         assert_eq!(old.missing, vec!["maximum_heart_rate_bpm".to_string()]);
+        // 3.0.0 reads the maximum from an intensity reference (D301).
         let result =
             run(&file, &record(json::parse(r#"{"heart_rate_samples":[]}"#).unwrap()), &MethodInputs::default());
-        assert_eq!(result.missing, vec!["maximum_heart_rate_bpm".to_string()]);
+        assert_eq!(result.missing, vec!["maximum_heart_rate".to_string()]);
         assert_eq!(json::encode(&result.result), "null");
     }
 }

@@ -152,7 +152,7 @@ fn the_skill_names_this_program_version() {
 
 #[test]
 fn the_skill_keeps_its_detail_in_references() {
-    for file in ["cli.md", "format.md", "logging.md", "predicting.md", "grading.md"] {
+    for file in ["cli.md", "format.md", "logging.md", "predicting.md", "grading.md", "questions.md"] {
         assert!(skill_files().iter().any(|f| f.path == format!("{SKILL_NAME}/references/{file}")), "{file}");
         assert!(skill_text().contains(&format!("(references/{file})")), "SKILL.md should point at {file}");
     }

@@ -200,7 +200,7 @@ fn export(call: &mut Call<'_>) -> Outcome {
         Some(value) => Some(input::checked_text("UtcTimestamp", value)?),
         None => None,
     };
-    let options = crate::package::ExportOptions { exported_at };
+    let options = crate::package::ExportOptions { exported_at, ..Default::default() };
     let result = crate::package::export_package(call.store()?, Path::new(&directory), &options)?;
     Ok(json::to_value(&result))
 }
@@ -374,6 +374,8 @@ fn preview_summary(value: &Value) -> Result<PackageImportPreview, Failure> {
             .to_string(),
         source_directory: PathBuf::new(),
         attachment_files: Default::default(),
+        recording_files: Default::default(),
+        partial: false,
     };
     let conflicts = value
         .get("conflicts")
@@ -543,6 +545,8 @@ fn erasure_preview_from(value: &Value) -> Result<ErasurePreview, Failure> {
         database_revision: number(value, "database_revision"),
         records,
         attachments,
+        // Only shown to the person; the erasure does not act on it.
+        also_holding_locations: Vec::new(),
     })
 }
 

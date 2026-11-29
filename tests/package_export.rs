@@ -13,7 +13,7 @@ use athleticstandard::package::{export_package, ExportOptions};
 use common::*;
 
 fn timed() -> ExportOptions {
-    ExportOptions { exported_at: Some(EXPORTED_AT.into()) }
+    ExportOptions { exported_at: Some(EXPORTED_AT.into()), ..Default::default() }
 }
 
 #[test]
@@ -128,8 +128,11 @@ fn an_existing_destination_or_link_is_refused_and_left_alone() {
         .filter(|entry| entry.file_name().to_string_lossy().starts_with(staging::EXPORT_STAGING_PREFIX))
         .collect();
     assert!(leftovers.is_empty());
-    let invalid =
-        export_package(&store, &directory.join("x"), &ExportOptions { exported_at: Some("yesterday".into()) });
+    let invalid = export_package(
+        &store,
+        &directory.join("x"),
+        &ExportOptions { exported_at: Some("yesterday".into()), ..Default::default() },
+    );
     assert!(invalid.is_err());
     assert!(!directory.join("x").exists());
     common::remove_dir(&directory);

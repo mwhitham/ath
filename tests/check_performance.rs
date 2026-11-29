@@ -35,7 +35,7 @@ fn check_plans_read_by_key() {
         store.list_records(&ListOptions { include_deleted: true, limit: 1000, ..ListOptions::default() }).unwrap();
     let mut seen = std::collections::BTreeSet::new();
     for record in &records {
-        for (index, sql) in check_statements(&record.data).into_iter().enumerate() {
+        for (index, sql) in check_statements(&record.data, store.layout()).into_iter().enumerate() {
             if !seen.insert(sql.clone()) {
                 continue;
             }
