@@ -141,8 +141,18 @@ fn json_cell(value: rusqlite::types::Value) -> serde_json::Value {
 
 /// Rows of a table as compact JSON arrays in column order, sorted. Numbers use
 /// JavaScript formatting so the reference generator writes the same text.
-/// Columns added after 2.1.0 (migration 6). The fixtures never fill them.
-pub const COLUMNS_ADDED_AFTER_2_1_0: &[(&str, &str)] = &[("athlete_reports", "workout_session_id")];
+/// Columns added after 2.1.0 (migrations 6 and 8). The fixtures never fill them.
+pub const COLUMNS_ADDED_AFTER_2_1_0: &[(&str, &str)] = &[
+    ("athlete_reports", "workout_session_id"),
+    ("goals", "event_id"),
+    ("training_plans", "event_id"),
+    ("athlete_reports", "first_report_id"),
+    ("workout_sessions", "sport"),
+    ("workout_sessions", "machine"),
+    ("workout_sessions", "original_file_sha256"),
+    ("planned_sessions", "sport"),
+    ("planned_sessions", "machine"),
+];
 
 pub fn dump_table(connection: &Connection, table: &str) -> Vec<String> {
     let exists: bool = connection

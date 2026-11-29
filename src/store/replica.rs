@@ -44,6 +44,13 @@ pub const TRIGGER_WRITTEN: &[&str] = &["internal_change_log"];
 /// Tables a working copy never copies from the server.
 pub const NOT_COPIED: &[&str] = &["internal_pending_file_operations", "internal_replication_log"];
 
+/// The largest changeset kept in `internal_replication_log`, in bytes of JSON
+/// text. A libSQL server refuses one value of more than about 5 MB, so a larger
+/// changeset, such as a long ride's recordings, is not logged. The log then has
+/// a gap, and another copy rebuilds its working copy from the server, as after
+/// any gap (#62).
+pub const MAX_LOGGED_CHANGESET_BYTES: usize = 1024 * 1024;
+
 /// One SQLite value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SqlValue {
@@ -377,11 +384,13 @@ impl Store {
                     "The database moved on: revision {revision} and access epoch {epoch}, expected {base_revision} and {access_epoch}"
                 )));
             }
-            tx.execute(
-                "INSERT INTO internal_replication_log (database_revision, base_revision, changeset, committed_at)
-                 VALUES (?1, ?2, ?3, ?4)",
-                rusqlite::params![new_revision as i64, base_revision as i64, text, committed_at],
-            )?;
+            if text.len() <= MAX_LOGGED_CHANGESET_BYTES {
+                tx.execute(
+                    "INSERT INTO internal_replication_log (database_revision, base_revision, changeset, committed_at)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    rusqlite::params![new_revision as i64, base_revision as i64, text, committed_at],
+                )?;
+            }
             run_statements(tx, &statements)?;
             let ended = super::database_revision(tx)?;
             if ended != new_revision {

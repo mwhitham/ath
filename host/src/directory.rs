@@ -263,7 +263,7 @@ fn grant(row: &Row) -> Grant {
 
 impl Directory {
     pub async fn open(db: Db) -> DbResult<Directory> {
-        db.execute_batch(SCHEMA).await?;
+        db.execute_script(SCHEMA).await?;
         Ok(Directory { db })
     }
 
@@ -647,6 +647,23 @@ impl Directory {
             .execute(
                 "UPDATE grants SET revoked_at = ?3 WHERE resource_id = ?1 AND grant_id = ?2 AND revoked_at IS NULL",
                 vec![t(resource_id), t(grant_id), t(&now())],
+            )
+            .await?;
+        Ok(changed == 1)
+    }
+
+    /// Keep only these permissions in an active grant (D315). True when it changed.
+    pub async fn set_permissions(
+        &self,
+        resource_id: &str,
+        grant_id: &str,
+        permissions: &[Permission],
+    ) -> DbResult<bool> {
+        let changed = self
+            .db
+            .execute(
+                "UPDATE grants SET permissions = ?3 WHERE resource_id = ?1 AND grant_id = ?2 AND revoked_at IS NULL",
+                vec![t(resource_id), t(grant_id), t(&permissions_text(permissions))],
             )
             .await?;
         Ok(changed == 1)

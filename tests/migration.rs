@@ -342,15 +342,15 @@ fn foreign_and_mismatched_headers_are_refused_without_change() {
     direct(&path)
         .execute_batch(
             "PRAGMA journal_mode = DELETE;
-             UPDATE database_metadata SET sql_schema_version = 8;
-             PRAGMA user_version = 8;",
+             UPDATE database_metadata SET sql_schema_version = 9;
+             PRAGMA user_version = 9;",
         )
         .unwrap();
     let error = inspect_migration(&path, None).unwrap_err().to_string();
     assert_eq!(
         error,
         format!(
-            "Database SQL schema 8 is newer than supported schema {SQL_SCHEMA_VERSION}. A newer ath wrote this database. Update ath to open it, for example with ath --update."
+            "Database SQL schema 9 is newer than supported schema {SQL_SCHEMA_VERSION}. A newer ath wrote this database. Update ath to open it, for example with ath --update."
         )
     );
 }
@@ -447,7 +447,8 @@ fn the_2_1_0_program_refuses_a_migrated_database() {
 /// The migrated athlete tables equal what the 2.1.0 migration wrote, row for
 /// row. 2.1.1 adds step 5, which changes no athlete row. 2.1.2 adds step 6,
 /// which adds one empty column and changes no athlete row. 2.1.3 adds step 7,
-/// which adds three internal tables and changes no athlete row.
+/// which adds three internal tables and changes no athlete row. 3.0.0 adds
+/// step 8, which rebuilds the records table and keeps every row.
 #[test]
 fn migrated_tables_match_the_2_1_0_migration() {
     let golden = golden("migration.json");
@@ -467,12 +468,12 @@ fn migrated_tables_match_the_2_1_0_migration() {
             serde_json::Value::from(preview.source_sql_schema_version),
             old_preview["source_sql_schema_version"]
         );
-        // 2.1.0 planned the same steps, ending three steps earlier.
+        // 2.1.0 planned the same steps, ending four steps earlier.
         let old_steps = old_preview["planned_steps"].as_array().unwrap();
         for (ours, theirs) in preview.planned_steps.iter().zip(old_steps) {
             assert_eq!(serde_json::to_value(ours).unwrap(), *theirs, "{name}");
         }
-        assert_eq!(preview.planned_steps.len(), old_steps.len() + 3, "{name}");
+        assert_eq!(preview.planned_steps.len(), old_steps.len() + 4, "{name}");
         let added: Vec<&str> =
             preview.planned_steps[old_steps.len()..].iter().map(|step| step.migration_file.as_str()).collect();
         assert_eq!(
@@ -480,7 +481,8 @@ fn migrated_tables_match_the_2_1_0_migration() {
             [
                 "migrations/005-version-2-1-1.sql",
                 "migrations/006-version-2-1-2.sql",
-                "migrations/007-version-2-1-3.sql"
+                "migrations/007-version-2-1-3.sql",
+                "migrations/008-version-3-0-0.sql"
             ]
         );
 

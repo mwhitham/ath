@@ -158,7 +158,14 @@ fn destination_state(connection: &rusqlite::Connection) -> Result<Destination> {
 pub fn preview_loaded(store: &Store, loaded: LoadedPackage) -> Result<PackageImportPreview> {
     let connection = store.connection();
     let destination = destination_state(connection)?;
-    let restore = destination.takes_restore();
+    // A partial package from this same database merges, even into a record
+    // that is still empty: a device's first sync to a new record (D313).
+    let restore = destination.takes_restore() && !(loaded.partial && destination.database_id == loaded.database_id);
+    if restore && loaded.partial {
+        return Err(Error::refused(
+            "This package holds only the records a sync sends. Merge it into the record it came from; it cannot fill an empty database",
+        ));
+    }
     let mut conflicts = Vec::new();
     if !restore && destination.database_id != loaded.database_id {
         conflicts.push(PackageImportConflict {
@@ -638,6 +645,9 @@ fn restore_in(
         }
         failpoint!("restore.after_series_file");
     }
+    if layout.has_table("device_recording_blocks") {
+        super::recordings::restore_blocks(tx, &loaded.records, &loaded.revisions, &loaded.recording_files, false)?;
+    }
     for record in &loaded.records {
         write::validate_relationships(tx, &record.data)?;
     }
@@ -845,6 +855,9 @@ fn merge_in(
             continue;
         }
         resolved.push(resolve_in(tx, layout, resolution, imported_conflicts.get(id), resolution_time)?);
+    }
+    if layout.has_table("device_recording_blocks") {
+        super::recordings::restore_blocks(tx, &loaded.records, &loaded.revisions, &loaded.recording_files, true)?;
     }
     for data in to_validate.iter().chain(&resolved) {
         write::validate_relationships(tx, data)?;

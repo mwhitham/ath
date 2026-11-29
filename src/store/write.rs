@@ -95,6 +95,9 @@ pub struct Changes {
     pub expected_access_epoch: Option<u64>,
     /// Record the host request that made this change, in the same transaction (D261).
     pub receipt: Option<super::hosting::WriteReceipt>,
+    /// The readings of each device recording this change creates or
+    /// corrects (D305). A correction without readings keeps the current ones.
+    pub recording_readings: Vec<super::recording::RecordingReadings>,
 }
 
 impl Changes {
@@ -177,14 +180,15 @@ pub(crate) fn write_in(tx: &Transaction<'_>, layout: Layout, changes: Changes) -
     // Attachments first: other records in the same change may link to them.
     let (attachments, others): (Vec<NewRecord>, Vec<NewRecord>) =
         changes.creates.into_iter().partition(|create| create.data.record_type() == RecordType::Attachment);
+    let readings = &changes.recording_readings;
     for create in attachments {
-        written.push(insert_record(tx, layout, create, &now)?);
+        written.push(insert_record(tx, layout, create, &now, readings)?);
     }
     for correction in changes.corrections {
-        written.push(correct_record(tx, layout, correction, &now)?);
+        written.push(correct_record(tx, layout, correction, &now, readings)?);
     }
     for create in others {
-        written.push(insert_record(tx, layout, create, &now)?);
+        written.push(insert_record(tx, layout, create, &now, readings)?);
     }
     for deletion in changes.deletions {
         delete_record(tx, deletion, &now)?;
@@ -214,8 +218,104 @@ fn checked_record(record: CurrentRecord) -> Result<CurrentRecord> {
     Ok(CurrentRecord::from_value(&record.to_value())?)
 }
 
+/// Check what each reference from inside a record's data points to (SQL
+/// schema 8). The record must exist, the revision when one is named, and the
+/// record must be of a type the role allows.
+fn checked_links(tx: &rusqlite::Connection, data: &RecordData) -> Result<()> {
+    for link in data.record_links() {
+        let found: Option<String> = tx
+            .query_row("SELECT record_type FROM records WHERE record_id = ?1", [&link.record_id], |row| row.get(0))
+            .optional()?;
+        let Some(found) = found else {
+            return Err(Error::refused(format!(
+                "{} names {}, which is not in this record",
+                link.role.as_str(),
+                link.record_id
+            )));
+        };
+        if let Some(revision) = link.revision {
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM record_revisions WHERE record_id = ?1 AND revision = ?2)",
+                rusqlite::params![link.record_id, revision as i64],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Err(Error::refused(format!(
+                    "{} names revision {revision} of {}, which does not exist",
+                    link.role.as_str(),
+                    link.record_id
+                )));
+            }
+        }
+        let record_type = RecordType::parse(&found);
+        let allowed = match link.role {
+            RecordLinkRole::ApprovalSubject => record_type.is_some_and(|record_type| {
+                record_type.class() == RecordClass::Authored && record_type != RecordType::Approval
+            }),
+            RecordLinkRole::EventResult => {
+                matches!(record_type, Some(RecordType::WorkoutSession | RecordType::BenchmarkResult))
+            }
+            RecordLinkRole::TargetReference | RecordLinkRole::AfterThreshold => {
+                record_type == Some(RecordType::IntensityReference)
+            }
+        };
+        if !allowed {
+            let wanted = match link.role {
+                RecordLinkRole::ApprovalSubject => "an authored record other than an approval",
+                RecordLinkRole::EventResult => "a workout_session or benchmark_result",
+                RecordLinkRole::TargetReference | RecordLinkRole::AfterThreshold => "an intensity_reference",
+            };
+            return Err(Error::refused(format!(
+                "{} must name {wanted}; {} is a {found}",
+                link.role.as_str(),
+                link.record_id
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A follow-up injury or illness report names the first report of the same
+/// problem, which has the same report type (D310).
+fn checked_first_report(tx: &rusqlite::Connection, report: &AthleteReportData) -> Result<()> {
+    let Some(first) = &report.first_report_id else { return Ok(()) };
+    let found: Option<String> = tx
+        .query_row("SELECT report_type FROM athlete_reports WHERE record_id = ?1", [first], |row| row.get(0))
+        .optional()?;
+    match found {
+        None => Err(Error::refused(format!("first_report_id names {first}, which is not an athlete report in this record"))),
+        Some(found) if found != report.report_type.as_str() => Err(Error::refused(format!(
+            "first_report_id names a {found} report; a follow-up {} report names the first {} report of the same problem",
+            report.report_type.as_str(),
+            report.report_type.as_str()
+        ))),
+        Some(_) => Ok(()),
+    }
+}
+
 /// Refuse an actor who cannot change a record of this type: a coach changes
 /// only coaching notes, training plans, and planned sessions (D255).
+/// Refuse a new revision that sets a retired workout field (D301). Package
+/// restores keep older revisions as they were and do not come through here.
+fn checked_retired_fields(data: &RecordData) -> Result<()> {
+    let RecordData::WorkoutSession(workout) = data else { return Ok(()) };
+    match workout.retired_fields().first() {
+        Some(field) => Err(Error::Invalid(ValidationError::single(
+            vec![PathSegment::Key("data".into()), PathSegment::Key((*field).into())],
+            retired_field_message(field),
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Why a retired workout field is refused, and where its value goes (D301).
+pub fn retired_field_message(field: &str) -> String {
+    match field {
+        "maximum_heart_rate_bpm" => "From Athletic Standard 3.0.0 a workout cannot set maximum_heart_rate_bpm (D301). Save the athlete's maximum heart rate as an intensity_reference with quantity maximum_heart_rate. The workout's own peak is the max_heart_rate summary.".to_string(),
+        _ => format!("From Athletic Standard 3.0.0 a workout cannot set {field} (D301). Resting heart rate comes from measured resting heart-rate readings."),
+    }
+}
+
 fn checked_actor(actor: &RecordActor, record_type: RecordType) -> Result<()> {
     match actor_problem(actor, record_type) {
         Some(message) => {
@@ -258,20 +358,29 @@ fn insert_revision(
     Ok(())
 }
 
-fn insert_record(tx: &Transaction<'_>, layout: Layout, create: NewRecord, now: &str) -> Result<CurrentRecord> {
+fn insert_record(
+    tx: &Transaction<'_>,
+    layout: Layout,
+    create: NewRecord,
+    now: &str,
+    readings: &[super::recording::RecordingReadings],
+) -> Result<CurrentRecord> {
     let record_id = create.record_id.unwrap_or_else(crate::ids::new_record_id);
     let created_at = checked_timestamp(create.created_at, now, "created_at")?;
     let became_known_at = checked_timestamp(create.became_known_at, &created_at, "became_known_at")?;
+    let mut data = create.data;
+    let blocks = prepare_recording(tx, &record_id, 1, &mut data, readings)?;
     let record = checked_record(CurrentRecord {
         record_id,
         created_at,
         current_revision: 1,
         is_deleted: false,
         extensions: create.extensions,
-        data: create.data,
+        data,
     })?;
     let record_type = record.record_type();
     checked_actor(&create.changed_by, record_type)?;
+    checked_retired_fields(&record.data)?;
     let record_json = record.data.to_json();
     tx.prepare_cached(
         "INSERT INTO records (record_id, record_type, current_revision, created_at, is_deleted) VALUES (?1, ?2, 1, ?3, 0)",
@@ -289,7 +398,31 @@ fn insert_record(tx: &Transaction<'_>, layout: Layout, create: NewRecord, now: &
         &create.changed_by,
     )?;
     encode::write_current_state(tx, layout, &record.record_id, &record.data, &record_json)?;
+    if let Some(blocks) = blocks {
+        super::recording::write(tx, &blocks)?;
+    }
     Ok(record)
+}
+
+/// Plan a device recording's blocks before its data is checked, so its block
+/// list, count, and end come from the readings.
+fn prepare_recording(
+    tx: &Transaction<'_>,
+    record_id: &str,
+    revision: u64,
+    data: &mut RecordData,
+    readings: &[super::recording::RecordingReadings],
+) -> Result<Option<super::recording::PendingBlocks>> {
+    let RecordData::DeviceRecording(recording) = data else {
+        if readings.iter().any(|item| item.record_id == record_id) {
+            return Err(Error::refused(format!(
+                "readings were given for {record_id}, which is not a device recording"
+            )));
+        }
+        return Ok(None);
+    };
+    let given = readings.iter().find(|item| item.record_id == record_id).map(|item| item.readings.as_slice());
+    Ok(Some(super::recording::prepare(tx, record_id, revision, recording, given)?))
 }
 
 struct CurrentRow {
@@ -326,7 +459,13 @@ fn current_row(tx: &Transaction<'_>, record_id: &str) -> Result<CurrentRow> {
     .ok_or_else(|| Error::not_found(format!("Record not found: {record_id}")))
 }
 
-fn correct_record(tx: &Transaction<'_>, layout: Layout, correction: Correction, now: &str) -> Result<CurrentRecord> {
+fn correct_record(
+    tx: &Transaction<'_>,
+    layout: Layout,
+    correction: Correction,
+    now: &str,
+    readings: &[super::recording::RecordingReadings],
+) -> Result<CurrentRecord> {
     let record_id = correction.record_id;
     let current = current_row(tx, &record_id)?;
     match correction.stale_style {
@@ -373,15 +512,18 @@ fn correct_record(tx: &Transaction<'_>, layout: Layout, correction: Correction, 
         ExtensionsUpdate::Set(extensions) => extensions,
     };
     let next = current.current_revision + 1;
+    let mut data = correction.data;
+    let blocks = prepare_recording(tx, &record_id, next, &mut data, readings)?;
     let record = checked_record(CurrentRecord {
         record_id: record_id.clone(),
         created_at: current.created_at,
         current_revision: next,
         is_deleted: false,
         extensions,
-        data: correction.data,
+        data,
     })?;
     checked_actor(&correction.changed_by, record.record_type())?;
+    checked_retired_fields(&record.data)?;
     let record_json = record.data.to_json();
     insert_revision(
         tx,
@@ -397,6 +539,9 @@ fn correct_record(tx: &Transaction<'_>, layout: Layout, correction: Correction, 
     encode::write_current_state(tx, layout, &record_id, &record.data, &record_json)?;
     tx.prepare_cached("UPDATE records SET current_revision = ?1 WHERE record_id = ?2")?
         .execute(params![next as i64, record_id])?;
+    if let Some(blocks) = blocks {
+        super::recording::write(tx, &blocks)?;
+    }
     Ok(record)
 }
 
@@ -497,6 +642,10 @@ fn linked(tx: &rusqlite::Connection, link: &PredictionResultLinkData) -> Result<
 /// result for the same benchmark, and a saved grade's arithmetic matches the
 /// exact revisions it names.
 pub(crate) fn validate_relationships(tx: &rusqlite::Connection, data: &RecordData) -> Result<()> {
+    checked_links(tx, data)?;
+    if let RecordData::AthleteReport(report) = data {
+        checked_first_report(tx, report)?;
+    }
     match data {
         RecordData::PredictionResultLink(link) => {
             linked(tx, link)?;

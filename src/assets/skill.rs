@@ -64,7 +64,8 @@ pub enum SkillKind {
 /// The SHA-256 of every calculation `SKILL.md` an earlier release shipped
 /// (D231). A copy with one of these hashes was never edited, so it is
 /// replaced by the current file. The 2.0.0, 2.1.0, and 2.1.1 files are the
-/// same; `tests/fixtures/calculations-2-1-1` keeps them.
+/// same; `tests/fixtures/calculations-2-1-1` keeps them. The 2.1.2 and 2.1.3
+/// files follow, read from the released commits.
 pub const PREVIOUSLY_SHIPPED_CALCULATIONS: &[(&str, &str)] = &[
     ("baseline", "b89283be4e217b785b17b96c711dce4c17e660cdcff8a58838f9ad7e829f9e9f"),
     ("compare-sources", "3977b56322124b91e95bf870deb8d2b6d3f2411b8545cd1336471787f5e55dff"),
@@ -89,6 +90,56 @@ pub const PREVIOUSLY_SHIPPED_CALCULATIONS: &[(&str, &str)] = &[
     ("training-load-heart-rate", "7268d3a3ff249fa1a499cc355e867bff5dc9d00bbeeb85cfab7c44f3d87900a6"),
     ("trend", "71f7027c3330336e2f18228d10e81ae0bb33919b00b540752d5e9562fdacf065"),
     ("workout-drift", "0d5abf11d1ac2f50ae0566b0816a573581da97f4159b23e5c94584736450dfbf"),
+    // 2.1.2
+    ("baseline", "80e23b65e8181ed22ed46c22444e752deb1026face8e4ee13008073c387c2881"),
+    ("compare-sources", "593f13a27d05d613390d41a8708590995d6d444949707bf93ad345c852d40634"),
+    ("correlation", "dd90ae629f550f97cd00f64c2dcfad84f231ec63def7c26ffda6b6b5c6b4567e"),
+    ("coverage", "349f428358f47e31e0b9f4b966232538cc4f3ff864db9a56589b74623bdf3b5f"),
+    ("heart-rate-recovery", "02d89cadc3536b34ee3fa0b967c4585c3d69d057e0d3013565d327d52d43d959"),
+    ("heart-rate-zones", "e82ed14baf149c9ab7b09b733bc51f1d3e51f14050b78e82af1d6889df6367e8"),
+    ("hrv-change", "3add9212ed053cc38021fb1330f299648b8b25cd84a07227e5ec53727ff60277"),
+    ("hyrox-race-splits", "ba1389f408d562cd3eae81be0e012d74b68a8928b109325d05a77d4781aa2be1"),
+    ("provider-period-summary", "56c4080912e8dee108119574bb190134168831f617c09ff8a253f16e0f22af7e"),
+    ("resting-heart-rate-change", "c0c94d458279dd3279351777f2194a591a7933f4fee50a929ba6ed8fa9858fdb"),
+    ("resting-heart-rate", "1e5b94bc739d264889b5ec8399191cdace20acb8b4a9da7b83ec7136dce59e14"),
+    ("sleep-change", "b106721218ff00b136c01b0b383f157cbd924e44088f5e60d0d2e2a18ecabc35"),
+    ("sleep-duration", "c82d6aced73e7add47805199ab43c3174dcff7099de645991a14117e70ca34e1"),
+    ("sleep-efficiency", "c4c2f4e1dc3c703addba19586358bf712b4254085bdf151befdf5baea020e1f8"),
+    ("sleep-interruptions", "3305dba0bd5aaab95540abd18fca1f2e7c842e407ba11c7c91af6c89a6049763"),
+    ("sleep-regularity", "cc14d8bfa03b3eae193bd918a7e151d6e51b700c14e01bc1fa245ddc60033490"),
+    ("sleep-stages", "ede76ec5968fdadfc90d5f09574603a689a3c29e6e0a2f712cd4d46eef55a2ec"),
+    ("sleep-timing", "6d7504759e870033ebb6aafb2e83f976192c37b1450a6af284e37e243ea47af1"),
+    ("strength-volume", "49d9461b544bf9e7fc0220cb4ed7313a15a3a20f0ced8fc9df694ceb1e8815f7"),
+    ("summary", "a6b022ccb22b024a11cb3ee2789e85710e69ba0676e119a9cb16f03e5bbd6908"),
+    ("training-load-effort", "0a439a0185a04c10085e65beda0368fe1205e8225a01483fe307fefcd72515d4"),
+    ("training-load-heart-rate", "60b8f3dac2ae2e4fb5d9c5e3108b78d5b2d193cf1c91b14883f1a642814cbef6"),
+    ("trend", "1250b72f67c75f690cbbe4b0a205f07f41e1775c84cc2cc78c124a176584ab49"),
+    ("workout-drift", "47368e4038923f992e877dbddc752d064e3a08f1c603d4a03b5fbe9e216b7c91"),
+    // 2.1.3
+    ("baseline", "4f1ef7722a3fe58dfa3817161cf75b96d614155d8546875b071d5811822bed2b"),
+    ("compare-sources", "e34e870a2522bee1772a1bd84b719a8674c69b38dcee55c57447b31a99b0f769"),
+    ("correlation", "9dc0cc972d377e4e547b48cc722957b5623a9c814332c16edaf08e15a21b2330"),
+    ("coverage", "4467bf38ea4ed13b5e06757f83a43a85ce62c49b660c7626f2b6fd71932b02b2"),
+    ("heart-rate-recovery", "aa4855550dccfe4014e0d5060c795abe30f4c41fb310dac9d27f31c29ca0b584"),
+    ("heart-rate-zones", "109bd9c515c15090798e8ba5aa729e3be26fe6a892e6f8fb1127ad0b1154e566"),
+    ("hrv-change", "7fc898b516ae59569a230207149cfe86284cc01aff103ed9e5d1d28f878c4394"),
+    ("hyrox-race-splits", "5c259fce10f1a7f6ab6a2027b86972dd92de2221cf6f790e8bc7e01e8a3f256f"),
+    ("provider-period-summary", "8cf92714f400305a66db9ac0226f8dee9fff8a7405b28d404ebd61162c94d6e8"),
+    ("resting-heart-rate-change", "e43277a9189987c233dd91330685b1f82adbd445ae00e185776bb04995d9d307"),
+    ("resting-heart-rate", "ae691bc26816277984c9cf8fdd7fa82189f22eff48a48e7569c8e503f4bbc62d"),
+    ("sleep-change", "baf75a56ae58c2749416a5526fc22a0a9cba8afbe2d861d684cc0a9e1f2fd472"),
+    ("sleep-duration", "e07adb28b9256abc60df05718e7f58d695f5e632a7ec1d00f98a6942c32210fb"),
+    ("sleep-efficiency", "9f83bb613ddf1ed4e9d73ce1ba7a38705fdd6ab909ccad7c1c909b50a2705542"),
+    ("sleep-interruptions", "f46fe1069435d3bec587941c8366c02be542d954c7c3a8f9ed44813d27a9a2c2"),
+    ("sleep-regularity", "c811915d6bf7b9e6d2491efa46b16cc0af9aaec010a73c8e2af41bf949edabcb"),
+    ("sleep-stages", "fd941f9ab6613ed32ef9125cf463b2223d1d6eb28de559a5c8d61adc43ebab66"),
+    ("sleep-timing", "b539879117368cde216f843b1c198032a0c99b735f626362a077d47c69d06914"),
+    ("strength-volume", "7f38856b9d54d09b5629885116e4773c288fa44476f69594ade8e86e6ce43db4"),
+    ("summary", "5e5c76e2d5b31c50bc9d7ce0b9c4cb093a304ee233758a18d5015885882425c7"),
+    ("training-load-effort", "96eae62bb38ba8778cc595dfe52e2362ed6399c2a464d55584d536c7481a03f4"),
+    ("training-load-heart-rate", "c5962d271429984e90fce7c347de0bc419df350f20af3a254677df336b3d4fe7"),
+    ("trend", "0ed51dc95c803c77766008dcbd20bc338b90b3b990aeb031afc6b3b687828ad9"),
+    ("workout-drift", "43d1760ffe033c397d92d54310d614b39c2684a34aa78223bb3d820180036a3f"),
 ];
 
 /// One place a skill could be installed. `ath skill --json` lists these.

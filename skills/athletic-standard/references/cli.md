@@ -22,6 +22,14 @@ is offered, it shows the write and writes nothing.
 - [ath conflicts show](#ath-conflicts-show) — show complete local and imported values from the current conflict preview
 - [ath conflicts resolve](#ath-conflicts-resolve) — choose the local, imported, or a corrected value for one conflict
 - [ath export](#ath-export) — write a complete deterministic Athletic Standard JSON package
+- [ath host](#ath-host) — keep a local copy of a record on a host, and work on it offline
+- [ath host connect](#ath-host-connect) — sign in through the browser and download your record into a new local database
+- [ath host sign-in](#ath-host-sign-in) — sign in to the host again through the browser
+- [ath host sync](#ath-host-sync) — receive the host's changes, then send the changes made here
+- [ath host status](#ath-host-status) — show the host, what waits to be sent, and records waiting for your choice
+- [ath host resolve](#ath-host-resolve) — choose the version to keep of a record changed here and on the host
+- [ath host disconnect](#ath-host-disconnect) — forget the host and its saved sign-in; the local copy stays as it is
+- [ath host test-kit](#ath-host-test-kit) — check that a host lets the owner download the complete record at any time; exits 1 when it does not
 - [ath log](#ath-log) — write one plain-text record or one validated structured batch
 - [ath link](#ath-link) — attach a benchmark result to the workout session it happened in
 - [ath correct](#ath-correct) — replace one record's complete data and retain its prior revision
@@ -40,10 +48,12 @@ is offered, it shows the write and writes nothing.
 - [ath pull](#ath-pull) — read one day from Garmin's personal connection
 - [ath calculate](#ath-calculate) — run a named calculation without writing athlete data
 - [ath series](#ath-series) — read a sample series back: one row per day, or the raw samples
+- [ath recordings](#ath-recordings) — read a device recording's readings, or one quantity across recordings in a time range
 - [ath stats](#ath-stats) — what is in the file: counts, date ranges, sources, and baselines
 - [ath records](#ath-records) — find stable record IDs, inspect one record, and read its revision history
 - [ath records list](#ath-records-list) — list current records in stable order
 - [ath records show](#ath-records-show) — show one record, one revision, its history, or its links
+- [ath lookup](#ath-lookup) — look up a reference to a record: available, changed since, deleted, erased, not found, or another database
 
 ## ath
 
@@ -70,6 +80,7 @@ Get your data in:
   import [options] <path>                     preview and import a package or an Apple Health, WHOOP, Oura, Garmin, or Strava export
   conflicts                                   review and resolve the temporary conflicts from a package import
   export [options] <directory>                write a complete deterministic Athletic Standard JSON package
+  host                                        keep a local copy of a record on a host, and work on it offline
   log [options] [entry...]                    write one plain-text record or one validated structured batch
   link [options] <result-id> <session-id>     attach a benchmark result to the workout session it happened in
   correct [options] <record-id>               replace one record's complete data and retain its prior revision
@@ -82,8 +93,10 @@ Read your data:
   apply [options] <calculation>               run one calculation skill file on one record
   calculate [options] <operation> <quantity>  run a named calculation without writing athlete data
   series [options] <quantity>                 read a sample series back: one row per day, or the raw samples
+  recordings [options] [recording]            read a device recording's readings, or one quantity across recordings in a time range
   stats [options] [file]                      what is in the file: counts, date ranges, sources, and baselines
   records                                     find stable record IDs, inspect one record, and read its revision history
+  lookup [options] <reference>                look up a reference to a record: available, changed since, deleted, erased, not found, or another database
 
 Predict and grade:
   predict [options] <benchmark>               predict a benchmark — needs a model in a bare terminal; --json is evidence
@@ -435,6 +448,171 @@ revision are byte-identical. Supply a fixed --exported-at only when a
 manifest time is needed.
 ```
 
+## ath host
+
+```
+Usage: ath host [options] [command]
+
+keep a local copy of a record on a host, and work on it offline
+
+Options:
+  -h, --help                     display help for command
+
+Commands:
+  connect [options] <url>        sign in through the browser and download your
+                                 record into a new local database
+  sign-in [options]              sign in to the host again through the browser
+  sync [options]                 receive the host's changes, then send the
+                                 changes made here
+  status [options]               show the host, what waits to be sent, and
+                                 records waiting for your choice
+  resolve [options] <record-id>  choose the version to keep of a record changed
+                                 here and on the host
+  disconnect [options]           forget the host and its saved sign-in; the
+                                 local copy stays as it is
+  test-kit [options] <url>       check that a host lets the owner download the
+                                 complete record at any time; exits 1 when it
+                                 does not
+  help [command]                 display help for command
+
+Examples:
+
+  Sign in through the browser and download your record into a new database:
+    $ ath host connect https://records.example.org --client-id <app ID>
+
+  Receive the host's changes, then send the changes made here:
+    $ ath host sync
+
+  See what waits to be sent, and records waiting for your choice:
+    $ ath host status
+
+  A record changed here and on the host waits until you choose. Keep the
+  host's version, or keep the host's history with your version on top:
+    $ ath host resolve <record-id> --keep host
+    $ ath host resolve <record-id> --keep mine
+
+  Check that a host lets you download the complete record at any time:
+    $ ath host test-kit https://records.example.org --client-id <app ID>
+
+Every other ath command works on the local copy, offline too. The sign-in is
+kept in the computer's password store. For scripts, ATH_HOST_TOKEN can hold an
+access token instead.
+```
+
+## ath host connect
+
+```
+Usage: ath host connect [options] <url>
+
+sign in through the browser and download your record into a new local database
+
+Arguments:
+  url               the host's address, such as https://records.example.org
+
+Options:
+  --client-id <id>  the app ID the host's sign-in provider gave ath
+  --athlete <id>    the record to download, when you own more than one on the
+                    host
+  --issuer <url>    the sign-in provider, when the host does not name the one to
+                    use
+  --to <path>       the new database file; athlete.ath.sqlite in this folder
+                    unless named
+  --json            structured output
+  -h, --help        display help for command
+```
+
+## ath host sign-in
+
+```
+Usage: ath host sign-in [options]
+
+sign in to the host again through the browser
+
+Options:
+  --file <path>  a connected database other than the one in this folder
+  -h, --help     display help for command
+```
+
+## ath host sync
+
+```
+Usage: ath host sync [options]
+
+receive the host's changes, then send the changes made here
+
+Options:
+  --file <path>  a connected database other than the one in this folder
+  --json         structured output
+  -h, --help     display help for command
+```
+
+## ath host status
+
+```
+Usage: ath host status [options]
+
+show the host, what waits to be sent, and records waiting for your choice
+
+Options:
+  --file <path>  a connected database other than the one in this folder
+  --json         structured output
+  -h, --help     display help for command
+```
+
+## ath host resolve
+
+```
+Usage: ath host resolve [options] <record-id>
+
+choose the version to keep of a record changed here and on the host
+
+Arguments:
+  record-id           the record waiting for your choice
+
+Options:
+  --keep <host|mine>  host keeps the host's version; mine keeps the host's
+                      history with yours on top
+  --file <path>       a connected database other than the one in this folder
+  --json              structured output
+  -h, --help          display help for command
+```
+
+## ath host disconnect
+
+```
+Usage: ath host disconnect [options]
+
+forget the host and its saved sign-in; the local copy stays as it is
+
+Options:
+  --file <path>  a connected database other than the one in this folder
+  -y, --yes      disconnect even when records wait for your choice
+  --json         structured output
+  -h, --help     display help for command
+```
+
+## ath host test-kit
+
+```
+Usage: ath host test-kit [options] <url>
+
+check that a host lets the owner download the complete record at any time; exits
+1 when it does not
+
+Arguments:
+  url               the host's address
+
+Options:
+  --athlete <id>    the record to check, when you own more than one on the host
+  --client-id <id>  the app ID the host's sign-in provider gave ath
+  --issuer <url>    the sign-in provider, when the host does not name the one to
+                    use
+  --write           also write one note and check that the next export holds it;
+                    use a test record
+  --json            structured report
+  -h, --help        display help for command
+```
+
 ## ath log
 
 ```
@@ -443,22 +621,30 @@ Usage: ath log [options] [entry...]
 write one plain-text record or one validated structured batch
 
 Arguments:
-  entry                the entry, unquoted. Leave it off to paste one, ending
-                       with Ctrl-D
+  entry                         the entry, unquoted. Leave it off to paste one,
+                                ending with Ctrl-D
 
 Options:
-  --benchmark <name>   name the workout yourself, instead of naming it after the
-                       day
-  --at <timestamp>     exact UTC event time with milliseconds; defaults to now
-  --agent <name>       name the agent making a structured write
-  --attachment <path>  attach a PNG, JPEG, WebP, or PDF; pass more than once for
-                       several files (default: [])
-  --file <path>        write to a file other than the one in this folder
-  -y, --yes            write it without asking — for scripts, and when you are
-                       sure
-  --dry-run            show what would be written, and write nothing
-  --json               structured preview for an agent; never confirms the write
-  -h, --help           display help for command
+  --benchmark <name>            name the workout yourself, instead of naming it
+                                after the day
+  --at <timestamp>              exact UTC event time with milliseconds; defaults
+                                to now
+  --agent <name>                name the agent making a structured write
+  --answer <question>=<answer>  answer a follow-up question from the preview;
+                                pass once for each (default: [])
+  --assume <question>=<answer>  an agent's assumption for an assumable question,
+                                only when the athlete chose ask_none (default:
+                                [])
+  --attachment <path>           attach a PNG, JPEG, WebP, or PDF; pass more than
+                                once for several files (default: [])
+  --file <path>                 write to a file other than the one in this
+                                folder
+  -y, --yes                     write it without asking — for scripts, and when
+                                you are sure
+  --dry-run                     show what would be written, and write nothing
+  --json                        structured preview for an agent; never confirms
+                                the write
+  -h, --help                    display help for command
 
 Examples:
 
@@ -919,13 +1105,18 @@ Usage: ath apply [options] <calculation>
 run one calculation skill file on one record
 
 Arguments:
-  calculation    calculation file name, such as heart-rate-zones
+  calculation           calculation file name, such as heart-rate-zones
 
 Options:
-  --record <id>  the one record to use
-  --file <path>  read a database other than the one in this folder
-  --json         structured result
-  -h, --help     display help for command
+  --record <id>         the one record to use; a threshold method that reads a
+                        window of workouts takes none
+  --set <name>=<value>  a parameter of a threshold method, such as
+                        sport=cycling; pass once for each (default: [])
+  --save                preview the calculation_result this result would save
+  -y, --yes             with --save: save it
+  --file <path>         read a database other than the one in this folder
+  --json                structured result
+  -h, --help            display help for command
 
 Examples:
 
@@ -1087,6 +1278,52 @@ provider summaries that may describe the same workout or night. `ath stats`
 lists which series exist.
 ```
 
+## ath recordings
+
+```
+Usage: ath recordings [options] [recording]
+
+read a device recording's readings, or one quantity across recordings in a time
+range
+
+Arguments:
+  recording              a device_recording record ID — `ath records list --type
+                         device_recording` lists them
+
+Options:
+  --quantity <quantity>  one of: heart_rate, power, cadence, speed, distance,
+                         altitude, temperature, position; required without a
+                         recording ID
+  --from <time>          earliest day (YYYY-MM-DD) or exact UTC timestamp
+  --to <time>            latest day (YYYY-MM-DD) or exact UTC timestamp
+  --timezone <name>      IANA timezone for calendar days; uses the athlete
+                         profile when omitted
+  --revision <number>    read an earlier revision of the recording
+  --limit <count>        maximum readings to read (default: 100000)
+  --json                 structured output, for an agent rather than a person
+  --file <path>          read a file other than the one in this folder
+  -h, --help             display help for command
+
+Examples:
+
+  Every reading of one recording:
+    $ ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2
+
+  One minute of it:
+    $ ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2 --from 2026-08-14T07:12:00.000Z --to 2026-08-14T07:12:59.999Z
+
+  The readings as they were before a correction:
+    $ ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2 --revision 1
+
+  Power across every recording in a range:
+    $ ath recordings --quantity power --from 2026-08-01 --to 2026-08-31
+
+A device recording keeps one quantity from one device, such as heart rate
+every second through a ride. Its readings are stored in blocks of a fixed
+window, so a range read opens only the blocks that touch the range.
+`ath records list --type device_recording` lists the recordings.
+```
+
 ## ath stats
 
 ```
@@ -1189,4 +1426,35 @@ Options:
   --file <path>        read a database other than the one in this folder
   --json               structured output, for an agent rather than a person
   -h, --help           display help for command
+```
+
+## ath lookup
+
+```
+Usage: ath lookup [options] <reference>
+
+look up a reference to a record: available, changed since, deleted, erased, not
+found, or another database
+
+Arguments:
+  reference      athleticstandard:<database_id>/<record_id>@<revision>, or a
+                 record ID in this database, with @<revision> if wanted
+
+Options:
+  --json         structured output, for an agent rather than a person
+  --file <path>  read a file other than the one in this folder
+  -h, --help     display help for command
+
+Examples:
+
+  The reference to a record's current revision, and whether it is available:
+    $ ath lookup 01890f3e-e7d3-7cc0-88c8-000000000024
+
+  A reference someone else wrote, such as one in a coach's note:
+    $ ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000024@1
+
+A reference names a database, a record, and a revision. The answer is
+available, changed since, deleted, erased, not found, or another database.
+Nothing checks a reference that crosses databases, so look it up before you
+rely on it.
 ```

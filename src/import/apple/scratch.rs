@@ -51,6 +51,17 @@ CREATE TABLE attached_routes (seq INTEGER PRIMARY KEY, workout INTEGER NOT NULL,
 CREATE INDEX attached_routes_by_workout ON attached_routes (workout, seq);
 CREATE TABLE route_texts (name TEXT PRIMARY KEY, body TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE derived (seq INTEGER PRIMARY KEY, body TEXT NOT NULL);
+CREATE TABLE cycling (
+  seq INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  quantity TEXT NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  input_start TEXT NOT NULL,
+  value REAL NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX cycling_by_time ON cycling (used, start_ms);
 ";
 
 impl Scratch {

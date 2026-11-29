@@ -44,11 +44,43 @@ const packageJson = JSON.parse(readFileSync(join(packageRoot, "package.json"), "
  * Value exports added after 2.1.0. Each one was reviewed when it was added.
  * Any other new export fails the test below.
  */
+// 3.0.0: the shared training shapes and the four new record types.
+const schemaAdditions3_0_0 = [
+  "After",
+  "ApprovalData",
+  "ApprovalRecord",
+  "ApprovalRevision",
+  "CalculationResultData",
+  "CalculationResultRecord",
+  "CalculationResultRevision",
+  "DeviceRecordingData",
+  "DeviceRecordingRecord",
+  "DeviceRecordingRevision",
+  "Environment",
+  "EventData",
+  "EventRecord",
+  "EventRevision",
+  "EventSegment",
+  "IntensityBasis",
+  "IntensityQuantity",
+  "IntensityReferenceData",
+  "IntensityReferenceRecord",
+  "IntensityReferenceRevision",
+  "KeyEffort",
+  "Machine",
+  "MachineDetails",
+  "PlannedChildBlock",
+  "PlannedLeafBlock",
+  "PlannedTarget",
+  "RecordingBlockRef",
+  "Sport",
+];
+
 const reviewedAdditions: Record<string, string[]> = {
   // 2.1.3: the host connection (D266).
-  ".": ["HostError", "connectHost"],
+  ".": ["HostError", "connectHost", ...schemaAdditions3_0_0],
   "./database": [],
-  "./schema": [],
+  "./schema": [...schemaAdditions3_0_0],
 };
 
 describe("public exports", () => {
@@ -84,10 +116,10 @@ describe("public exports", () => {
     expect(database.getRecord).toBe(database.readRecord);
     expect(database.resolveConflict).toBe(database.resolvePackageConflict);
     expect(root.database).toEqual(expect.objectContaining({ openDatabase: database.openDatabase }));
-    expect(root.ATH_PACKAGE_VERSION).toBe("2.1.3");
-    expect(root.ATHLETIC_STANDARD_VERSION).toBe("2.1.3");
-    expect(schema.ACCEPTED_RECORD_VERSIONS).toEqual(["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3"]);
-    expect(schema.IMPORTABLE_PACKAGE_VERSIONS).toEqual(["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3"]);
+    expect(root.ATH_PACKAGE_VERSION).toBe("3.0.0");
+    expect(root.ATHLETIC_STANDARD_VERSION).toBe("3.0.0");
+    expect(schema.ACCEPTED_RECORD_VERSIONS).toEqual(["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0"]);
+    expect(schema.IMPORTABLE_PACKAGE_VERSIONS).toEqual(["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0"]);
   });
 
   it("keeps the generated compile-time check current", () => {
@@ -96,7 +128,7 @@ describe("public exports", () => {
   });
 
   it("repeats the native constants", () => {
-    expect(database.SQL_SCHEMA_VERSION).toBe(7);
+    expect(database.SQL_SCHEMA_VERSION).toBe(8);
     expect(database.SQLITE_APPLICATION_ID).toBe(0x41544831);
     expect(database.SQLITE_APPLICATION_MARKER).toBe("ATH1");
     expect(database.MAX_ATTACHMENT_BYTES).toBe(25 * 1024 * 1024);
@@ -122,21 +154,22 @@ describe("public exports", () => {
 describe("package layout", () => {
   it("keeps the name, the ath command, and every 2.1.0 subpath", () => {
     expect(packageJson.name).toBe("athleticstandard");
-    expect(packageJson.version).toBe("2.1.3");
+    expect(packageJson.version).toBe("3.0.0");
     expect(Object.keys(packageJson.bin)).toEqual(["ath"]);
+    // 3.0.0 adds the WebAssembly core and its loader (D312).
     expect(Object.keys(packageJson.exports).sort()).toEqual(
-      [".", "./database", "./schema", ...inventory.json_only_subpaths.map((entry) => entry.subpath)].sort(),
+      [".", "./database", "./schema", "./core", "./core/wasm", ...inventory.json_only_subpaths.map((entry) => entry.subpath)].sort(),
     );
   });
 
-  it("generates the JSON Schema files for 2.1.3", () => {
+  it("generates the JSON Schema files for 3.0.0", () => {
     for (const subpath of ["./json-schema", "./json-schema/export-manifest", "./json-schema/measurement-series"]) {
       const target = packageJson.exports[subpath] as string;
-      expect(target).toMatch(/^\.\/schema\/2\.1\.3\//);
+      expect(target).toMatch(/^\.\/schema\/3\.0\.0\//);
       // pack.mjs copies the repository's committed schema/ files into the package.
       const document = JSON.parse(readFileSync(join(repositoryRoot, target), "utf8")) as { $id: string; $schema: string };
       expect(document.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
-      expect(document.$id).toContain("/2.1.3/");
+      expect(document.$id).toContain("/3.0.0/");
     }
   });
 
