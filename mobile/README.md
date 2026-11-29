@@ -1,7 +1,7 @@
 # Athletic Standard for iPhone and Android
 
 This folder builds the Athletic Standard library for iPhone and Android apps
-([D325](../build-history/v3.0.0/decisions.md#d325-phones-get-the-library-through-uniffi-in-version-300)).
+([D325](../build-history/v3.1.0/decisions.md#d325-phones-get-the-library-through-uniffi-in-version-310)).
 The rules stay in Rust. UniFFI generates the Swift and Kotlin bindings, so an app
 gets the same record checks, messages, and results as the desktop `ath` program.
 
@@ -16,7 +16,7 @@ gets the same record checks, messages, and results as the desktop `ath` program.
 
 The generated Swift and Kotlin, the XCFramework, and the native Android libraries are
 build output. They are not committed
-([D327](../build-history/v3.0.0/decisions.md#d327-phones-open-the-same-sqlite-file-through-the-existing-store)).
+([D327](../build-history/v3.1.0/decisions.md#d327-phones-open-the-same-sqlite-file-through-the-existing-store)).
 
 ## What an app can call
 
@@ -29,7 +29,7 @@ build output. They are not committed
 
 Record bodies and results cross as UTF-8 JSON bytes: `Data` in Swift and `ByteArray`
 in Kotlin
-([D329](../build-history/v3.0.0/decisions.md#d329-values-cross-the-boundary-as-json-text-and-failures-are-typed)).
+([D329](../build-history/v3.1.0/decisions.md#d329-values-cross-the-boundary-as-json-text-and-failures-are-typed)).
 Every failure is `AthleticStandardError` in Swift and `AthleticStandardException` in
 Kotlin. Each has a `code` that matches the desktop error code, a `detail` with the
 desktop message, and, for an invalid value, `issues`. An issue's `path` keeps field
@@ -38,7 +38,7 @@ names and list positions apart.
 ## Real athlete files
 
 `Database` opens one `.ath.sqlite` file through the desktop store
-([D327](../build-history/v3.0.0/decisions.md#d327-phones-open-the-same-sqlite-file-through-the-existing-store)).
+([D327](../build-history/v3.1.0/decisions.md#d327-phones-open-the-same-sqlite-file-through-the-existing-store)).
 Edits run the same record operations the npm client runs, with the same inputs and
 outputs as UTF-8 JSON, so they get the same checks and messages:
 
@@ -61,7 +61,7 @@ file. The desktop store refuses a path through a symbolic link.
 ## Calculations
 
 Calculations run the desktop methods on records from memory or from a file
-([D326](../build-history/v3.0.0/decisions.md#d326-calculations-ask-for-their-data-through-one-reader-interface)).
+([D326](../build-history/v3.1.0/decisions.md#d326-calculations-ask-for-their-data-through-one-reader-interface)).
 Both entry points give the desktop JSON: the `ath apply --json` object and the
 `ath calculate --json` receipt.
 
@@ -95,7 +95,7 @@ same request gives the same answer on every device.
 ### Where to keep the file
 
 Recommend local storage, and keep iCloud Drive and other locations selectable
-([D328](../build-history/v3.0.0/decisions.md#d328-where-a-phone-keeps-the-file)).
+([D328](../build-history/v3.1.0/decisions.md#d328-where-a-phone-keeps-the-file)).
 `FileLocationAdvice.recommendation` holds the suggested wording: "We recommend
 keeping your working file on this device. Editing the same file on two devices
 through iCloud Drive can cause sync conflicts."
@@ -118,7 +118,7 @@ through iCloud Drive can cause sync conflicts."
 ## Connect to a host
 
 Local files need no account and no network. Connecting to an `ath-host` is optional
-([D330](../build-history/v3.0.0/decisions.md#d330-the-packages-include-a-host-client-with-browser-sign-in)).
+([D330](../build-history/v3.1.0/decisions.md#d330-the-packages-include-a-host-client-with-browser-sign-in)).
 The Swift module `AthleticStandardHost` and the Kotlin package `ai.athleticstandard.host`
 hold the same client. It needs no native library.
 
@@ -222,7 +222,7 @@ Pass `-Pathleticstandard.rustProfile=debug` for a faster local build.
 ## Test
 
 The tests run one shared bundle of cases that the desktop library writes
-([D333](../build-history/v3.0.0/decisions.md#d333-one-fixture-bundle-tests-every-platform)).
+([D333](../build-history/v3.1.0/decisions.md#d333-one-fixture-bundle-tests-every-platform)).
 `mobile/tests/fixtures.rs` runs every case through the binding's Rust functions during
 `cargo test`, and writes the bundle when `ATH_MOBILE_FIXTURES` names a folder. Each
 suite file lists its cases, the expected outcome of each, and the skipped cases with
@@ -246,7 +246,7 @@ run. On this Mac it uses `swift test`.
 ## Release
 
 Both packages ship with each release and carry its version
-([D332](../build-history/v3.0.0/decisions.md#d332-how-the-packages-are-released)).
+([D332](../build-history/v3.1.0/decisions.md#d332-how-the-packages-are-released)).
 Publication stays with the maintainer.
 
 - `mobile/scripts/stage-apple.sh <folder>` builds the release XCFramework, zips it with

@@ -2,8 +2,9 @@
 
 The approved implementation plan for [issue 64](https://github.com/mwhitham/ath/issues/64).
 It is copied here from the planning draft. Only the links changed, to work from this
-folder. D325 to D333 record the decisions it asked for at implementation start. It was
-written against 2.1.3; D312 has since made the core it asks for.
+folder and to reach files where they are now. D325 to D333 record the decisions it
+asked for at implementation start, and D334 the version it ships in. It was written
+against 2.1.3; D312 has since made the core it asks for.
 
 An athlete can create or pick an `.ath.sqlite` file on their phone, record a workout offline, close the app, and reopen the file with the edit intact. An app can also offer **Connect to a host** to sign in and work directly with a hosted record. Swift and Kotlin use the existing Rust store for local files and the storage-free library for in-memory checks and calculations. Both platforms ship with each release.
 
@@ -58,7 +59,7 @@ Define the data requests each method needs in Rust. Use the existing indexed SQL
 
 Embed the shipped calculation descriptions at build time. Desktop keeps its installed-skill lookup and passes the chosen text to the core. Mobile reads shipped text or text supplied by the caller. Pass the profile time zone into calendar logic and use bundled zone data. Audit clock fallbacks so a phone’s current date or system zone cannot silently change an answer.
 
-Relevant owners today are [the model](../../../src/model/), [single-record input selection](../../../src/calculate/record.rs), [range queries and receipts](../../../src/calculate/range.rs), [calendar rules](../../../src/view/calendar.rs) and [desktop snapshot tests](../../../src/calculate/snapshot_tests.rs).
+Relevant owners today are [the model](../../../core/src/model/), [single-record input selection](../../../core/src/calculate/record.rs), [range queries and receipts](../../../core/src/calculate/range.rs), [calendar rules](../../../src/view/calendar.rs) and [desktop snapshot tests](../../../src/calculate/snapshot_tests.rs).
 
 ## Build order and acceptance tests
 
