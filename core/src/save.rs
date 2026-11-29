@@ -12,7 +12,7 @@ use crate::json;
 use crate::model::*;
 
 /// The SQL schema step this core writes.
-pub const SQL_SCHEMA_VERSION: u32 = 8;
+pub const SQL_SCHEMA_VERSION: u32 = 9;
 
 /// One SQL value, as SQLite stores it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]

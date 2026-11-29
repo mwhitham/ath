@@ -96,13 +96,15 @@ summaries and adds coaching notes with it.
 
 ## Upgrade a database
 
-A database from version 1.0.0, 2.0.0, 2.1.0, 2.1.1, or 2.1.2 upgrades with `ath migrate`. The
-command shows a preview first. It makes a verified backup with SQLite's own backup
+A database from version 1.0.0, 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, or 3.0.0 upgrades with
+`ath migrate`. The command shows a preview first. It makes a verified backup with SQLite's own backup
 interface before the first schema write. Opening a database never migrates it without
 confirmation. To go back, restore the backup; it does not contain work recorded after
 it was made. [`docs/upgrading-to-2-1-2.md`](docs/upgrading-to-2-1-2.md) lists what
 2.1.2 changes, including the repaired calculation methods.
 [`docs/upgrading-to-2-1-1.md`](docs/upgrading-to-2-1-1.md) covers the 2.1.1 rebuild.
+[`docs/upgrading-to-3-0-0.md`](docs/upgrading-to-3-0-0.md) covers 3.0.0. A 3.0.0
+database moves to 3.1.0 with one step that records the version and changes no table.
 
 When typed-table columns disagree with the current revision in meaning (for example
 after direct SQL edits), run `ath repair -y --from-revision
@@ -439,10 +441,11 @@ keeps the ID. Evidence names both the record ID and revision.
 The format defines 29 record types for profile data, sources, measurements,
 sessions, athlete reports, nutrition, attachments, benchmarks, predictions, plans,
 goals, intensity references, events, approvals, and saved authored work and calculation results. [`SPEC.md`](SPEC.md) is the public field reference.
-The generated JSON Schemas are in [`schema/3.0.0/`](schema/3.0.0/). The published
-2.0.0, 2.1.0, 2.1.1, 2.1.2, and 2.1.3 schemas stay in [`schema/2.0.0/`](schema/2.0.0/),
-[`schema/2.1.0/`](schema/2.1.0/), [`schema/2.1.1/`](schema/2.1.1/),
-[`schema/2.1.2/`](schema/2.1.2/), and [`schema/2.1.3/`](schema/2.1.3/).
+The generated JSON Schemas are in [`schema/3.1.0/`](schema/3.1.0/). The published
+2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, and 3.0.0 schemas stay in
+[`schema/2.0.0/`](schema/2.0.0/), [`schema/2.1.0/`](schema/2.1.0/),
+[`schema/2.1.1/`](schema/2.1.1/), [`schema/2.1.2/`](schema/2.1.2/),
+[`schema/2.1.3/`](schema/2.1.3/), and [`schema/3.0.0/`](schema/3.0.0/).
 
 How the code is organized, and the path of one import and one correction to disk, is
 in [`docs/architecture.md`](docs/architecture.md).

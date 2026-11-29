@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The released version tag, such as v3.0.0
+        description: The released version tag, such as v3.1.0
         required: true
         type: string
 

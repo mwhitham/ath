@@ -30,7 +30,7 @@ pub use store::{
 pub use validate::{validate, validate_current_record};
 
 /// The Athletic Standard version this library writes and reports, such as
-/// `3.0.0`. The packages and the desktop program share it (D152).
+/// `3.1.0`. The packages and the desktop program share it (D152).
 #[uniffi::export]
 pub fn library_version() -> String {
     athleticstandard_core::model::package::ATHLETIC_STANDARD_VERSION.to_string()

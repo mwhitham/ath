@@ -131,7 +131,8 @@ class StoreTest {
         outdated.closeDatabase()
         assertTrue(backup.exists())
         val migrated = Database.open(file.path, OpenDatabaseOptions())
-        assertEquals(8u, migrated.info().sqlSchemaVersion)
+        val step = FixtureBundle.suite("library").getLong("sql_schema_version").toUInt()
+        assertEquals(step, migrated.info().sqlSchemaVersion)
         migrated.closeDatabase()
     }
 

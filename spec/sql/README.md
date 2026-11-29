@@ -79,6 +79,7 @@ Then run the record steps below and `COMMIT`. On failure, `ROLLBACK`.
 | 6 | `migrations/006-version-2-1-2.sql` | 6 |
 | 7 | `migrations/007-version-2-1-3.sql` | 7 |
 | 8 | `migrations/008-version-3-0-0.sql` | 8 |
+| 9 | `migrations/009-version-3-1-0.sql` | 9 |
 
 Rules:
 
@@ -113,16 +114,18 @@ Rules:
   every row that refers to it, so the file's first statement stops the step when
   foreign keys are on and records exist. A new, empty database may run it with
   foreign keys on.
+- Migration `009-version-3-1-0.sql` records software version 3.1.0. It changes no
+  table, column, or row (D334).
 - Roll back the transaction on failure. A failed migration must leave the prior file
   usable.
 - `ath migrate` makes a verified backup with SQLite's backup API first. It then runs
   every pending step in one write transaction. If the database changed after the
   backup, nothing is migrated and the preview must be made again.
 - Software before 2.1.1 refuses a database at SQL schema 5, software before 2.1.2
-  refuses one at schema 6, software before 2.1.3 refuses one at schema 7, and software
-  before 3.0.0 refuses one at schema 8. To go
-  back, restore the
-  verified pre-migration backup and keep the newer file separately. The backup does
+  refuses one at schema 6, software before 2.1.3 refuses one at schema 7, software
+  before 3.0.0 refuses one at schema 8, and software before 3.1.0 refuses one at
+  schema 9. To go back, restore the verified pre-migration backup and keep the newer
+  file separately. The backup does
   not contain work recorded after it was made.
 
 npm `athleticstandard@1.0.0` ships SQL schema version 1. npm `1.1.0` adds migration

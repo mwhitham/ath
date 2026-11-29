@@ -153,9 +153,11 @@ fn storage_files_are_exported() {
         std::fs::create_dir_all(folder).unwrap();
         std::fs::copy(&outdated, folder.join("outdated-2-1-0.ath.sqlite")).unwrap();
     }
-    // The version every phone build must report.
+    // The version every phone build must report, and the SQL schema step a
+    // migrated file reaches.
     let mut library = Map::new();
     library.insert("version".into(), Value::String(athleticstandard_mobile::library_version()));
+    library.insert("sql_schema_version".into(), Value::from(u64::from(athleticstandard::store::SQL_SCHEMA_VERSION)));
     export("library", Value::Object(library));
 }
 

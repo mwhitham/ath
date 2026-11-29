@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "athleticstandard"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "athleticstandard-core",
  "chrono",
@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "athleticstandard-core"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "athleticstandard-host"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "athleticstandard",
  "axum",
@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "athleticstandard-mobile"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "athleticstandard",
  "athleticstandard-core",
@@ -250,14 +250,14 @@ dependencies = [
 
 [[package]]
 name = "athleticstandard-uniffi-bindgen"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "uniffi",
 ]
 
 [[package]]
 name = "athleticstandard-wasm"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "athleticstandard-core",
 ]

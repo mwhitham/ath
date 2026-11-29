@@ -1,5 +1,7 @@
-//! The generated JSON Schema must match the published 2.1.3 files except for
-//! the version list, the schema IDs, and the 3.0.0 additions that
+//! The generated JSON Schema must match the published 3.0.0 files except for
+//! the version list and the schema IDs, because 3.1.0 changes no record field
+//! (D334). The published 3.0.0 files must match the published 2.1.3 files
+//! except for those markers and the 3.0.0 additions that
 //! `remove_3_0_0_additions` names. The published 2.1.3 files must match the
 //! published 2.1.2 files except for those markers and the 2.1.3 coach author
 //! (D255). The published 2.1.2 files must match the published 2.1.1 files except for
@@ -191,13 +193,11 @@ fn first_difference(expected: &str, actual: &str, name: &str) {
     }
 }
 
-/// Compare a generated document with the published 2.1.3 file. `additions` is
-/// how many 3.0.0 additions the document must contain.
-fn compare(generated: Value, name: &str, additions: usize) {
+/// Compare a generated document with the published 3.0.0 file.
+fn compare(generated: Value, name: &str) {
     let mut generated = generated;
-    rewrite_versions(&mut generated, package::ATHLETIC_STANDARD_VERSION, "2.1.3");
-    assert_eq!(remove_3_0_0_additions(&mut generated), additions, "{name}: the 3.0.0 additions");
-    first_difference(&json::to_pretty(&published("2.1.3", name)), &json::to_pretty(&generated), name);
+    rewrite_versions(&mut generated, package::ATHLETIC_STANDARD_VERSION, "3.0.0");
+    first_difference(&json::to_pretty(&published("3.0.0", name)), &json::to_pretty(&generated), name);
 }
 
 #[test]
@@ -206,14 +206,9 @@ fn package_schema_matches_published_layout() {
         "https://athleticstandard.ai/schema/{}/athleticstandard.schema.json",
         package::ATHLETIC_STANDARD_VERSION
     );
-    // Each new record type has a variant for current records and one for
-    // retained revisions (2 × 5). The rest are the new fields and list values
-    // on earlier types, counted in every place their shapes appear.
-    let additions = 146;
     compare(
         json_schema::document(package::package_schema(), &id, "Athletic Standard portable package document"),
         "athleticstandard.schema.json",
-        additions,
     );
 }
 
@@ -230,8 +225,6 @@ fn series_schema_matches_published_layout() {
             "Athletic Standard measurement-series file",
         ),
         "measurement-series.schema.json",
-        // field_basis.machine on the sample record and its revision.
-        2,
     );
 }
 
@@ -245,9 +238,27 @@ fn manifest_schema_matches_published_layout() {
     compare(
         json_schema::document(package::ExportManifest::schema(), &id, "Athletic Standard export manifest"),
         "export-manifest.schema.json",
-        // The five new names in the record-count type list, and `partial` (D313).
-        6,
     );
+}
+
+#[test]
+fn the_published_3_0_0_files_match_2_1_3_except_versions_and_additions() {
+    // In the package schema, each new record type has a variant for current
+    // records and one for retained revisions (2 × 5). The rest are the new
+    // fields and list values on earlier types, counted in every place their
+    // shapes appear. In the series file, field_basis.machine on the sample
+    // record and its revision. In the manifest, the five new names in the
+    // record-count type list, and `partial` (D313).
+    for (name, additions) in [
+        ("athleticstandard.schema.json", 146),
+        ("measurement-series.schema.json", 2),
+        ("export-manifest.schema.json", 6),
+    ] {
+        let mut document = published("3.0.0", name);
+        rewrite_versions(&mut document, "3.0.0", "2.1.3");
+        assert_eq!(remove_3_0_0_additions(&mut document), additions, "{name}: the 3.0.0 additions");
+        first_difference(&json::to_pretty(&published("2.1.3", name)), &json::to_pretty(&document), name);
+    }
 }
 
 #[test]

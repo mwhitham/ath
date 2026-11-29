@@ -109,7 +109,8 @@ struct StoreTests {
         try outdated.close()
         #expect(FileManager.default.fileExists(atPath: backup.path))
         let migrated = try Database.open(path: url.path, options: OpenDatabaseOptions())
-        #expect(try migrated.info().sqlSchemaVersion == 8)
+        let step = try #require(try FixtureBundle.suite("library")["sql_schema_version"] as? Int)
+        #expect(try migrated.info().sqlSchemaVersion == UInt32(step))
     }
 
     @Test func savedCopyHoldsEditsStillInTheLog() throws {

@@ -11,7 +11,7 @@ Status: **built; not released.** The plan is [spec.md](spec.md). Evidence:
 | 4 | Calculations from memory and SQLite through one reader interface | Mac and two Android emulators pass; iPhone simulator not run |
 | 5 | Host client for Swift and Kotlin with browser sign-in | Mac and two Android emulators pass against a real host; live WorkOS not run |
 | 6 | Release packaging, phone test runs, release gate | staged and installed locally; CI, simulator, and publication not run |
-| 7 | Version 3.1.0 and migration step 9 | not started |
+| 7 | Version 3.1.0 and migration step 9 | done |
 
 The phone work was built on 3.0.0 as build steps 12 to 17, and moved here when 3.0.0
 was released without it (D334).
@@ -133,3 +133,20 @@ was released without it (D334).
 - Runnable examples: the consumer app is the Android example, and
   `swift run AthleticStandardExample` is the Swift one. The Android example ran
   offline on an emulator. The Swift example builds; its window was not opened.
+
+## Step 7: version 3.1.0 and migration step 9
+
+- The program, the record, the database, the npm package, the crates, and the phone
+  packages are 3.1.0 (D334). New records, packages, and databases declare it; 3.0.0
+  packages and databases are still read, imported, and migrated.
+- Migration step 9 (`spec/sql/migrations/009-version-3-1-0.sql`) sets
+  `athleticstandard_version` to 3.1.0 and changes no table. A test runs it as a file
+  after step 8, as a direct-SQL client would. The demo database changed only in its
+  metadata row.
+- 3.0.0 is released, so its migration, its three JSON Schemas, and its host API
+  description are pinned (`tests/published_files.rs`). The generated 3.1.0 schemas
+  match the 3.0.0 files except for the version list and the schema IDs, and a test
+  checks the published 3.0.0 files against 2.1.3.
+- The 31 calculation skills of 3.0.0 joined the list of released files, so
+  `ath skill install` replaces an unedited 3.0.0 copy and keeps an edited one (D231).
+- `SPEC.md`, the README, the hosting guide, `AGENTS.md`, and every skill name 3.1.0.

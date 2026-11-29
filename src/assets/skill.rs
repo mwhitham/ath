@@ -64,8 +64,8 @@ pub enum SkillKind {
 /// The SHA-256 of every calculation `SKILL.md` an earlier release shipped
 /// (D231). A copy with one of these hashes was never edited, so it is
 /// replaced by the current file. The 2.0.0, 2.1.0, and 2.1.1 files are the
-/// same; `tests/fixtures/calculations-2-1-1` keeps them. The 2.1.2 and 2.1.3
-/// files follow, read from the released commits.
+/// same; `tests/fixtures/calculations-2-1-1` keeps them. The 2.1.2, 2.1.3,
+/// and 3.0.0 files follow, read from the released commits.
 pub const PREVIOUSLY_SHIPPED_CALCULATIONS: &[(&str, &str)] = &[
     ("baseline", "b89283be4e217b785b17b96c711dce4c17e660cdcff8a58838f9ad7e829f9e9f"),
     ("compare-sources", "3977b56322124b91e95bf870deb8d2b6d3f2411b8545cd1336471787f5e55dff"),
@@ -140,6 +140,38 @@ pub const PREVIOUSLY_SHIPPED_CALCULATIONS: &[(&str, &str)] = &[
     ("training-load-heart-rate", "c5962d271429984e90fce7c347de0bc419df350f20af3a254677df336b3d4fe7"),
     ("trend", "0ed51dc95c803c77766008dcbd20bc338b90b3b990aeb031afc6b3b687828ad9"),
     ("workout-drift", "43d1760ffe033c397d92d54310d614b39c2684a34aa78223bb3d820180036a3f"),
+    // 3.0.0
+    ("baseline", "708c77d989d1dc4cec60bbffaf3da411ebc8f3546df682b30ff54a15e7409385"),
+    ("best-efforts", "7bd35596c1052f1bc5ab902e9c3e4e8e7ce1dda7bd94a9901ebb882a9f3be32b"),
+    ("compare-sources", "d1523b43a6ad3d88066c7a9b9efa44d9bf3d0f93ba933c055798251eb4ff93fa"),
+    ("correlation", "6cd7ee4edf6310f47192df96c4608da678a4bf8426853f2866524abcf0af2583"),
+    ("coverage", "4436e5f0abce59bb343a8b14ca269b887b09b2cc50f6e7ee8a46395f6471cbbc"),
+    ("critical-power", "d7e4cbd006a03e8d5878eb9f8c9f09f6eaead17ed1935bfc5b9dc221d3b2115f"),
+    ("critical-speed", "1b74ffe1c267a7129651e087747964f5666094bc4b6f2fff84143f7375a77a2f"),
+    ("heart-rate-recovery", "bee97b73e2218aec4c886cedb31b56c562a41a58aa026a3874ec863b823c5f9e"),
+    ("heart-rate-zones", "f127bbe1a55f902bc15f0b0df5ac6f35af18699390e195e9568bc6a4d172b2b9"),
+    ("hrv-change", "540977b3c2f54175272711235eb122b9a5eeac0244e69022e88b79917509a82e"),
+    ("hyrox-race-splits", "0d625580b3ada0e11483c1084ee0481348537ecbc2a8d2972831f5e9cdc9777f"),
+    ("maximum-heart-rate", "e6760ce47c27d72df9ad9ca5dc5dea5675db746f54c43306c688fc9be6351ec7"),
+    ("plan-against-result", "2143de3cfb8f9285bfc177eceae48e644d68ef895f5881f0fd61fa15654328d7"),
+    ("power-zones", "5be0e885975082eaef54e2744fbf8fcb3fe4735d75f1ddc075ee4e13ff2e8014"),
+    ("provider-period-summary", "81884c5f53cc3211d73c9134e7ded761d1b5979ea32056da34f272cddfd59238"),
+    ("resting-heart-rate-change", "312e65e625284bcffd8fc3ddfbd3378a2e45c0bbb26b4c36d999233fe271b2ca"),
+    ("resting-heart-rate", "3370f6f58d50bd1b4f9d486b98c9e280c91b113e85632758b749a0dda2690ad1"),
+    ("sleep-change", "0c4033aeb381974658881a3edef652670a550ab0707fe62357588102b06b9de5"),
+    ("sleep-duration", "4e70ef4730bd6683da62f182e9b0dacf5b851eaf9c5f1c86eb6209ca60b9f756"),
+    ("sleep-efficiency", "90093c0ddd0f469f9cd764016d113d03606a5e60e61f208342e91c65a17705d8"),
+    ("sleep-interruptions", "4d53ef7014b1797c1704b3de8ef8dbdf0bb151264988bf18737fec37afec0cd9"),
+    ("sleep-regularity", "0ad6a4ff1cc3d1e9039cfedef8185329e3ede14763e7535e578c573c33bf7ee0"),
+    ("sleep-stages", "3cee8c66d6432d5f6cbfb90918da8658267e0c5ff3508698b5895df5b4242f93"),
+    ("sleep-timing", "d73bfa301c63cacdd65d550ad3ecbca654a02e08168aa28f6b08dd45a807fbf6"),
+    ("strength-volume", "93e423946fbcf489f217c7b98775a67a1b0af5ea805b1b3b1448eb5c56d338c3"),
+    ("summary", "da8dbc5311d74771b8ddfc53e86e97f31a9e93237d197d2429515e5e53664232"),
+    ("training-load-effort", "2c4a277ccff4d0bcea723dc6fe765d2ef4ba12a8ced91392dd56cbe4e7287c6f"),
+    ("training-load-heart-rate", "bda67463e4fbb94564a1ce5228783eb1dfacc6fb2b7c2ff114a8008722c681f6"),
+    ("trend", "9389968f13ee2a8373ec4bc88492c301c4ed6270aa4aae3c22e240620aa99131"),
+    ("work-capacity-balance", "cb1059a31cce8203cec521ba15d094aa84de776660904716d9e5595020f1d658"),
+    ("workout-drift", "32b11309c619952c065010d45b8a84a2bbfae347fe99e31f99f7e0de4174b090"),
 ];
 
 /// One place a skill could be installed. `ath skill --json` lists these.

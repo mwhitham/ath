@@ -20,7 +20,7 @@ build output. They are not committed
 
 ## What an app can call
 
-- `libraryVersion()`: the version this library writes and reports, such as `3.0.0`.
+- `libraryVersion()`: the version this library writes and reports, such as `3.1.0`.
 - `validate(shape:json:)`: check UTF-8 JSON against a published shape, such as
   `CurrentRecord` or `WorkoutSessionData`. It returns the checked JSON, or throws
   `AthleticStandardError.Invalid` with every issue in the desktop order.
