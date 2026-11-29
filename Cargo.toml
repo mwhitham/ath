@@ -57,7 +57,9 @@ required-features = ["changesets"]
 # log planning, and the network runtime. Phone builds turn it off, so they hold
 # the store and calculations without any network code (D327).
 default = ["cli"]
-cli = ["dep:clap", "dep:flate2", "dep:quick-xml", "dep:terminal_size", "dep:ureq", "dep:zip"]
+# The sign-in and sync runtime sends and reads JSON with `ureq` and makes
+# random `uuid` values, so the feature turns those on.
+cli = ["dep:clap", "dep:flate2", "dep:quick-xml", "dep:terminal_size", "dep:ureq", "dep:zip", "ureq/json", "uuid/v4"]
 # Record the rows a write changes and replay them on another copy (D268).
 # Only the host program turns this on.
 changesets = []
