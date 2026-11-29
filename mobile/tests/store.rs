@@ -186,7 +186,9 @@ fn an_outdated_file_needs_a_migration_with_a_verified_backup() {
     let backup = path_in(folder.path(), "before-migration.ath.sqlite");
     let result = parse(outdated.migrate(backup.clone()).unwrap());
     assert_eq!(result["migrated"], Value::Bool(true), "{result:?}");
-    assert!(result["backup_path"].as_str().unwrap().ends_with("/before-migration.ath.sqlite"), "{result:?}");
+    // Compare the file name, so the check holds with either path separator.
+    let backup_path = Path::new(result["backup_path"].as_str().unwrap());
+    assert_eq!(backup_path.file_name(), Some(std::ffi::OsStr::new("before-migration.ath.sqlite")), "{result:?}");
     outdated.close().unwrap();
     assert!(Path::new(&backup).exists());
 
