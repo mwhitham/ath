@@ -10,7 +10,7 @@ Status: **built; not released.** The plan is [spec.md](spec.md). Evidence:
 | 3 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | Mac and two Android emulators pass; iPhone simulator and iCloud not run |
 | 4 | Calculations from memory and SQLite through one reader interface | Mac and two Android emulators pass; iPhone simulator not run |
 | 5 | Host client for Swift and Kotlin with browser sign-in | Mac and two Android emulators pass against a real host; live WorkOS not run |
-| 6 | Release packaging, phone test runs, release gate | staged and installed locally; CI, simulator, and publication not run |
+| 6 | Release packaging, phone test runs, release gate | staged and installed locally at 3.1.0; release CI jobs, simulator, and publication not run |
 | 7 | Version 3.1.0 and migration step 9 | done |
 
 The phone work was built on 3.0.0 as build steps 12 to 17, and moved here when 3.0.0
