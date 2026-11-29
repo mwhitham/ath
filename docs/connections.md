@@ -74,7 +74,7 @@ Sources: openwearables.io Oura blog + provider quirks; api-evangelist Oura OpenA
 - **The catch:** Garmin's Health API requires **developer program application and approval** — not self-service. This makes bring-your-own-credentials harder for individuals than WHOOP/Oura.
 - **Export reality:** Garmin Connect offers a full account data export (GDPR-style, includes FIT files and wellness data) — clunky but complete. FIT files carry the richest workout telemetry of any source (per-second GPS/HR — where run splits and HYROX station analysis would come from).
 - **Open Wearables status:** the deepest OW integration — webhook-only (16 data types), 24/7 timeseries including HRV, backfill orchestration to 5 years.
-- **Athletic Standard handling:** version 2.0.0 reads Garmin account JSON, GPX, and FIT record points, and can pull one day from the personal connection. An Open Wearables pull is not built. Garmin HRV that the file does not name as RMSSD or SDNN stays under the name it arrived with.
+- **Athletic Standard handling:** version 2.0.0 reads Garmin account JSON, GPX, and FIT record points, and can pull one day from the personal connection. Version 3.0.0 reads every FIT reading as device recordings, the session and lap totals, sport and sub-sport, timer stops, the weather, and the zone settings (see `build-history/v3.0.0/appendix/device-settings-study.md`). An Open Wearables pull is not built. Garmin HRV that the file does not name as RMSSD or SDNN stays under the name it arrived with.
 
 Sources: openwearables.io provider quirks; sensai.fit Apple Health sync comparison; Garmin developer program docs.
 
@@ -130,4 +130,5 @@ Universal advice, stated in the README: a CSV or zip export has the data you nee
 | 1 (v0.2.0) | Importers: Apple Health export.zip, WHOOP CSV, Oura CSV | ✅ shipped |
 | 2 (fast-follow) | `ath pull`: Oura personal-token pull (easiest), OW connector (multi-provider), WHOOP direct | designed-for (source kinds + dedup already in the spec) |
 | 2.0.0 | Garmin account JSON, GPX, FIT record points, and a one-day personal pull | shipped |
+| 3.0.0 | Every FIT reading as device recordings, FIT totals, laps, sport, timer stops, weather, and zone settings | being built |
 | 3 (v2) | iOS companion app for Apple Watch users | v2 flagship |

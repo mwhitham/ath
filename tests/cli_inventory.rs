@@ -1,7 +1,7 @@
 //! The command line matches the 2.1.0 inventory: every command's help text,
 //! byte for byte, and every parse-only probe's stdout, stderr, and exit
 //! status. The expected differences are the version and the changes listed in
-//! the 2.1.1 and 2.1.2 `cli-changes.md` appendices.
+//! the 2.1.1, 2.1.2, and 3.0.0 `cli-changes.md` appendices.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -16,6 +16,22 @@ const NEW_VERSION: &str = athleticstandard::model::package::ATHLETIC_STANDARD_VE
 /// native backup uses SQLite's own interface, so the sentence is gone
 /// (`build-history/v2.1.1/appendix/cli-changes.md`, change 6).
 const SQLITE3_SENTENCE: &str = "\n\nRequires the `sqlite3` command-line tool on PATH for verified backups (same as\n`ath repair` when repair candidates exist).";
+
+/// 3.0.0 adds `ath recordings` to the root help, after `ath series`,
+/// `ath lookup` after `ath records`, and `ath host` after `ath export`
+/// (`build-history/v3.0.0/appendix/cli-changes.md`, changes 4, 8, and 9).
+fn with_3_0_0_commands(text: &str) -> String {
+    const SERIES: &str = "  series [options] <quantity>                 read a sample series back: one row per day, or the raw samples\n";
+    const RECORDINGS: &str = "  recordings [options] [recording]            read a device recording's readings, or one quantity across recordings in a time range\n";
+    const RECORDS: &str = "  records                                     find stable record IDs, inspect one record, and read its revision history\n";
+    const LOOKUP: &str = "  lookup [options] <reference>                look up a reference to a record: available, changed since, deleted, erased, not found, or another database\n";
+    const EXPORT: &str =
+        "  export [options] <directory>                write a complete deterministic Athletic Standard JSON package\n";
+    const HOST: &str = "  host                                        keep a local copy of a record on a host, and work on it offline\n";
+    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
+        .replace(RECORDS, &format!("{RECORDS}{LOOKUP}"))
+        .replace(EXPORT, &format!("{EXPORT}{HOST}"))
+}
 
 fn inventory() -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("build-history/v2.1.1/appendix/command-inventory.json");
@@ -54,6 +70,16 @@ fn changed_in_2_1_2(path: &[String]) -> Option<&'static [&'static str]> {
         ["skill", "install"] => {
             Some(&["Usage: ath skill install [options] [name...]", "a coaching skill: crossfit or\n"])
         }
+        // build-history/v3.0.0/appendix/cli-changes.md, change 1.
+        ["log"] => Some(&[
+            "Usage: ath log [options] [entry...]",
+            "--answer <question>=<answer>",
+            "--assume <question>=<answer>",
+        ]),
+        // build-history/v3.0.0/appendix/cli-changes.md, change 7.
+        ["apply"] => {
+            Some(&["Usage: ath apply [options] <calculation>", "--set <name>=<value>", "--save", "--record <id>"])
+        }
         _ => None,
     }
 }
@@ -76,7 +102,7 @@ fn every_help_text_matches_the_inventory() {
         let mut argv = path.clone();
         argv.push("--help".to_string());
         let (status, stdout, stderr) = run(&argv);
-        let expected = expected.replace(OLD_VERSION, NEW_VERSION).replace(SQLITE3_SENTENCE, "");
+        let expected = with_3_0_0_commands(&expected.replace(OLD_VERSION, NEW_VERSION).replace(SQLITE3_SENTENCE, ""));
         if let Some(required) = changed_in_2_1_2(&path) {
             // build-history/v2.1.2/appendix/cli-changes.md, change 1: the full
             // text is checked by tests/generated.rs through references/cli.md.
@@ -105,7 +131,7 @@ fn every_probe_matches_the_inventory() {
     for probe in probes {
         let argv = words(&probe["argv"]);
         let expected_status = probe["exit_status"].as_i64().unwrap() as i32;
-        let expected_stdout = probe["stdout"].as_str().unwrap().replace(OLD_VERSION, NEW_VERSION);
+        let expected_stdout = with_3_0_0_commands(&probe["stdout"].as_str().unwrap().replace(OLD_VERSION, NEW_VERSION));
         let expected_stderr = probe["stderr"].as_str().unwrap().replace(OLD_VERSION, NEW_VERSION);
         let (status, stdout, stderr) = run(&argv);
         if status != expected_status || stdout != expected_stdout || stderr != expected_stderr {

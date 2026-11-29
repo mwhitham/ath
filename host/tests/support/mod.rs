@@ -40,6 +40,12 @@ fn serve(router: Router) -> SocketAddr {
     })
 }
 
+/// Serve a router on a loopback port, for an invented server in a test.
+#[allow(dead_code)]
+pub fn serve_router(router: Router) -> SocketAddr {
+    serve(router)
+}
+
 /// A key server publishing the test key.
 pub fn key_server() -> String {
     let jwks = json!({ "keys": [{ "kty": "OKP", "crv": "Ed25519", "x": PUBLIC_X, "kid": "test-key", "alg": "EdDSA", "use": "sig" }] });
@@ -355,4 +361,97 @@ pub fn synthetic_package(count: usize) -> Vec<u8> {
     let package = folder.join("package");
     athleticstandard::package::export_package(&store, &package, &Default::default()).unwrap();
     ath_host::package_zip::pack(&package).unwrap()
+}
+
+/// An invented sign-in provider for the browser sign-in (D313). `/authorize`
+/// answers at once with a redirect to the app's loopback address, as a provider
+/// does after the person signs in. `/token` checks the PKCE verifier against the
+/// challenge and issues an access token the test host accepts, and a refresh
+/// token. Returns the provider's issuer address.
+pub fn sign_in_provider() -> String {
+    use axum::extract::Query;
+    use axum::response::{IntoResponse, Redirect};
+    use sha2::{Digest, Sha256};
+
+    /// What one code was issued for: the challenge, the app, and the redirect.
+    type Issued = (String, String, String);
+    #[derive(Clone, Default)]
+    struct Codes(Arc<Mutex<HashMap<String, Issued>>>);
+
+    fn base64_url(bytes: &[u8]) -> String {
+        const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let value = (u32::from(chunk[0]) << 16)
+                | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+                | u32::from(*chunk.get(2).unwrap_or(&0));
+            for index in 0..=chunk.len() {
+                out.push(ALPHABET[((value >> (18 - 6 * index)) & 63) as usize] as char);
+            }
+        }
+        out
+    }
+
+    async fn authorize(
+        State(codes): State<Codes>,
+        Query(query): Query<HashMap<String, String>>,
+    ) -> axum::response::Response {
+        let ok = query.get("response_type").map(String::as_str) == Some("code")
+            && query.get("code_challenge_method").map(String::as_str) == Some("S256")
+            && query.get("resource").map(String::as_str) == Some(AUDIENCE);
+        if !ok {
+            return (StatusCode::BAD_REQUEST, "not a PKCE request for the host").into_response();
+        }
+        let code = uuid::Uuid::new_v4().simple().to_string();
+        let redirect = query["redirect_uri"].clone();
+        codes
+            .0
+            .lock()
+            .unwrap()
+            .insert(code.clone(), (query["code_challenge"].clone(), query["client_id"].clone(), redirect.clone()));
+        Redirect::to(&format!("{redirect}?code={code}&state={}", query["state"])).into_response()
+    }
+
+    async fn token_endpoint(State(codes): State<Codes>, body: Bytes) -> axum::response::Response {
+        let form: HashMap<String, String> = url::form_urlencoded::parse(&body).into_owned().collect();
+        let issue = |client: &str| {
+            Json(json!({ "access_token": token("athlete-1", client), "refresh_token": format!("refresh-{client}"), "expires_in": 3600, "token_type": "Bearer" }))
+                .into_response()
+        };
+        match form.get("grant_type").map(String::as_str) {
+            Some("authorization_code") => {
+                let Some((challenge, client, redirect)) = codes.0.lock().unwrap().remove(&form["code"]) else {
+                    return (StatusCode::BAD_REQUEST, "unknown code").into_response();
+                };
+                let verifier = form.get("code_verifier").cloned().unwrap_or_default();
+                if base64_url(&Sha256::digest(verifier.as_bytes())) != challenge
+                    || form.get("redirect_uri") != Some(&redirect)
+                    || form.get("client_id") != Some(&client)
+                {
+                    return (StatusCode::BAD_REQUEST, "the verifier does not match").into_response();
+                }
+                issue(&client)
+            }
+            Some("refresh_token") if form.get("refresh_token").is_some_and(|token| token.starts_with("refresh-")) => {
+                issue(&form["client_id"])
+            }
+            _ => (StatusCode::BAD_REQUEST, "unsupported grant").into_response(),
+        }
+    }
+
+    let codes = Codes::default();
+    let address = serve(
+        Router::new()
+            .route("/authorize", get(authorize))
+            .route("/token", axum::routing::post(token_endpoint))
+            .with_state(codes),
+    );
+    let base = format!("http://{address}");
+    let metadata = json!({ "issuer": base, "authorization_endpoint": format!("{base}/authorize"), "token_endpoint": format!("{base}/token") });
+    let discovery = serve(
+        Router::new().route("/.well-known/openid-configuration", get(move || async move { Json(metadata.clone()) })),
+    );
+    // Discovery lives at its own address here; the issuer named in tokens is the
+    // test host's configured issuer either way.
+    format!("http://{discovery}")
 }

@@ -1,6 +1,6 @@
 //! Optional runtime services: the operating system's password store, model
 //! gateways, the saved default model, program updates, the Garmin personal
-//! connection, and the `share` placeholder.
+//! connection, a local copy of a record on a host, and the `share` placeholder.
 //!
 //! Local record operations never use this module. A network client or a
 //! password store starts only when a command that needs one constructs it.
@@ -9,10 +9,13 @@
 
 pub mod garmin_pull;
 pub mod gateway;
+pub mod host_kit;
+pub mod host_sync;
 pub mod keyring;
 pub mod model_client;
 pub mod models;
 pub mod share;
+pub mod sign_in;
 pub mod update;
 
 mod collate;

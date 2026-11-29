@@ -17,6 +17,12 @@
 //! - A `Workout` is sent when it closes, with its laps, average and maximum
 //!   heart rate, inline route points, and `FileReference` paths.
 //! - An `ActivitySummary` becomes provider summaries for its calendar day.
+//! - From 3.0.0: cycling power, cadence, and speed `Record`s are sent as
+//!   readings for the device recordings of the workout they fall in, and the
+//!   cycling threshold power as a device setting. A workout also keeps its
+//!   `HKIndoorWorkout` flag, weather, climb, speed, pauses, and
+//!   `WorkoutStatistics` totals (3.0.0 spec section 7; the device settings
+//!   study, section 2).
 //!
 //! Dates are read with the helper's own rules: `parse_apple_date` keeps the
 //! text and its offset, and `epoch_ms` is chrono's RFC 3339 reading.
@@ -50,8 +56,37 @@ pub trait Events {
     fn sample(&mut self, sample: SeriesRecord) -> Result<()>;
     fn workout(&mut self, workout: WorkoutRecord) -> Result<()>;
     fn activity(&mut self, activity: ActivityRecord) -> Result<()>;
+    /// A cycling reading for a device recording (3.0.0).
+    fn recording(&mut self, reading: RecordingSample) -> Result<()>;
+    /// A threshold a device estimated, such as Apple's cycling threshold power (3.0.0).
+    fn threshold(&mut self, setting: ThresholdSample) -> Result<()>;
     /// An omitted object, with the first example kept.
     fn skip(&mut self, reason: &str, example: Option<String>, count: u64);
+}
+
+/// One cycling reading: a value held from its start to its end.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordingSample {
+    pub writer: String,
+    pub device_raw: String,
+    pub on_day: String,
+    pub quantity: RecordingQuantity,
+    pub start_ms: i64,
+    pub end_ms: i64,
+    /// The start as the export wrote it.
+    pub input_start: String,
+    pub value: f64,
+}
+
+/// One device threshold estimate.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThresholdSample {
+    pub writer: String,
+    pub device_raw: String,
+    pub on_day: String,
+    /// The UTC instant it was recorded.
+    pub at: String,
+    pub value_w: f64,
 }
 
 /// A sleep stage interval.
@@ -165,6 +200,17 @@ pub struct WorkoutRecord {
     pub route_fields: Vec<Value>,
     pub file_references: Vec<String>,
     pub source_time_zone: Option<String>,
+    /// `HKIndoorWorkout` (3.0.0).
+    #[serde(default)]
+    pub indoor: Option<bool>,
+    /// `HKWeatherTemperature` in °C and `HKWeatherHumidity` in % (3.0.0).
+    #[serde(default)]
+    pub weather_temperature_c: Option<f64>,
+    #[serde(default)]
+    pub weather_humidity_pct: Option<f64>,
+    /// Timer stops and restarts from `WorkoutEvent`s: (milliseconds, stopped) (3.0.0).
+    #[serde(default)]
+    pub timers: Vec<(i64, bool)>,
 }
 
 /// One provider summary from an `ActivitySummary`.
@@ -280,7 +326,11 @@ impl State {
             "WorkoutRoute" => self.open_route(&attrs, events),
             "FileReference" => self.add_file_reference(&attrs),
             "Location" => self.add_location(&attrs, events),
-            "WorkoutEvent" => self.add_lap(&attrs),
+            "WorkoutEvent" => {
+                self.add_timer(&attrs);
+                self.add_lap(&attrs);
+            }
+            "WorkoutStatistics" => self.add_statistics(&attrs),
             "MetadataEntry" => self.add_metadata(&attrs),
             "InstantaneousBeatsPerMinute" => self.add_beat(&attrs, events),
             "ClinicalRecord" => events.skip("clinical records (out of scope)", None, 1),
@@ -416,6 +466,53 @@ impl State {
             return Ok(());
         }
 
+        if let Some((quantity, convert)) = recording_mapping(&identifier) {
+            let (Some(start_ms), Some(end_ms)) =
+                (start.as_deref().and_then(epoch_ms), end.as_deref().and_then(epoch_ms))
+            else {
+                events.skip("cycling readings with an unreadable date", None, 1);
+                return Ok(());
+            };
+            let Some(raw) = attrs.get("value").and_then(|value| parse_f64(value)) else {
+                events.skip("cycling readings with a non-numeric value", None, 1);
+                return Ok(());
+            };
+            let Some(value) = convert(raw, unit).filter(|value| value.is_finite() && *value >= 0.0) else {
+                events.skip(
+                    "cycling readings in a unit we do not recognize",
+                    Some(format!("{identifier} in \"{shown_unit}\"")),
+                    1,
+                );
+                return Ok(());
+            };
+            return events.recording(RecordingSample {
+                writer: writer_name(&attrs),
+                device_raw: device_raw(&attrs),
+                on_day: on_day(&start_raw),
+                quantity,
+                start_ms,
+                end_ms: end_ms.max(start_ms),
+                input_start: start_raw,
+                value: round3(value),
+            });
+        }
+
+        if identifier == "CyclingFunctionalThresholdPower" {
+            let start_ms = start.as_deref().and_then(epoch_ms);
+            let value = attrs.get("value").and_then(|value| parse_f64(value)).and_then(|raw| units::watts(raw, unit));
+            let (Some(start_ms), Some(value_w)) = (start_ms, value.filter(|value| *value > 0.0)) else {
+                events.skip("threshold estimates we could not read", Some(identifier), 1);
+                return Ok(());
+            };
+            return events.threshold(ThresholdSample {
+                writer: writer_name(&attrs),
+                device_raw: device_raw(&attrs),
+                on_day: on_day(&start_raw),
+                at: format_utc(start_ms),
+                value_w: round2(value_w),
+            });
+        }
+
         if !raw_type.is_empty() {
             let label = if identifier.is_empty() { raw_type } else { identifier };
             events.skip(&format!("unmapped HealthKit type: {label}"), None, 1);
@@ -534,6 +631,10 @@ impl State {
                 route_fields: Vec::new(),
                 file_references: Vec::new(),
                 source_time_zone: None,
+                indoor: None,
+                weather_temperature_c: None,
+                weather_humidity_pct: None,
+                timers: Vec::new(),
             },
             notes: Vec::new(),
             in_route: false,
@@ -613,6 +714,67 @@ impl State {
         workout.record.laps.push(Lap { label, duration_s });
     }
 
+    /// A timer stop or restart (3.0.0). Motion pauses count as stops.
+    fn add_timer(&mut self, attrs: &Attributes) {
+        let Some(workout) = self.workout.as_mut() else {
+            return;
+        };
+        let stopped = match attrs.get("type").map(String::as_str) {
+            Some("HKWorkoutEventTypePause" | "HKWorkoutEventTypeMotionPaused") => true,
+            Some("HKWorkoutEventTypeResume" | "HKWorkoutEventTypeMotionResumed") => false,
+            _ => return,
+        };
+        if let Some(at) = attrs.get("date").and_then(|raw| parse_apple_date(raw)).as_deref().and_then(epoch_ms) {
+            workout.record.timers.push((at, stopped));
+        }
+    }
+
+    /// A `WorkoutStatistics` total (3.0.0). A total the workout already has
+    /// from its attributes or metadata keeps that value, as 2.1.0 read it.
+    fn add_statistics(&mut self, attrs: &Attributes) {
+        let Some(workout) = self.workout.as_mut() else {
+            return;
+        };
+        let identifier = identifier_of(attrs.get("type").map(String::as_str).unwrap_or(""));
+        let unit = attrs.get("unit").cloned().unwrap_or_default();
+        let read = |name: &str| attrs.get(name).and_then(|value| parse_f64(value));
+        let record = &mut workout.record;
+        let mut add = |name: &str, raw: Option<f64>, convert: units::Converter| {
+            let Some(raw) = raw.filter(|value| *value > 0.0) else { return };
+            let Some(value) = convert(raw, &unit).and_then(|value| finite(round2(value))) else { return };
+            if record.aggregates.iter().any(|(known, _)| known == name) {
+                return;
+            }
+            set(&mut record.aggregates, name, Some(value));
+            set(&mut record.input_summaries, name, WrittenValue { input_value: raw, input_unit: unit.clone() });
+        };
+        match identifier.as_str() {
+            "ActiveEnergyBurned" => add("energy_kcal", read("sum"), units::kilocalories),
+            "DistanceWalkingRunning"
+            | "DistanceCycling"
+            | "DistanceSwimming"
+            | "DistanceRowing"
+            | "DistanceCrossCountrySkiing" => add("distance_m", read("sum"), units::metres),
+            "HeartRate" => {
+                add("avg_hr_bpm", read("average"), units::per_minute);
+                add("max_hr_bpm", read("maximum"), units::per_minute);
+            }
+            "CyclingPower" | "RunningPower" => {
+                add("average_power_w", read("average"), units::watts);
+                add("max_power_w", read("maximum"), units::watts);
+            }
+            "CyclingCadence" => {
+                add("average_cadence_rpm", read("average"), units::per_minute);
+                add("max_cadence_rpm", read("maximum"), units::per_minute);
+            }
+            "CyclingSpeed" | "RunningSpeed" => {
+                add("average_speed_mps", read("average"), units::metres_per_second);
+                add("max_speed_mps", read("maximum"), units::metres_per_second);
+            }
+            _ => {}
+        }
+    }
+
     fn add_metadata(&mut self, attrs: &Attributes) {
         if let Some(workout) = self.workout.as_mut().filter(|workout| workout.in_route) {
             let mut entry = Map::new();
@@ -643,6 +805,9 @@ impl State {
         let Some(workout) = self.workout.as_mut() else {
             return;
         };
+        if workout_metadata(&mut workout.record, attrs) {
+            return;
+        }
         let Some(value) = attrs.get("value").and_then(|value| parse_f64(value)).filter(|value| *value > 0.0) else {
             return;
         };
@@ -751,6 +916,70 @@ fn push_summary(
 /// `trim_start_matches`: every leading copy of the prefix is removed.
 fn strip_all<'a>(text: &'a str, prefix: &str) -> &'a str {
     text.trim_start_matches(prefix)
+}
+
+/// A metadata value with its unit, such as `66.2 degF`.
+fn value_and_unit(text: &str) -> Option<(f64, String)> {
+    let mut parts = text.split_whitespace();
+    let value = parse_f64(parts.next()?)?;
+    Some((value, parts.collect::<Vec<_>>().join(" ")))
+}
+
+/// Workout metadata 3.0.0 reads: the indoor flag, the weather, climb and
+/// descent, and speed. Returns true when the entry was one of them.
+fn workout_metadata(record: &mut WorkoutRecord, attrs: &Attributes) -> bool {
+    let key = attrs.get("key").map(String::as_str).unwrap_or("");
+    let text = attrs.get("value").map(String::as_str).unwrap_or("");
+    match key {
+        "HKIndoorWorkout" => {
+            record.indoor = match text.trim() {
+                "1" => Some(true),
+                "0" => Some(false),
+                _ => None,
+            };
+        }
+        "HKWeatherTemperature" => {
+            record.weather_temperature_c = value_and_unit(text).and_then(|(value, unit)| match unit.as_str() {
+                "degF" => finite(round2((value - 32.0) * 5.0 / 9.0)),
+                "degC" => finite(round2(value)),
+                _ => None,
+            });
+        }
+        "HKWeatherHumidity" => {
+            // Exports write the percent times 100, such as `7600 %` for 76%.
+            // A value from 0 to 100 is read as the percent itself.
+            record.weather_humidity_pct = value_and_unit(text).and_then(|(value, _)| match value {
+                value if (0.0..=100.0).contains(&value) => finite(round2(value)),
+                value if value > 100.0 && value <= 10_000.0 => finite(round2(value / 100.0)),
+                _ => None,
+            });
+        }
+        "HKElevationAscended" | "HKElevationDescended" | "HKAverageSpeed" | "HKMaximumSpeed" => {
+            let Some((raw, unit)) = value_and_unit(text).filter(|(value, _)| *value > 0.0) else { return true };
+            let (name, value) = match key {
+                "HKElevationAscended" => ("elevation_gain_m", units::metres(raw, &unit)),
+                "HKElevationDescended" => ("elevation_loss_m", units::metres(raw, &unit)),
+                "HKAverageSpeed" => ("average_speed_mps", units::metres_per_second(raw, &unit)),
+                _ => ("max_speed_mps", units::metres_per_second(raw, &unit)),
+            };
+            if let Some(value) = value.and_then(|value| finite(round2(value))) {
+                set(&mut record.aggregates, name, Some(value));
+                set(&mut record.input_summaries, name, WrittenValue { input_value: raw, input_unit: unit });
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Cycling readings that become device recordings (3.0.0).
+fn recording_mapping(identifier: &str) -> Option<(RecordingQuantity, units::Converter)> {
+    Some(match identifier {
+        "CyclingPower" => (RecordingQuantity::Power, units::watts),
+        "CyclingCadence" => (RecordingQuantity::Cadence, units::per_minute),
+        "CyclingSpeed" => (RecordingQuantity::Speed, units::metres_per_second),
+        _ => return None,
+    })
 }
 
 fn identifier_of(raw_type: &str) -> String {

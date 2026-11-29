@@ -153,8 +153,10 @@ pub fn as_version_2_1_0(package: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String,
     hashes.push((sha256(main), sha256(main_text.as_bytes())));
     out.insert("athlete.ath.json".into(), main_text.into_bytes());
     let manifest = package.get("export-manifest.json").expect("manifest");
-    let manifest_text =
-        swap(replace_version_line(std::str::from_utf8(manifest).unwrap(), "export-manifest.json"), &hashes);
+    let manifest_text = without_3_0_0_zero_counts(&swap(
+        replace_version_line(std::str::from_utf8(manifest).unwrap(), "export-manifest.json"),
+        &hashes,
+    ));
     out.insert("export-manifest.json".into(), manifest_text.into_bytes());
     for (name, bytes) in package {
         out.entry(name.clone()).or_insert_with(|| bytes.clone());
@@ -263,7 +265,41 @@ pub const TABLES: &[&str] = &[
 /// Every athlete-table row as a JSON array, sorted, as the generator dumps them.
 /// Columns added after 2.1.0. The golden row dumps come from 2.1.0, so these
 /// are left out of them; the records in those dumps never fill them.
-pub const COLUMNS_ADDED_AFTER_2_1_0: &[(&str, &str)] = &[("athlete_reports", "workout_session_id")];
+pub const COLUMNS_ADDED_AFTER_2_1_0: &[(&str, &str)] = &[
+    ("athlete_reports", "workout_session_id"),
+    ("goals", "event_id"),
+    ("training_plans", "event_id"),
+    ("athlete_reports", "first_report_id"),
+    ("workout_sessions", "sport"),
+    ("workout_sessions", "machine"),
+    ("workout_sessions", "original_file_sha256"),
+    ("planned_sessions", "sport"),
+    ("planned_sessions", "machine"),
+];
+
+/// The record types 3.0.0 adds. A 2.1.0 manifest did not count them.
+pub const RECORD_TYPES_ADDED_IN_3_0_0: [&str; 5] =
+    ["intensity_reference", "event", "approval", "calculation_result", "device_recording"];
+
+/// Remove the manifest's count entries for the record types 3.0.0 adds, when
+/// every count in them is zero, so a manifest reads as a 2.1.0 one did.
+pub fn without_3_0_0_zero_counts(text: &str) -> String {
+    let mut out = text.to_string();
+    for record_type in RECORD_TYPES_ADDED_IN_3_0_0 {
+        let marker = format!("\"record_type\": \"{record_type}\"");
+        let Some(position) = out.find(&marker) else { continue };
+        let open = out[..position].rfind('{').expect("the count object opens");
+        let close = position + out[position..].find('}').expect("the count object closes") + 1;
+        let object = &out[open..close];
+        if object.split(':').skip(2).any(|part| part.trim_start().starts_with(|c: char| c.is_ascii_digit() && c != '0'))
+        {
+            continue;
+        }
+        let start = out[..open].rfind(',').expect("a count entry follows another");
+        out.replace_range(start..close, "");
+    }
+    out
+}
 
 /// `SELECT` every 2.1.0 column of `table` in order, after checking that each
 /// later column is empty.

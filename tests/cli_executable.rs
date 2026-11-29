@@ -33,6 +33,22 @@ fn ath_in(cwd: &Path, argv: &[&str], stdin: &[u8], temporary: Option<&Path>) -> 
     }
 }
 
+/// 3.0.0 adds `ath recordings` to the root help, after `ath series`,
+/// `ath lookup` after `ath records`, and `ath host` after `ath export`
+/// (`build-history/v3.0.0/appendix/cli-changes.md`, changes 4, 8, and 9).
+fn with_3_0_0_commands(text: &str) -> String {
+    const SERIES: &str = "  series [options] <quantity>                 read a sample series back: one row per day, or the raw samples\n";
+    const RECORDINGS: &str = "  recordings [options] [recording]            read a device recording's readings, or one quantity across recordings in a time range\n";
+    const RECORDS: &str = "  records                                     find stable record IDs, inspect one record, and read its revision history\n";
+    const LOOKUP: &str = "  lookup [options] <reference>                look up a reference to a record: available, changed since, deleted, erased, not found, or another database\n";
+    const EXPORT: &str =
+        "  export [options] <directory>                write a complete deterministic Athletic Standard JSON package\n";
+    const HOST: &str = "  host                                        keep a local copy of a record on a host, and work on it offline\n";
+    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
+        .replace(RECORDS, &format!("{RECORDS}{LOOKUP}"))
+        .replace(EXPORT, &format!("{EXPORT}{HOST}"))
+}
+
 fn inventory() -> serde_json::Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("build-history/v2.1.1/appendix/command-inventory.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
@@ -45,10 +61,12 @@ fn probes_match_through_the_executable() {
         let argv: Vec<&str> = probe["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect();
         let expected = Output {
             status: probe["exit_status"].as_i64().unwrap() as i32,
-            stdout: probe["stdout"]
-                .as_str()
-                .unwrap()
-                .replace("2.1.0", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION),
+            stdout: with_3_0_0_commands(
+                &probe["stdout"]
+                    .as_str()
+                    .unwrap()
+                    .replace("2.1.0", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION),
+            ),
             stderr: probe["stderr"]
                 .as_str()
                 .unwrap()
@@ -63,7 +81,7 @@ fn help_through_the_executable_matches_the_inventory() {
     let folder = private_folder();
     let inventory = inventory();
     let root = ath(folder.path(), &["--help"], b"");
-    assert_eq!(root.stdout, inventory["program"]["help_text"].as_str().unwrap());
+    assert_eq!(root.stdout, with_3_0_0_commands(inventory["program"]["help_text"].as_str().unwrap()));
     for command in inventory["commands"].as_array().unwrap() {
         let mut argv: Vec<&str> = command["path"].as_str().unwrap().split(' ').collect();
         argv.push("-h");
@@ -73,6 +91,20 @@ fn help_through_the_executable_matches_the_inventory() {
             // tests/cli_inventory.rs checks its new words.
             assert_eq!(output.status, 0, "{argv:?}");
             assert!(output.stdout.contains("hyrox"), "{argv:?}: {}", output.stdout);
+            continue;
+        }
+        if argv[0] == "apply" {
+            // 3.0.0 adds --set and --save (v3.0.0 cli-changes.md, change 7);
+            // tests/cli_inventory.rs checks the new words.
+            assert_eq!(output.status, 0, "{argv:?}");
+            assert!(output.stdout.contains("--set <name>=<value>"), "{argv:?}: {}", output.stdout);
+            continue;
+        }
+        if argv[0] == "log" {
+            // 3.0.0 adds --answer and --assume (v3.0.0 cli-changes.md, change 1);
+            // tests/cli_inventory.rs checks the new words.
+            assert_eq!(output.status, 0, "{argv:?}");
+            assert!(output.stdout.contains("--answer <question>=<answer>"), "{argv:?}: {}", output.stdout);
             continue;
         }
         // The `sqlite3` sentence left the migrate help (cli-changes.md, change 6).

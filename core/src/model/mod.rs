@@ -11,12 +11,16 @@ pub mod grade;
 pub mod json_schema;
 pub mod package;
 pub mod record;
+pub mod recording;
 pub mod registry;
 pub mod schema;
 pub mod time;
+pub mod training;
 
 pub use common::*;
 pub use data::*;
 pub use package::*;
 pub use record::*;
+pub use recording::*;
 pub use schema::{Issue, IssueCode, PathSegment, Shape, ValidationError};
+pub use training::*;

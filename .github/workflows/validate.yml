@@ -205,6 +205,8 @@ jobs:
   # Packs the three executables above without building one. The download
   # gives pack.mjs its required layout: native-artifacts/linux-x64/ath,
   # native-artifacts/darwin-arm64/ath, and native-artifacts/win32-x64/ath.exe.
+  # It builds the WebAssembly core (D312), checks it with gate 5, and packs
+  # that same module, so the package never ships a core that was not checked.
   npm-pack:
     needs: native-release
     runs-on: ubuntu-latest
@@ -217,12 +219,22 @@ jobs:
           cache-dependency-path: packages/npm/package-lock.json
       - run: npm ci
         working-directory: packages/npm
+      # rust-toolchain.toml pins the compiler; rustup installs it on first use.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the WebAssembly core
+        run: cargo build -p athleticstandard-wasm --target wasm32-unknown-unknown --release --locked
+      - name: Gate 5, the WebAssembly core answers as the native program does
+        run: cargo test --locked --test wasm_gate -- --ignored
       - uses: actions/download-artifact@v4
         with:
           pattern: native-*
           path: native-artifacts
           merge-multiple: true
-      - run: node packages/npm/scripts/pack.mjs --native-dir native-artifacts --out npm-tarball
+      - run: >-
+          node packages/npm/scripts/pack.mjs --native-dir native-artifacts
+          --core target/wasm32-unknown-unknown/release/athleticstandard_wasm.wasm --out npm-tarball
       - uses: actions/upload-artifact@v4
         with:
           name: npm-tarball

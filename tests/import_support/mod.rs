@@ -7,6 +7,8 @@
 
 pub mod apple;
 pub mod baseline;
+pub mod fit_fold;
+pub mod v3_0_0;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -295,7 +297,7 @@ pub fn snapshot(connection: &Connection, labels: &mut Labels) -> Value {
                         "became_known_at": as_text(&revision[3]),
                         "became_known_at_basis": as_text(&revision[4]),
                         "changed_by": changed_by,
-                        "record_json": labels.text(&as_text(&revision[6])),
+                        "record_json": labels.text(&v3_0_0::record_json_as_2_1_0(&as_text(&row[1]), &as_text(&revision[6]))),
                         "extensions_json": match &revision[7] {
                             rusqlite::types::Value::Null => Value::Null,
                             value => Value::String(as_text(value)),

@@ -238,8 +238,8 @@ pub static ROOT: CommandSpec = CommandSpec {
         ),
     ],
     subcommands: &[
-        INIT, SKILL, MIGRATE, REPAIR, IMPORT, CONFLICTS, EXPORT, LOG, LINK, CORRECT, DELETE, ERASE, CHECK, KEY, MODELS,
-        PREDICT, BACKTEST, SHARE, GRADE, APPLY, PULL, CALCULATE, SERIES, STATS, RECORDS,
+        INIT, SKILL, MIGRATE, REPAIR, IMPORT, CONFLICTS, EXPORT, HOST, LOG, LINK, CORRECT, DELETE, ERASE, CHECK, KEY, MODELS,
+        PREDICT, BACKTEST, SHARE, GRADE, APPLY, PULL, CALCULATE, SERIES, RECORDINGS, STATS, RECORDS, LOOKUP,
     ],
     action: true,
     examples: Some(include_str!("examples/ath.txt")),
@@ -427,6 +427,125 @@ pub const CONFLICTS_RESOLVE: CommandSpec = CommandSpec {
     examples: None,
 };
 
+pub const HOST: CommandSpec = CommandSpec {
+    name: "host",
+    description: "keep a local copy of a record on a host, and work on it offline",
+    group: Some(GROUP_GET_IN),
+    arguments: &[],
+    options: &[],
+    subcommands: &[HOST_CONNECT, HOST_SIGN_IN, HOST_SYNC, HOST_STATUS, HOST_RESOLVE, HOST_DISCONNECT, HOST_TEST_KIT],
+    action: false,
+    examples: Some(include_str!("examples/host.txt")),
+};
+
+pub const HOST_CONNECT: CommandSpec = CommandSpec {
+    name: "connect",
+    description: "sign in through the browser and download your record into a new local database",
+    group: None,
+    arguments: &[required("url", "the host's address, such as https://records.example.org")],
+    options: &[
+        value("client_id", "--client-id <id>", "the app ID the host's sign-in provider gave ath"),
+        value("athlete", "--athlete <id>", "the record to download, when you own more than one on the host"),
+        value("issuer", "--issuer <url>", "the sign-in provider, when the host does not name the one to use"),
+        value("to", "--to <path>", "the new database file; athlete.ath.sqlite in this folder unless named"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_SIGN_IN: CommandSpec = CommandSpec {
+    name: "sign-in",
+    description: "sign in to the host again through the browser",
+    group: None,
+    arguments: &[],
+    options: &[value("file", "--file <path>", "a connected database other than the one in this folder")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_SYNC: CommandSpec = CommandSpec {
+    name: "sync",
+    description: "receive the host's changes, then send the changes made here",
+    group: None,
+    arguments: &[],
+    options: &[
+        value("file", "--file <path>", "a connected database other than the one in this folder"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_STATUS: CommandSpec = CommandSpec {
+    name: "status",
+    description: "show the host, what waits to be sent, and records waiting for your choice",
+    group: None,
+    arguments: &[],
+    options: &[
+        value("file", "--file <path>", "a connected database other than the one in this folder"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_RESOLVE: CommandSpec = CommandSpec {
+    name: "resolve",
+    description: "choose the version to keep of a record changed here and on the host",
+    group: None,
+    arguments: &[required("record-id", "the record waiting for your choice")],
+    options: &[
+        value(
+            "keep",
+            "--keep <host|mine>",
+            "host keeps the host's version; mine keeps the host's history with yours on top",
+        )
+        .mandatory(),
+        value("file", "--file <path>", "a connected database other than the one in this folder"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_TEST_KIT: CommandSpec = CommandSpec {
+    name: "test-kit",
+    description: "check that a host lets the owner download the complete record at any time; exits 1 when it does not",
+    group: None,
+    arguments: &[required("url", "the host's address")],
+    options: &[
+        value("athlete", "--athlete <id>", "the record to check, when you own more than one on the host"),
+        value("client_id", "--client-id <id>", "the app ID the host's sign-in provider gave ath"),
+        value("issuer", "--issuer <url>", "the sign-in provider, when the host does not name the one to use"),
+        flag("write", "--write", "also write one note and check that the next export holds it; use a test record"),
+        flag("json", "--json", "structured report"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const HOST_DISCONNECT: CommandSpec = CommandSpec {
+    name: "disconnect",
+    description: "forget the host and its saved sign-in; the local copy stays as it is",
+    group: None,
+    arguments: &[],
+    options: &[
+        value("file", "--file <path>", "a connected database other than the one in this folder"),
+        flag("yes", "-y, --yes", "disconnect even when records wait for your choice"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
 pub const EXPORT: CommandSpec = CommandSpec {
     name: "export",
     description: "write a complete deterministic Athletic Standard JSON package",
@@ -451,6 +570,18 @@ pub const LOG: CommandSpec = CommandSpec {
         value("benchmark", "--benchmark <name>", "name the workout yourself, instead of naming it after the day"),
         value("at", "--at <timestamp>", "exact UTC event time with milliseconds; defaults to now"),
         value("agent", "--agent <name>", "name the agent making a structured write"),
+        value(
+            "answer",
+            "--answer <question>=<answer>",
+            "answer a follow-up question from the preview; pass once for each",
+        )
+        .repeatable(),
+        value(
+            "assume",
+            "--assume <question>=<answer>",
+            "an agent's assumption for an assumable question, only when the athlete chose ask_none",
+        )
+        .repeatable(),
         value(
             "attachment",
             "--attachment <path>",
@@ -696,7 +827,19 @@ pub const APPLY: CommandSpec = CommandSpec {
     group: Some(GROUP_READ),
     arguments: &[required("calculation", "calculation file name, such as heart-rate-zones")],
     options: &[
-        value("record", "--record <id>", "the one record to use").mandatory(),
+        value(
+            "record",
+            "--record <id>",
+            "the one record to use; a threshold method that reads a window of workouts takes none",
+        ),
+        value(
+            "set",
+            "--set <name>=<value>",
+            "a parameter of a threshold method, such as sport=cycling; pass once for each",
+        )
+        .repeatable(),
+        flag("save", "--save", "preview the calculation_result this result would save"),
+        flag("yes", "-y, --yes", "with --save: save it"),
         value("file", "--file <path>", "read a database other than the one in this folder"),
         flag("json", "--json", "structured result"),
     ],
@@ -763,6 +906,40 @@ pub const SERIES: CommandSpec = CommandSpec {
     subcommands: &[],
     action: true,
     examples: Some(include_str!("examples/series.txt")),
+};
+
+pub const RECORDINGS: CommandSpec = CommandSpec {
+    name: "recordings",
+    description: "read a device recording's readings, or one quantity across recordings in a time range",
+    group: Some(GROUP_READ),
+    arguments: &[optional("recording", "a device_recording record ID — `ath records list --type device_recording` lists them")],
+    options: &[
+        value("quantity", "--quantity <quantity>", "one of: heart_rate, power, cadence, speed, distance, altitude, temperature, position; required without a recording ID"),
+        value("from", "--from <time>", "earliest day (YYYY-MM-DD) or exact UTC timestamp"),
+        value("to", "--to <time>", "latest day (YYYY-MM-DD) or exact UTC timestamp"),
+        value("timezone", "--timezone <name>", "IANA timezone for calendar days; uses the athlete profile when omitted"),
+        value("revision", "--revision <number>", "read an earlier revision of the recording").positive_integer(),
+        value("limit", "--limit <count>", "maximum readings to read").positive_integer().default_integer(100000),
+        flag("json", "--json", "structured output, for an agent rather than a person"),
+        value("file", "--file <path>", "read a file other than the one in this folder"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: Some(include_str!("examples/recordings.txt")),
+};
+
+pub const LOOKUP: CommandSpec = CommandSpec {
+    name: "lookup",
+    description: "look up a reference to a record: available, changed since, deleted, erased, not found, or another database",
+    group: Some(GROUP_READ),
+    arguments: &[required("reference", "athleticstandard:<database_id>/<record_id>@<revision>, or a record ID in this database, with @<revision> if wanted")],
+    options: &[
+        flag("json", "--json", "structured output, for an agent rather than a person"),
+        value("file", "--file <path>", "read a file other than the one in this folder"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: Some(include_str!("examples/lookup.txt")),
 };
 
 pub const STATS: CommandSpec = CommandSpec {

@@ -18,7 +18,8 @@ use crate::store::Store;
 /// `ath export <directory>`: a complete package in a new folder.
 pub fn export(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let directory = context.resolve(required_argument(args, "directory"));
-    let options = ExportOptions { exported_at: args.value("exported_at").map(ToString::to_string) };
+    let options =
+        ExportOptions { exported_at: args.value("exported_at").map(ToString::to_string), ..Default::default() };
     let json = args.flag("json");
     with_store(context, args, Open::ReadOnly, |context, store, _| {
         let result = export_package(store, &directory, &options)?;
