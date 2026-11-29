@@ -3,9 +3,17 @@
 //! `activities.csv` lists one activity per row. Each row becomes one workout
 //! keyed by its Activity ID, or by its start when it has none. A row's
 //! `Filename` names the activity file inside the export. When that file is a
-//! GPX track, its route and heart-rate samples join the workout. A file
-//! outside the export is never read: a name no file in the export ends with
-//! is left out with a line that says so.
+//! GPX track, its route and heart-rate samples join the workout. From 3.0.0,
+//! when it is the original FIT upload, plain or as `.fit.gz`, its readings
+//! become device recordings linked to the workout, and its totals, laps,
+//! sport, machine, and zone settings are read as for a Garmin FIT file. A
+//! file outside the export is never read: a name no file in the export ends
+//! with is left out with a line that says so.
+//!
+//! Strava's own power columns stay under their own names. Strava may estimate
+//! power for a ride without a power meter and does not say so in the CSV, so
+//! power totals come only from an original file with power readings (D323,
+//! rule 10).
 //!
 //! Columns the reader does not map stay in `supplied_fields` under their own
 //! names. Every file other than `activities.csv` and the activity files is
@@ -20,6 +28,8 @@ use crate::error::{Error, Result};
 use crate::json::{Map, Value};
 use crate::model::RecordType;
 
+use super::fit::{read_activity, FitActivity};
+use super::fit_workout::{add_fit_children, add_fit_fields, plan_for_workout, FitFile};
 use super::garmin::{untimed_line, workout_from_gpx};
 use super::provider::{CandidateSink, ReportKind, Route, RouteReader};
 use super::shared::{
@@ -120,10 +130,23 @@ impl RouteReader for StravaReader {
             if !activity_id.is_empty() {
                 data.insert("provider_record_id".into(), Value::String(activity_id.clone()));
             }
+            let mut fit: Option<(String, Vec<u8>, FitActivity)> = None;
             if let Some(filename) = record.get("Filename").filter(|value| !value.is_empty()) {
                 match names.iter().find(|name| name.ends_with(filename.as_str())) {
                     Some(name) => {
-                        if filename.to_ascii_lowercase().ends_with(".gpx") {
+                        let lower = filename.to_ascii_lowercase();
+                        if lower.ends_with(".fit") || lower.ends_with(".fit.gz") {
+                            match original_bytes(&files.read(name)?, lower.ends_with(".gz")) {
+                                Ok(bytes) => match read_activity(&bytes) {
+                                    Ok(activity) if plan_for_workout(&activity).is_some() => {
+                                        fit = Some((name.clone(), bytes, activity));
+                                    }
+                                    Ok(_) => sink.leave_out(format!("{filename}: FIT file had no record points")),
+                                    Err(error) => sink.leave_out(format!("{filename}: {error}")),
+                                },
+                                Err(error) => sink.leave_out(format!("{filename}: {error}")),
+                            }
+                        } else if lower.ends_with(".gpx") {
                             let gpx = String::from_utf8_lossy(&files.read(name)?).into_owned();
                             let track =
                                 workout_from_gpx(&source_id, filename, &gpx, &received_at).map_err(Error::refused)?;
@@ -156,9 +179,23 @@ impl RouteReader for StravaReader {
             }
             let has_activity_type = data.contains_key("activity_type");
             data.insert("field_basis".into(), provider_basis(has_activity_type));
+            let labels = data.get("activity_type").and_then(Value::as_str).and_then(super::labels::strava);
+            super::labels::fill(&mut data, labels);
             let key = if activity_id.is_empty() { start.clone() } else { activity_id.clone() };
+            let in_zip = files.is_archive();
+            let planned = fit.as_ref().and_then(|(name, bytes, activity)| {
+                let file = FitFile { name, bytes, in_zip, key: &key };
+                let plan = plan_for_workout(activity)?;
+                // The device's own sport and machine win over the typed label.
+                add_fit_fields(&mut data, &file, activity, plan.span, plan.session, plan.labels, 0);
+                Some(plan)
+            });
             sink.begin_group(key.clone());
-            sink.add(keyed_candidate(RecordType::WorkoutSession, data, &key)?)?;
+            let workout_id = sink.add_with_id(keyed_candidate(RecordType::WorkoutSession, data, &key)?)?;
+            if let (Some((name, bytes, activity)), Some(plan)) = (&fit, &planned) {
+                let file = FitFile { name, bytes, in_zip, key: &key };
+                add_fit_children(sink, &source_id, &received_at, &file, activity, plan, &key, &workout_id)?;
+            }
         }
         for name in names {
             if base_name(name) == "activities.csv" || name.contains("activities/") {
@@ -168,6 +205,25 @@ impl RouteReader for StravaReader {
         }
         Ok(())
     }
+}
+
+/// A file's bytes, unpacked when it is gzip-compressed, refused past the
+/// provider file limit.
+fn original_bytes(bytes: &[u8], gzip: bool) -> std::result::Result<Vec<u8>, String> {
+    use std::io::Read;
+    if !gzip {
+        return Ok(bytes.to_vec());
+    }
+    let limit = crate::input_policy::MAX_SHARED_FILE_BYTES;
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(bytes)
+        .take(limit + 1)
+        .read_to_end(&mut out)
+        .map_err(|_| "the compressed file could not be unpacked".to_string())?;
+    if out.len() as u64 > limit {
+        return Err(format!("the unpacked file exceeds {limit} bytes"));
+    }
+    Ok(out)
 }
 
 fn base_name(name: &str) -> &str {

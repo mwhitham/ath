@@ -11,6 +11,7 @@ fn usage() -> ! {
   ath-host invite --config <file> [--days <n>]
   ath-host backup --config <file> --output <folder>
   ath-host restore --config <file> --athlete <athlete id> --package <zip>
+  ath-host migrate --config <file> --backup <folder> [--athlete <athlete id>]
   ath-host version"
     );
     std::process::exit(2)
@@ -40,6 +41,7 @@ async fn main() {
         Some("invite") => invite(config(&args), &args).await,
         Some("backup") => backup(config(&args), &args).await,
         Some("restore") => restore(config(&args), &args).await,
+        Some("migrate") => migrate(config(&args), &args).await,
         _ => usage(),
     }
 }
@@ -122,6 +124,45 @@ async fn backup(config: ath_host::config::Config, args: &[String]) {
     for entry in done {
         println!("{}\t{}\t{}", entry.athlete_id, entry.manifest_digest, entry.file.display());
     }
+}
+
+/// Bring every athlete's database, or one, to this version's SQL step. Each change
+/// keeps a restore copy first; in remote mode, the complete package too (D258).
+async fn migrate(config: ath_host::config::Config, args: &[String]) {
+    let backup = PathBuf::from(option(args, "--backup").unwrap_or_else(|| usage()));
+    std::fs::create_dir_all(&config.data_directory).unwrap_or_else(|error| fail(&error.to_string()));
+    let lock = std::fs::File::create(config.data_directory.join(".ath-host.lock"))
+        .unwrap_or_else(|error| fail(&error.to_string()));
+    if lock.try_lock().is_err() {
+        fail("stop ath-host before migrating: it is using this data folder");
+    }
+    let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
+    let athletes = match option(args, "--athlete") {
+        Some(athlete) => vec![athlete],
+        None => state
+            .directory
+            .all_athletes()
+            .await
+            .unwrap_or_else(|error| fail(&error.to_string()))
+            .into_iter()
+            .map(|athlete| athlete.resource_id)
+            .collect(),
+    };
+    for athlete in athletes {
+        let done =
+            state.storage.migrate(&athlete, &backup).await.unwrap_or_else(|error| fail(&format!("{athlete}: {error}")));
+        match (&done.restore_copy, &done.package) {
+            (None, _) => println!("{athlete}\talready at SQL step {}", done.to_step),
+            (Some(copy), package) => println!(
+                "{athlete}\tSQL step {} to {}\trestore copy {}{}",
+                done.from_step,
+                done.to_step,
+                copy.display(),
+                package.as_ref().map(|zip| format!("\tpackage {}", zip.display())).unwrap_or_default()
+            ),
+        }
+    }
+    drop(lock);
 }
 
 /// Restore one athlete from a backup, then reapply later erasures.

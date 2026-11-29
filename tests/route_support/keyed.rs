@@ -20,6 +20,10 @@
 //!   repeated import that differed from the stored record only in
 //!   `received_at`. Those revisions are dropped from the 2.1.0 history before
 //!   the comparison, and the rest are numbered again.
+//! - A FIT file's heart rate and route are device recordings in 3.0.0, and
+//!   the workout gains fields 2.1.0 never wrote. `import_support::fit_fold`
+//!   puts the readings back and removes the rest before the comparison
+//!   (`build-history/v3.0.0/appendix/cli-changes.md`, change 5).
 //! - A record that fails the 2.1.0 store's checks now fails the preview. When
 //!   the 2.1.0 preview printed a result and its write failed with a message,
 //!   the native preview must fail with that message and write nothing.
@@ -37,7 +41,7 @@ use athleticstandard::store::{Changes, Deletion, Store};
 use rusqlite::Connection;
 
 use super::{golden, materialize};
-use crate::import_support::{assert_same_json, direct, new_store, replace_uuids, TempDir};
+use crate::import_support::{assert_same_json, direct, fit_fold, new_store, replace_uuids, v3_0_0, TempDir};
 
 /// The fixed import time of a step, which the comparison names `<step N>`.
 pub fn step_time(index: usize) -> String {
@@ -236,10 +240,96 @@ fn snapshot(connection: &Connection, labels: &mut KeyedLabels, times: &Times) ->
         })
         .collect();
     out.sort_by(|left, right| json::compare_utf16(&left.0, &right.0));
+    let out = fit_as_2_1_0(connection, labels, out);
     serde_json::json!({
         "database_revision": revision,
         "records": out.into_iter().map(|(_, record)| record).collect::<Vec<_>>(),
     })
+}
+
+/// The records as a 2.1.0 FIT import would have left them: each FIT
+/// workout's heart rate and route back inside it, and the recordings and
+/// device settings removed (`import_support::fit_fold`).
+fn fit_as_2_1_0(connection: &Connection, labels: &KeyedLabels, records: Vec<(String, Value)>) -> Vec<(String, Value)> {
+    let readings: HashMap<String, fit_fold::Recorded> =
+        fit_fold::recordings(connection).into_iter().map(|(id, entry)| (labels.text(&id), entry)).collect();
+    let current = |record: &Value| record["revisions"].as_array().unwrap().last().unwrap()["record"].clone();
+    let mut moved = Vec::new();
+    let mut kept = Vec::new();
+    for (label, record) in records {
+        match record["record_type"].as_str().unwrap() {
+            "device_recording" => {
+                let workout = current(&record)["workout_session_id"].as_str().unwrap().to_string();
+                moved.push((workout, readings[&label].clone()));
+            }
+            "intensity_reference" if fit_fold::is_fit_setting(&current(&record)) => {}
+            _ => kept.push((label, record)),
+        }
+    }
+    for (label, record) in &mut kept {
+        let record_type = record["record_type"].as_str().unwrap().to_string();
+        for revision in record["revisions"].as_array_mut().unwrap() {
+            let Value::Object(data) = &mut revision["record"] else { continue };
+            let is_fit = fit_fold::is_fit_workout(&Value::Object(data.clone()));
+            v3_0_0::as_2_1_0(&record_type, data);
+            if !is_fit {
+                continue;
+            }
+            fit_fold::strip(data);
+            for (workout, (quantity, start_ms, values)) in &moved {
+                if workout == label {
+                    fit_fold::fold_into(data, quantity, *start_ms, values);
+                }
+            }
+        }
+    }
+    kept
+}
+
+/// A report as 2.1.0 wrote it for a FIT file: without the recordings and
+/// device settings in `record_ids`, the fields 3.0.0 adds to `understood`,
+/// lines about Strava's original uploads, which 2.1.0 never opened, and with
+/// the 2.1.0 wording of one refusal (`import_support::fit_fold`).
+fn report_as_2_1_0(mut report: Value, has_fit: bool) -> Value {
+    // 2.1.0 never opened a Strava original upload such as `swim.fit.gz`.
+    if let Some(Value::Array(lines)) = report.get_mut("left_out") {
+        lines.retain(|line| {
+            let line = line.as_str().unwrap_or_default();
+            let about_original = line.split(": ").next().unwrap_or_default().ends_with(".fit.gz");
+            let as_in_2_1_0 = line.ends_with(": not a training or recovery file")
+                || line.ends_with(": named in activities.csv and not in the export");
+            !about_original || as_in_2_1_0
+        });
+    }
+    if !has_fit {
+        return report;
+    }
+    if let Some(Value::Array(ids)) = report.get_mut("record_ids") {
+        ids.retain(|id| {
+            let id = id.as_str().unwrap_or_default();
+            !id.starts_with("<device_recording ") && !id.starts_with("<intensity_reference ")
+        });
+    }
+    if let Some(Value::Array(fields)) = report.get_mut("understood") {
+        fields.retain(|field| !fit_fold::FIT_UNDERSTOOD_FROM_3_0_0.contains(&field.as_str().unwrap_or_default()));
+    }
+    if let Some(Value::Array(lines)) = report.get_mut("left_out") {
+        for line in lines.iter_mut() {
+            *line = Value::String(fit_fold::as_2_1_0_line(line.as_str().unwrap_or_default()));
+        }
+    }
+    report
+}
+
+/// True when a step's input names a FIT file.
+fn has_fit_file(step: &Value) -> bool {
+    let input = &step["input"];
+    let name_is_fit = |name: &str| {
+        let lower = name.to_ascii_lowercase();
+        lower.ends_with(".fit") || lower.ends_with(".fit.gz")
+    };
+    input["name"].as_str().is_some_and(name_is_fit)
+        || input["files"].as_object().is_some_and(|files| files.keys().any(|name| name_is_fit(name)))
 }
 
 /// The 2.1.0 history without revisions that changed only `received_at`.
@@ -465,14 +555,14 @@ pub fn run_keyed_scenario(name: &str) {
         assert_eq!(expect, Expect::Same, "{context}: the native preview should fail");
         if let Value::Object(golden_preview) = &step["preview"] {
             assert!(golden_preview.contains_key("result"), "{context}: 2.1.0 refused the preview: {}", step["preview"]);
-            let output = labels.value(&preview.report_value(false).unwrap());
+            let output = report_as_2_1_0(labels.value(&preview.report_value(false).unwrap()), has_fit_file(step));
             assert_same_json(&output, &step["preview"]["result"], &format!("{context} preview"));
             let serialized = json::to_value(&preview);
             assert_eq!(serialized["write_confirmed"], Value::Bool(false), "{context}");
         }
         let result = preview.apply(&mut store).unwrap_or_else(|error| panic!("{context}: {error}"));
         labels.learn(&direct(store.path()));
-        let written = labels.value(&preview.report_value(true).unwrap());
+        let written = report_as_2_1_0(labels.value(&preview.report_value(true).unwrap()), has_fit_file(step));
         assert_same_json(&written, &step["write"]["result"], &format!("{context} write"));
 
         let database = native_tool_name(&snapshot(&direct(store.path()), &mut labels, &times));

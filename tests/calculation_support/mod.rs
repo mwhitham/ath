@@ -17,6 +17,17 @@
 //! - `benchmark_result`: `benchmark` (a key), `at`, `score`, optional
 //!   `segments` and `extensions`.
 //!
+//! - `device_recording`: `quantity`, `start`, optional `workout` (the `id` of
+//!   a workout), `unit` (the quantity's usual unit), and the readings as
+//!   `values` one every `every_s` seconds (default 1; `null` is a gap) or as
+//!   `readings`, a list of `[offset_s, value]`, or as `steady`, pieces of
+//!   `[seconds, value]` at one reading a second. `pauses` is a list of
+//!   `[start_s, end_s]`.
+//! - `intensity_reference`: data fields as written; the athlete authors it
+//!   unless `authorship` is given.
+//! - `planned_session`: data fields as written, with optional
+//!   `completed_workout` (the `id` of a workout); the athlete authors it.
+//!
 //! Any record may name a second `source` (`"source": "b"`); it gets its own
 //! wearable source.
 
@@ -123,7 +134,20 @@ impl Lab {
         extensions: Option<serde_json::Value>,
         actor: RecordActor,
     ) {
-        let value: Value = json::parse(&data.to_string()).unwrap();
+        self.create_with(record_type, id, data, extensions, actor, Vec::new());
+    }
+
+    fn create_with(
+        &mut self,
+        record_type: RecordType,
+        id: &str,
+        data: serde_json::Value,
+        extensions: Option<serde_json::Value>,
+        actor: RecordActor,
+        readings: Vec<athleticstandard::model::Reading>,
+    ) {
+        let mut value: Value = json::parse(&data.to_string()).unwrap();
+        let retired = split_retired_workout_fields(record_type, &mut value);
         let data =
             RecordData::decode(record_type, &value).unwrap_or_else(|error| panic!("{record_type:?} {id}: {error:?}"));
         let extensions = extensions.map(|value| match json::parse(&value.to_string()).unwrap() {
@@ -136,7 +160,13 @@ impl Lab {
             extensions,
             ..NewRecord::new(data, actor)
         };
-        self.store.apply(Changes { creates: vec![record], ..Changes::default() }).unwrap();
+        let recording_readings = if record_type == RecordType::DeviceRecording {
+            vec![athleticstandard::store::recording::RecordingReadings { record_id: id.to_string(), readings }]
+        } else {
+            Vec::new()
+        };
+        self.store.apply(Changes { creates: vec![record], recording_readings, ..Changes::default() }).unwrap();
+        store_retired_workout_fields(self.store.path(), id, &retired);
     }
 
     /// Write short-form records in order.
@@ -244,6 +274,101 @@ impl Lab {
                 let extensions = record.get("extensions").cloned();
                 self.create(RecordType::BenchmarkResult, &id, serde_json::Value::Object(data), extensions, tool());
             }
+            "device_recording" => {
+                use athleticstandard::model::{Reading, ReadingValue};
+                let source = self.source(&source_name);
+                let quantity = record["quantity"].as_str().unwrap();
+                let unit =
+                    record.get("unit").and_then(|value| value.as_str()).map(str::to_string).unwrap_or_else(|| {
+                        match quantity {
+                            "power" => "W",
+                            "heart_rate" => "bpm",
+                            "cadence" => "rpm",
+                            "speed" => "m/s",
+                            "temperature" => "°C",
+                            "position" => "deg",
+                            _ => "m",
+                        }
+                        .to_string()
+                    });
+                let start = at("start").unwrap();
+                let every = record.get("every_s").and_then(|value| value.as_f64()).unwrap_or(1.0);
+                let mut readings: Vec<Reading> = Vec::new();
+                let number = |offset_s: f64, value: &serde_json::Value| {
+                    value.as_f64().map(|value| Reading {
+                        offset_ms: (offset_s * 1000.0).round() as u64,
+                        value: ReadingValue::Number(value),
+                        duration_ms: None,
+                    })
+                };
+                if let Some(values) = record.get("values").and_then(|value| value.as_array()) {
+                    readings.extend(
+                        values.iter().enumerate().filter_map(|(index, value)| number(index as f64 * every, value)),
+                    );
+                }
+                // `steady`: pieces of `[seconds, value]`, one reading a second.
+                if let Some(pieces) = record.get("steady").and_then(|value| value.as_array()) {
+                    let mut second = 0.0;
+                    for piece in pieces {
+                        let (seconds, value) = (piece[0].as_f64().unwrap(), &piece[1]);
+                        for _ in 0..seconds as u64 {
+                            readings.extend(number(second, value));
+                            second += 1.0;
+                        }
+                    }
+                }
+                if let Some(pairs) = record.get("readings").and_then(|value| value.as_array()) {
+                    readings.extend(pairs.iter().filter_map(|pair| number(pair[0].as_f64()?, &pair[1])));
+                }
+                let mut data = json!({
+                    "source_id": source,
+                    "received_at": start,
+                    "received_at_basis": "import_time",
+                    "quantity": quantity,
+                    "unit": unit,
+                    "reading_kind": "instant",
+                    "start_at": start,
+                    "end_at": start,
+                    "input_start_timestamp": receipt(&start),
+                    "window_ms": 1000,
+                    "reading_count": 0,
+                    "blocks": [],
+                });
+                if let Some(workout) = at("workout") {
+                    data["workout_session_id"] = json!(self.id(&workout));
+                }
+                if let Some(pauses) = record.get("pauses").and_then(|value| value.as_array()) {
+                    data["pauses"] = serde_json::Value::Array(
+                        pauses
+                            .iter()
+                            .map(|pause| {
+                                let ms = |index: usize| (pause[index].as_f64().unwrap() * 1000.0).round() as u64;
+                                json!({ "start_offset_ms": ms(0), "end_offset_ms": ms(1) })
+                            })
+                            .collect(),
+                    );
+                }
+                self.create_with(RecordType::DeviceRecording, &id, data, None, tool(), readings);
+            }
+            "intensity_reference" | "planned_session" => {
+                let mut data = rest(record, &["id", "record_type", "completed_workout"]);
+                data.entry("authorship").or_insert(json!({
+                    "author": { "author_type": "athlete" },
+                    "authored_at": "2026-01-01T00:00:00.000Z",
+                    "evidence": [],
+                    "content_version": 1,
+                    "status": "active"
+                }));
+                if let Some(workout) = at("completed_workout") {
+                    data.insert("completed_workout_session_id".into(), json!(self.id(&workout)));
+                }
+                let record_type = if kind == "intensity_reference" {
+                    RecordType::IntensityReference
+                } else {
+                    RecordType::PlannedSession
+                };
+                self.create(record_type, &id, serde_json::Value::Object(data), None, athlete());
+            }
             other => panic!("the lab does not write {other}"),
         }
     }
@@ -266,6 +391,27 @@ impl Lab {
         std::fs::create_dir_all(&working).unwrap();
         let id = self.id(short);
         self.run(&working, name, &id)
+    }
+
+    /// Run a shipped threshold file with `--set` parameters, on a short-form
+    /// record when one is named, else on the window it reads.
+    pub fn apply_shipped_with(
+        &mut self,
+        name: &str,
+        short: Option<&str>,
+        parameters: &serde_json::Map<String, serde_json::Value>,
+    ) -> serde_json::Value {
+        let working = self.directory.join("empty-work");
+        std::fs::create_dir_all(&working).unwrap();
+        let id = short.map(|short| self.id(short));
+        let parameters: std::collections::BTreeMap<String, String> = parameters
+            .iter()
+            .map(|(key, value)| (key.clone(), value.as_str().map(str::to_string).unwrap_or_else(|| value.to_string())))
+            .collect();
+        match calculate::apply_with(&self.store, name, id.as_deref(), &parameters, &working) {
+            Ok(result) => serde_json::from_str(&json::encode(&result)).unwrap(),
+            Err(error) => json!({ "error": error.to_string() }),
+        }
     }
 
     fn run(&self, working: &Path, name: &str, id: &str) -> serde_json::Value {
@@ -349,5 +495,43 @@ impl Lab {
 impl Drop for Lab {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.directory);
+    }
+}
+
+/// Save a workout as a program before 3.0.0 could: without the two retired
+/// fields through the library, which refuses them (D301), then with them
+/// added by direct SQL to the stored revision and the typed row. Tests of the
+/// calculations that read saved workouts use this.
+pub fn split_retired_workout_fields(record_type: RecordType, value: &mut Value) -> Vec<(String, Value)> {
+    let mut retired = Vec::new();
+    if record_type == RecordType::WorkoutSession {
+        if let Value::Object(fields) = value {
+            for field in athleticstandard::model::RETIRED_WORKOUT_FIELDS {
+                if let Some(found) = fields.remove(field) {
+                    retired.push((field.to_string(), found));
+                }
+            }
+        }
+    }
+    retired
+}
+
+pub fn store_retired_workout_fields(database: &std::path::Path, record_id: &str, retired: &[(String, Value)]) {
+    if retired.is_empty() {
+        return;
+    }
+    let connection = rusqlite::Connection::open(database).unwrap();
+    connection.busy_timeout(std::time::Duration::from_secs(5)).unwrap();
+    for (table, column) in [("record_revisions", "record_json"), ("workout_sessions", "data_json")] {
+        for (field, value) in retired {
+            connection
+                .execute(
+                    &format!(
+                        "UPDATE {table} SET {column} = json_set({column}, '$.{field}', json(?2)) WHERE record_id = ?1"
+                    ),
+                    rusqlite::params![record_id, json::to_string(value)],
+                )
+                .unwrap();
+        }
     }
 }

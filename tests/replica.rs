@@ -15,7 +15,7 @@ use athleticstandard::model::{BecameKnownAtBasis, ErasureReasonCode, RecordActor
 use athleticstandard::package::{
     apply_package_import, erase_record, export_package, preview_erasure, preview_package_import, ExportOptions,
 };
-use athleticstandard::store::replica::{schema_scripts, Changeset, TableRows, NOT_COPIED};
+use athleticstandard::store::replica::{schema_scripts, Changeset, TableRows, MAX_LOGGED_CHANGESET_BYTES, NOT_COPIED};
 use athleticstandard::store::write::StaleStyle;
 use athleticstandard::store::{Changes, Correction, Deletion, ExtensionsUpdate, NewRecord, OpenOptions, Store};
 use serde_json::json;
@@ -342,6 +342,38 @@ fn a_server_keeps_a_contiguous_log_and_an_erasure_clears_it() {
     );
     assert_eq!(server.replication_log_after(server.database_revision().unwrap()).unwrap(), Some(Vec::new()));
     assert_same(&working, &server, &directory, "erased");
+}
+
+#[test]
+fn a_change_too_large_for_one_server_value_is_not_logged() {
+    let directory = maintenance_support::temporary_dir("ath-replica-large-");
+    let mut working = demo(&directory, "working");
+    let mut server = working_copy(&working, &directory, "server");
+    let start = server.database_revision().unwrap();
+
+    // Several thousand invented notes in one change, as a long ride's readings would be.
+    let creates = (0..4_000)
+        .map(|index| {
+            let mut changes = create(&format!("01890f3e-e7d3-7cc0-9a00-{index:012x}"), "A long session, written up.");
+            changes.creates.remove(0)
+        })
+        .collect();
+    let captured = working.capture(|store| store.apply(Changes { creates, ..Changes::default() })).unwrap();
+    assert!(captured.changeset.to_json().len() > MAX_LOGGED_CHANGESET_BYTES);
+    server
+        .commit_replicated(
+            captured.base_revision,
+            captured.new_revision,
+            captured.access_epoch,
+            &captured.changeset,
+            WRITTEN,
+        )
+        .unwrap();
+    assert!(
+        server.replication_log_after(start).unwrap().is_none(),
+        "the large change leaves a gap, so a copy rebuilds"
+    );
+    assert_same(&working, &server, &directory, "large");
 }
 
 #[test]

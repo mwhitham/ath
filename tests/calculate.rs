@@ -143,6 +143,22 @@ fn insert_samples(store: &mut Store, prefix: &str, count: usize, at: &str, value
     });
 }
 
+/// The athlete's maximum heart rate for every sport, set by the athlete (D301).
+fn maximum_reference(id: &str, bpm: f64) -> Value {
+    json!({
+        "record_type": "intensity_reference",
+        "record_id": id,
+        "created_at": "2026-09-01T00:00:00.000Z",
+        "changed_by": { "author_type": "athlete" },
+        "data": {
+            "authorship": { "author": { "author_type": "athlete" }, "authored_at": "2026-09-01T00:00:00.000Z",
+                            "evidence": [], "content_version": 1, "status": "active" },
+            "quantity": "maximum_heart_rate", "value": bpm, "unit": "bpm",
+            "effective_date": "2026-09-01", "basis": "set", "method": "athlete_statement"
+        },
+    })
+}
+
 fn workout(id: &str, start: &str, end: &str) -> Value {
     json!({
         "record_type": "workout_session",
@@ -278,23 +294,17 @@ fn an_edited_calculation_file_changes_the_result_and_not_the_shipped_copy() {
     replay(&mut store, &[json!({ "write": [source(SOURCE_A, "Device A", "wearable"), record.clone()] })]);
     let working = temporary_dir("ath-zones-");
     let missing = calculate::apply(&store, "heart-rate-zones", workout_id, &working).unwrap();
-    assert!(missing.missing.contains(&"maximum_heart_rate_bpm".to_string()));
+    assert!(missing.missing.iter().any(|line| line.starts_with("maximum_heart_rate")), "{:?}", missing.missing);
 
-    record["data"]["maximum_heart_rate_bpm"] = json!(200);
-    replay(
-        &mut store,
-        &[json!({ "correct": {
-            "record_id": workout_id, "expected_revision": 1, "changed_by": tool(),
-            "became_known_at": "2026-10-02T00:00:00.000Z", "data": record["data"],
-        }})],
-    );
+    // The maximum is an intensity reference in 3.0.0 (D301).
+    replay(&mut store, &[json!({ "write": [maximum_reference("01890f3e-e7d3-7cc0-88c8-000000000402", 200.0)] })]);
     let zones = calculate::apply(&store, "heart-rate-zones", workout_id, &working).unwrap();
     assert!(zones.missing.is_empty());
     // The workout ends at the last sample, so that sample covers no time (D240).
-    assert_eq!(
-        json::encode(&zones.result),
-        r#"{"seconds":[1,1,0,1,0],"uncovered_seconds":0,"boundaries_bpm":[120,140,160,180],"maximum_heart_rate_bpm":200}"#
-    );
+    let result = json::to_value(&zones.result);
+    assert_eq!(json::encode(&result["seconds"]), "[1,1,0,1,0]");
+    assert_eq!(json::encode(&result["boundaries_bpm"]), "[120,140,160,180]");
+    assert_eq!(result["maximum"]["value"].as_f64(), Some(200.0));
 
     let shipped = athleticstandard::assets::shipped_calculation("heart-rate-zones").unwrap();
     let folder = working.join(".agents/skills/heart-rate-zones");
@@ -344,6 +354,7 @@ fn calculations_write_nothing() {
             heart_rate(0x502, "2026-10-02T12:05:00.000Z", 120.0),
             heart_rate(0x503, "2026-10-02T12:15:00.000Z", 140.0),
             score,
+            maximum_reference("01890f3e-e7d3-7cc0-88c8-0000000005ff", 200.0),
         ]})],
     );
     let path = store.path().to_path_buf();

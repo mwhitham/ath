@@ -16,14 +16,15 @@ use crate::json::{self, Value};
 use crate::{model_enum, model_object};
 
 /// The software, record, and database version (D152).
-pub const ATHLETIC_STANDARD_VERSION: &str = "2.1.3";
+pub const ATHLETIC_STANDARD_VERSION: &str = "3.0.0";
 
 /// Record files this software can read. New writes use `ATHLETIC_STANDARD_VERSION`.
-pub const ACCEPTED_RECORD_VERSIONS: &[&str] = &["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3"];
+pub const ACCEPTED_RECORD_VERSIONS: &[&str] = &["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0"];
 
 /// Package versions `ath import` restores. 2.1.x and 2.0.0 packages share the
-/// same fields; later minor versions only add optional fields.
-pub const IMPORTABLE_PACKAGE_VERSIONS: &[&str] = &["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3"];
+/// same fields. 3.0.0 adds record types and fields, and every 2.x package
+/// stays valid (D290).
+pub const IMPORTABLE_PACKAGE_VERSIONS: &[&str] = &["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0"];
 
 model_enum! {
     pub enum RecordFormatVersion {
@@ -33,6 +34,7 @@ model_enum! {
         V2_1_1 = "2.1.1",
         V2_1_2 = "2.1.2",
         V2_1_3 = "2.1.3",
+        V3_0_0 = "3.0.0",
     }
 }
 
@@ -86,6 +88,10 @@ model_object! {
         files: Vec<ManifestFile>,
         record_counts: Vec<ManifestRecordCount>,
         erasure_marker_count: u64 = nonnegative_int(),
+        /// True when the package holds only some records of its database, as a
+        /// sync sends them (D313). It merges only into the database it came
+        /// from; it never restores an empty one.
+        partial?: bool,
     }
 }
 
@@ -160,7 +166,7 @@ fn at(parts: &[&str], index: usize, tail: &[&str]) -> Vec<PathSegment> {
 
 /// What the history rules read from one current record of a package file.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct RecordFacts {
+pub struct RecordFacts {
     pub record_id: String,
     pub record_type: String,
     pub current_revision: Option<f64>,
@@ -175,7 +181,7 @@ pub(crate) struct RecordFacts {
 }
 
 impl RecordFacts {
-    pub(crate) fn of(record: &Value) -> Self {
+    pub fn of(record: &Value) -> Self {
         let data = record.get("data").unwrap_or(&Value::Null);
         RecordFacts {
             record_id: text(record, "record_id").to_string(),
@@ -192,7 +198,7 @@ impl RecordFacts {
 
 /// What the history rules read from one retained revision.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct RevisionFacts {
+pub struct RevisionFacts {
     pub record_id: String,
     pub record_type: String,
     /// The `revision` value as JSON text, which identifies a repeated revision.
@@ -202,7 +208,7 @@ pub(crate) struct RevisionFacts {
 }
 
 impl RevisionFacts {
-    pub(crate) fn of(revision: &Value) -> Self {
+    pub fn of(revision: &Value) -> Self {
         RevisionFacts {
             record_id: text(revision, "record_id").to_string(),
             record_type: text(revision, "record_type").to_string(),
@@ -215,14 +221,14 @@ impl RevisionFacts {
 
 /// What the history rules read from one deletion record.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct DeletionFacts {
+pub struct DeletionFacts {
     pub record_id: String,
     pub record_revision: Option<f64>,
 }
 
 /// What the history rules read from one provider import key.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ImportKeyFacts {
+pub struct ImportKeyFacts {
     pub record_id: String,
     pub match_key_method: String,
     pub match_key: String,
@@ -232,7 +238,7 @@ pub(crate) struct ImportKeyFacts {
 /// can be reduced to these one item at a time, so its whole JSON tree need
 /// not be held to check it.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct HistoryFacts {
+pub struct HistoryFacts {
     pub records: Vec<RecordFacts>,
     pub revisions: Vec<RevisionFacts>,
     pub deletions: Vec<DeletionFacts>,
@@ -241,7 +247,7 @@ pub(crate) struct HistoryFacts {
 
 impl HistoryFacts {
     /// The facts of a package document or series file.
-    pub(crate) fn of(value: &Value) -> Self {
+    pub fn of(value: &Value) -> Self {
         let mut facts = HistoryFacts {
             records: array(value, "records").iter().map(RecordFacts::of).collect(),
             revisions: array(value, "record_revisions").iter().map(RevisionFacts::of).collect(),
@@ -252,7 +258,7 @@ impl HistoryFacts {
     }
 
     /// Add the deletion records and import keys of a file.
-    pub(crate) fn add_deletions_and_import_keys(&mut self, value: &Value) {
+    pub fn add_deletions_and_import_keys(&mut self, value: &Value) {
         self.deletions = array(value, "record_deletions")
             .iter()
             .map(|deletion| DeletionFacts {
@@ -273,7 +279,7 @@ impl HistoryFacts {
 
 /// The SHA-256 of a record's or revision's data, written as JSON text the way
 /// its record type outputs it.
-pub(crate) type DataDigest = [u8; 32];
+pub type DataDigest = [u8; 32];
 
 /// The history rules compare the data of a record with its latest revision
 /// as text, as the published check does: key order inside supplied fields is
@@ -471,6 +477,7 @@ fn refine_package(value: &Value, issues: &mut Vec<Issue>) {
         }
     }
     coach_version_issues(value, issues);
+    version_3_issues(value, issues);
 }
 
 /// A coach author or actor first appears in 2.1.3 (D255). A package that
@@ -491,6 +498,121 @@ fn coach_version_issues(value: &Value, issues: &mut Vec<Issue>) {
     }
 }
 
+/// The record types that first appear in 3.0.0. A package that declares an
+/// earlier version cannot contain one, because a program of that version does
+/// not know the type (D290).
+pub const RECORD_TYPES_FROM_3_0_0: &[RecordType] = &[
+    RecordType::IntensityReference,
+    RecordType::Event,
+    RecordType::Approval,
+    RecordType::CalculationResult,
+    RecordType::DeviceRecording,
+];
+
+/// Fields that first appear in 3.0.0 on record types that existed before it.
+const FIELDS_FROM_3_0_0: &[&str] = &[
+    "preferences",
+    "sport",
+    "machine",
+    "machine_details",
+    "environment",
+    "original_file",
+    "side",
+    "onset",
+    "onset_date",
+    "problem_status",
+    "training_impact",
+    "first_report_id",
+    "score_duration_s",
+    "event_id",
+    "power_w",
+    "distance_m",
+    "energy_kcal",
+    "group_format",
+    "round_count",
+    "time_cap_s",
+    "round_interval_s",
+    "block_role",
+    "reps_by_round",
+    "planned_energy_kcal",
+    "ends_by",
+    "targets",
+    "after",
+];
+
+/// List values that first appear in 3.0.0.
+const VALUES_FROM_3_0_0: &[(&str, &str)] = &[
+    ("report_type", "injury"),
+    ("report_type", "illness"),
+    ("score_type", "power"),
+    ("score_type", "distance"),
+    ("score_type", "energy"),
+];
+
+/// The paths of 3.0.0 fields and values inside the data of an earlier type.
+/// A block's `movement` and a block inside a block are new; a strength set's
+/// `movement` (2.1.2) and a session's `blocks` are not.
+fn fields_from_3_0_0(value: &Value, path: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
+    match value {
+        Value::Object(map) => {
+            let in_block = path.iter().any(|segment| segment == "blocks");
+            for (key, item) in map {
+                let new_key =
+                    FIELDS_FROM_3_0_0.contains(&key.as_str()) || (in_block && (key == "movement" || key == "blocks"));
+                let new_value =
+                    VALUES_FROM_3_0_0.iter().any(|(field, text)| key == field && item.as_str() == Some(text));
+                path.push(key.clone());
+                if new_key || new_value {
+                    found.push(path.clone());
+                } else {
+                    fields_from_3_0_0(item, path, found);
+                }
+                path.pop();
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                path.push(index.to_string());
+                fields_from_3_0_0(item, path, found);
+                path.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
+fn version_3_issues(value: &Value, issues: &mut Vec<Issue>) {
+    let declared = text(value, "athleticstandard_version");
+    if !RecordFormatVersion::parse(declared).is_some_and(|version| version < RecordFormatVersion::V3_0_0) {
+        return;
+    }
+    for list in ["records", "record_revisions"] {
+        for (index, item) in array(value, list).iter().enumerate() {
+            let record_type = item.get("record_type").and_then(Value::as_str).and_then(RecordType::parse);
+            if let Some(record_type) = record_type.filter(|record_type| RECORD_TYPES_FROM_3_0_0.contains(record_type)) {
+                let message = format!(
+                    "A {} record needs Athletic Standard 3.0.0 or later; this package declares {declared}",
+                    record_type.as_str()
+                );
+                issue(issues, at(&[list], index, &["record_type"]), &message);
+                continue;
+            }
+            let Some(data) = item.get("data") else { continue };
+            let mut found = Vec::new();
+            fields_from_3_0_0(data, &mut Vec::new(), &mut found);
+            for path in found {
+                let name = path.last().cloned().unwrap_or_default();
+                let message =
+                    format!("{name} needs Athletic Standard 3.0.0 or later; this package declares {declared}");
+                let mut full = vec!["data".to_string()];
+                full.extend(path);
+                let tail: Vec<&str> = full.iter().map(String::as_str).collect();
+                issue(issues, at(&[list], index, &tail), &message);
+            }
+        }
+    }
+}
+
 fn refine_series_file(value: &Value, issues: &mut Vec<Issue>) {
     series_issues(value, &HistoryFacts::of(value), issues);
 }
@@ -498,7 +620,7 @@ fn refine_series_file(value: &Value, issues: &mut Vec<Issue>) {
 /// The series-file rules: complete history, then the time bounds, then each
 /// sample's source, quantity, and time. `file` supplies the declared
 /// `source_id`, `quantity`, `start_at`, and `end_at`; `facts` hold the items.
-pub(crate) fn series_issues(file: &Value, facts: &HistoryFacts, issues: &mut Vec<Issue>) {
+pub fn series_issues(file: &Value, facts: &HistoryFacts, issues: &mut Vec<Issue>) {
     history_issues(facts, issues);
     let start = js_date_parse(text(file, "start_at"));
     let end = js_date_parse(text(file, "end_at"));

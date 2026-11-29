@@ -17,7 +17,7 @@ use crate::files;
 use crate::model::time;
 
 /// The SQL schema step this software writes.
-pub const SQL_SCHEMA_VERSION: u32 = 7;
+pub use athleticstandard_core::save::SQL_SCHEMA_VERSION;
 
 /// One published migration step.
 pub struct MigrationStep {
@@ -71,7 +71,22 @@ pub const MIGRATION_CHAIN: &[MigrationStep] = &[
         description: "Upgrade the database to software version 2.1.3. No athlete-owned table or column changes. Adds internal tables for the change log, host write receipts, and the access epoch.",
         sql: include_str!("../../spec/sql/migrations/007-version-2-1-3.sql"),
     },
+    MigrationStep {
+        version: 8,
+        file: "migrations/008-version-3-0-0.sql",
+        description: "Upgrade the database to software version 3.0.0. Rebuilds the records table once so record types are rows in the new record_types table. Every record, revision, and typed row stays as it is.",
+        sql: include_str!("../../spec/sql/migrations/008-version-3-0-0.sql"),
+    },
 ];
+
+/// The first step that rebuilds a table. From it on, the steps run with
+/// foreign keys switched off and checked before commit (D292).
+pub const FIRST_REBUILD_STEP: u32 = 8;
+
+/// Whether any of these steps rebuilds a table.
+fn needs_rebuild(steps: &[u32]) -> bool {
+    steps.iter().any(|step| *step >= FIRST_REBUILD_STEP)
+}
 
 /// What a migration would do, shown before any change.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -162,6 +177,9 @@ pub(crate) fn repair_provider_encoding_rows(tx: &Transaction<'_>) -> Result<usiz
     let mut ids = Vec::new();
     for record_type in crate::model::RecordType::ALL {
         let table = encode::table_for(*record_type);
+        if !layout.has_table(table) {
+            continue;
+        }
         let mut statement = tx.prepare(&format!(
             "SELECT records.record_id, record_revisions.record_json, {table}.data_json
              FROM records
@@ -356,7 +374,11 @@ pub fn apply_pending_without_backup(store: &mut Store) -> Result<()> {
             metadata.sql_schema_version
         )));
     }
-    store.transaction(|tx| apply_steps(tx, &steps))?;
+    if needs_rebuild(&steps) {
+        store.rebuild_transaction(|tx| apply_steps(tx, &steps))?;
+    } else {
+        store.transaction(|tx| apply_steps(tx, &steps))?;
+    }
     store.reload_metadata()
 }
 
@@ -374,7 +396,8 @@ fn apply_after_backup(
     );
     let steps: Vec<u32> = preview.planned_steps.iter().map(|step| step.target_sql_schema_version).collect();
 
-    let outcome = store.transaction(|tx| {
+    let rebuild = needs_rebuild(&steps);
+    let run = |tx: &Transaction<'_>| {
         files::assert_same_file(&path, identity).map_err(|_| Error::stale(stale.clone()))?;
         let current = read_metadata(tx)?;
         if super::database_revision(tx)? != verified.database_revision
@@ -386,7 +409,8 @@ fn apply_after_backup(
         apply_steps(tx, &steps)?;
         crate::package::failpoint!("migrate.before_commit");
         Ok(())
-    });
+    };
+    let outcome = if rebuild { store.rebuild_transaction(run) } else { store.transaction(run) };
 
     match outcome {
         Ok(()) => {

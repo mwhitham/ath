@@ -11,10 +11,13 @@ pub mod check;
 pub mod contract;
 pub mod encode;
 pub mod hosting;
+pub mod intensity;
+pub mod lookup;
 pub mod migrate;
 pub mod pending;
 pub mod query;
 pub mod read;
+pub mod recording;
 pub mod repair;
 #[cfg(feature = "changesets")]
 pub mod replica;
@@ -41,7 +44,7 @@ pub const SQLITE_APPLICATION_MARKER: &str = "ATH1";
 pub const SQLITE_BUSY_TIMEOUT: Duration = Duration::from_millis(5_000);
 
 /// Database versions this software reads.
-pub const READABLE_DATABASE_VERSIONS: &[&str] = &["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3"];
+pub const READABLE_DATABASE_VERSIONS: &[&str] = &["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0"];
 
 /// The default database file name in a working directory.
 pub const DEFAULT_FILENAME: &str = "athlete.ath.sqlite";
@@ -437,6 +440,47 @@ impl Store {
             files::set_owner_only_database(&self.path)?;
         }
         result
+    }
+
+    /// `transaction` for migration steps that rebuild a table, such as step 8
+    /// (D292). SQLite applies `PRAGMA foreign_keys` only outside a
+    /// transaction, so foreign keys go off before the transaction begins.
+    /// Before it commits, `PRAGMA foreign_key_check` must find no broken link.
+    /// Foreign keys go back on afterwards, whatever happened.
+    pub(crate) fn rebuild_transaction<T>(
+        &mut self,
+        operation: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<T>,
+    ) -> Result<T> {
+        if self.read_only {
+            return Err(Error::refused("This database was opened read-only"));
+        }
+        let journal_before: String = self.connection.pragma_query_value(None, "journal_mode", |row| row.get(0))?;
+        enable_wal(&self.connection)?;
+        self.connection.pragma_update(None, "foreign_keys", "OFF")?;
+        let result = (|| {
+            let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let value = operation(&tx)?;
+            let broken: i64 = tx.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| row.get(0))?;
+            if broken != 0 {
+                return Err(Error::other(format!(
+                    "The table rebuild left {broken} broken links between tables, so nothing was changed"
+                )));
+            }
+            tx.commit()?;
+            Ok(value)
+        })();
+        let restored = self.connection.pragma_update(None, "foreign_keys", "ON");
+        let enabled: i64 = self.connection.pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
+        if result.is_err() && !journal_before.eq_ignore_ascii_case("wal") {
+            let _ = self.connection.pragma_update(None, "journal_mode", "DELETE");
+        }
+        let value = result?;
+        restored?;
+        if enabled != 1 {
+            return Err(Error::other("SQLite foreign-key enforcement could not be switched back on"));
+        }
+        files::set_owner_only_database(&self.path)?;
+        Ok(value)
     }
 
     /// `transaction` for one large change made of many small statements,

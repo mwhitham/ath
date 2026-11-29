@@ -97,12 +97,62 @@ pub fn new_record(input: &Value) -> NewRecord {
 pub fn replay(store: &mut Store, steps: &[Value]) {
     for step in steps {
         if let Some(inputs) = step.get("write").and_then(Value::as_array) {
-            store.apply(Changes { creates: inputs.iter().map(new_record).collect(), ..Changes::default() }).unwrap();
+            // A workout input may hold a field that 3.0.0 retired (D301). It
+            // stands for a workout an older program saved, so the field is
+            // added by direct SQL after the library writes the rest.
+            let mut retired = Vec::new();
+            let mut creates = Vec::new();
+            for input in inputs {
+                let mut input = input.clone();
+                let record_type = RecordType::parse(input["record_type"].as_str().unwrap()).unwrap();
+                let mut removed = Vec::new();
+                if record_type == RecordType::WorkoutSession {
+                    if let Some(Value::Object(fields)) = input.get_mut("data") {
+                        for field in RETIRED_WORKOUT_FIELDS {
+                            if let Some(found) = fields.remove(field) {
+                                removed.push((field, found));
+                            }
+                        }
+                    }
+                }
+                retired.push(removed);
+                creates.push(new_record(&input));
+            }
+            let applied = store.apply(Changes { creates, ..Changes::default() }).unwrap();
+            for (record, removed) in applied.records.iter().zip(&retired) {
+                if removed.is_empty() {
+                    continue;
+                }
+                let connection = rusqlite::Connection::open(store.path()).unwrap();
+                for (table, column) in [("record_revisions", "record_json"), ("workout_sessions", "data_json")] {
+                    for (field, value) in removed {
+                        connection
+                            .execute(
+                                &format!(
+                                    "UPDATE {table} SET {column} = json_set({column}, '$.{field}', json(?2)) WHERE record_id = ?1"
+                                ),
+                                rusqlite::params![record.record_id, json::to_string(value)],
+                            )
+                            .unwrap();
+                    }
+                }
+            }
         } else if let Some(input) = step.get("correct") {
             let record_id = text(input, "record_id").unwrap();
             let current = store.get_record(&record_id).unwrap().unwrap();
-            let data = RecordData::decode(current.record_type(), &input["data"]).unwrap();
-            store
+            let mut corrected = input["data"].clone();
+            let mut removed = Vec::new();
+            if current.record_type() == RecordType::WorkoutSession {
+                if let Value::Object(fields) = &mut corrected {
+                    for field in RETIRED_WORKOUT_FIELDS {
+                        if let Some(found) = fields.remove(field) {
+                            removed.push((field, found));
+                        }
+                    }
+                }
+            }
+            let data = RecordData::decode(current.record_type(), &corrected).unwrap();
+            let applied = store
                 .apply(Changes {
                     corrections: vec![Correction {
                         record_id,
@@ -117,6 +167,25 @@ pub fn replay(store: &mut Store, steps: &[Value]) {
                     ..Changes::default()
                 })
                 .unwrap();
+            if !removed.is_empty() {
+                let record = &applied.records[0];
+                let connection = rusqlite::Connection::open(store.path()).unwrap();
+                for (field, value) in &removed {
+                    let value = json::to_string(value);
+                    connection
+                        .execute(
+                            &format!("UPDATE record_revisions SET record_json = json_set(record_json, '$.{field}', json(?3)) WHERE record_id = ?1 AND revision = ?2"),
+                            rusqlite::params![record.record_id, record.current_revision as i64, value],
+                        )
+                        .unwrap();
+                    connection
+                        .execute(
+                            &format!("UPDATE workout_sessions SET data_json = json_set(data_json, '$.{field}', json(?2)) WHERE record_id = ?1"),
+                            rusqlite::params![record.record_id, value],
+                        )
+                        .unwrap();
+                }
+            }
         } else if let Some(input) = step.get("delete") {
             store
                 .apply(Changes {

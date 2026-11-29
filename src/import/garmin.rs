@@ -3,9 +3,12 @@
 //! A Garmin input is one file, a folder, or a zip archive. Each file is read
 //! by its ending:
 //!
-//! - `.fit`: the record messages of an activity become one workout with its
-//!   route and heart-rate samples. A FIT file with no timed record message, or
-//!   one the decoder cannot read, is left out with the reason.
+//! - `.fit`: each session becomes one workout with its sport, machine, device
+//!   totals, laps, and file fingerprint, and each quantity its records hold
+//!   becomes a device recording (3.0.0; `fit_workout.rs`). The device's zone
+//!   settings become intensity references when they changed. A FIT file with
+//!   no timed record message and no session, or one the decoder cannot read,
+//!   is left out with the reason.
 //! - `.gpx`: the track points become one workout. A track point without a time
 //!   is left out and counted. A time without an offset is never read in the
 //!   computer's timezone: it is kept as written, and the workout check then
@@ -30,10 +33,11 @@ use crate::error::{Error, Result};
 use crate::json::{Map, Value};
 use crate::model::RecordType;
 
-use super::fit::{read_fit, FitPoint};
+use super::fit::read_activity;
+use super::fit_workout::{add_fit_activity, FitFile};
 use super::provider::{CandidateSink, ReportKind, Route, RouteReader};
 use super::shared::{
-    add_seconds, format_millis, keyed_candidate, normalize_timestamp, provider_basis, timestamp_receipt, SharedFiles,
+    add_seconds, keyed_candidate, normalize_timestamp, provider_basis, timestamp_receipt, SharedFiles,
     FILE_ROUTE_POLICY,
 };
 
@@ -69,14 +73,14 @@ impl RouteReader for GarminReader {
         for name in files.names() {
             let lower = name.to_ascii_lowercase();
             if lower.ends_with(".fit") {
-                match read_fit(&files.read(name)?) {
-                    Ok(points) if !points.is_empty() => {
-                        let (data, understood) = workout_from_fit(&source_id, name, &points, &received_at);
-                        understood.into_iter().for_each(|field| sink.understood(field));
-                        sink.begin_group(name.clone());
-                        sink.add(keyed_candidate(RecordType::WorkoutSession, data, name)?)?;
+                let bytes = files.read(name)?;
+                match read_activity(&bytes) {
+                    Ok(activity) => {
+                        let file = FitFile { name, bytes: &bytes, in_zip: files.is_archive(), key: name };
+                        if !add_fit_activity(sink, &source_id, &received_at, &file, &activity)? {
+                            sink.leave_out(format!("{name}: FIT file had no record points"));
+                        }
                     }
-                    Ok(_) => sink.leave_out(format!("{name}: FIT file had no record points")),
                     Err(error) => sink.leave_out(format!("{name}: {error}")),
                 }
                 continue;
@@ -277,6 +281,8 @@ pub fn workout_from_json(
     }
     let has_activity_type = data.contains_key("activity_type");
     data.insert("field_basis".into(), provider_basis(has_activity_type));
+    let labels = data.get("activity_type").and_then(Value::as_str).and_then(super::labels::garmin);
+    super::labels::fill(&mut data, labels);
     Ok(Workout { data, understood, preserved, untimed: 0 })
 }
 
@@ -323,42 +329,6 @@ pub fn workout_from_gpx(
     }
     data.insert("field_basis".into(), provider_basis(false));
     Ok(Workout { data, understood, preserved: Vec::new(), untimed })
-}
-
-/// One FIT activity as a workout, named by its file name.
-fn workout_from_fit(
-    source_id: &str,
-    name: &str,
-    points: &[FitPoint],
-    received_at: &str,
-) -> (Map<String, Value>, Vec<String>) {
-    let start_ms = points[0].recorded_at_ms;
-    let end_ms = points[points.len() - 1].recorded_at_ms.max(start_ms);
-    let mut data = base(source_id, received_at, &format_millis(start_ms), &format_millis(end_ms));
-    data.insert("name".into(), Value::String(name.into()));
-    data.insert("provider_record_id".into(), Value::String(name.into()));
-    let route: Vec<Value> = points
-        .iter()
-        .filter_map(|point| {
-            Some(serde_json::json!({
-                "recorded_at": format_millis(point.recorded_at_ms),
-                "latitude_deg": point.latitude_deg?,
-                "longitude_deg": point.longitude_deg?,
-            }))
-        })
-        .collect();
-    if !route.is_empty() {
-        data.insert("route".into(), Value::Array(route));
-    }
-    let samples: Vec<Value> = points
-        .iter()
-        .filter_map(|point| point.bpm.map(|bpm| serde_json::json!({ "offset_ms": point.offset_ms, "bpm": bpm })))
-        .collect();
-    if !samples.is_empty() {
-        data.insert("heart_rate_samples".into(), Value::Array(samples));
-    }
-    data.insert("field_basis".into(), provider_basis(false));
-    (data, vec!["name".into(), "route".into(), "heart_rate_samples".into()])
 }
 
 fn parse_time_ms(text: &str) -> Option<i64> {
@@ -652,8 +622,9 @@ mod tests {
         let workout = workout_from_json("preview", named.as_object().unwrap(), RECEIVED).unwrap();
         assert_eq!(
             workout.data["field_basis"],
-            serde_json::json!({ "value": "provider", "activity_type": "provider_label" })
+            serde_json::json!({ "value": "provider", "activity_type": "provider_label", "machine": "source" })
         );
+        assert_eq!((workout.data["sport"].as_str(), workout.data["machine"].as_str()), (Some("running"), Some("none")));
         let unnamed = serde_json::json!({ "activityId": "1003", "startTimeGMT": "2026-01-02T15:00:00.000Z" });
         let workout = workout_from_json("preview", unnamed.as_object().unwrap(), RECEIVED).unwrap();
         assert_eq!(workout.data["field_basis"], serde_json::json!({ "value": "provider" }));

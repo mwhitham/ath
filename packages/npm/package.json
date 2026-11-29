@@ -1,6 +1,6 @@
 {
   "name": "athleticstandard",
-  "version": "2.1.3",
+  "version": "3.0.0",
   "description": "An open, local-first SQLite format for an athlete's training and recovery data, with complete JSON import and export.",
   "license": "MIT",
   "homepage": "https://ath.fit",
@@ -53,9 +53,14 @@
       "types": "./dist/schema.d.ts",
       "import": "./dist/schema.js"
     },
-    "./json-schema": "./schema/2.1.3/athleticstandard.schema.json",
-    "./json-schema/export-manifest": "./schema/2.1.3/export-manifest.schema.json",
-    "./json-schema/measurement-series": "./schema/2.1.3/measurement-series.schema.json",
+    "./core": {
+      "types": "./dist/core.d.ts",
+      "import": "./dist/core.js"
+    },
+    "./core/wasm": "./core/athleticstandard_core.wasm",
+    "./json-schema": "./schema/3.0.0/athleticstandard.schema.json",
+    "./json-schema/export-manifest": "./schema/3.0.0/export-manifest.schema.json",
+    "./json-schema/measurement-series": "./schema/3.0.0/measurement-series.schema.json",
     "./skill": "./skills/athletic-standard/SKILL.md"
   },
   "bin": {
@@ -64,6 +69,7 @@
   "files": [
     "dist",
     "native",
+    "core",
     "schema",
     "skills",
     "REMOTE-TARGETS.md"

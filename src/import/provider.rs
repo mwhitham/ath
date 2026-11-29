@@ -394,6 +394,13 @@ impl<'a> CandidateSink<'a> {
 
     /// Validate and stage one candidate.
     pub fn add(&mut self, candidate: Candidate) -> Result<()> {
+        self.add_with_id(candidate).map(|_| ())
+    }
+
+    /// Validate and stage one candidate, and return its staged record ID. A
+    /// device recording names its workout by this ID; matching replaces it
+    /// with the workout's stored or new ID.
+    pub fn add_with_id(&mut self, candidate: Candidate) -> Result<String> {
         if let Some(source_id) = candidate.data.source_id() {
             if !self.sources.iter().any(|entry| entry.provisional_id == source_id) {
                 return Err(Error::other(format!(
@@ -419,7 +426,7 @@ impl<'a> CandidateSink<'a> {
             self.staging.begin()?;
             self.pending = 0;
         }
-        Ok(())
+        Ok(record_id)
     }
 
     /// Count one omitted row or object under a reason, and keep the first example.
@@ -610,6 +617,9 @@ fn preview_with(
     })
 }
 
+/// The most readings one write of an import holds before it is written.
+const MAX_READINGS_PER_WRITE: usize = 500_000;
+
 const DUPLICATE_SAME: &str = "provider export repeats one import key";
 const DUPLICATE_DIFFERENT: &str = "provider export gives one import key two different records";
 const DELETED: &str = "provider import key points to a normally deleted record";
@@ -703,6 +713,9 @@ fn match_plan(
     }
     staging.commit()?;
 
+    let preferences = crate::follow_up::preferences(connection)?;
+    let mut linker = super::rules::Linker::default();
+    let mut settings = super::rules::DeviceSettings::default();
     let mut after = None;
     loop {
         let rows = staging.rows_after(after, IMPORT_BATCH_RECORDS)?;
@@ -728,6 +741,16 @@ fn match_plan(
                         map.insert("source_id".into(), Value::String(final_id.clone()));
                     }
                 }
+            }
+            if row.record_type == RecordType::WorkoutSession.as_str() {
+                super::rules::fill_machine_default(preferences.as_ref(), &mut data);
+            }
+            // A recording of a workout in conflict is refused with the import,
+            // so only the workout's ID matters here.
+            let _ = linker.link(&row.record_type, &mut data);
+            let rule = row.rule_json.as_deref().and_then(super::staging::parse_rule);
+            if let Some(super::candidate::CandidateRule::DeviceSetting { at }) = &rule {
+                super::rules::date_device_setting(connection, &mut data, at)?;
             }
             let data_json = json::to_string(&data);
 
@@ -771,6 +794,18 @@ fn match_plan(
                 }
             }
             let Some(current) = current else {
+                // A device setting the device already held is not written
+                // again (D303). No provider route reads a maximum heart rate
+                // setting, so D321 does not arise here.
+                let action = match &rule {
+                    Some(_) if settings.decide(connection, &data, "")? != super::rules::Setting::Write => {
+                        Action::LeftOut
+                    }
+                    _ => Action::New,
+                };
+                if action == Action::New {
+                    linker.note(&row.record_type, &row.record_id, Some(&row.record_id));
+                }
                 staging.decide(
                     row.position,
                     &Decision {
@@ -778,7 +813,7 @@ fn match_plan(
                         data_json: &data_json,
                         match_key: &match_key,
                         collision_group: collision_group.as_deref(),
-                        action: Action::New,
+                        action,
                         current_revision: None,
                     },
                 )?;
@@ -804,8 +839,16 @@ fn match_plan(
                 )?;
                 continue;
             }
-            let action =
-                if same_logical_data(&current.data.to_value(), &data) { Action::Matching } else { Action::Changed };
+            linker.note(&row.record_type, &row.record_id, Some(&current.record_id));
+            let stored = current.data.to_value();
+            let mut data = data;
+            if rule.is_some() {
+                if let Some(authored_at) = stored.pointer("/authorship/authored_at").cloned() {
+                    data["authorship"]["authored_at"] = authored_at;
+                }
+            }
+            let data_json = json::to_string(&data);
+            let action = if same_logical_data(&stored, &data) { Action::Matching } else { Action::Changed };
             staging.decide(
                 row.position,
                 &Decision {
@@ -899,6 +942,11 @@ fn match_keyed(
     }
 
     let mut deleted_source_groups = std::collections::HashSet::new();
+    // Groups left out whole: a file already imported under another name.
+    let mut left_out_groups = std::collections::HashSet::new();
+    let preferences = crate::follow_up::preferences(connection)?;
+    let mut linker = super::rules::Linker::default();
+    let mut settings = super::rules::DeviceSettings::default();
     let mut after = None;
     loop {
         let rows = staging.rows_after(after, IMPORT_BATCH_RECORDS)?;
@@ -935,11 +983,32 @@ fn match_keyed(
                         if deleted_source_groups.insert(seq) {
                             report.left_out.push((seq, format!("{label}: its source {source_id} is deleted")));
                         }
+                        // The group's device settings are left out with it.
+                        if row.group_seq.is_some() {
+                            left_out_groups.insert(seq);
+                        }
+                        linker.note(&row.record_type, &row.record_id, None);
                         staging.decide(row.position, &decision)?;
                         continue;
                     }
                     None => return Err(Error::other("A staged candidate names an unknown source")),
                 }
+            }
+            if row.record_type == RecordType::WorkoutSession.as_str() {
+                super::rules::fill_machine_default(preferences.as_ref(), &mut data);
+            }
+            if row.group_seq.is_some() && left_out_groups.contains(&seq) {
+                linker.note(&row.record_type, &row.record_id, None);
+                staging.decide(row.position, &decision)?;
+                continue;
+            }
+            if linker.link(&row.record_type, &mut data) == super::rules::Linked::WorkoutLeftOut {
+                staging.decide(row.position, &decision)?;
+                continue;
+            }
+            let rule = row.rule_json.as_deref().and_then(super::staging::parse_rule);
+            if let Some(super::candidate::CandidateRule::DeviceSetting { at }) = &rule {
+                super::rules::date_device_setting(connection, &mut data, at)?;
             }
             let data_json = json::to_string(&data);
             decision.data_json = &data_json;
@@ -951,11 +1020,45 @@ fn match_keyed(
                 // A repeat of a left-out candidate is left out with it.
                 decision.record_id = &first_id;
                 decision.action = if first_action == Some(Action::LeftOut) { Action::LeftOut } else { Action::Repeat };
+                let decided = (decision.action == Action::Repeat).then_some(first_id.as_str());
+                linker.note(&row.record_type, &row.record_id, decided);
                 staging.decide(row.position, &decision)?;
                 continue;
             }
 
             let Some(current) = record_by_import_key(connection, &route.match_key_method, &match_key)? else {
+                if row.record_type == RecordType::WorkoutSession.as_str() {
+                    let sha = data.pointer("/original_file/sha256").and_then(Value::as_str);
+                    if let Some((stored_id, stored_name)) = sha
+                        .map(|sha| super::rules::workout_with_same_file(connection, sha, &route.match_key_method))
+                        .transpose()?
+                        .flatten()
+                    {
+                        report.left_out.push((
+                            seq,
+                            format!("{label}: the same file as {stored_name}, already imported as {stored_id}"),
+                        ));
+                        left_out_groups.insert(seq);
+                        linker.note(&row.record_type, &row.record_id, None);
+                        staging.decide(row.position, &decision)?;
+                        continue;
+                    }
+                }
+                if rule.is_some() {
+                    match settings.decide(connection, &data, &label)? {
+                        super::rules::Setting::Write => {}
+                        super::rules::Setting::Unchanged => {
+                            staging.decide(row.position, &decision)?;
+                            continue;
+                        }
+                        super::rules::Setting::Weaker(line) => {
+                            report.left_out.push((seq, line));
+                            staging.decide(row.position, &decision)?;
+                            continue;
+                        }
+                    }
+                }
+                linker.note(&row.record_type, &row.record_id, Some(&row.record_id));
                 decision.action = Action::New;
                 staging.decide(row.position, &decision)?;
                 continue;
@@ -970,11 +1073,20 @@ fn match_keyed(
             decision.record_id = &current.record_id;
             if current.is_deleted {
                 report.left_out.push((seq, format!("{label}: the stored record {} is deleted", current.record_id)));
+                linker.note(&row.record_type, &row.record_id, None);
                 staging.decide(row.position, &decision)?;
                 continue;
             }
+            linker.note(&row.record_type, &row.record_id, Some(&current.record_id));
             let stored = current.data.to_value();
             let mut next = data;
+            if rule.is_some() {
+                // A device setting read again from the same file keeps the
+                // time `ath` first wrote it.
+                if let Some(authored_at) = stored.pointer("/authorship/authored_at").cloned() {
+                    next["authorship"]["authored_at"] = authored_at;
+                }
+            }
             if policy.merge {
                 let mut merged = stored.clone();
                 if let (Value::Object(base), Value::Object(fields)) = (&mut merged, next) {
@@ -1235,9 +1347,26 @@ impl ProviderPreview {
                 }
                 after = last;
                 let mut changes = Changes::default();
+                let mut readings_in_changes = 0usize;
                 for record in page {
                     let record_type = RecordType::parse(&record.record_type)
                         .ok_or_else(|| Error::other(format!("Unknown staged record type {}", record.record_type)))?;
+                    if let (Some(text), Action::New | Action::Changed) = (&record.readings_json, record.action) {
+                        let data = json::parse(&record.data_json)?;
+                        let quantity = data
+                            .get("quantity")
+                            .and_then(Value::as_str)
+                            .and_then(RecordingQuantity::parse)
+                            .ok_or_else(|| Error::other("A staged recording has no quantity"))?;
+                        let block: BlockReadings =
+                            serde_json::from_str(text).map_err(|error| Error::other(error.to_string()))?;
+                        let readings = block.readings(quantity).map_err(Error::other)?;
+                        readings_in_changes += readings.len();
+                        changes.recording_readings.push(crate::store::recording::RecordingReadings {
+                            record_id: record.record_id.clone(),
+                            readings,
+                        });
+                    }
                     match record.action {
                         Action::New => changes.creates.push(NewRecord {
                             data: RecordData::decode(record_type, &json::parse(&record.data_json)?)?,
@@ -1275,6 +1404,13 @@ impl ProviderPreview {
                         }),
                         Some(owner) if owner == record.record_id => {}
                         Some(_) => return Err(Error::stale("Provider import key changed after preview")),
+                    }
+                    // Readings are written in bounded pieces, so a page of long
+                    // recordings is not held at once.
+                    if readings_in_changes >= MAX_READINGS_PER_WRITE {
+                        wrote = true;
+                        write::write_in(tx, layout, std::mem::take(&mut changes))?;
+                        readings_in_changes = 0;
                     }
                 }
                 if !changes.is_empty() {

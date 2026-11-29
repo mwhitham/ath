@@ -30,6 +30,7 @@ fn initialized() -> (std::path::PathBuf, Store) {
                 sex: None,
                 display_units: Some(DisplayUnits::Metric),
                 default_time_zone: None,
+                preferences: None,
             }),
             tool.clone(),
         ),
@@ -59,7 +60,13 @@ fn plan_as(store: &Store, text: &str, actor: RecordActor) -> athleticstandard::R
     let mut new_id = athleticstandard::ids::new_record_id;
     plan_log_entry(
         store,
-        &LogRequest { text: text.into(), actor, created_at: Some(AT.into()), benchmark: None },
+        &LogRequest {
+            text: text.into(),
+            actor,
+            created_at: Some(AT.into()),
+            benchmark: None,
+            answers: Default::default(),
+        },
         &mut new_id,
     )
 }
