@@ -169,13 +169,15 @@ fn remote_mode_copies_exports_and_then_moves_an_older_record() {
     let remote =
         |prefix: &str| config(&temporary(prefix), Mode::LocalServer { server: &server, bucket: &bucket_url }, &jwks);
     let owner = token("athlete-1", ATHLETE_APP);
-    let id = create_athlete(&host(remote("ath-host-migrate-first-")), &owner);
-
-    // The server database an older host left, and its attachment files in the bucket.
+    // The record is listed in the directory, and its server database is the one
+    // an older host left. No host has opened that file, so it can be written
+    // on every system, Windows included.
+    let id = runtime().block_on(async {
+        let state = ath_host::state(remote("ath-host-migrate-first-")).await.unwrap();
+        let principal = state.directory.principal(ISSUER, "athlete-1", None).await.unwrap();
+        state.directory.create_athlete(&principal.principal_id, None).await.unwrap().resource_id
+    });
     let database = server.join(format!("{}.sqlite", id.replace('_', "-")));
-    for suffix in ["", "-wal", "-shm"] {
-        let _ = std::fs::remove_file(format!("{}{suffix}", database.display()));
-    }
     demo_at_step_7(&database);
     for entry in std::fs::read_dir(fixture().join("attachments")).unwrap() {
         let entry = entry.unwrap();

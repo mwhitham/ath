@@ -149,6 +149,8 @@ fn an_unlisted_record_type_is_refused_by_the_lookup_table() {
         .to_string();
     assert!(error.contains("FOREIGN KEY constraint failed"), "{error}");
     connection.execute_batch("ROLLBACK;").ok();
+    // Windows cannot remove a file that a connection still has open.
+    drop(connection);
     fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
