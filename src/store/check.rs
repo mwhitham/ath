@@ -259,6 +259,9 @@ fn check_snapshot(connection: &Connection, store: &Store) -> Result<DatabaseChec
             findings.header.error("two_tier_wall", None, format!("{table} must not have a source_id column"));
         }
     }
+    if store.layout().has_table("record_types") {
+        check_record_types(connection, &mut findings.header)?;
+    }
     let record_count: i64 = connection.query_row("SELECT COUNT(*) FROM records", [], |row| row.get(0))?;
 
     let context = RecordContext {
@@ -313,6 +316,22 @@ fn check_snapshot(connection: &Connection, store: &Store) -> Result<DatabaseChec
         ));
     }
     Ok(DatabaseCheckResult { metadata, valid, record_count: record_count as u64, issues })
+}
+
+/// From SQL schema 8 the database no longer refuses an unlisted record type by
+/// itself, so its `record_types` rows must equal this version's list (D292).
+fn check_record_types(connection: &Connection, bucket: &mut Bucket) -> Result<()> {
+    let mut statement = connection.prepare("SELECT record_type FROM record_types ORDER BY record_type")?;
+    let stored: Vec<String> = statement.query_map([], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+    let mut expected: Vec<&str> = RecordType::ALL.iter().map(|record_type| record_type.as_str()).collect();
+    expected.sort_unstable();
+    for missing in expected.iter().filter(|name| !stored.iter().any(|row| row == *name)) {
+        bucket.error("record_types", None, format!("record_types is missing the record type {missing}"));
+    }
+    for extra in stored.iter().filter(|row| !expected.contains(&row.as_str())) {
+        bucket.error("record_types", None, format!("record_types lists {extra}, which this version does not define"));
+    }
+    Ok(())
 }
 
 fn table_has_column(connection: &Connection, table: &str, column: &str) -> Result<bool> {
@@ -654,6 +673,20 @@ fn check_record(
             if let RecordData::WorkoutSession(workout) = &current.data {
                 check_segments(&record.record_id, workout, &mut findings.current);
             }
+            if let RecordData::DeviceRecording(recording) = &current.data {
+                if context.layout.has_table("device_recording_blocks") {
+                    match super::recording::check_blocks(context.connection, &record.record_id, recording) {
+                        Ok(problems) => {
+                            for problem in problems {
+                                findings.current.error("recording_blocks", Some(&record.record_id), problem);
+                            }
+                        }
+                        Err(error) => {
+                            findings.current.error("recording_blocks", Some(&record.record_id), error.to_string())
+                        }
+                    }
+                }
+            }
             if !deleted && matches!(current.data, RecordData::PredictionResultLink(_) | RecordData::PredictionGrade(_))
             {
                 if let Err(error) = validate_relationships(context.connection, &current.data) {
@@ -800,12 +833,12 @@ fn child_query(child: &encode::ChildRows) -> String {
 
 /// The statements the check runs: the two ordered passes, then the lookups
 /// it makes for one record with this data. Each lookup reads by key.
-pub fn check_statements(data: &RecordData) -> Vec<String> {
+pub fn check_statements(data: &RecordData, layout: Layout) -> Vec<String> {
     let mut statements = vec![RECORDS_IN_ORDER.to_string(), REVISIONS_IN_ORDER.to_string()];
     statements.push(typed_row_query(encode::table_for(data.record_type())));
     let authored = data.authorship().is_some();
     for child in encode::child_rows(data) {
-        if child.table == "authored_record_evidence" && !authored {
+        if (child.table == "authored_record_evidence" && !authored) || !layout.has_table(child.table) {
             continue;
         }
         statements.push(child_query(&child));
@@ -831,7 +864,7 @@ fn typed_mismatch(
         if !context.layout.has_column(table, column) {
             continue;
         }
-        if !sql_values_equal(row.column(column), &expected) {
+        if !sql_values_equal(row.column(column), &encode::to_sqlite(&expected)) {
             return Ok(TypedOutcome::Different);
         }
     }
@@ -854,8 +887,9 @@ fn typed_mismatch(
             let Some(expected) = expected_rows.next() else { return Ok(TypedOutcome::Different) };
             for (index, column) in child.columns.iter().enumerate() {
                 let value: Sql = stored.get(index)?;
+                let expected_value = encode::to_sqlite(&expected[index]);
                 if column.ends_with("_json") {
-                    let (Sql::Text(stored_text), Sql::Text(expected_text)) = (&value, &expected[index]) else {
+                    let (Sql::Text(stored_text), Sql::Text(expected_text)) = (&value, &expected_value) else {
                         return Ok(TypedOutcome::Different);
                     };
                     match json::parse(stored_text) {
@@ -863,7 +897,7 @@ fn typed_mismatch(
                         Ok(_) => return Ok(TypedOutcome::Different),
                         Err(_) => return Ok(TypedOutcome::Unreadable),
                     }
-                } else if !sql_values_equal(&value, &expected[index]) {
+                } else if !sql_values_equal(&value, &expected_value) {
                     return Ok(TypedOutcome::Different);
                 }
             }
@@ -894,6 +928,9 @@ pub(crate) fn typed_denormalized_findings(
     let mut findings = Vec::new();
     for record_type in RecordType::ALL {
         let table = encode::table_for(*record_type);
+        if !layout.has_table(table) {
+            continue;
+        }
         let mut statement = connection.prepare(&format!(
             "SELECT records.record_id, records.current_revision, records.created_at, record_revisions.record_json
              FROM records

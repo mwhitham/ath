@@ -22,7 +22,7 @@ Review the diff against **only** the sources below. Cite a path (and D-number wh
 | Decision logging layout | `build-history/README.md` |
 | v1 SQLite, migrations, SQL contract | `build-history/v1.0.0/spec.md` (especially §19.3–19.4) |
 | Recorded choices | `build-history/*/decisions.md` |
-| Field-level JSON / v1 records | `SPEC.md` (normative Rust model in `src/model/`; frozen Zod compatibility copy in `packages/npm/src/schema.ts`) |
+| Field-level JSON / v1 records | `SPEC.md` (normative Rust model in `core/src/model/`; frozen Zod compatibility copy in `packages/npm/src/schema.ts`) |
 | Native rebuild and its evidence | `build-history/v2.1.1/spec.md`, `build-history/v2.1.1/appendix/` |
 | Public fixture allowlist | `tools/public-data-allowlist.json`, enforced by `tests/public_data.rs` |
 
@@ -48,9 +48,9 @@ Versioned SQL views are the stable **read** contract. A small documented table s
 
 ### Schema and generated artifacts (`SPEC.md`, D80)
 
-The Rust model in `src/model/` is normative (`SPEC.md`). After a change to the model, the command table or help (`src/cli/`), or the protocol operations (`src/protocol/`), run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the regenerated JSON Schema in `schema/<current version>/`, the npm protocol module, `skills/athletic-standard/references/cli.md` (D80), and the demo database in `examples/demo-athlete/`. `cargo test --test generated` fails on drift. Flag a hand-edited generated file, and any generator that writes a published historical schema, `spec/sql/`, or `tests/fixtures/`.
+The Rust model in `core/src/model/` is normative (`SPEC.md`). After a change to the model, the command table or help (`src/cli/`), or the protocol operations (`src/protocol/`), run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the regenerated JSON Schema in `schema/<current version>/`, the npm protocol module, `skills/athletic-standard/references/cli.md` (D80), and the demo database in `examples/demo-athlete/`. `cargo test --test generated` fails on drift. Flag a hand-edited generated file, and any generator that writes a published historical schema, `spec/sql/`, or `tests/fixtures/`.
 
-The npm package's Zod schemas are frozen 2.1.x compatibility code (D209). Flag record design changes made there instead of in `src/model/`.
+The npm package's Zod schemas are frozen 2.1.x compatibility code (D209). Flag record design changes made there instead of in `core/src/model/`.
 
 ### SQL safety (D93; v1 spec)
 
@@ -84,7 +84,7 @@ No personal objectives, audience framing, or individual names in committed conte
 
 ### Protected contracts (D123)
 
-Changes under `spec/`, `src/model/`, `schema/`, `.github/workflows/release-*.yml`, or `community/policy.json` need explicit owner review per D123. Call this out even when automated checks pass.
+Changes under `spec/`, `core/src/model/`, `schema/`, `.github/workflows/release-*.yml`, or `community/policy.json` need explicit owner review per D123. Call this out even when automated checks pass.
 
 ### DCO (D122)
 

@@ -289,7 +289,7 @@ fn a_17_digit_coordinate_survives_a_correction_and_the_check() {
     let check = |store: &Store| athleticstandard::store::check::check_database(store).unwrap();
     assert!(check(&store).valid, "{:?}", check(&store).issues);
 
-    data["maximum_heart_rate_bpm"] = json!(190);
+    data["name"] = json!("Corrected ride");
     let decoded = RecordData::decode(RecordType::WorkoutSession, &data).unwrap();
     let correction = Correction {
         record_id: workout.to_string(),

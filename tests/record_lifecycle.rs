@@ -55,7 +55,13 @@ const WITHOUT_CHILDREN: &[RecordType] = &[
 /// The demo's create entries, in the order the demo writes them.
 fn demo_creates() -> Vec<Value> {
     let history = json::parse(include_str!("demo_support/history.json")).unwrap();
-    history["changes"][0]["creates"].as_array().unwrap().clone()
+    // The first change creates every 2.1.0 type; a later one, those 3.0.0 adds.
+    history["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|change| change.get("creates").and_then(Value::as_array).cloned().unwrap_or_default())
+        .collect()
 }
 
 fn record_id_of(create: &Value) -> &str {
@@ -145,6 +151,20 @@ fn revisions_for(record_type: RecordType, demo: &Value) -> (Value, Value) {
             &mut base,
             &["blocks"],
             json!({ "block_type": "cooldown", "title": "Easy row", "planned_duration_s": 600 }),
+        ),
+        IntensityReference | CalculationResult => {
+            base["authorship"]["evidence"] = json!([
+                { "record_id": POINT_ID, "revision": 1 },
+                { "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a", "revision": 1 },
+            ]);
+            if record_type == CalculationResult {
+                push(&mut base, &["results"], json!({ "name": "moving_time", "value": 1200, "unit": "s" }));
+            }
+        }
+        Approval => push(
+            &mut base,
+            &["subjects"],
+            json!({ "record_id": "01890f3e-e7d3-7cc0-88c8-000000000014", "revision": 1 }),
         ),
         _ => {}
     }
@@ -255,6 +275,27 @@ fn revisions_for(record_type: RecordType, demo: &Value) -> (Value, Value) {
         }
         NutritionModelInterpretation => {
             corrected["confidence"] = value(0.6);
+            keep_first(&mut corrected, &["authorship", "evidence"]);
+        }
+        IntensityReference => {
+            corrected["value"] = value(255.0);
+            corrected["effective_date"] = json!("2026-08-12");
+            keep_first(&mut corrected, &["authorship", "evidence"]);
+        }
+        Event => {
+            corrected["completion_status"] = json!("cancelled");
+            keep_first(&mut corrected, &["segments"]);
+        }
+        Approval => {
+            // Withdrawing an approval saves a new revision with cancelled (D293).
+            corrected["authorship"]["status"] = json!("cancelled");
+            corrected["authorship"]["content_version"] = json!(2);
+            keep_first(&mut corrected, &["subjects"]);
+        }
+        DeviceRecording => unreachable!("tests/recordings.rs runs the recording lifecycle"),
+        CalculationResult => {
+            corrected["note"] = json!("Saved again with a note.");
+            keep_first(&mut corrected, &["results"]);
             keep_first(&mut corrected, &["authorship", "evidence"]);
         }
     }
@@ -751,7 +792,7 @@ fn lifecycle(record_type: RecordType, creates: &[Value]) {
 
 #[test]
 fn every_record_type_lives_through_correction_export_restore_merge_deletion_and_erasure() {
-    assert_eq!(RecordType::ALL.len(), 24, "the model lists 24 record types");
+    assert_eq!(RecordType::ALL.len(), 29, "the model lists 29 record types");
     let creates = demo_creates();
     let demo_types: BTreeSet<&str> = creates.iter().map(|create| create["record_type"].as_str().unwrap()).collect();
     let model_types: BTreeSet<&str> = RecordType::ALL.iter().map(|record_type| record_type.as_str()).collect();
@@ -760,6 +801,11 @@ fn every_record_type_lives_through_correction_export_restore_merge_deletion_and_
         assert!(RecordType::ALL.contains(record_type));
     }
     for record_type in RecordType::ALL {
+        // A recording's data is filled from its readings when it is written,
+        // so tests/recordings.rs runs its whole lifecycle with its readings.
+        if *record_type == RecordType::DeviceRecording {
+            continue;
+        }
         lifecycle(*record_type, &creates);
     }
 }

@@ -415,3 +415,31 @@ fn json_at_a_terminal_never_asks() {
     assert!(text.contains("\"write_confirmed\": false") && !text.contains("Type the database ID"), "{text}");
     assert_eq!(std::fs::read(&demo).unwrap(), original, "nothing was migrated");
 }
+
+/// 3.0.0 spec section 8: at a terminal, `ath log` says how many follow-up
+/// questions there are and asks each one. Enter skips a question, and a
+/// skipped answer saves nothing in its place.
+#[test]
+fn log_asks_each_follow_up_question_and_enter_skips_it() {
+    let folder = private_folder();
+    let database = fixture(folder.path()).path;
+    let before = contents(&database);
+    let file = database.display().to_string();
+    let mut running = start(folder.path(), &["log", "--file", &file, "I just did a 405 lb back squat one-rep max"]);
+    running.wait_for("2 follow-up questions. Press Enter to skip any of them.");
+    running.wait_for("1 of 2: Was the 405 lb back squat one full repetition, with no help? [yes / no] ");
+    running.answer("yes");
+    running
+        .wait_for("2 of 2: Should this be the back squat one-rep max that percentages are planned from? [yes / no] ");
+    running.answer("");
+    running.wait_for(WRITE_PROMPT);
+    let shown = running.text();
+    assert!(shown.contains("one_full_rep = yes (answered)"), "{shown}");
+    assert!(shown.contains("follow-up questions: 1"), "the skipped question is still listed: {shown}");
+    running.answer("y");
+    let (status, text) = running.finish();
+    assert_eq!(status, 0, "{text}");
+    assert!(text.contains("wrote 1 record"), "the skipped question saves no maximum: {text}");
+    let after = contents(&database);
+    assert_eq!(after.1, before.1 + 1);
+}

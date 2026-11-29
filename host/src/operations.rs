@@ -1,7 +1,7 @@
 //! Every operation of host API version 1, in one table (D266).
 //!
 //! Each entry names its method, path, caller, bodies, and handler. The router is built
-//! from this table, and so is the API description in `schema/host-api/1/`. An
+//! from this table, and so is the API description in `schema/<version>/host-api.json` (D324). An
 //! operation cannot be served without being described, or described without being
 //! served.
 
@@ -128,6 +128,13 @@ const SINCE: &[Query] = &[Query {
     description: "The database revision the device last verified.",
 }];
 
+const EXPORT_SINCE: &[Query] = &[Query {
+    name: "since",
+    required: false,
+    schema: nonnegative_int,
+    description: "Only the records changed after this database revision, each with its complete history: a partial package for a sync (D313).",
+}];
+
 const RECORD_QUERY: &[Query] = &[
     Query {
         name: "record_type",
@@ -187,8 +194,11 @@ pub fn routes() -> Vec<Route> {
             "restorePackage", "records", "Restore a complete package into an empty record: the first transfer of an existing record.",
             { who: Owner, request: Zip, status: 200, response: json(shapes::DatabaseRevision::schema), key: Key::Optional }),
         operation!(GET "/v1/athletes/{id}/export" => api::export,
-            "exportPackage", "records", "The complete package as a zip. `x-manifest-digest` is the SHA-256 of its manifest.",
-            { who: Owner, request: Empty, status: 200, response: Zip, key: Key::None }),
+            "exportPackage", "records", "The complete package as a zip, or with `since` the partial package of what changed after that revision. `x-manifest-digest` is the SHA-256 of its manifest. A `since` the change list no longer reaches gets `409 stale`.",
+            { who: Owner, request: Empty, status: 200, response: Zip, key: Key::None, query: EXPORT_SINCE }),
+        operation!(POST "/v1/athletes/{id}/merge" => api::merge,
+            "mergeChanges", "records", "Merge a partial package of the owner's changes from another copy of this record (D313). A record that changed here too gets `409 stale`, and nothing changes. The same package again changes nothing.",
+            { who: Owner, request: Zip, status: 200, response: json(shapes::MergeResult::schema), key: Key::None }),
         operation!(GET "/v1/athletes/{id}/changes" => api::changes,
             "listChanges", "records", "The record changes since a database revision, in order (D263). When `complete` is false, download the export.",
             { who: Owner, request: Empty, status: 200, response: json(shapes::ChangeList::schema), key: Key::None, query: SINCE }),
@@ -210,6 +220,18 @@ pub fn routes() -> Vec<Route> {
         operation!(POST "/v1/athletes/{id}/records/{record_id}/erasure" => api::erase,
             "eraseRecord", "records", "Erase a record and its history for privacy (D107). Without a key, a repeat fails because the record is gone.",
             { who: Owner, request: json(shapes::ErasureRequest::schema), status: 200, response: json(shapes::DatabaseRevision::schema), key: Key::Optional }),
+        operation!(POST "/v1/athletes/{id}/staged-writes" => api::start_staged_write,
+            "startStagedWrite", "records", "Start a large write, such as a long ride's recordings, sent in pieces. Nothing is in the record until the commit.",
+            { who: Owner, request: json(shapes::StagedWriteRequest::schema), status: 201, response: json(shapes::StagedWrite::schema), key: Key::Optional }),
+        operation!(GET "/v1/athletes/{id}/staged-writes/{write_id}" => api::staged_write,
+            "getStagedWrite", "records", "The pieces a staged write has received, so an interrupted upload can send only the missing ones.",
+            { who: Owner, request: Empty, status: 200, response: json(shapes::StagedWrite::schema), key: Key::None }),
+        operation!(PUT "/v1/athletes/{id}/staged-writes/{write_id}/pieces/{record_index}/{piece}" => api::put_piece,
+            "putReadingsPiece", "records", "One piece of a recording's readings. Sending the same piece again changes nothing; a different piece under the same number gets `409 request_conflict`.",
+            { who: Owner, request: json(shapes::ReadingsPiece::schema), status: 200, response: json(shapes::StagedWrite::schema), key: Key::Optional }),
+        operation!(POST "/v1/athletes/{id}/staged-writes/{write_id}/commit" => api::commit_staged_write,
+            "commitStagedWrite", "records", "Write every record and its readings in one change. A repeat with the same key gets the first answer.",
+            { who: Owner, request: Empty, status: 201, response: json(shapes::WriteResult::schema), key: Key::Required }),
         operation!(POST "/v1/athletes/{id}/uploads" => api::upload,
             "uploadAttachment", "records", "Upload an attachment file. Name its `upload_id` when creating the record, within one hour.",
             { who: Owner, request: File, status: 201, response: json(shapes::Upload::schema), key: Key::Optional }),
@@ -232,6 +254,9 @@ pub fn routes() -> Vec<Route> {
         operation!(DELETE "/v1/athletes/{id}/grants/{grant_id}" => api::revoke_grant,
             "revokeGrant", "grants", "Revoke a grant. The coach's next request fails, and a coach write already waiting fails too.",
             { who: Owner, request: Empty, status: 200, response: json(shapes::RevokedGrant::schema), key: Key::Optional }),
+        operation!(PUT "/v1/athletes/{id}/grants/{grant_id}/permissions" => api::narrow_grant,
+            "narrowGrant", "grants", "Switch permissions off. Each kept permission must already be in the grant; a coach write already waiting fails.",
+            { who: Owner, request: json(shapes::GrantPermissionsRequest::schema), status: 200, response: json(shapes::ChangedGrant::schema), key: Key::Optional }),
         operation!(POST "/v1/grant-offers/accept" => api::accept_grant_offer,
             "acceptGrantOffer", "grants", "Accept an offer, through the app it names.",
             { who: SignedIn, request: json(shapes::AcceptOfferRequest::schema), status: 200, response: json(shapes::AcceptedGrant::schema), key: Key::Optional }),
@@ -252,6 +277,21 @@ pub fn routes() -> Vec<Route> {
         operation!(GET "/v1/athletes/{id}/workouts" => api::workout_summaries,
             "listWorkouts", "coaching", "Workout summaries, newest start first: exactly the fields the read grant allows.",
             { who: Coach(Permission::ReadWorkoutSummaries), request: Empty, status: 200, response: json(shapes::WorkoutPage::schema), key: Key::None, query: WORKOUT_QUERY }),
+        operation!(GET "/v1/athletes/{id}/workouts/{record_id}" => api::workout_detail,
+            "getWorkoutDetail", "coaching", "A workout's data and its recordings. Without `read_gps_routes`, the route and position recordings are left out.",
+            { who: Coach(Permission::ReadWorkoutDetails), request: Empty, status: 200, response: json(shapes::WorkoutDetail::schema), key: Key::None }),
+        operation!(GET "/v1/athletes/{id}/recordings/{record_id}" => api::recording_readings,
+            "getRecordingReadings", "coaching", "A recording's current readings. A position recording needs `read_gps_routes` too.",
+            { who: Coach(Permission::ReadWorkoutDetails), request: Empty, status: 200, response: json(shapes::RecordingReadings::schema), key: Key::None }),
+        operation!(GET "/v1/athletes/{id}/problem-reports" => api::problem_reports,
+            "listProblemReports", "coaching", "Current injury and illness reports, oldest first.",
+            { who: Coach(Permission::ReadInjuryIllnessReports), request: Empty, status: 200, response: json(shapes::RecordList::schema), key: Key::None }),
+        operation!(GET "/v1/athletes/{id}/training-setup" => api::training_setup,
+            "getTrainingSetup", "coaching", "Current goals, events, intensity references, plans, planned sessions, and saved calculations.",
+            { who: Coach(Permission::ReadTrainingSetup), request: Empty, status: 200, response: json(shapes::RecordList::schema), key: Key::None }),
+        operation!(POST "/v1/athletes/{id}/programming" => api::add_programming,
+            "addProgramming", "coaching", "Add an intensity reference, an event, or an approval of a plan or planned session. The host writes the coach author.",
+            { who: Coach(Permission::AddProgramming), request: json(shapes::ProgrammingRequest::schema), status: 201, response: json(shapes::WriteResult::schema), key: Key::Required }),
         operation!(POST "/v1/athletes/{id}/notes" => api::add_note,
             "addCoachNote", "coaching", "Add a coach note. The host writes the coach author. Evidence needs the read grant too.",
             { who: Coach(Permission::AddCoachNotes), request: json(shapes::NoteRequest::schema), status: 201, response: json(shapes::WriteResult::schema), key: Key::Required }),

@@ -147,19 +147,13 @@ fn validate(call: &mut Call<'_>) -> Outcome {
     verdict(&name, &text)
 }
 
-/// The Rust validator's verdict on one JSON text.
+/// The Rust validator's verdict on one JSON text, from the core the
+/// WebAssembly build runs too (D312).
 fn verdict(name: &str, text: &str) -> Outcome {
-    let schema = crate::model::registry::shape(name)
-        .ok_or_else(|| Failure::Input(format!("no published shape named {name}")))?;
-    let value = json::parse(text).map_err(|error| Error::other(format!("not valid JSON: {error}")))?;
-    let issues = schema.issues(&value);
-    let valid = issues.is_empty();
-    let output_text = if valid { Value::String(json::to_string(&schema.output(&value))) } else { Value::Null };
-    Ok(serde_json::json!({
-        "valid": valid,
-        "issues": issues.iter().map(|issue| issue.to_json()).collect::<Vec<_>>(),
-        "output_text": output_text,
-    }))
+    if crate::model::registry::shape(name).is_none() {
+        return Err(Failure::Input(format!("no published shape named {name}")));
+    }
+    athleticstandard_core::engine::verdict(name, text).map_err(|message| Error::other(message).into())
 }
 
 /// Many verdicts in one worker, one item per case. A text the JSON reader

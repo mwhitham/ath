@@ -260,7 +260,7 @@ fn a_coach_writes_only_notes_plans_and_planned_sessions() {
     assert_eq!(goal.len(), 1, "{goal:?}");
     assert!(goal[0].contains(r#""path":["data","authorship","author"]"#), "{goal:?}");
     assert!(
-        goal[0].contains("A coach may write only coaching_note, training_plan, and planned_session records, not goal"),
+        goal[0].contains("A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not goal"),
         "{goal:?}"
     );
     let review = json!({
@@ -300,12 +300,12 @@ fn a_coach_writes_only_notes_plans_and_planned_sessions() {
     let report = new_record(RecordType::AthleteReport, REPORT, report_data(), coach());
     assert_eq!(
         refuse(&mut store, Changes { creates: vec![report], ..Changes::default() }),
-        "changed_by: A coach may write only coaching_note, training_plan, and planned_session records, not athlete_report"
+        "changed_by: A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not athlete_report"
     );
     let goal = new_record(RecordType::Goal, GOAL, goal_data(coach_json()), athlete());
     assert_eq!(
         refuse(&mut store, Changes { creates: vec![goal], ..Changes::default() }),
-        "data.authorship.author: A coach may write only coaching_note, training_plan, and planned_session records, not goal"
+        "data.authorship.author: A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not goal"
     );
     let workout = store.get_record(WORKOUT).unwrap().unwrap();
     let correction = Correction {
@@ -320,7 +320,7 @@ fn a_coach_writes_only_notes_plans_and_planned_sessions() {
     };
     assert_eq!(
         refuse(&mut store, Changes { corrections: vec![correction], ..Changes::default() }),
-        "changed_by: A coach may write only coaching_note, training_plan, and planned_session records, not workout_session"
+        "changed_by: A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not workout_session"
     );
     assert_eq!(store.database_revision().unwrap(), before, "a refused write writes nothing");
     assert!(store.get_record(REPORT).unwrap().is_none() && store.get_record(GOAL).unwrap().is_none());
@@ -441,7 +441,7 @@ fn a_new_database_has_the_three_internal_tables() {
     let directory = maintenance_support::temporary_dir("ath-record-2-1-3-new-");
     let (path, store) = new_store(&directory);
     assert_eq!(store.metadata().sql_schema_version, SQL_SCHEMA_VERSION);
-    assert_eq!(SQL_SCHEMA_VERSION, 7);
+    const { assert!(SQL_SCHEMA_VERSION >= 7) };
     drop(store);
     assert!(change_log(&path).is_empty());
     assert_eq!(count(&path, "internal_write_receipts"), 0);
@@ -450,7 +450,7 @@ fn a_new_database_has_the_three_internal_tables() {
 }
 
 #[test]
-fn a_2_1_2_database_migrates_to_step_7_with_empty_internal_tables() {
+fn a_2_1_2_database_migrates_to_the_current_step_with_empty_internal_tables() {
     // A 2.1.2 program runs the published steps 5 and 6 on the 2.1.0 demo.
     let path =
         maintenance_support::copy_fixture(&maintenance_support::demo_fixture(), "ath-record-2-1-3-step-6-", true);
@@ -478,9 +478,9 @@ fn a_2_1_2_database_migrates_to_step_7_with_empty_internal_tables() {
     let result = execute_confirmed_migration(&mut store, &MigrationOptions::default()).unwrap();
     assert!(result.migrated);
     let steps: Vec<u32> = result.preview.planned_steps.iter().map(|step| step.target_sql_schema_version).collect();
-    assert_eq!(steps, [7]);
-    assert_eq!(store.metadata().sql_schema_version, 7);
-    assert_eq!(store.metadata().athleticstandard_version, "2.1.3");
+    assert_eq!(steps, (7..=SQL_SCHEMA_VERSION).collect::<Vec<u32>>());
+    assert_eq!(store.metadata().sql_schema_version, SQL_SCHEMA_VERSION);
+    assert_eq!(store.metadata().athleticstandard_version, athleticstandard::model::package::ATHLETIC_STANDARD_VERSION);
     let report = check_database(&store).unwrap();
     assert!(report.valid && report.issues.is_empty(), "{:?}", report.issues);
     let published = contract::published_contract().unwrap();

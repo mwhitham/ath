@@ -12,9 +12,9 @@
 //!
 //! - A refusal is printed once (cli-changes.md 1, quirk S4). Where 2.1.0
 //!   printed the same `ath:` line twice in a row, one copy is expected.
-//! - The native program writes SQL schema step 7 (D211, D227, D254). Steps
-//!   5 to 7 are removed from native migration plans, and a source, target,
-//!   or required step 5, 6, or 7 reads 4.
+//! - The native program writes SQL schema step 8 (D211, D227, D254, D292).
+//!   Steps 5 to 8 are removed from native migration plans, and a source,
+//!   target, or required step 5, 6, 7, or 8 reads 4.
 //! - `log` lists record data in published field order (deliberate-changes.md
 //!   25), so its output lines are compared without their order.
 //! - `share` finds the report `backtest` writes (deliberate-changes.md 5).
@@ -216,13 +216,16 @@ fn manifest_hashes(text: &str) -> String {
     out.join("\n")
 }
 
-/// The native program writes SQL schema step 7 (2.1.1 added step 5, 2.1.2
-/// step 6, 2.1.3 step 7); 2.1.0 wrote step 4.
+/// The native program writes SQL schema step 8 (2.1.1 added step 5, 2.1.2
+/// step 6, 2.1.3 step 7, 3.0.0 step 8); 2.1.0 wrote step 4.
 fn step_five_as_four(text: &str) -> String {
     let mut out = text.to_string();
-    for file in
-        ["migrations/005-version-2-1-1.sql", "migrations/006-version-2-1-2.sql", "migrations/007-version-2-1-3.sql"]
-    {
+    for file in [
+        "migrations/005-version-2-1-1.sql",
+        "migrations/006-version-2-1-2.sql",
+        "migrations/007-version-2-1-3.sql",
+        "migrations/008-version-3-0-0.sql",
+    ] {
         let marker = format!("\"migration_file\": \"{file}\"");
         while let Some(position) = out.find(&marker) {
             let object = out[..position].rfind('{').expect("the step object opens");
@@ -231,12 +234,91 @@ fn step_five_as_four(text: &str) -> String {
             out.replace_range(start..end, "");
         }
     }
-    for step in ["5", "6", "7"] {
+    for step in ["5", "6", "7", "8"] {
         out = out
             .replace(&format!("\"target_sql_schema_version\": {step}"), "\"target_sql_schema_version\": 4")
             .replace(&format!("\"source_sql_schema_version\": {step}"), "\"source_sql_schema_version\": 4")
             .replace(&format!(" to {step} with verified backup"), " to 4 with verified backup")
             .replace(&format!("must be upgraded to {step} before"), "must be upgraded to 4 before");
+    }
+    // 3.0.0 adds four record types, so a list of every type names them too,
+    // and an export manifest counts them.
+    let out = out
+        .replace(", intensity_reference, event, approval, calculation_result, device_recording", "")
+        .replace(r#"|"intensity_reference"|"event"|"approval"|"calculation_result"|"device_recording""#, "");
+    without_3_0_0_zero_counts(&out)
+}
+
+/// The device recordings a FIT import wrote in a scenario's database. 3.0.0
+/// keeps a FIT file's heart rate and route as recordings beside the workout
+/// (D305; `build-history/v3.0.0/appendix/cli-changes.md`, change 5).
+/// `tests/import_garmin.rs` checks that their readings equal what 2.1.0
+/// stored; here they are left out of the output and its counts.
+fn fit_recording_ids(work: &Path) -> Vec<String> {
+    let path = work.join("athlete.ath.sqlite");
+    let Ok(connection) = rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+    else {
+        return Vec::new();
+    };
+    let Ok(mut statement) = connection.prepare(
+        "SELECT records.record_id FROM records JOIN device_recordings USING (record_id)
+         JOIN workout_sessions ON workout_sessions.record_id = device_recordings.workout_session_id
+         WHERE workout_sessions.original_file_sha256 IS NOT NULL",
+    ) else {
+        return Vec::new();
+    };
+    statement.query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect()
+}
+
+fn without_fit_records(text: &str, ids: &[String]) -> String {
+    if ids.is_empty() {
+        return text.to_string();
+    }
+    let mut out = text.to_string();
+    for id in ids {
+        for form in [format!(",\"{id}\""), format!("\"{id}\",")] {
+            out = out.replace(&form, "");
+        }
+    }
+    let count = ids.len();
+    let mut lines: Vec<String> = Vec::new();
+    for line in out.split('\n') {
+        if line.trim_start().starts_with("device_recording: ") {
+            continue;
+        }
+        let line = match (line.strip_prefix("current records: "), line.find(" database (")) {
+            (Some(number), _) => format!("current records: {}", number.parse::<usize>().unwrap() - count),
+            (None, Some(at)) => {
+                let rest = &line[at + " database (".len()..];
+                let number: usize = rest.split(' ').next().unwrap().parse().unwrap();
+                format!("{} database ({} records)", &line[..at], number - count)
+            }
+            _ => line.to_string(),
+        };
+        lines.push(line);
+    }
+    lines.join("\n")
+}
+
+/// Remove an export manifest's count entries for the record types 3.0.0 adds,
+/// when every count in them is zero, as `tests/package_support` does.
+fn without_3_0_0_zero_counts(text: &str) -> String {
+    let mut out = text.to_string();
+    for record_type in ["intensity_reference", "event", "approval", "calculation_result", "device_recording"] {
+        let marker = format!("\"record_type\": \"{record_type}\"");
+        while let Some(position) = out.find(&marker) {
+            let open = out[..position].rfind('{').expect("the count object opens");
+            let close = position + out[position..].find('}').expect("the count object closes") + 1;
+            if out[open..close]
+                .split(':')
+                .skip(2)
+                .any(|part| part.trim_start().starts_with(|c: char| c.is_ascii_digit() && c != '0'))
+            {
+                break;
+            }
+            let start = out[..open].rfind(',').expect("a count entry follows another");
+            out.replace_range(start..close, "");
+        }
     }
     out
 }
@@ -284,7 +366,17 @@ fn without_2_1_2_apply_fields(text: &str) -> String {
 /// Calculation skills added after 2.1.0. `ath init` installs them too; the
 /// lines and entries that name them are removed so the rest of the 2.1.0
 /// output is compared exactly. They are tested in `skill_examples.rs`.
-const SKILLS_ADDED_AFTER_2_1_0: &[&str] = &["hyrox-race-splits"];
+/// Skills added after 2.1.0: one in 2.1.2, and the 3.0.0 calculations.
+const SKILLS_ADDED_AFTER_2_1_0: &[&str] = &[
+    "hyrox-race-splits",
+    "best-efforts",
+    "critical-power",
+    "critical-speed",
+    "maximum-heart-rate",
+    "power-zones",
+    "work-capacity-balance",
+    "plan-against-result",
+];
 
 fn without_new_skills(text: &str) -> String {
     let names_new = |line: &str| SKILLS_ADDED_AFTER_2_1_0.iter().any(|name| line.contains(&format!("/skills/{name}")));
@@ -659,8 +751,10 @@ fn compare_group(group: &str) -> Vec<String> {
         }
         window.to = now_millis() + 5_000;
         let work_text = work.display().to_string();
+        let fit_ids = fit_recording_ids(&work);
         for (index, (step, (argv, actual))) in scenario["steps"].as_array().unwrap().iter().zip(runs).enumerate() {
-            let mut stdout = step_five_as_four(&normalize(&actual.stdout, &work_text, &mut window));
+            let raw = without_fit_records(&actual.stdout, &fit_ids);
+            let mut stdout = step_five_as_four(&normalize(&raw, &work_text, &mut window));
             if argv.first().map(String::as_str) == Some("apply") {
                 stdout = without_2_1_2_apply_fields(&stdout);
             }

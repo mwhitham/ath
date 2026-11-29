@@ -659,9 +659,146 @@ pub(crate) async fn put_package(
     Ok(Json(shapes::DatabaseRevision { database_revision: result? }))
 }
 
-pub(crate) async fn export(State(state): State<Shared>, caller: Caller, Path(id): Path<String>) -> ApiResult<Response> {
+/// The optional `since` of an export.
+#[derive(Deserialize, serde::Serialize, Default)]
+pub(crate) struct ExportSince {
+    since: Option<u64>,
+}
+
+/// Refuse what an owner may not send in a merge: a coach's revision or
+/// deletion, or a coach's authorship this record does not already hold (D255).
+/// A coach's changes reach a host only through the coach routes.
+fn owner_may_send(store: &Store, loaded: &athleticstandard::package::LoadedPackage) -> athleticstandard::Result<()> {
+    let refuse = |message: String| Err(athleticstandard::Error::refused(message));
+    let coach_authorship = |value: &json::Value| {
+        value
+            .get("authorship")
+            .filter(|authorship| {
+                authorship.get("author").and_then(|author| author.get("author_type")).and_then(json::Value::as_str)
+                    == Some("coach")
+            })
+            .cloned()
+    };
+    for revision in &loaded.revisions {
+        let here = store.revisions(&revision.record_id)?;
+        if here.iter().any(|known| known.revision == revision.revision) {
+            continue;
+        }
+        if revision.changed_by.is_coach() {
+            return refuse(format!(
+                "Record {} has a coach's revision. A coach's changes reach the host only through the coach routes",
+                revision.record_id
+            ));
+        }
+        if let Some(authorship) = coach_authorship(&revision.data.to_value()) {
+            let held = here.iter().any(|known| {
+                coach_authorship(&known.data.to_value()).is_some_and(|known| json::semantic_eq(&known, &authorship))
+            });
+            if !held {
+                return refuse(format!(
+                    "Record {} names a coach as its author. Only the host writes a coach's authorship",
+                    revision.record_id
+                ));
+            }
+        }
+    }
+    for deletion in &loaded.deletions {
+        if deletion.deleted_by.is_coach() {
+            return refuse(format!("Record {} has a coach's deletion", deletion.record_id));
+        }
+    }
+    Ok(())
+}
+
+/// Merge a partial package of the owner's changes (D313).
+pub(crate) async fn merge(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> ApiResult<Json<shapes::MergeResult>> {
+    let (athlete, epoch) = owner_write(&state, &caller, &id).await?;
+    not_moving(&athlete)?;
+    let folder = state.storage.staging().join("merges").join(uuid::Uuid::new_v4().simple().to_string());
+    crate::package_zip::unpack(&body, &folder)
+        .map_err(|error| ApiError::invalid(format!("The package is not a readable zip: {error}")))?;
+    let result = merge_folder(&state, &id, epoch, &folder).await;
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(Json(result?))
+}
+
+async fn merge_folder(
+    state: &AppState,
+    id: &str,
+    epoch: u64,
+    folder: &std::path::Path,
+) -> ApiResult<shapes::MergeResult> {
+    // Erasures are noted in the directory before they are made (section 10.4).
+    let package = folder.to_path_buf();
+    let to_erase = state
+        .storage
+        .read(id, move |store| {
+            let loaded = athleticstandard::package::load_package(&package)?;
+            if !loaded.partial {
+                return Err(athleticstandard::Error::refused(
+                    "A merge takes a partial package, as a sync sends it; restore a complete package with PUT /package",
+                ));
+            }
+            owner_may_send(store, &loaded)?;
+            let mut erasures = Vec::new();
+            for marker in loaded.erasure_markers {
+                if store.get_record(&marker.record_id)?.is_some() {
+                    erasures.push((marker.record_id, marker.reason_code));
+                }
+            }
+            Ok(erasures)
+        })
+        .await?;
+    let mut intents = Vec::new();
+    for (record_id, reason) in &to_erase {
+        intents.push(
+            state
+                .directory
+                .record_erasure_intent(id, record_id, reason.as_str())
+                .await
+                .map_err(|e| ApiError::internal("directory", e))?,
+        );
+    }
+    let package = folder.to_path_buf();
+    let result = state
+        .storage
+        .write(id, Some(epoch), move |store, epoch| {
+            same_epoch(store, epoch)?;
+            let from_revision = store.database_revision()?;
+            let merged = athleticstandard::package::sync::merge_changes(
+                store,
+                &package,
+                &athleticstandard::package::sync::OnConflict::Refuse,
+            )?;
+            Ok(shapes::MergeResult {
+                from_revision,
+                database_revision: store.database_revision()?,
+                added: merged.added,
+                changed: merged.changed,
+                deleted: merged.deleted,
+                erased: merged.erased,
+            })
+        })
+        .await?;
+    for intent in &intents {
+        state.directory.complete_erasure_intent(intent).await.map_err(|e| ApiError::internal("directory", e))?;
+    }
+    Ok(result)
+}
+
+pub(crate) async fn export(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Query(query): Query<ExportSince>,
+) -> ApiResult<Response> {
     owner(&state, &caller, &id).await?;
-    let (bytes, digest) = export_zip(&state, &id).await?;
+    let (bytes, digest) = export_zip_since(&state, &id, query.since).await?;
     let mut response = (StatusCode::OK, bytes).into_response();
     response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
     response.headers_mut().insert("x-manifest-digest", HeaderValue::from_str(&digest).expect("hex digest"));
@@ -670,6 +807,12 @@ pub(crate) async fn export(State(state): State<Shared>, caller: Caller, Path(id)
 
 /// The complete package as a zip, and the SHA-256 of its manifest (D263).
 pub async fn export_zip(state: &AppState, id: &str) -> ApiResult<(Vec<u8>, String)> {
+    export_zip_since(state, id, None).await
+}
+
+/// The complete package, or with `since` the partial package of the records
+/// changed after that revision (D313).
+pub async fn export_zip_since(state: &AppState, id: &str, since: Option<u64>) -> ApiResult<(Vec<u8>, String)> {
     state.storage.ensure_attachment_files(id).await?;
     let exports = state.storage.staging().join("exports");
     std::fs::create_dir_all(&exports).map_err(|error| ApiError::internal("creating the export folder", error))?;
@@ -678,7 +821,17 @@ pub async fn export_zip(state: &AppState, id: &str) -> ApiResult<(Vec<u8>, Strin
     let result = state
         .storage
         .read(id, move |store| {
-            export_package(store, &output, &ExportOptions::default())?;
+            let records = match since {
+                None => None,
+                Some(since) => {
+                    Some(athleticstandard::package::sync::records_changed_since(store, since)?.ok_or_else(|| {
+                        athleticstandard::Error::stale(format!(
+                            "The change list no longer reaches back to revision {since}; download the complete export"
+                        ))
+                    })?)
+                }
+            };
+            export_package(store, &output, &ExportOptions { records, ..ExportOptions::default() })?;
             Ok(())
         })
         .await;
@@ -945,6 +1098,225 @@ pub(crate) async fn upload(
     ))
 }
 
+// ---- Owner: staged writes (#62) -------------------------------------------------------
+
+/// The most pieces one staged write takes.
+const MAX_PIECES: u64 = 100_000;
+
+/// A write ID this host issued: 32 lowercase hexadecimal digits, so it is never a path.
+fn valid_write_id(write_id: &str) -> bool {
+    write_id.len() == 32 && write_id.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+fn staged_folder(state: &AppState, id: &str, write_id: &str) -> ApiResult<PathBuf> {
+    if !valid_write_id(write_id) {
+        return Err(ApiError::not_found());
+    }
+    let folder = state.storage.staging().join("writes").join(id).join(write_id);
+    if !folder.join("request.json").exists() {
+        return Err(ApiError::not_found());
+    }
+    Ok(folder)
+}
+
+/// What a staged write has received, in record and piece order.
+fn staged_view(folder: &std::path::Path, write_id: &str) -> ApiResult<shapes::StagedWrite> {
+    let failed = |error: std::io::Error| ApiError::internal("reading a staged write", error);
+    let request: shapes::StagedWriteRequest = body_json(&std::fs::read(folder.join("request.json")).map_err(failed)?)?;
+    let mut pieces: Vec<(u64, u64)> = std::fs::read_dir(folder)
+        .map_err(failed)?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rest = name.strip_prefix("piece-")?.strip_suffix(".json")?;
+            let (record, piece) = rest.split_once('-')?;
+            Some((record.parse().ok()?, piece.parse().ok()?))
+        })
+        .collect();
+    pieces.sort_unstable();
+    let modified =
+        std::fs::metadata(folder.join("request.json")).and_then(|metadata| metadata.modified()).map_err(failed)?;
+    let expires = chrono::DateTime::<chrono::Utc>::from(modified + crate::storage::STAGED_WRITE_LIFETIME);
+    Ok(shapes::StagedWrite {
+        write_id: write_id.to_string(),
+        record_count: request.records.len() as u64,
+        pieces: pieces.into_iter().map(|(record_index, piece)| shapes::PieceRef { record_index, piece }).collect(),
+        expires_at: expires.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string(),
+    })
+}
+
+/// Start a staged write: the records, checked now; their readings follow in pieces.
+pub(crate) async fn start_staged_write(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> ApiResult<(StatusCode, Json<shapes::StagedWrite>)> {
+    let athlete = owner(&state, &caller, &id).await?;
+    not_moving(&athlete)?;
+    let request: shapes::StagedWriteRequest = body_json(&body)?;
+    if request.records.is_empty() {
+        return Err(ApiError::invalid("A staged write names at least one record"));
+    }
+    for (index, record) in request.records.iter().enumerate() {
+        let data = decode(record.record_type, &record.data)?;
+        match (matches!(data, RecordData::DeviceRecording(_)), record.piece_count) {
+            (true, None) => {
+                return Err(ApiError::invalid(format!("record {index} is a device recording and needs piece_count")))
+            }
+            (false, Some(_)) => {
+                return Err(ApiError::invalid(format!(
+                    "record {index} is not a device recording, so it takes no pieces"
+                )))
+            }
+            (_, Some(count)) if count > MAX_PIECES => {
+                return Err(ApiError::limit(format!("a recording takes at most {MAX_PIECES} pieces")))
+            }
+            _ => {}
+        }
+    }
+    let write_id = uuid::Uuid::new_v4().simple().to_string();
+    let folder = state.storage.staging().join("writes").join(&id).join(&write_id);
+    std::fs::create_dir_all(&folder).map_err(|e| ApiError::internal("staging a write", e))?;
+    std::fs::write(folder.join("request.json"), &body).map_err(|e| ApiError::internal("staging a write", e))?;
+    Ok((StatusCode::CREATED, Json(staged_view(&folder, &write_id)?)))
+}
+
+pub(crate) async fn staged_write(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, write_id)): Path<(String, String)>,
+) -> ApiResult<Json<shapes::StagedWrite>> {
+    owner(&state, &caller, &id).await?;
+    let folder = staged_folder(&state, &id, &write_id)?;
+    Ok(Json(staged_view(&folder, &write_id)?))
+}
+
+/// One piece of readings. The same piece again changes nothing; a different
+/// piece under the same number is a conflict.
+pub(crate) async fn put_piece(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, write_id, record_index, piece)): Path<(String, String, u64, u64)>,
+    body: Bytes,
+) -> ApiResult<Json<shapes::StagedWrite>> {
+    owner(&state, &caller, &id).await?;
+    let folder = staged_folder(&state, &id, &write_id)?;
+    let view = staged_view(&folder, &write_id)?;
+    if record_index >= view.record_count {
+        return Err(ApiError::not_found());
+    }
+    let _: shapes::ReadingsPiece = body_json(&body)?;
+    // Check the piece against its recording now, so a bad piece is refused
+    // when it arrives rather than at the commit.
+    let failed = |error: std::io::Error| ApiError::internal("reading a staged write", error);
+    let request: shapes::StagedWriteRequest = body_json(&std::fs::read(folder.join("request.json")).map_err(failed)?)?;
+    let record = &request.records[record_index as usize];
+    let RecordData::DeviceRecording(recording) = decode(record.record_type, &record.data)? else {
+        return Err(ApiError::refused(format!(
+            "record {record_index} is not a device recording, so it takes no readings"
+        )));
+    };
+    if piece >= record.piece_count.unwrap_or(0) {
+        return Err(ApiError::not_found());
+    }
+    let block: athleticstandard::model::BlockReadings =
+        serde_json::from_slice(&body).map_err(|error| ApiError::invalid(error.to_string()))?;
+    block.readings(recording.quantity).map_err(ApiError::refused)?;
+    let path = folder.join(format!("piece-{record_index}-{piece}.json"));
+    match std::fs::read(&path) {
+        Ok(existing) if canonical_body(&existing) == canonical_body(&body) => {}
+        Ok(_) => return Err(ApiError::request_conflict()),
+        Err(_) => {
+            let partial = folder.join(format!(".piece-{record_index}-{piece}.partial"));
+            std::fs::write(&partial, &body).map_err(|e| ApiError::internal("staging a piece", e))?;
+            // A piece appears whole or not at all.
+            std::fs::rename(&partial, &path).map_err(|e| ApiError::internal("staging a piece", e))?;
+        }
+    }
+    Ok(Json(staged_view(&folder, &write_id)?))
+}
+
+/// Read a staged write's records with their readings joined from the pieces.
+fn staged_changes(folder: &std::path::Path, actor: RecordActor) -> athleticstandard::Result<Changes> {
+    let refuse = |message: String| athleticstandard::Error::refused(message);
+    let read = |path: std::path::PathBuf| std::fs::read(&path).map_err(athleticstandard::Error::from);
+    let request: Value = serde_json::from_slice(&read(folder.join("request.json"))?)
+        .map_err(|error| refuse(format!("the staged write is unreadable: {error}")))?;
+    let mut changes = Changes::default();
+    for (index, record) in request["records"].as_array().into_iter().flatten().enumerate() {
+        let record_type = record["record_type"]
+            .as_str()
+            .and_then(RecordType::parse)
+            .ok_or_else(|| refuse("a staged record has no record type".into()))?;
+        let data = RecordData::decode(record_type, &json::parse(&record["data"].to_string())?)?;
+        let record_id =
+            record["record_id"].as_str().map(str::to_string).unwrap_or_else(athleticstandard::ids::new_record_id);
+        if let RecordData::DeviceRecording(recording) = &data {
+            let piece_count = record["piece_count"].as_u64().unwrap_or(0);
+            let mut readings: Vec<athleticstandard::model::Reading> = Vec::new();
+            for piece in 0..piece_count {
+                let path = folder.join(format!("piece-{index}-{piece}.json"));
+                if !path.exists() {
+                    return Err(refuse(format!(
+                        "piece {piece} of record {index} is missing; send it before the commit"
+                    )));
+                }
+                let block: athleticstandard::model::BlockReadings = serde_json::from_slice(&read(path)?)
+                    .map_err(|error| refuse(format!("piece {piece} of record {index} is unreadable: {error}")))?;
+                let more = block.readings(recording.quantity).map_err(refuse)?;
+                if let (Some(last), Some(first)) = (readings.last(), more.first()) {
+                    if first.offset_ms < last.offset_ms {
+                        return Err(refuse(format!(
+                            "piece {piece} of record {index} starts before piece {} ends",
+                            piece - 1
+                        )));
+                    }
+                }
+                readings.extend(more);
+            }
+            if readings.is_empty() {
+                return Err(refuse(format!("record {index} is a device recording with no readings")));
+            }
+            changes
+                .recording_readings
+                .push(athleticstandard::store::recording::RecordingReadings { record_id: record_id.clone(), readings });
+        }
+        changes.creates.push(NewRecord { record_id: Some(record_id), ..NewRecord::new(data, actor.clone()) });
+    }
+    Ok(changes)
+}
+
+/// Commit a staged write: every record and its readings in one change, once.
+/// A repeat with the same key gets the first answer, even after the staged
+/// pieces are gone.
+pub(crate) async fn commit_staged_write(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, write_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> ApiResult<(StatusCode, Json<WriteResult>)> {
+    let athlete = owner(&state, &caller, &id).await?;
+    not_moving(&athlete)?;
+    let key = idempotency_key(&headers)?;
+    if !valid_write_id(&write_id) {
+        return Err(ApiError::not_found());
+    }
+    let folder = state.storage.staging().join("writes").join(&id).join(&write_id);
+    let receipt = receipt(&state, &caller, "commit_staged_write", key, write_id.as_bytes());
+    let actor = RecordActor::Athlete;
+    let staged = folder.clone();
+    let result = write_with_receipt(&state, &id, None, receipt, Vec::new(), move |_| {
+        if !staged.join("request.json").exists() {
+            return Err(athleticstandard::Error::not_found("no such staged write"));
+        }
+        staged_changes(&staged, actor.clone())
+    })
+    .await?;
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok((StatusCode::CREATED, Json(result)))
+}
+
 pub(crate) async fn download_attachment(
     State(state): State<Shared>,
     caller: Caller,
@@ -1051,6 +1423,37 @@ pub(crate) async fn revoke_grant(
     }
     let epoch = state.storage.raise_access_epoch(&id).await?;
     Ok(Json(shapes::RevokedGrant { revoked: grant_id, access_epoch: epoch }))
+}
+
+/// Switch permissions off (D315): keep only those named. A permission the grant
+/// does not hold needs a new offer, so it is refused. The access epoch rises, so
+/// a coach write that is already waiting fails.
+pub(crate) async fn narrow_grant(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, grant_id)): Path<(String, String)>,
+    body: Bytes,
+) -> ApiResult<Json<shapes::ChangedGrant>> {
+    owner(&state, &caller, &id).await?;
+    let request: shapes::GrantPermissionsRequest = body_json(&body)?;
+    let grants = state.directory.grants_for_athlete(&id).await.map_err(|e| ApiError::internal("directory", e))?;
+    let grant = grants
+        .into_iter()
+        .find(|grant| grant.grant_id == grant_id && grant.revoked_at.is_none())
+        .ok_or_else(ApiError::not_found)?;
+    if let Some(added) = request.permissions.iter().find(|permission| !grant.permissions.contains(permission)) {
+        return Err(ApiError::refused(format!(
+            "The grant does not hold {}; adding a permission needs a new offer the athlete approves",
+            added.as_str()
+        )));
+    }
+    let mut kept: Vec<Permission> =
+        Permission::ALL.iter().copied().filter(|p| request.permissions.contains(p)).collect();
+    kept.dedup();
+    state.directory.set_permissions(&id, &grant_id, &kept).await.map_err(|e| ApiError::internal("directory", e))?;
+    let epoch = state.storage.raise_access_epoch(&id).await?;
+    let changed = Grant { permissions: kept, ..grant };
+    Ok(Json(shapes::ChangedGrant { grant: GrantView::from(&changed), access_epoch: epoch }))
 }
 
 // ---- Owner: apps (D270) --------------------------------------------------------------
@@ -1199,6 +1602,212 @@ pub(crate) async fn workout_summaries(
         None
     };
     Ok(Json(shapes::WorkoutPage { workouts: page, next }))
+}
+
+/// A workout's data and its recordings under `read_workout_details` (D315).
+/// Without `read_gps_routes` the route and position recordings are left out.
+pub(crate) async fn workout_detail(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, record_id)): Path<(String, String)>,
+) -> ApiResult<Json<shapes::WorkoutDetail>> {
+    let (grant, _) = coach_grant(&state, &caller, &id, Permission::ReadWorkoutDetails).await?;
+    let routes = grant.allows(Permission::ReadGpsRoutes);
+    let detail = state
+        .storage
+        .read(&id, move |store| {
+            let Some(record) = store.get_record(&record_id)? else { return Ok(None) };
+            if record.is_deleted || record.record_type() != RecordType::WorkoutSession {
+                return Ok(None);
+            }
+            let mut value = record.to_value();
+            if !routes {
+                if let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) {
+                    data.shift_remove("route");
+                }
+            }
+            let recordings = store
+                .list_records(&ListOptions {
+                    record_type: Some(RecordType::DeviceRecording),
+                    include_deleted: false,
+                    limit: 10_000,
+                })?
+                .into_iter()
+                .filter_map(|recording| match &recording.data {
+                    RecordData::DeviceRecording(data)
+                        if data.workout_session_id.as_deref() == Some(record_id.as_str())
+                            && (routes || data.quantity.as_str() != "position") =>
+                    {
+                        Some(shapes::RecordingSummary {
+                            record_id: recording.record_id.clone(),
+                            revision: recording.current_revision,
+                            quantity: data.quantity.as_str().to_string(),
+                            unit: data.unit.clone(),
+                            start_at: data.start_at.clone(),
+                            end_at: data.end_at.clone(),
+                            reading_count: data.reading_count,
+                        })
+                    }
+                    _ => None,
+                })
+                .collect();
+            Ok(Some(shapes::WorkoutDetail { record: value, recordings }))
+        })
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(Json(detail))
+}
+
+/// A recording's current readings. A position recording needs `read_gps_routes`.
+pub(crate) async fn recording_readings(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, record_id)): Path<(String, String)>,
+) -> ApiResult<Json<shapes::RecordingReadings>> {
+    let (grant, _) = coach_grant(&state, &caller, &id, Permission::ReadWorkoutDetails).await?;
+    let routes = grant.allows(Permission::ReadGpsRoutes);
+    let found = state
+        .storage
+        .read(&id, move |store| {
+            let Some(record) = store.get_record(&record_id)? else { return Ok(None) };
+            let RecordData::DeviceRecording(data) = &record.data else { return Ok(None) };
+            if record.is_deleted {
+                return Ok(None);
+            }
+            if data.quantity.as_str() == "position" && !routes {
+                return Ok(Some(Err(())));
+            }
+            let readings = store.recording_readings(&record_id, None)?;
+            let blocks = athleticstandard::model::BlockReadings::from_readings(&readings);
+            Ok(Some(Ok(shapes::RecordingReadings {
+                record_id: record.record_id.clone(),
+                revision: record.current_revision,
+                start_at: data.start_at.clone(),
+                offsets_ms: blocks.offsets_ms,
+                values: blocks.values,
+            })))
+        })
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    found.map(Json).map_err(|_| ApiError::permission_denied("A position recording needs read_gps_routes"))
+}
+
+/// Current records of some types, oldest first, filtered by `keep`.
+async fn records_of(
+    state: &Shared,
+    id: &str,
+    types: &'static [RecordType],
+    keep: fn(&RecordData) -> bool,
+) -> ApiResult<shapes::RecordList> {
+    state
+        .storage
+        .read(id, move |store| {
+            let mut records = Vec::new();
+            for record_type in types {
+                for record in store.list_records(&ListOptions {
+                    record_type: Some(*record_type),
+                    include_deleted: false,
+                    limit: 10_000,
+                })? {
+                    if keep(&record.data) {
+                        records.push(record);
+                    }
+                }
+            }
+            records
+                .sort_by(|left, right| (&left.created_at, &left.record_id).cmp(&(&right.created_at, &right.record_id)));
+            Ok(shapes::RecordList { records: records.iter().map(|record| record.to_value()).collect() })
+        })
+        .await
+}
+
+/// Injury and illness reports under `read_injury_illness_reports` (D315).
+pub(crate) async fn problem_reports(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> ApiResult<Json<shapes::RecordList>> {
+    coach_grant(&state, &caller, &id, Permission::ReadInjuryIllnessReports).await?;
+    let keep = |data: &RecordData| matches!(data, RecordData::AthleteReport(report) if matches!(report.report_type.as_str(), "injury" | "illness"));
+    Ok(Json(records_of(&state, &id, &[RecordType::AthleteReport], keep).await?))
+}
+
+/// The training setup under `read_training_setup` (D315).
+pub(crate) async fn training_setup(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> ApiResult<Json<shapes::RecordList>> {
+    coach_grant(&state, &caller, &id, Permission::ReadTrainingSetup).await?;
+    const TYPES: &[RecordType] = &[
+        RecordType::Goal,
+        RecordType::Event,
+        RecordType::IntensityReference,
+        RecordType::TrainingPlan,
+        RecordType::PlannedSession,
+        RecordType::CalculationResult,
+    ];
+    Ok(Json(records_of(&state, &id, TYPES, |_| true).await?))
+}
+
+/// An intensity reference, an event, or an approval of a plan or planned
+/// session, under `add_programming` (D315). The host writes the coach author. An
+/// approval may name only plans and planned sessions.
+pub(crate) async fn add_programming(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<(StatusCode, Json<WriteResult>)> {
+    let (grant, epoch) = coach_grant(&state, &caller, &id, Permission::AddProgramming).await?;
+    let athlete = state
+        .directory
+        .athlete(&id)
+        .await
+        .map_err(|e| ApiError::internal("directory", e))?
+        .ok_or_else(ApiError::not_found)?;
+    not_moving(&athlete)?;
+    let request: shapes::ProgrammingRequest = body_json(&body)?;
+    let record_type =
+        RecordType::parse(&request.record_type).ok_or_else(|| ApiError::invalid("unknown record_type"))?;
+    let mut data = request.data.as_object().cloned().ok_or_else(|| ApiError::invalid("data must be an object"))?;
+    if data.contains_key("authorship") {
+        return Err(ApiError::invalid("The host writes the authorship"));
+    }
+    let subjects: Vec<String> = if record_type == RecordType::Approval {
+        data.get("subjects")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(|item| item.get("record_id")?.as_str().map(str::to_string)).collect())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let evidence =
+        if record_type == RecordType::Approval { data.get("subjects").cloned().unwrap_or(j!([])) } else { j!([]) };
+    data.insert(
+        "authorship".into(),
+        j!({ "author": coach_author(&caller, &grant), "authored_at": now(), "evidence": evidence, "content_version": 1, "status": "active" }),
+    );
+    let record = decode(record_type, &Value::Object(data))?;
+    let actor = coach_actor(&caller, &grant)?;
+    let receipt = receipt(&state, &caller, "add_programming", idempotency_key(&headers)?, &body);
+    let result = write_with_receipt(&state, &id, Some(epoch), receipt, Vec::new(), move |store| {
+        for subject in &subjects {
+            let is_plan = store.get_record(subject)?.is_some_and(|record| {
+                !record.is_deleted
+                    && matches!(record.record_type(), RecordType::TrainingPlan | RecordType::PlannedSession)
+            });
+            if !is_plan {
+                return Err(athleticstandard::Error::refused(format!(
+                    "A coach approves plans and planned sessions only; {subject} is not one"
+                )));
+            }
+        }
+        Ok(Changes { creates: vec![NewRecord::new(record.clone(), actor.clone())], ..Changes::default() })
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(result)))
 }
 
 pub(crate) async fn add_note(

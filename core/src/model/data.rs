@@ -7,6 +7,7 @@ use super::common::*;
 use super::schema::{
     custom, integer, max, min, nonnegative, nonnegative_int, positive, positive_int, Issue, Schema, SchemaRef,
 };
+use super::training::*;
 use crate::json::Value;
 use crate::{model_enum, model_object};
 
@@ -48,6 +49,8 @@ model_object! {
         sex?: Sex,
         display_units?: DisplayUnits,
         default_time_zone?: String = iana_time_zone(),
+        /// The athlete's own preferences (D297). New in 3.0.0.
+        preferences?: AthletePreferences,
     }
 }
 
@@ -411,13 +414,65 @@ model_object! {
         route?: Vec<RoutePoint>,
         source_reported_summaries: Vec<SourceReportedSummary>,
         segments?: Vec<WorkoutSessionSegment>,
+        /// What the body was doing and the machine that produced the numbers
+        /// (D295). New in 3.0.0.
+        sport?: Sport,
+        machine?: Machine,
+        machine_details?: MachineDetails,
+        environment?: Environment,
+        /// The fingerprint of the file the workout came from (D307).
+        original_file?: OriginalFile,
     }
     refine(refine_workout_session)
+}
+
+/// Workout fields that new writes refuse from 3.0.0 (D301). Saved workouts
+/// keep them until edited. The athlete's maximum heart rate is an
+/// `intensity_reference`, and resting heart rate comes from measured readings.
+pub const RETIRED_WORKOUT_FIELDS: [&str; 2] = ["maximum_heart_rate_bpm", "resting_heart_rate_bpm"];
+
+impl WorkoutSessionData {
+    /// The retired fields this workout holds, in published order (D301).
+    pub fn retired_fields(&self) -> Vec<&'static str> {
+        let mut fields = Vec::new();
+        if self.maximum_heart_rate_bpm.is_some() {
+            fields.push(RETIRED_WORKOUT_FIELDS[0]);
+        }
+        if self.resting_heart_rate_bpm.is_some() {
+            fields.push(RETIRED_WORKOUT_FIELDS[1]);
+        }
+        fields
+    }
+
+    /// The workout without its retired fields (D301).
+    pub fn without_retired_fields(mut self) -> Self {
+        self.maximum_heart_rate_bpm = None;
+        self.resting_heart_rate_bpm = None;
+        self
+    }
 }
 
 fn refine_workout_session(value: &Value, issues: &mut Vec<Issue>) {
     if !end_not_before_start(value, "start_at", "end_at") {
         custom(issues, &["end_at"], "Workout session end cannot precede its start");
+    }
+    sport_needs_machine(value, &[], issues);
+    if value.pointer("/field_basis/machine").is_some() && !has(value, "machine") {
+        custom(
+            issues,
+            &["field_basis", "machine"],
+            "field_basis.machine says how machine was filled, so it needs machine",
+        );
+    }
+    let sport = value.get("sport").and_then(Value::as_str).and_then(Sport::parse);
+    if let Some(summaries) = value.get("source_reported_summaries") {
+        device_total_units(summaries, sport, &["source_reported_summaries"], issues);
+    }
+    for (index, segment) in value.get("segments").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        if let Some(summaries) = segment.get("source_reported_summaries") {
+            let index = index.to_string();
+            device_total_units(summaries, sport, &["segments", index.as_str(), "source_reported_summaries"], issues);
+        }
     }
 }
 
@@ -522,6 +577,10 @@ model_enum! {
         Note = "note",
         /// The athlete's rating of a whole session, such as a session RPE (D238).
         SessionEffort = "session_effort",
+        /// An injury or pain the athlete reports (D310). Not a diagnosis.
+        Injury = "injury",
+        /// An illness the athlete reports (D310). Not a diagnosis.
+        Illness = "illness",
     }
 }
 
@@ -547,6 +606,13 @@ model_object! {
         attachment_ids?: Vec<String> = record_id_array(),
         /// The workout this report describes (D238).
         workout_session_id?: String = record_id(),
+        /// Injury and illness details (D310). New in 3.0.0.
+        side?: Side,
+        onset?: Onset,
+        onset_date?: String = calendar_date(),
+        problem_status?: ProblemStatus,
+        training_impact?: TrainingImpact,
+        first_report_id?: String = record_id(),
     }
     refine(refine_athlete_report)
 }
@@ -555,8 +621,18 @@ fn refine_athlete_report(value: &Value, issues: &mut Vec<Issue>) {
     if has(value, "rating") && !has(value, "rating_scale") {
         custom(issues, &["rating_scale"], "A rating needs its scale");
     }
-    if value.get("report_type").and_then(Value::as_str) == Some("session_effort") && !has(value, "rating") {
+    let report_type = value.get("report_type").and_then(Value::as_str);
+    if report_type == Some("session_effort") && !has(value, "rating") {
         custom(issues, &["rating"], "A session effort report needs a rating");
+    }
+    let problem = matches!(report_type, Some("injury") | Some("illness"));
+    for field in PROBLEM_REPORT_FIELDS {
+        if has(value, field) && !problem {
+            custom(issues, &[field], format!("{field} is used only on an injury or illness report"));
+        }
+    }
+    if report_type == Some("illness") && has(value, "side") {
+        custom(issues, &["side"], "side is used only on an injury report");
     }
 }
 
@@ -615,6 +691,24 @@ model_enum! {
         Time = "time",
         Reps = "reps",
         Load = "load",
+        /// Mean power over `score_duration_s` (D304). New in 3.0.0.
+        Power = "power",
+        /// Distance covered in `score_duration_s`. New in 3.0.0.
+        Distance = "distance",
+        /// Energy, such as calories on a machine, in `score_duration_s`. New in 3.0.0.
+        Energy = "energy",
+    }
+}
+
+impl ScoreType {
+    /// Whether a higher score is better: every type except time (D304).
+    pub fn higher_is_better(self) -> bool {
+        self != ScoreType::Time
+    }
+
+    /// Whether the definition must say how long the test lasts.
+    pub fn needs_duration(self) -> bool {
+        matches!(self, ScoreType::Power | ScoreType::Distance | ScoreType::Energy)
     }
 }
 
@@ -626,6 +720,24 @@ model_object! {
         score_type: ScoreType,
         definition: String,
         tags?: Vec<String> = text_array(),
+        /// How long a power, distance, or energy test lasts (D304).
+        score_duration_s?: f64 = positive(),
+    }
+    refine(refine_benchmark_definition)
+}
+
+fn refine_benchmark_definition(value: &Value, issues: &mut Vec<Issue>) {
+    let score_type = value.get("score_type").and_then(Value::as_str).and_then(ScoreType::parse);
+    match score_type {
+        Some(score_type) if score_type.needs_duration() && !has(value, "score_duration_s") => custom(
+            issues,
+            &["score_duration_s"],
+            format!("A {} benchmark says how long it lasts in score_duration_s", score_type.as_str()),
+        ),
+        Some(score_type) if !score_type.needs_duration() && has(value, "score_duration_s") => {
+            custom(issues, &["score_duration_s"], "score_duration_s is used only with power, distance, and energy")
+        }
+        _ => {}
     }
 }
 
@@ -722,18 +834,8 @@ model_object! {
         objective?: String,
         start_date?: String = calendar_date(),
         end_date?: String = calendar_date(),
-    }
-}
-
-model_object! {
-    pub struct PlannedSessionBlock {
-        block_type: String,
-        title: String,
-        instructions?: String,
-        planned_duration_s?: f64 = positive(),
-        planned_distance_m?: f64 = positive(),
-        planned_reps?: u64 = positive_int(),
-        planned_weight_kg?: f64 = positive(),
+        /// The event the plan prepares for (D299). New in 3.0.0.
+        event_id?: String = record_id(),
     }
 }
 
@@ -757,6 +859,10 @@ model_object! {
         blocks: Vec<PlannedSessionBlock>,
         completion_status: CompletionStatus,
         completed_workout_session_id?: String = record_id(),
+        /// The sport and machine of the whole session (D295). New in 3.0.0.
+        sport?: Sport,
+        machine?: Machine,
+        machine_details?: MachineDetails,
     }
     refine(refine_planned_session)
 }
@@ -764,6 +870,12 @@ model_object! {
 fn refine_planned_session(value: &Value, issues: &mut Vec<Issue>) {
     if !has(value, "scheduled_date") && !has(value, "scheduled_start_at") {
         custom(issues, &["scheduled_date"], "A planned session needs a date or start instant");
+    }
+    sport_needs_machine(value, &[], issues);
+    let session_sport = has(value, "sport");
+    for (index, block) in value.get("blocks").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        let mut path = vec!["blocks".to_string(), index.to_string()];
+        threshold_targets_need_sport(block, session_sport, &mut path, issues);
     }
 }
 
@@ -795,6 +907,20 @@ model_object! {
         target_date?: String = calendar_date(),
         target_benchmark_definition_id?: String = record_id(),
         target_score?: Score,
+        /// The event this goal is for (D299). New in 3.0.0. A goal with an
+        /// event takes its date from the event, so it has no target_date.
+        event_id?: String = record_id(),
+    }
+    refine(refine_goal)
+}
+
+fn refine_goal(value: &Value, issues: &mut Vec<Issue>) {
+    if has(value, "event_id") && has(value, "target_date") {
+        custom(
+            issues,
+            &["target_date"],
+            "A goal with an event takes its date from the event, so it has no target_date",
+        );
     }
 }
 

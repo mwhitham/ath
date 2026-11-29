@@ -20,7 +20,7 @@ use common::*;
 use serde_json::json;
 
 fn timed() -> ExportOptions {
-    ExportOptions { exported_at: Some(EXPORTED_AT.into()) }
+    ExportOptions { exported_at: Some(EXPORTED_AT.into()), ..Default::default() }
 }
 
 /// Restore `package` into a new empty database. Returns the database path

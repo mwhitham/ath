@@ -74,6 +74,7 @@ validation-data/
 
 # The npm package build copies these in; pack.mjs removes them after packing.
 packages/npm/native/
+packages/npm/core/
 packages/npm/schema/
 packages/npm/skills/
 packages/npm/pack-output/
