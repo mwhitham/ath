@@ -6,8 +6,10 @@
 //! - `records`: short-form records (see `calculation_support`);
 //! - `apply`: the short ID to run the skill's own calculation on, or
 //!   `calculate`: a range request;
-//! - `result`: the expected `result`, and optionally `missing`, `exclusions`,
-//!   or `error`.
+//! - `set`: the `--set` parameters of a threshold method, which runs on the
+//!   window it reads, or on `apply` when the method reads one test workout;
+//! - `result`: the expected `result`, or `result_includes`: fields the result
+//!   must hold, and optionally `missing`, `exclusions`, or `error`.
 //!
 //! Record and source IDs in the expected result are written by their short
 //! names. The example runs the shipped file through the library, the same
@@ -149,12 +151,19 @@ fn command_of(parsed: &CalculationFile) -> &'static str {
 fn run_example(skill: &str, example: &serde_json::Value) -> Result<(), String> {
     let mut lab = Lab::new();
     lab.write(example["records"].as_array().ok_or("records")?);
-    let output = if let Some(target) = example.get("apply").and_then(|value| value.as_str()) {
+    let output = if let Some(parameters) = example.get("set").and_then(|value| value.as_object()) {
+        lab.apply_shipped_with(skill, example.get("apply").and_then(|value| value.as_str()), parameters)
+    } else if let Some(target) = example.get("apply").and_then(|value| value.as_str()) {
         lab.apply_shipped(skill, target)
     } else {
         lab.calculate(&example["calculate"])
     };
     let output = lab.shorten(&output);
+    if let Some(expected) = example.get("result_includes") {
+        if let Err(path) = includes(&output["result"], expected, "result") {
+            return Err(format!("{skill}: result differs at {path}\n  output {output:#}"));
+        }
+    }
     for key in ["result", "missing", "exclusions", "error"] {
         if let Some(expected) = example.get(key) {
             if canon(&output[key]) != canon(expected) {
@@ -166,6 +175,21 @@ fn run_example(skill: &str, example: &serde_json::Value) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// True when every field of `expected` is in `actual` with the same value;
+/// otherwise the path of the first difference.
+fn includes(actual: &serde_json::Value, expected: &serde_json::Value, path: &str) -> Result<(), String> {
+    match (actual, expected) {
+        (serde_json::Value::Object(actual), serde_json::Value::Object(expected)) => {
+            for (key, value) in expected {
+                includes(actual.get(key).unwrap_or(&serde_json::Value::Null), value, &format!("{path}.{key}"))?;
+            }
+            Ok(())
+        }
+        _ if canon(actual) == canon(expected) => Ok(()),
+        _ => Err(format!("{path}: expected {expected}, found {actual}")),
+    }
 }
 
 #[test]

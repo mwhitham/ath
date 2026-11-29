@@ -1,10 +1,10 @@
 ---
 name: athletic-standard
-description: Reads and writes an athlete's Athletic Standard SQLite database (.ath.sqlite) with the ath CLI. Applies when someone logs a workout, lift, named benchmark such as Fran, HRV as RMSSD or SDNN, resting heart rate, sleep, soreness, nutrition, or another athlete report; asks what training or recovery data shows; asks for a benchmark prediction or backtest; reports a result to grade; imports Apple Health, WHOOP, Oura, Garmin, or Strava, or an Athletic Standard 2.0.0, 2.1.0, 2.1.1, 2.1.2, or 2.1.3 package; reads an Open Wearables or Junction JSON file through a mapping file; exports a complete package; runs ath apply on one record; or asks about Athletic Standard records, revisions, calculations, deletion, or privacy erasure.
+description: Reads and writes an athlete's Athletic Standard SQLite database (.ath.sqlite) with the ath CLI. Applies when someone logs a workout, lift, named benchmark such as Fran, HRV as RMSSD or SDNN, resting heart rate, sleep, soreness, nutrition, or another athlete report; asks what training or recovery data shows; asks for a benchmark prediction or backtest; reports a result to grade; imports Apple Health, WHOOP, Oura, Garmin, or Strava, or an Athletic Standard 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, or 3.0.0 package; reads an Open Wearables or Junction JSON file through a mapping file; exports a complete package; runs ath apply on one record; or asks about Athletic Standard records, revisions, calculations, deletion, or privacy erasure.
 license: MIT
-compatibility: Requires the ath CLI 2.1.3 or later on PATH, from the athleticstandard npm package or a native release archive. Local database use needs no network. Optional terminal model calls need a configured gateway.
+compatibility: Requires the ath CLI 3.0.0 or later on PATH, from the athleticstandard npm package or a native release archive. Local database use needs no network. Optional terminal model calls need a configured gateway.
 metadata:
-  version: "2.1.3"
+  version: "3.0.0"
   kind: tool
 ---
 
@@ -14,9 +14,9 @@ The live local record is one SQLite database named `athlete.ath.sqlite`. `ath` r
 and writes it. A JSON package is an explicit complete snapshot. It is not a second
 live copy.
 
-This skill expects Athletic Standard **2.1.3**. A version 1.0.0, 2.0.0, 2.1.0, 2.1.1, or
-2.1.2 database upgrades with `ath migrate`. A 2.0.0, 2.1.0, 2.1.1, or 2.1.2 package still
-imports.
+This skill expects Athletic Standard **3.0.0**. A version 1.0.0, 2.0.0, 2.1.0, 2.1.1,
+2.1.2, or 2.1.3 database upgrades with `ath migrate`. A 2.0.0, 2.1.0, 2.1.1, 2.1.2, or
+2.1.3 package still imports.
 Prerelease `0.x` JSON documents are not imported.
 
 Local use needs no account, network connection, subscription, or hosted service.
@@ -33,16 +33,16 @@ authored record.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 2.1.3 or later.
+This skill runs `ath`, the Athletic Standard program, version 3.0.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
   `athleticstandard`. The npm package named `ath` is a different program. Install it
   with `npm install -g athleticstandard`, which needs Node.js 22 or later. Other ways
   to install it are at https://www.npmjs.com/package/athleticstandard.
-- If the version is older than 2.1.3, update it with `ath --update`.
+- If the version is older than 3.0.0, update it with `ath --update`.
 - Install or update only after the person agrees. Then run `ath --version` again. If
-  it is still older than 2.1.3, say so and stop.
+  it is still older than 3.0.0, say so and stop.
 
 If the answer needs the athlete's records or a calculation and `ath` cannot run, stop.
 Tell the person what is missing and how to fix it. Do not read the database another
@@ -111,7 +111,8 @@ athlete report.
 
 Since 2.1.3 an author can also be a human coach, with `author_type: "coach"`, the
 coach's name, and a `coach_id` that a host assigned. A coach can write only coaching
-notes, training plans, and planned sessions. Keep a coach's name and ID as they are.
+notes, training plans, planned sessions, and, since 3.0.0, approvals, intensity
+references, and events. Keep a coach's name and ID as they are.
 Never write a coach author yourself: you are an agent.
 
 A link from an athlete report to a workout (`workout_session_id`) is allowed. It
@@ -151,6 +152,21 @@ CrossFit and HYROX result details (variant, time cap, tiebreak, season, format,
 division, race splits) go in the `org.athleticstandard/crossfit-score` and
 `org.athleticstandard/hyrox-race` extensions on a benchmark result. The coaching
 skills and `hyrox-race-splits` describe them.
+
+## Follow-up questions
+
+Fill in what measured data and the athlete's saved preferences show, and ask for
+the rest (D298). `ath log --json` lists its follow-up questions with
+`question_count`. Say how many there are, ask one at a time, let the athlete skip
+any, and pass answers back with `--answer <id>=<value>`. A skipped answer stays
+empty. When the athlete chose `ask_none`, you may answer an `assumable` question
+from context with `--assume`, and the record labels it as assumed. Every record
+type's questions are in [references/questions.md](references/questions.md).
+
+Since 3.0.0 the record also holds thresholds and other intensity references, events,
+approvals, and saved calculation results. Only the athlete or a coach approves a
+plan; never write an approval yourself. A coach may also write intensity references
+and events.
 
 ## Stable IDs and revisions
 
@@ -200,6 +216,7 @@ Import, export, and create:
 | `ath conflicts show` | Show complete local and imported values from a package conflict |
 | `ath conflicts resolve <record-id>` | Record a local, imported, or corrected choice without changing athlete data |
 | `ath export <directory>` | Write a complete deterministic JSON package |
+| `ath host connect <url>` | Sign in to a host and download the record into a new local database; `ath host sync` keeps it in step, `ath host status` shows what waits to be sent |
 | `ath log [entry...]` | Create one plain-text record or one structured object or array |
 | `ath link <result-id> <session-id> --revision <n>` | Revise a benchmark result to link a workout session |
 | `ath correct <record-id>` | Replace complete current data and retain the old revision |
@@ -219,8 +236,10 @@ Read and calculate:
 | `ath records list` | Find current stable IDs, oldest first; pass `--limit`, because the default is 100 |
 | `ath records show <record-id>` | Read a current record, revision, history, and links |
 | `ath series <quantity>` | Read dense samples from SQLite |
+| `ath lookup <reference>` | Look up `athleticstandard:<database_id>/<record_id>@<revision>`, or get the reference to a record here: available, changed since, deleted, erased, not found, or another database |
+| `ath recordings [recording-id]` | Read a device recording's readings, at its current or an earlier revision, or one quantity across recordings with `--quantity`, `--from`, and `--to` |
 | `ath calculate <operation> <quantity>` | Run named arithmetic without writing athlete data |
-| `ath apply <calculation>` | Run one calculation skill file on one record |
+| `ath apply <calculation>` | Run one calculation skill file on one record, or a threshold method on a window with `--set name=value`; `--save` previews the result to save and `--save --yes` saves it |
 | `ath pull garmin` | Read one day from Garmin's personal connection |
 
 The calculation operations are `summary`, `baseline`, `trend`, `coverage`,
@@ -341,3 +360,5 @@ requires the exact record ID. Non-interactive use needs both `--yes` and
   v1 prediction record.
 - [references/grading.md](references/grading.md) — explicit grading and prediction
   error analysis.
+- [references/questions.md](references/questions.md) — follow-up questions for each
+  record type, and how to ask them.

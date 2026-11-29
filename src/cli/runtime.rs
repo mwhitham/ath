@@ -82,6 +82,8 @@ pub struct Services {
     pub prompt_secret: fn(&str) -> Result<String, KeyRefusal>,
     /// The latest published version, for `ath --update`.
     pub latest_version: fn() -> Result<String, String>,
+    /// Open an address in the system browser, for `ath host` sign-in.
+    pub open_browser: fn(&str) -> Result<(), String>,
 }
 
 impl Default for Services {
@@ -92,6 +94,7 @@ impl Default for Services {
             gateway_endpoints: None,
             prompt_secret: crate::runtime::keyring::prompt_secret,
             latest_version: published_version,
+            open_browser: crate::cli::commands::open_system_browser,
         }
     }
 }
@@ -328,6 +331,12 @@ impl Context<'_> {
         }
         let answer = self.ask(&format!("{question} [y] yes  [n] no ")).unwrap_or_default();
         Ok(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes"))
+    }
+
+    /// Whether a person can answer questions: standard output is a terminal,
+    /// as `confirm` requires.
+    pub fn is_interactive(&self) -> bool {
+        self.io.terminal.stdout
     }
 
     /// `askOnTerminal` (S19): print the question on stdout, then read one

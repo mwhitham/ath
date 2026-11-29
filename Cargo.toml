@@ -1,6 +1,6 @@
 [package]
 name = "athleticstandard"
-version = "2.1.3"
+version = "3.0.0"
 edition = "2021"
 rust-version = "1.95"
 description = "Athletic Standard: a local-first SQLite record of an athlete's training and recovery data"
@@ -8,8 +8,8 @@ license = "MIT"
 publish = false
 
 [workspace]
-members = [".", "host"]
-default-members = [".", "host"]
+members = [".", "core", "host", "wasm"]
+default-members = [".", "core", "host", "wasm"]
 resolver = "2"
 
 [lib]
@@ -29,6 +29,7 @@ path = "tools/performance/library.rs"
 test = true
 
 [dependencies]
+athleticstandard-core = { path = "core" }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 chrono-tz = { version = "0.10.4", features = ["case-insensitive"] }
 clap = { version = "4.6.7", features = ["derive", "wrap_help"] }
@@ -42,6 +43,7 @@ terminal_size = "0.4.4"
 ureq = "2.12"
 uuid = { version = "1.29", features = ["v7"] }
 zip = "2.2"
+flate2 = "1.1"
 
 [[test]]
 name = "replica"

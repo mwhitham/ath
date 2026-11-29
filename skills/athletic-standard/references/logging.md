@@ -33,7 +33,12 @@ The plain-text parser is intentionally narrow. It supports:
 - a known point quantity, number, and exact standard unit;
 - a time-scored benchmark result such as `Fran in 4:41 rx`;
 - a rating such as `sore quads 4/5`;
+- a lift with a one-rep maximum, such as `405 lb back squat one-rep max` (3.0.0);
+- an injury or illness, such as `left knee pain since Tuesday` (3.0.0);
 - any other text as an athlete note.
+
+The lift and the injury or illness ask follow-up questions. See
+[questions.md](questions.md).
 
 Examples:
 

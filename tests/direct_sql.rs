@@ -127,13 +127,14 @@ fn the_contract_file_agrees_with_the_code() {
 
 #[test]
 fn the_contract_lists_exactly_the_child_tables_the_encoder_replaces() {
-    // The demo holds one record of every type.
-    let path = copy_fixture(&demo_fixture(), "ath-direct-encoder-", false);
+    // The current demo holds one record of every type.
+    let path =
+        copy_fixture(&repository().join("examples/demo-athlete/athlete.ath.sqlite"), "ath-direct-encoder-", false);
     let store = Store::open(&path, OpenOptions { read_only: true, allow_outdated_schema: true }).unwrap();
     let records =
         store.list_records(&ListOptions { include_deleted: true, limit: 1000, ..ListOptions::default() }).unwrap();
     let types: BTreeSet<&str> = records.iter().map(|record| record.record_type().as_str()).collect();
-    assert_eq!(types.len(), 24);
+    assert_eq!(types.len(), athleticstandard::model::RecordType::ALL.len());
     let mut encoded = BTreeSet::new();
     for record in &records {
         for child in encode::child_rows(&record.data) {

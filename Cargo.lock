@@ -128,11 +128,13 @@ dependencies = [
 
 [[package]]
 name = "athleticstandard"
-version = "2.1.3"
+version = "3.0.0"
 dependencies = [
+ "athleticstandard-core",
  "chrono",
  "chrono-tz",
  "clap",
+ "flate2",
  "quick-xml",
  "rusqlite",
  "ryu-js",
@@ -147,8 +149,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "athleticstandard-core"
+version = "3.0.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "ryu-js",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "athleticstandard-host"
-version = "2.1.3"
+version = "3.0.0"
 dependencies = [
  "athleticstandard",
  "axum",
@@ -165,6 +179,13 @@ dependencies = [
  "url",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "athleticstandard-wasm"
+version = "3.0.0"
+dependencies = [
+ "athleticstandard-core",
 ]
 
 [[package]]

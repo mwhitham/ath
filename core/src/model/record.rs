@@ -5,17 +5,24 @@ use std::sync::LazyLock;
 use super::common::*;
 use super::data::*;
 use super::extensions;
+use super::recording::*;
 use super::schema::{
     custom, decode, from_checked_value, leak, literal, Field, Issue, Kind, PathSegment, Schema, SchemaRef, Shape,
     ValidationError,
 };
+use super::training::*;
 use crate::json::{Map, Value};
 use crate::model_object;
 
 macro_rules! record_types {
     ($($variant:ident => $data:ident),* $(,)?) => {
         /// The data object of a record, by record type.
+        ///
+        /// A workout is the largest variant. Records are built and read one
+        /// at a time, so boxing it would add a heap allocation to every read
+        /// and change every match for no measured gain.
         #[derive(Debug, Clone, PartialEq)]
+        #[allow(clippy::large_enum_variant)]
         pub enum RecordData {
             $($variant($data)),*
         }
@@ -83,6 +90,11 @@ record_types! {
     SavedTrainingReview => SavedTrainingReviewData,
     Goal => GoalData,
     NutritionModelInterpretation => NutritionModelInterpretationData,
+    IntensityReference => IntensityReferenceData,
+    Event => EventData,
+    Approval => ApprovalData,
+    CalculationResult => CalculationResultData,
+    DeviceRecording => DeviceRecordingData,
 }
 
 /// Which of the three record classes a type belongs to.
@@ -103,7 +115,7 @@ impl RecordType {
         use RecordType::*;
         match self {
             PointMeasurement | MeasurementSample | SleepSession | WorkoutSession | BenchmarkResult
-            | ProviderSummary | ProviderScore => RecordClass::Measured,
+            | ProviderSummary | ProviderScore | DeviceRecording => RecordClass::Measured,
             AthleteReport | NutritionEntry | Attachment => RecordClass::AthleteReported,
             BenchmarkDefinition
             | Prediction
@@ -115,17 +127,27 @@ impl RecordType {
             | CoachingNote
             | SavedTrainingReview
             | Goal
-            | NutritionModelInterpretation => RecordClass::Authored,
+            | NutritionModelInterpretation
+            | IntensityReference
+            | Event
+            | Approval
+            | CalculationResult => RecordClass::Authored,
             AthleteProfile | Source | SourceDevice => RecordClass::Reference,
         }
     }
 }
 
-/// The record types a coach may author and change (D255). A coach writes
-/// advice, like an agent. A coach never writes a measured record or an
-/// athlete report, so the two-tier wall holds.
-pub const COACH_RECORD_TYPES: &[RecordType] =
-    &[RecordType::CoachingNote, RecordType::TrainingPlan, RecordType::PlannedSession];
+/// The record types a coach may author and change (D255, spec section 4.12).
+/// A coach writes advice, like an agent. A coach never writes a measured
+/// record or an athlete report, so the two-tier wall holds.
+pub const COACH_RECORD_TYPES: &[RecordType] = &[
+    RecordType::CoachingNote,
+    RecordType::TrainingPlan,
+    RecordType::PlannedSession,
+    RecordType::Approval,
+    RecordType::IntensityReference,
+    RecordType::Event,
+];
 
 impl RecordType {
     /// Whether a coach may author this type or change one of its records.
@@ -136,7 +158,9 @@ impl RecordType {
 
 /// The refusal for a coach named on any other record type.
 pub fn coach_record_type_message(record_type: &str) -> String {
-    format!("A coach may write only coaching_note, training_plan, and planned_session records, not {record_type}")
+    format!(
+        "A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not {record_type}"
+    )
 }
 
 /// The refusal for a deletion by a coach. A coach cannot delete history (D255).
@@ -148,18 +172,18 @@ pub fn actor_problem(actor: &RecordActor, record_type: RecordType) -> Option<Str
 }
 
 /// Whether a JSON actor or author names a coach.
-pub(crate) fn names_coach(value: Option<&Value>) -> bool {
+pub fn names_coach(value: Option<&Value>) -> bool {
     value.and_then(|value| value.get("author_type")).and_then(Value::as_str) == Some("coach")
 }
 
 /// The places in a record, revision, or deletion where an actor or author
 /// is written: a revision's `changed_by`, a deletion's `deleted_by`, an
 /// authored record's author, and a link's `created_by`.
-pub(crate) const ACTOR_PATHS: &[&[&str]] =
+pub const ACTOR_PATHS: &[&[&str]] =
     &[&["changed_by"], &["deleted_by"], &["data", "authorship", "author"], &["data", "created_by"]];
 
 /// The actor paths of `value` that name a coach.
-pub(crate) fn coach_paths(value: &Value) -> impl Iterator<Item = &'static [&'static str]> + '_ {
+pub fn coach_paths(value: &Value) -> impl Iterator<Item = &'static [&'static str]> + '_ {
     ACTOR_PATHS
         .iter()
         .copied()
@@ -178,6 +202,7 @@ impl RecordData {
             RecordData::ProviderSummary(data) => Some(&data.source_id),
             RecordData::ProviderScore(data) => Some(&data.source_id),
             RecordData::SourceDevice(data) => Some(&data.source_id),
+            RecordData::DeviceRecording(data) => Some(&data.source_id),
             _ => None,
         }
     }
@@ -192,6 +217,7 @@ impl RecordData {
             RecordData::BenchmarkResult(data) => &data.provider_reporting_periods,
             RecordData::ProviderSummary(data) => &data.provider_reporting_periods,
             RecordData::ProviderScore(data) => &data.provider_reporting_periods,
+            RecordData::DeviceRecording(data) => &data.provider_reporting_periods,
             _ => return &[],
         };
         periods.as_deref().unwrap_or(&[])
@@ -210,7 +236,29 @@ impl RecordData {
             RecordData::SavedTrainingReview(data) => Some(&data.authorship),
             RecordData::Goal(data) => Some(&data.authorship),
             RecordData::NutritionModelInterpretation(data) => Some(&data.authorship),
+            RecordData::IntensityReference(data) => Some(&data.authorship),
+            RecordData::Event(data) => Some(&data.authorship),
+            RecordData::Approval(data) => Some(&data.authorship),
+            RecordData::CalculationResult(data) => Some(&data.authorship),
             _ => None,
+        }
+    }
+
+    /// The references this record makes to other records from inside its
+    /// data, in data order. They are stored in `record_links` (SQL schema 8).
+    pub fn record_links(&self) -> Vec<RecordLink> {
+        match self {
+            RecordData::IntensityReference(data) => data.record_links(),
+            RecordData::Event(data) => data.record_links(),
+            RecordData::Approval(data) => data.record_links(),
+            RecordData::PlannedSession(data) => {
+                let mut links = Vec::new();
+                for block in &data.blocks {
+                    super::training::block_target_links(&crate::json::to_value(block), &mut links);
+                }
+                links
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -263,7 +311,7 @@ impl CurrentRecord {
     /// Decode a value that already passed this record's published shape, for
     /// example an item of a package file whose schema checked every item.
     /// The check is not repeated.
-    pub(crate) fn from_checked(value: &Value) -> Result<Self, ValidationError> {
+    pub fn from_checked(value: &Value) -> Result<Self, ValidationError> {
         let record_type = record_type_of(value)?;
         Ok(CurrentRecord {
             record_id: string_field(value, "record_id"),
@@ -322,7 +370,7 @@ impl RecordRevision {
     /// Decode a value that already passed this revision's published shape.
     /// The check is not repeated. `RecordRevision` is a plain union of 24
     /// variants, so checking it again tries every earlier variant first.
-    pub(crate) fn from_checked(value: &Value) -> Result<Self, ValidationError> {
+    pub fn from_checked(value: &Value) -> Result<Self, ValidationError> {
         let record_type = record_type_of(value)?;
         Ok(RecordRevision {
             record_id: string_field(value, "record_id"),

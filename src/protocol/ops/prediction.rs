@@ -184,7 +184,7 @@ fn plan_from(value: &Value) -> Result<LogPlan, Failure> {
         })
         .collect();
     let interpretation = value.get("interpretation").and_then(Value::as_str).unwrap_or_default().to_string();
-    Ok(LogPlan { inputs, expected_current_revisions: expected, interpretation })
+    Ok(LogPlan { inputs, expected_current_revisions: expected, interpretation, asked: Default::default() })
 }
 
 /// `planLogEntry(database, input)`: plain text or structured records, with
@@ -204,6 +204,7 @@ fn log_plan(call: &mut Call<'_>) -> Outcome {
         actor: actor(request.get("actor"))?,
         created_at,
         benchmark: input::string(&request, "benchmark")?,
+        answers: log_answers(&request)?,
     };
     let plan = crate::log::plan_log_entry(call.store()?, &log, &mut crate::ids::new_record_id)?;
     Ok(plan_value(&plan))
@@ -437,6 +438,25 @@ pub(crate) fn base64_decode(text: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+/// `answers` and `assumed`: objects from a follow-up question ID to its value
+/// (3.0.0 spec section 8).
+fn log_answers(request: &Value) -> crate::error::Result<crate::follow_up::Answers> {
+    let pairs = |key: &str| -> crate::error::Result<Vec<(String, String)>> {
+        match request.get(key) {
+            None | Some(Value::Null) => Ok(Vec::new()),
+            Some(Value::Object(map)) => map
+                .iter()
+                .map(|(id, value)| match value {
+                    Value::String(text) => Ok((id.clone(), text.clone())),
+                    _ => Err(crate::error::Error::refused(format!("{key}.{id} must be text"))),
+                })
+                .collect(),
+            Some(_) => Err(crate::error::Error::refused(format!("{key} must be an object"))),
+        }
+    };
+    Ok(crate::follow_up::Answers { answers: pairs("answers")?, assumed: pairs("assumed")? })
 }
 
 #[cfg(test)]
