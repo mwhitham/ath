@@ -15,7 +15,6 @@
 //! Shipped mapping files are copied into `.agents/mappings/` only when that
 //! copy is missing. An installed mapping file is never replaced.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -25,6 +24,7 @@ use sha2::{Digest, Sha256};
 
 use super::{EmbeddedFile, MAPPING_FILES, SKILL_FILES};
 use crate::error::{Error, Result};
+pub use athleticstandard_core::assets::{read_frontmatter, FrontmatterValue};
 
 /// The folder name the tool skill installs under, inside each skills directory.
 pub const SKILL_NAME: &str = "athletic-standard";
@@ -174,13 +174,6 @@ pub struct SkillInstallResult {
     pub mappings_installed: Vec<PathBuf>,
 }
 
-/// A frontmatter value: text, or one nested level of `key: value` pairs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FrontmatterValue {
-    Text(String),
-    Map(BTreeMap<String, String>),
-}
-
 /// Shipped skill folder names that contain a `SKILL.md`, sorted.
 pub fn skill_names() -> Vec<&'static str> {
     let mut names: Vec<&'static str> = SKILL_FILES
@@ -245,104 +238,6 @@ fn files_of(skill: &str) -> impl Iterator<Item = (&'static str, &'static Embedde
     SKILL_FILES.iter().filter_map(move |file| {
         file.path.strip_prefix(skill).and_then(|rest| rest.strip_prefix('/')).map(|relative| (relative, file))
     })
-}
-
-/// The frontmatter of a `SKILL.md`: top-level `key: value` pairs and one
-/// nested level. Text without a leading `---` block has none.
-pub fn read_frontmatter(text: &str) -> BTreeMap<String, FrontmatterValue> {
-    let mut out = BTreeMap::new();
-    let Some(block) = frontmatter_block(text) else {
-        return out;
-    };
-    let mut nested: Option<String> = None;
-    for raw in split_lines(block) {
-        if raw.trim().is_empty() {
-            continue;
-        }
-        let indented = raw.starts_with(char::is_whitespace);
-        let Some((key, value)) = key_value(raw) else {
-            continue;
-        };
-        match (&nested, indented) {
-            (Some(parent), true) => {
-                if let Some(FrontmatterValue::Map(map)) = out.get_mut(parent) {
-                    map.insert(key.to_string(), unquote(value));
-                }
-            }
-            _ if value.is_empty() => {
-                out.insert(key.to_string(), FrontmatterValue::Map(BTreeMap::new()));
-                nested = Some(key.to_string());
-            }
-            _ => {
-                nested = None;
-                out.insert(key.to_string(), FrontmatterValue::Text(unquote(value)));
-            }
-        }
-    }
-    out
-}
-
-/// `/^---\r?\n([\s\S]*?)\r?\n---/`: the text between the opening `---` line
-/// and the first later line that starts with `---`.
-fn frontmatter_block(text: &str) -> Option<&str> {
-    let start = if text.starts_with("---\r\n") {
-        5
-    } else if text.starts_with("---\n") {
-        4
-    } else {
-        return None;
-    };
-    let rest = &text[start..];
-    let mut index = 0;
-    while index <= rest.len() {
-        let tail = &rest[index..];
-        if tail.starts_with("\r\n---") || tail.starts_with("\n---") {
-            return Some(&rest[..index]);
-        }
-        index += tail.chars().next().map_or(1, char::len_utf8);
-    }
-    None
-}
-
-/// `text.split(/\r?\n/)`.
-fn split_lines(text: &str) -> impl Iterator<Item = &str> {
-    text.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line))
-}
-
-/// `/^\s*([A-Za-z_][\w-]*):\s*(.*)$/`.
-fn key_value(line: &str) -> Option<(&str, &str)> {
-    let trimmed = line.trim_start();
-    let mut chars = trimmed.char_indices();
-    let (_, first) = chars.next()?;
-    if !(first.is_ascii_alphabetic() || first == '_') {
-        return None;
-    }
-    let mut end = first.len_utf8();
-    for (index, character) in chars {
-        if character.is_ascii_alphanumeric() || character == '_' || character == '-' {
-            end = index + character.len_utf8();
-        } else {
-            break;
-        }
-    }
-    let rest = trimmed[end..].strip_prefix(':')?;
-    let value = rest.trim_start();
-    if value.contains('\r') || value.contains('\u{2028}') || value.contains('\u{2029}') {
-        return None;
-    }
-    Some((&trimmed[..end], value))
-}
-
-/// Trim, then remove one pair of matching surrounding quotes.
-fn unquote(value: &str) -> String {
-    let value = value.trim();
-    let quoted = value.len() >= 2
-        && ((value.starts_with('"') && value.ends_with('"')) || (value.starts_with('\'') && value.ends_with('\'')));
-    if quoted {
-        value[1..value.len() - 1].to_string()
-    } else {
-        value.to_string()
-    }
 }
 
 fn version_in(text: &str) -> String {

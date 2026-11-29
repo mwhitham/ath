@@ -249,6 +249,23 @@ impl OneRecordCalculation {
         }
     }
 
+    /// True for the 3.0.0 methods that read device recordings, the intensity
+    /// references in effect, or a window of workouts (D302, D322). A memory
+    /// snapshot refuses them, so they run on a database (D326).
+    pub fn reads_recordings(&self) -> bool {
+        use OneRecordCalculation::*;
+        matches!(
+            self,
+            BestMeanEfforts { .. }
+                | TimeInPowerZones { .. }
+                | TimeInZonesFromMaximumReference { .. }
+                | BanisterTrimpFromReferences { .. }
+                | WorkCapacityBalance { .. }
+                | PlannedBlocksAgainstLaps
+                | Thresholds { .. }
+        )
+    }
+
     /// For an operation replaced in 2.1.2, what replaced it and why (D230).
     pub fn method_notice(&self) -> Option<String> {
         use OneRecordCalculation::*;

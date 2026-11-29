@@ -13,8 +13,8 @@
 //! - `planned_blocks_against_laps`: each planned block against the lap that
 //!   carried it out.
 //!
-//! Every function here is arithmetic on inputs already read; `record.rs`
-//! reads them and lists every record and revision.
+//! Every function here is arithmetic on inputs already read. A calculation
+//! reader reads them, and `recorded_inputs` lists every record and revision.
 
 use serde::Serialize;
 

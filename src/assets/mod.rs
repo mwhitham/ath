@@ -1,7 +1,7 @@
 //! Shipped skills and mapping files.
 //!
-//! The files under `skills/` and `mappings/` are compiled into the library by
-//! `build.rs`. An executable copied into an empty directory can still install
+//! The files under `skills/` are compiled into the core by `core/build.rs`,
+//! and the files under `mappings/` into this library by `build.rs`. An executable copied into an empty directory can still install
 //! the agent skill and read its shipped mappings. Nothing here reads the
 //! repository at run time.
 //!
@@ -19,20 +19,11 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::error::{Error, Result};
 
-/// One file compiled into the library.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EmbeddedFile {
-    /// The path below `skills/` or `mappings/`, with `/` separators.
-    pub path: &'static str,
-    pub bytes: &'static [u8],
-}
+// The skills are embedded in the core, so every platform has them (D312).
+pub(crate) use athleticstandard_core::assets::SKILL_FILES;
+pub use athleticstandard_core::assets::{shipped_calculation, shipped_calculation_names, skill_files, EmbeddedFile};
 
 include!(concat!(env!("OUT_DIR"), "/embedded_assets.rs"));
-
-/// Every shipped file under `skills/`, sorted by path.
-pub fn skill_files() -> &'static [EmbeddedFile] {
-    SKILL_FILES
-}
 
 /// Every shipped file under `mappings/`, sorted by path.
 pub fn mapping_files() -> &'static [EmbeddedFile] {
@@ -42,23 +33,7 @@ pub fn mapping_files() -> &'static [EmbeddedFile] {
 /// The shipped text of `mappings/<name>.md`. Installed copies are not read.
 pub fn shipped_mapping(name: &str) -> Option<&'static str> {
     let wanted = format!("{name}.md");
-    find_text(MAPPING_FILES, &wanted)
-}
-
-/// The shipped text of `skills/<name>/SKILL.md`. Installed copies are not read.
-pub fn shipped_calculation(name: &str) -> Option<&'static str> {
-    if name.is_empty() || name.contains('/') {
-        return None;
-    }
-    let wanted = format!("{name}/SKILL.md");
-    find_text(SKILL_FILES, &wanted)
-}
-
-fn find_text(files: &'static [EmbeddedFile], path: &str) -> Option<&'static str> {
-    files
-        .binary_search_by(|file| file.path.cmp(path))
-        .ok()
-        .and_then(|index| std::str::from_utf8(files[index].bytes).ok())
+    athleticstandard_core::assets::find_text(MAPPING_FILES, &wanted)
 }
 
 /// Where a mapping or calculation file came from.
@@ -140,10 +115,7 @@ pub fn resolve_calculation(name: &str, cwd: &Path) -> Result<ResolvedAsset> {
 }
 
 /// `name.replace(/\.md$/, "").split(/[\\/]/).pop()`.
-fn calculation_name(name: &str) -> &str {
-    let name = name.strip_suffix(".md").unwrap_or(name);
-    name.rsplit(['/', '\\']).next().unwrap_or(name)
-}
+use athleticstandard_core::assets::calculation_name;
 
 /// Node's `path.resolve(cwd, name)`: join, then remove `.` and `..` without
 /// reading the file system.

@@ -17,17 +17,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Datelike, TimeZone, Utc};
 use chrono_tz::Tz;
-use rusqlite::types::Value as Sql;
-use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::definition::shipped_method;
+use super::reader::{CalculationReader, InputRequest, PeriodRequest, RangeInput as Input};
 use super::record::parse_millis;
+use crate::calendar::{resolve_calendar_range_with, CalendarRangeRequest};
 use crate::error::{Error, Result};
 use crate::json::{self, Value};
 use crate::model::{point_measurement_unit, series_quantity_unit, EvidenceReference, PointMeasurementType};
 use crate::model::{ProviderReportingPeriodType, SeriesQuantity};
-use crate::view::calendar::{resolve_calendar_range_in, CalendarRangeRequest};
 
 /// `ath-runtime-v2` adds daily means, trend precision, paired source days,
 /// a correlation minimum, and drift sample counts (D244).
@@ -343,18 +342,6 @@ pub struct CalculationReceipt {
     pub provider_period_type: Option<ProviderReportingPeriodType>,
 }
 
-/// One accepted input row.
-#[derive(Debug, Clone)]
-struct Input {
-    record_id: String,
-    revision: u64,
-    source_id: String,
-    recorded_at: String,
-    value: f64,
-    unit: String,
-    period: Option<Value>,
-}
-
 /// The fully resolved request the arithmetic runs on.
 struct Request<'a> {
     options: &'a CalculateOptions,
@@ -397,42 +384,42 @@ pub fn known_measurement_unit(quantity: &str) -> Result<&'static str> {
     })
 }
 
-/// Run a named range calculation. Reading never writes athlete data.
-/// Outside the library, use `calculate::calculate_range`.
-pub(crate) fn calculate(connection: &Connection, options: &CalculateOptions) -> Result<CalculationReceipt> {
+/// Run a named range calculation on what `reader` holds. Reading never
+/// writes athlete data. Every input comes from the one reader.
+pub fn calculate<R: CalculationReader>(reader: &R, options: &CalculateOptions) -> Result<CalculationReceipt, R::Error> {
     let operation = options.operation;
     let kind = options.record_kind;
     let period_summary = operation == Operation::ProviderPeriodSummary;
     if !period_summary && kind == RecordKind::SessionSummary {
-        return Err(Error::other("session-summary records require the provider-period-summary operation"));
+        return Err(Error::other("session-summary records require the provider-period-summary operation").into());
     }
     if period_summary && options.provider_period_type.is_none() {
-        return Err(Error::other("provider-period-summary needs --period-type <provider-period-type>"));
+        return Err(Error::other("provider-period-summary needs --period-type <provider-period-type>").into());
     }
     if options.provider_period_type.is_some() && !period_summary {
-        return Err(Error::other("--period-type is used only with provider-period-summary"));
+        return Err(Error::other("--period-type is used only with provider-period-summary").into());
     }
     if operation == Operation::WorkoutDrift && options.workout_session_id.is_none() {
-        return Err(Error::other("workout-drift needs --session <workout-session-id>"));
+        return Err(Error::other("workout-drift needs --session <workout-session-id>").into());
     }
     if operation == Operation::CompareSources && (options.source_id.is_none() || options.compare_source_id.is_none()) {
-        return Err(Error::other("compare-sources needs --source and --compare-source"));
+        return Err(Error::other("compare-sources needs --source and --compare-source").into());
     }
     if operation == Operation::Correlation && options.other_quantity.is_none() {
-        return Err(Error::other("correlation needs --other-quantity"));
+        return Err(Error::other("correlation needs --other-quantity").into());
     }
     let needs_calendar = !period_summary
         && operation != Operation::WorkoutDrift
         && (options.group != Group::None || operation == Operation::Coverage || operation == Operation::Correlation);
     let (from, to, time_zone) = if needs_calendar {
-        let range = resolve_calendar_range_in(
-            connection,
+        let range = resolve_calendar_range_with(
             &CalendarRangeRequest {
                 from: options.from.clone(),
                 to: options.to.clone(),
                 time_zone: options.time_zone.clone(),
                 raw: false,
             },
+            || reader.saved_time_zone(),
         )?;
         (range.from, range.to, range.time_zone.or_else(|| options.time_zone.clone()))
     } else {
@@ -457,21 +444,22 @@ pub(crate) fn calculate(connection: &Connection, options: &CalculateOptions) -> 
         expected_other_unit,
         method: shipped_method(operation.as_str()),
     };
-    run(connection, &request)
+    run(reader, &request)
 }
 
-fn run(connection: &Connection, request: &Request<'_>) -> Result<CalculationReceipt> {
+fn run<R: CalculationReader>(reader: &R, request: &Request<'_>) -> Result<CalculationReceipt, R::Error> {
     let options = request.options;
     let quantity = options.quantity.as_str();
     let kind = options.record_kind;
     if let Some(period_type) = options.provider_period_type {
-        let inputs = read_period(connection, request, quantity, period_type)?;
+        let inputs = read_period(reader, request, quantity, period_type)?;
         if inputs.is_empty() {
             return Err(Error::other(format!(
                 "No current {} {quantity} records matched {}",
                 kind.as_str(),
                 period_type.as_str()
-            )));
+            ))
+            .into());
         }
         let unit = one_unit(&inputs, None)?;
         let method = request.method_or(
@@ -492,14 +480,14 @@ fn run(connection: &Connection, request: &Request<'_>) -> Result<CalculationRece
         ));
     }
     if options.operation == Operation::WorkoutDrift {
-        return workout_drift(connection, request);
+        return workout_drift(reader, request);
     }
-    let inputs = read_inputs(connection, request, quantity, options.source_id.as_deref(), None)?;
+    let inputs = read_inputs(reader, request, quantity, options.source_id.as_deref(), None)?;
     if inputs.is_empty() {
         return Err(Error::other(format!(
             "No current {} {quantity} records with an instant matched. Date-only records require provider-period-summary.",
             kind.as_str()
-        )));
+        )).into());
     }
     let unit = one_unit(&inputs, request.expected_unit)?;
     let manual = ["manual sources excluded"];
@@ -507,7 +495,7 @@ fn run(connection: &Connection, request: &Request<'_>) -> Result<CalculationRece
         Operation::Summary | Operation::Baseline => {
             let mut result = Vec::new();
             let daily_zone = if options.operation == Operation::Baseline && options.group == Group::None {
-                day_zone(connection, request)?
+                day_zone(reader, request)?
             } else {
                 None
             };
@@ -559,43 +547,32 @@ fn run(connection: &Connection, request: &Request<'_>) -> Result<CalculationRece
                 .method_or("ordinary least-squares slope against elapsed days, calculated separately per source");
             Ok(receipt(request, unit, &inputs, request.range(), method, CalculationResult::Trends(result), &manual))
         }
-        Operation::Coverage => coverage(request, unit, &inputs),
-        Operation::CompareSources => compare_sources(connection, request, unit, inputs),
-        Operation::Correlation => correlate(connection, request, unit, inputs),
+        Operation::Coverage => Ok(coverage(request, unit, &inputs)?),
+        Operation::CompareSources => compare_sources(reader, request, unit, inputs),
+        Operation::Correlation => correlate(reader, request, unit, inputs),
         Operation::WorkoutDrift | Operation::ProviderPeriodSummary => {
-            Err(Error::other(format!("Unsupported calculation operation: {}", options.operation.as_str())))
+            Err(Error::other(format!("Unsupported calculation operation: {}", options.operation.as_str())).into())
         }
     }
 }
 
-fn workout_drift(connection: &Connection, request: &Request<'_>) -> Result<CalculationReceipt> {
+fn workout_drift<R: CalculationReader>(reader: &R, request: &Request<'_>) -> Result<CalculationReceipt, R::Error> {
     let options = request.options;
     let session_id = options.workout_session_id.clone().unwrap_or_default();
     let not_a_session = || Error::other(format!("{session_id} is not a current workout session"));
-    let row: Option<(String, String, i64)> = connection
-        .query_row(
-            "SELECT records.record_type, record_revisions.record_json, records.is_deleted
-             FROM records
-             JOIN record_revisions ON record_revisions.record_id = records.record_id
-              AND record_revisions.revision = records.current_revision
-             WHERE records.record_id = ?1",
-            [&session_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )
-        .optional()?;
-    let Some((record_type, record_json, deleted)) = row else {
-        return Err(not_a_session());
+    let Some(session) = reader.current_record(&session_id)? else {
+        return Err(not_a_session().into());
     };
-    if deleted != 0 || record_type != "workout_session" {
-        return Err(not_a_session());
+    if session.record_type != "workout_session" {
+        return Err(not_a_session().into());
     }
-    let data = json::parse(&record_json)?;
+    let data = session.data;
     let start = data.get("start_at").and_then(Value::as_str).unwrap_or("").to_string();
     let end = data.get("end_at").and_then(Value::as_str).unwrap_or("").to_string();
     let window = (Some(start.clone()), Some(end.clone()));
-    let inputs = read_inputs(connection, request, &options.quantity, options.source_id.as_deref(), Some(window))?;
+    let inputs = read_inputs(reader, request, &options.quantity, options.source_id.as_deref(), Some(window))?;
     if inputs.len() < 2 {
-        return Err(Error::other("workout-drift needs at least two samples inside the session"));
+        return Err(Error::other("workout-drift needs at least two samples inside the session").into());
     }
     let unit = one_unit(&inputs, request.expected_unit)?;
     let start_ms = parse_ms(&start);
@@ -685,23 +662,23 @@ fn coverage(request: &Request<'_>, unit: String, inputs: &[Input]) -> Result<Cal
     ))
 }
 
-fn compare_sources(
-    connection: &Connection,
+fn compare_sources<R: CalculationReader>(
+    reader: &R,
     request: &Request<'_>,
     unit: String,
     mut inputs: Vec<Input>,
-) -> Result<CalculationReceipt> {
+) -> Result<CalculationReceipt, R::Error> {
     let options = request.options;
     let source_id = options.source_id.clone().unwrap_or_default();
     let compare_id = options.compare_source_id.clone().unwrap_or_default();
-    let other = read_inputs(connection, request, &options.quantity, Some(&compare_id), None)?;
+    let other = read_inputs(reader, request, &options.quantity, Some(&compare_id), None)?;
     if other.is_empty() {
-        return Err(Error::other(format!("No {} records matched --compare-source", options.quantity)));
+        return Err(Error::other(format!("No {} records matched --compare-source", options.quantity)).into());
     }
     one_unit(&other, Some(&unit)).or_else(|_| one_unit(&other, request.expected_unit))?;
     let left = summarize(&inputs.iter().map(|input| input.value).collect::<Vec<_>>());
     let right = summarize(&other.iter().map(|input| input.value).collect::<Vec<_>>());
-    let paired = match day_zone(connection, request)? {
+    let paired = match day_zone(reader, request)? {
         Some(zone) => {
             let left_days = daily_means(&inputs, &zone)?;
             let right_days = daily_means(&other, &zone)?;
@@ -734,17 +711,17 @@ fn compare_sources(
     ))
 }
 
-fn correlate(
-    connection: &Connection,
+fn correlate<R: CalculationReader>(
+    reader: &R,
     request: &Request<'_>,
     unit: String,
     mut inputs: Vec<Input>,
-) -> Result<CalculationReceipt> {
+) -> Result<CalculationReceipt, R::Error> {
     let options = request.options;
     let other_quantity = options.other_quantity.clone().unwrap_or_default();
     let zone = request.time_zone()?;
     let other_source = options.compare_source_id.as_deref().or(options.source_id.as_deref());
-    let other = read_inputs(connection, request, &other_quantity, other_source, None)?;
+    let other = read_inputs(reader, request, &other_quantity, other_source, None)?;
     one_unit(&other, request.expected_other_unit)?;
     let left = daily_means(&inputs, zone)?;
     let right = daily_means(&other, zone)?;
@@ -782,107 +759,30 @@ fn correlate(
     ))
 }
 
-/// One branch of the union: a typed table's rows for a quantity, with the
-/// source and window filters inside the branch so each uses its lookup index.
-fn branch(
-    table: &str,
-    quantity_column: &str,
-    require_instant: bool,
-    source: Option<&str>,
-    window: (&Option<String>, &Option<String>),
-    args: &mut Vec<Sql>,
-    quantity: &str,
-) -> String {
-    let mut conditions = vec![format!("{table}.{quantity_column} = ?")];
-    args.push(Sql::Text(quantity.to_string()));
-    if require_instant {
-        conditions.push(format!("{table}.recorded_at IS NOT NULL"));
-    }
-    if let Some(source) = source {
-        conditions.push(format!("{table}.source_id = ?"));
-        args.push(Sql::Text(source.to_string()));
-    }
-    if let Some(from) = window.0 {
-        conditions.push(format!("{table}.recorded_at >= ?"));
-        args.push(Sql::Text(from.clone()));
-    }
-    if let Some(to) = window.1 {
-        conditions.push(format!("{table}.recorded_at <= ?"));
-        args.push(Sql::Text(to.clone()));
-    }
-    format!(
-        "SELECT {table}.record_id, {table}.source_id, {table}.recorded_at, {table}.standard_value, {table}.standard_unit
-         FROM {table} WHERE {}",
-        conditions.join(" AND ")
-    )
-}
-
 /// Current, non-manual rows with an instant, ordered by source, time, and ID.
-fn read_inputs(
-    connection: &Connection,
+fn read_inputs<R: CalculationReader>(
+    reader: &R,
     request: &Request<'_>,
     quantity: &str,
     source: Option<&str>,
     window: Option<(Option<String>, Option<String>)>,
-) -> Result<Vec<Input>> {
-    let (sql, args) = inputs_sql(request, quantity, source, window);
-    let mut statement = connection.prepare(&sql)?;
-    let rows = statement
-        .query_map(rusqlite::params_from_iter(args), |row| {
-            Ok(Input {
-                record_id: row.get(0)?,
-                revision: row.get::<_, i64>(1)? as u64,
-                source_id: row.get(2)?,
-                recorded_at: row.get(3)?,
-                value: row.get(4)?,
-                unit: row.get(5)?,
-                period: None,
-            })
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
+) -> Result<Vec<Input>, R::Error> {
+    let (from, to) = window.unwrap_or_else(|| (request.from.clone(), request.to.clone()));
+    let rows = reader.range_inputs(&InputRequest {
+        record_kind: request.options.record_kind,
+        quantity,
+        source_id: source,
+        from: from.as_deref(),
+        to: to.as_deref(),
+        limit: MAX_RUNTIME_INPUTS + 1,
+    })?;
     refuse_too_many(rows.len())?;
-    crate::package::failpoint!("calculate.after_inputs");
+    reader.after_inputs_read()?;
     Ok(rows)
 }
 
-/// The SQL and arguments that read instant inputs. Only typed columns are
-/// read, and each union branch filters inside itself so it can use its
-/// lookup index; no stored record JSON is scanned.
-fn inputs_sql(
-    request: &Request<'_>,
-    quantity: &str,
-    source: Option<&str>,
-    window: Option<(Option<String>, Option<String>)>,
-) -> (String, Vec<Sql>) {
-    let (from, to) = window.unwrap_or_else(|| (request.from.clone(), request.to.clone()));
-    let bounds = (&from, &to);
-    let mut args = Vec::new();
-    let values_sql = match request.options.record_kind {
-        RecordKind::ProviderScore => branch("provider_scores", "metric", true, source, bounds, &mut args, quantity),
-        RecordKind::ProviderSummary => {
-            branch("provider_summaries", "summary_type", true, source, bounds, &mut args, quantity)
-        }
-        _ => {
-            let points = branch("point_measurements", "quantity", true, source, bounds, &mut args, quantity);
-            let samples = branch("measurement_samples", "quantity", false, source, bounds, &mut args, quantity);
-            format!("{points} UNION ALL {samples}")
-        }
-    };
-    args.push(Sql::Integer(MAX_RUNTIME_INPUTS as i64 + 1));
-    let sql = format!(
-        "SELECT values_by_record.record_id, records.current_revision, values_by_record.source_id,
-                values_by_record.recorded_at, values_by_record.standard_value, values_by_record.standard_unit
-         FROM ({values_sql}) AS values_by_record
-         JOIN records ON records.record_id = values_by_record.record_id
-         JOIN sources ON sources.record_id = values_by_record.source_id
-         WHERE records.is_deleted = 0 AND sources.source_type <> 'manual'
-         ORDER BY values_by_record.source_id, values_by_record.recorded_at, values_by_record.record_id
-         LIMIT ?"
-    );
-    (sql, args)
-}
-
-fn refuse_too_many(count: usize) -> Result<()> {
+/// The published refusal for more than `MAX_RUNTIME_INPUTS` inputs.
+pub fn refuse_too_many(count: usize) -> Result<()> {
     if count > MAX_RUNTIME_INPUTS {
         return Err(Error::refused(format!(
             "Calculation matched more than {MAX_RUNTIME_INPUTS} records. Narrow --from and --to."
@@ -892,108 +792,26 @@ fn refuse_too_many(count: usize) -> Result<()> {
 }
 
 /// Current, non-manual rows that carry the requested provider period type.
-fn read_period(
-    connection: &Connection,
+fn read_period<R: CalculationReader>(
+    reader: &R,
     request: &Request<'_>,
     quantity: &str,
     period_type: ProviderReportingPeriodType,
-) -> Result<Vec<Input>> {
-    let (values_sql, mut args): (&str, Vec<Sql>) = match request.options.record_kind {
-        RecordKind::ProviderScore => (
-            "SELECT provider_scores.record_id, provider_scores.source_id, provider_scores.standard_value, provider_scores.standard_unit
-             FROM provider_scores WHERE provider_scores.metric = ?",
-            vec![Sql::Text(quantity.into())],
-        ),
-        RecordKind::ProviderSummary => (
-            "SELECT provider_summaries.record_id, provider_summaries.source_id, provider_summaries.standard_value, provider_summaries.standard_unit
-             FROM provider_summaries WHERE provider_summaries.summary_type = ?",
-            vec![Sql::Text(quantity.into())],
-        ),
-        RecordKind::SessionSummary => (
-            "SELECT sleep_sessions.record_id, sleep_sessions.source_id,
-                    CAST(json_extract(summary.value, '$.standard_value') AS REAL) AS standard_value,
-                    CAST(json_extract(summary.value, '$.standard_unit') AS TEXT) AS standard_unit
-             FROM sleep_sessions JOIN json_each(sleep_sessions.data_json, '$.source_reported_summaries') AS summary
-             WHERE json_extract(summary.value, '$.summary_type') = ?
-             UNION ALL
-             SELECT workout_sessions.record_id, workout_sessions.source_id,
-                    CAST(json_extract(summary.value, '$.standard_value') AS REAL),
-                    CAST(json_extract(summary.value, '$.standard_unit') AS TEXT)
-             FROM workout_sessions JOIN json_each(workout_sessions.data_json, '$.source_reported_summaries') AS summary
-             WHERE json_extract(summary.value, '$.summary_type') = ?",
-            vec![Sql::Text(quantity.into()), Sql::Text(quantity.into())],
-        ),
-        RecordKind::Measurement => (
-            "SELECT point_measurements.record_id, point_measurements.source_id, point_measurements.standard_value, point_measurements.standard_unit
-             FROM point_measurements WHERE point_measurements.quantity = ?
-             UNION ALL
-             SELECT measurement_samples.record_id, measurement_samples.source_id, measurement_samples.standard_value, measurement_samples.standard_unit
-             FROM measurement_samples WHERE measurement_samples.quantity = ?",
-            vec![Sql::Text(quantity.into()), Sql::Text(quantity.into())],
-        ),
-    };
-    let mut conditions = vec![
-        "records.is_deleted = 0".to_string(),
-        "sources.source_type <> 'manual'".to_string(),
-        "provider_reporting_periods.period_type = ?".to_string(),
-    ];
-    args.push(Sql::Text(period_type.as_str().into()));
-    if let Some(source) = &request.options.source_id {
-        conditions.push("values_by_record.source_id = ?".into());
-        args.push(Sql::Text(source.clone()));
-    }
-    let period_key = "COALESCE(provider_reporting_periods.provider_date, provider_reporting_periods.start_at)";
-    if let Some(from) = &request.from {
-        conditions.push(format!("{period_key} >= ?"));
-        args.push(Sql::Text(from.clone()));
-    }
-    if let Some(to) = &request.to {
-        conditions.push(format!("{period_key} <= ?"));
-        args.push(Sql::Text(to.clone()));
-    }
-    args.push(Sql::Integer(MAX_RUNTIME_INPUTS as i64 + 1));
-    let sql = format!(
-        "WITH values_by_record AS ({values_sql})
-         SELECT values_by_record.record_id, records.current_revision, values_by_record.source_id,
-                values_by_record.standard_value, values_by_record.standard_unit, provider_reporting_periods.period_json
-         FROM values_by_record
-         JOIN records ON records.record_id = values_by_record.record_id
-         JOIN sources ON sources.record_id = values_by_record.source_id
-         JOIN provider_reporting_periods ON provider_reporting_periods.owner_record_id = values_by_record.record_id
-         WHERE {}
-         ORDER BY values_by_record.source_id, {period_key}, values_by_record.record_id
-         LIMIT ?",
-        conditions.join(" AND ")
-    );
-    let mut statement = connection.prepare(&sql)?;
-    let rows = statement
-        .query_map(rusqlite::params_from_iter(args), |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, f64>(3)?,
-                row.get::<_, String>(4)?,
-                row.get::<_, String>(5)?,
-            ))
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
+) -> Result<Vec<Input>, R::Error> {
+    let mut rows = reader.period_inputs(&PeriodRequest {
+        record_kind: request.options.record_kind,
+        quantity,
+        period_type,
+        source_id: request.options.source_id.as_deref(),
+        from: request.from.as_deref(),
+        to: request.to.as_deref(),
+        limit: MAX_RUNTIME_INPUTS + 1,
+    })?;
     refuse_too_many(rows.len())?;
-    rows.into_iter()
-        .map(|(record_id, revision, source_id, value, unit, period_json)| {
-            let period = json::parse(&period_json)?;
-            let recorded_at = period_sort(&period);
-            Ok(Input {
-                record_id,
-                revision: revision as u64,
-                source_id,
-                recorded_at,
-                value,
-                unit,
-                period: Some(period),
-            })
-        })
-        .collect()
+    for row in &mut rows {
+        row.recorded_at = row.period.as_ref().map(period_sort).unwrap_or_default();
+    }
+    Ok(rows)
 }
 
 fn summarize(values: &[f64]) -> NumericSummary {
@@ -1114,10 +932,10 @@ fn grouped(inputs: &[&Input], group: Group, zone: &str) -> Result<Vec<GroupSumma
 
 /// The time zone for calendar days: the request's, else the athlete
 /// profile's. None when neither is set.
-fn day_zone(connection: &Connection, request: &Request<'_>) -> Result<Option<String>> {
+fn day_zone<R: CalculationReader>(reader: &R, request: &Request<'_>) -> Result<Option<String>, R::Error> {
     match &request.time_zone {
         Some(zone) => Ok(Some(zone.clone())),
-        None => crate::view::calendar::saved_time_zone(connection),
+        None => reader.saved_time_zone(),
     }
 }
 
@@ -1226,7 +1044,7 @@ fn one_unit(inputs: &[Input], expected: Option<&str>) -> Result<String> {
 /// The local date of an instant. The 2.1.0 range arithmetic read the
 /// timezone name exactly, so a name in another letter case is refused here.
 fn calendar_date(timestamp: &str, zone: &str) -> Result<String> {
-    let tz: Tz = zone.parse().map_err(|_| crate::view::calendar::not_a_time_zone(zone))?;
+    let tz: Tz = zone.parse().map_err(|_| crate::calendar::not_a_time_zone(zone))?;
     let instant = DateTime::parse_from_rfc3339(timestamp).map_err(|error| Error::other(error.to_string()))?;
     Ok(instant.with_timezone(&tz).format("%Y-%m-%d").to_string())
 }
@@ -1254,7 +1072,9 @@ fn start_of_week(date: &str) -> String {
     (parsed - chrono::Duration::days(i64::from(day))).format("%Y-%m-%d").to_string()
 }
 
-fn period_sort(period: &Value) -> String {
+/// The sort key of a provider reporting period: its date, else its start,
+/// else its provider ID.
+pub fn period_sort(period: &Value) -> String {
     ["provider_date", "start_at", "provider_period_id"]
         .iter()
         .find_map(|key| period.get(*key).and_then(Value::as_str))
@@ -1310,63 +1130,4 @@ pub fn render_calculation_value(receipt: &Value) -> String {
         None => "undefined".to_string(),
     });
     lines.join("\n")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::store::{CreateOptions, Store};
-
-    fn query_plan(connection: &Connection, sql: &str, args: Vec<Sql>) -> Vec<String> {
-        let mut statement = connection.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
-        statement
-            .query_map(rusqlite::params_from_iter(args), |row| row.get::<_, String>(3))
-            .unwrap()
-            .map(std::result::Result::unwrap)
-            .collect()
-    }
-
-    #[test]
-    fn bounded_inputs_use_lookup_indexes_and_never_read_stored_json() {
-        let directory = crate::files::make_temporary_directory("ath-plan-").unwrap();
-        let store = Store::create(directory.join("plan.ath.sqlite"), CreateOptions::default()).unwrap();
-        for (kind, quantity, tables) in [
-            (RecordKind::Measurement, "hrv_rmssd", vec!["point_measurements", "measurement_samples"]),
-            (RecordKind::ProviderScore, "recovery", vec!["provider_scores"]),
-            (RecordKind::ProviderSummary, "sleep_need", vec!["provider_summaries"]),
-        ] {
-            for (source, from, to) in
-                [(None, None, None), (Some("s"), Some("2026-01-01T00:00:00.000Z"), Some("2026-02-01T00:00:00.000Z"))]
-            {
-                let mut options = CalculateOptions::new(Operation::Summary, quantity);
-                options.record_kind = kind;
-                let request = Request {
-                    options: &options,
-                    from: from.map(str::to_string),
-                    to: to.map(str::to_string),
-                    time_zone: None,
-                    expected_unit: None,
-                    expected_other_unit: None,
-                    method: String::new(),
-                };
-                let (sql, args) = inputs_sql(&request, quantity, source, None);
-                let plan = query_plan(store.connection(), &sql, args);
-                let text = plan.join("\n");
-                for table in &tables {
-                    assert!(
-                        plan.iter()
-                            .any(|step| step.starts_with(&format!("SEARCH {table} USING INDEX {table}_lookup_idx"))),
-                        "{table} does not use its lookup index:\n{text}"
-                    );
-                    assert!(
-                        !plan.iter().any(|step| step.starts_with(&format!("SCAN {table}"))),
-                        "{table} is scanned:\n{text}"
-                    );
-                }
-                assert!(!text.contains("record_revisions"), "stored JSON is read:\n{text}");
-            }
-        }
-        drop(store);
-        std::fs::remove_dir_all(directory).unwrap();
-    }
 }

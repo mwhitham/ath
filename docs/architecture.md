@@ -24,13 +24,16 @@ Paths below are relative to the repository root.
 | SQLite connections, the one record encoder, writes, reads, migrations, backup, check, repair, stats | `src/store/` | model, files |
 | Provider imports: detection, readers, matching, staging, preview, apply | `src/import/` | model, store, files |
 | Complete JSON packages, conflicts, attachments, erasure | `src/package/` | model, store, files |
-| Calculations and their receipts | `src/calculate/` | model, store |
-| Series and record views, calendar ranges | `src/view/` | model, store |
+| Calculation settings, methods, range arithmetic, receipts, threshold outcomes, and the memory reader | `core/src/calculate/` | model, calendar, thresholds |
+| The SQLite calculation reader, the reads of recordings, intensity references, and threshold windows, and the database entry points (`ath apply`, `ath calculate`) | `src/calculate/` | core, store |
+| Calendar days, timezones, and range bounds | `core/src/calendar.rs` | model |
+| Series and record views, the saved profile timezone | `src/view/` | model, store |
 | Prediction evidence, grading, backtest | `src/prediction/` | model, store, calculate |
 | `ath log` planning | `src/log.rs` | model, store |
 | Optional network and system services: password store, model gateways, updates, the Garmin pull, and a local copy of a hosted record (browser sign-in and sync, D313) | `src/runtime/` | model, import, package |
 | Partial packages and the sync merge two copies of one record share | `src/package/sync.rs` | store |
-| Shipped skills and mappings built into the program | `src/assets/` | files |
+| Shipped skills, embedded on every platform | `core/src/assets.rs` | nothing |
+| Installed skill copies and shipped mappings | `src/assets/` | core, files |
 | Limits on untrusted input | `src/input_policy.rs` | nothing |
 | Arguments, help, prompts, rendering | `src/cli/` | everything above |
 | The npm launcher, JavaScript client, and Zod compatibility facade | `packages/npm/` | the `ath` executable |
@@ -57,6 +60,16 @@ Rules that keep this table true:
   (`src/package/zipped.rs`), and the protocol operations that use them. The phone storage binding builds the library without it, so
   the store, packages, calculations, and views must not depend on those
   modules (D327). `mobile/tests/dependencies.rs` checks the result.
+- A calculation reads only through `CalculationReader` (D326). Its SQL lives
+  in `src/calculate/sqlite.rs`, with the 3.0.0 reads of recordings, intensity
+  references, and threshold windows in `src/calculate/recorded.rs`,
+  `recorded_inputs.rs`, and `window.rs`. `core/src/calculate/memory.rs`
+  answers the same requests from supplied records, and refuses the 3.0.0
+  recording and threshold requests, which need a database.
+  `tests/calculate_readers.rs` runs every worked example and every case in
+  `tests/calculation_support/cases.rs` on both readers and compares the
+  complete results. A new filter in one reader needs the same filter in the
+  other and a case that exercises it.
 - `protocol::run_in_process` runs a protocol operation on a store the caller
   holds open. The phone binding uses it, so phone edits get the same handlers
   as the npm client.

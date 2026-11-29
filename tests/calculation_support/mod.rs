@@ -27,11 +27,18 @@
 //!   unless `authorship` is given.
 //! - `planned_session`: data fields as written, with optional
 //!   `completed_workout` (the `id` of a workout); the athlete authors it.
+//! - `provider_score`: `metric`, `value`, `unit`, optional `at`, `scale`, and
+//!   any other data fields. `provider_summary`: the same with `summary_type`.
 //!
 //! Any record may name a second `source` (`"source": "b"`); it gets its own
-//! wearable source.
+//! wearable source. A source whose name starts with `manual` is a manual
+//! source. `"deleted": true` deletes the record after it is written, and
+//! `{"delete": "<id>"}` deletes an earlier record, such as `source:b`, and
+//! `{"correct": "<id>", "data": {...}}` replaces some of its data fields.
 
 #![allow(dead_code)]
+
+pub mod cases;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -120,7 +127,8 @@ impl Lab {
             return id.clone();
         }
         let id = self.id(&format!("source:{name}"));
-        let data = json!({ "source_type": "wearable", "data_writer": format!("Device {name}"), "data_route": "test" });
+        let source_type = if name.starts_with("manual") { "manual" } else { "wearable" };
+        let data = json!({ "source_type": source_type, "data_writer": format!("Device {name}"), "data_route": "test" });
         self.create(RecordType::Source, &id, data, None, tool());
         self.sources.insert(name.to_string(), id.clone());
         id
@@ -177,6 +185,69 @@ impl Lab {
     }
 
     pub fn write_one(&mut self, record: &serde_json::Value) {
+        if let Some(short) = record.get("delete").and_then(|value| value.as_str()) {
+            let id = self.id(short);
+            self.delete(&id);
+            return;
+        }
+        if let Some(short) = record.get("correct").and_then(|value| value.as_str()) {
+            let id = self.id(short);
+            self.correct(&id, &record["data"]);
+            return;
+        }
+        self.write_record(record);
+        if record.get("deleted").and_then(|value| value.as_bool()) == Some(true) {
+            let id = self.id(record["id"].as_str().unwrap());
+            self.delete(&id);
+        }
+    }
+
+    /// Delete a current record, keeping its history.
+    fn delete(&mut self, id: &str) {
+        let revision = self.store.get_record(id).unwrap().expect("a record to delete").current_revision;
+        let deletion = athleticstandard::store::Deletion {
+            record_id: id.to_string(),
+            expected_revision: revision,
+            deleted_by: tool(),
+            deleted_at: Some("2026-01-02T00:00:00.000Z".to_string()),
+        };
+        self.store.apply(Changes { deletions: vec![deletion], ..Changes::default() }).unwrap();
+    }
+
+    /// Replace some data fields of a current record with a correction, so its
+    /// revision advances.
+    fn correct(&mut self, id: &str, fields: &serde_json::Value) {
+        let current = self.store.get_record(id).unwrap().expect("a record to correct");
+        let mut data: serde_json::Value = serde_json::from_str(&current.data.to_json()).unwrap();
+        for (key, value) in fields.as_object().expect("fields to replace") {
+            data[key] = value.clone();
+        }
+        let value: Value = json::parse(&data.to_string()).unwrap();
+        let correction = athleticstandard::store::Correction {
+            record_id: id.to_string(),
+            expected_revision: current.current_revision,
+            data: RecordData::decode(current.record_type(), &value).unwrap(),
+            extensions: athleticstandard::store::ExtensionsUpdate::Keep,
+            changed_by: tool(),
+            became_known_at: Some("2026-01-03T00:00:00.000Z".to_string()),
+            became_known_at_basis: athleticstandard::model::BecameKnownAtBasis::LocalWrite,
+            stale_style: athleticstandard::store::write::StaleStyle::Revision,
+        };
+        self.store.apply(Changes { corrections: vec![correction], ..Changes::default() }).unwrap();
+    }
+
+    /// Every record as current-record JSON, deleted ones included, in creation
+    /// order: what an app supplies to a memory snapshot.
+    pub fn current_records(&self) -> Value {
+        let options = athleticstandard::store::read::ListOptions {
+            record_type: None,
+            include_deleted: true,
+            limit: athleticstandard::store::read::MAX_LIST_LIMIT,
+        };
+        Value::Array(self.store.list_records(&options).unwrap().iter().map(|record| record.to_value()).collect())
+    }
+
+    fn write_record(&mut self, record: &serde_json::Value) {
         let kind = record["record_type"].as_str().unwrap();
         let id = self.id(record["id"].as_str().unwrap());
         let source_name = record.get("source").and_then(|value| value.as_str()).unwrap_or("a").to_string();
@@ -197,7 +268,9 @@ impl Lab {
                     "input_timestamp": receipt(&when),
                     "value": { "standard_value": value, "standard_unit": unit, "input_value": value, "input_unit": unit }
                 });
-                for (key, extra) in rest(record, &["id", "record_type", "quantity", "at", "value", "basis", "source"]) {
+                for (key, extra) in
+                    rest(record, &["id", "record_type", "quantity", "at", "value", "basis", "source", "deleted"])
+                {
                     data[key] = extra;
                 }
                 if let Some(basis) = record.get("basis") {
@@ -213,7 +286,7 @@ impl Lab {
             "sleep_session" | "workout_session" => {
                 let source = self.source(&source_name);
                 let (start, end) = (at("start").unwrap(), at("end").unwrap());
-                let mut data = rest(record, &["id", "record_type", "start", "end", "source"]);
+                let mut data = rest(record, &["id", "record_type", "start", "end", "source", "deleted"]);
                 data.insert("source_id".into(), json!(source));
                 data.insert("received_at".into(), json!(end));
                 data.insert("received_at_basis".into(), json!("import_time"));
@@ -228,7 +301,7 @@ impl Lab {
             }
             "athlete_report" => {
                 let when = at("at").unwrap();
-                let mut data = rest(record, &["id", "record_type", "at", "workout"]);
+                let mut data = rest(record, &["id", "record_type", "at", "workout", "deleted"]);
                 data.insert("reported_at".into(), json!(when));
                 data.insert("input_reported_at".into(), receipt(&when));
                 data.entry("reported_via").or_insert(json!("text"));
@@ -238,7 +311,7 @@ impl Lab {
                 self.create(RecordType::AthleteReport, &id, serde_json::Value::Object(data), None, athlete());
             }
             "athlete_profile" => {
-                let data = rest(record, &["id", "record_type"]);
+                let data = rest(record, &["id", "record_type", "deleted"]);
                 self.create(RecordType::AthleteProfile, &id, serde_json::Value::Object(data), None, athlete());
             }
             "benchmark_result" => {
@@ -369,6 +442,39 @@ impl Lab {
                 };
                 self.create(record_type, &id, serde_json::Value::Object(data), None, athlete());
             }
+            "provider_score" | "provider_summary" => {
+                let source = self.source(&source_name);
+                let key = if kind == "provider_score" { "metric" } else { "summary_type" };
+                let value = &record["value"];
+                let unit = record["unit"].as_str().unwrap();
+                let mut data = rest(record, &["id", "record_type", "at", "value", "unit", "source", "deleted"]);
+                data.insert("source_id".into(), json!(source));
+                data.insert("received_at".into(), json!("2026-01-01T00:00:00.000Z"));
+                data.insert("received_at_basis".into(), json!("import_time"));
+                data.insert(
+                    "value".into(),
+                    json!({ "standard_value": value, "standard_unit": unit, "input_value": value, "input_unit": unit }),
+                );
+                match at("at") {
+                    Some(when) => {
+                        data.insert("recorded_at".into(), json!(when));
+                        data.insert("input_timestamp".into(), receipt(&when));
+                    }
+                    None => {
+                        data.insert(
+                            "input_timestamp".into(),
+                            json!({ "timestamp_missing_reason": "not_provided_by_source", "utc_offset_missing_reason": "not_provided_by_source" }),
+                        );
+                    }
+                }
+                if kind == "provider_score" {
+                    data.entry("scale").or_insert(json!("0-100"));
+                }
+                assert!(data.contains_key(key), "a {kind} needs {key}");
+                let record_type =
+                    if kind == "provider_score" { RecordType::ProviderScore } else { RecordType::ProviderSummary };
+                self.create(record_type, &id, serde_json::Value::Object(data), None, tool());
+            }
             other => panic!("the lab does not write {other}"),
         }
     }
@@ -446,6 +552,15 @@ impl Lab {
     /// (names), `other_quantity`, `session` (a short ID), `from`, `to`,
     /// `time_zone`, `group`, and `period_type`.
     pub fn calculate(&mut self, request: &serde_json::Value) -> serde_json::Value {
+        let options = self.options(request);
+        match calculate::calculate_range(&self.store, &options) {
+            Ok(receipt) => serde_json::from_str(&json::encode(&receipt)).unwrap(),
+            Err(error) => json!({ "error": error.to_string() }),
+        }
+    }
+
+    /// The range options for a short request, with full IDs.
+    pub fn options(&mut self, request: &serde_json::Value) -> athleticstandard::calculate::CalculateOptions {
         use athleticstandard::calculate::{CalculateOptions, Group, Operation, RecordKind};
         let text = |key: &str| request.get(key).and_then(|value| value.as_str()).map(str::to_string);
         let mut options = CalculateOptions::new(
@@ -467,10 +582,7 @@ impl Lab {
         }
         options.provider_period_type =
             text("period_type").map(|kind| athleticstandard::model::ProviderReportingPeriodType::parse(&kind).unwrap());
-        match calculate::calculate_range(&self.store, &options) {
-            Ok(receipt) => serde_json::from_str(&json::encode(&receipt)).unwrap(),
-            Err(error) => json!({ "error": error.to_string() }),
-        }
+        options
     }
 
     /// Save a verified copy of the database to `destination`.

@@ -6,12 +6,12 @@
 //! result is null; nothing is guessed. Some calculations also read other
 //! current records of the same source. Nothing is written.
 
-use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::definition::{CalculationFile, OneRecordCalculation};
 use super::methods::{self, Profile, SeriesSample};
 use super::range::{ReceiptInput, MAX_RECEIPT_REFERENCES};
+use super::reader::{CalculationReader, HeartRateRequest, MeasurementType, RelatedRequest, SessionType};
 use crate::error::{Error, Result};
 use crate::json::{self, Map, Value};
 use crate::model::{time, EvidenceReference};
@@ -143,69 +143,30 @@ pub struct RecordedInputs {
     pub resolved_targets: Vec<Option<super::workout_ops::ResolvedTarget>>,
 }
 
-/// A current, not deleted record's stored data.
-pub(crate) fn stored_record(connection: &Connection, record_id: &str) -> Result<StoredRecord> {
-    let row: Option<(String, String, i64, String, Option<String>)> = connection
-        .query_row(
-            "SELECT records.record_id, records.record_type, records.current_revision, record_revisions.record_json,
-                    record_revisions.extensions_json
-             FROM records
-             JOIN record_revisions
-               ON record_revisions.record_id = records.record_id
-              AND record_revisions.revision = records.current_revision
-             WHERE records.record_id = ?1 AND records.is_deleted = 0",
-            [record_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
-        )
-        .optional()?;
-    let Some((record_id, record_type, revision, record_json, extensions_json)) = row else {
-        return Err(Error::not_found(format!("record {record_id} was not found: Query returned no rows")));
-    };
-    let extensions = extensions_json.map(|text| json::parse(&text)).transpose()?;
-    Ok(StoredRecord { record_id, record_type, revision: revision as u64, data: json::parse(&record_json)?, extensions })
-}
-
-fn stored_records(connection: &Connection, sql: &str, args: &[&dyn rusqlite::ToSql]) -> Result<Vec<StoredRecord>> {
-    let mut statement = connection.prepare(sql)?;
-    let ids = statement.query_map(args, |row| row.get::<_, String>(0))?.collect::<std::result::Result<Vec<_>, _>>()?;
-    ids.iter().map(|id| stored_record(connection, id)).collect()
+/// A current, not deleted record, or the published refusal.
+pub fn stored_record<R: CalculationReader>(reader: &R, record_id: &str) -> Result<StoredRecord, R::Error> {
+    match reader.current_record(record_id)? {
+        Some(record) => Ok(record),
+        None => Err(Error::not_found(format!("record {record_id} was not found: Query returned no rows")).into()),
+    }
 }
 
 /// The other current records a change or regularity calculation compares
 /// against: same-source point measurements of the same quantity, or
 /// same-source sessions of the same type. The record itself is included.
-pub(crate) fn related_records(connection: &Connection, record: &StoredRecord) -> Result<Vec<StoredRecord>> {
+pub fn related_records<R: CalculationReader>(reader: &R, record: &StoredRecord) -> Result<Vec<StoredRecord>, R::Error> {
     let Some(source_id) = record.data.get("source_id").and_then(Value::as_str) else {
         return Ok(Vec::new());
     };
     match record.record_type.as_str() {
         "point_measurement" => {
             let quantity = record.data.get("quantity").and_then(Value::as_str).unwrap_or("");
-            stored_records(
-                connection,
-                "SELECT records.record_id
-                 FROM point_measurements
-                 JOIN records ON records.record_id = point_measurements.record_id
-                 WHERE point_measurements.source_id = ?1
-                   AND point_measurements.quantity = ?2
-                   AND records.is_deleted = 0
-                 ORDER BY point_measurements.recorded_at, records.record_id",
-                params![source_id, quantity],
-            )
+            reader.related_records(&RelatedRequest::PointsOfQuantity { source_id, quantity })
         }
         "sleep_session" | "workout_session" => {
-            let table = if record.record_type == "sleep_session" { "sleep_sessions" } else { "workout_sessions" };
-            stored_records(
-                connection,
-                &format!(
-                    "SELECT records.record_id
-                     FROM {table}
-                     JOIN records ON records.record_id = {table}.record_id
-                     WHERE {table}.source_id = ?1 AND records.is_deleted = 0
-                     ORDER BY records.created_at, records.record_id"
-                ),
-                params![source_id],
-            )
+            let session_type =
+                if record.record_type == "sleep_session" { SessionType::Sleep } else { SessionType::Workout };
+            reader.related_records(&RelatedRequest::SessionsOfSource { session_type, source_id })
         }
         _ => Ok(Vec::new()),
     }
@@ -213,7 +174,11 @@ pub(crate) fn related_records(connection: &Connection, record: &StoredRecord) ->
 
 /// Records of the same source, quantity, and record type for a change
 /// (D233), or same-source sleep sessions, inside the days a method can use.
-fn window_related(connection: &Connection, record: &StoredRecord, days: u32) -> Result<Vec<StoredRecord>> {
+fn window_related<R: CalculationReader>(
+    reader: &R,
+    record: &StoredRecord,
+    days: u32,
+) -> Result<Vec<StoredRecord>, R::Error> {
     let Some(source_id) = record.data.get("source_id").and_then(Value::as_str) else {
         return Ok(Vec::new());
     };
@@ -228,149 +193,103 @@ fn window_related(connection: &Connection, record: &StoredRecord, days: u32) -> 
     };
     match record.record_type.as_str() {
         "point_measurement" | "measurement_sample" => {
-            let table =
-                if record.record_type == "point_measurement" { "point_measurements" } else { "measurement_samples" };
+            let measurement_type = if record.record_type == "point_measurement" {
+                MeasurementType::Point
+            } else {
+                MeasurementType::Sample
+            };
             let quantity = record.data.get("quantity").and_then(Value::as_str).unwrap_or("");
             let (Some(from), Some(to)) = (bound("recorded_at", -span), bound("recorded_at", 86_400_000)) else {
                 return Ok(Vec::new());
             };
-            stored_records(
-                connection,
-                &format!(
-                    "SELECT records.record_id
-                     FROM {table}
-                     JOIN records ON records.record_id = {table}.record_id
-                     WHERE {table}.source_id = ?1 AND {table}.quantity = ?2
-                       AND {table}.recorded_at >= ?3 AND {table}.recorded_at <= ?4
-                       AND records.is_deleted = 0
-                     ORDER BY {table}.recorded_at, records.record_id"
-                ),
-                params![source_id, quantity, from, to],
-            )
+            reader.related_records(&RelatedRequest::MeasurementsInWindow {
+                measurement_type,
+                source_id,
+                quantity,
+                from: &from,
+                to: &to,
+            })
         }
         "sleep_session" => {
             let (Some(from), Some(to)) = (bound("start_at", -span), bound("end_at", 0)) else {
                 return Ok(Vec::new());
             };
-            stored_records(
-                connection,
-                "SELECT records.record_id
-                 FROM sleep_sessions
-                 JOIN records ON records.record_id = sleep_sessions.record_id
-                 WHERE sleep_sessions.source_id = ?1
-                   AND sleep_sessions.start_at >= ?2 AND sleep_sessions.start_at <= ?3
-                   AND records.is_deleted = 0
-                 ORDER BY sleep_sessions.start_at, records.record_id",
-                params![source_id, from, to],
-            )
+            reader.related_records(&RelatedRequest::SleepStartingInWindow { source_id, from: &from, to: &to })
         }
         _ => Ok(Vec::new()),
     }
 }
 
-/// The current athlete profile's time zone and sex.
-pub(crate) fn athlete_profile(connection: &Connection) -> Result<Profile> {
-    let json: Option<String> = connection
-        .query_row(
-            "SELECT record_revisions.record_json
-             FROM records
-             JOIN record_revisions
-               ON record_revisions.record_id = records.record_id
-              AND record_revisions.revision = records.current_revision
-             WHERE records.record_type = 'athlete_profile' AND records.is_deleted = 0
-             ORDER BY records.created_at, records.record_id
-             LIMIT 1",
-            [],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let Some(json) = json else {
-        return Ok(Profile::default());
-    };
-    let data = json::parse(&json)?;
-    let text = |key: &str| data.get(key).and_then(Value::as_str).map(str::to_string);
-    Ok(Profile {
-        time_zone: text("default_time_zone"),
-        sex: text("sex"),
-        birth_year: data.get("birth_year").and_then(Value::as_i64).map(|year| year as i32),
-    })
-}
-
 /// Heart-rate samples from the session's source inside the session.
-fn session_heart_rate(connection: &Connection, record: &StoredRecord) -> Result<Vec<SeriesSample>> {
+fn session_heart_rate<R: CalculationReader>(reader: &R, record: &StoredRecord) -> Result<Vec<SeriesSample>, R::Error> {
     let text = |key: &str| record.data.get(key).and_then(Value::as_str).map(str::to_string);
     let (Some(source_id), Some(start), Some(end)) = (text("source_id"), text("start_at"), text("end_at")) else {
         return Ok(Vec::new());
     };
-    let mut statement = connection.prepare(
-        "SELECT measurement_samples.recorded_at, measurement_samples.standard_value,
-                records.record_id, records.current_revision
-         FROM measurement_samples
-         JOIN records ON records.record_id = measurement_samples.record_id
-         WHERE measurement_samples.source_id = ?1 AND measurement_samples.quantity = 'heart_rate'
-           AND measurement_samples.recorded_at >= ?2 AND measurement_samples.recorded_at <= ?3
-           AND records.is_deleted = 0
-         ORDER BY measurement_samples.recorded_at, records.record_id",
-    )?;
-    let rows = statement
-        .query_map(params![source_id, start, end], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?, row.get::<_, String>(2)?, row.get::<_, i64>(3)?))
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows =
+        reader.heart_rate_samples(&HeartRateRequest { source_id: &source_id, start_at: &start, end_at: &end })?;
     Ok(rows
         .into_iter()
-        .filter_map(|(at, bpm, record_id, revision)| {
+        .filter_map(|row| {
             Some(SeriesSample {
-                at_ms: parse_millis(&at)?,
-                bpm,
-                reference: EvidenceReference { record_id, revision: revision as u64 },
+                at_ms: parse_millis(&row.recorded_at)?,
+                bpm: row.value,
+                reference: EvidenceReference { record_id: row.record_id, revision: row.revision },
             })
         })
         .collect())
 }
 
 /// Read what a method needs besides the target record.
-fn method_inputs(connection: &Connection, file: &CalculationFile, record: &StoredRecord) -> Result<MethodInputs> {
+fn method_inputs<R: CalculationReader>(
+    reader: &R,
+    file: &CalculationFile,
+    record: &StoredRecord,
+) -> Result<MethodInputs, R::Error> {
     use OneRecordCalculation::*;
     let mut inputs = MethodInputs::default();
     match &file.calculation {
         NightAgreement { .. } | QuantityChange | SleepChange { .. } => {
-            inputs.related = related_records(connection, record)?;
+            inputs.related = related_records(reader, record)?;
         }
         EarlierWindowChange(settings) => {
-            inputs.related = window_related(connection, record, settings.window_days)?;
-            inputs.profile = athlete_profile(connection)?;
+            inputs.related = window_related(reader, record, settings.window_days)?;
+            inputs.profile = reader.athlete_profile()?;
         }
         SleepRegularityIndex { window_days, .. } if record.record_type == "sleep_session" => {
-            inputs.related = window_related(connection, record, *window_days)?;
+            inputs.related = window_related(reader, record, *window_days)?;
         }
         SessionEffortLoad { .. } => {
             if let Some(id) = record.data.get("workout_session_id").and_then(Value::as_str) {
-                inputs.linked_workout = stored_record(connection, id).ok();
+                inputs.linked_workout = reader.current_record(id).ok().flatten();
             }
         }
-        BanisterTrimp(_) | SleepClockTimes { .. } => inputs.profile = athlete_profile(connection)?,
+        BanisterTrimp(_) | SleepClockTimes { .. } => inputs.profile = reader.athlete_profile()?,
         BestMeanEfforts { .. }
         | TimeInPowerZones { .. }
         | TimeInZonesFromMaximumReference { .. }
         | BanisterTrimpFromReferences { .. }
         | WorkCapacityBalance { .. }
         | PlannedBlocksAgainstLaps => {
-            inputs.profile = athlete_profile(connection)?;
-            inputs.recorded = super::recorded_inputs::read(connection, &file.calculation, record, &inputs.profile)?;
+            inputs.profile = reader.athlete_profile()?;
+            inputs.recorded = reader.recorded_inputs(&file.calculation, record, &inputs.profile)?;
         }
         LowestRollingMean(_) if record.record_type == "sleep_session" => {
-            inputs.heart_rate = session_heart_rate(connection, record)?;
+            inputs.heart_rate = session_heart_rate(reader, record)?;
         }
         _ => {}
     }
     Ok(inputs)
 }
 
-/// Run a calculation file on a record already read. Outside the library,
-/// use `calculate::apply`.
-pub(crate) fn apply_to(connection: &Connection, file: &CalculationFile, record: StoredRecord) -> Result<ApplyResult> {
-    let inputs = method_inputs(connection, file, &record)?;
+/// Run a calculation file on a record already read, with what its method
+/// reads besides the record.
+pub fn apply_to<R: CalculationReader>(
+    reader: &R,
+    file: &CalculationFile,
+    record: StoredRecord,
+) -> Result<ApplyResult, R::Error> {
+    let inputs = method_inputs(reader, file, &record)?;
     Ok(run(file, &record, &inputs))
 }
 

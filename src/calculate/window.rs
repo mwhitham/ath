@@ -22,68 +22,15 @@ use serde::Serialize;
 use super::methods::Profile;
 use super::record::StoredRecord;
 use super::recorded::{self, ReadRecording, WindowEffort, WindowWorkout};
-use super::thresholds::{self as t, BestEffort, EffortLabels, EffortOrigin};
+use super::thresholds::{self as t, BestEffort, EffortOrigin};
 use crate::error::Result;
 use crate::json::Value;
 use crate::model::{time, EvidenceReference, ReadingValue, RecordingQuantity};
 use rusqlite::Connection;
 
-/// An intensity reference a person may save from the outcome.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct ReferenceToSave {
-    pub quantity: String,
-    pub value: f64,
-    pub unit: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sport: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
-    pub effective_date: String,
-    pub basis: String,
-    pub method: String,
-    /// The records a saved reference cites; a `model` value cites the saved
-    /// calculation result instead.
-    pub evidence: Vec<EvidenceReference>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    /// Saved only when the person asks for it specifically (supplement 6).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub only_when_asked: bool,
-}
-
-/// What a threshold method found.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct ThresholdOutcome {
-    pub operation: String,
-    pub parameters: BTreeMap<String, Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub period_start: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub period_end: Option<String>,
-    /// The method's own result, with the names and units of its study.
-    pub result: Value,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub efforts: Vec<WindowEffort>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub labels: Option<EffortLabels>,
-    /// What a person must confirm before a value becomes the one in effect.
-    pub confirm_before_saving: Vec<String>,
-    pub references_to_save: Vec<ReferenceToSave>,
-}
-
-/// What `ath apply` passed in.
-pub struct ThresholdRequest<'a> {
-    pub operation: &'a str,
-    pub record: Option<&'a StoredRecord>,
-    pub parameters: &'a BTreeMap<String, String>,
-    pub max_gap_s: u64,
-}
-
-/// The outcome, or the plain reason the method refused, and every record read.
-pub struct ThresholdRun {
-    pub outcome: std::result::Result<ThresholdOutcome, String>,
-    pub evidence: Vec<EvidenceReference>,
-}
+pub use athleticstandard_core::calculate::window::{
+    is_threshold_operation, needs_record, ReferenceToSave, ThresholdOutcome, ThresholdRequest, ThresholdRun,
+};
 
 fn serialized<T: Serialize>(value: &T) -> Value {
     crate::json::to_value(value)
@@ -190,26 +137,6 @@ const FITS_SPEED: [&str; 4] = [
     t::CRITICAL_SPEED_HYPERBOLIC,
     t::CRITICAL_SPEED_THREE_PARAMETER,
 ];
-const TESTS: [&str; 5] = [
-    t::THREE_MINUTE_ALL_OUT_CYCLING_TEST,
-    t::THREE_MINUTE_ALL_OUT_ROWING_TEST,
-    t::THREE_MINUTE_ALL_OUT_RUNNING_TEST,
-    t::CRITICAL_SWIM_SPEED_400_AND_200_M,
-    t::THIRTY_MINUTE_RUNNING_TIME_TRIAL,
-];
-
-/// Every operation a threshold skill may name.
-pub fn is_threshold_operation(operation: &str) -> bool {
-    t::THRESHOLD_OPERATIONS.contains(&operation)
-        || operation == t::AGE_FORMULA_208_MINUS_0_7_AGE
-        || operation == t::HIGHEST_HEART_RATE_HELD_5_S
-}
-
-/// True when the operation reads one workout a person names.
-pub fn needs_record(operation: &str) -> bool {
-    TESTS.contains(&operation)
-}
-
 /// Run one threshold method.
 pub fn run(connection: &Connection, request: &ThresholdRequest<'_>, profile: &Profile) -> Result<ThresholdRun> {
     let mut evidence = Vec::new();
@@ -678,7 +605,7 @@ fn run_test(
             let label_200 = refuse!(params.text("lap_200").ok_or("needs --set lap_200=<lap label>"));
             let second = match params.text("workout_200") {
                 Some(id) => {
-                    let workout = super::record::stored_record(connection, &id)?;
+                    let workout = super::sqlite::stored_record(connection, &id)?;
                     evidence
                         .push(EvidenceReference { record_id: workout.record_id.clone(), revision: workout.revision });
                     workout
@@ -736,7 +663,7 @@ fn held_heart_rate(
         .collect::<rusqlite::Result<_>>()?;
     let mut recordings = Vec::new();
     for (workout_id, revision, start_at, workout_sport) in rows {
-        let workout = super::record::stored_record(connection, &workout_id)?;
+        let workout = super::sqlite::stored_record(connection, &workout_id)?;
         evidence.push(EvidenceReference { record_id: workout_id.clone(), revision: revision as u64 });
         let start_ms = time::parse_utc_timestamp(&start_at).unwrap_or_default();
         let local = profile

@@ -95,7 +95,7 @@ fn instant(data: &Value, field: &str) -> Option<i64> {
 }
 
 /// Heart-rate samples `(offset_ms, bpm)`, sorted by offset.
-pub(super) fn sorted_samples(value: &Value) -> Vec<(i64, f64)> {
+pub fn sorted_samples(value: &Value) -> Vec<(i64, f64)> {
     let mut samples: Vec<(i64, f64)> = value
         .as_array()
         .map(|items| {

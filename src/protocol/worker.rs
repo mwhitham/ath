@@ -34,6 +34,12 @@ impl From<Error> for Failure {
     }
 }
 
+impl From<athleticstandard_core::Error> for Failure {
+    fn from(error: athleticstandard_core::Error) -> Self {
+        Failure::Error(error.into())
+    }
+}
+
 impl From<crate::model::ValidationError> for Failure {
     fn from(error: crate::model::ValidationError) -> Self {
         Failure::Error(Error::Invalid(error))
