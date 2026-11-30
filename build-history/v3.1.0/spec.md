@@ -29,7 +29,10 @@ In 3.1.0:
   interface. The settings, methods, and receipts move into the core (D326).
 - A host client with browser sign-in for Swift and Kotlin (D330).
 - A `cli` feature, on by default, that the phone build turns off (D327).
-- Release packaging and one fixture bundle that tests every platform (D332, D333).
+- Release packaging and one fixture bundle that tests every platform (D332, D333). The
+  Swift package is this repository, installed by version.
+- App guides for Swift and Android, with tested examples that are starting points for
+  an app.
 - Version 3.1.0 and migration step 9 (section 2).
 
 Not in 3.1.0:
@@ -72,3 +75,6 @@ Release gates (all must pass):
 5. **Host client.** Both clients pass their tests against a real `ath-host` and the
    test sign-in provider.
 6. **iPhone simulator.** The Swift tests pass on an iPhone simulator.
+7. **Guides.** Every code sample in the Swift and Android guides is an unchanged
+   region of an example app, and the examples' tests pass on a Mac and on the Android
+   emulators.

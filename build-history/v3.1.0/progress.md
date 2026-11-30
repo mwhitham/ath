@@ -12,6 +12,9 @@ Status: **built; not released.** The plan is [spec.md](spec.md). Evidence:
 | 5 | Host client for Swift and Kotlin with browser sign-in | Mac and two Android emulators pass against a real host; live WorkOS not run |
 | 6 | Release packaging, phone test runs, release gate | staged and installed locally at 3.1.0; release CI jobs, simulator, and publication not run |
 | 7 | Version 3.1.0 and migration step 9 | done |
+| 8 | Records and calculation answers as generated Swift and Kotlin types (D329) | Mac and two Android emulators pass; iPhone simulator not run |
+| 9 | The Swift package served from this repository (D332) | staged and installed by version from a tagged clone; the release workflows not run |
+| 10 | App guides, starting-point examples, and the contributor page | the guide check passes; both examples' tests pass on a Mac and on two Android emulators |
 
 The phone work was built on 3.0.0 as build steps 12 to 17, and moved here when 3.0.0
 was released without it (D334).
@@ -121,8 +124,9 @@ was released without it (D334).
   release packages, install them the way an app does, and run every phone test
   through the installed copy. Results are in
   [release-evidence.md](appendix/release-evidence.md).
-- The Android consumer app keeps only the library's two ABIs, because JNA carries
-  more. Its shrunk release build needed two test-only rules, both in the consumer: the
+- The Android example app (then named the consumer app) keeps only the library's two
+  ABIs, because JNA carries more. Its shrunk release build needed two test-only rules,
+  both in the example: the
   AndroidX test libraries name annotation classes they do not ship, and the test APK
   uses the app's copies of the Kotlin standard library and `androidx.tracing`. The
   library's own consumer rules needed no change.
@@ -130,9 +134,8 @@ was released without it (D334).
   `publish-mobile` job in `release-cross-platform.yml`, and
   `release-mobile-packages.yml` are written but have not run on GitHub. The 16 KB
   emulator run is local only: GitHub's Linux runners have no 16 KB x86_64 image.
-- Runnable examples: the consumer app is the Android example, and
-  `swift run AthleticStandardExample` is the Swift one. The Android example ran
-  offline on an emulator. The Swift example builds; its window was not opened.
+- Runnable examples: the Android example app, and `swift run AthleticStandardExample`.
+  Step 10 split both by task and added tests that run their code.
 
 ## Step 7: version 3.1.0 and migration step 9
 
@@ -150,3 +153,54 @@ was released without it (D334).
 - The 31 calculation skills of 3.0.0 joined the list of released files, so
   `ath skill install` replaces an unedited 3.0.0 copy and keeps an edited one (D231).
 - `SPEC.md`, the README, the hosting guide, `AGENTS.md`, and every skill name 3.1.0.
+
+## Step 8: records and answers as Swift and Kotlin types
+
+- D329 changed: every record type, part of a record, list of allowed values, the
+  record wrapper, and every calculation answer is a generated Swift and Kotlin type.
+  The core marks them under an optional `uniffi` feature that only the phone crate
+  turns on, so the desktop program and the WebAssembly build are unchanged.
+- Model fields that hold any JSON are the named types `JsonObject` and `JsonValue`,
+  which cross as JSON text. Result types that UniFFI cannot carry changed shape
+  without changing their JSON: counts are `u64`, fixed names are `String`, readings
+  around the best power are `(offset, value)` pairs, and a threshold answer is one
+  untagged enum. Every desktop JSON golden is unchanged.
+- Phone writes take the types and run the npm client's request through the same
+  protocol operation. Reads check the stored JSON as a complete record. The
+  calculation bundle compares the typed answers, turned back into JSON, with the
+  desktop's bytes.
+- An app keeps its own values as extensions: `extensionJson` and `withExtensionJson`
+  read and set one key, with the key and limit checks. The Swift package adds
+  `Codable` helpers, the Kotlin library adds helpers that take JSON text, and both
+  host clients read and write the typed records.
+- In Swift both generated files compile into one module with one C module; records
+  have `var` fields and lists of allowed values are `CaseIterable`. In Kotlin the
+  core's types are in `ai.athleticstandard.core` and records change through `copy`.
+
+## Step 9: the Swift package in this repository
+
+- D332 changed: apps add `https://github.com/mwhitham/ath` by version. The root
+  `Package.swift` builds the package from `mobile/swift/`. On `main` its binary target
+  is the locally built XCFramework.
+- A release from `main` tags one commit on top of the tested commit, which changes the
+  binary target line to the zip on the GitHub release, with its checksum, and adds
+  the generated Swift. The release workflow builds that commit through the GitHub API.
+  A release from a pushed tag cannot, and says so.
+- `stage-apple.sh` stages the same commit in a clone of this repository, tagged
+  `v<version>`, and a test package installs it by version. The separate package
+  repository, its token, and its templates are gone.
+
+## Step 10: app guides and examples
+
+- `mobile/README.md` follows the eight steps of building an app. The Swift guide
+  (`mobile/swift/README.md`) and the Android guide (`mobile/android/README.md`) show
+  each call. `mobile/tests/guides.rs` checks that each of their 37 code samples is a
+  marked region of an example file, unchanged, and that every region is shown.
+- The examples are split by task (records, calculations, app values, picked files,
+  the host), each with a README that says how to start an app from it. Five tests in
+  each run the examples' code. The Android consumer app is now `mobile/android/example`.
+- The phone crate denies missing documentation, so every call and every type, field,
+  and case it defines has a description in Xcode and Android Studio. Of the core's
+  record and result types, about half have one, and few of their fields and cases do.
+- `mobile/CONTRIBUTING.md` holds the build, test, and release notes. The main README
+  has a "Build an app" section.
