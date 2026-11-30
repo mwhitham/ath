@@ -9,9 +9,14 @@
 //! skipped with their documented reason, and the counts. A phone run must skip
 //! exactly the listed cases and match every other one.
 
+// The library's error type is large because a migration failure carries the
+// whole preview (see the note in src/lib.rs).
+#![allow(clippy::result_large_err)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+use athleticstandard_core::calculate::{ApplyResult, CalculateOptions, CalculationReceipt};
 use athleticstandard_core::json::{self, Map, Value};
 use athleticstandard_mobile::{validate, AthleticStandardError, PathSegment};
 
@@ -265,20 +270,23 @@ fn memory_refusal(request: &Value) -> Option<(String, String)> {
     ))
 }
 
-/// Run a phone request through a binding entry point.
-/// A request without parameters on one record runs through `apply`; any
-/// other runs through `apply_with`.
+/// Run a phone request through a binding entry point, and give the result as
+/// the desktop JSON text. A request without parameters on one record runs
+/// through `apply`; any other runs through `apply_with`.
 fn calculation_outcome(
     request: &Value,
-    apply: impl Fn(String, athleticstandard_mobile::CalculationSkill) -> Result<Vec<u8>, AthleticStandardError>,
+    apply: impl Fn(String, athleticstandard_mobile::CalculationSkill) -> Result<ApplyResult, AthleticStandardError>,
     apply_with: impl Fn(
         Option<String>,
         athleticstandard_mobile::CalculationSkill,
         HashMap<String, String>,
-    ) -> Result<Vec<u8>, AthleticStandardError>,
-    calculate: impl Fn(athleticstandard_mobile::RangeRequest) -> Result<Vec<u8>, AthleticStandardError>,
+    ) -> Result<ApplyResult, AthleticStandardError>,
+    calculate: impl Fn(CalculateOptions) -> Result<CalculationReceipt, AthleticStandardError>,
 ) -> Result<String, (String, String)> {
-    use athleticstandard_mobile::{CalculationSkill, RangeGroup, RangeOperation, RangeRecordKind, RangeRequest};
+    use athleticstandard_core::calculate::{Group, Operation, RecordKind};
+    use athleticstandard_core::model::ProviderReportingPeriodType;
+    use athleticstandard_mobile::CalculationSkill;
+    let text_of = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
     let result = if request["kind"].as_str() == Some("apply") {
         let skill = match request["skill"].get("shipped").and_then(Value::as_str) {
             Some(name) => CalculationSkill::Shipped { name: name.into() },
@@ -295,49 +303,28 @@ fn calculation_outcome(
             Some(record_id) if parameters.is_empty() => apply(record_id, skill),
             record_id => apply_with(record_id, skill, parameters),
         }
+        .map(|result| text_of(athleticstandard_mobile::apply_result_to_json(result)))
     } else {
         let fields = &request["request"];
         let text = |key: &str| fields[key].as_str().map(str::to_string);
-        let operation = match fields["operation"].as_str().unwrap() {
-            "summary" => RangeOperation::Summary,
-            "baseline" => RangeOperation::Baseline,
-            "trend" => RangeOperation::Trend,
-            "coverage" => RangeOperation::Coverage,
-            "compare-sources" => RangeOperation::CompareSources,
-            "correlation" => RangeOperation::Correlation,
-            "workout-drift" => RangeOperation::WorkoutDrift,
-            _ => RangeOperation::ProviderPeriodSummary,
-        };
-        let record_kind = match fields["record_kind"].as_str().unwrap() {
-            "measurement" => RangeRecordKind::Measurement,
-            "provider-score" => RangeRecordKind::ProviderScore,
-            "provider-summary" => RangeRecordKind::ProviderSummary,
-            _ => RangeRecordKind::SessionSummary,
-        };
-        let group = match fields["group"].as_str().unwrap() {
-            "none" => RangeGroup::Ungrouped,
-            "day" => RangeGroup::Day,
-            "week" => RangeGroup::Week,
-            _ => RangeGroup::Month,
-        };
-        calculate(RangeRequest {
-            operation,
+        calculate(CalculateOptions {
+            operation: Operation::parse(fields["operation"].as_str().unwrap()).unwrap(),
             quantity: text("quantity").unwrap(),
-            record_kind,
-            group,
-            from: text("from"),
-            to: text("to"),
-            time_zone: text("time_zone"),
+            record_kind: RecordKind::parse(fields["record_kind"].as_str().unwrap()).unwrap(),
+            provider_period_type: text("provider_period_type")
+                .map(|name| ProviderReportingPeriodType::parse(&name).unwrap()),
             source_id: text("source_id"),
             compare_source_id: text("compare_source_id"),
             other_quantity: text("other_quantity"),
             workout_session_id: text("workout_session_id"),
-            provider_period_type: text("provider_period_type"),
+            from: text("from"),
+            to: text("to"),
+            time_zone: text("time_zone"),
+            group: Group::parse(fields["group"].as_str().unwrap()).unwrap(),
         })
+        .map(|receipt| text_of(athleticstandard_mobile::calculation_receipt_to_json(receipt)))
     };
-    result
-        .map(|bytes| String::from_utf8(bytes).unwrap())
-        .map_err(|error| (error.code().to_string(), error.detail().to_string()))
+    result.map_err(|error| (error.code().to_string(), error.detail().to_string()))
 }
 
 /// `{"output": <json text>}` or `{"error": {"code", "detail"}}`.
@@ -421,7 +408,7 @@ fn every_calculation_case_runs_through_the_binding() {
             json::to_string(&Value::Array(items[half..].to_vec())),
         ];
         for batch in &batches {
-            builder.add_records(batch.clone().into_bytes()).unwrap();
+            builder.add_records_json(batch.clone().into_bytes()).unwrap();
         }
         let snapshot = builder.finish().unwrap();
         let database = Database::open(

@@ -8,7 +8,7 @@ import Testing
 /// device recordings, so the snapshot must give exactly that refusal.
 @Suite(.serialized)
 struct CalculationTests {
-    static func operation(_ name: String) -> RangeOperation {
+    static func operation(_ name: String) -> CalculationOperation {
         switch name {
         case "summary": .summary
         case "baseline": .baseline
@@ -21,7 +21,7 @@ struct CalculationTests {
         }
     }
 
-    static func recordKind(_ name: String) -> RangeRecordKind {
+    static func recordKind(_ name: String) -> CalculationRecordKind {
         switch name {
         case "measurement": .measurement
         case "provider-score": .providerScore
@@ -30,7 +30,7 @@ struct CalculationTests {
         }
     }
 
-    static func group(_ name: String) -> RangeGroup {
+    static func group(_ name: String) -> CalculationGroup {
         switch name {
         case "none": .ungrouped
         case "day": .day
@@ -39,15 +39,28 @@ struct CalculationTests {
         }
     }
 
+    static func periodType(_ name: String?) -> ProviderReportingPeriodType? {
+        switch name {
+        case nil: nil
+        case "whoop_physiological_cycle": .whoopPhysiologicalCycle
+        case "oura_activity_day": .ouraActivityDay
+        case "oura_sleep_day": .ouraSleepDay
+        case "oura_calendar_day": .ouraCalendarDay
+        case "oura_day_unspecified": .ouraDayUnspecified
+        default: .appleActivitySummaryDay
+        }
+    }
+
     static func rangeRequest(_ fields: [String: Any]) -> RangeRequest {
         RangeRequest(
             operation: operation(fields["operation"] as! String), quantity: fields["quantity"] as! String,
-            recordKind: recordKind(fields["record_kind"] as! String), group: group(fields["group"] as! String),
-            from: fields["from"] as? String, to: fields["to"] as? String, timeZone: fields["time_zone"] as? String,
+            recordKind: recordKind(fields["record_kind"] as! String),
+            providerPeriodType: periodType(fields["provider_period_type"] as? String),
             sourceId: fields["source_id"] as? String, compareSourceId: fields["compare_source_id"] as? String,
             otherQuantity: fields["other_quantity"] as? String,
-            workoutSessionId: fields["workout_session_id"] as? String,
-            providerPeriodType: fields["provider_period_type"] as? String)
+            workoutSessionId: fields["workout_session_id"] as? String, from: fields["from"] as? String,
+            to: fields["to"] as? String, timeZone: fields["time_zone"] as? String,
+            group: group(fields["group"] as! String))
     }
 
     /// `ok <output>` or `error <code> <detail>` from a bundle's expected outcome.
@@ -59,10 +72,21 @@ struct CalculationTests {
         return "error \(error["code"]!) \(error["detail"]!)"
     }
 
-    /// `ok <json>` or `error <code> <detail>`, the same for both entry points.
-    static func outcome(_ body: () throws -> Data) -> String {
+    /// `ok <json>` or `error <code> <detail>`, the same for both entry points. The
+    /// typed answer is turned back into the desktop JSON, so the comparison is exact.
+    static func outcome(_ body: () throws -> ApplyResult) -> String {
         do {
-            return "ok " + String(decoding: try body(), as: UTF8.self)
+            return "ok " + String(decoding: applyResultToJson(result: try body()), as: UTF8.self)
+        } catch let error as AthleticStandardError {
+            return "error \(error.code) \(error.detail)"
+        } catch {
+            return "unexpected \(error)"
+        }
+    }
+
+    static func outcome(_ body: () throws -> CalculationReceipt) -> String {
+        do {
+            return "ok " + String(decoding: calculationReceiptToJson(receipt: try body()), as: UTF8.self)
         } catch let error as AthleticStandardError {
             return "error \(error.code) \(error.detail)"
         } catch {
@@ -82,7 +106,7 @@ struct CalculationTests {
             let name = item["name"] as! String
             let builder = RecordSnapshotBuilder()
             for batch in item["record_batches"] as! [String] {
-                _ = try builder.addRecords(records: Data(batch.utf8))
+                _ = try builder.addRecordsJson(records: Data(batch.utf8))
             }
             #expect(builder.recordCount() == UInt64(item["record_count"] as! Int))
             let snapshot = try builder.finish()
@@ -136,6 +160,34 @@ struct CalculationTests {
         #expect(failures.isEmpty, "\(failures.prefix(10).joined(separator: "\n"))")
     }
 
+    @Test func typedRecordsGiveTypedAnswers() throws {
+        let database = try StoreTests.create(try StoreTests.folder().appendingPathComponent("athlete.ath.sqlite"))
+        try StoreTests.writeWorkout(database)
+        func reading(_ value: Double, at time: String) -> NewRecord {
+            let data = PointMeasurementData(
+                sourceId: StoreTests.sourceID, receivedAt: time, receivedAtBasis: .importTime, quantity: .hrvRmssd,
+                recordedAt: time, inputTimestamp: StoreTests.notReported,
+                value: SourceValue(
+                    standardValue: value, standardUnit: "ms", inputValueMissingReason: .notProvidedBySource,
+                    inputUnitMissingReason: .notProvidedBySource))
+            return NewRecord(data: .pointMeasurement(data), changedBy: .athlete)
+        }
+        _ = try database.writeRecords(records: [
+            reading(50, at: "2026-01-03T06:00:00.000Z"), reading(60, at: "2026-01-04T06:00:00.000Z"),
+        ])
+        let builder = RecordSnapshotBuilder()
+        #expect(try builder.addRecords(records: try database.listRecords(options: ListRecordsOptions())) == 4)
+        let snapshot = try builder.finish()
+        let request = RangeRequest(
+            operation: .summary, quantity: "hrv_rmssd", recordKind: .measurement, timeZone: "UTC", group: .ungrouped)
+        let memory = try snapshot.calculate(request: request)
+        let file = try database.calculate(request: request)
+        #expect(memory == file)
+        #expect(memory.operation == .summary)
+        #expect(memory.unit == "ms")
+        #expect(memory.input.recordCount == 2)
+    }
+
     @Test func shippedSkillsAreListed() {
         let names = shippedCalculationNames()
         #expect(names.contains("hrv-change"))
@@ -147,7 +199,7 @@ struct CalculationTests {
     @Test func aRefusedBatchLeavesTheBuilderAsItWas() throws {
         let builder = RecordSnapshotBuilder()
         do {
-            _ = try builder.addRecords(records: Data(#"[{"record_id":"x"}]"#.utf8))
+            _ = try builder.addRecordsJson(records: Data(#"[{"record_id":"x"}]"#.utf8))
             Issue.record("an invalid batch was accepted")
         } catch let error as AthleticStandardError {
             #expect(error.code == "invalid")

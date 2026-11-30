@@ -40,8 +40,9 @@ pub const MAX_RECEIPT_REFERENCES: usize = 1_000;
 
 macro_rules! named_enum {
     ($(#[$meta:meta])* pub enum $name:ident { $($variant:ident = $text:literal),* $(,)? }) => {
-        $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+        $(#[$meta])*
         pub enum $name { $($variant),* }
 
         impl $name {
@@ -71,6 +72,7 @@ macro_rules! named_enum {
 
 named_enum! {
     /// A named range calculation.
+    #[cfg_attr(feature = "uniffi", uniffi(name = "CalculationOperation"))]
     pub enum Operation {
         Summary = "summary",
         Baseline = "baseline",
@@ -85,6 +87,7 @@ named_enum! {
 
 named_enum! {
     /// Which typed rows a calculation reads.
+    #[cfg_attr(feature = "uniffi", uniffi(name = "CalculationRecordKind"))]
     pub enum RecordKind {
         Measurement = "measurement",
         ProviderScore = "provider-score",
@@ -95,6 +98,7 @@ named_enum! {
 
 named_enum! {
     /// Calendar grouping for summary and baseline.
+    #[cfg_attr(feature = "uniffi", uniffi(name = "CalculationGroup"))]
     pub enum Group {
         None = "none",
         Day = "day",
@@ -105,19 +109,29 @@ named_enum! {
 
 /// A range calculation request.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "uniffi", uniffi(name = "RangeRequest"))]
 pub struct CalculateOptions {
     pub operation: Operation,
     /// A measurement quantity, provider metric, or summary type.
     pub quantity: String,
     pub record_kind: RecordKind,
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub provider_period_type: Option<ProviderReportingPeriodType>,
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub source_id: Option<String>,
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub compare_source_id: Option<String>,
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub other_quantity: Option<String>,
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub workout_session_id: Option<String>,
     /// A calendar day (`YYYY-MM-DD`) or an exact UTC instant.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub from: Option<String>,
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub to: Option<String>,
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub time_zone: Option<String>,
     pub group: Group,
 }
@@ -143,6 +157,7 @@ impl CalculateOptions {
 
 /// The window a receipt reports.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReceiptRange {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
@@ -154,8 +169,9 @@ pub struct ReceiptRange {
 
 /// The records a calculation used.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReceiptInput {
-    pub record_count: usize,
+    pub record_count: u64,
     /// The exact record revisions used, in input order, at most 1,000.
     pub record_references: Vec<EvidenceReference>,
     /// True when `record_references` was shortened to the receipt limit.
@@ -165,8 +181,9 @@ pub struct ReceiptInput {
 /// Count, minimum, maximum, mean, sum, and population standard deviation.
 /// The mean, sum, and deviation are rounded to four decimal places.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NumericSummary {
-    pub count: usize,
+    pub count: u64,
     pub minimum: f64,
     pub maximum: f64,
     pub mean: f64,
@@ -175,6 +192,7 @@ pub struct NumericSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct GroupSummary {
     pub period: String,
     #[serde(flatten)]
@@ -184,14 +202,16 @@ pub struct GroupSummary {
 /// A baseline of calendar-day means, so a source that reads many times a day
 /// does not outweigh one that reads once (D244).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct DailySummary {
     pub time_zone: String,
-    pub days: usize,
+    pub days: u64,
     pub mean: f64,
     pub standard_deviation: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(untagged)]
 pub enum SourceSummary {
     Whole {
@@ -208,9 +228,10 @@ pub enum SourceSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SourceTrend {
     pub source_id: String,
-    pub count: usize,
+    pub count: u64,
     pub slope_per_day: f64,
     pub first_value: f64,
     pub last_value: f64,
@@ -222,18 +243,20 @@ pub struct SourceTrend {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SourceCoverage {
     pub source_id: String,
     pub first_date: Option<String>,
     pub last_date: Option<String>,
-    pub days_expected: usize,
-    pub days_present: usize,
+    pub days_expected: u64,
+    pub days_present: u64,
     pub missing_dates: Vec<String>,
     /// `days_present / days_expected`.
     pub coverage_ratio: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NamedSummary {
     pub source_id: String,
     #[serde(flatten)]
@@ -241,6 +264,7 @@ pub struct NamedSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CompareSourcesResult {
     pub source: NamedSummary,
     pub comparison_source: NamedSummary,
@@ -252,17 +276,19 @@ pub struct CompareSourcesResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PairedComparison {
     pub time_zone: String,
-    pub days: usize,
+    pub days: u64,
     /// Null when no day has both sources.
     pub mean_difference: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CorrelationResult {
     pub other_quantity: String,
-    pub paired_day_count: usize,
+    pub paired_day_count: u64,
     /// Null when fewer than three days pair or a side does not vary.
     pub correlation: Option<f64>,
     pub paired_dates: Vec<String>,
@@ -272,6 +298,7 @@ pub struct CorrelationResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(untagged)]
 pub enum SourceDrift {
     Available {
@@ -281,31 +308,34 @@ pub enum SourceDrift {
         second_half_mean: f64,
         change: f64,
         change_percentage: f64,
-        first_half_count: usize,
-        second_half_count: usize,
+        first_half_count: u64,
+        second_half_count: u64,
     },
     Unavailable {
         source_id: String,
         available: bool,
-        reason: &'static str,
+        reason: String,
     },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct WorkoutDriftResult {
     pub workout_session_id: String,
     pub sources: Vec<SourceDrift>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PeriodSummary {
     /// The provider period exactly as stored.
-    pub provider_period: Value,
+    pub provider_period: crate::json::JsonValue,
     #[serde(flatten)]
     pub summary: NumericSummary,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SourcePeriods {
     pub source_id: String,
     pub periods: Vec<PeriodSummary>,
@@ -313,6 +343,7 @@ pub struct SourcePeriods {
 
 /// The operation-specific part of a receipt.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(untagged)]
 pub enum CalculationResult {
     Summaries(Vec<SourceSummary>),
@@ -326,8 +357,9 @@ pub enum CalculationResult {
 
 /// The `ath calculate --json` receipt.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CalculationReceipt {
-    pub calculation_version: &'static str,
+    pub calculation_version: String,
     pub operation: Operation,
     pub record_kind: RecordKind,
     pub method: String,
@@ -592,7 +624,11 @@ fn workout_drift<R: CalculationReader>(reader: &R, request: &Request<'_>) -> Res
                 .map(|input| input.value)
                 .collect();
             if first.is_empty() || second.is_empty() {
-                return SourceDrift::Unavailable { source_id, available: false, reason: "one half has no samples" };
+                return SourceDrift::Unavailable {
+                    source_id,
+                    available: false,
+                    reason: ("one half has no samples").to_string(),
+                };
             }
             let first_mean = summarize(&first).mean;
             let second_mean = summarize(&second).mean;
@@ -603,8 +639,8 @@ fn workout_drift<R: CalculationReader>(reader: &R, request: &Request<'_>) -> Res
                 second_half_mean: second_mean,
                 change: round4(second_mean - first_mean),
                 change_percentage: round4(((second_mean - first_mean) / first_mean) * 100.0),
-                first_half_count: first.len(),
-                second_half_count: second.len(),
+                first_half_count: first.len() as u64,
+                second_half_count: second.len() as u64,
             }
         })
         .collect();
@@ -644,8 +680,8 @@ fn coverage(request: &Request<'_>, unit: String, inputs: &[Input]) -> Result<Cal
                 source_id,
                 first_date: expected.first().cloned(),
                 last_date: expected.last().cloned(),
-                days_expected: expected.len(),
-                days_present: present.len(),
+                days_expected: expected.len() as u64,
+                days_present: present.len() as u64,
                 missing_dates: missing,
                 coverage_ratio: ratio,
             })
@@ -686,7 +722,7 @@ fn compare_sources<R: CalculationReader>(
                 left_days.iter().filter_map(|(date, value)| right_days.get(date).map(|other| value - other)).collect();
             Some(PairedComparison {
                 time_zone: zone,
-                days: differences.len(),
+                days: differences.len() as u64,
                 mean_difference: (!differences.is_empty())
                     .then(|| round4(differences.iter().sum::<f64>() / differences.len() as f64)),
             })
@@ -750,7 +786,7 @@ fn correlate<R: CalculationReader>(
         "Pearson correlation of same-calendar-day means".into(),
         CalculationResult::Correlation(CorrelationResult {
             other_quantity,
-            paired_day_count: dates.len(),
+            paired_day_count: dates.len() as u64,
             correlation,
             paired_dates: dates,
             reason,
@@ -820,7 +856,7 @@ fn summarize(values: &[f64]) -> NumericSummary {
     let mean = sum / count;
     let variance = values.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / count;
     NumericSummary {
-        count: values.len(),
+        count: values.len() as u64,
         minimum: values.iter().copied().fold(f64::INFINITY, f64::min),
         maximum: values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
         mean: round4(mean),
@@ -853,7 +889,7 @@ fn trend(source_id: String, inputs: &[&Input]) -> Result<SourceTrend> {
     });
     Ok(SourceTrend {
         source_id,
-        count: points.len(),
+        count: points.len() as u64,
         slope_per_day: round4(slope),
         first_value: inputs[0].value,
         last_value: inputs[inputs.len() - 1].value,
@@ -893,7 +929,10 @@ fn period_summaries(inputs: &[Input]) -> Vec<SourcePeriods> {
                 source_id,
                 periods: periods
                     .into_iter()
-                    .map(|(_, period, values)| PeriodSummary { provider_period: period, summary: summarize(&values) })
+                    .map(|(_, period, values)| PeriodSummary {
+                        provider_period: period.into(),
+                        summary: summarize(&values),
+                    })
                     .collect(),
             }
         })
@@ -949,7 +988,7 @@ fn daily_summary(inputs: &[&Input], zone: &str) -> Result<DailySummary> {
     let summary = summarize(&means);
     Ok(DailySummary {
         time_zone: zone.to_string(),
-        days: means.len(),
+        days: means.len() as u64,
         mean: summary.mean,
         standard_deviation: summary.standard_deviation,
     })
@@ -1005,7 +1044,7 @@ fn receipt(
         .map(|input| EvidenceReference { record_id: input.record_id.clone(), revision: input.revision })
         .collect();
     CalculationReceipt {
-        calculation_version: CALCULATION_VERSION,
+        calculation_version: CALCULATION_VERSION.to_string(),
         operation: request.options.operation,
         record_kind: request.options.record_kind,
         method,
@@ -1014,7 +1053,7 @@ fn receipt(
         range,
         sources,
         input: ReceiptInput {
-            record_count: inputs.len(),
+            record_count: inputs.len() as u64,
             record_references,
             references_truncated: inputs.len() > MAX_RECEIPT_REFERENCES,
         },

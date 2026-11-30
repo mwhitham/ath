@@ -27,3 +27,6 @@ pub mod save;
 pub mod thresholds;
 
 pub use error::{Error, Result};
+
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!("athleticstandard_core");

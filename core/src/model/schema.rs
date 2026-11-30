@@ -852,7 +852,7 @@ macro_rules! model_object {
         $(#[$field_meta:meta])* $field:ident ? : $ty:ty = $schema:expr $(, $($rest:tt)*)?
     ) => {
         $crate::model_object!(@munch $meta $name $refine $description
-            [$($fields)* $(#[$field_meta])* #[serde(default, skip_serializing_if = "Option::is_none")] pub $field: Option<$ty>,]
+            [$($fields)* $(#[$field_meta])* #[serde(default, skip_serializing_if = "Option::is_none")] #[cfg_attr(feature = "uniffi", uniffi(default = None))] pub $field: Option<$ty>,]
             [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: $schema, optional: true },]
             $($($rest)*)?
         );
@@ -862,7 +862,7 @@ macro_rules! model_object {
         $(#[$field_meta:meta])* $field:ident ? : $ty:ty $(, $($rest:tt)*)?
     ) => {
         $crate::model_object!(@munch $meta $name $refine $description
-            [$($fields)* $(#[$field_meta])* #[serde(default, skip_serializing_if = "Option::is_none")] pub $field: Option<$ty>,]
+            [$($fields)* $(#[$field_meta])* #[serde(default, skip_serializing_if = "Option::is_none")] #[cfg_attr(feature = "uniffi", uniffi(default = None))] pub $field: Option<$ty>,]
             [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: <$ty as $crate::model::schema::Shape>::schema(), optional: true },]
             $($($rest)*)?
         );
@@ -889,8 +889,9 @@ macro_rules! model_object {
     };
 
     (@munch [$($meta:tt)*] $name:ident [$($refine:path),*] [$($description:expr)?] [$($fields:tt)*] [$($shape:tt)*]) => {
-        $($meta)*
         #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+        $($meta)*
         #[serde(deny_unknown_fields)]
         pub struct $name { $($fields)* }
 
@@ -920,6 +921,7 @@ macro_rules! model_enum {
     ) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+        #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
         pub enum $name {
             $($(#[$variant_meta])* #[serde(rename = $text)] $variant),*
         }

@@ -5,7 +5,10 @@
 module_name = "AthleticStandard"
 ffi_module_name = "AthleticStandardFFI"
 ffi_module_filename = "AthleticStandardFFI"
-generate_immutable_records = true
+# Swift records keep `var` fields, so app code can change one field of a copy.
+# Kotlin records are read-only; change a field with `copy(...)`.
+# Lists of allowed values list their cases, for pickers.
+generate_case_iterable_conformance = true
 
 [bindings.kotlin]
 package_name = "ai.athleticstandard"

@@ -65,6 +65,7 @@ val buildRust = tasks.register<Exec>("buildRust") {
     inputs.dir(repositoryRoot.resolve("skills"))
     inputs.file(repositoryRoot.resolve("Cargo.lock"))
     inputs.file(repositoryRoot.resolve("mobile/uniffi.toml"))
+    inputs.file(repositoryRoot.resolve("core/uniffi.toml"))
     outputs.dir(output)
 }
 

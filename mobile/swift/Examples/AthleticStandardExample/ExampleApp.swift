@@ -39,22 +39,30 @@ final class Example: ObservableObject {
                 : try Database.create(path: file.path, options: CreateDatabaseOptions())
             defer { try? database.close() }
             if !exists {
-                let source = #"{"inputs":[{"record_type":"source","data":{"source_type":"manual","data_writer":"Athletic Standard example","data_route":"manual_entry"},"changed_by":{"author_type":"athlete"}}]}"#
-                _ = try database.writeRecords(request: Data(source.utf8))
+                let source = SourceData(
+                    sourceType: .manual, dataWriter: "Athletic Standard example", dataRoute: "manual_entry")
+                _ = try database.writeRecords(records: [NewRecord(data: .source(source), changedBy: .athlete)])
             }
-            let sources = try JSONSerialization.jsonObject(
-                with: try database.listRecords(options: ListRecordsOptions(recordType: "source"))) as? [[String: Any]]
-            let sourceID = sources?.first?["record_id"] as? String ?? ""
+            let sourceID = try database.listRecords(options: ListRecordsOptions(recordType: .source)).first?.recordId ?? ""
             let now = ISO8601DateFormatter.withMilliseconds().string(from: Date())
-            let reading = #"{"inputs":[{"record_type":"point_measurement","data":{"source_id":"\#(sourceID)","received_at":"\#(now)","received_at_basis":"local_write_time","quantity":"hrv_rmssd","recorded_at":"\#(now)","input_timestamp":{"timestamp_missing_reason":"not_provided_by_source","utc_offset_missing_reason":"not_provided_by_source"},"value":{"standard_value":\#(50 + Int.random(in: 0..<15)),"standard_unit":"ms","input_value_missing_reason":"not_provided_by_source","input_unit_missing_reason":"not_provided_by_source"}},"changed_by":{"author_type":"athlete"}}]}"#
-            let written = try JSONSerialization.jsonObject(with: try database.writeRecords(request: Data(reading.utf8)))
-            let recordID = ((written as? [String: Any])?["records"] as? [[String: Any]])?.first?["record_id"] as? String
-            let change = try database.apply(recordId: recordID ?? "", skill: .shipped(name: "hrv-change"))
+            let reading = PointMeasurementData(
+                sourceId: sourceID, receivedAt: now, receivedAtBasis: .localWriteTime, quantity: .hrvRmssd,
+                recordedAt: now,
+                inputTimestamp: InputTimestampReceipt(
+                    timestampMissingReason: .notProvidedBySource, utcOffsetMissingReason: .notProvidedBySource),
+                value: SourceValue(
+                    standardValue: Double(50 + Int.random(in: 0..<15)), standardUnit: "ms",
+                    inputValueMissingReason: .notProvidedBySource, inputUnitMissingReason: .notProvidedBySource))
+            let written = try database.writeRecords(records: [
+                NewRecord(data: .pointMeasurement(reading), changedBy: .athlete)
+            ])
+            let recordID = written.records.first?.recordId ?? ""
+            let change = try database.apply(recordId: recordID, skill: .shipped(name: "hrv-change"))
             output = """
                 Athletic Standard \(libraryVersion())
                 \(file.path)
                 database revision \(try database.info().databaseRevision)
-                hrv-change: \(String(decoding: change, as: UTF8.self))
+                hrv-change: \(String(decoding: applyResultToJson(result: change), as: UTF8.self))
                 """
         } catch {
             output = "Could not work on the local file: \(error)"
@@ -92,10 +100,10 @@ final class Example: ObservableObject {
             } else {
                 athlete = try await host.createAthlete(displayName: "Example athlete").athleteID
             }
-            let records = try JSONSerialization.jsonObject(with: try await host.recordsJSON(athleteID: athlete))
-            let count = ((records as? [String: Any])?["records"] as? [Any])?.count ?? 0
-            let source = Data(#"{"source_type":"manual","data_writer":"Athletic Standard example","data_route":"manual_entry"}"#.utf8)
-            let write = try host.prepareRecordCreation(athleteID: athlete, recordType: "source", data: source)
+            let count = try await host.records(athleteID: athlete).count
+            let source = SourceData(
+                sourceType: .manual, dataWriter: "Athletic Standard example", dataRoute: "manual_entry")
+            let write = try host.prepareRecordCreation(athleteID: athlete, data: .source(source))
             let saved = try await host.send(write)
             output = """
                 Signed in to \(hostURL.absoluteString)

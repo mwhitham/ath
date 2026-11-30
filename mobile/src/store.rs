@@ -24,8 +24,15 @@ use athleticstandard::store::{CreateOptions, OpenOptions, Store};
 use athleticstandard::Error;
 use sha2::{Digest, Sha256};
 
-use crate::calculate::{CalculationSkill, RangeRequest};
+use athleticstandard_core::calculate::{ApplyResult, CalculateOptions, CalculationReceipt};
+use athleticstandard_core::model::{CurrentRecord, RecordRevision, RecordType};
+
+use crate::calculate::CalculationSkill;
 use crate::error::AthleticStandardError;
+use crate::records::{
+    records_of, whole, CorrectedRecord, DeleteRequest, DeletedRecord, ExpectedRevision, MigrationPreview,
+    MigrationResult, MigrationStepPreview, NewRecord, RecordChanges, RecordCorrection, WrittenRecords,
+};
 use crate::validate::parse_json;
 
 impl From<Error> for AthleticStandardError {
@@ -36,10 +43,9 @@ impl From<Error> for AthleticStandardError {
             Error::NotFound(_) => AthleticStandardError::NotFound { detail },
             Error::Stale(_) => AthleticStandardError::Stale { detail },
             Error::Refused(_) => AthleticStandardError::Refused { detail },
-            Error::MigrationRequired(preview) => AthleticStandardError::MigrationRequired {
-                detail,
-                preview: json::to_string(&json::to_value(preview.as_ref())).into_bytes(),
-            },
+            Error::MigrationRequired(preview) => {
+                AthleticStandardError::MigrationRequired { detail, preview: preview.as_ref().into() }
+            }
             Error::Database(_) => AthleticStandardError::Database { detail },
             Error::Io(_) => AthleticStandardError::Io { detail },
             Error::Other(_) => AthleticStandardError::Failed { detail },
@@ -55,6 +61,28 @@ impl From<Failure> for AthleticStandardError {
             Failure::PackageRepresentation(details) => {
                 AthleticStandardError::Refused { detail: json::to_string(&details) }
             }
+        }
+    }
+}
+
+impl From<&athleticstandard::store::migrate::MigrationPreview> for MigrationPreview {
+    fn from(preview: &athleticstandard::store::migrate::MigrationPreview) -> Self {
+        MigrationPreview {
+            migration_needed: preview.migration_needed,
+            source_sql_schema_version: preview.source_sql_schema_version,
+            target_sql_schema_version: preview.target_sql_schema_version,
+            database_id: preview.database_id.clone(),
+            planned_steps: preview
+                .planned_steps
+                .iter()
+                .map(|step| MigrationStepPreview {
+                    target_sql_schema_version: step.target_sql_schema_version,
+                    migration_file: step.migration_file.clone(),
+                    description: step.description.clone(),
+                })
+                .collect(),
+            planned_backup_path: preview.planned_backup_path.clone(),
+            compatibility_effect: preview.compatibility_effect.clone(),
         }
     }
 }
@@ -102,9 +130,9 @@ pub struct DatabaseInfo {
 /// Which current records to list.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ListRecordsOptions {
-    /// A record type, such as `workout_session`. All types when absent.
+    /// One record type. All types when absent.
     #[uniffi(default = None)]
-    pub record_type: Option<String>,
+    pub record_type: Option<RecordType>,
     #[uniffi(default = false)]
     pub include_deleted: bool,
     /// From 1 to 10,000. The desktop default, 100, when absent.
@@ -218,16 +246,6 @@ impl Database {
             Ok(output)
         })
     }
-
-    fn json_operation(&self, name: &str, request: &[u8]) -> Result<Vec<u8>, AthleticStandardError> {
-        let input = parse_json(request)?;
-        Ok(json::to_string(&self.operation(name, input)?.output).into_bytes())
-    }
-
-    fn items_operation(&self, name: &str, input: Value) -> Result<Vec<u8>, AthleticStandardError> {
-        let output = self.operation(name, input)?;
-        Ok(json::to_string(&Value::Array(output.items)).into_bytes())
-    }
 }
 
 #[uniffi::export]
@@ -288,64 +306,108 @@ impl Database {
         })
     }
 
-    /// The current record with this ID as UTF-8 JSON, or `None`.
-    pub fn get_record(&self, record_id: String) -> Result<Option<Vec<u8>>, AthleticStandardError> {
+    /// The current record with this ID, or `None`.
+    pub fn get_record(&self, record_id: String) -> Result<Option<CurrentRecord>, AthleticStandardError> {
         let mut input = json::Map::new();
         input.insert("record_id".into(), Value::String(record_id));
         let output = self.operation("records.read", Value::Object(input))?.output;
-        Ok((!output.is_null()).then(|| json::to_string(&output).into_bytes()))
+        if output.is_null() {
+            return Ok(None);
+        }
+        Ok(Some(CurrentRecord::from_value(&output)?))
     }
 
-    /// Current records in creation order, as a UTF-8 JSON array.
-    pub fn list_records(&self, options: ListRecordsOptions) -> Result<Vec<u8>, AthleticStandardError> {
+    /// Current records in creation order.
+    pub fn list_records(&self, options: ListRecordsOptions) -> Result<Vec<CurrentRecord>, AthleticStandardError> {
         let mut input = json::Map::new();
         if let Some(record_type) = options.record_type {
-            input.insert("record_type".into(), Value::String(record_type));
+            input.insert("record_type".into(), Value::String(record_type.as_str().into()));
         }
         input.insert("include_deleted".into(), Value::Bool(options.include_deleted));
         if let Some(limit) = options.limit {
             input.insert("limit".into(), Value::from(limit));
         }
-        self.items_operation("records.list", Value::Object(input))
+        let items = self.operation("records.list", Value::Object(input))?.items;
+        Ok(items.iter().map(CurrentRecord::from_value).collect::<Result<_, _>>()?)
     }
 
-    /// Every retained revision of a record, oldest first, as a UTF-8 JSON array.
-    pub fn record_revisions(&self, record_id: String) -> Result<Vec<u8>, AthleticStandardError> {
+    /// Every retained revision of a record, oldest first.
+    pub fn record_revisions(&self, record_id: String) -> Result<Vec<RecordRevision>, AthleticStandardError> {
         let mut input = json::Map::new();
         input.insert("record_id".into(), Value::String(record_id));
-        self.items_operation("records.revisions", Value::Object(input))
+        let items = self.operation("records.revisions", Value::Object(input))?.items;
+        Ok(items.iter().map(RecordRevision::from_value).collect::<Result<_, _>>()?)
     }
 
-    /// Write new records in one change: the npm client's `writeRecords` input
-    /// and output, as UTF-8 JSON.
-    pub fn write_records(&self, request: Vec<u8>) -> Result<Vec<u8>, AthleticStandardError> {
-        self.json_operation("records.write", &request)
+    /// Write new records in one change, the npm client's `writeRecords`. A
+    /// record in `expected_current_revisions` at another revision refuses the
+    /// whole write with `Stale`.
+    #[uniffi::method(default(expected_current_revisions = []))]
+    pub fn write_records(
+        &self,
+        records: Vec<NewRecord>,
+        expected_current_revisions: Vec<ExpectedRevision>,
+    ) -> Result<WrittenRecords, AthleticStandardError> {
+        let mut input = json::Map::new();
+        input.insert("inputs".into(), Value::Array(records.iter().map(NewRecord::to_input).collect()));
+        input.insert(
+            "expected_current_revisions".into(),
+            Value::Array(expected_current_revisions.iter().map(ExpectedRevision::to_input).collect()),
+        );
+        let output = self.operation("records.write", Value::Object(input))?.output;
+        Ok(WrittenRecords {
+            records: records_of(&output["records"])?,
+            database_revision: whole(&output, "database_revision"),
+        })
     }
 
-    /// Corrections and new records in one change: `writeRecordChanges`.
-    pub fn write_record_changes(&self, request: Vec<u8>) -> Result<Vec<u8>, AthleticStandardError> {
-        self.json_operation("records.write_changes", &request)
+    /// Corrections and new records in one change, the npm client's
+    /// `writeRecordChanges`. A correction here keeps the record's extensions.
+    pub fn write_record_changes(&self, changes: RecordChanges) -> Result<WrittenRecords, AthleticStandardError> {
+        let mut input = json::Map::new();
+        input.insert(
+            "corrections".into(),
+            Value::Array(changes.corrections.iter().map(RecordCorrection::to_input).collect()),
+        );
+        input.insert("records".into(), Value::Array(changes.records.iter().map(NewRecord::to_input).collect()));
+        input.insert(
+            "expected_current_revisions".into(),
+            Value::Array(changes.expected_current_revisions.iter().map(ExpectedRevision::to_input).collect()),
+        );
+        let output = self.operation("records.write_changes", Value::Object(input))?.output;
+        Ok(WrittenRecords {
+            records: records_of(&output["records"])?,
+            database_revision: whole(&output, "database_revision"),
+        })
     }
 
-    /// A new revision of one record: `correctRecord`. A correction whose
-    /// `expected_revision` is not current is refused with `Stale`.
-    pub fn correct_record(&self, request: Vec<u8>) -> Result<Vec<u8>, AthleticStandardError> {
-        self.json_operation("records.correct", &request)
+    /// A new revision of one record, the npm client's `correctRecord`. A
+    /// correction whose `expected_revision` is not current is refused with
+    /// `Stale` and changes nothing.
+    pub fn correct_record(&self, correction: RecordCorrection) -> Result<CorrectedRecord, AthleticStandardError> {
+        let output = self.operation("records.correct", correction.to_input())?.output;
+        Ok(CorrectedRecord {
+            record: CurrentRecord::from_value(&output["record"])?,
+            database_revision: whole(&output, "database_revision"),
+        })
     }
 
-    /// A normal deletion that keeps history: `deleteRecord`.
-    pub fn delete_record(&self, request: Vec<u8>) -> Result<Vec<u8>, AthleticStandardError> {
-        self.json_operation("records.delete", &request)
+    /// A normal deletion that keeps history, the npm client's `deleteRecord`.
+    pub fn delete_record(&self, deletion: DeleteRequest) -> Result<DeletedRecord, AthleticStandardError> {
+        let output = self.operation("records.delete", deletion.to_input())?.output;
+        Ok(DeletedRecord {
+            record_id: output["record_id"].as_str().unwrap_or_default().to_string(),
+            record_revision: whole(&output, "record_revision"),
+            database_revision: whole(&output, "database_revision"),
+        })
     }
 
     /// Run a calculation skill on one current record of this file, inside one
-    /// read snapshot: the `ath apply --json` object as UTF-8 JSON.
-    pub fn apply(&self, record_id: String, skill: CalculationSkill) -> Result<Vec<u8>, AthleticStandardError> {
+    /// read snapshot. The result is the `ath apply --json` object.
+    pub fn apply(&self, record_id: String, skill: CalculationSkill) -> Result<ApplyResult, AthleticStandardError> {
         let text = skill.text()?;
         self.with_store(|store| {
-            let result =
-                athleticstandard::calculate::apply_text(store.as_ref().expect("checked open"), &text, &record_id)?;
-            Ok(json::encode(&result).into_bytes())
+            Ok(athleticstandard::calculate::apply_text(store.as_ref().expect("checked open"), &text, &record_id)?)
         })
     }
 
@@ -358,28 +420,24 @@ impl Database {
         record_id: Option<String>,
         skill: CalculationSkill,
         parameters: HashMap<String, String>,
-    ) -> Result<Vec<u8>, AthleticStandardError> {
+    ) -> Result<ApplyResult, AthleticStandardError> {
         let text = skill.text()?;
         let parameters = crate::calculate::parameters(parameters);
         self.with_store(|store| {
-            let result = athleticstandard::calculate::apply_text_with(
+            Ok(athleticstandard::calculate::apply_text_with(
                 store.as_ref().expect("checked open"),
                 &text,
                 record_id.as_deref(),
                 &parameters,
-            )?;
-            Ok(json::encode(&result).into_bytes())
+            )?)
         })
     }
 
-    /// Run a named range calculation on this file, inside one read snapshot:
-    /// the `ath calculate --json` receipt as UTF-8 JSON.
-    pub fn calculate(&self, request: RangeRequest) -> Result<Vec<u8>, AthleticStandardError> {
-        let options = request.options()?;
+    /// Run a named range calculation on this file, inside one read snapshot.
+    /// The receipt is the `ath calculate --json` object.
+    pub fn calculate(&self, request: CalculateOptions) -> Result<CalculationReceipt, AthleticStandardError> {
         self.with_store(|store| {
-            let receipt =
-                athleticstandard::calculate::calculate_range(store.as_ref().expect("checked open"), &options)?;
-            Ok(json::encode(&receipt).into_bytes())
+            Ok(athleticstandard::calculate::calculate_range(store.as_ref().expect("checked open"), &request)?)
         })
     }
 
@@ -399,20 +457,20 @@ impl Database {
         })
     }
 
-    /// The migration this database needs, as the desktop preview in UTF-8
-    /// JSON. Open with `allow_outdated_schema` to read it.
-    pub fn migration_preview(&self) -> Result<Vec<u8>, AthleticStandardError> {
+    /// The migration this database needs, as the desktop previews it. Open
+    /// with `allow_outdated_schema` to read it.
+    pub fn migration_preview(&self) -> Result<MigrationPreview, AthleticStandardError> {
         self.with_store(|store| {
             let preview =
                 athleticstandard::store::migrate::migration_preview(store.as_ref().expect("checked open"), None)?;
-            Ok(json::to_string(&json::to_value(&preview)).into_bytes())
+            Ok((&preview).into())
         })
     }
 
     /// Make a verified backup at `backup_path`, then apply every pending
     /// migration step in one transaction. The desktop rules apply: no backup,
     /// no migration.
-    pub fn migrate(&self, backup_path: String) -> Result<Vec<u8>, AthleticStandardError> {
+    pub fn migrate(&self, backup_path: String) -> Result<MigrationResult, AthleticStandardError> {
         self.with_store(|store| {
             let store = store.as_mut().expect("checked open");
             let options = athleticstandard::store::migrate::MigrationOptions {
@@ -420,7 +478,11 @@ impl Database {
                 now_millis: None,
             };
             let result = athleticstandard::store::migrate::execute_confirmed_migration(store, &options)?;
-            Ok(json::to_string(&json::to_value(&result)).into_bytes())
+            Ok(MigrationResult {
+                backup_path: result.backup_path.clone(),
+                migrated: result.migrated,
+                preview: (&result.preview).into(),
+            })
         })
     }
 

@@ -5,8 +5,21 @@ import ai.athleticstandard.CreateDatabaseOptions
 import ai.athleticstandard.Database
 import ai.athleticstandard.FileLocationAdvice
 import ai.athleticstandard.ListRecordsOptions
+import ai.athleticstandard.NewRecord
 import ai.athleticstandard.OpenDatabaseOptions
 import ai.athleticstandard.PickedDocument
+import ai.athleticstandard.applyResultToJson
+import ai.athleticstandard.core.InputTimestampReceipt
+import ai.athleticstandard.core.MissingReason
+import ai.athleticstandard.core.PointMeasurementData
+import ai.athleticstandard.core.PointMeasurementType
+import ai.athleticstandard.core.ReceivedAtBasis
+import ai.athleticstandard.core.RecordActor
+import ai.athleticstandard.core.RecordData
+import ai.athleticstandard.core.RecordType
+import ai.athleticstandard.core.SourceData
+import ai.athleticstandard.core.SourceType
+import ai.athleticstandard.core.SourceValue
 import ai.athleticstandard.host.CustomTabsBrowser
 import ai.athleticstandard.host.HostSignIn
 import ai.athleticstandard.host.HostSignInConfiguration
@@ -20,8 +33,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -62,53 +73,55 @@ class MainActivity : Activity() {
 
     private fun show(text: String) = runOnUiThread { output.text = text }
 
-    /** A local file: create it once, add a reading, and summarize the readings. */
+    /** A local file: create it once, add a reading, and run a shipped calculation. */
     private fun workOffline(): String {
         val file = File(FileLocationAdvice.localFolder(this), "example.ath.sqlite")
         val database = if (file.exists()) {
             Database.open(file.path, OpenDatabaseOptions())
         } else {
-            Database.create(file.path, CreateDatabaseOptions(null, null)).also { addSource(it) }
+            Database.create(file.path, CreateDatabaseOptions()).also { addSource(it) }
         }
         try {
-            val sources = JSONArray(database.listRecords(ListRecordsOptions("source", false, null)).decodeToString())
-            val sourceId = sources.getJSONObject(0).getString("record_id")
-            val at = ai.athleticstandard.consumer.Clock.now()
-            val reading = JSONObject()
-                .put("source_id", sourceId)
-                .put("received_at", at)
-                .put("received_at_basis", "local_write_time")
-                .put("quantity", "hrv_rmssd")
-                .put("recorded_at", at)
-                .put("input_timestamp", JSONObject().put("timestamp_missing_reason", "not_provided_by_source")
-                    .put("utc_offset_missing_reason", "not_provided_by_source"))
-                .put("value", JSONObject().put("standard_value", 50 + (System.currentTimeMillis() / 1000) % 15)
-                    .put("standard_unit", "ms").put("input_value_missing_reason", "not_provided_by_source")
-                    .put("input_unit_missing_reason", "not_provided_by_source"))
-            val request = JSONObject().put("inputs", JSONArray().put(JSONObject()
-                .put("record_type", "point_measurement").put("data", reading)
-                .put("changed_by", JSONObject().put("author_type", "athlete"))))
-            database.writeRecords(request.toString().toByteArray())
-            val readings = JSONArray(
-                database.listRecords(ListRecordsOptions("point_measurement", false, null)).decodeToString(),
+            val sourceId = database.listRecords(ListRecordsOptions(recordType = RecordType.SOURCE)).first().recordId
+            val at = Clock.now()
+            val reading = PointMeasurementData(
+                sourceId = sourceId,
+                receivedAt = at,
+                receivedAtBasis = ReceivedAtBasis.LOCAL_WRITE_TIME,
+                quantity = PointMeasurementType.HRV_RMSSD,
+                recordedAt = at,
+                inputTimestamp = InputTimestampReceipt(
+                    timestampMissingReason = MissingReason.NOT_PROVIDED_BY_SOURCE,
+                    utcOffsetMissingReason = MissingReason.NOT_PROVIDED_BY_SOURCE,
+                ),
+                value = SourceValue(
+                    standardValue = 50.0 + (System.currentTimeMillis() / 1000) % 15,
+                    standardUnit = "ms",
+                    inputValueMissingReason = MissingReason.NOT_PROVIDED_BY_SOURCE,
+                    inputUnitMissingReason = MissingReason.NOT_PROVIDED_BY_SOURCE,
+                ),
             )
-            val last = readings.getJSONObject(readings.length() - 1).getString("record_id")
-            val change = database.apply(last, CalculationSkill.Shipped("hrv-change")).decodeToString()
+            val written = database.writeRecords(
+                listOf(NewRecord(data = RecordData.PointMeasurement(reading), changedBy = RecordActor.Athlete)),
+            )
+            val readings = database.listRecords(ListRecordsOptions(recordType = RecordType.POINT_MEASUREMENT))
+            val change = database.apply(written.records.first().recordId, CalculationSkill.Shipped("hrv-change"))
             val info = database.info()
             return "Athletic Standard ${libraryVersion()}\n${file.path}\n" +
-                "database revision ${info.databaseRevision}, ${readings.length()} readings\n" +
-                "hrv-change on the newest reading: $change"
+                "database revision ${info.databaseRevision}, ${readings.size} readings\n" +
+                "hrv-change on the newest reading: ${applyResultToJson(change).decodeToString()}"
         } finally {
             database.closeDatabase()
         }
     }
 
     private fun addSource(database: Database) {
-        val source = JSONObject().put("source_type", "manual").put("data_writer", "Athletic Standard example")
-            .put("data_route", "manual_entry")
-        database.writeRecords(JSONObject().put("inputs", JSONArray().put(JSONObject().put("record_type", "source")
-            .put("data", source).put("changed_by", JSONObject().put("author_type", "athlete")))).toString()
-            .toByteArray())
+        val source = SourceData(
+            sourceType = SourceType.MANUAL,
+            dataWriter = "Athletic Standard example",
+            dataRoute = "manual_entry",
+        )
+        database.writeRecords(listOf(NewRecord(data = RecordData.Source(source), changedBy = RecordActor.Athlete)))
     }
 
     private fun pickDocument() {
@@ -151,12 +164,15 @@ class MainActivity : Activity() {
                 val athlete = host.athletes().firstOrNull() ?: host.createAthlete("Example athlete").let {
                     host.athletes().first()
                 }
-                val records = JSONObject(host.recordsJson(athlete.athleteId).decodeToString()).getJSONArray("records")
-                val source = JSONObject().put("source_type", "manual").put("data_writer", "Athletic Standard example")
-                    .put("data_route", "manual_entry")
-                val write = host.prepareRecordCreation(athlete.athleteId, "source", source.toString().toByteArray())
+                val records = host.records(athlete.athleteId)
+                val source = SourceData(
+                    sourceType = SourceType.MANUAL,
+                    dataWriter = "Athletic Standard example",
+                    dataRoute = "manual_entry",
+                )
+                val write = host.prepareRecordCreation(athlete.athleteId, RecordData.Source(source))
                 val saved = host.send(write)
-                "Signed in to $address\n$operator\nrecord ${athlete.athleteId}: ${records.length()} records\n" +
+                "Signed in to $address\n$operator\nrecord ${athlete.athleteId}: ${records.size} records\n" +
                     "saved record ${saved.records.first().recordId} at database revision ${saved.databaseRevision}"
             } catch (error: Exception) {
                 "Could not connect: ${error.message}"

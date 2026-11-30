@@ -21,15 +21,15 @@ let package = Package(
             dependencies: ["AthleticStandardFFI"],
             linkerSettings: [.linkedFramework("CoreFoundation"), .linkedLibrary("iconv")]
         ),
-        // The optional client for ath-host, with browser sign-in (D330). It needs no
-        // native library, and local files never need it.
-        .target(name: "AthleticStandardHost"),
+        // The optional client for ath-host, with browser sign-in (D330). Local files
+        // never need it. It reads and writes the generated record types.
+        .target(name: "AthleticStandardHost", dependencies: ["AthleticStandard"]),
         // The runnable example (`swift run AthleticStandardExample` on a Mac). Releases
         // do not carry it.
         .executableTarget(
             name: "AthleticStandardExample", dependencies: ["AthleticStandard", "AthleticStandardHost"],
             path: "Examples/AthleticStandardExample"),
         .testTarget(name: "AthleticStandardTests", dependencies: ["AthleticStandard"]),
-        .testTarget(name: "AthleticStandardHostTests", dependencies: ["AthleticStandardHost"]),
+        .testTarget(name: "AthleticStandardHostTests", dependencies: ["AthleticStandard", "AthleticStandardHost"]),
     ]
 )

@@ -23,9 +23,9 @@ pub enum AthleticStandardError {
     Stale { detail: String },
     /// The operation is refused to protect data or files.
     Refused { detail: String },
-    /// The database needs a migration first. `preview` is the desktop
-    /// migration preview as JSON.
-    MigrationRequired { detail: String, preview: Vec<u8> },
+    /// The database needs a migration first. `preview` says what the
+    /// migration would do.
+    MigrationRequired { detail: String, preview: crate::records::MigrationPreview },
     /// SQLite reported an error.
     Database { detail: String },
     /// A file operation failed.

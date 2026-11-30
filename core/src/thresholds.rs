@@ -298,6 +298,7 @@ pub fn check_sport_machine(operation: &str, sport: &str, machine: &str) -> Resul
 /// One best effort: the duration in seconds and the best mean power (W) or
 /// mean speed (m/s) over it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BestEffort {
     pub duration_s: f64,
     pub mean: f64,
@@ -306,6 +307,7 @@ pub struct BestEffort {
 /// Where one best effort came from, for the labels in main study 5.1.
 /// `start_ms` and `end_ms` are instants; the range is `[start_ms, end_ms)`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EffortOrigin {
     pub workout: String,
     pub source: String,
@@ -315,10 +317,11 @@ pub struct EffortOrigin {
 
 /// The labels every fitted method reports (main study 5.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EffortLabels {
-    pub rides_used: usize,
-    pub overlapping_efforts: usize,
-    pub sources_used: usize,
+    pub rides_used: u64,
+    pub overlapping_efforts: u64,
+    pub sources_used: u64,
 }
 
 /// Counts the distinct workouts, the effort pairs whose time ranges overlap,
@@ -338,7 +341,7 @@ pub fn effort_labels(origins: &[EffortOrigin]) -> EffortLabels {
             }
         }
     }
-    EffortLabels { rides_used: workouts.len(), overlapping_efforts, sources_used: sources.len() }
+    EffortLabels { rides_used: workouts.len() as u64, overlapping_efforts, sources_used: sources.len() as u64 }
 }
 
 #[derive(Clone, Copy)]
@@ -871,8 +874,9 @@ fn three_parameter(
 /// supplement 4.1 and 4.2). The nonlinear form adds `iterations`,
 /// `sum_of_squares` (s²), and its starting values.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalPowerResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// W.
     pub threshold_power: f64,
     /// kJ.
@@ -904,7 +908,7 @@ fn power_result(operation: &'static str, fit: TwoParameterFit, efforts: Vec<Best
     let threshold_pct = fit.threshold_se / fit.threshold * 100.0;
     let capacity_pct = fit.capacity_se / fit.capacity * 100.0;
     CriticalPowerResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(fit.threshold),
         work_capacity_above_threshold: round4(fit.capacity / 1000.0),
         threshold_power_standard_error: round4(fit.threshold_se),
@@ -954,8 +958,9 @@ pub fn critical_power_hyperbolic(efforts: &[BestEffort]) -> Result<CriticalPower
 
 /// The result of `critical_power_three_parameter` (supplement 4.3).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalPowerThreeParameterResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// W.
     pub threshold_power: f64,
     /// kJ.
@@ -992,7 +997,7 @@ pub fn critical_power_three_parameter(
     let threshold_pct = fit.threshold_se / fit.threshold * 100.0;
     let capacity_pct = fit.capacity_se / fit.capacity * 100.0;
     Ok(CriticalPowerThreeParameterResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(fit.threshold),
         work_capacity_above_threshold: round4(fit.capacity / 1000.0),
         maximal_power_from_model: round4(fit.maximal),
@@ -1021,8 +1026,9 @@ pub fn critical_power_three_parameter(
 /// The result of a two-parameter critical speed fit (main study 5.3,
 /// supplement 7.2 and 7.3).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalSpeedResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// m/s.
     pub threshold_speed: f64,
     /// m.
@@ -1047,7 +1053,7 @@ fn speed_result(operation: &'static str, fit: TwoParameterFit, efforts: Vec<Best
     let threshold_pct = fit.threshold_se / fit.threshold * 100.0;
     let capacity_pct = fit.capacity_se / fit.capacity * 100.0;
     CriticalSpeedResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(fit.threshold),
         distance_above_threshold: round4(fit.capacity),
         threshold_speed_standard_error: round4(fit.threshold_se),
@@ -1097,8 +1103,9 @@ pub fn critical_speed_hyperbolic(efforts: &[BestEffort]) -> Result<CriticalSpeed
 
 /// The result of `critical_speed_three_parameter` (supplement 7.4).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalSpeedThreeParameterResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// m/s.
     pub threshold_speed: f64,
     /// m.
@@ -1134,7 +1141,7 @@ pub fn critical_speed_three_parameter(
     let threshold_pct = fit.threshold_se / fit.threshold * 100.0;
     let capacity_pct = fit.capacity_se / fit.capacity * 100.0;
     Ok(CriticalSpeedThreeParameterResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(fit.threshold),
         distance_above_threshold: round4(fit.capacity),
         maximal_speed_from_model: round4(fit.maximal),
@@ -1162,8 +1169,9 @@ pub fn critical_speed_three_parameter(
 
 /// The result of `fraction_of_best_20_minute_power` (main study 5.4).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FractionOf20MinuteResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// W.
     pub threshold_power: f64,
     /// W.
@@ -1173,8 +1181,9 @@ pub struct FractionOf20MinuteResult {
 
 /// The result of `fraction_of_best_8_minute_power` (supplement 5).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FractionOf8MinuteResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// W.
     pub threshold_power: f64,
     /// W.
@@ -1204,7 +1213,7 @@ pub fn fraction_of_best_20_minute_power(
     let operation = FRACTION_OF_BEST_20_MINUTE_POWER;
     let power = fraction_rule(operation, best_1200_s_power, fraction, 1200)?;
     Ok(FractionOf20MinuteResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(fraction * power),
         best_20_minute_power: round4(power),
         fraction,
@@ -1219,7 +1228,7 @@ pub fn fraction_of_best_8_minute_power(
     let operation = FRACTION_OF_BEST_8_MINUTE_POWER;
     let power = fraction_rule(operation, best_480_s_power, fraction, 480)?;
     Ok(FractionOf8MinuteResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(fraction * power),
         best_8_minute_power: round4(power),
         fraction,
@@ -1331,8 +1340,9 @@ fn check_test_interval(operation: &'static str, interval_ms: i64) -> Result<(), 
 
 /// The result of `three_minute_all_out_cycling_test` (supplement 6.2).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ThreeMinuteCyclingResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// W.
     pub threshold_power: f64,
     /// kJ.
@@ -1351,8 +1361,9 @@ pub struct ThreeMinuteCyclingResult {
 
 /// The result of `three_minute_all_out_rowing_test` (supplement 6.3).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ThreeMinuteRowingResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// W.
     pub threshold_power: f64,
     /// kJ. Stays in the calculation result only.
@@ -1422,7 +1433,7 @@ pub fn three_minute_all_out_cycling_test(
     check_resistance_mode(resistance_mode)?;
     let test = power_test(operation, power, interval_ms)?;
     Ok(ThreeMinuteCyclingResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(test.threshold),
         work_capacity_above_threshold: round4(test.work_above / 1000.0),
         mean_power_first_150_s: round4(test.mean_150),
@@ -1442,7 +1453,7 @@ pub fn three_minute_all_out_rowing_test(
     let operation = THREE_MINUTE_ALL_OUT_ROWING_TEST;
     let test = power_test(operation, power, interval_ms)?;
     Ok(ThreeMinuteRowingResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(test.threshold),
         work_above_end_test_power: round4(test.work_above / 1000.0),
         mean_power_first_150_s: round4(test.mean_150),
@@ -1455,8 +1466,9 @@ pub fn three_minute_all_out_rowing_test(
 
 /// The result of `three_minute_all_out_running_test` (supplement 6.4).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ThreeMinuteRunningResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// m/s.
     pub threshold_speed: f64,
     /// m.
@@ -1505,7 +1517,7 @@ pub fn three_minute_all_out_running_test(
         }
     }
     Ok(ThreeMinuteRunningResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(threshold),
         distance_above_threshold: round4(capacity),
         mean_speed_first_150_s: round4(mean_150),
@@ -1530,8 +1542,9 @@ pub struct Swim {
 
 /// The result of `critical_swim_speed_400_and_200_m` (supplement 8.1).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalSwimSpeedResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// m/s.
     pub threshold_speed: f64,
     /// m. Stays in the calculation result only.
@@ -1574,7 +1587,7 @@ pub fn critical_swim_speed_400_and_200_m(
     let threshold = (400.0 - 200.0) / (t400 - t200);
     let capacity = 400.0 - threshold * t400;
     Ok(CriticalSwimSpeedResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(threshold),
         distance_above_threshold: round4(capacity),
         time_400_m: round4(t400),
@@ -1584,8 +1597,9 @@ pub fn critical_swim_speed_400_and_200_m(
 
 /// The result of `thirty_minute_running_time_trial` (supplement 8.2).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ThirtyMinuteTimeTrialResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// m/s.
     pub threshold_speed: f64,
     /// bpm.
@@ -1621,7 +1635,7 @@ pub fn thirty_minute_running_time_trial(
     let last_20 = covered_integral(&sorted, heart_rate_interval_ms, 600_000, 1_800_000).ok_or_else(gap)?;
     let covered = series.reading_at(1_800_000) - series.reading_at(0);
     Ok(ThirtyMinuteTimeTrialResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(covered / 1800.0),
         threshold_heart_rate: round4(whole / 1800.0),
         distance_30_min: round4(covered),
@@ -1634,6 +1648,29 @@ pub fn thirty_minute_running_time_trial(
 // Peak power
 // ---------------------------------------------------------------------------
 
+/// One reading in a result: milliseconds from the recording's start, and the
+/// value. It is written as a two-item list, `[offset_ms, value]`, as the
+/// published results have always been.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(into = "(i64, f64)")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct TimedReading {
+    pub offset_ms: i64,
+    pub value: f64,
+}
+
+impl From<TimedReading> for (i64, f64) {
+    fn from(reading: TimedReading) -> Self {
+        (reading.offset_ms, reading.value)
+    }
+}
+
+impl From<(i64, f64)> for TimedReading {
+    fn from((offset_ms, value): (i64, f64)) -> Self {
+        TimedReading { offset_ms, value }
+    }
+}
+
 /// One power recording in the window: `(offset_ms, watts)` and its interval.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PowerRecording {
@@ -1643,17 +1680,18 @@ pub struct PowerRecording {
 
 /// The result of `best_1_second_power` or `best_5_second_power` (supplement 9.1).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PeakPowerResult {
-    pub operation: &'static str,
+    pub operation: String,
     /// W.
     pub peak_power: f64,
     /// The index of the recording in the input list.
-    pub recording_index: usize,
+    pub recording_index: u64,
     /// The effort's range `[start_offset_ms, end_offset_ms)`.
     pub start_offset_ms: i64,
     pub end_offset_ms: i64,
     /// The readings from 5 s before the effort to 5 s after it.
-    pub readings_around_best: Vec<(i64, f64)>,
+    pub readings_around_best: Vec<crate::thresholds::TimedReading>,
 }
 
 fn best_power(
@@ -1690,11 +1728,12 @@ fn best_power(
         .iter()
         .copied()
         .filter(|reading| reading.0 >= start - 5000 && reading.0 < end + 5000)
+        .map(TimedReading::from)
         .collect();
     Ok(PeakPowerResult {
-        operation,
+        operation: operation.to_string(),
         peak_power: round4(peak),
-        recording_index: index,
+        recording_index: index as u64,
         start_offset_ms: start,
         end_offset_ms: end,
         readings_around_best,
@@ -1717,8 +1756,9 @@ pub fn best_5_second_power(recordings: &[PowerRecording]) -> Result<PeakPowerRes
 
 /// The result of `age_formula_208_minus_0_7_age` (maximum heart-rate study 8.1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct AgeFormulaResult {
-    pub operation: &'static str,
+    pub operation: String,
     pub maximum_heart_rate_bpm: i64,
     pub age_years: i64,
     pub typical_error_bpm: i64,
@@ -1765,7 +1805,7 @@ pub fn age_formula_208_minus_0_7_age(
     }
     let tenths = 2080 - 7 * age;
     Ok(AgeFormulaResult {
-        operation,
+        operation: operation.to_string(),
         maximum_heart_rate_bpm: (tenths + 5).div_euclid(10),
         age_years: age,
         typical_error_bpm: 10,
@@ -1791,6 +1831,7 @@ pub struct HeartRateRecording {
 
 /// Where the held value was found.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HeldHeartRateFound {
     pub workout: String,
     pub recording: String,
@@ -1801,30 +1842,31 @@ pub struct HeldHeartRateFound {
 
 /// A run left out because it matched the step rate.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ExcludedRun {
     pub workout: String,
     pub time_s: f64,
     pub value_bpm: f64,
-    pub reason: &'static str,
+    pub reason: String,
 }
 
 /// The result of `highest_heart_rate_held_5_s` (maximum heart-rate study 8.2).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HeldHeartRateResult {
-    pub operation: &'static str,
+    pub operation: String,
     pub maximum_heart_rate_bpm: Option<f64>,
     pub lower_bound: bool,
     pub found_in: Option<HeldHeartRateFound>,
     pub highest_single_reading_bpm: Option<f64>,
-    pub workouts_read: usize,
-    pub workouts_with_runs: usize,
+    pub workouts_read: u64,
+    pub workouts_with_runs: u64,
     pub excluded: Vec<ExcludedRun>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub missing: Vec<&'static str>,
-    #[serde(serialize_with = "serialize_date")]
-    pub period_start: NaiveDate,
-    #[serde(serialize_with = "serialize_date")]
-    pub period_end: NaiveDate,
+    pub missing: Vec<String>,
+    /// The first and last day of the window, `YYYY-MM-DD`.
+    pub period_start: String,
+    pub period_end: String,
 }
 
 const HOLD_MS: i64 = 5000;
@@ -1905,7 +1947,7 @@ pub fn highest_heart_rate_held_5_s(
                     workout: recording.workout.clone(),
                     time_s: start as f64 / 1000.0,
                     value_bpm: held,
-                    reason: "matches_step_rate",
+                    reason: "matches_step_rate".to_string(),
                 });
                 continue;
             }
@@ -1940,17 +1982,17 @@ pub fn highest_heart_rate_held_5_s(
         None => (None, None),
     };
     HeldHeartRateResult {
-        operation: HIGHEST_HEART_RATE_HELD_5_S,
+        operation: HIGHEST_HEART_RATE_HELD_5_S.to_string(),
         lower_bound: maximum.is_some(),
-        missing: if maximum.is_none() { vec!["held_heart_rate_readings"] } else { Vec::new() },
+        missing: if maximum.is_none() { vec!["held_heart_rate_readings".to_string()] } else { Vec::new() },
         maximum_heart_rate_bpm: maximum,
         found_in,
         highest_single_reading_bpm: highest_single,
-        workouts_read: workouts_read.len(),
-        workouts_with_runs: workouts_with_runs.len(),
+        workouts_read: workouts_read.len() as u64,
+        workouts_with_runs: workouts_with_runs.len() as u64,
         excluded,
-        period_start,
-        period_end: date,
+        period_start: period_start.format("%Y-%m-%d").to_string(),
+        period_end: date.format("%Y-%m-%d").to_string(),
     }
 }
 
@@ -2372,8 +2414,8 @@ mod tests {
         let five = best_5_second_power(&recordings).unwrap();
         assert_eq!(five.peak_power, 1154.0);
         assert_eq!((five.start_offset_ms, five.end_offset_ms), (3000, 8000));
-        assert_eq!(five.readings_around_best.first(), Some(&(0, 300.0)));
-        assert_eq!(five.readings_around_best.last(), Some(&(11_000, 300.0)));
+        assert_eq!(five.readings_around_best.first(), Some(&TimedReading::from((0, 300.0))));
+        assert_eq!(five.readings_around_best.last(), Some(&TimedReading::from((11_000, 300.0))));
     }
 
     #[test]
@@ -2464,11 +2506,11 @@ mod tests {
                 workout: "workout-3".to_string(),
                 time_s: 0.0,
                 value_bpm: 188.0,
-                reason: "matches_step_rate",
+                reason: "matches_step_rate".to_string(),
             }]
         );
-        assert_eq!(result.period_start, date("2025-11-27"));
-        assert_eq!(result.period_end, date("2026-11-27"));
+        assert_eq!(result.period_start, "2025-11-27");
+        assert_eq!(result.period_end, "2026-11-27");
         assert!(result.missing.is_empty());
     }
 

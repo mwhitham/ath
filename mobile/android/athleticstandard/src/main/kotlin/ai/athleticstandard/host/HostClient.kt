@@ -1,5 +1,14 @@
 package ai.athleticstandard.host
 
+import ai.athleticstandard.RecordHistory
+import ai.athleticstandard.core.CurrentRecord
+import ai.athleticstandard.core.RecordData
+import ai.athleticstandard.core.RecordType
+import ai.athleticstandard.currentRecordsFromJson
+import ai.athleticstandard.recordDataToJson
+import ai.athleticstandard.recordHistoryFromJson
+import ai.athleticstandard.recordTypeName
+import ai.athleticstandard.recordTypeOf
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
@@ -167,6 +176,14 @@ class HostClient(
     fun recordJson(athleteId: String, recordId: String): ByteArray =
         send("GET", listOf("v1", "athletes", athleteId, "records", recordId))
 
+    /** Current records, oldest first, as the generated record types (D329). */
+    fun records(athleteId: String, recordType: RecordType? = null, limit: Int? = null): List<CurrentRecord> =
+        currentRecordsFromJson(recordsJson(athleteId, recordType?.let { recordTypeName(it) }, limit))
+
+    /** One record and every retained revision, oldest first, as the generated types. */
+    fun record(athleteId: String, recordId: String): RecordHistory =
+        recordHistoryFromJson(recordJson(athleteId, recordId))
+
     /** The changes since a database revision (D263). */
     fun changes(athleteId: String, since: Long): ChangesPage {
         val json = JSONObject(
@@ -209,6 +226,30 @@ class HostClient(
         recordId?.let { fields += "record_id" to JSONObject.quote(it) }
         return PreparedWrite("POST", listOf("v1", "athletes", athleteId, "records"), joined(fields), idempotencyKey)
     }
+
+    /** A new record from the generated types. The case of [data] names the record type. */
+    fun prepareRecordCreation(
+        athleteId: String,
+        data: RecordData,
+        recordId: String? = null,
+        idempotencyKey: String = UUID.randomUUID().toString(),
+    ): PreparedWrite = prepareRecordCreation(
+        athleteId, recordTypeName(recordTypeOf(data)), recordDataToJson(data), recordId, idempotencyKey,
+    )
+
+    /**
+     * A correction of [record] with the complete new [data], at the revision the person
+     * edited. If the record changed since, the host answers `stale`; keep the person's
+     * edit for review.
+     */
+    fun prepareCorrection(
+        athleteId: String,
+        record: CurrentRecord,
+        data: RecordData,
+        idempotencyKey: String = UUID.randomUUID().toString(),
+    ): PreparedWrite = prepareCorrection(
+        athleteId, record.recordId, record.currentRevision.toLong(), recordDataToJson(data), idempotencyKey,
+    )
 
     /**
      * A correction: the complete new data, and the revision the person edited. If the

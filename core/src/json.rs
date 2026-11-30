@@ -398,3 +398,21 @@ mod tests {
         assert!(parse(r#""\ud800""#).is_err());
     }
 }
+
+// The Swift and Kotlin bindings carry both wrappers as JSON text, written and
+// read by this module's own JSON code.
+#[cfg(feature = "uniffi")]
+uniffi::custom_type!(JsonObject, String, {
+    lower: |object| to_string(&Value::Object(object.0)),
+    try_lift: |text| match parse(&text) {
+        Ok(Value::Object(map)) => Ok(JsonObject(map)),
+        Ok(_) => Err(uniffi::deps::anyhow::anyhow!("a JSON object was expected")),
+        Err(error) => Err(uniffi::deps::anyhow::anyhow!(error.message)),
+    },
+});
+
+#[cfg(feature = "uniffi")]
+uniffi::custom_type!(JsonValue, String, {
+    lower: |value| to_string(&value.0),
+    try_lift: |text| parse(&text).map(JsonValue).map_err(|error| uniffi::deps::anyhow::anyhow!(error.message)),
+});

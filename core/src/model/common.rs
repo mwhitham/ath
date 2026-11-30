@@ -384,6 +384,7 @@ model_object! {
 
 /// Who made a change.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(tag = "author_type", rename_all = "snake_case")]
 pub enum RecordActor {
     Athlete,
@@ -422,6 +423,7 @@ impl RecordActor {
 
 /// The author of an authored record.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(tag = "author_type", rename_all = "snake_case")]
 pub enum AuthoredRecordAuthor {
     Athlete,

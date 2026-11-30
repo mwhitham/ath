@@ -22,7 +22,7 @@ default = ["sqlite"]
 sqlite = ["dep:athleticstandard", "dep:sha2"]
 
 [dependencies]
-athleticstandard-core = { path = "../core" }
+athleticstandard-core = { path = "../core", features = ["uniffi"] }
 # The desktop library without its `cli` feature: the store, files, packages,
 # calculations, and views, and no command line or network runtime.
 athleticstandard = { path = "..", default-features = false, optional = true }

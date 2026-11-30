@@ -123,7 +123,7 @@ pub fn apply_with<R: CalculationReader>(
         missing,
         result,
         inputs: (!run.evidence.is_empty()).then(|| range::ReceiptInput {
-            record_count: run.evidence.len(),
+            record_count: run.evidence.len() as u64,
             record_references: run.evidence.iter().take(MAX_RECEIPT_REFERENCES).cloned().collect(),
             references_truncated: run.evidence.len() > MAX_RECEIPT_REFERENCES,
         }),

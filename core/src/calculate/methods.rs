@@ -169,19 +169,21 @@ fn heart_rate_at(samples: &[(i64, f64)], at: i64, max_gap_ms: i64, tolerance_ms:
 
 /// The earlier values a change compares against.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Comparison {
     pub mean: f64,
     /// The sample standard deviation (n − 1) of the compared values.
     pub standard_deviation: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub days: Option<usize>,
+    pub days: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub nights: Option<usize>,
+    pub nights: Option<u64>,
     pub from: String,
     pub to: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct WindowChangeResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quantity: Option<String>,
@@ -192,18 +194,19 @@ pub struct WindowChangeResult {
     /// The target value: the mean of the target's day so far, or the night.
     pub value: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub target_day_readings: Option<usize>,
+    pub target_day_readings: Option<u64>,
     pub change: f64,
     pub change_percent: Option<f64>,
     /// The change in standard deviations of the compared values.
     pub standardized_change: Option<f64>,
     pub comparison: Comparison,
-    pub compared_records: usize,
+    pub compared_records: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RecoveryResult {
     pub drop_bpm: f64,
     pub end_bpm: f64,
@@ -211,54 +214,59 @@ pub struct RecoveryResult {
     pub end_offset_ms: i64,
     pub later_offset_ms: i64,
     /// `recovery segment` or `workout end`.
-    pub anchor: &'static str,
+    pub anchor: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RegularityResult {
     /// −100 (opposite states) to 100 (the same state 24 hours apart).
     pub index: f64,
-    pub day_pairs: usize,
-    pub days_observed: usize,
+    pub day_pairs: u64,
+    pub days_observed: u64,
     pub window_days: u32,
     pub window_from: String,
     pub window_to: String,
-    pub sessions: usize,
+    pub sessions: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct MovementVolume {
     pub movement: Option<String>,
     pub volume: f64,
-    pub sets: usize,
+    pub sets: u64,
     pub reps: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct VolumeResult {
     pub volume: f64,
-    pub weight_unit: &'static str,
-    pub sets: usize,
+    pub weight_unit: String,
+    pub sets: u64,
     pub reps: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_movement: Option<Vec<MovementVolume>>,
-    pub unstated_load_basis_sets: usize,
+    pub unstated_load_basis_sets: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EffortLoadResult {
     pub load: f64,
-    pub unit: &'static str,
+    pub unit: String,
     pub rating: f64,
     pub rating_scale: String,
     /// `10-point` or `6-20`. Loads on different scales are never comparable.
-    pub scale_family: &'static str,
+    pub scale_family: String,
     pub duration_minutes: f64,
     /// `report` or `linked workout session`.
-    pub duration_from: &'static str,
+    pub duration_from: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TrimpResult {
     pub load: f64,
     pub weighting: String,
@@ -269,6 +277,7 @@ pub struct TrimpResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ZonesResult {
     pub seconds: Vec<f64>,
     pub uncovered_seconds: f64,
@@ -277,6 +286,7 @@ pub struct ZonesResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RestingResult {
     pub bpm: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -284,11 +294,12 @@ pub struct RestingResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_start_at: Option<String>,
     pub window_minutes: f64,
-    pub samples_in_window: usize,
-    pub samples_read: usize,
+    pub samples_in_window: u64,
+    pub samples_read: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EfficiencyResult {
     pub efficiency: f64,
     pub percent: f64,
@@ -297,16 +308,18 @@ pub struct EfficiencyResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct StageSplitResult {
-    pub stages: Map<String, Value>,
+    pub stages: crate::json::JsonObject,
     pub asleep_minutes: f64,
     pub awake_minutes: f64,
     pub total_minutes: f64,
     /// Each sleep stage as a percentage of asleep minutes.
-    pub percent_of_asleep: Map<String, Value>,
+    pub percent_of_asleep: crate::json::JsonObject,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ClockTimesResult {
     pub start_at: String,
     pub midpoint_at: String,
@@ -316,7 +329,7 @@ pub struct ClockTimesResult {
     pub local_end: String,
     pub time_zone: String,
     /// `athlete_profile.default_time_zone`, `source offset`, or `utc`.
-    pub time_zone_basis: &'static str,
+    pub time_zone_basis: String,
     pub duration_hours: f64,
 }
 
@@ -427,19 +440,19 @@ fn measurement_change(
         field: None,
         basis: Some(basis),
         value: round_to(target, 3),
-        target_day_readings: Some(same_day.len()),
+        target_day_readings: Some(same_day.len() as u64),
         change: round_to(change, 3),
         change_percent: (center != 0.0).then(|| round_to(change / center * 100.0, 1)),
         standardized_change: spread.filter(|spread| *spread > 0.0).map(|spread| round_to(change / spread, 2)),
         comparison: Comparison {
             mean: round_to(center, 3),
             standard_deviation: spread.map(|spread| round_to(spread, 3)),
-            days: Some(days),
+            days: Some(days as u64),
             nights: None,
             from: window_from.to_string(),
             to: (day - chrono::Duration::days(1)).to_string(),
         },
-        compared_records,
+        compared_records: compared_records as u64,
         time_zone: Some(zone_name),
     }))
 }
@@ -533,11 +546,11 @@ fn sleep_change(
             mean: round_to(center, 3),
             standard_deviation: spread.map(|spread| round_to(spread, 3)),
             days: None,
-            nights: Some(values.len()),
+            nights: Some(values.len() as u64),
             from: time::format_utc_millis(window_from),
             to: time::format_utc_millis(start),
         },
-        compared_records: values.len(),
+        compared_records: values.len() as u64,
         time_zone: None,
     }))
 }
@@ -598,7 +611,7 @@ pub(super) fn drop_after_effort_end(context: &mut Context<'_>, settings: &Recove
         later_bpm: round_to(later_bpm, 1),
         end_offset_ms: end_offset,
         later_offset_ms: later_offset,
-        anchor,
+        anchor: anchor.to_string(),
     }))
 }
 
@@ -680,12 +693,12 @@ pub(super) fn sleep_regularity_index(
     let share = agreements as f64 / (day_pairs as f64 * 1440.0);
     Some(OneRecordResult::SleepRegularity(RegularityResult {
         index: round_to(-100.0 + 200.0 * share, 1),
-        day_pairs,
-        days_observed,
+        day_pairs: day_pairs as u64,
+        days_observed: days_observed as u64,
         window_days,
         window_from: time::format_utc_millis(window_from),
         window_to: time::format_utc_millis(window_to),
-        sessions,
+        sessions: sessions as u64,
     }))
 }
 
@@ -758,11 +771,11 @@ pub(super) fn volume_load(context: &mut Context<'_>, field: &str) -> Option<OneR
     }
     Some(OneRecordResult::VolumeLoad(VolumeResult {
         volume: round_to(total, 3),
-        weight_unit: "kg",
-        sets: sets.len(),
+        weight_unit: "kg".to_string(),
+        sets: sets.len() as u64,
         reps: reps_total,
         by_movement: named.then_some(movements),
-        unstated_load_basis_sets: unstated,
+        unstated_load_basis_sets: unstated as u64,
     }))
 }
 
@@ -838,12 +851,12 @@ pub(super) fn session_effort_load(
     };
     Some(OneRecordResult::EffortLoad(EffortLoadResult {
         load: round_to(rating * minutes, 1),
-        unit: "AU",
+        unit: "AU".to_string(),
         rating,
         rating_scale: scale,
-        scale_family: family,
+        scale_family: family.to_string(),
         duration_minutes: round_to(minutes, 1),
-        duration_from: from,
+        duration_from: from.to_string(),
     }))
 }
 
@@ -1027,8 +1040,8 @@ pub(super) fn lowest_rolling_mean(
         window_start_offset_ms: (!from_series).then_some(start),
         window_start_at: from_series.then(|| time::format_utc_millis(start)),
         window_minutes: settings.window_ms as f64 / 60_000.0,
-        samples_in_window: count,
-        samples_read: times.len(),
+        samples_in_window: count as u64,
+        samples_read: times.len() as u64,
     }))
 }
 
@@ -1091,11 +1104,11 @@ pub(super) fn sleep_stage_split(context: &mut Context<'_>, field: &str) -> Optio
     }
     context.exclusions.push("a stage named awake is counted apart from asleep minutes".into());
     Some(OneRecordResult::StageSplit(StageSplitResult {
-        stages: named,
+        stages: named.into(),
         asleep_minutes: asleep,
         awake_minutes: awake,
         total_minutes: asleep + awake,
-        percent_of_asleep: shares,
+        percent_of_asleep: shares.into(),
     }))
 }
 
@@ -1160,7 +1173,7 @@ pub(super) fn sleep_clock_times(
         local_midpoint: local(midpoint),
         local_end: local(end),
         time_zone: zone_name,
-        time_zone_basis: basis,
+        time_zone_basis: basis.to_string(),
         duration_hours: round_to((end - start) as f64 / 3_600_000.0, 2),
     }))
 }

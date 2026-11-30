@@ -22,12 +22,14 @@ pub const STATIONS: [&str; 8] =
     ["ski_erg", "sled_push", "sled_pull", "burpee_broad_jumps", "row", "farmers_carry", "sandbag_lunges", "wall_balls"];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Split {
     pub label: String,
     pub seconds: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct StationSplit {
     pub label: String,
     pub seconds: f64,
@@ -35,8 +37,9 @@ pub struct StationSplit {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RunSummary {
-    pub count: usize,
+    pub count: u64,
     pub mean_seconds: f64,
     pub fastest: Split,
     pub slowest: Split,
@@ -50,6 +53,7 @@ pub struct RunSummary {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SharePercent {
     pub runs: f64,
     pub stations: f64,
@@ -59,6 +63,7 @@ pub struct SharePercent {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HyroxSplitsResult {
     pub total_seconds: f64,
     pub runs_seconds: f64,
@@ -205,7 +210,7 @@ pub(super) fn hyrox_splits(context: &mut Context<'_>, record: &StoredRecord) -> 
         let first = runs.iter().find(|(number, _)| *number == 1).map(|(_, split)| split.seconds);
         let later: Vec<f64> = runs.iter().filter(|(number, _)| *number > 1).map(|(_, split)| split.seconds).collect();
         RunSummary {
-            count: runs.len(),
+            count: runs.len() as u64,
             mean_seconds: round(runs_seconds / runs.len() as f64),
             spread_seconds: round(slowest.seconds - fastest.seconds),
             fastest,

@@ -13,12 +13,12 @@ use serde::Serialize;
 
 use super::record::StoredRecord;
 use super::recorded::WindowEffort;
-use crate::json::Value;
 use crate::model::EvidenceReference;
 use crate::thresholds::{self as t, EffortLabels};
 
 /// An intensity reference a person may save from the outcome.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReferenceToSave {
     pub quantity: String,
     pub value: f64,
@@ -40,17 +40,124 @@ pub struct ReferenceToSave {
     pub only_when_asked: bool,
 }
 
+/// A threshold method's own result, one variant for each kind of method. It is
+/// written as the method's result object alone, as before.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum ThresholdResult {
+    CriticalPower(t::CriticalPowerResult),
+    CriticalPowerThreeParameter(t::CriticalPowerThreeParameterResult),
+    CriticalSpeed(t::CriticalSpeedResult),
+    CriticalSpeedThreeParameter(t::CriticalSpeedThreeParameterResult),
+    FractionOf20Minute(t::FractionOf20MinuteResult),
+    FractionOf8Minute(t::FractionOf8MinuteResult),
+    ThreeMinuteCycling(t::ThreeMinuteCyclingResult),
+    ThreeMinuteRowing(t::ThreeMinuteRowingResult),
+    ThreeMinuteRunning(t::ThreeMinuteRunningResult),
+    CriticalSwimSpeed(t::CriticalSwimSpeedResult),
+    ThirtyMinuteTimeTrial(t::ThirtyMinuteTimeTrialResult),
+    PeakPower(t::PeakPowerResult),
+    AgeFormula(t::AgeFormulaResult),
+    HeldHeartRate(t::HeldHeartRateResult),
+}
+
+impl From<t::CriticalPowerResult> for ThresholdResult {
+    fn from(result: t::CriticalPowerResult) -> Self {
+        ThresholdResult::CriticalPower(result)
+    }
+}
+
+impl From<t::CriticalPowerThreeParameterResult> for ThresholdResult {
+    fn from(result: t::CriticalPowerThreeParameterResult) -> Self {
+        ThresholdResult::CriticalPowerThreeParameter(result)
+    }
+}
+
+impl From<t::CriticalSpeedResult> for ThresholdResult {
+    fn from(result: t::CriticalSpeedResult) -> Self {
+        ThresholdResult::CriticalSpeed(result)
+    }
+}
+
+impl From<t::CriticalSpeedThreeParameterResult> for ThresholdResult {
+    fn from(result: t::CriticalSpeedThreeParameterResult) -> Self {
+        ThresholdResult::CriticalSpeedThreeParameter(result)
+    }
+}
+
+impl From<t::FractionOf20MinuteResult> for ThresholdResult {
+    fn from(result: t::FractionOf20MinuteResult) -> Self {
+        ThresholdResult::FractionOf20Minute(result)
+    }
+}
+
+impl From<t::FractionOf8MinuteResult> for ThresholdResult {
+    fn from(result: t::FractionOf8MinuteResult) -> Self {
+        ThresholdResult::FractionOf8Minute(result)
+    }
+}
+
+impl From<t::ThreeMinuteCyclingResult> for ThresholdResult {
+    fn from(result: t::ThreeMinuteCyclingResult) -> Self {
+        ThresholdResult::ThreeMinuteCycling(result)
+    }
+}
+
+impl From<t::ThreeMinuteRowingResult> for ThresholdResult {
+    fn from(result: t::ThreeMinuteRowingResult) -> Self {
+        ThresholdResult::ThreeMinuteRowing(result)
+    }
+}
+
+impl From<t::ThreeMinuteRunningResult> for ThresholdResult {
+    fn from(result: t::ThreeMinuteRunningResult) -> Self {
+        ThresholdResult::ThreeMinuteRunning(result)
+    }
+}
+
+impl From<t::CriticalSwimSpeedResult> for ThresholdResult {
+    fn from(result: t::CriticalSwimSpeedResult) -> Self {
+        ThresholdResult::CriticalSwimSpeed(result)
+    }
+}
+
+impl From<t::ThirtyMinuteTimeTrialResult> for ThresholdResult {
+    fn from(result: t::ThirtyMinuteTimeTrialResult) -> Self {
+        ThresholdResult::ThirtyMinuteTimeTrial(result)
+    }
+}
+
+impl From<t::PeakPowerResult> for ThresholdResult {
+    fn from(result: t::PeakPowerResult) -> Self {
+        ThresholdResult::PeakPower(result)
+    }
+}
+
+impl From<t::AgeFormulaResult> for ThresholdResult {
+    fn from(result: t::AgeFormulaResult) -> Self {
+        ThresholdResult::AgeFormula(result)
+    }
+}
+
+impl From<t::HeldHeartRateResult> for ThresholdResult {
+    fn from(result: t::HeldHeartRateResult) -> Self {
+        ThresholdResult::HeldHeartRate(result)
+    }
+}
+
 /// What a threshold method found.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ThresholdOutcome {
     pub operation: String,
-    pub parameters: BTreeMap<String, Value>,
+    pub parameters: crate::json::JsonObject,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_start: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_end: Option<String>,
     /// The method's own result, with the names and units of its study.
-    pub result: Value,
+    pub result: ThresholdResult,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub efforts: Vec<WindowEffort>,
     #[serde(skip_serializing_if = "Option::is_none")]

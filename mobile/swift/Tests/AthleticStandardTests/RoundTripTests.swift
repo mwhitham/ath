@@ -13,7 +13,9 @@ import Testing
 struct RoundTripTests {
     @Test func desktopFileEditedOnThePhone() throws {
         let desktop = try FixtureBundle.file("roundtrip/desktop.ath.sqlite")
-        let facts = try StoreTests.object(try Data(contentsOf: try FixtureBundle.file("roundtrip/desktop.json")))
+        let facts = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: try FixtureBundle.file("roundtrip/desktop.json")))
+                as? [String: Any])
         let recordID = try #require(facts["record_id"] as? String)
         let databaseID = try #require(facts["database_id"] as? String)
         let out = try #require(
@@ -28,25 +30,24 @@ struct RoundTripTests {
         let working = try StoreTests.folder()
         let picked = try PickedDocument.open(documentURL: document, workingFolder: working)
         #expect(try picked.database.info().databaseId == databaseID)
-        var record = try StoreTests.object(try #require(try picked.database.getRecord(recordId: recordID)))
-        #expect(record["current_revision"] as? Int == 1)
-        var data = try #require(record["data"] as? [String: Any])
-        var value = try #require(data["value"] as? [String: Any])
-        value["standard_value"] = 63
-        value["input_value"] = 63
-        data["value"] = value
-        let request: [String: Any] = [
-            "record_id": recordID, "expected_revision": 1, "data": data,
-            "changed_by": ["author_type": "athlete"],
-        ]
-        _ = try picked.database.correctRecord(request: try JSONSerialization.data(withJSONObject: request))
+        let record = try #require(try picked.database.getRecord(recordId: recordID))
+        #expect(record.currentRevision == 1)
+        guard case var .pointMeasurement(measurement) = record.data else {
+            Issue.record("expected a point measurement")
+            return
+        }
+        measurement.value.standardValue = 63
+        measurement.value.inputValue = 63
+        _ = try picked.database.correctRecord(
+            correction: RecordCorrection(
+                recordId: recordID, expectedRevision: record.currentRevision, data: .pointMeasurement(measurement),
+                changedBy: .athlete))
 
         // Close the working copy and resume it, as after the app restarts.
         let state = picked.state
         try picked.close(removingWorkingCopy: false)
         let resumed = try PickedDocument.resume(state)
-        record = try StoreTests.object(try #require(try resumed.database.getRecord(recordId: recordID)))
-        #expect(record["current_revision"] as? Int == 2)
+        #expect(try resumed.database.getRecord(recordId: recordID)?.currentRevision == 2)
         #expect(try resumed.hasUnsavedEdits())
         let saved = try resumed.save()
         #expect(saved.sha256 == (try fileSha256(path: document.path)))

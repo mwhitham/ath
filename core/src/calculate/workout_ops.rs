@@ -32,6 +32,7 @@ pub const DEFAULT_EFFORT_DURATIONS_S: [u64; 5] = [5, 60, 300, 1200, 3600];
 
 /// An intensity reference used by a calculation, as the result names it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReferenceUsed {
     pub record_id: String,
     pub revision: u64,
@@ -64,6 +65,7 @@ impl ReferenceUsed {
 
 /// One best effort.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EffortFound {
     pub quantity: String,
     pub duration_s: u64,
@@ -75,6 +77,7 @@ pub struct EffortFound {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BestEffortsResult {
     pub max_gap_s: u64,
     pub efforts: Vec<EffortFound>,
@@ -127,6 +130,7 @@ pub fn best_mean_efforts(
 // ---- time_in_power_zones ----------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PowerZonesResult {
     pub seconds: Vec<f64>,
     pub uncovered_seconds: f64,
@@ -188,6 +192,7 @@ fn workout_span_ms(workout: &Value) -> Option<i64> {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReferenceZonesResult {
     pub seconds: Vec<f64>,
     pub uncovered_seconds: f64,
@@ -228,6 +233,7 @@ pub fn time_in_zones_from_reference(
 /// The resting heart rate a load used: the latest measured value on or
 /// before the workout's day.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RestingUsed {
     pub record_id: String,
     pub revision: u64,
@@ -236,6 +242,7 @@ pub struct RestingUsed {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReferenceTrimpResult {
     pub load: f64,
     pub weighting: String,
@@ -294,6 +301,7 @@ pub fn banister_trimp(
 // ---- work_capacity_balance_exponential --------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BalanceResult {
     pub threshold: ReferenceUsed,
     pub capacity: ReferenceUsed,
@@ -363,6 +371,7 @@ pub fn work_capacity_balance(
 
 /// One target compared with the lap.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TargetCompared {
     pub quantity: String,
     pub low: f64,
@@ -378,6 +387,7 @@ pub struct TargetCompared {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BlockCompared {
     pub block: String,
     pub lap: Option<String>,
@@ -389,13 +399,14 @@ pub struct BlockCompared {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PlanAgainstResult {
     pub workout_id: String,
     pub blocks: Vec<BlockCompared>,
-    pub laps_without_block: usize,
-    pub targets_met: usize,
-    pub targets_missed: usize,
-    pub targets_not_measured: usize,
+    pub laps_without_block: u64,
+    pub targets_met: u64,
+    pub targets_missed: u64,
+    pub targets_not_measured: u64,
 }
 
 /// A percent target worked out: its low, high, unit, and the reference used.
@@ -516,7 +527,7 @@ pub fn plan_against_laps(
     PlanAgainstResult {
         workout_id: workout_id.to_string(),
         blocks,
-        laps_without_block: laps.len().saturating_sub(steps.len()),
+        laps_without_block: laps.len().saturating_sub(steps.len()) as u64,
         targets_met: met,
         targets_missed: missed,
         targets_not_measured: not_measured,

@@ -92,6 +92,7 @@ pub struct Grid {
 
 /// The best mean over one duration.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Effort {
     pub duration_s: u64,
     pub mean: f64,
@@ -157,6 +158,7 @@ pub struct WindowWorkout {
 /// The best mean over each duration across recordings, with the recording
 /// and workout each came from.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct WindowEffort {
     #[serde(flatten)]
     pub effort: Effort,

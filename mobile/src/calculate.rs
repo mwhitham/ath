@@ -1,10 +1,11 @@
 //! Calculations on a phone (D326).
 //!
-//! A `RecordSnapshotBuilder` takes batches of current records as UTF-8 JSON
-//! and gives an immutable `RecordSnapshot`. `apply`, `apply_with`, and
-//! `calculate` on the snapshot run the desktop calculations on those records.
-//! `Database` runs the same calls on an open file. Results are the desktop
-//! JSON: the `ath apply --json` object and the `ath calculate --json` receipt.
+//! A `RecordSnapshotBuilder` takes batches of current records and gives an
+//! immutable `RecordSnapshot`. `apply`, `apply_with`, and `calculate` on the
+//! snapshot run the desktop calculations on those records. `Database` runs the
+//! same calls on an open file. Results are typed: the `ath apply --json`
+//! object as `ApplyResult` and the `ath calculate --json` receipt as
+//! `CalculationReceipt`.
 //!
 //! A snapshot does not hold device recordings yet, so it refuses the 3.0.0
 //! methods that read recordings or the intensity references in effect, with a
@@ -13,9 +14,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
-use athleticstandard_core::calculate::{self, CalculateOptions, Group, Operation, RecordKind};
-use athleticstandard_core::json;
-use athleticstandard_core::model::ProviderReportingPeriodType;
+use athleticstandard_core::calculate::{self, ApplyResult, CalculateOptions, CalculationReceipt};
+use athleticstandard_core::json::{self, Value};
+use athleticstandard_core::model::CurrentRecord;
 
 use crate::error::AthleticStandardError;
 use crate::validate::parse_json;
@@ -58,118 +59,21 @@ impl CalculationSkill {
     }
 }
 
-/// A named range calculation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RangeOperation {
-    Summary,
-    Baseline,
-    Trend,
-    Coverage,
-    CompareSources,
-    Correlation,
-    WorkoutDrift,
-    ProviderPeriodSummary,
-}
-
-/// Which typed rows a range calculation reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RangeRecordKind {
-    Measurement,
-    ProviderScore,
-    ProviderSummary,
-    SessionSummary,
-}
-
-/// Calendar grouping for summary and baseline. `Ungrouped` is the desktop's
-/// `none`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum RangeGroup {
-    Ungrouped,
-    Day,
-    Week,
-    Month,
-}
-
-/// A range calculation request, with the options `ath calculate` takes.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct RangeRequest {
-    pub operation: RangeOperation,
-    /// A measurement quantity, provider metric, or summary type.
-    pub quantity: String,
-    pub record_kind: RangeRecordKind,
-    pub group: RangeGroup,
-    /// A calendar day (`YYYY-MM-DD`) or an exact UTC instant.
-    #[uniffi(default = None)]
-    pub from: Option<String>,
-    #[uniffi(default = None)]
-    pub to: Option<String>,
-    #[uniffi(default = None)]
-    pub time_zone: Option<String>,
-    #[uniffi(default = None)]
-    pub source_id: Option<String>,
-    #[uniffi(default = None)]
-    pub compare_source_id: Option<String>,
-    #[uniffi(default = None)]
-    pub other_quantity: Option<String>,
-    #[uniffi(default = None)]
-    pub workout_session_id: Option<String>,
-    /// A provider reporting period type, such as `oura_sleep_day`.
-    #[uniffi(default = None)]
-    pub provider_period_type: Option<String>,
-}
-
-impl RangeRequest {
-    pub(crate) fn options(&self) -> Result<CalculateOptions, AthleticStandardError> {
-        let operation = match self.operation {
-            RangeOperation::Summary => Operation::Summary,
-            RangeOperation::Baseline => Operation::Baseline,
-            RangeOperation::Trend => Operation::Trend,
-            RangeOperation::Coverage => Operation::Coverage,
-            RangeOperation::CompareSources => Operation::CompareSources,
-            RangeOperation::Correlation => Operation::Correlation,
-            RangeOperation::WorkoutDrift => Operation::WorkoutDrift,
-            RangeOperation::ProviderPeriodSummary => Operation::ProviderPeriodSummary,
-        };
-        let mut options = CalculateOptions::new(operation, self.quantity.clone());
-        options.record_kind = match self.record_kind {
-            RangeRecordKind::Measurement => RecordKind::Measurement,
-            RangeRecordKind::ProviderScore => RecordKind::ProviderScore,
-            RangeRecordKind::ProviderSummary => RecordKind::ProviderSummary,
-            RangeRecordKind::SessionSummary => RecordKind::SessionSummary,
-        };
-        options.group = match self.group {
-            RangeGroup::Ungrouped => Group::None,
-            RangeGroup::Day => Group::Day,
-            RangeGroup::Week => Group::Week,
-            RangeGroup::Month => Group::Month,
-        };
-        options.from = self.from.clone();
-        options.to = self.to.clone();
-        options.time_zone = self.time_zone.clone();
-        options.source_id = self.source_id.clone();
-        options.compare_source_id = self.compare_source_id.clone();
-        options.other_quantity = self.other_quantity.clone();
-        options.workout_session_id = self.workout_session_id.clone();
-        options.provider_period_type = match &self.provider_period_type {
-            None => None,
-            Some(name) => {
-                Some(ProviderReportingPeriodType::parse(name).ok_or_else(|| AthleticStandardError::Failed {
-                    detail: format!(
-                        "Unknown provider period type '{name}'. Known types: {}",
-                        ProviderReportingPeriodType::NAMES.join(", ")
-                    ),
-                })?)
-            }
-        };
-        Ok(options)
-    }
-}
-
 /// Collects batches of current records for a `RecordSnapshot`. A refused
 /// batch leaves the builder as it was. After `finish`, the builder is spent.
 #[derive(uniffi::Object)]
 pub struct RecordSnapshotBuilder {
     builder: Mutex<Option<calculate::SnapshotBuilder>>,
+}
+
+impl RecordSnapshotBuilder {
+    fn add_batch(&self, batch: &Value) -> Result<u64, AthleticStandardError> {
+        let mut guard = self.builder.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let builder = guard
+            .as_mut()
+            .ok_or_else(|| AthleticStandardError::Closed { detail: "this snapshot builder already finished".into() })?;
+        Ok(builder.add_batch(batch)? as u64)
+    }
 }
 
 #[uniffi::export]
@@ -179,26 +83,25 @@ impl RecordSnapshotBuilder {
         Arc::new(RecordSnapshotBuilder { builder: Mutex::new(Some(calculate::SnapshotBuilder::new())) })
     }
 
-    /// Add a batch: a UTF-8 JSON array of current records, the shape
-    /// `listRecords` returns, or an object that holds that array under
-    /// `records`, as the host's record list and `ath records list --json` do.
+    /// Add a batch of current records, such as those `listRecords` returns.
     /// Include sources, the athlete profile, and the samples a calculation
     /// reads. Deleted records may be included. Returns the number of records
     /// held after the batch.
-    pub fn add_records(&self, records: Vec<u8>) -> Result<u64, AthleticStandardError> {
+    pub fn add_records(&self, records: Vec<CurrentRecord>) -> Result<u64, AthleticStandardError> {
+        self.add_batch(&Value::Array(records.iter().map(CurrentRecord::to_value).collect()))
+    }
+
+    /// Add a batch given as UTF-8 JSON: an array of current records, or an
+    /// object that holds that array under `records`, as the host's record list
+    /// and `ath records list --json` do.
+    pub fn add_records_json(&self, records: Vec<u8>) -> Result<u64, AthleticStandardError> {
         let mut batch = parse_json(&records)?;
-        // The host's record list and `ath records list --json` hold the array
-        // under `records`.
         if let json::Value::Object(map) = &mut batch {
             if let Some(list @ json::Value::Array(_)) = map.remove("records") {
                 batch = list;
             }
         }
-        let mut guard = self.builder.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let builder = guard
-            .as_mut()
-            .ok_or_else(|| AthleticStandardError::Closed { detail: "this snapshot builder already finished".into() })?;
-        Ok(builder.add_batch(&batch)? as u64)
+        self.add_batch(&batch)
     }
 
     /// The number of records added so far.
@@ -231,12 +134,10 @@ impl RecordSnapshot {
         self.snapshot.len() as u64
     }
 
-    /// Run a calculation skill on one current record: the `ath apply --json`
-    /// object as UTF-8 JSON.
-    pub fn apply(&self, record_id: String, skill: CalculationSkill) -> Result<Vec<u8>, AthleticStandardError> {
+    /// Run a calculation skill on one current record.
+    pub fn apply(&self, record_id: String, skill: CalculationSkill) -> Result<ApplyResult, AthleticStandardError> {
         let text = skill.text()?;
-        let result = calculate::apply_text(&self.snapshot, &text, &record_id)?;
-        Ok(json::encode(&result).into_bytes())
+        Ok(calculate::apply_text(&self.snapshot, &text, &record_id)?)
     }
 
     /// Run a calculation skill with the options of `ath apply --set`: a
@@ -249,22 +150,19 @@ impl RecordSnapshot {
         record_id: Option<String>,
         skill: CalculationSkill,
         parameters: HashMap<String, String>,
-    ) -> Result<Vec<u8>, AthleticStandardError> {
+    ) -> Result<ApplyResult, AthleticStandardError> {
         let text = skill.text()?;
-        let result = calculate::apply_with(
+        Ok(calculate::apply_with(
             &self.snapshot,
             &text,
             record_id.as_deref(),
             &crate::calculate::parameters(parameters),
-        )?;
-        Ok(json::encode(&result).into_bytes())
+        )?)
     }
 
-    /// Run a named range calculation: the `ath calculate --json` receipt as
-    /// UTF-8 JSON.
-    pub fn calculate(&self, request: RangeRequest) -> Result<Vec<u8>, AthleticStandardError> {
-        let receipt = calculate::calculate_range(&self.snapshot, &request.options()?)?;
-        Ok(json::encode(&receipt).into_bytes())
+    /// Run a named range calculation.
+    pub fn calculate(&self, request: CalculateOptions) -> Result<CalculationReceipt, AthleticStandardError> {
+        Ok(calculate::calculate_range(&self.snapshot, &request)?)
     }
 }
 

@@ -1,3 +1,4 @@
+import AthleticStandard
 import AthleticStandardHost
 import Foundation
 import Testing
@@ -112,8 +113,29 @@ struct HostTests {
 
         let records = try JSONSerialization.jsonObject(with: try await client.recordsJSON(athleteID: created.athleteID))
         #expect(((records as? [String: Any])?["records"] as? [Any])?.count == 1)
+
+        // The same reads and writes with the generated record types.
+        let current = try #require(try await client.records(athleteID: created.athleteID).first)
+        #expect(current.recordId == sourceID)
+        guard case var .source(source) = current.data else {
+            Issue.record("expected a source")
+            return
+        }
+        #expect(source.dataWriter == "Example Band 2")
+        source.dataWriter = "Example Band 3"
+        let typed = try client.prepareCorrection(athleteID: created.athleteID, record: current, data: .source(source))
+        #expect(try await client.send(typed).records.first?.revision == 3)
+        let history = try await client.record(athleteID: created.athleteID, recordID: sourceID)
+        #expect(history.record.currentRevision == 3)
+        #expect(history.revisions.map(\.revision) == [1, 2, 3])
+        let manual = RecordData.source(
+            SourceData(sourceType: .manual, dataWriter: "Example app", dataRoute: "manual_entry"))
+        let added = try await client.send(try client.prepareRecordCreation(athleteID: created.athleteID, data: manual))
+        let sources = try await client.records(athleteID: created.athleteID, recordType: .source)
+        #expect(sources.map(\.recordId) == [sourceID, try #require(added.records.first?.recordID)])
+
         let changes = try await client.changes(athleteID: created.athleteID, since: 0)
-        #expect(changes.changes.count == 2)
+        #expect(changes.changes.count == 4)
         let export = try await client.export(athleteID: created.athleteID)
         #expect(export.zip.starts(with: [0x50, 0x4b]))
     }

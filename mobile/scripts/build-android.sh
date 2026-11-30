@@ -7,9 +7,11 @@
 #
 # Usage: mobile/scripts/build-android.sh [debug|release] [output directory]
 #
-# The output directory gets jniLibs/<abi>/libathleticstandard_mobile.so and
-# kotlin/ai/athleticstandard/athleticstandard_mobile.kt. Neither is committed
-# (D327). ANDROID_NDK_HOME names the NDK; otherwise ANDROID_HOME/ndk/<version>.
+# The output directory gets jniLibs/<abi>/libathleticstandard_mobile.so,
+# kotlin/ai/athleticstandard/athleticstandard_mobile.kt (the phone library), and
+# kotlin/ai/athleticstandard/core/athleticstandard_core.kt (the core's record and
+# result types, D329). None is committed (D327). ANDROID_NDK_HOME names the NDK;
+# otherwise ANDROID_HOME/ndk/<version>.
 
 set -euo pipefail
 

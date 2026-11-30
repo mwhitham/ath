@@ -21,8 +21,8 @@ In 3.1.0:
 - The `athleticstandard-mobile` crate in `mobile/`, the Swift package `AthleticStandard`
   for iOS 17 and later, and the Android library `ai.athleticstandard:athleticstandard`
   for API 24 and later (D325, D331).
-- Record checks, with values crossing the boundary as JSON text and typed failures
-  (D329).
+- Record checks, with every record, part of a record, list of allowed values, and
+  calculation answer as a generated Swift and Kotlin type, and typed failures (D329).
 - Real athlete files on a phone through the existing store, and picked documents worked
   on through a private copy (D327, D328).
 - Calculations from records an app supplies and from a file, through one reader

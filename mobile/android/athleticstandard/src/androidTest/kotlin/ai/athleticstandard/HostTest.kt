@@ -1,5 +1,9 @@
 package ai.athleticstandard
 
+import ai.athleticstandard.core.RecordData
+import ai.athleticstandard.core.RecordType
+import ai.athleticstandard.core.SourceData
+import ai.athleticstandard.core.SourceType
 import ai.athleticstandard.host.AuthorizationBrowser
 import ai.athleticstandard.host.HostClient
 import ai.athleticstandard.host.HostException
@@ -91,9 +95,30 @@ class HostTest {
         assertEquals(1, records.length())
         // The host's list feeds a memory snapshot directly.
         val builder = RecordSnapshotBuilder()
-        builder.addRecords(records.toString().toByteArray())
+        builder.addRecordsJson(client.recordsJson(athlete.athleteId))
         assertEquals(1uL, builder.finish().recordCount())
-        assertEquals(2, client.changes(athlete.athleteId, 0).changes.size)
+
+        // The same reads and writes with the generated record types.
+        val current = client.records(athlete.athleteId).single()
+        assertEquals(sourceId, current.recordId)
+        val sourceData = (current.data as RecordData.Source).v1
+        assertEquals("Example Band 2", sourceData.dataWriter)
+        val typed = client.prepareCorrection(
+            athlete.athleteId,
+            current,
+            RecordData.Source(sourceData.copy(dataWriter = "Example Band 3")),
+        )
+        assertEquals(3L, client.send(typed).records.first().revision)
+        val history = client.record(athlete.athleteId, sourceId)
+        assertEquals(3uL, history.record.currentRevision)
+        assertEquals(listOf(1uL, 2uL, 3uL), history.revisions.map { it.revision })
+        val manual = RecordData.Source(SourceData(SourceType.MANUAL, "Example app", "manual_entry"))
+        val added = client.send(client.prepareRecordCreation(athlete.athleteId, manual)).records.first().recordId
+        assertEquals(
+            listOf(sourceId, added),
+            client.records(athlete.athleteId, RecordType.SOURCE).map { it.recordId },
+        )
+        assertEquals(4, client.changes(athlete.athleteId, 0).changes.size)
         val zip = client.export(athlete.athleteId)
         assertEquals(0x50, zip[0].toInt())
         assertEquals(0x4b, zip[1].toInt())

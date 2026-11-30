@@ -102,7 +102,7 @@ pub fn result_record(result: &ApplyResult, file_text: &str) -> Result<crate::mod
     let (numbers, parameters, period_start, period_end) = match &result.result {
         Some(OneRecordResult::Threshold(outcome)) => {
             let mut numbers = Vec::new();
-            flatten("", &outcome.result, &mut numbers);
+            flatten("", &crate::json::to_value(&outcome.result), &mut numbers);
             if let Some(labels) = &outcome.labels {
                 flatten("", &crate::json::to_value(labels), &mut numbers);
             }

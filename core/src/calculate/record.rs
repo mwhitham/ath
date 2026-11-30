@@ -33,6 +33,7 @@ pub struct StoredRecord {
 
 /// One field a calculation looked for.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FieldRead {
     pub field: String,
     pub present: bool,
@@ -43,6 +44,7 @@ pub struct FieldRead {
 
 /// The value a one-record calculation produced.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(untagged)]
 pub enum OneRecordResult {
     Zones { seconds: Vec<f64> },
@@ -51,11 +53,11 @@ pub enum OneRecordResult {
     Value { value: f64 },
     Efficiency { efficiency: f64 },
     Timing { start_at: String, midpoint_at: Option<String> },
-    Stages { stages: Map<String, Value>, total_minutes: f64 },
-    Regularity { nights: usize, regularity: f64 },
+    Stages { stages: crate::json::JsonObject, total_minutes: f64 },
+    Regularity { nights: u64, regularity: f64 },
     Volume { volume: f64, weight_unit: Option<String> },
-    QuantityChange { quantity: String, change: f64, compared_records: usize },
-    Change { change: f64, compared_records: usize },
+    QuantityChange { quantity: String, change: f64, compared_records: u64 },
+    Change { change: f64, compared_records: u64 },
     WindowChange(methods::WindowChangeResult),
     Recovery(methods::RecoveryResult),
     SleepRegularity(methods::RegularityResult),
@@ -79,6 +81,7 @@ pub enum OneRecordResult {
 
 /// The `ath apply --json` object.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ApplyResult {
     pub calculation: String,
     /// The operation the file named (`use:`), which carries the method (D230).
@@ -370,7 +373,7 @@ pub fn run(file: &CalculationFile, record: &StoredRecord, extra: &MethodInputs) 
         }
     };
     let inputs = (!context.inputs.is_empty()).then(|| ReceiptInput {
-        record_count: context.inputs.len(),
+        record_count: context.inputs.len() as u64,
         record_references: context.inputs.iter().take(MAX_RECEIPT_REFERENCES).cloned().collect(),
         references_truncated: context.inputs.len() > MAX_RECEIPT_REFERENCES,
     });
@@ -630,7 +633,7 @@ impl<'a> Context<'a> {
                 total += minutes;
             }
         }
-        Some(OneRecordResult::Stages { stages: named, total_minutes: total })
+        Some(OneRecordResult::Stages { stages: named.into(), total_minutes: total })
     }
 
     fn regularity(
@@ -651,7 +654,7 @@ impl<'a> Context<'a> {
         let agreements: Vec<f64> =
             nights.windows(2).map(|pair| night_agreement(&pair[0].data, &pair[1].data)).collect();
         let mean = agreements.iter().sum::<f64>() / agreements.len() as f64;
-        Some(OneRecordResult::Regularity { nights: nights.len(), regularity: round3(mean) })
+        Some(OneRecordResult::Regularity { nights: nights.len() as u64, regularity: round3(mean) })
     }
 
     fn volume(&mut self, field: &str) -> Option<OneRecordResult> {
@@ -714,7 +717,7 @@ impl<'a> Context<'a> {
         Some(OneRecordResult::QuantityChange {
             quantity: quantity.to_string(),
             change: round3(value - mean),
-            compared_records: earlier.len(),
+            compared_records: earlier.len() as u64,
         })
     }
 
@@ -738,7 +741,7 @@ impl<'a> Context<'a> {
             return None;
         }
         let mean = earlier.iter().sum::<f64>() / earlier.len() as f64;
-        Some(OneRecordResult::Change { change: value - mean, compared_records: earlier.len() })
+        Some(OneRecordResult::Change { change: value - mean, compared_records: earlier.len() as u64 })
     }
 }
 

@@ -22,6 +22,7 @@ macro_rules! record_types {
         /// at a time, so boxing it would add a heap allocation to every read
         /// and change every match for no measured gain.
         #[derive(Debug, Clone, PartialEq)]
+        #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
         #[allow(clippy::large_enum_variant)]
         pub enum RecordData {
             $($variant($data)),*
@@ -282,6 +283,7 @@ pub type Extensions = crate::json::JsonObject;
 
 /// The current state of a record.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CurrentRecord {
     pub record_id: String,
     pub created_at: String,
@@ -341,6 +343,7 @@ impl CurrentRecord {
 
 /// One retained revision of a record.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RecordRevision {
     pub record_id: String,
     pub revision: u64,

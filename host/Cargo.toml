@@ -36,3 +36,9 @@ zip = "2.2"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 rusqlite = { version = "0.42", features = ["bundled"] }
 ureq = { version = "2.12", features = ["json"] }
+
+[lints.rust]
+# The core's model macros mark a type for the phone bindings only when the core
+# itself is built with its `uniffi` feature. Here the condition is checked in
+# this crate, which has no such feature, so the host's types are never marked.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("uniffi"))'] }

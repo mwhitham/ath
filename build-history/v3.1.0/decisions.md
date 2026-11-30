@@ -137,22 +137,70 @@ Rejected alternatives:
 - Copy the main database file back. Rejected because a copy of an active database can
   miss committed edits that are still in the companion log.
 
-## D329. Values cross the boundary as JSON text, and failures are typed
+## D329. Records and results are generated Swift and Kotlin types
 
-Record bodies, results, and receipts cross between Rust and Swift or Kotlin as UTF-8
-JSON bytes, read and written by the library's own JSON code. Options, validation
-issues, and failure kinds are generated types. One failure type,
-`AthleticStandardError`, has a case for each desktop error code (`invalid`,
-`not_found`, `stale`, `refused`, `migration_required`, `database`, `io`, and `error`)
-and three cases of its own: `malformed_json`, `unknown_shape`, and `closed`. A
-validation issue keeps its path as a list of segments, each either a field name or a
-list position, with the desktop code and message.
+Every record type, every part of a record, every list of allowed values, the record
+wrapper, and every calculation answer is a Swift and a Kotlin type. UniFFI generates
+them from the Rust model in `core/src/model/` and the result types in
+`core/src/calculate/`. The core marks them under an optional `uniffi` feature, so the
+desktop program and the WebAssembly build do not depend on UniFFI.
+
+Writes take these types. The library turns each write into the npm client's JSON
+request and runs the same protocol operation, so a phone write gets the desktop checks
+and messages (D327). Reads check the stored JSON as a complete record before they
+return the type. Calculations return the `ath apply --json` and `ath calculate --json`
+answers as types.
+
+Rules:
+
+- **Free-form values.** A model field that holds any JSON object or value
+  (`supplied_fields`, `extensions`, a provider period kept exactly as stored, a
+  calculation parameter's value) is `JsonObject` or `JsonValue` in Rust. It crosses as
+  JSON text: a `String` in Swift and Kotlin.
+- **App values.** An app keeps its own values on a record as extensions, under a key of
+  its own domain written backwards, such as `com.example.myapp/notes`. The app writes
+  its own Swift or Kotlin type for each value. `extensionJson` reads one key and
+  `withExtensionJson` sets one; the library checks the key and the format's limits for
+  extensions. The Swift package adds `Codable` helpers. The Kotlin library adds
+  `extension` and `withExtension`, which take JSON text from the app's own JSON library.
+- **JSON stays available.** Converters turn every record, revision, and answer into its
+  desktop JSON and back. `RecordSnapshotBuilder.addRecordsJson` takes a host's or
+  `ath`'s record list. `runOperation` takes the npm client's request.
+- **Numbers.** The desktop already reads JSON numbers as 64-bit floating point and
+  writes them as JavaScript does, so a typed value gives the desktop's text.
+- **Names.** Types keep their Rust names. A name that would clash in Swift or Kotlin is
+  renamed: `Environment` is `TrainingEnvironment`; a range calculation's `Operation`,
+  `RecordKind`, and `Group` are `CalculationOperation`, `CalculationRecordKind`, and
+  `CalculationGroup`; its options are `RangeRequest`. `CalculationGroup.None` is
+  `ungrouped` in Swift, where `none` would mean an empty optional, and `UNGROUPED` in
+  Kotlin.
+- **Modules.** In Swift both generated files compile into the one `AthleticStandard`
+  module. In Kotlin the core's types are in the package `ai.athleticstandard.core`,
+  because each generated Kotlin file declares its own copy of UniFFI's helper types.
+- **Editing.** Swift records have `var` fields, so app code changes one field of a
+  copy. Kotlin records have `val` fields and change through `copy(...)`.
+- **Failures.** One failure type, `AthleticStandardError`, has a case for each desktop
+  error code (`invalid`, `not_found`, `stale`, `refused`, `migration_required`,
+  `database`, `io`, and `error`) and three cases of its own: `malformed_json`,
+  `unknown_shape`, and `closed`. A validation issue keeps its path as a list of
+  segments, each either a field name or a list position, with the desktop code and
+  message. `migration_required` carries the migration preview.
 
 Rejected alternatives:
 
-- Generate a Swift and a Kotlin type for every record shape. Rejected because record
-  extensions and the exact text of numbers would not survive the round trip, and the
-  published shapes would have a third definition to keep in step.
+- Carry record bodies and results as JSON bytes, the first version of this decision.
+  Rejected because every app would write its own types for 29 record types and keep
+  them in step with the format by hand. Its two reasons do not hold: extensions stay
+  JSON text, and the generated types come from the Rust model, so they are not a third
+  definition.
+- Write the Swift and Kotlin types by hand. Rejected because they would be a third
+  definition to keep in step.
+- Generate the types from the JSON Schema with a separate generator. Rejected because
+  those types would not share the library's checks, and two generators would disagree
+  on names and optional fields.
+- Let apps write their extension types in Rust, so UniFFI generates them too. Rejected
+  because each app would then build the native library itself, and an app's values
+  belong to the app, not to the format.
 - Return one error string. Rejected because an app must tell a stale edit from an
   invalid record without reading the message.
 

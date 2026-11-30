@@ -3,6 +3,8 @@ package ai.athleticstandard
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import ai.athleticstandard.core.RecordActor
+import ai.athleticstandard.core.RecordData
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,25 +38,24 @@ class RoundTripTest {
 
         val picked = PickedDocument.open(context, Uri.fromFile(document), StoreTest.folder())
         assertEquals(facts.getString("database_id"), picked.database.info().databaseId)
-        val record = JSONObject(picked.database.getRecord(recordId)!!.decodeToString())
-        assertEquals(1, record.getInt("current_revision"))
-        val data = record.getJSONObject("data")
-        data.getJSONObject("value").put("standard_value", 63).put("input_value", 63)
-        val request = JSONObject()
-            .put("record_id", recordId)
-            .put("expected_revision", 1)
-            .put("data", data)
-            .put("changed_by", JSONObject().put("author_type", "athlete"))
-        picked.database.correctRecord(request.toString().toByteArray())
+        val record = picked.database.getRecord(recordId)!!
+        assertEquals(1uL, record.currentRevision)
+        val measurement = (record.data as RecordData.PointMeasurement).v1
+        val value = measurement.value.copy(standardValue = 63.0, inputValue = 63.0)
+        picked.database.correctRecord(
+            RecordCorrection(
+                recordId = recordId,
+                expectedRevision = record.currentRevision,
+                data = RecordData.PointMeasurement(measurement.copy(value = value)),
+                changedBy = RecordActor.Athlete,
+            ),
+        )
 
         // Close the working copy and resume it, as after the app restarts.
         val state = picked.state
         picked.close(removingWorkingCopy = false)
         PickedDocument.resume(context, state).use { resumed ->
-            assertEquals(
-                2,
-                JSONObject(resumed.database.getRecord(recordId)!!.decodeToString()).getInt("current_revision"),
-            )
+            assertEquals(2uL, resumed.database.getRecord(recordId)!!.currentRevision)
             assertTrue(resumed.hasUnsavedEdits())
             val saved = resumed.save()
             assertEquals(fileSha256(document.path), saved.sha256)

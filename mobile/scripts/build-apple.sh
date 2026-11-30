@@ -7,6 +7,11 @@
 # mobile/swift/build/AthleticStandardFFI.xcframework. The generated Swift goes to
 # mobile/swift/Sources/AthleticStandard/Generated/. Neither is committed (D327).
 #
+# UniFFI writes one Swift file and one C header for each crate: the phone
+# library (AthleticStandard.swift) and the core's record and result types
+# (AthleticStandardCore.swift, D329). Both Swift files compile into the one
+# AthleticStandard module, and one C module lists both headers.
+#
 # Usage: mobile/scripts/build-apple.sh [debug|release]
 #
 # The XCFramework is assembled directly rather than with
@@ -90,15 +95,29 @@ mkdir -p "$BINDINGS"
 
 rm -rf "$FRAMEWORK" "$GENERATED"
 mkdir -p "$FRAMEWORK" "$GENERATED"
-cp "$BINDINGS/AthleticStandard.swift" "$GENERATED/AthleticStandard.swift"
+cp "$BINDINGS/AthleticStandard.swift" "$BINDINGS/AthleticStandardCore.swift" "$GENERATED/"
+
+# The C module for both headers. UniFFI writes one module map for each crate,
+# each naming only its own header.
+MODULE_MAP="$BINDINGS/module.modulemap"
+cat > "$MODULE_MAP" <<'MAP'
+module AthleticStandardFFI {
+    header "AthleticStandardFFI.h"
+    header "AthleticStandardCoreFFI.h"
+    export *
+    use "Darwin"
+    use "_Builtin_stdbool"
+    use "_Builtin_stdint"
+}
+MAP
 
 slice() {
   local identifier="$1"
   shift
   local dir="$FRAMEWORK/$identifier"
   mkdir -p "$dir/Headers"
-  cp "$BINDINGS/AthleticStandardFFI.h" "$dir/Headers/AthleticStandardFFI.h"
-  cp "$BINDINGS/AthleticStandardFFI.modulemap" "$dir/Headers/module.modulemap"
+  cp "$BINDINGS/AthleticStandardFFI.h" "$BINDINGS/AthleticStandardCoreFFI.h" "$dir/Headers/"
+  cp "$MODULE_MAP" "$dir/Headers/module.modulemap"
   if [ "$#" -eq 1 ]; then
     cp "$TARGET_DIR/$1/$PROFILE_DIR/$LIB" "$dir/$LIB"
   else
@@ -161,4 +180,4 @@ for identifier in ios-arm64 ios-arm64_x86_64-simulator macos-arm64_x86_64; do
   echo "$identifier: $(lipo -archs "$FRAMEWORK/$identifier/$LIB")"
 done
 echo "wrote $FRAMEWORK"
-echo "wrote $GENERATED/AthleticStandard.swift"
+echo "wrote $GENERATED/AthleticStandard.swift and $GENERATED/AthleticStandardCore.swift"

@@ -68,6 +68,7 @@ fn percent() -> SchemaRef {
 model_object! {
     /// The surroundings (D296): altitude, temperature, humidity, and whether
     /// it was indoors. It says nothing about the athlete.
+    #[cfg_attr(feature = "uniffi", uniffi(name = "TrainingEnvironment"))]
     pub struct Environment {
         altitude_m?: f64,
         temperature_c?: f64,

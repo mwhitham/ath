@@ -18,8 +18,7 @@ struct DocumentTests {
     }
 
     static func endAt(_ database: Database) throws -> String? {
-        let record = try StoreTests.object(try #require(try database.getRecord(recordId: StoreTests.workoutID)))
-        return (record["data"] as? [String: Any])?["end_at"] as? String
+        try StoreTests.endAt(database)
     }
 
     @Test func editSaveAndReopen() throws {
