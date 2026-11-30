@@ -15,6 +15,9 @@
 // type large. Errors cross to Swift or Kotlin once and are rare, so its size
 // does not matter here.
 #![allow(clippy::result_large_err)]
+// Every exported call, type, field, and case needs a description: UniFFI copies
+// it into the Swift and Kotlin that Xcode and Android Studio show.
+#![deny(missing_docs)]
 
 uniffi::setup_scaffolding!();
 

@@ -38,9 +38,15 @@ impl From<athleticstandard_core::Error> for AthleticStandardError {
 pub enum CalculationSkill {
     /// A skill shipped with this library, such as `hrv-change`, named as
     /// `ath apply` names it.
-    Shipped { name: String },
+    Shipped {
+        /// The skill's name.
+        name: String,
+    },
     /// The complete text of a skill file, such as an edited copy.
-    Text { text: String },
+    Text {
+        /// The skill file's text.
+        text: String,
+    },
 }
 
 /// The `--set name=value` parameters of `ath apply`, in a fixed order.
@@ -78,6 +84,7 @@ impl RecordSnapshotBuilder {
 
 #[uniffi::export]
 impl RecordSnapshotBuilder {
+    /// An empty builder.
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
         Arc::new(RecordSnapshotBuilder { builder: Mutex::new(Some(calculate::SnapshotBuilder::new())) })

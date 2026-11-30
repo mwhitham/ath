@@ -11,29 +11,66 @@ use athleticstandard_core::model::{self, ValidationError};
 #[derive(Debug, Clone, PartialEq, uniffi::Error)]
 pub enum AthleticStandardError {
     /// The bytes are not UTF-8 JSON text the library's reader accepts.
-    MalformedJson { detail: String },
+    MalformedJson {
+        /// The desktop message.
+        detail: String,
+    },
     /// No published shape has this name.
-    UnknownShape { detail: String },
+    UnknownShape {
+        /// The desktop message.
+        detail: String,
+    },
     /// The value does not match its shape. `issues` are in the desktop order;
     /// `detail` is the first one as a person reads it.
-    Invalid { detail: String, issues: Vec<ValidationIssue> },
+    Invalid {
+        /// The desktop message.
+        detail: String,
+        /// Every issue, in the desktop order.
+        issues: Vec<ValidationIssue>,
+    },
     /// A named record, file, or setting does not exist.
-    NotFound { detail: String },
+    NotFound {
+        /// The desktop message.
+        detail: String,
+    },
     /// The database changed, or an expected revision is not current.
-    Stale { detail: String },
+    Stale {
+        /// The desktop message.
+        detail: String,
+    },
     /// The operation is refused to protect data or files.
-    Refused { detail: String },
+    Refused {
+        /// The desktop message.
+        detail: String,
+    },
     /// The database needs a migration first. `preview` says what the
     /// migration would do.
-    MigrationRequired { detail: String, preview: crate::records::MigrationPreview },
+    MigrationRequired {
+        /// The desktop message.
+        detail: String,
+        /// The migration the database needs.
+        preview: crate::records::MigrationPreview,
+    },
     /// SQLite reported an error.
-    Database { detail: String },
+    Database {
+        /// The desktop message.
+        detail: String,
+    },
     /// A file operation failed.
-    Io { detail: String },
+    Io {
+        /// The desktop message.
+        detail: String,
+    },
     /// Any other failure, with the desktop message (desktop code `error`).
-    Failed { detail: String },
+    Failed {
+        /// The desktop message.
+        detail: String,
+    },
     /// The database handle was closed.
-    Closed { detail: String },
+    Closed {
+        /// The desktop message.
+        detail: String,
+    },
 }
 
 impl AthleticStandardError {
@@ -103,16 +140,26 @@ impl From<athleticstandard_core::json::JsonError> for AthleticStandardError {
 /// stay distinct, so field `"0"` and position 0 are different paths.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum PathSegment {
-    Field { name: String },
-    Position { index: u64 },
+    /// A field of an object.
+    Field {
+        /// The field's name.
+        name: String,
+    },
+    /// A position in a list, from 0.
+    Position {
+        /// The position.
+        index: u64,
+    },
 }
 
 /// One validation issue, as the desktop validator reports it.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ValidationIssue {
+    /// Where the issue is, from the top of the checked value.
     pub path: Vec<PathSegment>,
     /// The issue code, such as `invalid_type` or `custom`.
     pub code: String,
+    /// The desktop message, such as `Invalid input: expected string`.
     pub message: String,
     /// The path as the desktop prints it, such as `data.value.standard_unit`,
     /// or `record` for the top level.

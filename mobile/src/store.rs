@@ -105,8 +105,10 @@ pub struct OpenDatabaseOptions {
 /// Options for a new database. Both are chosen by the library when absent.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct CreateDatabaseOptions {
+    /// The new database's ID, a UUIDv7.
     #[uniffi(default = None)]
     pub database_id: Option<String>,
+    /// When the database was created.
     #[uniffi(default = None)]
     pub created_at: Option<String>,
 }
@@ -114,12 +116,17 @@ pub struct CreateDatabaseOptions {
 /// What an open handle holds.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct DatabaseInfo {
+    /// The file's path, with system links resolved.
     pub path: String,
+    /// The database's ID.
     pub database_id: String,
     /// Advances once with every committed change.
     pub database_revision: u64,
+    /// The Athletic Standard version the database records, such as `3.1.0`.
     pub athleticstandard_version: String,
+    /// The SQL schema version: the last migration step applied.
     pub sql_schema_version: u32,
+    /// When the database was created.
     pub created_at: String,
     /// False for a read-only open. Writes are refused.
     pub writable: bool,
@@ -133,6 +140,7 @@ pub struct ListRecordsOptions {
     /// One record type. All types when absent.
     #[uniffi(default = None)]
     pub record_type: Option<RecordType>,
+    /// Include deleted records.
     #[uniffi(default = false)]
     pub include_deleted: bool,
     /// From 1 to 10,000. The desktop default, 100, when absent.
@@ -143,13 +151,17 @@ pub struct ListRecordsOptions {
 /// A verified single-file copy of the database (D328).
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SavedCopy {
+    /// The copy's path.
     pub path: String,
+    /// The database's ID, the same as the original's.
     pub database_id: String,
     /// The revision the copy holds.
     pub database_revision: u64,
+    /// The number of records in the copy.
     pub record_count: u64,
     /// The SHA-256 of the copy's bytes, as lowercase hexadecimal.
     pub sha256: String,
+    /// The copy's size in bytes.
     pub byte_count: u64,
 }
 

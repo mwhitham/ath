@@ -46,19 +46,23 @@ pub struct NewRecord {
 /// revision refuses the whole write with `Stale`.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ExpectedRevision {
+    /// The record.
     pub record_id: String,
+    /// The revision it must be at.
     pub revision: u64,
 }
 
 /// A new revision of one record. The record keeps its type and ID.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct RecordCorrection {
+    /// The record to correct.
     pub record_id: String,
     /// The revision the person edited. Another current revision refuses the
     /// correction with `Stale` and changes nothing.
     pub expected_revision: u64,
     /// The complete new data, of the record's own type.
     pub data: RecordData,
+    /// Who made the change.
     pub changed_by: RecordActor,
     /// New extensions for the record. The current ones are kept when absent.
     /// `write_record_changes` always keeps them.
@@ -75,10 +79,12 @@ pub struct RecordCorrection {
 /// A normal deletion. The record's history stays.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct DeleteRequest {
+    /// The record to delete.
     pub record_id: String,
     /// The revision the person saw. Another current revision refuses the
     /// deletion with `Stale`.
     pub expected_revision: u64,
+    /// Who deleted it.
     pub deleted_by: RecordActor,
     /// When it was deleted. Now when absent.
     #[uniffi(default = None)]
@@ -88,10 +94,14 @@ pub struct DeleteRequest {
 /// Corrections and new records written in one change.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct RecordChanges {
+    /// New revisions of existing records.
     #[uniffi(default = [])]
     pub corrections: Vec<RecordCorrection>,
+    /// New records.
     #[uniffi(default = [])]
     pub records: Vec<NewRecord>,
+    /// Other records the change expects at a revision. One at another
+    /// revision refuses the whole change with `Stale`.
     #[uniffi(default = [])]
     pub expected_current_revisions: Vec<ExpectedRevision>,
 }
@@ -108,34 +118,46 @@ pub struct WrittenRecords {
 /// The record a correction wrote.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct CorrectedRecord {
+    /// The record at its new revision.
     pub record: CurrentRecord,
+    /// The database revision after the change.
     pub database_revision: u64,
 }
 
 /// What a deletion changed.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct DeletedRecord {
+    /// The deleted record.
     pub record_id: String,
     /// The revision that was deleted.
     pub record_revision: u64,
+    /// The database revision after the deletion.
     pub database_revision: u64,
 }
 
 /// One step a migration runs.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct MigrationStepPreview {
+    /// The SQL schema version the step produces.
     pub target_sql_schema_version: u32,
+    /// The step's SQL file, relative to `spec/sql/`, such as `migrations/001-initial.sql`.
     pub migration_file: String,
+    /// What the step changes, as a person reads it.
     pub description: String,
 }
 
 /// What a migration would do. Reading it changes nothing.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct MigrationPreview {
+    /// False when the database is already current.
     pub migration_needed: bool,
+    /// The SQL schema version the database has now.
     pub source_sql_schema_version: u32,
+    /// The SQL schema version after the migration.
     pub target_sql_schema_version: u32,
+    /// The database's ID.
     pub database_id: String,
+    /// Every step the migration runs, in order.
     pub planned_steps: Vec<MigrationStepPreview>,
     /// Where the verified backup would go, when a migration can run.
     pub planned_backup_path: Option<String>,
@@ -148,7 +170,9 @@ pub struct MigrationPreview {
 pub struct MigrationResult {
     /// The verified backup, or `None` when no migration was needed.
     pub backup_path: Option<String>,
+    /// True when a migration ran.
     pub migrated: bool,
+    /// The migration that was planned.
     pub preview: MigrationPreview,
 }
 
@@ -266,7 +290,9 @@ pub fn current_records_from_json(json: Vec<u8>) -> Result<Vec<CurrentRecord>, At
 /// One record with every retained revision, oldest first.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct RecordHistory {
+    /// The current record.
     pub record: CurrentRecord,
+    /// Every retained revision, oldest first.
     pub revisions: Vec<RecordRevision>,
 }
 
