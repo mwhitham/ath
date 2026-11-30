@@ -337,7 +337,7 @@ jobs:
           {
             echo "### iPhone and Android packages for $TAG"
             echo
-            echo "- XCFramework: \`$(jq -r .asset_sha256 apple/apple-report.json)\` on the GitHub release; \`$TAG\` names the Swift package release commit."
+            echo "- XCFramework: \`$(jq -r .asset_sha256 apple/apple-report.json)\` on the GitHub release. In a release from main, \`$TAG\` names the Swift package release commit."
             echo "- Android archive: \`$(jq -r .aar_sha256 android/android-report.json)\`, uploaded to Maven Central for approval when a credential is set."
             echo "- Next: publish the Maven deployment, then run release-mobile-packages.yml for $TAG to check both public installs."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -370,7 +370,7 @@ jobs:
             IFS= read -r -d '' body <<'EOF' || true
           **@TAG@ is staged on npm and waiting for your approval.**
 
-          The full check passed. `@TAG@` now names one commit on top of the tested commit, which adds the Swift package files, and the [GitHub release](@SERVER@/@REPO@/releases/tag/@TAG@) holds the native archives and the iPhone XCFramework. Nobody can install @TAG@ from npm until you approve it.
+          The full check passed. @TAGGED@ The [GitHub release](@SERVER@/@REPO@/releases/tag/@TAG@) holds the native archives and the iPhone XCFramework. Nobody can install @TAG@ from npm until you approve it.
 
           Approve it in one of two ways. Both ask for your two-factor code.
 
@@ -388,6 +388,12 @@ jobs:
           Open the [release run](@RUN@) to see which step failed. Fix it in a new pull request, merge it, and comment `/release` on that pull request.
           EOF
           fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tagged="\`$TAG\` was pushed, so it names the tested commit, and Swift Package Manager cannot install it; release from main for the iPhone package."
+          else
+            tagged="\`$TAG\` now names one commit on top of the tested commit, which adds the Swift package files."
+          fi
+          body="${body//@TAGGED@/$tagged}"
           body="${body//@TAG@/$TAG}"
           body="${body//@VERSION@/${TAG#v}}"
           body="${body//@RUN@/$RUN_URL}"
