@@ -69,9 +69,9 @@ validation-data/
 # in tools/public-data-allowlist.json like the fixtures above.
 !mobile/android/athleticstandard/src/androidTest/AndroidManifest.xml
 !mobile/android/athleticstandard/src/main/AndroidManifest.xml
-!mobile/android/consumer/app/src/main/AndroidManifest.xml
-!mobile/android/consumer/app/src/main/res/values/strings.xml
-!mobile/android/consumer/app/src/main/res/xml/network_security_config.xml
+!mobile/android/example/app/src/main/AndroidManifest.xml
+!mobile/android/example/app/src/main/res/values/strings.xml
+!mobile/android/example/app/src/main/res/xml/network_security_config.xml
 
 # Large deterministic release fixtures are generated locally or in the release job.
 /performance/generated/

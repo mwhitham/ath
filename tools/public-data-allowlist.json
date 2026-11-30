@@ -242,15 +242,15 @@
       "sha256": "c8fe08b06e479efc7e3d00476fffe693a3e943e2b874b3c6a1ba5156fc180751"
     },
     {
-      "path": "mobile/android/consumer/app/src/main/AndroidManifest.xml",
-      "sha256": "f5d43a6546a6bb05cbf010423786f75886801af1d37f09ad141b096844a49bc2"
+      "path": "mobile/android/example/app/src/main/AndroidManifest.xml",
+      "sha256": "7dbe9a251f12b91cb83281eb0dbaf6156a9306af57c6b120213b735a3b8f39e1"
     },
     {
-      "path": "mobile/android/consumer/app/src/main/res/values/strings.xml",
+      "path": "mobile/android/example/app/src/main/res/values/strings.xml",
       "sha256": "253b00c595747bc93f8de98e9b618bcc36a67742c368129523a22c71f5b41cae"
     },
     {
-      "path": "mobile/android/consumer/app/src/main/res/xml/network_security_config.xml",
+      "path": "mobile/android/example/app/src/main/res/xml/network_security_config.xml",
       "sha256": "6046c8e28ecf4a1ec69097368769600506b61ff0cdf2005f0c907dc244ce49a8"
     }
   ]

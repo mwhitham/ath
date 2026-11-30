@@ -782,8 +782,8 @@ npm package `athleticstandard`. [`examples/host-starter/`](../examples/host-star
 runs a coach's steps with it, and [`examples/host-mcp/`](../examples/host-mcp/) is an
 MCP server built on it. [`examples/host-swift/`](../examples/host-swift/) is a Swift
 client for macOS and iOS apps that runs the same coach steps. The iPhone and Android
-packages in [`mobile/`](../mobile/README.md#connect-to-a-host) include a client with
-browser sign-in for owners and coaches (D330).
+packages in [`mobile/`](../mobile/README.md#5-if-you-chose-a-host) include a client
+with browser sign-in for owners and coaches (D330).
 
 ### 7.1 Conventions
 

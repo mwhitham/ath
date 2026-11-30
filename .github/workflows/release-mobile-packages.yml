@@ -8,7 +8,7 @@
 # this repository by version, as an app does, and runs it offline.
 #
 # maven-check installs `ai.athleticstandard:athleticstandard` from Maven Central
-# in the consumer app and runs the library's tests on an emulator, offline from
+# in the example app and runs the library's tests on an emulator, offline from
 # any host except the local test host.
 name: Release iPhone and Android packages
 
@@ -110,7 +110,7 @@ jobs:
           adb reverse "tcp:$ATH_TEST_HOST_PORT" "tcp:$ATH_TEST_HOST_PORT"
           adb reverse "tcp:$ATH_TEST_ISSUER_PORT" "tcp:$ATH_TEST_ISSUER_PORT"
           cd mobile/android
-          ./gradlew --no-daemon -p consumer :app:connectedDebugAndroidTest \
+          ./gradlew --no-daemon -p example :app:connectedDebugAndroidTest \
             -Pathleticstandard.repository=https://repo1.maven.org/maven2 -Pathleticstandard.fixtures="$fixtures" \
             -Pandroid.testInstrumentationRunnerArguments.hostUrl="$ATH_TEST_HOST_URL" \
             -Pandroid.testInstrumentationRunnerArguments.issuer="$ATH_TEST_ISSUER"

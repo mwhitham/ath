@@ -40,5 +40,9 @@ let package = Package(
         .testTarget(
             name: "AthleticStandardHostTests", dependencies: ["AthleticStandard", "AthleticStandardHost"],
             path: "mobile/swift/Tests/AthleticStandardHostTests"),
+        // Runs the example's code, which the Swift guide shows.
+        .testTarget(
+            name: "AthleticStandardExampleTests", dependencies: ["AthleticStandard", "AthleticStandardExample"],
+            path: "mobile/swift/Tests/AthleticStandardExampleTests"),
     ]
 )

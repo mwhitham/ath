@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "athleticstandard-consumer"
+rootProject.name = "athleticstandard-example"
 include(":app")

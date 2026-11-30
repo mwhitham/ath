@@ -313,7 +313,7 @@ jobs:
           if-no-files-found: error
 
   # The Android library (D331, D332). Publishes it to a local Maven repository,
-  # builds a consumer app that resolves it by coordinate, checks 16 KB alignment
+  # builds the example app that resolves it by coordinate, checks 16 KB alignment
   # of every native library in the shrunk release APK, and runs the library's
   # tests through the installed copy on an emulator, in a debug and a shrunk
   # release build. GitHub's Linux runners have no 16 KB x86_64 emulator image,

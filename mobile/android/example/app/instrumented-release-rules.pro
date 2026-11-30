@@ -5,3 +5,6 @@
 # build checks.
 -keep class kotlin.** { *; }
 -keep class androidx.tracing.** { *; }
+# The example test calls example code the app's screen does not use, such as
+# Records.problems, so the example's own classes are kept whole too.
+-keep class ai.athleticstandard.example.** { *; }

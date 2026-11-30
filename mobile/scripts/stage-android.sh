@@ -5,7 +5,7 @@
 #
 # Publishes `ai.athleticstandard:athleticstandard` to a local Maven repository,
 # copies it to <output folder>/maven, and checks that its POM declares the JNA
-# runtime. Then the consumer app in mobile/android/consumer resolves the library
+# runtime. Then the example app in mobile/android/example resolves the library
 # by its coordinate from that repository and:
 #   - builds a shrunk release APK and checks that every native library in it is
 #     aligned for 16 KB pages;
@@ -67,16 +67,16 @@ for device in $devices; do
   adb -s "$device" reverse "tcp:$ATH_TEST_ISSUER_PORT" "tcp:$ATH_TEST_ISSUER_PORT" > /dev/null
 done
 
-consumer() {
-  (cd "$ANDROID" && ./gradlew --no-daemon -q -p consumer "$@" \
+example() {
+  (cd "$ANDROID" && ./gradlew --no-daemon -q -p example "$@" \
     -Pathleticstandard.repository="$OUT/maven" -Pathleticstandard.fixtures="$FIXTURES" \
     -Pandroid.testInstrumentationRunnerArguments.hostUrl="$ATH_TEST_HOST_URL" \
     -Pandroid.testInstrumentationRunnerArguments.issuer="$ATH_TEST_ISSUER")
 }
 
 # 3. A shrunk release APK, and 16 KB alignment of every native library in it.
-consumer :app:assembleRelease
-APK="$ANDROID/consumer/app/build/outputs/apk/release/app-release.apk"
+example :app:assembleRelease
+APK="$ANDROID/example/app/build/outputs/apk/release/app-release.apk"
 "$BUILD_TOOLS/zipalign" -c -P 16 4 "$APK" || { echo "the APK is not aligned for 16 KB pages" >&2; exit 1; }
 UNPACKED="$OUT/apk-libraries"
 rm -rf "${UNPACKED:?}"
@@ -100,11 +100,11 @@ fi
 # 4. The library's tests through the installed copy: debug, then the shrunk release build.
 results=""
 for build in debug release; do
-  rm -rf "${ANDROID:?}/consumer/app/build/outputs/connected_android_test_additional_output"
+  rm -rf "${ANDROID:?}/example/app/build/outputs/connected_android_test_additional_output"
   task="connectedDebugAndroidTest"
   [ "$build" = release ] && task="connectedReleaseAndroidTest"
-  consumer ":app:$task" -Pconsumer.testBuildType="$build"
-  for report in "$ANDROID"/consumer/app/build/outputs/androidTest-results/connected/"$build"/TEST-*.xml; do
+  example ":app:$task" -Pexample.testBuildType="$build"
+  for report in "$ANDROID"/example/app/build/outputs/androidTest-results/connected/"$build"/TEST-*.xml; do
     summary="$(grep -o '<testsuites [^>]*>' "$report" | grep -o 'tests="[0-9]*" failures="[0-9]*" errors="[0-9]*" skipped="[0-9]*"')"
     device="$(basename "$report" .xml)"
     echo "$build $device: $summary"
@@ -116,7 +116,7 @@ for build in debug release; do
   done
   while IFS= read -r -d '' phone_file; do
     "$ROOT/mobile/scripts/roundtrip.sh" verify "$FIXTURES/roundtrip" "$phone_file"
-  done < <(find "$ANDROID/consumer/app/build/outputs/connected_android_test_additional_output" -name phone-edited.ath.sqlite -print0)
+  done < <(find "$ANDROID/example/app/build/outputs/connected_android_test_additional_output" -name phone-edited.ath.sqlite -print0)
 done
 
 sha() { shasum -a 256 "$1" | cut -d ' ' -f 1; }

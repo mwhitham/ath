@@ -1,11 +1,12 @@
-// The runnable Swift example (D330). It works offline on a file in the app's own
-// storage, opens a document the person picks, and, when asked, connects to an
-// `ath-host`: signs in through the system browser, picks an owned record, reads it,
-// and saves an edit. `swift run AthleticStandardExample` runs it on a Mac; the same
-// views run in an iPhone app.
+// The runnable Swift example (D330), a starting point for an app. It works offline
+// on a file in the app's own storage, adds a reading to a file the person picks,
+// and, when asked, connects to an `ath-host`. `swift run AthleticStandardExample`
+// runs it on a Mac; the same views run in an iPhone app. README.md in this folder
+// says how to start an app from it.
 //
-// The client ID and callback are placeholders. Register your own with the host's
-// sign-in provider (mobile/README.md).
+// The work itself is in Records.swift, Calculations.swift, AppValues.swift,
+// Documents.swift, and HostConnection.swift. The client ID and callback are
+// placeholders. Register your own with the host's sign-in provider.
 
 import AthleticStandard
 import AthleticStandardHost
@@ -28,88 +29,64 @@ final class Example: ObservableObject {
     @Published var redirect = "ai.athleticstandard.example:/oauth/callback"
     @Published var picking = false
 
-    /// A local file: create it once, add a reading, and run a shipped calculation.
+    /// The local file: add a reading and show what the library knows about it.
     func workOffline() {
         do {
-            let file = try FileLocationAdvice.localFolder().appendingPathComponent("example.ath.sqlite")
-            let exists = FileManager.default.fileExists(atPath: file.path)
-            let database =
-                exists
-                ? try Database.open(path: file.path, options: OpenDatabaseOptions())
-                : try Database.create(path: file.path, options: CreateDatabaseOptions())
-            defer { try? database.close() }
-            if !exists {
-                let source = SourceData(
-                    sourceType: .manual, dataWriter: "Athletic Standard example", dataRoute: "manual_entry")
-                _ = try database.writeRecords(records: [NewRecord(data: .source(source), changedBy: .athlete)])
-            }
-            let sourceID = try database.listRecords(options: ListRecordsOptions(recordType: .source)).first?.recordId ?? ""
-            let now = ISO8601DateFormatter.withMilliseconds().string(from: Date())
-            let reading = PointMeasurementData(
-                sourceId: sourceID, receivedAt: now, receivedAtBasis: .localWriteTime, quantity: .hrvRmssd,
-                recordedAt: now,
-                inputTimestamp: InputTimestampReceipt(
-                    timestampMissingReason: .notProvidedBySource, utcOffsetMissingReason: .notProvidedBySource),
-                value: SourceValue(
-                    standardValue: Double(50 + Int.random(in: 0..<15)), standardUnit: "ms",
-                    inputValueMissingReason: .notProvidedBySource, inputUnitMissingReason: .notProvidedBySource))
-            let written = try database.writeRecords(records: [
-                NewRecord(data: .pointMeasurement(reading), changedBy: .athlete)
-            ])
-            let recordID = written.records.first?.recordId ?? ""
-            let change = try database.apply(recordId: recordID, skill: .shipped(name: "hrv-change"))
-            output = """
-                Athletic Standard \(libraryVersion())
-                \(file.path)
-                database revision \(try database.info().databaseRevision)
-                hrv-change: \(String(decoding: applyResultToJson(result: change), as: UTF8.self))
-                """
+            output = try Self.offlineSummary(in: try FileLocationAdvice.localFolder())
         } catch {
             output = "Could not work on the local file: \(error)"
         }
     }
 
-    func open(_ url: URL) {
+    /// Open the file in `folder`, add a reading and a workout, and calculate on them.
+    nonisolated static func offlineSummary(in folder: URL) throws -> String {
+        let database = try Records.openFile(in: folder)
+        defer { try? database.close() }
+        let formatter = ISO8601DateFormatter.withMilliseconds()
+        let now = Date()
+        let reading = try Records.addReading(
+            database, sourceID: try Records.sourceID(database, for: Records.strap),
+            milliseconds: Double(50 + Int.random(in: 0..<15)), at: formatter.string(from: now))
+        let workout = try Records.addWorkout(
+            database, sourceID: try Records.sourceID(database, for: Records.typedIn), name: "Row",
+            start: formatter.string(from: now.addingTimeInterval(-3600)), end: formatter.string(from: now))
+        _ = try Records.rename(database, workout: workout, to: "Morning row")
+        let renamed = try database.getRecord(recordId: workout.recordId) ?? workout
+        try AppValues.saveFeeling(WorkoutFeeling(mood: "rested", soreness: 2), on: renamed, in: database)
+        let feeling = try database.getRecord(recordId: workout.recordId).flatMap(AppValues.feeling)
+        let change = try Calculations.hrvChange(database, readingID: reading.recordId)
+        let weeks = try Calculations.weeklyMeans(database, timeZone: "UTC")
+        return """
+            Athletic Standard \(libraryVersion())
+            \(try Records.readings(database).count) readings, database revision \(try database.info().databaseRevision)
+            hrv-change on the newest reading: \(change.map { String($0) } ?? "not enough readings yet")
+            weekly means: \(weeks.map { "\($0.week) \($0.mean)" }.joined(separator: ", "))
+            workout history: \(try Records.history(database, recordID: workout.recordId).joined(separator: "; "))
+            feeling: \(feeling?.mood ?? "none")
+            """
+    }
+
+    func addReading(toPicked url: URL) {
         do {
-            let picked = try PickedDocument.open(documentURL: url)
-            let info = try picked.database.info()
-            output = "Opened a working copy of \(url.lastPathComponent): database \(info.databaseId), revision \(info.databaseRevision)"
-            try picked.close()
+            output = try Documents.addReading(toPicked: url, milliseconds: 58)
         } catch {
-            output = "Could not open the document: \(error)"
+            output = "Could not open the file: \(error)"
         }
     }
 
-    /// Sign in, pick the first owned record, read it, and save an edit.
     func connect() async {
         guard let hostURL = URL(string: hostAddress), let redirectURI = URL(string: redirect) else {
             output = "Enter the host's address first."
             return
         }
-        let configuration = HostSignInConfiguration(hostURL: hostURL, clientID: clientID, redirectURI: redirectURI)
-        let signIn = HostSignIn(configuration: configuration, store: KeychainTokenStore(configuration: configuration))
         do {
-            if try await !signIn.isSignedIn() {
-                try await signIn.signIn(browser: SystemBrowser(anchor: Self.window))
-            }
-            let host = signIn.client()
+            let host = try await HostConnection.signIn(
+                hostURL: hostURL, clientID: clientID, redirectURI: redirectURI, anchor: Self.window)
             let capabilities = try await host.capabilities()
-            let athlete: String
-            if let first = try await host.athletes().first {
-                athlete = first.athleteID
-            } else {
-                athlete = try await host.createAthlete(displayName: "Example athlete").athleteID
-            }
-            let count = try await host.records(athleteID: athlete).count
-            let source = SourceData(
-                sourceType: .manual, dataWriter: "Athletic Standard example", dataRoute: "manual_entry")
-            let write = try host.prepareRecordCreation(athleteID: athlete, data: .source(source))
-            let saved = try await host.send(write)
             output = """
                 Signed in to \(hostURL.absoluteString)
                 \(capabilities.operatorDisclosure)
-                record \(athlete): \(count) records
-                saved record \(saved.records.first?.recordID ?? "") at database revision \(saved.databaseRevision)
+                \(try await HostConnection.addSource(host))
                 """
         } catch {
             output = "Could not connect: \(error)"
@@ -134,7 +111,7 @@ struct ContentView: View {
             Section("This device") {
                 Text(FileLocationAdvice.recommendation)
                 Button("Add a reading to the local file") { example.workOffline() }
-                Button("Open a file") { example.picking = true }
+                Button("Add a reading to a file I pick") { example.picking = true }
             }
             Section("Connect to a host") {
                 TextField("https://records.example.org", text: $example.hostAddress)
@@ -146,17 +123,8 @@ struct ContentView: View {
         }
         .padding()
         .fileImporter(isPresented: $example.picking, allowedContentTypes: [.data]) { result in
-            if case let .success(url) = result { example.open(url) }
+            if case let .success(url) = result { example.addReading(toPicked: url) }
         }
         .onAppear { example.workOffline() }
-    }
-}
-
-extension ISO8601DateFormatter {
-    /// The stored UTC form, such as `2026-11-28T16:05:07.123Z`.
-    static func withMilliseconds() -> ISO8601DateFormatter {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
     }
 }

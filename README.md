@@ -396,6 +396,20 @@ The athlete can export the complete record at any time, and it opens in ordinary
 [`docs/hosting.md`](docs/hosting.md) explains how to run a host and how apps call it.
 `ath-host` is not in the release archives or the npm package. Build it from source.
 
+## Build an app
+
+iPhone and Android apps use the same Rust library as `ath`, so they get the same
+record checks, messages, calculations, and file handling. Every record type and every
+calculation answer is a Swift and a Kotlin type.
+
+- **iPhone:** add the Swift package `https://github.com/mwhitham/ath` by version.
+- **Android:** add `ai.athleticstandard:athleticstandard` from Maven Central.
+
+[`mobile/README.md`](mobile/README.md) walks through building an app, from choosing
+where the athlete's data lives to shipping it. The [Swift guide](mobile/swift/README.md)
+and the [Android guide](mobile/android/README.md) show the calls, with code from
+tested example apps that are starting points for your own.
+
 ## Predict and grade
 
 Inside an agent harness, ask the database for prediction evidence:

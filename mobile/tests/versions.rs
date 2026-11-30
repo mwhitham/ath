@@ -21,7 +21,7 @@ fn the_phone_builds_name_the_library_version() {
         ("mobile/Cargo.toml", "version = "),
         ("mobile/bindgen/Cargo.toml", "version = "),
         ("mobile/android/gradle.properties", "athleticstandard.version="),
-        ("mobile/android/consumer/gradle.properties", "athleticstandard.version="),
+        ("mobile/android/example/gradle.properties", "athleticstandard.version="),
         ("packages/npm/package.json", "  \"version\": "),
     ] {
         let found = value_after(file, prefix);

@@ -1,7 +1,9 @@
 /build/
 /.gradle/
 /athleticstandard/build/
-/consumer/build/
-/consumer/app/build/
-/consumer/.gradle/
+/example/build/
+/example/app/build/
+/example/.gradle/
 local.properties
+# The Kotlin compiler daemon's session files.
+.kotlin/
