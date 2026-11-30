@@ -377,7 +377,7 @@ model_object! {
     /// One setting a calculation method used.
     pub struct CalculationParameter {
         name: String,
-        value: Value = super::schema::json_value(),
+        value: crate::json::JsonValue = super::schema::json_value(),
     }
 }
 

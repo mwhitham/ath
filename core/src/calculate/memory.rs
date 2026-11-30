@@ -49,7 +49,7 @@ impl Entry {
         // The same JSON text the store writes and a calculation reads back.
         let data = json::parse(&record.data.to_json())?;
         let extensions = match &record.extensions {
-            Some(map) => Some(json::parse(&json::to_string(&Value::Object(map.clone())))?),
+            Some(map) => Some(json::parse(&json::to_string(&Value::Object(map.0.clone())))?),
             None => None,
         };
         Ok(Entry {

@@ -238,7 +238,7 @@ fn corrected(
         }
         (None, true) => {
             if let Some(existing) = &current.extensions {
-                candidate.insert("extensions".into(), Value::Object(existing.clone()));
+                candidate.insert("extensions".into(), Value::Object(existing.0.clone()));
             }
         }
         (None, false) => {}

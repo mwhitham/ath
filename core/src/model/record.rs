@@ -278,7 +278,7 @@ impl RecordData {
 }
 
 /// Optional record extensions, validated against the published limits.
-pub type Extensions = Map<String, Value>;
+pub type Extensions = crate::json::JsonObject;
 
 /// The current state of a record.
 #[derive(Debug, Clone, PartialEq)]
@@ -318,7 +318,7 @@ impl CurrentRecord {
             created_at: string_field(value, "created_at"),
             current_revision: value["current_revision"].as_f64().unwrap_or(0.0) as u64,
             is_deleted: value["is_deleted"].as_bool().unwrap_or(false),
-            extensions: value.get("extensions").and_then(Value::as_object).cloned(),
+            extensions: value.get("extensions").and_then(Value::as_object).cloned().map(crate::json::JsonObject),
             data: RecordData::from_checked(record_type, &value["data"])?,
         })
     }
@@ -331,7 +331,7 @@ impl CurrentRecord {
         map.insert("current_revision".into(), Value::from(self.current_revision));
         map.insert("is_deleted".into(), Value::Bool(self.is_deleted));
         if let Some(extensions) = &self.extensions {
-            map.insert("extensions".into(), Value::Object(extensions.clone()));
+            map.insert("extensions".into(), Value::Object(extensions.0.clone()));
         }
         map.insert("record_type".into(), Value::String(self.record_type().as_str().into()));
         map.insert("data".into(), self.data.to_value());
@@ -380,7 +380,7 @@ impl RecordRevision {
             became_known_at_basis: from_checked_value(&value["became_known_at_basis"])?,
             changed_by: from_checked_value(&value["changed_by"])?,
             data: RecordData::from_checked(record_type, &value["data"])?,
-            extensions: value.get("extensions").and_then(Value::as_object).cloned(),
+            extensions: value.get("extensions").and_then(Value::as_object).cloned().map(crate::json::JsonObject),
         })
     }
 
@@ -395,7 +395,7 @@ impl RecordRevision {
         map.insert("record_type".into(), Value::String(self.record_type().as_str().into()));
         map.insert("data".into(), self.data.to_value());
         if let Some(extensions) = &self.extensions {
-            map.insert("extensions".into(), Value::Object(extensions.clone()));
+            map.insert("extensions".into(), Value::Object(extensions.0.clone()));
         }
         Value::Object(map)
     }

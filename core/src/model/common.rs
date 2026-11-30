@@ -7,7 +7,7 @@ use super::schema::{
     SchemaRef, Shape, StringFormat,
 };
 use super::time;
-use crate::json::{Map, Value};
+use crate::json::Value;
 use crate::{model_enum, model_object};
 
 // ---- Checked strings ----------------------------------------------------
@@ -224,10 +224,10 @@ fn positive_int_schema() -> Schema {
 }
 
 /// A value kept under the name it arrived with (`supplied_fields`).
-pub type SuppliedFields = Map<String, Value>;
+pub type SuppliedFields = crate::json::JsonObject;
 
 /// Stage name to minutes.
-pub type StageMinutes = Map<String, Value>;
+pub type StageMinutes = crate::json::JsonObject;
 
 // ---- Enums --------------------------------------------------------------
 

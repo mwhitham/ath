@@ -159,7 +159,7 @@ impl Lab {
         let data =
             RecordData::decode(record_type, &value).unwrap_or_else(|error| panic!("{record_type:?} {id}: {error:?}"));
         let extensions = extensions.map(|value| match json::parse(&value.to_string()).unwrap() {
-            Value::Object(map) => map,
+            Value::Object(map) => athleticstandard::json::JsonObject(map),
             _ => panic!("extensions must be an object"),
         });
         let record = NewRecord {

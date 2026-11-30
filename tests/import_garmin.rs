@@ -416,7 +416,7 @@ fn a_changed_activity_keeps_its_extensions() {
                 record_id: workout.clone(),
                 expected_revision: 1,
                 data: current.data.clone(),
-                extensions: athleticstandard::store::ExtensionsUpdate::Set(Some(extensions.clone())),
+                extensions: athleticstandard::store::ExtensionsUpdate::Set(Some(extensions.clone().into())),
                 changed_by: athleticstandard::model::RecordActor::Athlete,
                 became_known_at: Some(step_time(1)),
                 became_known_at_basis: athleticstandard::model::BecameKnownAtBasis::LocalWrite,
@@ -429,7 +429,7 @@ fn a_changed_activity_keeps_its_extensions() {
     import_shared(&mut store, &file, SharedImport::Garmin, &step_time(2));
     let after = store.get_record(&workout).unwrap().unwrap();
     assert_eq!(after.current_revision, 3);
-    assert_eq!(after.extensions, Some(extensions));
+    assert_eq!(after.extensions, Some(extensions.into()));
 }
 
 /// A file over the per-file limit is refused before it is read.

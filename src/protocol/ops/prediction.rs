@@ -128,7 +128,7 @@ fn log_record_value(record: &LogRecord) -> Value {
     let mut out =
         write_input(record.record_type(), &record.record_id, &record.created_at, &record.changed_by, &record.data);
     if let Some(extensions) = &record.extensions {
-        out.insert("extensions".into(), Value::Object(extensions.clone()));
+        out.insert("extensions".into(), Value::Object(extensions.0.clone()));
     }
     Value::Object(out)
 }
