@@ -263,30 +263,42 @@ Rejected alternatives:
 
 ## D332. How the packages are released
 
-- **Swift.** The release builds the XCFramework, zips it, and records its SHA-256
-  checksum. A separate Swift package repository holds a `Package.swift` that names the
-  release asset by address and checksum, with the generated Swift sources. Its version
-  tag points at the commit that names the tested checksum. The proposed repository is
-  `mwhitham/athleticstandard-swift`. The maintainer creates it.
+- **Swift.** The Swift package is this repository, through a `Package.swift` at its
+  root. Apps add `https://github.com/mwhitham/ath` by version. The release builds the
+  XCFramework, zips it with fixed file times, and records its SHA-256 checksum. A
+  release from `main` then makes one commit on top of the tested commit, changing two
+  things: the binary target line of `Package.swift`, which names the zip on the GitHub
+  release by address and checksum, and the generated Swift, added. The version tag
+  names that commit, so Swift Package Manager installs the tested bytes. On every other
+  commit the binary target is the XCFramework that `mobile/scripts/build-apple.sh`
+  writes, for development and tests. A release from a pushed tag cannot add the commit,
+  so its Swift package cannot be installed by version, and the release says so.
 - **Android.** The release builds an Android archive with the generated Kotlin, both
   native libraries, a POM that declares the pinned JNA runtime, and sources and
   documentation jars. It is published to Maven Central as
   `ai.athleticstandard:athleticstandard`. The `ai.athleticstandard` namespace must be
   verified by the maintainer, through the `athleticstandard.ai` domain that already
   names the published schemas, before the coordinate is promised.
-- A branch run builds both packages, installs them from a temporary Swift package
-  repository and a local Maven repository, and tests them, without publisher
-  credentials. The release job requires those tests. It uploads the tested archive,
-  publishes the checked Maven bundle, tags the tested Swift manifest, and then installs
-  from both public locations.
+- A branch run builds both packages and tests them as installed: the Swift package from
+  a clone of this repository with the release commit staged and tagged, and the Android
+  library from a local Maven repository. It needs no publisher credentials. The release
+  job requires those tests. It tags the Swift package release commit, adds the tested
+  zip to the GitHub release, and uploads the checked Maven bundle. A last workflow then
+  installs both from their public locations.
 - A retry reuses the staged files. It skips an artifact already published with the same
   bytes and stops on a published version with different bytes. A missing registry
   credential blocks only publication. Publication stays with the maintainer.
 
 Rejected alternatives:
 
+- Keep the Swift package in a separate repository, such as
+  `mwhitham/athleticstandard-swift`. Rejected because it is a second repository to
+  create, protect, and keep in step, with its own token, while this repository is
+  small enough for Swift Package Manager to fetch.
 - Commit the XCFramework to this repository. Rejected because Swift Package Manager
   fetches the whole repository, and binary files would stay in its history.
+- Commit the generated Swift on `main`. Rejected because generated files are build
+  output (D327); only the release commit, which `main` never merges, holds them.
 - Build the Rust code from source inside Swift Package Manager. Rejected because a Swift
   package cannot run Cargo.
 - Publish through JitPack. Rejected because it builds on its own servers, so the

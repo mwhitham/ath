@@ -288,10 +288,11 @@ jobs:
         shell: bash
         run: node packages/npm/scripts/smoke.mjs npm-tarball/athleticstandard-*.tgz
 
-  # The iPhone package (D331, D332). Builds the XCFramework, stages the Swift
-  # package repository, installs it by version in a consumer package, and runs the
-  # package tests on this Mac and on an iPhone simulator, with the desktop round
-  # trip and a real ath-host with the test sign-in provider. Nothing is published.
+  # The iPhone package (D331, D332). Builds the XCFramework, writes the files of
+  # the Swift package release commit, stages that commit in a tagged clone of this
+  # repository, installs it by version in a consumer package, and runs the package
+  # tests on this Mac and on an iPhone simulator, with the desktop round trip and a
+  # real ath-host with the test sign-in provider. Nothing is published.
   mobile-apple:
     name: iPhone package
     runs-on: macos-15
@@ -307,7 +308,7 @@ jobs:
           name: mobile-apple
           path: |
             mobile-release/apple/AthleticStandardFFI-*.xcframework.zip
-            mobile-release/apple/athleticstandard-swift
+            mobile-release/apple/swift-package
             mobile-release/apple/apple-report.json
           if-no-files-found: error
 

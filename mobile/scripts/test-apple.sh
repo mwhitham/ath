@@ -43,7 +43,7 @@ set -a
 source "$HOST_ENV/env"
 set +a
 
-cd "$ROOT/mobile/swift"
+cd "$ROOT"
 # Some Command Line Tools releases leave the Swift Testing macro plugin out of
 # the search path; naming its folder is harmless when it is already found.
 SWIFT_TEST_FLAGS=()
@@ -74,6 +74,6 @@ fi
 TEST_RUNNER_ATH_MOBILE_FIXTURES="$FIXTURES" TEST_RUNNER_ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/simulator" \
   TEST_RUNNER_ATH_TEST_HOST_URL="$ATH_TEST_HOST_URL" TEST_RUNNER_ATH_TEST_ISSUER="$ATH_TEST_ISSUER" \
   xcodebuild test -scheme AthleticStandard \
-  -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$ROOT/mobile/swift/.build/xcode" \
+  -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$ROOT/.build/xcode" \
   | tail -n 40
 "$ROOT/mobile/scripts/roundtrip.sh" verify "$FIXTURES/roundtrip" "$ROUNDTRIP_OUT/simulator/phone-edited.ath.sqlite"

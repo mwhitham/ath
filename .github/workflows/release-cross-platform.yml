@@ -11,8 +11,13 @@
 # - Actions > Release cross-platform > Run workflow on `main`, with `publish`
 #   set, from the website or GitHub Mobile;
 # - pushing a version tag, such as v2.1.2.
-# A release from `main` tags the tested commit with the version in
-# packages/npm/package.json, after every check has passed.
+# A release from `main` tags the version in packages/npm/package.json after
+# every check has passed. The tag names one commit on top of the tested commit:
+# it points the root Package.swift at the tested XCFramework on the GitHub
+# release, by address and checksum, and adds the generated Swift, so Swift
+# Package Manager installs the iPhone package by version (D332). A release from
+# a pushed tag cannot add that commit, so its iPhone package cannot be installed
+# by version; the run says so.
 #
 # The tarball is staged on npm, not published (D251). npm's trusted publishing
 # lets this job stage it with a short-lived identity token from GitHub, so no
@@ -98,8 +103,12 @@ jobs:
           elif [ "$GITHUB_REF" = refs/heads/main ]; then
             existing="$(tag_commit "$tag")"
             if [ -n "$existing" ] && [ "$existing" != "$GITHUB_SHA" ]; then
-              echo "::error::$tag already names commit $existing. Raise the version in packages/npm/package.json to release $GITHUB_SHA."
-              exit 1
+              # The tag may name this commit's Swift package release commit.
+              parent="$(gh api "repos/$GITHUB_REPOSITORY/commits/$existing" --jq '.parents[0].sha')"
+              if [ "$parent" != "$GITHUB_SHA" ]; then
+                echo "::error::$tag already names commit $existing. Raise the version in packages/npm/package.json to release $GITHUB_SHA."
+                exit 1
+              fi
             fi
           else
             echo "::error::A release starts only from main or a version tag, not $GITHUB_REF."
@@ -138,6 +147,23 @@ jobs:
           pattern: archive-*
           path: archives
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-apple
+          path: apple
+      - name: Check the iPhone package is the tested one
+        run: |
+          version="${TAG#v}"
+          zip="apple/AthleticStandardFFI-$version.xcframework.zip"
+          checksum="$(sha256sum "$zip" | cut -d ' ' -f 1)"
+          [ "$(jq -r .version apple/apple-report.json)" = "$version" ] ||
+            { echo "::error::apple-report.json is not version $version"; exit 1; }
+          [ "$(jq -r .asset_sha256 apple/apple-report.json)" = "$checksum" ] ||
+            { echo "::error::the zip is not the tested one"; exit 1; }
+          [ "$(jq -r .commit apple/apple-report.json)" = "$GITHUB_SHA" ] ||
+            { echo "::error::the iPhone package was staged from another commit"; exit 1; }
+          grep -qF "checksum: \"$checksum\"" apple/swift-package/Package.swift ||
+            { echo "::error::the staged Package.swift does not name the tested checksum"; exit 1; }
       - name: Check the archives and the tarball agree
         run: |
           version="${TAG#v}"
@@ -174,7 +200,7 @@ jobs:
         run: npm stage publish "./npm-tarball/$(node -p "require('./npm-tarball/pack-summary.json').tarball")"
       # Tag only after the package is staged. A failed staging then leaves no
       # tag, so a fixed workflow can release the same version from a new commit.
-      - name: Tag the tested commit
+      - name: Tag the Swift package release commit
         if: github.ref_type != 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -199,26 +225,51 @@ jobs:
             fi
           }
           existing="$(tag_commit "$TAG")"
-          if [ -z "$existing" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
-            echo "Tagged $GITHUB_SHA as $TAG."
-          elif [ "$existing" != "$GITHUB_SHA" ]; then
-            echo "::error::$TAG already names commit $existing."
-            exit 1
+          if [ -n "$existing" ]; then
+            parent="$(gh api "repos/$GITHUB_REPOSITORY/commits/$existing" --jq '.parents[0].sha')"
+            [ "$parent" = "$GITHUB_SHA" ] || { echo "::error::$TAG already names commit $existing."; exit 1; }
+            echo "$TAG already names the Swift package release commit $existing."
+            exit 0
           fi
+          # One commit on top of the tested commit: the release Package.swift and
+          # the generated Swift that the iPhone package job tested (D332). The
+          # files go through `--input`, because a command-line argument cannot
+          # hold the generated Swift.
+          version="${TAG#v}"
+          entries=()
+          while IFS= read -r -d '' file; do
+            path="${file#apple/swift-package/}"
+            jq -n --rawfile content "$file" '{content: $content, encoding: "utf-8"}' > blob.json
+            blob="$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input blob.json --jq .sha)"
+            entries+=("$(jq -nc --arg path "$path" --arg sha "$blob" '{path: $path, mode: "100644", type: "blob", sha: $sha}')")
+          done < <(find apple/swift-package -type f -print0 | sort -z)
+          base="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)"
+          printf '%s\n' "${entries[@]}" | jq -s --arg base "$base" '{base_tree: $base, tree: .}' > tree.json
+          tree="$(gh api "repos/$GITHUB_REPOSITORY/git/trees" --input tree.json --jq .sha)"
+          jq -n --arg tree "$tree" --arg parent "$GITHUB_SHA" --arg message "Athletic Standard $version for Swift Package Manager" \
+            '{message: $message, tree: $tree, parents: [$parent]}' > commit.json
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/git/commits" --input commit.json --jq .sha)"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$commit" --silent
+          echo "Tagged $commit, on top of $GITHUB_SHA, as $TAG."
+      - name: Say the iPhone package needs a release from main
+        if: github.ref_type == 'tag'
+        run: |
+          echo "::warning::$TAG was pushed, so it names a commit without the Swift package release files. The XCFramework joins the release, but Swift Package Manager cannot install $TAG. Release from main to install the iPhone package by version."
       - name: Publish the checked archives as the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" archives/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG"
+        run: |
+          version="${TAG#v}"
+          gh release create "$TAG" archives/* "apple/AthleticStandardFFI-$version.xcframework.zip" apple/apple-report.json \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG"
 
-  # The iPhone and Android packages (D332). The tested XCFramework zip and both
-  # reports join the GitHub release. The tested Maven bundle is uploaded to Maven
-  # Central as a deployment the maintainer must publish there; until then nothing
-  # can resolve it. A missing Central credential skips that upload and says so.
-  # The Swift package repository is tagged later, by the maintainer, with
-  # release-mobile-packages.yml.
+  # The Android library (D332). Its report joins the GitHub release. The tested
+  # Maven bundle is uploaded to Maven Central as a deployment the maintainer must
+  # publish there; until then nothing can resolve it. A missing Central credential
+  # skips that upload and says so. The iPhone package is already released: the
+  # publish job tagged its release commit and added the XCFramework.
   publish-mobile:
-    name: Stage the iPhone and Android packages
+    name: Stage the Android library
     needs: [version, validate, publish]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
@@ -251,18 +302,8 @@ jobs:
           zip="apple/AthleticStandardFFI-$version.xcframework.zip"
           [ "$(sha256sum "$zip" | cut -d ' ' -f 1)" = "$(jq -r .asset_sha256 apple/apple-report.json)" ] ||
             { echo "::error::the zip is not the tested one"; exit 1; }
-      - name: Add the tested XCFramework and the reports to the GitHub release
-        run: |
-          version="${TAG#v}"
-          zip="apple/AthleticStandardFFI-$version.xcframework.zip"
-          tested="$(sha256sum "$zip" | cut -d ' ' -f 1)"
-          if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$(basename "$zip")" --dir published 2> /dev/null; then
-            [ "$(sha256sum "published/$(basename "$zip")" | cut -d ' ' -f 1)" = "$tested" ] ||
-              { echo "::error::$TAG already holds a different $(basename "$zip")"; exit 1; }
-            echo "The release already holds the tested zip."
-          else
-            gh release upload "$TAG" "$zip" apple/apple-report.json android/android-report.json --repo "$GITHUB_REPOSITORY"
-          fi
+      - name: Add the Android report to the GitHub release
+        run: gh release upload "$TAG" android/android-report.json --clobber --repo "$GITHUB_REPOSITORY"
       - name: Upload the tested Maven bundle for the maintainer to publish
         run: |
           version="${TAG#v}"
@@ -296,9 +337,9 @@ jobs:
           {
             echo "### iPhone and Android packages for $TAG"
             echo
-            echo "- XCFramework: \`$(jq -r .asset_sha256 apple/apple-report.json)\` on the GitHub release."
+            echo "- XCFramework: \`$(jq -r .asset_sha256 apple/apple-report.json)\` on the GitHub release; \`$TAG\` names the Swift package release commit."
             echo "- Android archive: \`$(jq -r .aar_sha256 android/android-report.json)\`, uploaded to Maven Central for approval when a credential is set."
-            echo "- Next: publish the Maven deployment, then run release-mobile-packages.yml for $TAG to tag the Swift package and check both public installs."
+            echo "- Next: publish the Maven deployment, then run release-mobile-packages.yml for $TAG to check both public installs."
           } >> "$GITHUB_STEP_SUMMARY"
 
   report:
@@ -329,7 +370,7 @@ jobs:
             IFS= read -r -d '' body <<'EOF' || true
           **@TAG@ is staged on npm and waiting for your approval.**
 
-          The full check passed. `@TAG@` now names the tested commit, and the [GitHub release](@SERVER@/@REPO@/releases/tag/@TAG@) holds the native archives. Nobody can install @TAG@ from npm until you approve it.
+          The full check passed. `@TAG@` now names one commit on top of the tested commit, which adds the Swift package files, and the [GitHub release](@SERVER@/@REPO@/releases/tag/@TAG@) holds the native archives and the iPhone XCFramework. Nobody can install @TAG@ from npm until you approve it.
 
           Approve it in one of two ways. Both ask for your two-factor code.
 

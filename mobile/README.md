@@ -9,7 +9,7 @@ gets the same record checks, messages, and results as the desktop `ath` program.
 |---|---|
 | `src/` | The `athleticstandard-mobile` Rust crate: the functions and types the bindings expose. |
 | `bindgen/` | `uniffi-bindgen`, built from the same locked UniFFI version. |
-| `swift/` | The Swift package `AthleticStandard` for iOS 17 and later, and macOS 14 and later for tests. |
+| `swift/` | The sources, tests, and example of the Swift package `AthleticStandard` for iOS 17 and later, and macOS 14 and later for tests. Its manifest is `Package.swift` at the repository root. |
 | `android/` | The Android library `ai.athleticstandard:athleticstandard` for API 24 and later. |
 | `scripts/` | Build and test scripts for both platforms. |
 | `tests/` | Rust tests of the binding, and the exporter that writes the phone test bundle. |
@@ -250,12 +250,12 @@ Both packages ship with each release and carry its version
 Publication stays with the maintainer.
 
 - `mobile/scripts/stage-apple.sh <folder>` builds the release XCFramework, zips it with
-  fixed file times, and writes two copies of the Swift package repository: one whose
-  manifest names the release asset by address and checksum, and one, tagged with the
-  version, whose manifest points at the zip inside it. They differ only in that line.
-  A consumer package resolves the tagged copy by version and runs the package tests on
-  this Mac and on an iPhone simulator. `apple-report.json` records the hashes, slices,
-  and tool versions.
+  fixed file times, and writes the files of the Swift package release commit: the root
+  `Package.swift` naming the release asset by address and checksum, and the generated
+  Swift. It stages the same commit, pointing at the zip instead, in a clone of this
+  repository tagged with the version. A consumer package resolves the clone by version
+  and runs the package tests on this Mac and on an iPhone simulator.
+  `apple-report.json` records the hashes, slices, and tool versions.
 - `mobile/scripts/stage-android.sh <folder>` publishes the Android library to a local
   Maven repository and checks that its POM declares the JNA runtime. The consumer app
   in `android/consumer/` resolves the library by coordinate from there, builds a shrunk
@@ -263,22 +263,21 @@ Publication stays with the maintainer.
   runs the library's tests through the installed copy in a debug and a shrunk release
   build on every connected device. `android-report.json` records the results.
 - The `mobile-apple` and `mobile-android` jobs in `.github/workflows/validate.yml` run
-  both scripts for every release check. The release job then adds the tested zip and
-  both reports to the GitHub release, and uploads the tested Maven bundle to Maven
+  both scripts for every release check. A release from `main` then tags one commit on
+  top of the tested commit with the Swift package release files, adds the tested zip
+  and both reports to the GitHub release, and uploads the tested Maven bundle to Maven
   Central as a deployment that the maintainer publishes there. With no Central
   credential, it skips that upload and says the release is partial.
 - After that, the maintainer runs `.github/workflows/release-mobile-packages.yml` for
-  the tag. It writes the Swift package repository from the tagged sources, checks the
-  zip on the release against the tested checksum, tags the repository, and installs
-  both packages from their public locations. A version already published with the
-  same bytes is kept; one with different bytes stops the run.
+  the tag. It checks that the tag's `Package.swift` names the tested zip, and installs
+  both packages from their public locations.
 
-The proposed public coordinates are `ai.athleticstandard:athleticstandard` on Maven
-Central and the Swift package repository `mwhitham/athleticstandard-swift`. Before the
-first release, the maintainer verifies the `ai.athleticstandard` namespace on Maven
-Central, creates the Swift package repository, and adds the `MAVEN_CENTRAL_USERNAME`,
-`MAVEN_CENTRAL_PASSWORD`, `MAVEN_SIGNING_KEY`, `MAVEN_SIGNING_PASSPHRASE`, and
-`SWIFT_PACKAGE_REPOSITORY_TOKEN` secrets to the `release` environment.
+Apps add the Swift package with `https://github.com/mwhitham/ath` by version, and the
+Android library as `ai.athleticstandard:athleticstandard` from Maven Central. Before
+the first release, the maintainer verifies the `ai.athleticstandard` namespace on Maven
+Central and adds the `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`,
+`MAVEN_SIGNING_KEY`, and `MAVEN_SIGNING_PASSPHRASE` secrets to the `release`
+environment.
 
 An Android app that uses the library should keep only the two ABIs it ships, because
 JNA carries more:

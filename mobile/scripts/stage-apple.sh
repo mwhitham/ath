@@ -6,19 +6,22 @@
 # Writes to the output folder:
 #   AthleticStandardFFI-<version>.xcframework.zip  the release asset, with fixed file
 #                                                   times so equal input gives equal bytes
-#   athleticstandard-swift/                         the Swift package repository as
-#                                                   released: its manifest names the asset
-#                                                   by address and checksum
-#   athleticstandard-swift-staged/                  the same repository, its manifest
+#   swift-package/                                  the files the release commit adds or
+#                                                   changes: Package.swift naming the asset
+#                                                   by address and checksum, and the
+#                                                   generated Swift
+#   ath/                                            a clone of this repository with the
+#                                                   same commit on top of HEAD, its manifest
 #                                                   pointing at the zip inside it, tagged
-#                                                   with the version
-#   consumer/                                       a package that resolves the staged
-#                                                   repository by version and runs the
-#                                                   package tests against it
+#                                                   v<version>
+#   consumer/                                       a package that resolves the clone by
+#                                                   version and runs the package tests
+#                                                   against it
 #   apple-report.json                               hashes, targets, versions, test results
 #
-# The two manifests differ only in the binary target line; the script checks that.
-# Nothing is published. --mac-only leaves out the iPhone simulator run.
+# The manifests differ from the root Package.swift only in the binary target line;
+# swift-package-release.sh checks that. Nothing is published. --mac-only leaves out
+# the iPhone simulator run.
 
 set -euo pipefail
 
@@ -46,28 +49,28 @@ CHECKSUM="$(shasum -a 256 "$OUT/$ZIP" | cut -d ' ' -f 1)"
 computed="$(cd "$OUT" && swift package compute-checksum "$ZIP")"
 [ "$computed" = "$CHECKSUM" ] || { echo "swift computes $computed, not $CHECKSUM" >&2; exit 1; }
 
-package_repository() {
-  rm -rf "${1:?}"
-  "$ROOT/mobile/scripts/swift-package-repository.sh" "$1" "$VERSION" "$COMMIT" "$CHECKSUM" "$2"
-}
-
 ASSET_URL="https://github.com/mwhitham/ath/releases/download/v$VERSION/$ZIP"
-package_repository "$OUT/athleticstandard-swift" \
+rm -rf "${OUT:?}/swift-package"
+"$ROOT/mobile/scripts/swift-package-release.sh" "$OUT/swift-package" \
   ".binaryTarget(name: \"AthleticStandardFFI\", url: \"$ASSET_URL\", checksum: \"$CHECKSUM\")"
-package_repository "$OUT/athleticstandard-swift-staged" \
-  ".binaryTarget(name: \"AthleticStandardFFI\", path: \"$ZIP\")"
-cp "$OUT/$ZIP" "$OUT/athleticstandard-swift-staged/$ZIP"
-differences="$(diff "$OUT/athleticstandard-swift/Package.swift" "$OUT/athleticstandard-swift-staged/Package.swift" | grep -c '^[<>]' || true)"
-[ "$differences" = 2 ] || { echo "the manifests differ in more than the binary target line" >&2; exit 1; }
+
+# The release commit on top of HEAD, in a clone, with the zip inside it in place of
+# the address. Swift Package Manager accepts the `v` in front of the version.
+STAGED="$OUT/ath"
+rm -rf "${STAGED:?}"
+git clone -q "$ROOT" "$STAGED"
+git -C "$STAGED" checkout -q --detach "$COMMIT"
+"$ROOT/mobile/scripts/swift-package-release.sh" "$STAGED" ".binaryTarget(name: \"AthleticStandardFFI\", path: \"$ZIP\")"
+cp "$OUT/$ZIP" "$STAGED/$ZIP"
 (
-  cd "$OUT/athleticstandard-swift-staged"
-  git init -q
-  git add -A
-  git -c user.name="Athletic Standard staging" -c user.email="staging@localhost" commit -q -m "Athletic Standard $VERSION"
-  git tag "$VERSION"
+  cd "$STAGED"
+  git add -f Package.swift "$ZIP" mobile/swift/Sources/AthleticStandard/Generated
+  git -c user.name="Athletic Standard staging" -c user.email="staging@localhost" commit -q \
+    -m "Athletic Standard $VERSION for Swift Package Manager"
+  git tag -f "v$VERSION" > /dev/null
 )
 
-# An app's view: a package that depends on the staged repository by version.
+# An app's view: a package that depends on the staged clone by version.
 CONSUMER="$OUT/consumer"
 rm -rf "${CONSUMER:?}"
 mkdir -p "$CONSUMER/Tests"
@@ -79,14 +82,16 @@ import PackageDescription
 let package = Package(
     name: "AthleticStandardConsumer",
     platforms: [.iOS(.v17), .macOS(.v14)],
-    dependencies: [.package(url: "file://$OUT/athleticstandard-swift-staged", exact: "$VERSION")],
+    dependencies: [.package(url: "file://$STAGED", exact: "$VERSION")],
     targets: [
         .testTarget(
             name: "AthleticStandardTests",
-            dependencies: [.product(name: "AthleticStandard", package: "athleticstandard-swift-staged")]),
+            dependencies: [.product(name: "AthleticStandard", package: "ath")]),
         .testTarget(
             name: "AthleticStandardHostTests",
-            dependencies: [.product(name: "AthleticStandardHost", package: "athleticstandard-swift-staged")]),
+            dependencies: [
+                .product(name: "AthleticStandard", package: "ath"), .product(name: "AthleticStandardHost", package: "ath"),
+            ]),
     ]
 )
 MANIFEST
@@ -144,7 +149,7 @@ slice_report() {
   printf '{"identifier":"%s","architectures":"%s","sha256":"%s"}' "$1" "$(lipo -archs "$library")" \
     "$(shasum -a 256 "$library" | cut -d ' ' -f 1)"
 }
-GENERATED="$ROOT/mobile/swift/Sources/AthleticStandard/Generated/AthleticStandard.swift"
+GENERATED="$ROOT/mobile/swift/Sources/AthleticStandard/Generated"
 cat > "$OUT/apple-report.json" <<REPORT
 {
   "version": "$VERSION",
@@ -153,7 +158,10 @@ cat > "$OUT/apple-report.json" <<REPORT
   "asset_sha256": "$CHECKSUM",
   "asset_url": "$ASSET_URL",
   "slices": [$(slice_report ios-arm64), $(slice_report ios-arm64_x86_64-simulator), $(slice_report macos-arm64_x86_64)],
-  "generated_swift_sha256": "$(shasum -a 256 "$GENERATED" | cut -d ' ' -f 1)",
+  "generated_swift_sha256": {
+    "AthleticStandard.swift": "$(shasum -a 256 "$GENERATED/AthleticStandard.swift" | cut -d ' ' -f 1)",
+    "AthleticStandardCore.swift": "$(shasum -a 256 "$GENERATED/AthleticStandardCore.swift" | cut -d ' ' -f 1)"
+  },
   "rust": "$(rustc --version)",
   "uniffi": "$(sed -n 's/^uniffi = "=\(.*\)"/\1/p' "$ROOT/mobile/Cargo.toml")",
   "swift": "$(swift --version 2>&1 | head -n 1 | sed 's/"/\\"/g')",

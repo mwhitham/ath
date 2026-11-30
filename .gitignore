@@ -80,6 +80,11 @@ validation-data/
 # Rust build output.
 /target/
 
+# Swift Package Manager output for the root Package.swift.
+/.build/
+/.swiftpm/
+/Package.resolved
+
 # The npm package build copies these in; pack.mjs removes them after packing.
 packages/npm/native/
 packages/npm/core/

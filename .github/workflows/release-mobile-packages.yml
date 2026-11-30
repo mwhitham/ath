@@ -2,11 +2,10 @@
 # hand after release-cross-platform.yml finished for a version and the Maven
 # Central deployment was published.
 #
-# swift-package writes the Swift package repository for the tag from the tagged
-# sources and the tested XCFramework on the GitHub release, after checking that
-# the zip is the one the release tested. It tags the repository with the version
-# and then installs the package from its public address. A tag that already names
-# the same checksum is kept; a tag with another checksum stops the run.
+# swift-package checks that the tag names the Swift package release commit: its
+# Package.swift names the XCFramework on the GitHub release with the tested
+# checksum, and that zip has that checksum. Then it installs the package from
+# this repository by version, as an app does, and runs it offline.
 #
 # maven-check installs `ai.athleticstandard:athleticstandard` from Maven Central
 # in the consumer app and runs the library's tests on an emulator, offline from
@@ -26,55 +25,32 @@ permissions:
 
 jobs:
   swift-package:
-    name: Tag the Swift package and install it from its public address
+    name: Install the Swift package from this repository by version
     runs-on: macos-15
-    environment: release
     env:
       TAG: ${{ inputs.tag }}
       GH_TOKEN: ${{ github.token }}
-      PACKAGE_REPOSITORY: mwhitham/athleticstandard-swift
-      PACKAGE_TOKEN: ${{ secrets.SWIFT_PACKAGE_REPOSITORY_TOKEN }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag }}
-      - name: Download the tested XCFramework and its report
+          # The tag's commit and the tested commit under it.
+          fetch-depth: 2
+      - name: Check the tag names the tested XCFramework
         run: |
           version="${TAG#v}"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "AthleticStandardFFI-$version.xcframework.zip" \
-            --pattern apple-report.json --dir released
+          zip="AthleticStandardFFI-$version.xcframework.zip"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$zip" --pattern apple-report.json --dir released
           tested="$(jq -r .asset_sha256 released/apple-report.json)"
-          found="$(shasum -a 256 "released/AthleticStandardFFI-$version.xcframework.zip" | cut -d ' ' -f 1)"
+          found="$(shasum -a 256 "released/$zip" | cut -d ' ' -f 1)"
           [ "$found" = "$tested" ] || { echo "::error::the released zip is $found; the release tested $tested"; exit 1; }
-          [ "$(jq -r .commit released/apple-report.json)" = "$(git rev-parse HEAD)" ] ||
-            { echo "::error::the report names another commit than $TAG"; exit 1; }
-          echo "CHECKSUM=$tested" >> "$GITHUB_ENV"
-      - name: Write, commit, and tag the package repository
-        run: |
-          if [ -z "$PACKAGE_TOKEN" ]; then
-            echo "::error::SWIFT_PACKAGE_REPOSITORY_TOKEN is not set; nothing was published."
-            exit 1
-          fi
-          version="${TAG#v}"
-          git clone -q "https://x-access-token:$PACKAGE_TOKEN@github.com/$PACKAGE_REPOSITORY.git" package
-          if git -C package rev-parse -q --verify "refs/tags/$version" > /dev/null; then
-            if git -C package show "$version:Package.swift" | grep -q "checksum: \"$CHECKSUM\""; then
-              echo "$PACKAGE_REPOSITORY already tags $version with the tested checksum."
-              exit 0
-            fi
-            echo "::error::$PACKAGE_REPOSITORY already tags $version with another checksum."
-            exit 1
-          fi
-          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/AthleticStandardFFI-$version.xcframework.zip"
-          mobile/scripts/swift-package-repository.sh package "$version" "$(git rev-parse HEAD)" "$CHECKSUM" \
-            ".binaryTarget(name: \"AthleticStandardFFI\", url: \"$url\", checksum: \"$CHECKSUM\")"
-          cd package
-          git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "Athletic Standard $version"
-          git tag "$version"
-          git push -q origin HEAD "refs/tags/$version"
-      - name: Install from the public address and run offline
+          [ "$(jq -r .commit released/apple-report.json)" = "$(git rev-parse HEAD^)" ] ||
+            { echo "::error::$TAG does not name a release commit on top of the tested commit"; exit 1; }
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$zip"
+          grep -qF ".binaryTarget(name: \"AthleticStandardFFI\", url: \"$url\", checksum: \"$tested\")" Package.swift ||
+            { echo "::error::Package.swift at $TAG does not name $url with checksum $tested"; exit 1; }
+          echo "$TAG names the tested XCFramework, $tested."
+      - name: Install from this repository by version and run offline
         run: |
           version="${TAG#v}"
           mkdir -p check/Sources/check
@@ -83,19 +59,19 @@ jobs:
           import PackageDescription
           let package = Package(
               name: "check", platforms: [.macOS(.v14)],
-              dependencies: [.package(url: "https://github.com/$PACKAGE_REPOSITORY", exact: "$version")],
-              targets: [.executableTarget(name: "check", dependencies: [.product(name: "AthleticStandard", package: "athleticstandard-swift")])])
+              dependencies: [.package(url: "https://github.com/$GITHUB_REPOSITORY", exact: "$version")],
+              targets: [.executableTarget(name: "check", dependencies: [.product(name: "AthleticStandard", package: "ath")])])
           MANIFEST
           cat > check/Sources/check/main.swift <<'SOURCE'
           import AthleticStandard
           import Foundation
-          let record = #"{"record_id":"01890f3e-e7d3-7cc0-88c8-000000000064","record_type":"source","created_at":"2026-01-02T03:04:05.678Z","current_revision":1,"is_deleted":false,"data":{"source_type":"wearable","data_writer":"Example Band","data_route":"provider_export"}}"#
-          _ = try validateCurrentRecord(json: Data(record.utf8))
+          let source = RecordData.source(SourceData(sourceType: .wearable, dataWriter: "Example Band", dataRoute: "provider_export"))
+          try checkRecordData(data: source)
           print(libraryVersion())
           SOURCE
           printed="$(cd check && swift run -q check)"
           [ "$printed" = "$version" ] || { echo "::error::the public package reports $printed, not $version"; exit 1; }
-          echo "The public Swift package $version resolves, runs offline, and reports $printed."
+          echo "The Swift package $version installs from $GITHUB_REPOSITORY, runs offline, and reports $printed."
 
   maven-check:
     name: Install the Android library from Maven Central
