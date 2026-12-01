@@ -38,7 +38,7 @@ pub fn unpack(bytes: &[u8], folder: &Path) -> Result<(), String> {
         if entry.is_dir() {
             continue;
         }
-        let name = entry.name().to_string();
+        let name = entry.name().map_err(|error| error.to_string())?.to_string();
         let relative = Path::new(&name);
         if relative.components().any(|component| !matches!(component, Component::Normal(_))) {
             return Err(format!("the zip names a path outside the package: {name}"));
