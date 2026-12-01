@@ -15,6 +15,7 @@ Status: **built; not released.** The plan is [spec.md](spec.md). Evidence:
 | 8 | Records and calculation answers as generated Swift and Kotlin types (D329) | Mac and two Android emulators pass; iPhone simulator not run |
 | 9 | The Swift package served from this repository (D332) | staged and installed by version from a tagged clone; the release workflows not run |
 | 10 | App guides, starting-point examples, and the contributor page | the guide check passes; both examples' tests pass on a Mac and on two Android emulators |
+| 11 | Fixes found while preparing the review: `zip` security update, calendar-day range bounds (D335), coach record types in SPEC.md, score types in two skills | done |
 
 The phone work was built on 3.0.0 as build steps 12 to 17, and moved here when 3.0.0
 was released without it (D334).
@@ -204,3 +205,24 @@ was released without it (D334).
   value of a list of allowed values also says how it is stored.
 - `mobile/CONTRIBUTING.md` holds the build, test, and release notes. The main README
   has a "Build an app" section.
+
+## Step 11: fixes found while preparing the review
+
+- `zip` 2.6.1 had open security advisories (two critical, two high, one medium). It is
+  now 9.9.0. In zip 9 reading an entry's name can fail, and the library stops reading
+  an entry at its declared size by itself; the import safety test accepts either
+  refusal. The `rustls`, `rustls-webpki`, and `libsql-sqlite3-parser` advisories come
+  only through `libsql` 0.10.0 in `ath-host`, the newest release, so they wait for it.
+- A calendar-day `--from` or `--to` on a range calculation now covers the whole day in
+  the request's or the profile's time zone (D335). Before, a calculation that did not
+  group compared the day as text and left out the last day.
+- SPEC.md said in three places that a coach writes only coaching notes, plans, and
+  planned sessions. Since 3.0.0 a coach also writes intensity references, events, and
+  approvals, as SPEC.md section 6 and the code say.
+- The tool skill's grading reference and the CrossFit skill's records reference listed
+  three score types. There are six: `power`, `distance`, and `energy` were added in
+  3.0.0.
+- Not changed: the `training_impact` question ("did it change your training: full,
+  reduced, or none?") can be read two ways. Its values are described only by their
+  stored names until its meaning is decided.
+
