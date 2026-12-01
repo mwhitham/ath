@@ -1,0 +1,47 @@
+[package]
+name = "athleticstandard-mobile"
+version = "3.1.0"
+edition = "2021"
+rust-version = "1.95"
+description = "Athletic Standard for iPhone and Android apps: UniFFI bindings to the record checks, calculations, and SQLite store"
+license = "MIT"
+publish = false
+
+[lib]
+name = "athleticstandard_mobile"
+path = "src/lib.rs"
+# `staticlib` for the iOS XCFramework, `cdylib` for Android and for generating
+# the bindings, `lib` for the Rust tests.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[features]
+# The SQLite store: create, open, edit, and save `.ath.sqlite` files. Without
+# it the library checks records and calculates on records the app supplies,
+# with no SQLite, file, or network code (D327).
+default = ["sqlite"]
+sqlite = ["dep:athleticstandard", "dep:sha2"]
+
+[dependencies]
+athleticstandard-core = { path = "../core", features = ["uniffi"] }
+# The desktop library without its `cli` feature: the store, files, packages,
+# calculations, and views, and no command line or network runtime.
+athleticstandard = { path = "..", default-features = false, optional = true }
+sha2 = { version = "0.11.0", optional = true }
+uniffi = "=0.33.0"
+
+[dev-dependencies]
+# The desktop library with every feature, and SQLite, for the test helpers
+# it shares with the desktop tests.
+athleticstandard = { path = ".." }
+rusqlite = { version = "0.42", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }
+tempfile = "3.27.0"
+
+[[test]]
+name = "store"
+required-features = ["sqlite"]
+
+[[test]]
+name = "fixtures"
+required-features = ["sqlite"]

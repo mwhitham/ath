@@ -337,7 +337,7 @@ fn insert_revision(
     basis: BecameKnownAtBasis,
     changed_by: &RecordActor,
 ) -> Result<()> {
-    let extensions_json = extensions.map(|map| json::to_string(&Value::Object(map.clone())));
+    let extensions_json = extensions.map(|map| json::to_string(&Value::Object(map.0.clone())));
     tx.prepare_cached(
         "INSERT INTO record_revisions (
             record_id, revision, record_type, record_json, extensions_json,
@@ -503,7 +503,7 @@ fn correct_record(
     let extensions = match correction.extensions {
         ExtensionsUpdate::Keep => match &current.extensions_json {
             Some(text) => match json::parse(text)? {
-                Value::Object(map) => Some(map),
+                Value::Object(map) => Some(crate::json::JsonObject(map)),
                 Value::Null => None,
                 _ => return Err(Error::other("extensions_json must be an object")),
             },

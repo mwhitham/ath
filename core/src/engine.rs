@@ -214,7 +214,10 @@ mod tests {
     #[test]
     fn a_request_is_answered_or_refused_plainly() {
         let answer = call_text(r#"{"op":"version"}"#);
-        assert!(answer.contains(r#""ok":true"#) && answer.contains("3.0.0"), "{answer}");
+        assert!(
+            answer.contains(r#""ok":true"#) && answer.contains(crate::model::ATHLETIC_STANDARD_VERSION),
+            "{answer}"
+        );
         let fit = call_text(
             r#"{"op":"thresholds.critical_power_linear_work_time","efforts":[
                 {"duration_s":180,"mean":360},{"duration_s":420,"mean":298},

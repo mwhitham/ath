@@ -16,14 +16,26 @@ use crate::{model_enum, model_object};
 model_enum! {
     /// What the body is doing (D295).
     pub enum Sport {
+        /// Stored as `running`.
         Running = "running",
+        /// Stored as `walking`.
         Walking = "walking",
+        /// Stored as `cycling`.
         Cycling = "cycling",
+        /// Stored as `swimming`.
         Swimming = "swimming",
+        /// Stored as `rowing`.
         Rowing = "rowing",
+        /// Cross-country skiing. A ski erg workout is this sport with `machine: ski_erg`.
+        /// Stored as `cross_country_skiing`.
         CrossCountrySkiing = "cross_country_skiing",
+        /// Stored as `strength`.
         Strength = "strength",
+        /// Mixed training such as high-intensity interval training (HIIT) or cross
+        /// training.
+        /// Stored as `functional_fitness`.
         FunctionalFitness = "functional_fitness",
+        /// Stored as `other`.
         Other = "other",
     }
 }
@@ -33,13 +45,26 @@ model_enum! {
     /// `unknown` means the source did not say; it never matches a threshold
     /// automatically.
     pub enum Machine {
+        /// No machine produced the numbers.
+        /// Stored as `none`.
         None = "none",
+        /// Stored as `treadmill`.
         Treadmill = "treadmill",
+        /// A stationary bike, including a smart trainer with the athlete's own bike.
+        /// Stored as `stationary_bike`.
         StationaryBike = "stationary_bike",
+        /// Stored as `air_bike`.
         AirBike = "air_bike",
+        /// Stored as `rowing_machine`.
         RowingMachine = "rowing_machine",
+        /// A ski erg. Its sport is `cross_country_skiing`.
+        /// Stored as `ski_erg`.
         SkiErg = "ski_erg",
+        /// A machine not in this list.
+        /// Stored as `other`.
         Other = "other",
+        /// The source did not say. It never matches a threshold automatically.
+        /// Stored as `unknown`.
         Unknown = "unknown",
     }
 }
@@ -48,7 +73,10 @@ model_object! {
     /// Who made a machine and which model it is, as the source or the athlete
     /// supplied them.
     pub struct MachineDetails {
+        /// The company that made the machine. At least one of `manufacturer` and
+        /// `model` is present.
         manufacturer?: String,
+        /// The machine's model name.
         model?: String,
     }
     refine(refine_machine_details)
@@ -68,10 +96,16 @@ fn percent() -> SchemaRef {
 model_object! {
     /// The surroundings (D296): altitude, temperature, humidity, and whether
     /// it was indoors. It says nothing about the athlete.
+    #[cfg_attr(feature = "uniffi", uniffi(name = "TrainingEnvironment"))]
     pub struct Environment {
+        /// The altitude, in metres.
         altitude_m?: f64,
+        /// The temperature of the surroundings, in degrees Celsius.
         temperature_c?: f64,
+        /// The humidity, in percent, from 0 to 100.
         humidity_pct?: f64 = percent(),
+        /// True when the activity was indoors. Set only from an explicit indoor flag,
+        /// never from the machine.
         indoor?: bool,
     }
     refine(refine_environment)
@@ -89,10 +123,18 @@ model_object! {
     /// (D296). The field that holds it says what it is for: a threshold
     /// applies after it, a block starts after it, a key effort comes after it.
     pub struct After {
+        /// The time already passed since the start, in seconds. Zero or more.
         time_s?: f64 = nonnegative(),
+        /// The distance already covered since the start, in metres. Zero or more.
         distance_m?: f64 = nonnegative(),
+        /// The work already done since the start, in kilojoules. Zero or more.
         work_kj?: f64 = nonnegative(),
+        /// The work already done above the threshold that `threshold_reference`
+        /// names, in kilojoules. Zero or more. Needs `threshold_reference`.
         work_above_threshold_kj?: f64 = nonnegative(),
+        /// The exact version of the threshold that `work_above_threshold_kj` is
+        /// counted above, as a record ID and revision. Used only with
+        /// `work_above_threshold_kj`.
         threshold_reference?: EvidenceReference,
     }
     refine(refine_after)
@@ -115,8 +157,8 @@ fn refine_after(value: &Value, issues: &mut Vec<Issue>) {
     }
 }
 
-/// Check that `machine` is present wherever `sport` is (D295). `path` is the
-/// path of the object that holds them.
+/// Check that `machine` is present wherever `sport` or `machine_details` is
+/// (D295). `path` is the path of the object that holds them.
 pub fn sport_needs_machine(value: &Value, path: &[&str], issues: &mut Vec<Issue>) {
     if value.get("sport").is_some() && value.get("machine").is_none() {
         let mut full: Vec<&str> = path.to_vec();
@@ -135,17 +177,50 @@ pub fn sport_needs_machine(value: &Value, path: &[&str], issues: &mut Vec<Issue>
 model_enum! {
     /// What an intensity reference holds. Each quantity has one unit.
     pub enum IntensityQuantity {
+        /// The power at the upper of the two thresholds, such as critical power,
+        /// in watts (`W`).
+        /// Stored as `threshold_power`.
         ThresholdPower = "threshold_power",
+        /// The heart rate at the upper of the two thresholds, in beats per minute
+        /// (`bpm`).
+        /// Stored as `threshold_heart_rate`.
         ThresholdHeartRate = "threshold_heart_rate",
+        /// The speed at the upper of the two thresholds, such as critical speed, in
+        /// metres per second (`m/s`). A pace is stored as a speed.
+        /// Stored as `threshold_speed`.
         ThresholdSpeed = "threshold_speed",
+        /// The athlete's maximum heart rate, in beats per minute (`bpm`).
+        /// Stored as `maximum_heart_rate`.
         MaximumHeartRate = "maximum_heart_rate",
+        /// The heaviest load for one full repetition of `movement`, in kilograms
+        /// (`kg`).
+        /// Stored as `one_rep_max`.
         OneRepMax = "one_rep_max",
+        /// The work the athlete can do above threshold power, in kilojoules (`kJ`).
+        /// Stored as `work_capacity_above_threshold`.
         WorkCapacityAboveThreshold = "work_capacity_above_threshold",
+        /// The highest power over a very short time, such as the best 1-second or
+        /// 5-second power, in watts (`W`).
+        /// Stored as `peak_power`.
         PeakPower = "peak_power",
+        /// A time to exhaustion, in seconds (`s`).
+        /// Stored as `time_to_exhaustion`.
         TimeToExhaustion = "time_to_exhaustion",
+        /// The heart rate at the aerobic threshold, the lower of the two
+        /// thresholds, in beats per minute (`bpm`).
+        /// Stored as `aerobic_threshold_heart_rate`.
         AerobicThresholdHeartRate = "aerobic_threshold_heart_rate",
+        /// The power at the aerobic threshold, the lower of the two thresholds, in
+        /// watts (`W`).
+        /// Stored as `aerobic_threshold_power`.
         AerobicThresholdPower = "aerobic_threshold_power",
+        /// The speed at the aerobic threshold, the lower of the two thresholds, in
+        /// metres per second (`m/s`).
+        /// Stored as `aerobic_threshold_speed`.
         AerobicThresholdSpeed = "aerobic_threshold_speed",
+        /// The distance the athlete can cover above threshold speed, in metres
+        /// (`m`).
+        /// Stored as `distance_capacity_above_threshold`.
         DistanceCapacityAboveThreshold = "distance_capacity_above_threshold",
     }
 }
@@ -177,14 +252,19 @@ model_enum! {
     /// How an intensity reference was found (D294, D318).
     pub enum IntensityBasis {
         /// A planned test. Needs evidence.
+        /// Stored as `test`.
         Test = "test",
         /// A formula or a fitted model, named by `method`.
+        /// Stored as `model`.
         Model = "model",
         /// A setting a device holds, such as the threshold a watch uses for zones.
+        /// Stored as `device`.
         Device = "device",
         /// A person set it on purpose.
+        /// Stored as `set`.
         Set = "set",
         /// Taken from the athlete's own ordinary recordings. Needs evidence.
+        /// Stored as `recorded`.
         Recorded = "recorded",
     }
 }
@@ -192,19 +272,40 @@ model_enum! {
 model_object! {
     /// One dated value that training intensity is set against (D294).
     pub struct IntensityReferenceData {
+        /// Who wrote the value, when, and whether it is in effect. Its evidence
+        /// lists the tests, workouts, or device values the value came from.
         authorship: AuthoredRecordMetadata,
+        /// What the value is, such as threshold power or maximum heart rate.
         quantity: IntensityQuantity,
+        /// The value, in `unit`. More than 0.
         value: f64 = super::schema::positive(),
+        /// The one unit `quantity` allows: `W`, `bpm`, `m/s`, `kg`, `kJ`, `s`, or `m`.
         unit: String,
+        /// The sport the value is for. Required for every quantity except
+        /// `maximum_heart_rate` and `one_rep_max`.
         sport?: Sport,
+        /// The machine the value is for. Required wherever `sport` is present.
         machine?: Machine,
+        /// Who made the machine and which model it is. Needs `machine`.
         machine_details?: MachineDetails,
+        /// The lift a `one_rep_max` is for, in the same words as strength sets, such
+        /// as `back squat`. Required for `one_rep_max` and used only with it.
         movement?: String,
+        /// The day the value takes effect, a calendar day, `YYYY-MM-DD`.
         effective_date: String = calendar_date(),
+        /// How the value was found: a test, a model, a device setting, a person's
+        /// choice, or the athlete's own recordings.
         basis: IntensityBasis,
+        /// The name of the test or model that gave the value, from an open list,
+        /// such as `highest_heart_rate_held_5_s`.
         method: String,
+        /// The surroundings this value is for, such as heat or altitude. A value
+        /// with `environment` is used only when a plan or an app names it.
         environment?: Environment,
+        /// How much was already done when this value applies. A value with `after`
+        /// is used only when a plan or an app names it.
         after?: After,
+        /// Free text about the value.
         note?: String,
     }
     refine(refine_intensity_reference)
@@ -246,18 +347,27 @@ model_enum! {
     /// What happened at an event. Whether the record is in effect is
     /// `authorship.status`; this says how the event went (D299).
     pub enum EventCompletionStatus {
+        /// Stored as `planned`.
         Planned = "planned",
+        /// Stored as `completed`.
         Completed = "completed",
+        /// Stored as `skipped`.
         Skipped = "skipped",
+        /// Stored as `did_not_finish`.
         DidNotFinish = "did_not_finish",
+        /// Stored as `cancelled`.
         Cancelled = "cancelled",
     }
 }
 
 model_enum! {
+    /// How important an event is to the athlete: `A`, `B`, or `C`.
     pub enum EventPriority {
+        /// Stored as `A`.
         A = "A",
+        /// Stored as `B`.
         B = "B",
+        /// Stored as `C`.
         C = "C",
     }
 }
@@ -265,11 +375,18 @@ model_enum! {
 model_object! {
     /// One piece of an event. Its label matches the result's segment label.
     pub struct EventSegment {
+        /// The segment's name, such as `run 1`. It is the same as the label of the
+        /// matching segment in the result.
         label: String,
+        /// What the body does in this segment.
         sport: Sport,
+        /// The machine used in this segment, or `none`.
         machine: Machine,
+        /// Who made the machine and which model it is.
         machine_details?: MachineDetails,
+        /// The segment's distance, in metres. More than 0.
         distance_m?: f64 = super::schema::positive(),
+        /// How long the segment is expected to take, in seconds. More than 0.
         expected_duration_s?: f64 = super::schema::positive(),
     }
 }
@@ -277,8 +394,11 @@ model_object! {
 model_object! {
     /// A part of the event that matters, and how far into it it comes.
     pub struct KeyEffort {
+        /// What the effort is, in words.
         description: String,
+        /// How much of the event is already done when the effort comes.
         after?: After,
+        /// How long the effort is expected to last, in seconds. More than 0.
         expected_duration_s?: f64 = super::schema::positive(),
     }
 }
@@ -286,18 +406,34 @@ model_object! {
 model_object! {
     /// A race or competition (D299).
     pub struct EventData {
+        /// Who wrote the event, when, and whether the record is in effect. How the
+        /// event went is `completion_status`.
         authorship: AuthoredRecordMetadata,
+        /// The event's name.
         title: String,
+        /// What happened at the event, such as `completed` or `did_not_finish`.
         completion_status: EventCompletionStatus,
+        /// The first day of the event, a calendar day, `YYYY-MM-DD`.
         start_date: String = calendar_date(),
+        /// The last day of the event, `YYYY-MM-DD`. Not before `start_date`.
         end_date?: String = calendar_date(),
+        /// When the event starts, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+        /// Absent when the start time is not known.
         start_at?: String = utc_timestamp(),
+        /// How important the event is: `A`, `B`, or `C`.
         priority?: EventPriority,
+        /// The kind of event, as free text, such as `fitness_race`.
         event_type?: String,
+        /// The pieces of the event, at least one, each with its sport and machine.
         segments: Vec<EventSegment>,
+        /// The surroundings expected at the event, such as temperature or altitude.
         expected_environment?: Environment,
+        /// The parts of the event that matter, and how far into it each comes.
         key_efforts?: Vec<KeyEffort>,
+        /// Free text about the event.
         description?: String,
+        /// The record IDs of the workouts or benchmark results from the event, each
+        /// listed once.
         result_record_ids?: Vec<String> = super::common::record_id_array(),
     }
     refine(refine_event)
@@ -329,8 +465,14 @@ fn refine_event(value: &Value, issues: &mut Vec<Issue>) {
 model_object! {
     /// The exact versions a coach or the athlete approved (D293).
     pub struct ApprovalData {
+        /// Who approved, when, and whether the approval is in effect. The author is
+        /// a coach or the athlete. `status` is `active` or `cancelled`.
         authorship: AuthoredRecordMetadata,
+        /// The exact record versions approved, each as a record ID and revision. At
+        /// least one, each listed once. Each is an authored record other than an
+        /// approval.
         subjects: Vec<EvidenceReference>,
+        /// The approver's comment.
         note?: String,
     }
     refine(refine_approval)
@@ -376,16 +518,23 @@ fn refine_approval(value: &Value, issues: &mut Vec<Issue>) {
 model_object! {
     /// One setting a calculation method used.
     pub struct CalculationParameter {
+        /// The setting's name, such as `window_days`. Each name appears once in a
+        /// result.
         name: String,
-        value: Value = super::schema::json_value(),
+        /// The value the method used for the setting, as any JSON value.
+        value: crate::json::JsonValue = super::schema::json_value(),
     }
 }
 
 model_object! {
     /// One value a calculation produced.
     pub struct CalculationValue {
+        /// The value's name, such as `threshold_power`.
         name: String,
+        /// The number. A true or false label is saved as 1 or 0.
         value: f64,
+        /// The value's unit, such as `W`. A true or false label has the unit
+        /// `boolean`.
         unit: String,
     }
 }
@@ -394,14 +543,28 @@ model_object! {
     /// One saved calculation result (D308). Its evidence lists every record
     /// and revision the calculation read.
     pub struct CalculationResultData {
+        /// Who saved the result, when, and whether it is in effect. Its evidence
+        /// lists every record and revision the calculation read, at least one.
         authorship: AuthoredRecordMetadata,
+        /// The calculation's name, such as `critical-power`.
         calculation: String,
+        /// The operation name of the method that ran, such as
+        /// `critical_power_hyperbolic`.
         method: String,
+        /// The SHA-256 of the calculation file that ran, as 64 lowercase hexadecimal
+        /// characters.
         method_file_sha256?: String = super::common::sha256(),
+        /// Every setting the method used, each name once. May be empty.
         parameters: Vec<CalculationParameter>,
+        /// The start of the period the calculation covered, a calendar day,
+        /// `YYYY-MM-DD`.
         period_start?: String = calendar_date(),
+        /// The end of the period the calculation covered, `YYYY-MM-DD`. Not before
+        /// `period_start`.
         period_end?: String = calendar_date(),
+        /// The values the calculation produced, at least one.
         results: Vec<CalculationValue>,
+        /// Free text about the result.
         note?: String,
     }
     refine(refine_calculation_result)
@@ -438,12 +601,16 @@ model_enum! {
     /// of `record_links`, which erasure follows (D107).
     pub enum RecordLinkRole {
         /// A version an approval approves (D293).
+        /// Stored as `approval_subject`.
         ApprovalSubject = "approval_subject",
         /// A workout or benchmark result of an event (D299).
+        /// Stored as `event_result`.
         EventResult = "event_result",
         /// The one intensity reference a target is pinned to (D300).
+        /// Stored as `target_reference`.
         TargetReference = "target_reference",
         /// The threshold an `after` value counts work above (D296).
+        /// Stored as `after_threshold`.
         AfterThreshold = "after_threshold",
     }
 }
@@ -451,7 +618,9 @@ model_enum! {
 /// One reference from inside a record's data.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordLink {
+    /// Why the record names the other record.
     pub role: RecordLinkRole,
+    /// The record ID of the record named.
     pub record_id: String,
     /// The exact revision, or none when the reference names only the record.
     pub revision: Option<u64>,
@@ -470,6 +639,8 @@ fn after_links(after: Option<&After>, links: &mut Vec<RecordLink>) {
 }
 
 impl IntensityReferenceData {
+    /// The records this value names from inside its data: the threshold in
+    /// `after`, when there is one.
     pub fn record_links(&self) -> Vec<RecordLink> {
         let mut links = Vec::new();
         after_links(self.after.as_ref(), &mut links);
@@ -478,6 +649,8 @@ impl IntensityReferenceData {
 }
 
 impl EventData {
+    /// The records this event names from inside its data: the threshold in each
+    /// key effort's `after`, and each record in `result_record_ids`.
     pub fn record_links(&self) -> Vec<RecordLink> {
         let mut links = Vec::new();
         for effort in self.key_efforts.iter().flatten() {
@@ -491,6 +664,7 @@ impl EventData {
 }
 
 impl ApprovalData {
+    /// The record versions this approval names: one link for each subject.
     pub fn record_links(&self) -> Vec<RecordLink> {
         self.subjects.iter().map(|subject| RecordLink::exact(RecordLinkRole::ApprovalSubject, subject)).collect()
     }
@@ -502,22 +676,32 @@ model_enum! {
     /// How a group of blocks runs.
     pub enum GroupFormat {
         /// A set number of rounds.
+        /// Stored as `rounds`.
         Rounds = "rounds",
         /// As many rounds as possible in `time_cap_s`.
+        /// Stored as `amrap`.
         Amrap = "amrap",
         /// A new round starts every `round_interval_s`.
+        /// Stored as `emom`.
         Emom = "emom",
         /// The work done as fast as possible, with an optional `time_cap_s`.
+        /// Stored as `for_time`.
         ForTime = "for_time",
     }
 }
 
 model_enum! {
+    /// What a planned block is for in its session.
     pub enum BlockRole {
+        /// Stored as `warm_up`.
         WarmUp = "warm_up",
+        /// Stored as `work`.
         Work = "work",
+        /// Stored as `recovery`.
         Recovery = "recovery",
+        /// Stored as `rest`.
         Rest = "rest",
+        /// Stored as `cool_down`.
         CoolDown = "cool_down",
     }
 }
@@ -525,22 +709,46 @@ model_enum! {
 model_enum! {
     /// What ends a block.
     pub enum EndsBy {
+        /// Stored as `time`.
         Time = "time",
+        /// Stored as `distance`.
         Distance = "distance",
+        /// Stored as `reps`.
         Reps = "reps",
+        /// Stored as `energy`.
         Energy = "energy",
+        /// Stored as `open`.
         Open = "open",
     }
 }
 
 model_enum! {
+    /// What a planned target measures. Each has its own unit, and most may also be
+    /// a percent of an intensity reference.
     pub enum TargetQuantity {
+        /// Power, in `W` or as a percent of a power intensity reference.
+        /// Stored as `power`.
         Power = "power",
+        /// Heart rate, in `bpm` or as a percent of a heart rate intensity reference.
+        /// Stored as `heart_rate`.
         HeartRate = "heart_rate",
+        /// Speed, in `m/s` or as a percent of a speed intensity reference.
+        /// Stored as `speed`.
         Speed = "speed",
+        /// Cadence, in `rpm`, `steps/min`, or `strokes/min`. Never a percent.
+        /// Stored as `cadence`.
         Cadence = "cadence",
+        /// A load, always as a percent of `one_rep_max`. A fixed load goes in
+        /// `planned_weight_kg`.
+        /// Stored as `load`.
         Load = "load",
+        /// An effort rating. Its unit is the name of the rating scale, such as
+        /// `rpe_1_10`.
+        /// Stored as `effort`.
         Effort = "effort",
+        /// How much of the work capacity above threshold power to use, in `kJ` or as
+        /// a percent of `work_capacity_above_threshold`. Needs `method`.
+        /// Stored as `work_capacity_used`.
         WorkCapacityUsed = "work_capacity_used",
     }
 }
@@ -585,12 +793,25 @@ model_object! {
     /// A range a block asks for: fixed, or a percent of an intensity reference
     /// (D300). One value is written as the same number twice.
     pub struct PlannedTarget {
+        /// What the target measures.
         quantity: TargetQuantity,
+        /// The low end of the range, in `unit`. Zero or more.
         low: f64,
+        /// The high end of the range, in `unit`. Not below `low`. One value is the
+        /// same number in `low` and `high`.
         high: f64,
+        /// The unit of `low` and `high`: the quantity's own unit, or `%` for a
+        /// percent of an intensity reference.
         unit: String,
+        /// For a `%` target: the intensity reference quantity it is a percent of,
+        /// such as `threshold_power`. Required with `%` and used only with it.
         relative_to?: IntensityQuantity,
+        /// For a `%` target: one exact intensity reference version to use, as a
+        /// record ID and revision. When absent, the target uses the value in effect
+        /// on the session date, as known when the session started.
         relative_to_record?: EvidenceReference,
+        /// The name of the method that works out the target. Required for
+        /// `work_capacity_used`.
         method?: String,
     }
     refine(refine_target)
@@ -652,27 +873,57 @@ macro_rules! planned_block {
         model_object! {
             $(#[$meta])*
             pub struct $name {
+                /// The kind of block, as free text, such as `warm_up`, `strength`, or
+                /// `skill`.
                 block_type: String,
+                /// The block's short name.
                 title: String,
+                /// What to do in the block, as free text.
                 instructions?: String,
+                /// The planned length of the block, in seconds. More than 0.
                 planned_duration_s?: f64 = super::schema::positive(),
+                /// The planned distance, in metres. More than 0.
                 planned_distance_m?: f64 = super::schema::positive(),
+                /// The planned number of repetitions. More than 0.
                 planned_reps?: u64 = super::schema::positive_int(),
+                /// The planned fixed load, in kilograms. More than 0.
                 planned_weight_kg?: f64 = super::schema::positive(),
                 $($children)*
+                /// How the group of child `blocks` runs. Required with `blocks` and
+                /// used only with them.
                 group_format?: GroupFormat,
+                /// The number of rounds. Required for `rounds`. Allowed for `emom` and
+                /// `for_time`. Not allowed for `amrap`.
                 round_count?: u64 = super::schema::positive_int(),
+                /// The time limit, in seconds. Required for `amrap`. Allowed for
+                /// `for_time`. More than 0.
                 time_cap_s?: f64 = super::schema::positive(),
+                /// The time from the start of one round to the start of the next, in
+                /// seconds. Required for `emom` and used only with it.
                 round_interval_s?: f64 = super::schema::positive(),
+                /// What the block is for in the session, such as warm-up or work.
                 block_role?: BlockRole,
+                /// The movement, in the same words as strength sets, such as
+                /// `back squat`.
                 movement?: String,
+                /// What the body does in this block. A target relative to a threshold
+                /// needs a sport here, on a parent block, or on the session.
                 sport?: Sport,
+                /// The machine used in this block. Required wherever `sport` is present.
                 machine?: Machine,
+                /// Who made the machine and which model it is. Needs `machine`.
                 machine_details?: MachineDetails,
+                /// The planned repetitions for each round, each more than 0. With
+                /// `round_count`, it lists one number for each round.
                 reps_by_round?: Vec<u64> = reps_by_round(),
+                /// The planned energy, in kilocalories, such as a calorie amount on a
+                /// rowing machine. More than 0.
                 planned_energy_kcal?: f64 = super::schema::positive(),
+                /// What ends the block: time, distance, reps, energy, or `open`.
                 ends_by?: EndsBy,
+                /// The ranges the block asks for. At least one when present.
                 targets?: Vec<PlannedTarget>,
+                /// How much of the session is already done when this block starts.
                 after?: After,
             }
             refine($refine)
@@ -746,11 +997,16 @@ planned_block!(
     /// A block inside a group (D300).
     PlannedChildBlock,
     refine_block,
-    [blocks?: Vec<PlannedLeafBlock>,]
+    [
+        /// The child blocks, run as a group as `group_format` says. At least one
+        /// when present.
+        blocks?: Vec<PlannedLeafBlock>,
+    ]
 );
 
-/// Every target in a block and its children, with whether a sport and machine
-/// apply to it from the block, a parent block, or the session.
+/// Add to `links` every record a block and its children name from inside their
+/// data: the threshold in each `after`, and the intensity reference each target
+/// pins with `relative_to_record`.
 pub fn block_target_links(block: &Value, links: &mut Vec<RecordLink>) {
     if let Some(after) = block.get("after") {
         if let Some(reference) = after.get("threshold_reference") {
@@ -806,8 +1062,15 @@ pub fn threshold_targets_need_sport(block: &Value, inherited: bool, path: &mut V
 model_enum! {
     /// How many follow-up questions to ask (D298).
     pub enum FollowUpQuestions {
+        /// Ask every question.
+        /// Stored as `ask_all`.
         AskAll = "ask_all",
+        /// Ask only the questions that change which records are saved.
+        /// Stored as `ask_required_only`.
         AskRequiredOnly = "ask_required_only",
+        /// Ask nothing. An agent may answer a question marked assumable from
+        /// context, and the value is labelled as assumed. Other fields stay empty.
+        /// Stored as `ask_none`.
         AskNone = "ask_none",
     }
 }
@@ -815,8 +1078,11 @@ model_enum! {
 model_object! {
     /// The machine the athlete uses for a sport unless they say otherwise.
     pub struct MachineDefault {
+        /// The sport this default is for.
         sport: Sport,
+        /// The machine the athlete uses for that sport unless they say otherwise.
         machine: Machine,
+        /// Who made the machine and which model it is.
         machine_details?: MachineDetails,
     }
 }
@@ -825,9 +1091,14 @@ model_object! {
     /// The athlete's own statements about how they train and want to be
     /// asked (D297). An agent saves them only after the athlete confirms.
     pub struct AthletePreferences {
+        /// The athlete's main sports, each listed once.
         main_sports?: Vec<Sport>,
+        /// The usual machine for each sport, with each sport listed once.
         machine_defaults?: Vec<MachineDefault>,
+        /// How many follow-up questions to ask. When absent, every question is
+        /// asked.
         follow_up_questions?: FollowUpQuestions,
+        /// How the athlete wants to be spoken to, as free text.
         communication?: String,
     }
     refine(refine_preferences)
@@ -857,11 +1128,22 @@ fn refine_preferences(value: &Value, issues: &mut Vec<Issue>) {
 // ---- Original file fingerprint (spec section 4.6, D307) -------------------
 
 model_enum! {
+    /// The format of a workout's original file.
     pub enum OriginalFileFormat {
+        /// A FIT activity file (`.fit`).
+        /// Stored as `fit`.
         Fit = "fit",
+        /// A GPX file (`.gpx`).
+        /// Stored as `gpx`.
         Gpx = "gpx",
+        /// A TCX file (`.tcx`).
+        /// Stored as `tcx`.
         Tcx = "tcx",
+        /// An Apple Health export.
+        /// Stored as `apple_health_export`.
         AppleHealthExport = "apple_health_export",
+        /// Any other format.
+        /// Stored as `other`.
         Other = "other",
     }
 }
@@ -869,7 +1151,11 @@ model_enum! {
 model_enum! {
     /// Whether the file holds this workout or a whole account export.
     pub enum OriginalFileScope {
+        /// A file that holds this workout, such as one FIT file.
+        /// Stored as `workout`.
         Workout = "workout",
+        /// A whole account export that holds this workout among other data.
+        /// Stored as `account_export`.
         AccountExport = "account_export",
     }
 }
@@ -878,11 +1164,18 @@ model_object! {
     /// The fingerprint of the smallest file that holds the workout. The file
     /// itself is not kept (D153, D307).
     pub struct OriginalFile {
+        /// The SHA-256 of the file's bytes, as 64 lowercase hexadecimal characters.
         sha256: String = super::common::sha256(),
+        /// The file's format.
         format: OriginalFileFormat,
+        /// The file's size, in bytes. More than 0.
         byte_count: u64 = super::schema::positive_int(),
+        /// The file's name.
         file_name?: String,
+        /// The file's path inside a zip archive. Absent when the file was not in
+        /// a zip archive.
         entry?: String,
+        /// Whether the file holds this workout or a whole account export.
         scope: OriginalFileScope,
     }
 }
@@ -890,24 +1183,38 @@ model_object! {
 // ---- Injury and illness reports (spec section 4.9, D310) ------------------
 
 model_enum! {
+    /// Which side of the body an injury is on. Used only on an injury report.
     pub enum Side {
+        /// Stored as `left`.
         Left = "left",
+        /// Stored as `right`.
         Right = "right",
+        /// Stored as `both`.
         Both = "both",
     }
 }
 
 model_enum! {
+    /// How an injury or illness started.
     pub enum Onset {
+        /// Stored as `sudden`.
         Sudden = "sudden",
+        /// Stored as `gradual`.
         Gradual = "gradual",
     }
 }
 
 model_enum! {
+    /// Whether an injury or illness is new, ongoing, or resolved.
     pub enum ProblemStatus {
+        /// The first report of this problem.
+        /// Stored as `new`.
         New = "new",
+        /// A later report of a problem already reported. `first_report_id` names
+        /// the first report.
+        /// Stored as `ongoing`.
         Ongoing = "ongoing",
+        /// Stored as `resolved`.
         Resolved = "resolved",
     }
 }
@@ -915,8 +1222,11 @@ model_enum! {
 model_enum! {
     /// How much the problem changed training over the past 7 days.
     pub enum TrainingImpact {
+        /// Stored as `full`.
         Full = "full",
+        /// Stored as `reduced`.
         Reduced = "reduced",
+        /// Stored as `none`.
         None = "none",
     }
 }
@@ -978,5 +1288,9 @@ planned_block!(
     /// A block of a planned session. It may hold a group of child blocks (D300).
     PlannedSessionBlock,
     refine_block,
-    [blocks?: Vec<PlannedChildBlock>,]
+    [
+        /// The child blocks, run as a group as `group_format` says. At least one
+        /// when present.
+        blocks?: Vec<PlannedChildBlock>,
+    ]
 );

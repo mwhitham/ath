@@ -338,19 +338,20 @@ fn foreign_and_mismatched_headers_are_refused_without_change() {
     assert_eq!(file_hash(&path), before);
 
     // A newer schema than this program writes.
+    let newer = SQL_SCHEMA_VERSION + 1;
     let path = copy_fixture(&demo_fixture(), "ath-migrate-newer-", false);
     direct(&path)
-        .execute_batch(
+        .execute_batch(&format!(
             "PRAGMA journal_mode = DELETE;
-             UPDATE database_metadata SET sql_schema_version = 9;
-             PRAGMA user_version = 9;",
-        )
+             UPDATE database_metadata SET sql_schema_version = {newer};
+             PRAGMA user_version = {newer};"
+        ))
         .unwrap();
     let error = inspect_migration(&path, None).unwrap_err().to_string();
     assert_eq!(
         error,
         format!(
-            "Database SQL schema 9 is newer than supported schema {SQL_SCHEMA_VERSION}. A newer ath wrote this database. Update ath to open it, for example with ath --update."
+            "Database SQL schema {newer} is newer than supported schema {SQL_SCHEMA_VERSION}. A newer ath wrote this database. Update ath to open it, for example with ath --update."
         )
     );
 }
@@ -468,12 +469,12 @@ fn migrated_tables_match_the_2_1_0_migration() {
             serde_json::Value::from(preview.source_sql_schema_version),
             old_preview["source_sql_schema_version"]
         );
-        // 2.1.0 planned the same steps, ending four steps earlier.
+        // 2.1.0 planned the same steps, ending five steps earlier.
         let old_steps = old_preview["planned_steps"].as_array().unwrap();
         for (ours, theirs) in preview.planned_steps.iter().zip(old_steps) {
             assert_eq!(serde_json::to_value(ours).unwrap(), *theirs, "{name}");
         }
-        assert_eq!(preview.planned_steps.len(), old_steps.len() + 4, "{name}");
+        assert_eq!(preview.planned_steps.len(), old_steps.len() + 5, "{name}");
         let added: Vec<&str> =
             preview.planned_steps[old_steps.len()..].iter().map(|step| step.migration_file.as_str()).collect();
         assert_eq!(
@@ -482,7 +483,8 @@ fn migrated_tables_match_the_2_1_0_migration() {
                 "migrations/005-version-2-1-1.sql",
                 "migrations/006-version-2-1-2.sql",
                 "migrations/007-version-2-1-3.sql",
-                "migrations/008-version-3-0-0.sql"
+                "migrations/008-version-3-0-0.sql",
+                "migrations/009-version-3-1-0.sql"
             ]
         );
 

@@ -15,8 +15,7 @@ use rusqlite::Connection;
 
 use super::read::current_from_row;
 use crate::error::{Error, Result};
-use crate::json::Value;
-use crate::model::{utc_timestamp, CurrentRecord, PointMeasurementType, RecordData, RecordType, SeriesQuantity};
+use crate::model::{CurrentRecord, PointMeasurementType, RecordData, RecordType, SeriesQuantity};
 
 pub const DEFAULT_QUERY_LIMIT: u32 = 10_000;
 pub const MAX_QUERY_LIMIT: u32 = 100_000;
@@ -125,8 +124,7 @@ impl AsOfQuery {
 
 /// `UtcTimestamp.parse`: the stored UTC form, or a validation error.
 pub fn parse_utc_timestamp(text: &str) -> Result<String> {
-    utc_timestamp().validate(&Value::String(text.to_string()))?;
-    Ok(text.to_string())
+    Ok(athleticstandard_core::calendar::parse_utc_timestamp(text)?)
 }
 
 /// Check a query limit. The default is 10,000 and the maximum 100,000.

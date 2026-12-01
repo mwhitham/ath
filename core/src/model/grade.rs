@@ -19,12 +19,19 @@ pub fn js_round(value: f64) -> f64 {
     }
 }
 
+/// The numbers of one prediction grade, in the benchmark's own score unit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GradeArithmetic {
+    /// The predicted score value.
     pub predicted_value: f64,
+    /// The actual result's score value.
     pub actual_value: f64,
+    /// The predicted value minus the actual value, rounded to two decimals.
     pub signed_error: f64,
+    /// The size of the error as a percent of the actual value, rounded to one decimal.
     pub absolute_error_percentage: f64,
+    /// True when the actual value is inside the predicted range, ends included. False
+    /// when the prediction has no range.
     pub result_in_predicted_range: bool,
 }
 
