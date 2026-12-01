@@ -21,28 +21,41 @@ pub const HYROX_EXTENSION: &str = "org.athleticstandard/hyrox-race";
 pub const STATIONS: [&str; 8] =
     ["ski_erg", "sled_push", "sled_pull", "burpee_broad_jumps", "row", "farmers_carry", "sandbag_lunges", "wall_balls"];
 
+/// One run in a HYROX result.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Split {
+    /// The run's segment label, `run_1` to `run_8`.
     pub label: String,
+    /// The run time, in seconds, as recorded.
     pub seconds: f64,
 }
 
+/// One station in a HYROX result.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct StationSplit {
+    /// The station's segment label, such as `ski_erg` or `wall_balls`.
     pub label: String,
+    /// The station time, in seconds, as recorded.
     pub seconds: f64,
+    /// The station time as a percentage of the finish time, to one decimal place.
     pub share_percent: f64,
 }
 
+/// How the runs of a HYROX result were paced.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RunSummary {
+    /// How many runs were recorded, up to 8.
     pub count: u64,
+    /// The mean run time, in seconds, to one decimal place.
     pub mean_seconds: f64,
+    /// The fastest run.
     pub fastest: Split,
+    /// The slowest run.
     pub slowest: Split,
+    /// The slowest run time minus the fastest, in seconds, to one decimal place.
     pub spread_seconds: f64,
     /// Run 1, which follows no station.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,35 +65,60 @@ pub struct RunSummary {
     pub later_runs_mean_seconds: Option<f64>,
 }
 
+/// Each part of a HYROX result as a percentage of the finish time, to one decimal place.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SharePercent {
+    /// All runs together.
     pub runs: f64,
+    /// All stations together.
     pub stations: f64,
+    /// All Roxzone time together.
     pub roxzone: f64,
+    /// All time penalties together.
     pub penalties: f64,
+    /// Finish time not covered by any part.
     pub unaccounted: f64,
 }
 
+/// The result of `hyrox_splits`: one HYROX result divided into runs, stations, Roxzone, and
+/// penalties, with no time counted twice.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HyroxSplitsResult {
+    /// The finish time, in seconds, from the result's `score.duration_s`.
     pub total_seconds: f64,
+    /// All run time, in seconds, to one decimal place.
     pub runs_seconds: f64,
+    /// All station time, in seconds, to one decimal place.
     pub stations_seconds: f64,
+    /// All Roxzone time, in seconds, to one decimal place: the `roxzone` segment, or the sum
+    /// of the numbered `roxzone_N` segments.
     pub roxzone_seconds: f64,
+    /// All time penalties, in seconds, to one decimal place: from a `penalty` segment or the
+    /// race extension's `penalties_s`.
     pub penalties_seconds: f64,
     /// Finish time not covered by any part, such as Roxzone time that was not
     /// recorded.
     pub unaccounted_seconds: f64,
+    /// Each part's share of the finish time.
     pub share_percent: SharePercent,
+    /// Each recorded run, in race order.
     pub runs: Vec<Split>,
+    /// How the runs were paced. Absent when no run was recorded.
     pub run_summary: Option<RunSummary>,
+    /// Each recorded station, in race order, with its share of the finish time.
     pub stations: Vec<StationSplit>,
+    /// The rulebook season, such as `2026/27`, from the HYROX race extension. Absent when the
+    /// extension does not give it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub season: Option<String>,
+    /// The race format, such as `singles`, `doubles`, or `relay`, from the HYROX race
+    /// extension. Absent when the extension does not give it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// The division, such as `open`, `pro`, or `adaptive`, from the HYROX race extension.
+    /// Absent when the extension does not give it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub division: Option<String>,
 }

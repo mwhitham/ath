@@ -26,12 +26,13 @@ UniFFI generates Swift and Kotlin from two crates
   converters, and the extension calls. `mobile/uniffi.toml` names them.
 
 A Rust doc comment becomes the Swift or Kotlin documentation that Xcode and Android
-Studio show. The phone crate denies missing documentation (`#![deny(missing_docs)]`
-in `src/lib.rs`), so every call, and every type, field, and case it defines, has one.
-Every call is in this crate. Of the record and result types from the core, about
-half have a description, and few of their fields and cases do; SPEC.md describes
-the record fields. The generated Swift and Kotlin, the XCFramework, and the native Android
-libraries are build output and are not committed
+Studio show. Both crates deny missing documentation (`#![deny(missing_docs)]` in
+`core/src/lib.rs` and `mobile/src/lib.rs`), so every call, type, field, and case an app
+sees has a description. Each value of a list of allowed values also says how it is
+stored, such as ``Stored as `import_time`.``; write that line for a new value too.
+
+The generated Swift and Kotlin, the XCFramework, and the native Android libraries are
+build output and are not committed
 ([D327](../build-history/v3.1.0/decisions.md#d327-phones-open-the-same-sqlite-file-through-the-existing-store)).
 
 A phone write builds the npm client's JSON request and runs the same protocol

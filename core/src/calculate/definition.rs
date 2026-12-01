@@ -42,7 +42,9 @@ pub fn method_line(text: &str) -> String {
 /// in file order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalculationBlock {
+    /// The block's `name:` value.
     pub name: String,
+    /// Every setting by key, with its values in file order.
     pub settings: BTreeMap<String, Vec<String>>,
 }
 
@@ -89,31 +91,87 @@ pub fn parse_block(text: &str) -> Result<CalculationBlock> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum OneRecordCalculation {
     /// Seconds of heart-rate samples between fractions of the maximum.
-    TimeBetweenCuts { sample_field: String, maximum_field: String, cuts: Vec<f64> },
+    TimeBetweenCuts {
+        /// The field with the heart-rate samples, `heart_rate_samples` by default.
+        sample_field: String,
+        /// The field with the maximum heart rate in bpm, `maximum_heart_rate_bpm` by default.
+        maximum_field: String,
+        /// Zone boundaries as fractions of the maximum heart rate, such as 0.6.
+        cuts: Vec<f64>,
+    },
     /// Heart rate at the last sample minus the sample a fixed time later.
-    ValueAfterEnd { sample_field: String, later_offset_ms: i64 },
+    ValueAfterEnd {
+        /// The field with the heart-rate samples, `heart_rate_samples` by default.
+        sample_field: String,
+        /// How long after the last sample to read the second heart rate, in milliseconds.
+        later_offset_ms: i64,
+    },
     /// The lowest heart rate held without change for a span.
-    LowestHeld { sample_field: String, sustain_ms: i64 },
+    LowestHeld {
+        /// The field with the heart-rate samples, `heart_rate_samples` by default.
+        sample_field: String,
+        /// How long the heart rate must stay the same, in milliseconds.
+        sustain_ms: i64,
+    },
     /// Minutes weighted by the heart-rate reserve curve.
-    HeartRateReserveCurve { sample_field: String, rest_field: String, maximum_field: String, factor: f64 },
+    HeartRateReserveCurve {
+        /// The field with the heart-rate samples, `heart_rate_samples` by default.
+        sample_field: String,
+        /// The field with the resting heart rate in bpm, `resting_heart_rate_bpm` by default.
+        rest_field: String,
+        /// The field with the maximum heart rate in bpm, `maximum_heart_rate_bpm` by default.
+        maximum_field: String,
+        /// The multiplier in the curve `reserve × e^(factor × reserve)`, 1.92 by default.
+        factor: f64,
+    },
     /// Minutes multiplied by an effort rating.
-    Multiply { duration_field: String, effort_field: String },
+    Multiply {
+        /// The field with the duration in seconds, `duration_seconds` by default.
+        duration_field: String,
+        /// The field with the effort rating, `rating` by default.
+        effort_field: String,
+    },
     /// One numeric field.
-    Field { field: String },
+    Field {
+        /// The field to read, such as `asleep_seconds`.
+        field: String,
+    },
     /// Time asleep divided by time in bed.
-    Divide { asleep_field: String, in_bed_field: String },
+    Divide {
+        /// The field with the time asleep in seconds, `asleep_seconds` by default.
+        asleep_field: String,
+        /// The field with the time in bed in seconds, `in_bed_seconds` by default.
+        in_bed_field: String,
+    },
     /// Start time and the midpoint between start and end.
-    Midpoint { start_field: String, end_field: String },
+    Midpoint {
+        /// The field with the start time, `start_at` by default.
+        start_field: String,
+        /// The field with the end time, `end_at` by default.
+        end_field: String,
+    },
     /// Named numeric fields of an object and their total.
-    SumFields { field: String },
+    SumFields {
+        /// The field with an object of stage names and minutes, `stage_minutes` by default.
+        field: String,
+    },
     /// Minute-by-minute agreement of asleep windows on consecutive nights.
-    NightAgreement { minimum_nights: usize },
+    NightAgreement {
+        /// The fewest nights, the target included, needed for a result.
+        minimum_nights: usize,
+    },
     /// Repetitions times weight over every set.
-    RepsTimesWeight { field: String },
+    RepsTimesWeight {
+        /// The field with the list of sets, `sets` by default.
+        field: String,
+    },
     /// A point measurement minus the mean of the other values of its quantity.
     QuantityChange,
     /// A sleep field minus the mean of the other sessions' values.
-    SleepChange { field: String },
+    SleepChange {
+        /// The sleep session field to compare, `asleep_seconds` by default.
+        field: String,
+    },
 
     // ---- 2.1.2 operations (D230). The operations above keep their 2.1.1
     // arithmetic so an edited file still gives the answer it gave before.
@@ -123,44 +181,110 @@ pub enum OneRecordCalculation {
     /// The heart-rate drop from the end of effort to a fixed time later (D235).
     DropAfterEffortEnd(RecoverySettings),
     /// The Sleep Regularity Index on sleep periods (D236).
-    SleepRegularityIndex { window_days: u32, minimum_day_pairs: u32 },
+    SleepRegularityIndex {
+        /// The number of 24-hour days, ending at the target session's end, that the index
+        /// covers.
+        window_days: u32,
+        /// The fewest pairs of consecutive observed days needed for a result.
+        minimum_day_pairs: u32,
+    },
     /// Repetitions times load in kilograms, with load basis (D237).
-    VolumeLoad { field: String },
+    VolumeLoad {
+        /// The field with the list of sets, `sets` by default.
+        field: String,
+    },
     /// A session-effort rating times the minutes it covers (D238).
-    SessionEffortLoad { duration_field: String, effort_field: String },
+    SessionEffortLoad {
+        /// The report field with the duration in seconds, `duration_seconds` by default.
+        duration_field: String,
+        /// The report field with the effort rating, `rating` by default.
+        effort_field: String,
+    },
     /// Banister's TRIMP with sex-specific weighting and covered time only (D240).
     BanisterTrimp(TrimpSettings),
     /// Covered seconds between fractions of the maximum (D240).
-    TimeInZones { sample_field: String, maximum_field: String, cuts: Vec<f64>, max_gap_ms: i64 },
+    TimeInZones {
+        /// The field with the heart-rate samples, `heart_rate_samples` by default.
+        sample_field: String,
+        /// The field with the maximum heart rate in bpm, `maximum_heart_rate_bpm` by default.
+        maximum_field: String,
+        /// Zone boundaries as fractions of the maximum heart rate, such as 0.6.
+        cuts: Vec<f64>,
+        /// The longest time one sample counts for, in milliseconds. Time past it is uncovered.
+        max_gap_ms: i64,
+    },
     /// The lowest mean heart rate over a sustained window (D241).
     LowestRollingMean(RollingMeanSettings),
     /// Time asleep over time in bed, checked (D242).
-    SleepEfficiency { asleep_field: String, in_bed_field: String },
+    SleepEfficiency {
+        /// The field with the time asleep in seconds, `asleep_seconds` by default.
+        asleep_field: String,
+        /// The field with the time in bed in seconds, `in_bed_seconds` by default.
+        in_bed_field: String,
+    },
     /// Asleep and awake stage minutes apart, with stage shares (D242).
-    SleepStageSplit { field: String },
+    SleepStageSplit {
+        /// The field with an object of stage names and minutes, `stage_minutes` by default.
+        field: String,
+    },
     /// Start, midpoint, and end in the athlete's time zone (D242).
-    SleepClockTimes { start_field: String, end_field: String },
+    SleepClockTimes {
+        /// The field with the start time, `start_at` by default.
+        start_field: String,
+        /// The field with the end time, `end_at` by default.
+        end_field: String,
+    },
     /// A HYROX result divided into runs, stations, Roxzone, and penalties (D245).
     HyroxSplits,
 
     // ---- 3.0.0 operations (D309). They read the workout's device recordings
     // and the intensity references in effect, not fields on the workout.
     /// The best mean power and speed over each duration (D306).
-    BestMeanEfforts { durations_s: Vec<u64>, max_gap_s: u64 },
+    BestMeanEfforts {
+        /// The effort durations, in seconds.
+        durations_s: Vec<u64>,
+        /// The longest time one reading holds its value, in seconds.
+        max_gap_s: u64,
+    },
     /// Seconds in each zone of the threshold power in effect.
-    TimeInPowerZones { cuts: Vec<f64>, max_gap_s: u64 },
+    TimeInPowerZones {
+        /// Zone boundaries as fractions of the threshold power, such as 0.55.
+        cuts: Vec<f64>,
+        /// The longest time one reading holds its value, in seconds.
+        max_gap_s: u64,
+    },
     /// Heart-rate zones from the maximum heart rate in effect (D301).
-    TimeInZonesFromMaximumReference { cuts: Vec<f64>, max_gap_ms: i64 },
+    TimeInZonesFromMaximumReference {
+        /// Zone boundaries as fractions of the maximum heart rate, such as 0.6.
+        cuts: Vec<f64>,
+        /// The longest time one sample counts for, in milliseconds. Time past it is uncovered.
+        max_gap_ms: i64,
+    },
     /// Banister's TRIMP with the maximum in effect and the latest measured
     /// resting heart rate on or before the day.
-    BanisterTrimpFromReferences { max_gap_ms: i64, male: (f64, f64), female: (f64, f64) },
+    BanisterTrimpFromReferences {
+        /// The longest time one sample counts for, in milliseconds. Time past it is uncovered.
+        max_gap_ms: i64,
+        /// The coefficient and exponent for men, 0.64 and 1.92 by default.
+        male: (f64, f64),
+        /// The coefficient and exponent for women, 0.86 and 1.67 by default.
+        female: (f64, f64),
+    },
     /// The exponential model of work capacity above threshold (Skiba et al., 2012).
-    WorkCapacityBalance { max_gap_s: u64 },
+    WorkCapacityBalance {
+        /// The longest time one reading holds its value, in seconds.
+        max_gap_s: u64,
+    },
     /// Each planned block against the lap that carried it out.
     PlannedBlocksAgainstLaps,
     /// Threshold methods and maximum heart-rate estimates (D320, D322): the
     /// operations the file allows, the first being the default.
-    Thresholds { operations: Vec<String>, max_gap_s: u64 },
+    Thresholds {
+        /// The operations the file allows. The first is the default.
+        operations: Vec<String>,
+        /// The longest time one reading holds its value, in seconds.
+        max_gap_s: u64,
+    },
     /// A range calculation, which `ath apply` refuses (D243).
     Range(String),
     /// An operation this program does not have.
@@ -173,7 +297,9 @@ pub struct WindowChangeSettings {
     /// A session field such as `asleep_seconds`. None reads a measurement's
     /// `value.standard_value`.
     pub field: Option<String>,
+    /// How many days before the target's day to compare with, 28 by default.
     pub window_days: u32,
+    /// The fewest earlier days, or earlier main sleeps, needed for a result, 7 by default.
     pub minimum_days: u32,
     /// A sleep session shorter than this is a nap.
     pub main_sleep_hours: f64,
@@ -182,30 +308,48 @@ pub struct WindowChangeSettings {
 /// Settings for `drop_after_effort_end`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecoverySettings {
+    /// The field with the heart-rate samples, `heart_rate_samples` by default.
     pub sample_field: String,
+    /// How long after the end of effort to read the second heart rate, in milliseconds.
     pub later_offset_ms: i64,
+    /// How far the nearest sample may be from a wanted time, in milliseconds, when the
+    /// heart rate cannot be interpolated.
     pub tolerance_ms: i64,
+    /// The largest gap between two samples, in milliseconds, that a heart rate may be
+    /// interpolated across.
     pub max_interpolation_gap_ms: i64,
+    /// The workout segment label that marks the end of effort, in any letter case.
     pub recovery_label: String,
 }
 
 /// Settings for `banister_trimp`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrimpSettings {
+    /// The field with the heart-rate samples, `heart_rate_samples` by default.
     pub sample_field: String,
+    /// The field with the resting heart rate in bpm, `resting_heart_rate_bpm` by default.
     pub rest_field: String,
+    /// The field with the maximum heart rate in bpm, `maximum_heart_rate_bpm` by default.
     pub maximum_field: String,
+    /// The longest time one sample counts for, in milliseconds. Time past it is uncovered.
     pub max_gap_ms: i64,
+    /// The coefficient and exponent for men, 0.64 and 1.92 by default.
     pub male: (f64, f64),
+    /// The coefficient and exponent for women, 0.86 and 1.67 by default.
     pub female: (f64, f64),
 }
 
 /// Settings for `lowest_rolling_mean`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RollingMeanSettings {
+    /// The field with the heart-rate samples, `heart_rate_samples` by default.
     pub sample_field: String,
+    /// The window's length, in milliseconds.
     pub window_ms: i64,
+    /// The fewest samples a window must hold to count.
     pub minimum_samples: usize,
+    /// The largest gap allowed between neighbouring samples in a window, and between
+    /// the last sample and the window's end, in milliseconds.
     pub max_gap_ms: i64,
 }
 
@@ -303,7 +447,9 @@ impl OneRecordCalculation {
 /// A calculation file read into typed settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CalculationFile {
+    /// The calculation's name, from the block's `name:` line.
     pub name: String,
+    /// The operation and its settings.
     pub calculation: OneRecordCalculation,
 }
 

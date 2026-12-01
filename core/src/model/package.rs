@@ -27,14 +27,23 @@ pub const ACCEPTED_RECORD_VERSIONS: &[&str] = &["1.0.0", "2.0.0", "2.1.0", "2.1.
 pub const IMPORTABLE_PACKAGE_VERSIONS: &[&str] = &["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0"];
 
 model_enum! {
+    /// A version of the record format, as written in `athleticstandard_version`.
     pub enum RecordFormatVersion {
+        /// Stored as `1.0.0`.
         V1_0_0 = "1.0.0",
+        /// Stored as `2.0.0`.
         V2_0_0 = "2.0.0",
+        /// Stored as `2.1.0`.
         V2_1_0 = "2.1.0",
+        /// Stored as `2.1.1`.
         V2_1_1 = "2.1.1",
+        /// Stored as `2.1.2`.
         V2_1_2 = "2.1.2",
+        /// Stored as `2.1.3`.
         V2_1_3 = "2.1.3",
+        /// Stored as `3.0.0`.
         V3_0_0 = "3.0.0",
+        /// Stored as `3.1.0`.
         V3_1_0 = "3.1.0",
     }
 }
@@ -47,34 +56,58 @@ impl RecordFormatVersion {
 }
 
 model_object! {
+    /// The main package document's entry for one generated measurement-series file. A
+    /// series file holds the samples of one source and quantity.
     pub struct MeasurementSeriesFileReference {
+        /// The file's path inside the package, such as
+        /// `series/<source-id>-<quantity>-000001.ath-series.json`.
         file: String = package_relative_path(),
+        /// The SHA-256 hash of the file, 64 lowercase hexadecimal digits.
         sha256: String = sha256(),
+        /// The ID of the source whose samples the file holds.
         source_id: String = record_id(),
+        /// The sample quantity the file holds, such as `heart_rate`.
         quantity: SeriesQuantity,
+        /// The start of the file's time bounds, a UTC instant such as
+        /// `2026-01-02T03:04:05.678Z`. Every current sample falls inside the bounds.
         start_at: String = utc_timestamp(),
+        /// The end of the file's time bounds, a UTC instant. It cannot be before `start_at`.
         end_at: String = utc_timestamp(),
+        /// How many current samples the file holds.
         sample_count: u64 = nonnegative_int(),
+        /// How many retained revisions of those samples the file holds.
         revision_count: u64 = nonnegative_int(),
+        /// How many deletions of those samples the file holds.
         deletion_count: u64 = nonnegative_int(),
+        /// How many provider import keys of those samples the file holds.
         import_key_count: u64 = nonnegative_int(),
     }
 }
 
 model_object! {
+    /// One package file the export manifest lists.
     pub struct ManifestFile {
+        /// The file's path inside the package.
         file: String = package_relative_path(),
+        /// The SHA-256 hash of the file, 64 lowercase hexadecimal digits.
         sha256: String = sha256(),
+        /// The file's size in bytes.
         byte_count: u64 = nonnegative_int(),
     }
 }
 
 model_object! {
+    /// How many items of one record type the package holds.
     pub struct ManifestRecordCount {
+        /// The record type counted.
         record_type: RecordType,
+        /// How many current records of this type, including normally deleted ones.
         current_record_count: u64 = nonnegative_int(),
+        /// How many retained revisions of records of this type.
         revision_count: u64 = nonnegative_int(),
+        /// How many normal deletions of records of this type.
         deletion_count: u64 = nonnegative_int(),
+        /// How many provider import keys of records of this type.
         import_key_count: u64 = nonnegative_int(),
     }
 }
@@ -82,12 +115,21 @@ model_object! {
 model_object! {
     /// The manifest is written last. It names every package file and its hash.
     pub struct ExportManifest {
+        /// The format version the package was written with.
         athleticstandard_version: RecordFormatVersion,
+        /// The ID of the database the package was exported from.
         source_database_id: String = database_id(),
+        /// The database revision when the package was exported, 0 or more.
         database_revision: u64 = nonnegative_int(),
+        /// When the export ran, a UTC instant such as `2026-01-02T03:04:05.678Z`. Absent
+        /// by default, so two exports of the same database revision are byte-identical.
         exported_at?: String = utc_timestamp(),
+        /// Every other file in the package, with its hash and size. The manifest does not
+        /// list itself.
         files: Vec<ManifestFile>,
+        /// One count entry per record type.
         record_counts: Vec<ManifestRecordCount>,
+        /// How many privacy erasure markers the package holds.
         erasure_marker_count: u64 = nonnegative_int(),
         /// True when the package holds only some records of its database, as a
         /// sync sends them (D313). It merges only into the database it came
@@ -168,20 +210,27 @@ fn at(parts: &[&str], index: usize, tail: &[&str]) -> Vec<PathSegment> {
 /// What the history rules read from one current record of a package file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecordFacts {
+    /// The record's `record_id`. Empty when missing.
     pub record_id: String,
+    /// The record's `record_type` text. Empty when missing.
     pub record_type: String,
+    /// The record's `current_revision`. Absent when missing or not a number.
     pub current_revision: Option<f64>,
+    /// The record's `is_deleted`. False when missing.
     pub is_deleted: bool,
     /// The SHA-256 of the data as its record type outputs it.
     pub data_digest: Option<DataDigest>,
     /// `data.source_id`, `data.quantity`, and `data.recorded_at`, which the
     /// series rules read.
     pub data_source_id: String,
+    /// `data.quantity`. Empty when missing.
     pub data_quantity: String,
+    /// `data.recorded_at`. Empty when missing.
     pub data_recorded_at: String,
 }
 
 impl RecordFacts {
+    /// The facts of one current record, given as JSON.
     pub fn of(record: &Value) -> Self {
         let data = record.get("data").unwrap_or(&Value::Null);
         RecordFacts {
@@ -200,15 +249,21 @@ impl RecordFacts {
 /// What the history rules read from one retained revision.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RevisionFacts {
+    /// The revision's `record_id`. Empty when missing.
     pub record_id: String,
+    /// The revision's `record_type` text. Empty when missing.
     pub record_type: String,
     /// The `revision` value as JSON text, which identifies a repeated revision.
     pub revision_text: String,
+    /// The `revision` value. Absent when missing or not a number.
     pub revision: Option<f64>,
+    /// The SHA-256 of the data as its record type outputs it. Absent when the record
+    /// type is unknown or the data is missing.
     pub data_digest: Option<DataDigest>,
 }
 
 impl RevisionFacts {
+    /// The facts of one retained revision, given as JSON.
     pub fn of(revision: &Value) -> Self {
         RevisionFacts {
             record_id: text(revision, "record_id").to_string(),
@@ -223,15 +278,20 @@ impl RevisionFacts {
 /// What the history rules read from one deletion record.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeletionFacts {
+    /// The deleted record's `record_id`. Empty when missing.
     pub record_id: String,
+    /// The deletion's `record_revision`. Absent when missing or not a number.
     pub record_revision: Option<f64>,
 }
 
 /// What the history rules read from one provider import key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportKeyFacts {
+    /// The key's `record_id`. Empty when missing.
     pub record_id: String,
+    /// The key's `match_key_method`. Empty when missing.
     pub match_key_method: String,
+    /// The key's `match_key`. Empty when missing.
     pub match_key: String,
 }
 
@@ -240,9 +300,13 @@ pub struct ImportKeyFacts {
 /// not be held to check it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct HistoryFacts {
+    /// One entry per item of `records`, in file order.
     pub records: Vec<RecordFacts>,
+    /// One entry per item of `record_revisions`, in file order.
     pub revisions: Vec<RevisionFacts>,
+    /// One entry per item of `record_deletions`, in file order.
     pub deletions: Vec<DeletionFacts>,
+    /// One entry per item of `record_import_keys`, in file order.
     pub import_keys: Vec<ImportKeyFacts>,
 }
 

@@ -18,16 +18,22 @@ pub const SQL_SCHEMA_VERSION: u32 = 9;
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(untagged)]
 pub enum Sql {
+    /// SQL `NULL`.
     Null,
+    /// A whole number.
     Integer(i64),
+    /// A floating-point number.
     Real(f64),
+    /// Text.
     Text(String),
 }
 
 /// One statement and its values, in order.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Statement {
+    /// The SQL text, with `?` placeholders for the values.
     pub sql: String,
+    /// The values for the placeholders, in order.
     pub values: Vec<Sql>,
 }
 
@@ -377,11 +383,13 @@ pub fn typed_columns(data: &RecordData) -> Vec<(&'static str, Sql)> {
 
 /// Rows in one child table that belong to a record.
 pub struct ChildRows {
+    /// The child table's name.
     pub table: &'static str,
     /// The column that names the owning record.
     pub owner_column: &'static str,
     /// Column names after the owner column.
     pub columns: &'static [&'static str],
+    /// One list of values per row, in `columns` order, without the owner column.
     pub rows: Vec<Vec<Sql>>,
 }
 
@@ -591,14 +599,17 @@ fn attachment_links(data: &RecordData) -> ChildRows {
 /// Which optional tables and columns exist at a SQL schema step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layout {
+    /// The database's SQL schema step.
     pub sql_schema_version: u32,
 }
 
 impl Layout {
+    /// The layout of the SQL schema step this core writes.
     pub fn current() -> Self {
         Layout { sql_schema_version: SQL_SCHEMA_VERSION }
     }
 
+    /// Whether a typed table has a column at this step.
     pub fn has_column(self, table: &str, column: &str) -> bool {
         let before_step_3 =
             self.sql_schema_version < 3 && table == "workout_sessions" && STEP_3_WORKOUT_COLUMNS.contains(&column);
@@ -607,6 +618,7 @@ impl Layout {
         !(before_step_3 || before_step_6 || before_step_8)
     }
 
+    /// Whether a table exists at this step.
     pub fn has_table(self, table: &str) -> bool {
         let before_step_3 = self.sql_schema_version < 3 && table == "workout_route_points";
         let before_step_7 = self.sql_schema_version < 7

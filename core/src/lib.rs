@@ -16,6 +16,10 @@
 //! - `save`: the typed rows and child rows a record's current state is
 //!   stored as, and the statements that store them.
 
+// Every public item needs a description: UniFFI copies it into the Swift and
+// Kotlin that Xcode and Android Studio show, and the desktop reads it too.
+#![deny(missing_docs)]
+
 pub mod assets;
 pub mod calculate;
 pub mod calendar;

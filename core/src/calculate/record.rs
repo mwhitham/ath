@@ -23,9 +23,13 @@ pub const UNKNOWN_OPERATION_HINT: &str = "this skill file may need a newer ath (
 /// A record's current stored data.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoredRecord {
+    /// The record's ID.
     pub record_id: String,
+    /// The record type, such as `workout_session` or `sleep_session`.
     pub record_type: String,
+    /// The record's current revision number.
     pub revision: u64,
+    /// The record's data fields as JSON, without its extensions.
     pub data: Value,
     /// The record's namespaced extensions (D118), when it has any.
     pub extensions: Option<Value>,
@@ -35,9 +39,14 @@ pub struct StoredRecord {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FieldRead {
+    /// The name of the field read, such as `asleep_seconds` or `value.standard_value`. A few
+    /// entries name the input in words instead, such as `asleep window`.
     pub field: String,
+    /// True when the calculation found the field.
     pub present: bool,
-    /// The quantity read by a quantity change.
+    /// The text read, for a field that chooses how the calculation runs: the quantity a change
+    /// compares, the report type of a session effort, or the athlete's sex for Banister's
+    /// training impulse. Absent for every other field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
 }
@@ -47,35 +56,132 @@ pub struct FieldRead {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(untagged)]
 pub enum OneRecordResult {
-    Zones { seconds: Vec<f64> },
-    HeartRate { bpm: f64 },
-    Load { load: f64 },
-    Value { value: f64 },
-    Efficiency { efficiency: f64 },
-    Timing { start_at: String, midpoint_at: Option<String> },
-    Stages { stages: crate::json::JsonObject, total_minutes: f64 },
-    Regularity { nights: u64, regularity: f64 },
-    Volume { volume: f64, weight_unit: Option<String> },
-    QuantityChange { quantity: String, change: f64, compared_records: u64 },
-    Change { change: f64, compared_records: u64 },
+    /// Seconds in each heart-rate zone, from the older operation `time_between_cuts`. The
+    /// zones are split at fractions of a maximum heart rate field on the record.
+    Zones {
+        /// Seconds in each zone, lowest zone first.
+        seconds: Vec<f64>,
+    },
+    /// A heart rate from the older operations `value_after_end` and `lowest_held`.
+    HeartRate {
+        /// For `value_after_end`, the drop from the last sample to the sample a set time
+        /// later. For `lowest_held`, the lowest heart rate held without change for a set time.
+        /// In beats per minute.
+        bpm: f64,
+    },
+    /// A training load from the older operations `heart_rate_reserve_curve` and `multiply`.
+    Load {
+        /// The load in arbitrary units. `heart_rate_reserve_curve` gives minutes weighted
+        /// by heart-rate reserve. `multiply` gives the duration field divided by 60, times
+        /// the effort rating: minutes times the rating when the duration is in seconds.
+        load: f64,
+    },
+    /// One number field as the record stores it, from the operation `field`.
+    Value {
+        /// The field's value, in the field's own unit, such as seconds for `asleep_seconds`.
+        value: f64,
+    },
+    /// Time asleep divided by time in bed, from the older operation `divide`.
+    Efficiency {
+        /// Time asleep divided by time in bed, as a fraction such as `0.857`. This older
+        /// operation does not check that time asleep is no more than time in bed.
+        efficiency: f64,
+    },
+    /// A session's start and midpoint, from the older operation `midpoint`.
+    Timing {
+        /// The session start, as the record stores it.
+        start_at: String,
+        /// The UTC instant halfway between start and end, such as `2026-01-02T03:04:05.678Z`.
+        /// Absent when the start or end could not be read as a date and time.
+        midpoint_at: Option<String>,
+    },
+    /// Sleep stage minutes and their total, from the older operation `sum_fields`.
+    Stages {
+        /// Each stage name with its minutes, as the record stores them.
+        stages: crate::json::JsonObject,
+        /// The sum of every stage's minutes, including any awake stage.
+        total_minutes: f64,
+    },
+    /// How alike the sleep times of consecutive nights are, from the older operation
+    /// `night_agreement`.
+    Regularity {
+        /// How many sleep sessions were compared, including this one.
+        nights: u64,
+        /// The mean share of minutes in the same state, asleep or awake, on consecutive
+        /// nights. From 0 to 1, to three decimal places.
+        regularity: f64,
+    },
+    /// Repetitions times weight over every set, from the older operation `reps_times_weight`.
+    Volume {
+        /// Repetitions times weight over every set, each weight as written. This older
+        /// operation adds pounds and kilograms together.
+        volume: f64,
+        /// The weight unit of the first set, such as `kg` or `lb`.
+        weight_unit: Option<String>,
+    },
+    /// A point measurement against the mean of the other readings of its quantity, from the
+    /// older operation `subtract_earlier_mean`.
+    QuantityChange {
+        /// The quantity compared, such as `hrv_rmssd`.
+        quantity: String,
+        /// This reading's standard value minus the mean of the other readings from the same
+        /// source, to three decimal places. The mean includes later readings.
+        change: f64,
+        /// How many other readings made the mean.
+        compared_records: u64,
+    },
+    /// A sleep session field against the mean of the same source's other sleep sessions, from
+    /// the older operation `subtract_earlier_mean`.
+    Change {
+        /// This session's value minus the mean of the other sessions' values, in the field's
+        /// unit. The mean includes later sessions.
+        change: f64,
+        /// How many other sessions made the mean.
+        compared_records: u64,
+    },
+    /// The result of `earlier_window_change`: one day's reading, or one main sleep, against
+    /// earlier ones.
     WindowChange(methods::WindowChangeResult),
+    /// The result of `drop_after_effort_end`: how far heart rate fell after the end of effort.
     Recovery(methods::RecoveryResult),
+    /// The result of `sleep_regularity_index`: how alike sleep times are on consecutive days.
     SleepRegularity(methods::RegularityResult),
+    /// The result of `volume_load`: strength volume in kilograms.
     VolumeLoad(methods::VolumeResult),
+    /// The result of `session_effort_load`: a session-effort rating times its minutes.
     EffortLoad(methods::EffortLoadResult),
+    /// The result of `banister_trimp`: Banister's training impulse from fields on the workout.
     Trimp(methods::TrimpResult),
+    /// The result of `time_in_zones`: seconds in each heart-rate zone, from fields on the
+    /// workout.
     TimeInZones(methods::ZonesResult),
+    /// The result of `lowest_rolling_mean`: the lowest mean heart rate over a window.
     Resting(methods::RestingResult),
+    /// The result of `sleep_efficiency`: the share of time in bed spent asleep.
     SleepEfficiency(methods::EfficiencyResult),
+    /// The result of `sleep_stage_split`: sleep stage minutes with awake time kept apart.
     StageSplit(methods::StageSplitResult),
+    /// The result of `sleep_clock_times`: a sleep session's start, midpoint, and end.
     ClockTimes(methods::ClockTimesResult),
+    /// The result of `hyrox_splits`: one HYROX result divided into its parts.
     HyroxSplits(super::hyrox::HyroxSplitsResult),
+    /// The result of `best_mean_efforts`: the best mean power and speed over each duration.
     BestEfforts(super::workout_ops::BestEffortsResult),
+    /// The result of `time_in_power_zones`: seconds in each zone of threshold power.
     PowerZones(super::workout_ops::PowerZonesResult),
+    /// The result of `time_in_zones_from_maximum_reference`: seconds in each heart-rate zone
+    /// of the maximum heart rate in effect.
     ReferenceZones(super::workout_ops::ReferenceZonesResult),
+    /// The result of `banister_trimp_from_references`: Banister's training impulse from the
+    /// maximum heart rate in effect and a measured resting heart rate.
     ReferenceTrimp(super::workout_ops::ReferenceTrimpResult),
+    /// The result of `work_capacity_balance_exponential`: the work capacity above threshold
+    /// left over the workout.
     Balance(super::workout_ops::BalanceResult),
+    /// The result of `planned_blocks_against_laps`: a planned session against the laps of the
+    /// workout that carried it out.
     Plan(super::workout_ops::PlanAgainstResult),
+    /// The result of a threshold method or a maximum heart-rate estimate.
     Threshold(super::window::ThresholdOutcome),
 }
 
@@ -83,15 +189,21 @@ pub enum OneRecordResult {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ApplyResult {
+    /// The calculation's name, from the `name:` line of its file, such as `hrv-change`.
     pub calculation: String,
     /// The operation the file named (`use:`), which carries the method (D230).
     pub operation: String,
     /// The record it ran on; none for a method that reads a window of records.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record_id: Option<String>,
+    /// Each field the calculation looked for on the record, in the order it looked.
     pub fields_read: Vec<FieldRead>,
+    /// Each input the calculation needed and did not find: a field name, or a sentence that
+    /// says what was missing.
     pub missing: Vec<String>,
-    /// Null when an input is missing.
+    /// The answer. Absent when the calculation could not produce one, usually because
+    /// an input is missing. `missing` names every input the record lacked, even when an
+    /// answer is given.
     pub result: Option<OneRecordResult>,
     /// The other records the method read, when it read any.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -113,6 +225,7 @@ pub struct ApplyResult {
 pub struct MethodInputs {
     /// Other current records of the same source, as each method defines them.
     pub related: Vec<StoredRecord>,
+    /// The athlete profile fields some methods read.
     pub profile: Profile,
     /// The workout an athlete report links to.
     pub linked_workout: Option<StoredRecord>,
@@ -127,12 +240,21 @@ pub struct MethodInputs {
 /// listed in the result's inputs.
 #[derive(Debug, Clone, Default)]
 pub struct RecordedInputs {
+    /// The workout's power recordings.
     pub power: Vec<super::recorded::ReadRecording>,
+    /// The workout's speed recordings.
     pub speed: Vec<super::recorded::ReadRecording>,
+    /// The workout's heart-rate recordings.
     pub heart_rate: Vec<super::recorded::ReadRecording>,
+    /// The maximum heart rate in effect on the workout's day, when the operation reads it.
     pub maximum: Option<super::workout_ops::ReferenceUsed>,
+    /// The threshold power in effect on the workout's day, when the operation reads it.
     pub threshold: Option<super::workout_ops::ReferenceUsed>,
+    /// The work capacity above threshold in effect on the workout's day, when the operation
+    /// reads it.
     pub capacity: Option<super::workout_ops::ReferenceUsed>,
+    /// The latest measured resting heart rate on or before the workout's day, when the
+    /// operation reads it.
     pub resting: Option<super::workout_ops::RestingUsed>,
     /// Why a reference or reading could not be found, in plain words. Any
     /// problem means no result.

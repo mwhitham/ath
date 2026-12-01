@@ -6,6 +6,7 @@
 
 use crate::model::ValidationError;
 
+/// An error from a check or a calculation.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
     /// Input does not match the record format.
@@ -18,17 +19,21 @@ pub enum Error {
     Other(String),
 }
 
+/// A result whose error is the core's [`Error`] unless another is named.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 impl Error {
+    /// An [`Error::Other`] with this message.
     pub fn other(message: impl Into<String>) -> Self {
         Error::Other(message.into())
     }
 
+    /// An [`Error::Refused`] with this message.
     pub fn refused(message: impl Into<String>) -> Self {
         Error::Refused(message.into())
     }
 
+    /// An [`Error::NotFound`] with this message.
     pub fn not_found(message: impl Into<String>) -> Self {
         Error::NotFound(message.into())
     }

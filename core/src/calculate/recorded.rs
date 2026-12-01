@@ -27,9 +27,13 @@ pub const DEFAULT_MAX_GAP_S: u64 = 5;
 /// One recording read for a calculation.
 #[derive(Debug, Clone)]
 pub struct ReadRecording {
+    /// The recording's record ID and revision.
     pub reference: EvidenceReference,
+    /// The recording's stored data.
     pub data: DeviceRecordingData,
+    /// The recording's `start_at`, in milliseconds since 1970-01-01 UTC.
     pub start_ms: i64,
+    /// The recording's readings. Each reading's time is an offset from the start.
     pub readings: Vec<Reading>,
 }
 
@@ -86,7 +90,9 @@ impl ReadRecording {
 /// The value held in each second of a recording.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Grid {
+    /// The recording's start, in milliseconds since 1970-01-01 UTC. Second 0 begins here.
     pub start_ms: i64,
+    /// The value held in each second from the start. Empty for a second no reading holds.
     pub values: Vec<Option<f64>>,
 }
 
@@ -94,13 +100,18 @@ pub struct Grid {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Effort {
+    /// The effort's length, in seconds.
     pub duration_s: u64,
+    /// The mean value over the effort, in the recording's unit, such as `W` or `m/s`.
     pub mean: f64,
+    /// When the effort began, a UTC instant such as `2026-01-02T03:04:05.678Z`.
     pub start_at: String,
+    /// When the effort ended, `duration_s` seconds after `start_at`, a UTC instant.
     pub end_at: String,
 }
 
 impl Grid {
+    /// The number of seconds a reading holds.
     pub fn covered_seconds(&self) -> usize {
         self.values.iter().filter(|value| value.is_some()).count()
     }
@@ -150,8 +161,11 @@ impl Grid {
 /// A workout read for a calculation over a window.
 #[derive(Debug, Clone)]
 pub struct WindowWorkout {
+    /// The workout's record ID and revision.
     pub reference: EvidenceReference,
+    /// The workout's start, a UTC instant such as `2026-01-02T03:04:05.678Z`.
     pub start_at: String,
+    /// The workout's recordings of the quantity the method reads.
     pub recordings: Vec<ReadRecording>,
 }
 
@@ -160,11 +174,16 @@ pub struct WindowWorkout {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct WindowEffort {
+    /// The effort's duration, mean, start, and end.
     #[serde(flatten)]
     pub effort: Effort,
+    /// The record ID of the recording the effort came from.
     pub recording_id: String,
+    /// The revision of that recording.
     pub recording_revision: u64,
+    /// The record ID of the workout the recording belongs to.
     pub workout_id: String,
+    /// The record ID of the source that made the recording.
     pub source_id: String,
 }
 

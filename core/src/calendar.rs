@@ -27,7 +27,9 @@ pub fn parse_utc_timestamp(text: &str) -> Result<String> {
 /// accepts.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Zone {
+    /// A named IANA timezone, such as `America/Chicago`.
     Named(Tz),
+    /// A fixed UTC offset, such as `+05:30`.
     Fixed(FixedOffset),
 }
 
@@ -144,8 +146,14 @@ pub fn calendar_date_in_zone(timestamp: &str, zone_name: &str) -> Result<String>
 /// A requested time window: calendar days or exact UTC instants.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CalendarRangeRequest {
+    /// The first calendar day, `YYYY-MM-DD`, or the first UTC instant, such as
+    /// `2026-01-02T03:04:05.678Z`. Absent for no lower bound.
     pub from: Option<String>,
+    /// The last calendar day, `YYYY-MM-DD`, or the last UTC instant. A day includes its
+    /// whole length. Absent for no upper bound.
     pub to: Option<String>,
+    /// The timezone for calendar days: an IANA name such as `America/Chicago`, or a fixed
+    /// UTC offset. Absent to use the athlete profile's default timezone.
     pub time_zone: Option<String>,
     /// Raw sample reads need a timezone only for calendar-day bounds.
     pub raw: bool,
@@ -154,10 +162,14 @@ pub struct CalendarRangeRequest {
 /// A resolved window in exact UTC instants, with the timezone used.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
 pub struct InstantRange {
+    /// The first instant in the window, in the stored UTC form. Absent for no lower bound.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+    /// The last instant in the window, in the stored UTC form. Absent for no upper bound.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
+    /// The timezone used for calendar days. Absent when the request gave none and none
+    /// was needed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
 }
@@ -211,6 +223,7 @@ pub fn resolve_calendar_range_with<E: From<Error>>(
 /// The cut-off for a historical read.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct AsOfTime {
+    /// The cut-off instant, in the stored UTC form such as `2026-01-02T03:04:05.678Z`.
     pub as_of: String,
     /// The timezone used when the request named a calendar day.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -34,12 +34,19 @@ pub const DEFAULT_EFFORT_DURATIONS_S: [u64; 5] = [5, 60, 300, 1200, 3600];
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReferenceUsed {
+    /// The ID of the intensity reference record.
     pub record_id: String,
+    /// The revision of that record that was used.
     pub revision: u64,
+    /// The reference value, in `unit`.
     pub value: f64,
+    /// The unit of `value`, such as `W`, `bpm`, `m/s`, or `kJ`.
     pub unit: String,
+    /// How the value was found, such as from a test or set by a person.
     pub basis: IntensityBasis,
+    /// The name of the test or model the value came from, from an open list.
     pub method: String,
+    /// The day the value takes effect, `YYYY-MM-DD`.
     pub effective_date: String,
     /// The sport it applies to; none means every sport.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -47,6 +54,7 @@ pub struct ReferenceUsed {
 }
 
 impl ReferenceUsed {
+    /// The reference as a result names it, from its record and revision and its data.
     pub fn new(reference: EvidenceReference, data: &IntensityReferenceData) -> ReferenceUsed {
         ReferenceUsed {
             record_id: reference.record_id,
@@ -67,19 +75,31 @@ impl ReferenceUsed {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EffortFound {
+    /// `power` or `speed`.
     pub quantity: String,
+    /// The effort's length, in seconds.
     pub duration_s: u64,
+    /// The mean over the effort, in `unit`, to four decimal places.
     pub mean: f64,
+    /// `W` for power, or `m/s` for speed.
     pub unit: String,
+    /// When the effort started, a UTC instant such as `2026-01-02T03:04:05.678Z`.
     pub start_at: String,
+    /// When the effort ended, a UTC instant.
     pub end_at: String,
+    /// The ID of the device recording the effort came from.
     pub recording_id: String,
 }
 
+/// The result of `best_mean_efforts`: the highest mean power and speed the workout's
+/// recordings held over each duration.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BestEffortsResult {
+    /// The longest time, in seconds, one reading holds its value. A second no reading holds
+    /// is uncovered, and an effort with an uncovered second does not count.
     pub max_gap_s: u64,
+    /// One best effort for each quantity and duration found.
     pub efforts: Vec<EffortFound>,
     /// Durations with no fully held effort, such as `power 3600 s`.
     pub not_found: Vec<String>,
@@ -129,13 +149,23 @@ pub fn best_mean_efforts(
 
 // ---- time_in_power_zones ----------------------------------------------------------------------
 
+/// The result of `time_in_power_zones`: seconds in each zone of the threshold power in effect
+/// on the workout's day.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PowerZonesResult {
+    /// Seconds in each power zone, lowest zone first. There is one more zone than there are
+    /// boundaries; seven by default.
     pub seconds: Vec<f64>,
+    /// Seconds no reading holds, which are in no zone.
     pub uncovered_seconds: f64,
+    /// The zone boundaries in watts, lowest first, to one decimal place. A value on a boundary
+    /// is in the zone above it.
     pub boundaries_w: Vec<f64>,
+    /// The threshold power reference used.
     pub threshold: ReferenceUsed,
+    /// The longest time, in seconds, one reading holds its value before a second is
+    /// uncovered.
     pub max_gap_s: u64,
 }
 
@@ -191,13 +221,23 @@ fn workout_span_ms(workout: &Value) -> Option<i64> {
     Some(at("end_at")? - at("start_at")?)
 }
 
+/// The result of `time_in_zones_from_maximum_reference`: seconds in each heart-rate zone,
+/// split at fractions of the maximum heart rate in effect on the workout's day.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReferenceZonesResult {
+    /// Seconds in each zone, lowest zone first, to three decimal places.
     pub seconds: Vec<f64>,
+    /// Seconds with no reading close enough, which are in no zone, to three decimal places.
+    /// This includes any time before the first reading.
     pub uncovered_seconds: f64,
+    /// The zone boundaries in beats per minute, lowest first, to one decimal place. A heart
+    /// rate on a boundary is in the zone above it.
     pub boundaries_bpm: Vec<f64>,
+    /// The maximum heart rate reference used.
     pub maximum: ReferenceUsed,
+    /// Where the heart rate came from: `heart_rate recording` or
+    /// `workout heart_rate_samples`.
     pub heart_rate_from: String,
 }
 
@@ -235,23 +275,39 @@ pub fn time_in_zones_from_reference(
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RestingUsed {
+    /// The ID of the resting heart rate measurement.
     pub record_id: String,
+    /// The revision of that record that was used.
     pub revision: u64,
+    /// The resting heart rate, in beats per minute.
     pub bpm: f64,
+    /// When it was measured, a UTC instant such as `2026-01-02T03:04:05.678Z`.
     pub recorded_at: String,
 }
 
+/// The result of `banister_trimp_from_references`: Banister's training impulse (TRIMP) from
+/// the maximum heart rate in effect and the latest measured resting heart rate.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReferenceTrimpResult {
+    /// The training impulse, in arbitrary units, to one decimal place.
     pub load: f64,
+    /// The weighting used, `male` or `female`, chosen by the athlete profile's `sex`.
     pub weighting: String,
+    /// The weighting's coefficient. By default 0.64 for `male` and 0.86 for `female`.
     pub coefficient: f64,
+    /// The weighting's exponent. By default 1.92 for `male` and 1.67 for `female`.
     pub exponent: f64,
+    /// Minutes the heart-rate readings cover, to one decimal place.
     pub covered_minutes: f64,
+    /// Minutes with no reading close enough, which add no load, to one decimal place.
     pub uncovered_minutes: f64,
+    /// The maximum heart rate reference used.
     pub maximum: ReferenceUsed,
+    /// The resting heart rate measurement used.
     pub resting: RestingUsed,
+    /// Where the heart rate came from: `heart_rate recording` or
+    /// `workout heart_rate_samples`.
     pub heart_rate_from: String,
 }
 
@@ -300,18 +356,35 @@ pub fn banister_trimp(
 
 // ---- work_capacity_balance_exponential --------------------------------------------------------
 
+/// The result of `work_capacity_balance_exponential`: how much of the work capacity above
+/// threshold power was left, second by second, in the exponential model (Skiba et al., 2012).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BalanceResult {
+    /// The threshold power reference used.
     pub threshold: ReferenceUsed,
+    /// The work capacity above threshold reference used.
     pub capacity: ReferenceUsed,
+    /// The lowest balance, in kilojoules, to four decimal places.
     pub minimum_balance_kj: f64,
+    /// When the lowest balance came, a UTC instant such as `2026-01-02T03:04:05.678Z`. The
+    /// recording's start when the balance never fell.
     pub minimum_at: String,
+    /// The balance at the end of the recording, in kilojoules, to four decimal places.
     pub final_balance_kj: f64,
+    /// Seconds with a balance below zero, when more than the capacity in effect was spent.
+    /// This means the threshold or the capacity in effect is too low for the athlete.
     pub seconds_below_zero: u64,
+    /// How fast spent work recovers, in seconds: `546 × e^(−0.01 × shortfall) + 316`, to four
+    /// decimal places.
     pub time_constant_s: f64,
+    /// The mean of threshold power minus power over the seconds below threshold, in watts, to
+    /// four decimal places. Zero when no second was below threshold.
     pub mean_shortfall_below_threshold_w: f64,
+    /// Seconds no reading holds. They spend nothing, and recovery goes on through them.
     pub uncovered_seconds: u64,
+    /// The longest time, in seconds, one reading holds its value before a second is
+    /// uncovered.
     pub max_gap_s: u64,
 }
 
@@ -373,9 +446,14 @@ pub fn work_capacity_balance(
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TargetCompared {
+    /// The target's quantity, such as `power`, `heart_rate`, `speed`, or `cadence`.
     pub quantity: String,
+    /// The lowest value within the target, in `unit`.
     pub low: f64,
+    /// The highest value within the target, in `unit`.
     pub high: f64,
+    /// The unit of `low` and `high`. A percent target is turned into the reference's unit;
+    /// one with no reference in effect keeps `%`.
     pub unit: String,
     /// The lap's measured value, when the lap has one.
     pub actual: Option<f64>,
@@ -386,26 +464,46 @@ pub struct TargetCompared {
     pub from_reference: Option<ReferenceUsed>,
 }
 
+/// One planned step compared with the lap in the same place.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BlockCompared {
+    /// The planned block's title. Empty when the block has none.
     pub block: String,
+    /// The lap's label. Absent when no lap is in that place, or the lap has no label.
     pub lap: Option<String>,
+    /// The block's planned duration, in seconds. Absent when the plan gives none.
     pub planned_duration_s: Option<f64>,
+    /// The lap's duration, in seconds, to three decimal places. Absent when no lap is in that
+    /// place, or the lap has no start or end offset.
     pub actual_duration_s: Option<f64>,
+    /// The block's planned distance, in metres. Absent when the plan gives none.
     pub planned_distance_m: Option<f64>,
+    /// The lap's distance, in metres, from its `distance` summary. Absent when the lap has
+    /// none.
     pub actual_distance_m: Option<f64>,
+    /// Each of the block's targets compared with the lap.
     pub targets: Vec<TargetCompared>,
 }
 
+/// The result of `planned_blocks_against_laps`: each planned step of a planned session
+/// against the lap in the same place in the workout that carried it out.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PlanAgainstResult {
+    /// The ID of the completed workout compared.
     pub workout_id: String,
+    /// One entry per planned step, in the order the steps are done. A rounds group repeats
+    /// its blocks once per round.
     pub blocks: Vec<BlockCompared>,
+    /// How many laps come after the last planned step.
     pub laps_without_block: u64,
+    /// How many targets the lap's value was within.
     pub targets_met: u64,
+    /// How many targets the lap's value was outside.
     pub targets_missed: u64,
+    /// How many targets had no lap value to compare, or were percent targets with no
+    /// reference to work them out from.
     pub targets_not_measured: u64,
 }
 

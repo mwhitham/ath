@@ -199,8 +199,8 @@ was released without it (D334).
 - The examples are split by task (records, calculations, app values, picked files,
   the host), each with a README that says how to start an app from it. Five tests in
   each run the examples' code. The Android consumer app is now `mobile/android/example`.
-- The phone crate denies missing documentation, so every call and every type, field,
-  and case it defines has a description in Xcode and Android Studio. Of the core's
-  record and result types, about half have one, and few of their fields and cases do.
+- The phone crate and the core deny missing documentation, so every call, type,
+  field, and case an app sees has a description in Xcode and Android Studio. Each
+  value of a list of allowed values also says how it is stored.
 - `mobile/CONTRIBUTING.md` holds the build, test, and release notes. The main README
   has a "Build an app" section.

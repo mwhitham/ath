@@ -27,7 +27,10 @@ pub const POUND_IN_KG: f64 = 0.45359237;
 /// The athlete profile fields some methods read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Profile {
+    /// The athlete profile's `default_time_zone`, an IANA time zone name such as
+    /// `Europe/London`. Absent when the profile has none.
     pub time_zone: Option<String>,
+    /// The athlete profile's `sex`: `male` or `female`. Absent when the profile does not say.
     pub sex: Option<String>,
     /// Read by the age formula only (D320).
     pub birth_year: Option<i32>,
@@ -37,8 +40,11 @@ pub struct Profile {
 /// rate, and the record it came from.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeriesSample {
+    /// When the sample was taken, in milliseconds since 1970-01-01 UTC.
     pub at_ms: i64,
+    /// The heart rate, in beats per minute.
     pub bpm: f64,
+    /// The record and revision the sample came from.
     pub reference: EvidenceReference,
 }
 
@@ -171,165 +177,276 @@ fn heart_rate_at(samples: &[(i64, f64)], at: i64, max_gap_ms: i64, tolerance_ms:
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Comparison {
+    /// The mean of the compared values, to three decimal places. For a measurement, the
+    /// mean of the earlier daily means, so each day counts once.
     pub mean: f64,
-    /// The sample standard deviation (n − 1) of the compared values.
+    /// The sample standard deviation (n − 1) of the compared values. Absent with fewer
+    /// than two values.
     pub standard_deviation: Option<f64>,
+    /// How many earlier days were compared, for a measurement. Absent for a sleep session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days: Option<u64>,
+    /// How many earlier main sleeps were compared, for a sleep session. Absent for a
+    /// measurement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nights: Option<u64>,
+    /// The start of the compared window. For a measurement, a calendar day, `YYYY-MM-DD`, in
+    /// the result's time zone. For a sleep session, a UTC instant such as
+    /// `2026-01-02T03:04:05.678Z`.
     pub from: String,
+    /// The end of the compared window. For a measurement, the day before the target's day,
+    /// `YYYY-MM-DD`. For a sleep session, the UTC instant the target session started.
     pub to: String,
 }
 
+/// The result of `earlier_window_change`: one day's reading, or one main sleep, against the
+/// athlete's own earlier values from the same source.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct WindowChangeResult {
+    /// The quantity compared, such as `hrv_rmssd` or `resting_heart_rate`. Absent for a sleep
+    /// session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quantity: Option<String>,
+    /// The sleep session field compared, such as `asleep_seconds`. Absent for a measurement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
+    /// The basis of the compared readings, from `field_basis.value`, such as `provider`, or
+    /// `unstated` when the reading names none. Absent for a sleep session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub basis: Option<String>,
     /// The target value: the mean of the target's day so far, or the night.
     pub value: f64,
+    /// How many readings from the target's day, up to and including the target, made `value`.
+    /// Absent for a sleep session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_day_readings: Option<u64>,
+    /// `value` minus `comparison.mean`, in the unit of the value, to three decimal places.
     pub change: f64,
+    /// `change` as a percentage of `comparison.mean`, to one decimal place. Absent when the
+    /// mean is zero.
     pub change_percent: Option<f64>,
-    /// The change in standard deviations of the compared values.
+    /// The change in standard deviations of the compared values. Absent with fewer than
+    /// two compared values, or when their standard deviation is zero.
     pub standardized_change: Option<f64>,
+    /// The earlier values compared against.
     pub comparison: Comparison,
+    /// How many earlier records were compared. For a measurement this counts every reading,
+    /// so it can be more than `comparison.days`.
     pub compared_records: u64,
+    /// The time zone that set the days: the athlete profile's `default_time_zone`, or `UTC`.
+    /// Absent for a sleep session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
 }
 
+/// The result of `drop_after_effort_end`: how far heart rate fell in a set time after the
+/// end of effort.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RecoveryResult {
+    /// `end_bpm` minus `later_bpm`, in beats per minute, to one decimal place.
     pub drop_bpm: f64,
+    /// The heart rate at the end of effort, in beats per minute, to one decimal place.
     pub end_bpm: f64,
+    /// The heart rate the set time after the end of effort (60 seconds by default), in beats
+    /// per minute, to one decimal place.
     pub later_bpm: f64,
+    /// When the effort ended, in milliseconds from the workout start.
     pub end_offset_ms: i64,
+    /// When `later_bpm` was read, in milliseconds from the workout start.
     pub later_offset_ms: i64,
     /// `recovery segment` or `workout end`.
     pub anchor: String,
 }
 
+/// The result of `sleep_regularity_index`: how alike the athlete's sleep and wake times are
+/// on consecutive days, from sleep sessions of one source.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RegularityResult {
     /// −100 (opposite states) to 100 (the same state 24 hours apart).
     pub index: f64,
+    /// How many pairs of consecutive days, both with a sleep session, were compared.
     pub day_pairs: u64,
+    /// How many days of the window had a sleep session.
     pub days_observed: u64,
+    /// The window's length in days.
     pub window_days: u32,
+    /// The window's start, a UTC instant such as `2026-01-02T03:04:05.678Z`.
     pub window_from: String,
+    /// The window's end: the end of the target session, a UTC instant.
     pub window_to: String,
+    /// How many sleep sessions fall inside the window, including the target session.
     pub sessions: u64,
 }
 
+/// Volume load for one movement in a `volume_load` result.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct MovementVolume {
+    /// The movement name, with spaces at either end removed. Absent for the sets that name
+    /// no movement.
     pub movement: Option<String>,
+    /// Repetitions times load for this movement, in kilograms, to three decimal places.
     pub volume: f64,
+    /// How many sets of this movement.
     pub sets: u64,
+    /// How many repetitions of this movement, over every set.
     pub reps: f64,
 }
 
+/// The result of `volume_load`: repetitions times load over every set, in kilograms.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct VolumeResult {
+    /// Repetitions times load over every set, in kilograms, to three decimal places. A pound
+    /// counts as 0.45359237 kg.
     pub volume: f64,
+    /// The unit of `volume`: always `kg`.
     pub weight_unit: String,
+    /// How many sets were read.
     pub sets: u64,
+    /// How many repetitions, over every set.
     pub reps: f64,
+    /// Volume, sets, and repetitions for each movement. Absent when no set names a movement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by_movement: Option<Vec<MovementVolume>>,
+    /// How many sets state no `load_basis`, so their weight was counted as written.
     pub unstated_load_basis_sets: u64,
 }
 
+/// The result of `session_effort_load`: a session-effort rating times the minutes it covers.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EffortLoadResult {
+    /// The rating times the minutes, in arbitrary units, to one decimal place.
     pub load: f64,
+    /// The unit of `load`: always `AU`, for arbitrary units.
     pub unit: String,
+    /// The athlete's effort rating, as reported.
     pub rating: f64,
+    /// The rating scale the report names, such as `0-10`, `CR10`, `1-10`, or `6-20`.
     pub rating_scale: String,
     /// `10-point` or `6-20`. Loads on different scales are never comparable.
     pub scale_family: String,
+    /// The minutes the rating covers, to one decimal place.
     pub duration_minutes: f64,
     /// `report` or `linked workout session`.
     pub duration_from: String,
 }
 
+/// The result of `banister_trimp`: Banister's training impulse (TRIMP) from the heart-rate
+/// samples, resting heart rate, and maximum heart rate fields on the workout.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TrimpResult {
+    /// The training impulse, in arbitrary units, to one decimal place.
     pub load: f64,
+    /// The weighting used, `male` or `female`, chosen by the athlete profile's `sex`.
     pub weighting: String,
+    /// The weighting's coefficient. By default 0.64 for `male` and 0.86 for `female`.
     pub coefficient: f64,
+    /// The weighting's exponent. By default 1.92 for `male` and 1.67 for `female`.
     pub exponent: f64,
+    /// Minutes the heart-rate samples cover, to one decimal place.
     pub covered_minutes: f64,
+    /// Minutes with no sample close enough, which add no load, to one decimal place.
     pub uncovered_minutes: f64,
 }
 
+/// The result of `time_in_zones`: seconds in each heart-rate zone, split at fractions of a
+/// maximum heart rate field on the workout.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ZonesResult {
+    /// Seconds in each zone, lowest zone first, to three decimal places.
     pub seconds: Vec<f64>,
+    /// Seconds with no sample close enough, which are in no zone, to three decimal places.
     pub uncovered_seconds: f64,
+    /// The zone boundaries in beats per minute, lowest first, to one decimal place. A heart
+    /// rate on a boundary is in the zone above it.
     pub boundaries_bpm: Vec<f64>,
+    /// The maximum heart rate read from the workout, in beats per minute.
     pub maximum_heart_rate_bpm: f64,
 }
 
+/// The result of `lowest_rolling_mean`: the lowest mean heart rate over a window of set
+/// length (5 minutes by default).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RestingResult {
+    /// The lowest window mean, in beats per minute, to one decimal place.
     pub bpm: f64,
+    /// Where the lowest window starts, in milliseconds from the start of the record's own
+    /// samples, such as a workout's `heart_rate_samples`. Absent for a sleep session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_start_offset_ms: Option<i64>,
+    /// Where the lowest window starts, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+    /// Present only for a sleep session.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_start_at: Option<String>,
+    /// The window length, in minutes.
     pub window_minutes: f64,
+    /// How many samples made the lowest mean.
     pub samples_in_window: u64,
+    /// How many samples were read in all.
     pub samples_read: u64,
 }
 
+/// The result of `sleep_efficiency`: the share of time in bed spent asleep.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EfficiencyResult {
+    /// Time asleep divided by time in bed, from 0 to 1, to four decimal places.
     pub efficiency: f64,
+    /// The same share as a percentage, to one decimal place.
     pub percent: f64,
+    /// The time asleep read, in seconds.
     pub asleep_seconds: f64,
+    /// The time in bed read, in seconds.
     pub in_bed_seconds: f64,
 }
 
+/// The result of `sleep_stage_split`: sleep stage minutes with awake time kept apart.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct StageSplitResult {
+    /// Each stage name with its minutes, as the source supplied them.
     pub stages: crate::json::JsonObject,
+    /// Minutes in every stage except the one named `awake`.
     pub asleep_minutes: f64,
+    /// Minutes in the stage named `awake`, in any letter case.
     pub awake_minutes: f64,
+    /// Asleep and awake minutes together.
     pub total_minutes: f64,
     /// Each sleep stage as a percentage of asleep minutes.
     pub percent_of_asleep: crate::json::JsonObject,
 }
 
+/// The result of `sleep_clock_times`: when a sleep session started, reached its midpoint, and
+/// ended, in UTC and in local time.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ClockTimesResult {
+    /// The session start, a UTC instant such as `2026-01-02T03:04:05.678Z`.
     pub start_at: String,
+    /// The instant halfway between start and end, in UTC.
     pub midpoint_at: String,
+    /// The session end, a UTC instant.
     pub end_at: String,
+    /// The start in local time with its UTC offset, such as `2026-01-01T23:30:00-05:00`.
     pub local_start: String,
+    /// The midpoint in local time with its UTC offset.
     pub local_midpoint: String,
+    /// The end in local time with its UTC offset.
     pub local_end: String,
+    /// The zone used for local times: an IANA name such as `Europe/London`, a fixed offset
+    /// such as `+01:00`, or `UTC`.
     pub time_zone: String,
     /// `athlete_profile.default_time_zone`, `source offset`, or `utc`.
     pub time_zone_basis: String,
+    /// Hours from start to end, to two decimal places. This includes time awake.
     pub duration_hours: f64,
 }
 

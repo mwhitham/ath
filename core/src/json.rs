@@ -33,6 +33,7 @@ pub struct JsonObject(pub Map<String, Value>);
 pub struct JsonValue(pub Value);
 
 impl JsonObject {
+    /// An empty object.
     pub fn new() -> Self {
         JsonObject(Map::new())
     }
@@ -113,6 +114,7 @@ impl From<JsonValue> for Value {
 /// A JSON text could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JsonError {
+    /// What was wrong with the text.
     pub message: String,
 }
 

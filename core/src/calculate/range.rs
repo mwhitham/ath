@@ -39,19 +39,24 @@ pub const MAX_RUNTIME_INPUTS: usize = 100_000;
 pub const MAX_RECEIPT_REFERENCES: usize = 1_000;
 
 macro_rules! named_enum {
-    ($(#[$meta:meta])* pub enum $name:ident { $($variant:ident = $text:literal),* $(,)? }) => {
+    ($(#[$meta:meta])* pub enum $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $text:literal),* $(,)? }) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
         $(#[$meta])*
-        pub enum $name { $($variant),* }
+        pub enum $name {
+            $($(#[$variant_meta])* $variant),*
+        }
 
         impl $name {
+            /// Every value, in published order.
             pub const ALL: &'static [$name] = &[$($name::$variant),*];
 
+            /// The value's name, as `ath calculate` writes it.
             pub fn as_str(self) -> &'static str {
                 match self { $($name::$variant => $text),* }
             }
 
+            /// The value with this name, or `None`.
             pub fn parse(text: &str) -> Option<Self> {
                 match text { $($text => Some($name::$variant),)* _ => None }
             }
@@ -74,13 +79,29 @@ named_enum! {
     /// A named range calculation.
     #[cfg_attr(feature = "uniffi", uniffi(name = "CalculationOperation"))]
     pub enum Operation {
+        /// Count, minimum, maximum, mean, sum, and standard deviation for each source.
+        /// Written as `summary`.
         Summary = "summary",
+        /// Mean and standard deviation for each source, with day means when a time zone is known.
+        /// Written as `baseline`.
         Baseline = "baseline",
+        /// The least-squares slope per day for each source.
+        /// Written as `trend`.
         Trend = "trend",
+        /// The calendar days with and without a reading, for each source.
+        /// Written as `coverage`.
         Coverage = "coverage",
+        /// Two sources' summaries and the difference between their means.
+        /// Written as `compare-sources`.
         CompareSources = "compare-sources",
+        /// The Pearson correlation of two quantities' same-day means.
+        /// Written as `correlation`.
         Correlation = "correlation",
+        /// The change in mean from the first half of one workout to the second half.
+        /// Written as `workout-drift`.
         WorkoutDrift = "workout-drift",
+        /// A summary for each exact provider reporting period, such as an Oura sleep day.
+        /// Written as `provider-period-summary`.
         ProviderPeriodSummary = "provider-period-summary",
     }
 }
@@ -89,9 +110,17 @@ named_enum! {
     /// Which typed rows a calculation reads.
     #[cfg_attr(feature = "uniffi", uniffi(name = "CalculationRecordKind"))]
     pub enum RecordKind {
+        /// Point measurements and measurement samples.
+        /// Written as `measurement`.
         Measurement = "measurement",
+        /// A provider's composite scores, such as a recovery or readiness score.
+        /// Written as `provider-score`.
         ProviderScore = "provider-score",
+        /// A provider's reported totals or durations, such as active energy.
+        /// Written as `provider-summary`.
         ProviderSummary = "provider-summary",
+        /// Summaries a sleep or workout session reported, read only by `provider-period-summary`.
+        /// Written as `session-summary`.
         SessionSummary = "session-summary",
     }
 }
@@ -100,9 +129,15 @@ named_enum! {
     /// Calendar grouping for summary and baseline.
     #[cfg_attr(feature = "uniffi", uniffi(name = "CalculationGroup"))]
     pub enum Group {
+        /// No grouping: one result for the whole window.
+        /// Written as `none`.
         None = "none",
+        /// Written as `day`.
         Day = "day",
+        /// Calendar weeks that start on Monday.
+        /// Written as `week`.
         Week = "week",
+        /// Written as `month`.
         Month = "month",
     }
 }
@@ -112,31 +147,48 @@ named_enum! {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[cfg_attr(feature = "uniffi", uniffi(name = "RangeRequest"))]
 pub struct CalculateOptions {
+    /// The calculation to run.
     pub operation: Operation,
     /// A measurement quantity, provider metric, or summary type.
     pub quantity: String,
+    /// Which kind of record to read.
     pub record_kind: RecordKind,
+    /// The provider reporting period type to group by, such as `oura_sleep_day`.
+    /// Required for `provider-period-summary` and refused for every other operation.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub provider_period_type: Option<ProviderReportingPeriodType>,
+    /// Read only this source, by its record ID. Required for `compare-sources`.
+    /// Absent reads every source that is not manual.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub source_id: Option<String>,
+    /// The second source, by its record ID. Required for `compare-sources`. For
+    /// `correlation`, the source of `other_quantity`.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub compare_source_id: Option<String>,
+    /// The second quantity. Required for `correlation`.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub other_quantity: Option<String>,
+    /// The record ID of the workout session to read. Required for `workout-drift`.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub workout_session_id: Option<String>,
     /// A calendar day (`YYYY-MM-DD`) or an exact UTC instant.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub from: Option<String>,
+    /// The end of the window: a calendar day (`YYYY-MM-DD`) or an exact UTC instant.
+    /// Absent means no end.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub to: Option<String>,
+    /// The IANA time zone name for calendar days, such as `Europe/London`. Absent
+    /// uses the athlete profile's default time zone.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub time_zone: Option<String>,
+    /// The calendar grouping for `summary` and `baseline`.
     pub group: Group,
 }
 
 impl CalculateOptions {
+    /// A request for `operation` on `quantity` that reads measurements from every
+    /// source, with no dates, no time zone, and no grouping.
     pub fn new(operation: Operation, quantity: impl Into<String>) -> Self {
         CalculateOptions {
             operation,
@@ -159,10 +211,15 @@ impl CalculateOptions {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReceiptRange {
+    /// The start of the window read, included: a calendar day (`YYYY-MM-DD`) or a UTC
+    /// instant. For `workout-drift`, the workout's start. Absent when the window has no start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+    /// The end of the window read, included: a calendar day (`YYYY-MM-DD`) or a UTC
+    /// instant. For `workout-drift`, the workout's end. Absent when the window has no end.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
+    /// The IANA time zone name used for calendar days. Absent when none was used.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
 }
@@ -171,6 +228,7 @@ pub struct ReceiptRange {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReceiptInput {
+    /// The number of records used.
     pub record_count: u64,
     /// The exact record revisions used, in input order, at most 1,000.
     pub record_references: Vec<EvidenceReference>,
@@ -183,18 +241,28 @@ pub struct ReceiptInput {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NumericSummary {
+    /// The number of values.
     pub count: u64,
+    /// The smallest value, in the receipt's unit.
     pub minimum: f64,
+    /// The largest value, in the receipt's unit.
     pub maximum: f64,
+    /// The mean of the values.
     pub mean: f64,
+    /// The sum of the values.
     pub sum: f64,
+    /// The population standard deviation of the values.
     pub standard_deviation: f64,
 }
 
+/// The summary of one calendar period, for `summary` or `baseline` with a grouping.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct GroupSummary {
+    /// The period: a day (`YYYY-MM-DD`), the Monday that starts a week (`YYYY-MM-DD`),
+    /// or a month (`YYYY-MM`).
     pub period: String,
+    /// The summary of the values in the period.
     #[serde(flatten)]
     pub summary: NumericSummary,
 }
@@ -204,36 +272,55 @@ pub struct GroupSummary {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct DailySummary {
+    /// The IANA time zone name that set the calendar days.
     pub time_zone: String,
+    /// The number of calendar days with at least one value.
     pub days: u64,
+    /// The mean of the day means, rounded to four decimal places.
     pub mean: f64,
+    /// The population standard deviation of the day means, rounded to four decimal places.
     pub standard_deviation: f64,
 }
 
+/// One source's result for `summary` or `baseline`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(untagged)]
 pub enum SourceSummary {
+    /// One summary for the whole window, when the request has no grouping.
     Whole {
+        /// The source's record ID.
         source_id: String,
+        /// The summary with every value counted once.
         #[serde(flatten)]
         summary: NumericSummary,
+        /// The summary of calendar-day means. Present only for `baseline` when a time
+        /// zone is known.
         #[serde(skip_serializing_if = "Option::is_none")]
         daily: Option<DailySummary>,
     },
+    /// One summary for each calendar period, when the request names a grouping.
     Grouped {
+        /// The source's record ID.
         source_id: String,
+        /// The summaries, one for each period with a value, in date order.
         groups: Vec<GroupSummary>,
     },
 }
 
+/// One source's result for `trend`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SourceTrend {
+    /// The source's record ID.
     pub source_id: String,
+    /// The number of values the line is fitted to.
     pub count: u64,
+    /// The fitted change per day, in the receipt's unit, rounded to four decimal places.
     pub slope_per_day: f64,
+    /// The value of the earliest input.
     pub first_value: f64,
+    /// The value of the latest input.
     pub last_value: f64,
     /// Days from the first to the last input.
     pub days_spanned: f64,
@@ -242,32 +329,47 @@ pub struct SourceTrend {
     pub slope_standard_error: Option<f64>,
 }
 
+/// One source's result for `coverage`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SourceCoverage {
+    /// The source's record ID.
     pub source_id: String,
+    /// The first calendar day checked, `YYYY-MM-DD`. Absent when no day was checked.
     pub first_date: Option<String>,
+    /// The last calendar day checked, `YYYY-MM-DD`. Absent when no day was checked.
     pub last_date: Option<String>,
+    /// The number of calendar days checked.
     pub days_expected: u64,
+    /// The number of calendar days with at least one reading.
     pub days_present: u64,
+    /// The checked days with no reading, `YYYY-MM-DD`, in date order.
     pub missing_dates: Vec<String>,
     /// `days_present / days_expected`.
     pub coverage_ratio: f64,
 }
 
+/// One source's summary, for `compare-sources`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NamedSummary {
+    /// The source's record ID.
     pub source_id: String,
+    /// The summary with every value of the source counted once.
     #[serde(flatten)]
     pub summary: NumericSummary,
 }
 
+/// The result of `compare-sources`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CompareSourcesResult {
+    /// The summary of the first source, the request's `source_id`.
     pub source: NamedSummary,
+    /// The summary of the second source, the request's `compare_source_id`.
     pub comparison_source: NamedSummary,
+    /// The first source's mean minus the second source's mean, over all values, rounded
+    /// to four decimal places. The values are not paired by day.
     pub mean_difference: f64,
     /// The mean of daily differences on days both sources read, when a time
     /// zone is known (D244).
@@ -275,69 +377,101 @@ pub struct CompareSourcesResult {
     pub paired: Option<PairedComparison>,
 }
 
+/// The difference between two sources on the calendar days both have values.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PairedComparison {
+    /// The IANA time zone name that set the calendar days.
     pub time_zone: String,
+    /// The number of calendar days on which both sources have values.
     pub days: u64,
     /// Null when no day has both sources.
     pub mean_difference: Option<f64>,
 }
 
+/// The result of `correlation`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CorrelationResult {
+    /// The second quantity, compared with the receipt's `quantity`.
     pub other_quantity: String,
+    /// The number of calendar days with values of both quantities.
     pub paired_day_count: u64,
     /// Null when fewer than three days pair or a side does not vary.
     pub correlation: Option<f64>,
+    /// The calendar days with values of both quantities, `YYYY-MM-DD`, in date order.
     pub paired_dates: Vec<String>,
     /// Why the correlation is null.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
 
+/// One source's result for `workout-drift`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(untagged)]
 pub enum SourceDrift {
+    /// Both halves of the workout have samples from this source.
     Available {
+        /// The source's record ID.
         source_id: String,
+        /// Always true.
         available: bool,
+        /// The mean of the samples in the first half, rounded to four decimal places.
         first_half_mean: f64,
+        /// The mean of the samples in the second half, rounded to four decimal places.
         second_half_mean: f64,
+        /// The second half's mean minus the first half's mean, rounded to four decimal
+        /// places.
         change: f64,
+        /// The change as a percentage of the first half's mean, rounded to four decimal
+        /// places.
         change_percentage: f64,
+        /// The number of samples in the first half.
         first_half_count: u64,
+        /// The number of samples in the second half.
         second_half_count: u64,
     },
+    /// One half of the workout has no samples from this source.
     Unavailable {
+        /// The source's record ID.
         source_id: String,
+        /// Always false.
         available: bool,
+        /// Why there is no result, such as `one half has no samples`.
         reason: String,
     },
 }
 
+/// The result of `workout-drift`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct WorkoutDriftResult {
+    /// The record ID of the workout session read.
     pub workout_session_id: String,
+    /// One result for each source with samples inside the workout.
     pub sources: Vec<SourceDrift>,
 }
 
+/// The summary of one provider reporting period.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PeriodSummary {
     /// The provider period exactly as stored.
     pub provider_period: crate::json::JsonValue,
+    /// The summary of the values in the period.
     #[serde(flatten)]
     pub summary: NumericSummary,
 }
 
+/// One source's result for `provider-period-summary`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SourcePeriods {
+    /// The source's record ID.
     pub source_id: String,
+    /// One summary for each stored period, ordered by the period's provider date, else
+    /// its start, else its provider ID.
     pub periods: Vec<PeriodSummary>,
 }
 
@@ -346,12 +480,19 @@ pub struct SourcePeriods {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(untagged)]
 pub enum CalculationResult {
+    /// The results of `summary` or `baseline`, one for each source.
     Summaries(Vec<SourceSummary>),
+    /// The results of `trend`, one for each source.
     Trends(Vec<SourceTrend>),
+    /// The results of `coverage`, one for each source.
     Coverage(Vec<SourceCoverage>),
+    /// The result of `compare-sources`.
     CompareSources(CompareSourcesResult),
+    /// The result of `correlation`.
     Correlation(CorrelationResult),
+    /// The result of `workout-drift`.
     WorkoutDrift(WorkoutDriftResult),
+    /// The results of `provider-period-summary`, one for each source.
     ProviderPeriods(Vec<SourcePeriods>),
 }
 
@@ -359,17 +500,30 @@ pub enum CalculationResult {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CalculationReceipt {
+    /// The version of the calculation rules that made the receipt, such as `ath-runtime-v2`.
     pub calculation_version: String,
+    /// The calculation that ran.
     pub operation: Operation,
+    /// The kind of record read.
     pub record_kind: RecordKind,
+    /// The method in words, such as `count, minimum, maximum, mean, and sum per source`.
     pub method: String,
+    /// The measurement quantity, provider metric, or summary type read.
     pub quantity: String,
+    /// The standard unit of the values read, such as `ms` or `bpm`.
     pub unit: String,
+    /// The window read, and the time zone used for calendar days.
     pub range: ReceiptRange,
+    /// The record IDs of the sources the inputs came from, sorted.
     pub sources: Vec<String>,
+    /// How many records were used, and which revisions.
     pub input: ReceiptInput,
+    /// What the calculation left out, in words, such as `manual sources excluded`.
     pub exclusions: Vec<String>,
+    /// The operation's own result.
     pub result: CalculationResult,
+    /// The provider reporting period type that `provider-period-summary` grouped by.
+    /// Absent for every other operation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_period_type: Option<ProviderReportingPeriodType>,
 }

@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub struct EmbeddedFile {
     /// The path below `skills/` or `mappings/`, with `/` separators.
     pub path: &'static str,
+    /// The file's contents.
     pub bytes: &'static [u8],
 }
 
@@ -67,7 +68,9 @@ pub fn shipped_calculation_names() -> Vec<&'static str> {
 /// A frontmatter value: text, or one nested level of `key: value` pairs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FrontmatterValue {
+    /// A `key: value` line's value, with one pair of surrounding quotes removed.
     Text(String),
+    /// The indented `key: value` pairs under a key that has no value of its own.
     Map(BTreeMap<String, String>),
 }
 

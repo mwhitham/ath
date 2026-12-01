@@ -23,7 +23,9 @@ pub const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 /// One step in the location of an issue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PathSegment {
+    /// A field of an object, by name.
     Key(String),
+    /// A position in a list, from 0.
     Index(usize),
 }
 
@@ -51,18 +53,28 @@ impl From<usize> for PathSegment {
 /// The kind of validation issue. The names match the published issue codes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssueCode {
+    /// The value has the wrong JSON type, or is missing (`invalid_type`).
     InvalidType,
+    /// The value is not one of the allowed values (`invalid_value`).
     InvalidValue,
+    /// The value matches none of the allowed shapes (`invalid_union`).
     InvalidUnion,
+    /// A key of a free-form object is not allowed (`invalid_key`).
     InvalidKey,
+    /// A string does not have the required format, such as a UTC instant (`invalid_format`).
     InvalidFormat,
+    /// A number, string, or list is below its minimum (`too_small`).
     TooSmall,
+    /// A number, string, or list is above its maximum (`too_big`).
     TooBig,
+    /// An object has fields its shape does not allow (`unrecognized_keys`).
     UnrecognizedKeys,
+    /// A rule across fields failed, such as an end before its start (`custom`).
     Custom,
 }
 
 impl IssueCode {
+    /// The published issue code, such as `invalid_type`.
     pub fn as_str(self) -> &'static str {
         match self {
             IssueCode::InvalidType => "invalid_type",
@@ -89,8 +101,11 @@ impl IssueCode {
 /// One validation problem with its location.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Issue {
+    /// Where the problem is, from the top of the checked value.
     pub path: Vec<PathSegment>,
+    /// The kind of problem, as the npm client's validator names it.
     pub code: IssueCode,
+    /// The message, as the npm client's validator writes it.
     pub message: String,
 }
 
@@ -104,6 +119,7 @@ impl Issue {
         }
     }
 
+    /// The issue as `{"path": [...], "code": ..., "message": ...}`.
     pub fn to_json(&self) -> Value {
         let path: Vec<Value> = self
             .path
@@ -120,10 +136,12 @@ impl Issue {
 /// A value did not match its shape. The first issue is the one shown to a person.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValidationError {
+    /// Every problem found, in the published order.
     pub issues: Vec<Issue>,
 }
 
 impl ValidationError {
+    /// One `custom` problem at `path`.
     pub fn single(path: Vec<PathSegment>, message: impl Into<String>) -> Self {
         ValidationError { issues: vec![Issue { path, code: IssueCode::Custom, message: message.into() }] }
     }
@@ -150,6 +168,7 @@ impl std::fmt::Display for ValidationError {
 
 impl std::error::Error for ValidationError {}
 
+/// A shape that lives for the whole program.
 pub type SchemaRef = &'static Schema;
 
 /// A string format with a fixed published pattern.
@@ -163,57 +182,91 @@ pub enum StringFormat {
 
 /// One check on a value that already has the right type.
 pub enum Check {
+    /// A string has at least this many characters.
     MinLength(usize),
+    /// A string has at most this many characters.
     MaxLength(usize),
+    /// A string has this format.
     Format(StringFormat),
     /// A regular-expression check. `source` is the published pattern; `test` is
     /// the equivalent hand-written test.
     Pattern {
+        /// The published regular expression.
         source: &'static str,
+        /// The test that accepts the same strings.
         test: fn(&str) -> bool,
+        /// The message when the test fails.
         message: &'static str,
     },
     /// A string refinement that does not appear in JSON Schema.
     StringRefine {
+        /// The test a valid string passes.
         test: fn(&str) -> bool,
+        /// The message when the test fails.
         message: &'static str,
     },
+    /// A number is at least, or more than, `value`.
     Minimum {
+        /// The limit.
         value: f64,
+        /// True when the limit itself is allowed.
         inclusive: bool,
     },
+    /// A number is at most, or less than, `value`.
     Maximum {
+        /// The limit.
         value: f64,
+        /// True when the limit itself is allowed.
         inclusive: bool,
     },
+    /// A list has at most this many items.
     MaxItems(usize),
     /// A refinement over the whole value. It appends issues with paths
     /// relative to the value.
     Refine(fn(&Value, &mut Vec<Issue>)),
 }
 
+/// The JSON type a shape accepts.
 pub enum Kind {
+    /// A string.
     String,
+    /// A number.
     Number {
+        /// True when only whole numbers are allowed.
         integer: bool,
     },
+    /// `true` or `false`.
     Boolean,
+    /// `null`.
     Null,
+    /// One of these strings.
     Enum(&'static [&'static str]),
+    /// Exactly this string.
     Literal(&'static str),
+    /// An object with these fields and no others.
     Object {
+        /// The fields, in published order.
         fields: Vec<Field>,
     },
+    /// A list whose items have this shape.
     Array(SchemaRef),
+    /// An object whose keys and values each have one shape.
     Record {
+        /// The shape of every key.
         key: SchemaRef,
+        /// The shape of every value.
         value: SchemaRef,
     },
+    /// A value that matches any one of these shapes.
     Union(Vec<SchemaRef>),
+    /// An object whose shape is chosen by the string in one field.
     Discriminated {
+        /// The field that names the shape.
         key: &'static str,
+        /// Each allowed name and its shape.
         options: Vec<(&'static str, SchemaRef)>,
     },
+    /// `null`, or a value with this shape.
     Nullable(SchemaRef),
     /// Any JSON value (`z.json()`).
     Json,
@@ -221,15 +274,23 @@ pub enum Kind {
     ExtensionValue,
 }
 
+/// One field of an object shape.
 pub struct Field {
+    /// The field's JSON name.
     pub name: &'static str,
+    /// The field's shape.
     pub schema: SchemaRef,
+    /// True when the field may be absent.
     pub optional: bool,
 }
 
+/// A published shape: a JSON type, its checks, and an optional description.
 pub struct Schema {
+    /// The JSON type.
     pub kind: Kind,
+    /// The checks a value of that type must pass, in order.
     pub checks: Vec<Check>,
+    /// The description the published JSON Schema carries.
     pub description: Option<&'static str>,
     /// The published schema lists this description before the type. The
     /// original wrapped the field after describing it.
@@ -237,19 +298,23 @@ pub struct Schema {
 }
 
 impl Schema {
+    /// A shape of this type with no checks.
     pub const fn new(kind: Kind) -> Self {
         Schema { kind, checks: Vec::new(), description: None, description_first: false }
     }
 
+    /// This shape with one more check.
     pub fn check(mut self, check: Check) -> Self {
         self.checks.push(check);
         self
     }
 
+    /// This shape with a rule over the whole value.
     pub fn refine(self, refine: fn(&Value, &mut Vec<Issue>)) -> Self {
         self.check(Check::Refine(refine))
     }
 
+    /// This shape with a description.
     pub fn describe(mut self, description: &'static str) -> Self {
         self.description = Some(description);
         self
@@ -262,6 +327,7 @@ impl Schema {
         self
     }
 
+    /// An object shape's fields, or none for any other shape.
     pub fn fields(&self) -> &[Field] {
         match &self.kind {
             Kind::Object { fields } => fields,
@@ -313,6 +379,7 @@ impl Schema {
         }
     }
 
+    /// Check a value, and return every issue when it does not match.
     pub fn validate(&'static self, value: &Value) -> Result<(), ValidationError> {
         let issues = self.issues(value);
         if issues.is_empty() {
@@ -325,6 +392,7 @@ impl Schema {
 
 /// A type with a published shape.
 pub trait Shape {
+    /// The type's shape.
     fn schema() -> SchemaRef;
 }
 
@@ -756,32 +824,39 @@ pub fn custom(issues: &mut Vec<Issue>, path: &[&str], message: impl Into<String>
 
 // ---- Shape constructors -------------------------------------------------
 
+/// Any string.
 pub fn string() -> Schema {
     Schema::new(Kind::String)
 }
 
+/// Any number.
 pub fn number() -> Schema {
     Schema::new(Kind::Number { integer: false })
 }
 
+/// Any whole number.
 pub fn integer() -> Schema {
     Schema::new(Kind::Number { integer: true })
 }
 
+/// At least `value`.
 pub fn min(value: f64) -> Check {
     Check::Minimum { value, inclusive: true }
 }
 
+/// At most `value`.
 pub fn max(value: f64) -> Check {
     Check::Maximum { value, inclusive: true }
 }
 
+/// More than `value`.
 pub fn above(value: f64) -> Check {
     Check::Minimum { value, inclusive: false }
 }
 
 macro_rules! static_schema {
     ($name:ident, $build:expr) => {
+        #[doc = concat!("The shared `", stringify!($name), "` shape: `", stringify!($build), "`.")]
         pub fn $name() -> SchemaRef {
             static SCHEMA: LazyLock<Schema> = LazyLock::new(|| $build);
             &SCHEMA
@@ -927,13 +1002,17 @@ macro_rules! model_enum {
         }
 
         impl $name {
+            /// Every value, in published order.
             pub const ALL: &'static [$name] = &[$($name::$variant),*];
+            /// Every value's stored name, in published order.
             pub const NAMES: &'static [&'static str] = &[$($text),*];
 
+            /// The value's stored name.
             pub fn as_str(self) -> &'static str {
                 match self { $($name::$variant => $text),* }
             }
 
+            /// The value with this stored name, or `None`.
             pub fn parse(text: &str) -> Option<Self> {
                 match text { $($text => Some($name::$variant),)* _ => None }
             }

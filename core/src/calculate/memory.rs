@@ -149,6 +149,7 @@ pub struct SnapshotBuilder {
 }
 
 impl SnapshotBuilder {
+    /// An empty builder.
     pub fn new() -> Self {
         SnapshotBuilder::default()
     }
@@ -158,6 +159,7 @@ impl SnapshotBuilder {
         self.entries.len()
     }
 
+    /// True when no record has been added.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -220,6 +222,7 @@ impl RecordSnapshot {
         self.entries.len()
     }
 
+    /// True when no record was supplied.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

@@ -88,6 +88,8 @@ pub struct Components {
 }
 
 impl Components {
+    /// An empty set of shapes. A reference to a named shape is `prefix` followed by the
+    /// shape's name.
     pub fn new(prefix: &str) -> Components {
         Components { definitions: Definitions { prefix: Some(prefix.to_string()), ..Definitions::default() } }
     }
