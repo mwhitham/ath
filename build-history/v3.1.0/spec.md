@@ -1,6 +1,6 @@
 # Athletic Standard 3.1.0 — the library for iPhone and Android apps
 
-Status: **built; not released.** The decisions are D325–D334 in
+Status: **built; not released.** The decisions are D325–D335 in
 [decisions.md](decisions.md). The approved plan is
 [mobile-library-plan.md](appendix/mobile-library-plan.md). Progress is in
 [progress.md](progress.md), and the evidence in
@@ -33,6 +33,9 @@ In 3.1.0:
   Swift package is this repository, installed by version.
 - App guides for Swift and Android, with tested examples that are starting points for
   an app.
+- A calendar-day bound on any range calculation covers the whole day in a time zone
+  (D335).
+- The `zip` library moves from 2.6 to 9.9 for its security fixes.
 - Version 3.1.0 and migration step 9 (section 2).
 
 Not in 3.1.0:

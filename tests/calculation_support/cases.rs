@@ -38,7 +38,39 @@ pub fn all() -> Vec<Case> {
         workouts(),
         one_record_lookups(),
         receipt_cap(),
+        day_bounds(),
     ]
+}
+
+/// A calendar-day bound on a calculation without calendar grouping covers that
+/// whole day, in the request's time zone or else the profile's (D335). Exact
+/// instants stay as given.
+fn day_bounds() -> Case {
+    let summary = |extra: Value| {
+        let mut request = json!({ "operation": "summary", "quantity": "hrv_rmssd" });
+        request.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        calculate(request)
+    };
+    Case {
+        name: "calendar-day bounds",
+        records: vec![
+            json!({ "id": "profile", "record_type": "athlete_profile", "default_time_zone": "America/Chicago" }),
+            // 1 October 22:00 in Chicago.
+            point("before", "hrv_rmssd", "2026-10-02T03:00:00.000Z", 40.0),
+            point("first", "hrv_rmssd", "2026-10-02T06:00:00.000Z", 50.0),
+            // 3 October 22:00 in Chicago.
+            point("last", "hrv_rmssd", "2026-10-04T03:00:00.000Z", 60.0),
+            point("after", "hrv_rmssd", "2026-10-04T06:00:00.000Z", 70.0),
+        ],
+        requests: vec![
+            summary(json!({ "from": "2026-10-02", "to": "2026-10-03" })),
+            summary(json!({ "from": "2026-10-02", "to": "2026-10-03", "time_zone": "UTC" })),
+            summary(json!({ "to": "2026-10-03" })),
+            summary(json!({ "from": "2026-10-02T06:00:00.000Z", "to": "2026-10-04T03:00:00.000Z" })),
+            calculate(json!({ "operation": "baseline", "quantity": "hrv_rmssd", "from": "2026-10-02" })),
+            calculate(json!({ "operation": "trend", "quantity": "hrv_rmssd", "to": "2026-10-03" })),
+        ],
+    }
 }
 
 /// Equal times, deleted records, a deleted source, a manual source, and a

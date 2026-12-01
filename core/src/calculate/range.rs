@@ -22,7 +22,7 @@ use serde::Serialize;
 use super::definition::shipped_method;
 use super::reader::{CalculationReader, InputRequest, PeriodRequest, RangeInput as Input};
 use super::record::parse_millis;
-use crate::calendar::{resolve_calendar_range_with, CalendarRangeRequest};
+use crate::calendar::{looks_like_calendar_date, resolve_calendar_range_with, CalendarRangeRequest};
 use crate::error::{Error, Result};
 use crate::json::{self, Value};
 use crate::model::{point_measurement_unit, series_quantity_unit, EvidenceReference, PointMeasurementType};
@@ -171,15 +171,17 @@ pub struct CalculateOptions {
     /// The record ID of the workout session to read. Required for `workout-drift`.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub workout_session_id: Option<String>,
-    /// A calendar day (`YYYY-MM-DD`) or an exact UTC instant.
+    /// The start of the window: a calendar day (`YYYY-MM-DD`), read from its first
+    /// moment in the time zone, or an exact UTC instant. Absent means no start.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub from: Option<String>,
-    /// The end of the window: a calendar day (`YYYY-MM-DD`) or an exact UTC instant.
-    /// Absent means no end.
+    /// The end of the window: a calendar day (`YYYY-MM-DD`), read to its last moment in
+    /// the time zone, or an exact UTC instant. Absent means no end.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub to: Option<String>,
     /// The IANA time zone name for calendar days, such as `Europe/London`. Absent
-    /// uses the athlete profile's default time zone.
+    /// uses the athlete profile's default time zone. A calendar day with neither is
+    /// refused.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub time_zone: Option<String>,
     /// The calendar grouping for `summary` and `baseline`.
@@ -211,12 +213,14 @@ impl CalculateOptions {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReceiptRange {
-    /// The start of the window read, included: a calendar day (`YYYY-MM-DD`) or a UTC
-    /// instant. For `workout-drift`, the workout's start. Absent when the window has no start.
+    /// The start of the window read, included: a UTC instant, or for a provider period
+    /// summary the day given. For `workout-drift`, the workout's start. Absent when the
+    /// window has no start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
-    /// The end of the window read, included: a calendar day (`YYYY-MM-DD`) or a UTC
-    /// instant. For `workout-drift`, the workout's end. Absent when the window has no end.
+    /// The end of the window read, included: a UTC instant, or for a provider period
+    /// summary the day given. For `workout-drift`, the workout's end. Absent when the
+    /// window has no end.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
     /// The IANA time zone name used for calendar days. Absent when none was used.
@@ -594,22 +598,28 @@ pub fn calculate<R: CalculationReader>(reader: &R, options: &CalculateOptions) -
     if operation == Operation::Correlation && options.other_quantity.is_none() {
         return Err(Error::other("correlation needs --other-quantity").into());
     }
-    let needs_calendar = !period_summary
-        && operation != Operation::WorkoutDrift
+    // A provider period summary compares provider dates, and a workout drift reads one
+    // session, so neither turns a bound into instants.
+    let instant_range = !period_summary && operation != Operation::WorkoutDrift;
+    let needs_calendar = instant_range
         && (options.group != Group::None || operation == Operation::Coverage || operation == Operation::Correlation);
-    let (from, to, time_zone) = if needs_calendar {
+    // A calendar-day bound covers that whole day in the request's time zone, else the
+    // profile's (D335). An exact instant stays as given.
+    let day_bound = instant_range
+        && [&options.from, &options.to].into_iter().flatten().any(|bound| looks_like_calendar_date(bound));
+    let (from, to, time_zone) = if needs_calendar || day_bound {
         let range = resolve_calendar_range_with(
             &CalendarRangeRequest {
                 from: options.from.clone(),
                 to: options.to.clone(),
                 time_zone: options.time_zone.clone(),
-                raw: false,
+                raw: !needs_calendar,
             },
             || reader.saved_time_zone(),
         )?;
         (range.from, range.to, range.time_zone.or_else(|| options.time_zone.clone()))
     } else {
-        // Without calendar days the bounds are compared as given.
+        // Exact instants are compared as given.
         (options.from.clone(), options.to.clone(), options.time_zone.clone())
     };
     let expected_unit = if !period_summary && kind == RecordKind::Measurement {

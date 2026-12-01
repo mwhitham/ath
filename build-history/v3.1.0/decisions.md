@@ -358,3 +358,33 @@ Rejected alternatives:
   is not built.
 - Release 3.1.0 without a migration step. Rejected because a new database must reach
   the program's version, and every earlier version recorded its own.
+
+## D335. A calendar-day bound on a range calculation covers the whole day
+
+When `--from` or `--to` of `ath calculate` is a calendar day (`YYYY-MM-DD`), it covers
+that whole day in the request's time zone, or else the athlete profile's default time
+zone. With neither, the calculation is refused and asks for one. An exact UTC instant
+stays as given and needs no time zone. This applies to every range calculation, as it
+already did to the ones that group by day, week, or month, or read calendar days
+(`coverage`, `correlation`). A provider period summary still compares provider dates,
+and a workout drift reads one session.
+
+The 1.0.0 specification (section 8) already says a date-only bound on `calculate` uses
+the explicit or saved time zone before it becomes a time range. The 2.1.0 program, and
+every version since, instead compared a day with the stored timestamps as text when
+the calculation did not group: `2026-10-31T06:00:00.000Z` sorts after `2026-10-31`, so
+`--to 2026-10-31` left out every reading of 31 October. The `summary` skill's own
+example, `--from 2026-10-01 --to 2026-10-31 --timezone Europe/London`, lost its last day
+and ignored the time zone.
+
+A request with a day bound and no time zone, which used to give an answer that left
+out the last day, is now refused. The two 2.1.0 reference cases this changes are named
+in `tests/calculate_golden.rs`, and `tests/calculate_day_bounds.rs` tests the rule.
+
+Rejected alternatives:
+
+- Treat a day as a UTC day when no time zone is known. Rejected because every other
+  calendar day in a calculation uses the athlete's time zone, and a UTC day silently
+  moves the edges for anyone outside UTC.
+- Keep the text comparison and document it. Rejected because it contradicts the 1.0.0
+  specification and the `--to` help ("latest day"), and loses data without saying so.
