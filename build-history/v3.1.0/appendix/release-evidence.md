@@ -2,9 +2,10 @@
 
 This is the evidence for the release gates of 3.1.0 ([spec](../spec.md) section 3). It
 was gathered on 2026-11-30 on an Apple silicon Mac (arm64) with Rust 1.100.0 and Swift
-6.4, from commit `797813b` of the build, with synthetic data. No live provider account
-was used. An earlier run, from commit `fda0047` before the typed records (D329), gave
-the same results for every check it shared with this one.
+6.4, from commit `c1cc8e0` of the build, with synthetic data. (The run named the commit
+`797813b`; the branch was then rebased onto two npm lockfile updates on `main`.) No live
+provider account was used. An earlier run, from commit `c075431` before the typed
+records (D329), gave the same results for every check it shared with this one.
 Each staging run writes `apple-report.json` and `android-report.json` with the hashes,
 the source commit, the targets, and the tool versions; the release job adds both to the
 GitHub release.
@@ -29,6 +30,13 @@ GitHub release.
 | Swift package release commit | Differs from the root `Package.swift` only in the binary target line, and adds the two generated Swift files; the test package resolved version 3.1.0 to it |
 | Version | Each binding reports 3.1.0, and an outdated 2.1.0 file migrates to SQL step 9 on macOS and on both emulators |
 | The whole workspace | `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass, also without the `cli` feature for the library and the phone crate; `cargo test` (workspace) gives 942 passed, 0 failed, 18 ignored (the 7 terminal tests ran outside the sandbox); npm gives 105 passed, 1 skipped (a Windows-only test); the WebAssembly gate (3.0.0 gate 5) passes |
+
+After the rebase, commit `76f6e8d` added a description to every record and result
+type and made the core deny missing documentation. It changes only comments, so the
+emulator runs were not repeated. On it: `cargo test` gives 942 passed, 0 failed, 18
+ignored; the Swift tests on macOS give 38 passed; the Android library, its tests, and
+the example app compile; npm gives 105 passed, 1 skipped; the WebAssembly gate passes;
+and every one of the 1,742 items in the generated Swift has a description.
 
 ## 2. Found and fixed while gathering this evidence
 
