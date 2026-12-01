@@ -204,9 +204,10 @@ event time inside `data`.
 The coach actor is new in 2.1.3. `coach` is a nonempty name. `coach_id` is a
 lowercase UUID in the 8-4-4-4-12 form, assigned by the host that accepted the change.
 The name and ID record who wrote the change. They grant no access. A coach may change
-only `coaching_note`, `training_plan`, and `planned_session` records. A coach cannot
-change a measured record, an athlete report, or any other record type, and cannot
-delete a record.
+only `coaching_note`, `training_plan`, `planned_session`, `intensity_reference`,
+`event`, and `approval` records; the last three are new in 3.0.0 (section 6). A coach
+cannot change a measured record, an athlete report, or any other record type, and
+cannot delete a record.
 
 ### 4.4 Normal deletion
 
@@ -278,9 +279,9 @@ A tool author requires `author_type: "tool"`, `tool`, `tool_version`, and
 `calculation_version`.
 
 A coach author has the same fields as the coach actor (section 4.3): `author_type:
-"coach"`, `coach`, and `coach_id`. Only `coaching_note`, `training_plan`, and
-`planned_session` records may have a coach author. A `prediction_result_link` cannot
-name a coach as `created_by`.
+"coach"`, `coach`, and `coach_id`. Only `coaching_note`, `training_plan`,
+`planned_session`, `intensity_reference`, `event`, and `approval` records may have a
+coach author. A `prediction_result_link` cannot name a coach as `created_by`.
 
 ### 5.2 Input timestamp receipts
 
@@ -1430,8 +1431,9 @@ Authored records are a third class. They name an author and exact evidence. They
 not measurements and are not athlete reports.
 
 A coach writes authored advice, like an agent. A coach can author or change only
-coaching notes, training plans, and planned sessions, so a coach is never the author
-or actor of a measured record or an athlete report.
+coaching notes, training plans, planned sessions, intensity references, events, and
+approvals, so a coach is never the author or actor of a measured record or an athlete
+report.
 
 Calculations remain separate by quantity and source unless the operation explicitly
 compares sources. Device baselines exclude `manual` sources. RMSSD and SDNN never
