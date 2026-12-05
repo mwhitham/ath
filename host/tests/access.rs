@@ -1,0 +1,692 @@
+//! Data categories on the host (3.2.0 spec section 4, D338–D347), with invented
+//! records. Each of the seven gaps of issue 76 has a test here that failed on
+//! 3.1.0.
+
+mod support;
+
+use athleticstandard::model::{Reading, ReadingValue, RecordActor, RecordData, RecordType};
+use athleticstandard::store::recording::RecordingReadings;
+use athleticstandard::store::{Changes, NewRecord};
+use serde_json::{json, Value};
+use support::*;
+
+const SOURCE: &str = "01890f3e-e7d3-7cc0-88c8-00000000a001";
+const WORKOUT: &str = "01890f3e-e7d3-7cc0-88c8-00000000a002";
+const WORKOUT_HEART: &str = "01890f3e-e7d3-7cc0-88c8-00000000a003";
+const DAY_HEART: &str = "01890f3e-e7d3-7cc0-88c8-00000000a004";
+const ROUTE: &str = "01890f3e-e7d3-7cc0-88c8-00000000a005";
+const HRV: &str = "01890f3e-e7d3-7cc0-88c8-00000000a006";
+const CALCULATION: &str = "01890f3e-e7d3-7cc0-88c8-00000000a007";
+const JOURNAL: &str = "01890f3e-e7d3-7cc0-88c8-00000000a008";
+const ILLNESS: &str = "01890f3e-e7d3-7cc0-88c8-00000000a009";
+const TRAINING_APP: &str = "training-app";
+
+fn directory_host() -> Host {
+    host(config(&temporary("ath-host-access-"), Mode::Directory, &key_server()))
+}
+
+fn create_athlete(host: &Host, owner: &str) -> String {
+    let reply = call("POST", &format!("{}/v1/athletes", host.url), owner, Some(json!({})), None);
+    assert_eq!(reply.status, 201, "{}", reply.json);
+    reply.json["athlete_id"].as_str().unwrap().to_string()
+}
+
+fn url(host: &Host, id: &str, rest: &str) -> String {
+    format!("{}/v1/athletes/{id}{rest}", host.url)
+}
+
+fn receipt(at: &str) -> Value {
+    json!({ "timestamp_text": at, "utc_offset_text": "Z", "utc_offset_meaning": "documented_recording_offset", "timestamp_basis": "source_instant" })
+}
+
+fn days_ago(days: i64) -> String {
+    (chrono::Utc::now() - chrono::Duration::days(days)).format("%Y-%m-%dT07:00:00.000Z").to_string()
+}
+
+fn data(record_type: RecordType, value: Value) -> RecordData {
+    RecordData::decode(record_type, &athleticstandard::json::parse(&value.to_string()).unwrap())
+        .unwrap_or_else(|error| panic!("{record_type}: {error}"))
+}
+
+fn create(record_id: &str, record_type: RecordType, value: Value) -> NewRecord {
+    NewRecord {
+        record_id: Some(record_id.to_string()),
+        ..NewRecord::new(data(record_type, value), RecordActor::Athlete)
+    }
+}
+
+fn heart_readings(record_id: &str) -> RecordingReadings {
+    RecordingReadings {
+        record_id: record_id.to_string(),
+        readings: (0..10)
+            .map(|second| Reading { offset_ms: second * 1000, value: ReadingValue::Number(120.0), duration_ms: None })
+            .collect(),
+    }
+}
+
+/// An athlete's record with a workout that carries location in free text,
+/// supplied fields, and an extension; a workout heart-rate recording; an all-day
+/// heart-rate recording; a route; an HRV value with a saved calculation; a
+/// journal answer; and an illness report. Every value is invented.
+fn seeded(host: &Host, owner: &str) -> String {
+    let id = create_athlete(host, owner);
+    let start = days_ago(3);
+    let end = start.replace("T07:00", "T08:00");
+    let recording = |record_id: &str, quantity: &str, unit: &str, workout: Option<&str>| {
+        let mut value = json!({
+            "source_id": SOURCE, "received_at": end, "received_at_basis": "import_time",
+            "quantity": quantity, "unit": unit, "reading_kind": "instant", "start_at": start, "end_at": start,
+            "input_start_timestamp": receipt(&start), "window_ms": 1, "reading_count": 0, "blocks": [] });
+        if let Some(workout) = workout {
+            value["workout_session_id"] = json!(workout);
+        }
+        create(record_id, RecordType::DeviceRecording, value)
+    };
+    let mut workout = create(
+        WORKOUT,
+        RecordType::WorkoutSession,
+        json!({
+            "source_id": SOURCE, "received_at": end, "received_at_basis": "import_time",
+            "supplied_fields": { "start_place": "SECRET-SUPPLIED home street" },
+            "start_at": start, "end_at": end,
+            "input_start_timestamp": receipt(&start), "input_end_timestamp": receipt(&end),
+            "activity_type": "Running", "description": "SECRET-TEXT easy loop past my house",
+            "source_reported_summaries": [{ "standard_value": 10000, "standard_unit": "m", "input_value": 10, "input_unit": "km", "summary_type": "distance" }],
+            "sport": "running", "machine": "none" }),
+    );
+    let mut extensions = athleticstandard::json::JsonObject::new();
+    extensions.0.insert("com.example.tracker/home".into(), json!("SECRET-EXTENSION 46.1,7.1"));
+    workout.extensions = Some(extensions);
+    let creates = vec![
+        create(
+            SOURCE,
+            RecordType::Source,
+            json!({ "source_type": "wearable", "data_writer": "Invented Watch", "data_route": "invented_route" }),
+        ),
+        workout,
+        recording(WORKOUT_HEART, "heart_rate", "bpm", Some(WORKOUT)),
+        recording(DAY_HEART, "heart_rate", "bpm", None),
+        recording(ROUTE, "position", "deg", Some(WORKOUT)),
+        create(
+            HRV,
+            RecordType::PointMeasurement,
+            json!({
+            "source_id": SOURCE, "received_at": end, "received_at_basis": "import_time", "quantity": "hrv_rmssd",
+            "recorded_at": start, "input_timestamp": receipt(&start),
+            "value": { "standard_value": 61.5, "standard_unit": "ms", "input_value": 61.5, "input_unit": "ms" } }),
+        ),
+        create(
+            CALCULATION,
+            RecordType::CalculationResult,
+            json!({
+            "authorship": { "author": { "author_type": "tool", "tool": "ath", "tool_version": "3.2.0", "calculation_version": "baseline-v1" },
+                "authored_at": end, "evidence": [{ "record_id": HRV, "revision": 1 }], "content_version": 1, "status": "active" },
+            "calculation": "baseline", "method": "baseline-v1", "parameters": [], "period_start": &start[..10], "period_end": &start[..10],
+            "results": [{ "name": "mean", "value": 61.5, "unit": "ms" }] }),
+        ),
+        create(
+            JOURNAL,
+            RecordType::AthleteReport,
+            json!({
+            "report_type": "stress", "reported_at": end, "input_reported_at": receipt(&end), "reported_via": "text",
+            "note": "SECRET-JOURNAL Practice breathwork?: yes" }),
+        ),
+        create(
+            ILLNESS,
+            RecordType::AthleteReport,
+            json!({
+            "report_type": "illness", "reported_at": end, "input_reported_at": receipt(&end), "reported_via": "text",
+            "note": "SECRET-JOURNAL Feeling sick or unwell?: yes" }),
+        ),
+    ];
+    let recordings = vec![
+        heart_readings(WORKOUT_HEART),
+        heart_readings(DAY_HEART),
+        RecordingReadings {
+            record_id: ROUTE.into(),
+            readings: (0..10)
+                .map(|second| Reading {
+                    offset_ms: second * 1000,
+                    value: ReadingValue::Position(46.1, 7.1),
+                    duration_ms: None,
+                })
+                .collect(),
+        },
+    ];
+    runtime()
+        .block_on(host.state.storage.write(&id, None, move |store, _| {
+            store.apply(Changes {
+                creates: creates.clone(),
+                recording_readings: recordings.clone(),
+                ..Changes::default()
+            })
+        }))
+        .unwrap();
+    id
+}
+
+/// Offer `body` to a coach and accept it; returns the coach's token and grant ID.
+fn grant(host: &Host, id: &str, owner: &str, coach: &str, body: Value) -> (String, String) {
+    let mut body = body;
+    body["client_id"] = json!(COACH_APP);
+    let offer = call("POST", &url(host, id, "/grant-offers"), owner, Some(body), None);
+    assert_eq!(offer.status, 201, "{}", offer.json);
+    let token = token(coach, COACH_APP);
+    let accepted = call(
+        "POST",
+        &format!("{}/v1/grant-offers/accept", host.url),
+        &token,
+        Some(json!({ "code": offer.json["code"] })),
+        None,
+    );
+    assert_eq!(accepted.status, 200, "{}", accepted.json);
+    (token, accepted.json["grant"]["grant_id"].as_str().unwrap().to_string())
+}
+
+fn read(category: &str, detail: &str) -> Value {
+    json!({ "category": category, "detail": detail, "operations": ["read"] })
+}
+
+// ---- The seven gaps --------------------------------------------------------------------
+
+/// Gap 1: `read_workout_details` read every device recording, not only those of a
+/// workout.
+#[test]
+fn gap_1_workout_details_reach_only_workout_recordings() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let (coach, _) = grant(&host, &id, &owner, "coach-1", json!({ "permissions": ["read_workout_details"] }));
+    let workout = call("GET", &url(&host, &id, &format!("/recordings/{WORKOUT_HEART}")), &coach, None, None);
+    assert_eq!(workout.status, 200, "{}", workout.json);
+    let all_day = call("GET", &url(&host, &id, &format!("/recordings/{DAY_HEART}")), &coach, None, None);
+    assert_eq!(all_day.status, 403, "{}", all_day.json);
+    let route = call("GET", &url(&host, &id, &format!("/recordings/{ROUTE}")), &coach, None, None);
+    assert_eq!(route.status, 403, "a route needs location");
+}
+
+/// Gaps 2 and 3: location and other values in free text, supplied fields, and
+/// extensions reached a coach without `read_gps_routes`.
+#[test]
+fn gaps_2_and_3_free_text_supplied_fields_and_extensions_stay_hidden() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let (coach, _) = grant(&host, &id, &owner, "coach-1", json!({ "permissions": ["read_workout_details"] }));
+    let detail = call("GET", &url(&host, &id, &format!("/workouts/{WORKOUT}")), &coach, None, None);
+    assert_eq!(detail.status, 200, "{}", detail.json);
+    let text = detail.json.to_string();
+    assert!(!text.contains("SECRET"), "{text}");
+    assert_eq!(detail.json["record"]["data"]["source_reported_summaries"][0]["summary_type"], "distance");
+    let shared = call("GET", &url(&host, &id, "/shared/records"), &coach, None, None);
+    assert_eq!(shared.status, 200, "{}", shared.json);
+    assert!(!shared.json.to_string().contains("SECRET"));
+}
+
+/// Gap 4: a saved calculation under `read_training_setup` carried results built
+/// from HRV the coach had no permission for.
+#[test]
+fn gap_4_a_saved_calculation_needs_its_inputs() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let (coach, _) = grant(&host, &id, &owner, "coach-1", json!({ "permissions": ["read_training_setup"] }));
+    let setup = call("GET", &url(&host, &id, "/training-setup"), &coach, None, None);
+    assert_eq!(setup.status, 200, "{}", setup.json);
+    assert!(!setup.json.to_string().contains(CALCULATION), "{}", setup.json);
+    let (with_heart, _) = grant(
+        &host,
+        &id,
+        &owner,
+        "coach-2",
+        json!({ "permissions": ["read_training_setup"], "access": [read("daily_heart", "summary")] }),
+    );
+    let setup = call("GET", &url(&host, &id, "/training-setup"), &with_heart, None, None);
+    assert!(setup.json.to_string().contains(CALCULATION), "{}", setup.json);
+}
+
+/// Gap 5: journal answers were free text that any report permission reached.
+#[test]
+fn gap_5_journal_answers_are_personal_notes() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let (coach, _) = grant(
+        &host,
+        &id,
+        &owner,
+        "coach-1",
+        json!({ "access": [read("mood_and_stress_reports", "summary"), read("injury_illness", "detail")] }),
+    );
+    let shared = call("GET", &url(&host, &id, "/shared/records?record_type=athlete_report"), &coach, None, None);
+    assert_eq!(shared.status, 200, "{}", shared.json);
+    let records = shared.json["records"].as_array().unwrap();
+    let ids: Vec<&str> = records.iter().map(|record| record["record_id"].as_str().unwrap()).collect();
+    assert_eq!(ids, vec![ILLNESS], "the illness report shows; the journal answer does not");
+    assert!(!shared.json.to_string().contains("SECRET-JOURNAL"));
+}
+
+/// Gap 6: a grant had no data window and no end date.
+#[test]
+fn gap_6_windows_and_end_dates() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let tomorrow = (chrono::Utc::now() + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+    let mut future = read("completed_workouts", "summary");
+    future["window_start"] = json!(tomorrow);
+    let (late, _) = grant(&host, &id, &owner, "coach-1", json!({ "access": [future] }));
+    let page = call("GET", &url(&host, &id, "/workouts"), &late, None, None);
+    assert_eq!(page.status, 200, "{}", page.json);
+    assert!(page.json["workouts"].as_array().unwrap().is_empty(), "the workout is before the window");
+
+    let (now_coach, grant_id) =
+        grant(&host, &id, &owner, "coach-2", json!({ "access": [read("completed_workouts", "summary")] }));
+    let page = call("GET", &url(&host, &id, "/workouts"), &now_coach, None, None);
+    assert_eq!(page.json["workouts"].as_array().unwrap().len(), 1, "the default window is the last 90 days");
+    // The grant's end date passes: the next request finds nothing.
+    let past = (chrono::Utc::now() - chrono::Duration::minutes(1)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let directory = host.state.directory.clone();
+    let access = vec![serde_json::from_value(read("completed_workouts", "summary")).unwrap()];
+    assert!(runtime().block_on(directory.set_access(&id, &grant_id, &access, Some(&past))).unwrap());
+    assert_eq!(call("GET", &url(&host, &id, "/workouts"), &now_coach, None, None).status, 404);
+    // An offer cannot end in the past.
+    let ended = call(
+        "POST",
+        &url(&host, &id, "/grant-offers"),
+        &owner,
+        Some(json!({ "access": [read("completed_workouts", "summary")], "ends_at": past, "client_id": COACH_APP })),
+        None,
+    );
+    assert_eq!(ended.status, 400, "{}", ended.json);
+}
+
+/// Gap 7: SPEC.md section 9 and the hosting guide described coach access
+/// differently from the code. Both now name the categories and the conversion.
+#[test]
+fn gap_7_the_documents_describe_the_categories() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let guide = std::fs::read_to_string(root.join("docs/hosting.md")).unwrap();
+    let spec = std::fs::read_to_string(root.join("SPEC.md")).unwrap();
+    for document in [&guide, &spec] {
+        assert!(document.contains("docs/data-categories.md"), "a document does not point to the category list");
+    }
+    for name in athleticstandard::access::LEGACY_PERMISSIONS {
+        let converted = athleticstandard::access::legacy_permission(name).unwrap();
+        let row = guide
+            .lines()
+            .find(|line| line.starts_with(&format!("| `{name}`")))
+            .unwrap_or_else(|| panic!("docs/hosting.md has no conversion row for {name}"));
+        for permission in converted {
+            assert!(row.contains(&format!("`{}`", permission.category)), "{name}: {row}");
+        }
+    }
+}
+
+// ---- Conversion ----------------------------------------------------------------------
+
+/// A directory written before 3.2.0 converts every grant with the same reach,
+/// and every connected app becomes a main app (D338, D342).
+#[test]
+fn existing_grants_convert_with_the_same_reach() {
+    let folder = temporary("ath-host-directory-");
+    let path = folder.join("directory.sqlite");
+    {
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection.execute_batch(include_str!("fixtures/directory-3-1-0.sql")).unwrap();
+    }
+    let db = ath_host::db::Db::open_local(&path).unwrap();
+    let directory = runtime().block_on(ath_host::directory::Directory::open(db)).unwrap();
+    assert_eq!(runtime().block_on(directory.step()).unwrap(), ath_host::directory::DIRECTORY_STEP);
+    let resource = "ath_0123456789abcdef0123456789abcdef";
+    let grants = runtime().block_on(directory.grants_for_athlete(resource)).unwrap();
+    assert_eq!(grants.len(), 1);
+    let names: Vec<&str> = grants[0].permissions.iter().map(|permission| permission.as_str()).collect();
+    assert_eq!(names, ["read_workout_summaries", "read_workout_details", "read_gps_routes", "add_coach_notes"]);
+    let expected = athleticstandard::access::convert_legacy(&names).unwrap();
+    assert_eq!(grants[0].access, expected);
+    assert!(grants[0].access.iter().all(|permission| permission.window_start.is_none()), "all history");
+    let apps = runtime().block_on(directory.apps(resource)).unwrap();
+    assert!(apps.iter().all(|app| app.main), "every connected app keeps the whole record");
+    // Opening again changes nothing.
+    drop(directory);
+    let db = ath_host::db::Db::open_local(&path).unwrap();
+    let directory = runtime().block_on(ath_host::directory::Directory::open(db)).unwrap();
+    assert_eq!(runtime().block_on(directory.grants_for_athlete(resource)).unwrap()[0].access, expected);
+}
+
+// ---- Coaches -------------------------------------------------------------------------
+
+#[test]
+fn a_coach_changes_and_withdraws_only_their_own_records_and_the_athlete_is_told() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let notes = json!({ "category": "coaching_notes", "detail": "summary", "operations": ["read", "add", "change"] });
+    let (coach, _) = grant(&host, &id, &owner, "coach-1", json!({ "access": [notes.clone()] }));
+    let (other, _) = grant(&host, &id, &owner, "coach-2", json!({ "access": [notes] }));
+    let added = call(
+        "POST",
+        &url(&host, &id, "/shared/records"),
+        &coach,
+        Some(json!({ "record_type": "coaching_note", "data": { "note": "Easy week." } })),
+        Some("n-1"),
+    );
+    assert_eq!(added.status, 201, "{}", added.json);
+    let note_id = added.json["records"][0]["record_id"].as_str().unwrap().to_string();
+    let changed = call(
+        "POST",
+        &url(&host, &id, &format!("/shared/records/{note_id}/corrections")),
+        &coach,
+        Some(json!({ "expected_revision": 1, "data": { "note": "Easy week, then a test." } })),
+        Some("n-2"),
+    );
+    assert_eq!(changed.status, 200, "{}", changed.json);
+    let theirs = call(
+        "POST",
+        &url(&host, &id, &format!("/shared/records/{note_id}/corrections")),
+        &other,
+        Some(json!({ "expected_revision": 2, "data": { "note": "Not mine." } })),
+        Some("o-1"),
+    );
+    assert_eq!(theirs.status, 403, "{}", theirs.json);
+    // The other coach sees the note without its author's name.
+    let seen = call("GET", &url(&host, &id, &format!("/shared/records/{note_id}")), &other, None, None);
+    assert_eq!(seen.status, 200, "{}", seen.json);
+    assert!(seen.json["record"]["data"]["authorship"]["author"].get("coach").is_none(), "{}", seen.json);
+    let withdrawn = call(
+        "POST",
+        &url(&host, &id, &format!("/shared/records/{note_id}/withdrawal")),
+        &coach,
+        Some(json!({ "expected_revision": 2 })),
+        Some("n-3"),
+    );
+    assert_eq!(withdrawn.status, 200, "{}", withdrawn.json);
+    let mine = call("GET", &url(&host, &id, &format!("/shared/records/{note_id}")), &coach, None, None);
+    assert_eq!(mine.json["revisions"].as_array().unwrap().len(), 3, "every version is kept");
+    assert_eq!(mine.json["record"]["data"]["authorship"]["status"], "cancelled");
+    let notices = call("GET", &url(&host, &id, "/notices"), &owner, None, None);
+    let kinds: Vec<&str> =
+        notices.json["notices"].as_array().unwrap().iter().map(|notice| notice["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, vec!["coach_withdrew", "coach_changed"]);
+    // A coach never touches measured data.
+    let measured = call(
+        "POST",
+        &url(&host, &id, "/shared/records"),
+        &coach,
+        Some(json!({ "record_type": "athlete_report", "data": report("Not the coach's to write.") })),
+        Some("n-4"),
+    );
+    assert_eq!(measured.status, 403, "{}", measured.json);
+}
+
+#[test]
+fn reads_are_counted_in_the_access_log_and_the_review_removes_anyone() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let (coach, grant_id) = grant(&host, &id, &owner, "coach-1", json!({ "permissions": ["read_workout_summaries"] }));
+    call("GET", &url(&host, &id, "/workouts"), &coach, None, None);
+    call("GET", &url(&host, &id, "/workouts"), &coach, None, None);
+    let log = call("GET", &url(&host, &id, "/access-log"), &owner, None, None);
+    assert_eq!(log.status, 200, "{}", log.json);
+    let entries = log.json["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1, "{}", log.json);
+    assert_eq!((entries[0]["category"].as_str(), entries[0]["reads"].as_u64()), (Some("completed_workouts"), Some(2)));
+    assert_eq!(call("GET", &url(&host, &id, "/access-log"), &coach, None, None).status, 403);
+
+    let review = call("GET", &url(&host, &id, "/access-review"), &owner, None, None);
+    assert_eq!(review.status, 200, "{}", review.json);
+    assert_eq!(review.json["grants"].as_array().unwrap().len(), 1);
+    assert!(review.json["reviewed_at"].is_null());
+    let summary = call("GET", &url(&host, &id, ""), &owner, None, None);
+    assert_eq!(summary.json["access_review_due_at"], review.json["due_at"]);
+    let done =
+        call("POST", &url(&host, &id, "/access-review"), &owner, Some(json!({ "revoke_grants": [grant_id] })), None);
+    assert_eq!(done.status, 200, "{}", done.json);
+    assert!(done.json["grants"].as_array().unwrap().is_empty());
+    assert!(done.json["due_at"].as_str().unwrap() > review.json["due_at"].as_str().unwrap());
+    assert_eq!(call("GET", &url(&host, &id, "/workouts"), &coach, None, None).status, 404);
+}
+
+#[test]
+fn restricted_categories_need_confirmation_and_private_ones_an_end_and_a_person() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let offer = |body: Value| {
+        let mut body = body;
+        body["client_id"] = json!(COACH_APP);
+        call("POST", &url(&host, &id, "/grant-offers"), &owner, Some(body), None)
+    };
+    let location = read("location", "detail");
+    assert_eq!(offer(json!({ "access": [location.clone()] })).status, 422, "restricted needs a confirmation");
+    assert_eq!(offer(json!({ "access": [location], "confirm_restricted": ["location"] })).status, 201);
+    let menstrual = read("menstrual_cycle", "summary");
+    assert_eq!(offer(json!({ "access": [menstrual.clone()] })).status, 422, "private needs an end");
+    let mut ending = menstrual;
+    ending["ends_at"] =
+        json!((chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+    assert_eq!(offer(json!({ "access": [ending.clone()] })).status, 201);
+    assert_eq!(offer(json!({ "access": [read("account_identity", "summary")] })).status, 422);
+    // Never offered to an app.
+    let app = token("athlete-1", TRAINING_APP);
+    call("GET", &url(&host, &id, "/access"), &app, None, None);
+    let request = call("PUT", &url(&host, &id, "/app-request"), &app, Some(json!({ "access": [ending] })), None);
+    assert_eq!(request.status, 422, "{}", request.json);
+}
+
+// ---- Apps -----------------------------------------------------------------------------
+
+#[test]
+fn an_app_reads_what_the_athlete_approved_and_a_main_app_has_everything() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let app = token("athlete-1", TRAINING_APP);
+    let before = call("GET", &url(&host, &id, "/shared/records"), &app, None, None);
+    assert_eq!(before.status, 200, "{}", before.json);
+    assert!(before.json["records"].as_array().unwrap().is_empty(), "nothing before approval");
+    assert_eq!(call("GET", &url(&host, &id, "/records"), &app, None, None).status, 403);
+    let freshness = call("GET", &url(&host, &id, "/freshness"), &app, None, None);
+    assert_eq!(freshness.status, 200, "{}", freshness.json);
+
+    let asked = json!({ "access": [read("completed_workouts", "summary"), read("daily_heart", "summary")] });
+    let request = call("PUT", &url(&host, &id, "/app-request"), &app, Some(asked), None);
+    assert_eq!(request.status, 200, "{}", request.json);
+    assert_eq!(request.json["requested"].as_array().unwrap().len(), 2);
+    // The athlete trims the request to workouts.
+    let approved = call(
+        "PUT",
+        &url(&host, &id, &format!("/apps/{TRAINING_APP}/access")),
+        &owner,
+        Some(json!({ "access": [read("completed_workouts", "summary")] })),
+        None,
+    );
+    assert_eq!(approved.status, 200, "{}", approved.json);
+    let after = call("GET", &url(&host, &id, "/shared/records"), &app, None, None);
+    let types: Vec<&str> = after.json["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| record["record_type"].as_str().unwrap())
+        .collect();
+    assert_eq!(types, vec!["workout_session"], "{}", after.json);
+    let freshness = call("GET", &url(&host, &id, "/freshness"), &app, None, None);
+    let categories: Vec<&str> = freshness.json["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["category"].as_str().unwrap())
+        .collect();
+    assert_eq!(categories, vec!["completed_workouts"]);
+    assert!(freshness.json["categories"][0]["last_arrived_at"].is_string());
+    // An approved app writes only in its categories, with add.
+    let note = call(
+        "POST",
+        &url(&host, &id, "/shared/records"),
+        &app,
+        Some(json!({ "record_type": "athlete_report", "data": report("From the app.") })),
+        Some("a-1"),
+    );
+    assert_eq!(note.status, 403, "{}", note.json);
+    // A main app has everything, and the last main app keeps the mark.
+    assert_eq!(call("PUT", &url(&host, &id, &format!("/apps/{TRAINING_APP}/main")), &owner, None, None).status, 200);
+    assert_eq!(call("GET", &url(&host, &id, "/records"), &app, None, None).status, 200);
+    assert_eq!(call("DELETE", &url(&host, &id, &format!("/apps/{ATHLETE_APP}/main")), &app, None, None).status, 200);
+    let last = call("DELETE", &url(&host, &id, &format!("/apps/{TRAINING_APP}/main")), &app, None, None);
+    assert_eq!(last.status, 422, "{}", last.json);
+}
+
+// ---- Services -------------------------------------------------------------------------
+
+#[test]
+fn a_service_adds_measured_data_in_its_categories_and_reads_only_freshness() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let add = json!({ "category": "daily_heart", "detail": "summary", "operations": ["add", "change", "delete"] });
+    let devices = json!({ "category": "devices_and_connections", "detail": "summary", "operations": ["add"] });
+    let refused = call(
+        "POST",
+        &url(&host, &id, "/service-grants"),
+        &owner,
+        Some(json!({ "client_id": SERVICE_APP, "access": [add.clone()], "providers": ["garmin"] })),
+        None,
+    );
+    assert_eq!(refused.status, 422, "Garmin needs a single-athlete service: {}", refused.json);
+    let granted = call(
+        "POST",
+        &url(&host, &id, "/service-grants"),
+        &owner,
+        Some(json!({ "client_id": SERVICE_APP, "access": [add, devices], "providers": ["polar"] })),
+        None,
+    );
+    assert_eq!(granted.status, 201, "{}", granted.json);
+    let listed = call("GET", &url(&host, &id, "/service-grants"), &owner, None, None);
+    assert_eq!(listed.json["grants"][0]["providers"], json!(["polar"]));
+
+    let service = token(SERVICE_APP, SERVICE_APP);
+    let at = days_ago(1);
+    let hrv = json!({ "record_type": "point_measurement", "tool_version": "1.0.0", "data": {
+        "source_id": SOURCE, "received_at": at, "received_at_basis": "connector_received_time", "quantity": "hrv_rmssd",
+        "recorded_at": at, "input_timestamp": receipt(&at), "value": { "standard_value": 58.0, "standard_unit": "ms", "input_value": 58.0, "input_unit": "ms" } } });
+    let added = call("POST", &url(&host, &id, "/shared/records"), &service, Some(hrv), Some("s-1"));
+    assert_eq!(added.status, 201, "{}", added.json);
+    let added_id = added.json["records"][0]["record_id"].as_str().unwrap().to_string();
+    let weight = json!({ "record_type": "point_measurement", "tool_version": "1.0.0", "data": {
+        "source_id": SOURCE, "received_at": at, "received_at_basis": "connector_received_time", "quantity": "body_weight",
+        "recorded_at": at, "input_timestamp": receipt(&at), "value": { "standard_value": 70.0, "standard_unit": "kg", "input_value": 70.0, "input_unit": "kg" } } });
+    assert_eq!(call("POST", &url(&host, &id, "/shared/records"), &service, Some(weight), Some("s-2")).status, 403);
+    // It reads nothing but freshness.
+    let read_back = call("GET", &url(&host, &id, "/shared/records"), &service, None, None);
+    assert!(read_back.json["records"].as_array().unwrap().is_empty(), "{}", read_back.json);
+    let status = call(
+        "PUT",
+        &url(&host, &id, "/connections/polar"),
+        &service,
+        Some(json!({ "state": "needs_reconnecting", "reason": "The provider refused the refresh token" })),
+        None,
+    );
+    assert_eq!(status.status, 200, "{}", status.json);
+    let freshness = call("GET", &url(&host, &id, "/freshness"), &service, None, None);
+    assert_eq!(freshness.json["connections"][0]["state"], "needs_reconnecting");
+    assert!(freshness.json["categories"].as_array().unwrap().iter().any(|entry| entry["category"] == "daily_heart"));
+    // It deletes only what it added.
+    let own = call(
+        "POST",
+        &url(&host, &id, &format!("/shared/records/{added_id}/deletion")),
+        &service,
+        Some(json!({ "expected_revision": 1, "tool_version": "1.0.0" })),
+        Some("s-3"),
+    );
+    assert_eq!(own.status, 200, "{}", own.json);
+    let not_own = call(
+        "POST",
+        &url(&host, &id, &format!("/shared/records/{HRV}/deletion")),
+        &service,
+        Some(json!({ "expected_revision": 1, "tool_version": "1.0.0" })),
+        Some("s-4"),
+    );
+    assert_eq!(not_own.status, 403, "{}", not_own.json);
+    // A service is never an owner.
+    assert_eq!(call("POST", &format!("{}/v1/athletes", host.url), &service, Some(json!({})), None).status, 403);
+}
+
+// ---- Guardians ------------------------------------------------------------------------
+
+#[test]
+fn a_guardian_decides_until_control_passes_to_the_athlete() {
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let birth = (chrono::Utc::now() - chrono::Duration::days(15 * 365)).format("%Y-%m-%d").to_string();
+    let invited =
+        call("POST", &url(&host, &id, "/guardian-invitations"), &owner, Some(json!({ "birth_date": birth })), None);
+    assert_eq!(invited.status, 201, "{}", invited.json);
+    let guardian = token("parent-1", ATHLETE_APP);
+    let accepted = call(
+        "POST",
+        &format!("{}/v1/guardian-invitations/accept", host.url),
+        &guardian,
+        Some(json!({ "code": invited.json["code"] })),
+        None,
+    );
+    assert_eq!(accepted.status, 200, "{}", accepted.json);
+    // The athlete's own offer is refused; the guardian's works.
+    let body = json!({ "permissions": ["read_workout_summaries"], "client_id": COACH_APP });
+    let mine = call("POST", &url(&host, &id, "/grant-offers"), &owner, Some(body.clone()), None);
+    assert_eq!((mine.status, mine.json["error"]["code"].as_str()), (403, Some("guardian_control")), "{}", mine.json);
+    let theirs = call("POST", &url(&host, &id, "/grant-offers"), &guardian, Some(body), None);
+    assert_eq!(theirs.status, 201, "{}", theirs.json);
+    let coach = token("coach-1", COACH_APP);
+    call(
+        "POST",
+        &format!("{}/v1/grant-offers/accept", host.url),
+        &coach,
+        Some(json!({ "code": theirs.json["code"] })),
+        None,
+    );
+    // A guardian reads no records.
+    assert_eq!(call("GET", &url(&host, &id, "/shared/records"), &guardian, None, None).status, 200);
+    assert!(call("GET", &url(&host, &id, "/shared/records"), &guardian, None, None).json["records"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    // Control passes: the athlete decides, and is told what was set up.
+    let db = host.state.directory.db().clone();
+    runtime()
+        .block_on(db.execute(
+            "UPDATE guardians SET control_passes_on = '2000-01-01' WHERE resource_id = ?1",
+            vec![athleticstandard::store::replica::SqlValue::Text(id.clone())],
+        ))
+        .unwrap();
+    let now_mine = call(
+        "POST",
+        &url(&host, &id, "/grant-offers"),
+        &owner,
+        Some(json!({ "permissions": ["read_workout_summaries"], "client_id": COACH_APP })),
+        None,
+    );
+    assert_eq!(now_mine.status, 201, "{}", now_mine.json);
+    let notices = call("GET", &url(&host, &id, "/notices"), &owner, None, None);
+    let passed = notices.json["notices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|notice| notice["kind"] == "guardian_control_passed")
+        .cloned();
+    let passed = passed.unwrap_or_else(|| panic!("{}", notices.json));
+    assert!(passed["detail"].as_str().unwrap().contains("completed_workouts"), "{passed}");
+    assert_eq!(
+        call(
+            "POST",
+            &url(&host, &id, "/grant-offers"),
+            &guardian,
+            Some(json!({ "permissions": ["read_workout_summaries"], "client_id": COACH_APP })),
+            None
+        )
+        .status,
+        404
+    );
+}

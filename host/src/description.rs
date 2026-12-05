@@ -297,9 +297,13 @@ fn who(who: Who) -> String {
         }
         Who::OwnerOrCoach => "Who may call: the owner, or a coach with an active grant through this app.".to_string(),
         Who::Coach(permission) => format!(
-            "Who may call: a coach with an active grant through this app that includes `{}` (D262).",
+            "Who may call: a coach with an active grant through this app whose categories cover what `{}` covered (D262, D347). Everything returned goes through the core filter (D339).",
             permission.as_str()
         ),
+        Who::Recipient => "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).".to_string(),
+        Who::Controller => "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).".to_string(),
+        Who::OwnerApp => "Who may call: the owner, through any app that is not disconnected from the record (D342).".to_string(),
+        Who::Service => "Who may call: a service with an active service grant (D343).".to_string(),
         Who::CodeHolder => {
             "Who may call: anyone holding the activation code; the destination host calls it.".to_string()
         }

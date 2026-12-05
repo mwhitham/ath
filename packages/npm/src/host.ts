@@ -14,8 +14,10 @@
  */
 import type { CurrentRecordT, RecordRevisionT, RecordTypeT } from "./schema.js";
 
-/** The three permissions an athlete can grant a coach (D262). */
-/** The seven permissions an athlete can grant a coach (D315). */
+/**
+ * The seven coach permissions of 3.0.0 (D315). From 3.2.0 each converts to data
+ * categories with the same reach, and offers still accept them (D347).
+ */
 export type HostPermission =
   | "read_workout_summaries"
   | "read_workout_details"
@@ -30,6 +32,8 @@ export type HostErrorCode =
   | "sign_in_required"
   | "permission_denied"
   | "app_disconnected"
+  | "app_limited"
+  | "guardian_control"
   | "not_found"
   | "stale"
   | "request_conflict"
@@ -84,6 +88,25 @@ export interface HostWriteOptions {
   idempotencyKey?: string;
 }
 
+/** How much of a category a permission shows (D338). Each level includes the ones before it. */
+export type HostDetailLevel = "status" | "summary" | "detail";
+
+/** What a recipient may do with a category. */
+export type HostOperation = "read" | "add" | "change" | "delete";
+
+/**
+ * One data category in a permission (D338). `docs/data-categories.md` lists every
+ * category. A window without dates covers all history.
+ */
+export interface HostCategoryPermission {
+  category: string;
+  detail: HostDetailLevel;
+  operations: HostOperation[];
+  window_start?: string;
+  window_end?: string;
+  ends_at?: string;
+}
+
 export interface HostCapabilities {
   api_version: number;
   athleticstandard_version: string;
@@ -92,6 +115,10 @@ export interface HostCapabilities {
   /** Who runs the host and its storage (D264). Show it before connecting. */
   operator_disclosure: string;
   open_enrollment: boolean;
+  /** Every data category (from 3.2.0). */
+  categories?: string[];
+  /** The age at which a guardian's control passes to the athlete (from 3.2.0). */
+  guardian_age?: number;
 }
 
 export interface HostMe {
@@ -112,11 +139,13 @@ export interface HostAthlete {
 
 export interface HostAthleteSummary {
   athlete_id: string;
-  role: "owner" | "coach";
+  role: "owner" | "app" | "coach" | "service" | "guardian";
   state: string;
   operator_disclosure: string;
-  /** Present for the owner only. */
+  /** Present for the owner through a main app only. */
   database_revision?: number;
+  /** When the yearly access review is due (D344). Owner only. */
+  access_review_due_at?: string;
 }
 
 export interface HostCreatedAthlete {
@@ -174,7 +203,15 @@ export interface HostAttachment {
 }
 
 export interface HostGrantOfferRequest {
-  permissions: HostPermission[];
+  /** 3.0.0 names; each converts to categories with the same reach (D347). */
+  permissions?: HostPermission[];
+  /** What the coach may see and do, by data category (D338). */
+  access?: HostCategoryPermission[];
+  ends_at?: string;
+  /** Every restricted category in `access`, confirmed by the athlete (D344). */
+  confirm_restricted?: string[];
+  /** Start from another coach's grant (D338). */
+  copy_from_grant?: string;
   /** The app the coach must use to accept the offer. */
   client_id: string;
   coach_label?: string;
@@ -186,8 +223,11 @@ export interface HostGrantOffer {
   /** Give this code to the coach. It works once. */
   code: string;
   expires_at: string;
+  /** The 3.0.0 names whose reach the offer fully holds. */
   permissions: HostPermission[];
   client_id: string;
+  access?: HostCategoryPermission[];
+  ends_at?: string;
 }
 
 export interface HostGrant {
@@ -195,13 +235,20 @@ export interface HostGrant {
   resource_id: string;
   coach_principal_id: string;
   client_id: string;
+  /** The 3.0.0 names whose reach the grant fully holds. */
   permissions: HostPermission[];
   coach_label: string | null;
   created_at: string;
   revoked_at: string | null;
+  recipient_kind?: "person" | "app" | "service";
+  access?: HostCategoryPermission[];
+  ends_at?: string;
+  /** For a service grant: the providers the service fetches (D343). */
+  providers?: string[];
+  single_athlete?: boolean;
 }
 
-/** An app the athlete has used with one record (D270). */
+/** An app the athlete has used with one record (D270, D342). */
 export interface HostApp {
   client_id: string;
   state: "connected" | "disconnected";
@@ -210,6 +257,12 @@ export interface HostApp {
   disconnected_at: string | null;
   /** True for the app the request came from. */
   this_app: boolean;
+  /** A main app has the whole record. */
+  main?: boolean;
+  access?: HostCategoryPermission[];
+  requested?: HostCategoryPermission[];
+  requested_at?: string;
+  approved_at?: string;
 }
 
 export interface HostRosterEntry {
@@ -217,6 +270,87 @@ export interface HostRosterEntry {
   display_name: string | null;
   permissions: HostPermission[];
   grant_id: string;
+  access?: HostCategoryPermission[];
+  ends_at?: string;
+}
+
+/** What the caller may see and do with one record. */
+export interface HostMyAccess {
+  role: "owner" | "app" | "coach" | "service" | "guardian";
+  recipient_kind?: "person" | "app" | "service";
+  full: boolean;
+  permissions: HostCategoryPermission[];
+  ends_at?: string;
+}
+
+/** When each category last arrived, and how each provider connection stands (D338). */
+export interface HostFreshness {
+  categories: Array<{ category: string; last_arrived_at: string | null }>;
+  connections: Array<{
+    provider: string;
+    state: "working" | "needs_reconnecting" | "failing";
+    reason: string | null;
+    updated_at: string;
+  }>;
+}
+
+/**
+ * Records as the caller may see them (D339). A part the caller may not see is
+ * left out, so a field the full record requires can be missing.
+ */
+export interface HostSharedRecordList {
+  records: Array<Record<string, unknown>>;
+  next: string | null;
+}
+
+export interface HostSharedRecord {
+  record: Record<string, unknown>;
+  revisions: Array<Record<string, unknown>>;
+}
+
+export interface HostServiceGrantRequest {
+  client_id: string;
+  access: HostCategoryPermission[];
+  providers: string[];
+  single_athlete?: boolean;
+  label?: string;
+}
+
+export interface HostAccessReview {
+  due_at: string;
+  reviewed_at: string | null;
+  grants: HostGrant[];
+  apps: HostApp[];
+}
+
+export interface HostAccessLog {
+  entries: Array<{
+    recipient_kind: string;
+    recipient_id: string;
+    client_id: string;
+    category: string;
+    day: string;
+    reads: number;
+    last_read_at: string;
+  }>;
+}
+
+export interface HostNotice {
+  notice_id: string;
+  kind: string;
+  actor: string;
+  record_id: string | null;
+  revision: number | null;
+  detail: string;
+  created_at: string;
+}
+
+export interface HostGuardian {
+  athlete_id: string;
+  guardian_principal_id: string;
+  control_passes_on: string;
+  created_at: string;
+  ended_at: string | null;
 }
 
 /** A workout as the read grant shows it. Nothing else from the workout is sent. */
@@ -417,6 +551,86 @@ export interface HostConnection {
   ): Promise<{ app: HostApp; access_epoch: number }>;
   /** Connect a disconnected app again. Call this from an app that is still connected. */
   connectApp(athleteId: string, clientId: string, options?: HostWriteOptions): Promise<{ app: HostApp }>;
+  /** The calling app asks for categories; the athlete approves them from a main app (D342). */
+  requestAppAccess(athleteId: string, access: HostCategoryPermission[], options?: HostWriteOptions): Promise<HostApp>;
+  /** Approve, or trim, what an app may see and do. */
+  approveApp(
+    athleteId: string,
+    clientId: string,
+    approval: { access: HostCategoryPermission[]; confirm_restricted?: string[] },
+    options?: HostWriteOptions,
+  ): Promise<HostApp>;
+  /** Make an app a main app, with the whole record. */
+  makeMainApp(athleteId: string, clientId: string, options?: HostWriteOptions): Promise<HostApp>;
+  /** Remove the main-app mark. The last connected main app keeps it. */
+  removeMainApp(athleteId: string, clientId: string, options?: HostWriteOptions): Promise<HostApp>;
+
+  // Access in the 3.2.0 shape (D338–D347).
+  /** Narrow a grant. Nothing may widen; a wider grant needs a new offer. */
+  setGrantAccess(
+    athleteId: string,
+    grantId: string,
+    change: { access: HostCategoryPermission[]; ends_at?: string },
+    options?: HostWriteOptions,
+  ): Promise<{ grant: HostGrant; access_epoch: number }>;
+  createServiceGrant(athleteId: string, grant: HostServiceGrantRequest, options?: HostWriteOptions): Promise<HostGrant>;
+  listServiceGrants(athleteId: string): Promise<{ grants: HostGrant[] }>;
+  accessReview(athleteId: string): Promise<HostAccessReview>;
+  completeAccessReview(
+    athleteId: string,
+    removals?: { revoke_grants?: string[]; disconnect_apps?: string[] },
+    options?: HostWriteOptions,
+  ): Promise<HostAccessReview>;
+  accessLog(athleteId: string, options?: { from?: string; to?: string }): Promise<HostAccessLog>;
+  notices(athleteId: string): Promise<{ notices: HostNotice[] }>;
+  createGuardianInvitation(
+    athleteId: string,
+    invitation: { birth_date: string; valid_seconds?: number },
+    options?: HostWriteOptions,
+  ): Promise<{ code: string; expires_at: string; control_passes_on: string }>;
+  acceptGuardianInvitation(code: string, options?: HostWriteOptions): Promise<HostGuardian>;
+  guardians(athleteId: string): Promise<{ guardians: HostGuardian[] }>;
+
+  // Any recipient: the owner through any app, a coach, or a service (D339).
+  myAccess(athleteId: string): Promise<HostMyAccess>;
+  freshness(athleteId: string): Promise<HostFreshness>;
+  sharedRecords(
+    athleteId: string,
+    options?: { record_type?: RecordTypeT; limit?: number; after?: string },
+  ): Promise<HostSharedRecordList>;
+  sharedRecord(athleteId: string, recordId: string): Promise<HostSharedRecord>;
+  sharedRecording(athleteId: string, recordingId: string): Promise<HostRecordingReadings>;
+  addSharedRecord(
+    athleteId: string,
+    record: { record_type: RecordTypeT; data: Record<string, unknown>; record_id?: string; tool_version?: string },
+    options?: HostWriteOptions,
+  ): Promise<HostWriteResult>;
+  changeSharedRecord(
+    athleteId: string,
+    recordId: string,
+    change: { expected_revision: number; data: Record<string, unknown>; tool_version?: string },
+    options?: HostWriteOptions,
+  ): Promise<HostWriteResult>;
+  /** A coach withdraws a record they wrote. Every version is kept. */
+  withdrawSharedRecord(
+    athleteId: string,
+    recordId: string,
+    withdrawal: { expected_revision: number },
+    options?: HostWriteOptions,
+  ): Promise<HostWriteResult>;
+  deleteSharedRecord(
+    athleteId: string,
+    recordId: string,
+    deletion: { expected_revision: number; tool_version?: string },
+    options?: HostWriteOptions,
+  ): Promise<HostWriteResult>;
+  /** A service says how one provider connection stands (D343). */
+  setConnectionStatus(
+    athleteId: string,
+    provider: string,
+    status: { state: "working" | "needs_reconnecting" | "failing"; reason?: string },
+    options?: HostWriteOptions,
+  ): Promise<{ provider: string; state: string; reason: string | null; updated_at: string }>;
 
   // A coach.
   /** Accept an athlete's offer. The token must be issued to the app the offer names. */
@@ -626,6 +840,97 @@ export function connectHost(options: HostConnectionOptions): HostConnection {
       json({ method: "DELETE", path: athletePath(athleteId, `/apps/${encodeURIComponent(clientId)}`), write: options }),
     connectApp: (athleteId, clientId, options = {}) =>
       json({ method: "PUT", path: athletePath(athleteId, `/apps/${encodeURIComponent(clientId)}`), write: options }),
+    requestAppAccess: (athleteId, access, options = {}) =>
+      json({ method: "PUT", path: athletePath(athleteId, "/app-request"), body: { json: { access } }, write: options }),
+    approveApp: (athleteId, clientId, approval, options = {}) =>
+      json({
+        method: "PUT",
+        path: athletePath(athleteId, `/apps/${encodeURIComponent(clientId)}/access`),
+        body: { json: approval },
+        write: options,
+      }),
+    makeMainApp: (athleteId, clientId, options = {}) =>
+      json({
+        method: "PUT",
+        path: athletePath(athleteId, `/apps/${encodeURIComponent(clientId)}/main`),
+        write: options,
+      }),
+    removeMainApp: (athleteId, clientId, options = {}) =>
+      json({
+        method: "DELETE",
+        path: athletePath(athleteId, `/apps/${encodeURIComponent(clientId)}/main`),
+        write: options,
+      }),
+
+    setGrantAccess: (athleteId, grantId, change, options = {}) =>
+      json({
+        method: "PUT",
+        path: athletePath(athleteId, `/grants/${encodeURIComponent(grantId)}/access`),
+        body: { json: change },
+        write: options,
+      }),
+    createServiceGrant: (athleteId, grant, options = {}) =>
+      json({ method: "POST", path: athletePath(athleteId, "/service-grants"), body: { json: grant }, write: options }),
+    listServiceGrants: (athleteId) => json({ method: "GET", path: athletePath(athleteId, "/service-grants") }),
+    accessReview: (athleteId) => json({ method: "GET", path: athletePath(athleteId, "/access-review") }),
+    completeAccessReview: (athleteId, removals = {}, options = {}) =>
+      json({ method: "POST", path: athletePath(athleteId, "/access-review"), body: { json: removals }, write: options }),
+    accessLog: (athleteId, options = {}) =>
+      json({ method: "GET", path: athletePath(athleteId, "/access-log"), query: { from: options.from, to: options.to } }),
+    notices: (athleteId) => json({ method: "GET", path: athletePath(athleteId, "/notices") }),
+    createGuardianInvitation: (athleteId, invitation, options = {}) =>
+      json({
+        method: "POST",
+        path: athletePath(athleteId, "/guardian-invitations"),
+        body: { json: invitation },
+        write: options,
+      }),
+    acceptGuardianInvitation: (code, options = {}) =>
+      json({ method: "POST", path: "/v1/guardian-invitations/accept", body: { json: { code } }, write: options }),
+    guardians: (athleteId) => json({ method: "GET", path: athletePath(athleteId, "/guardians") }),
+
+    myAccess: (athleteId) => json({ method: "GET", path: athletePath(athleteId, "/access") }),
+    freshness: (athleteId) => json({ method: "GET", path: athletePath(athleteId, "/freshness") }),
+    sharedRecords: (athleteId, options = {}) =>
+      json({
+        method: "GET",
+        path: athletePath(athleteId, "/shared/records"),
+        query: { record_type: options.record_type, limit: options.limit, after: options.after },
+      }),
+    sharedRecord: (athleteId, recordId) =>
+      json({ method: "GET", path: athletePath(athleteId, `/shared/records/${encodeURIComponent(recordId)}`) }),
+    sharedRecording: (athleteId, recordingId) =>
+      json({ method: "GET", path: athletePath(athleteId, `/shared/recordings/${encodeURIComponent(recordingId)}`) }),
+    addSharedRecord: (athleteId, record, options = {}) =>
+      json({ method: "POST", path: athletePath(athleteId, "/shared/records"), body: { json: record }, write: options }),
+    changeSharedRecord: (athleteId, recordId, change, options = {}) =>
+      json({
+        method: "POST",
+        path: athletePath(athleteId, `/shared/records/${encodeURIComponent(recordId)}/corrections`),
+        body: { json: change },
+        write: options,
+      }),
+    withdrawSharedRecord: (athleteId, recordId, withdrawal, options = {}) =>
+      json({
+        method: "POST",
+        path: athletePath(athleteId, `/shared/records/${encodeURIComponent(recordId)}/withdrawal`),
+        body: { json: withdrawal },
+        write: options,
+      }),
+    deleteSharedRecord: (athleteId, recordId, deletion, options = {}) =>
+      json({
+        method: "POST",
+        path: athletePath(athleteId, `/shared/records/${encodeURIComponent(recordId)}/deletion`),
+        body: { json: deletion },
+        write: options,
+      }),
+    setConnectionStatus: (athleteId, provider, status, options = {}) =>
+      json({
+        method: "PUT",
+        path: athletePath(athleteId, `/connections/${encodeURIComponent(provider)}`),
+        body: { json: status },
+        write: options,
+      }),
 
     acceptGrantOffer: (code, options = {}) =>
       json({ method: "POST", path: "/v1/grant-offers/accept", body: { json: { code } }, write: options }),
@@ -664,6 +969,8 @@ const CODES: ReadonlySet<string> = new Set<HostErrorCode>([
   "sign_in_required",
   "permission_denied",
   "app_disconnected",
+  "app_limited",
+  "guardian_control",
   "not_found",
   "stale",
   "request_conflict",

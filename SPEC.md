@@ -1447,6 +1447,31 @@ remain separate.
 Provider scores and source-reported summaries are retained as facts reported by a
 source. They do not replace the samples that support another question.
 
+### 9.1 Data categories and sharing
+
+From 3.2.0, every part of a record belongs to a data category (D338, D339). The
+categories, their default sharing levels, and where each field, quantity, report
+type, summary name, score name, and supplied-field key belongs are listed in
+[`docs/data-categories.md`](docs/data-categories.md), which is generated from
+`core/src/access/`. The owner always sees the whole record. A coach, an app, or a
+service sees only what one filter in the core allows:
+
+- A part is classified by its record type, its field, and, where a field holds names,
+  by the name. Anything the table does not name is unclassified and never shared.
+- Free text is `personal_notes` unless the table names the field as an exception. A
+  record whose only content is free text is personal notes as a whole (D341).
+- A derived record, such as a saved calculation, a prediction, a review, or an
+  approval, needs every input's category (D340).
+- A link to a record the recipient cannot see is left out. A filtered record can
+  therefore lack a field the full record requires.
+- `account_identity` (emails, provider account IDs, serial numbers, other people's
+  names) is never shared.
+
+The record itself stores no permission. Permissions are kept by whoever shares the
+record: `ath-host` keeps them in its directory (see
+[`docs/hosting.md`](docs/hosting.md), section 8), and `ath export --share` takes them
+from an access file (D361).
+
 ## 9a. References to records
 
 A reference from outside a record names three things: the database ID, the record

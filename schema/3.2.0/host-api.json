@@ -1371,8 +1371,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Offer a coach access through one app. The code is shown once. A repeat makes a second offer.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Offer a coach access through one app: data categories (D338), or 3.0.0 permission names, which convert with the same reach (D347). The code is shown once. A repeat makes a second offer.",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
         "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
         "parameters": [
           {
@@ -1441,7 +1441,7 @@
           "grants"
         ],
         "summary": "Offers nobody has accepted that have not expired. Codes are never shown again.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
         "parameters": [
           {
             "name": "id",
@@ -1487,7 +1487,7 @@
           "grants"
         ],
         "summary": "Cancel a pending offer.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
         "parameters": [
           {
             "name": "id",
@@ -1551,7 +1551,7 @@
           "grants"
         ],
         "summary": "Every grant for the record, revoked ones included.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
         "parameters": [
           {
             "name": "id",
@@ -1597,7 +1597,7 @@
           "grants"
         ],
         "summary": "Revoke a grant. The coach's next request fails, and a coach write already waiting fails too.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
         "parameters": [
           {
             "name": "id",
@@ -1660,8 +1660,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Switch permissions off. Each kept permission must already be in the grant; a coach write already waiting fails.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Switch 3.0.0 permissions off: keep only the categories the named permissions cover. Each kept permission must already be in the grant; a coach write already waiting fails.",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
         "parameters": [
           {
             "name": "id",
@@ -1734,6 +1734,601 @@
         }
       }
     },
+    "/v1/athletes/{id}/grants/{grant_id}/access": {
+      "put": {
+        "operationId": "setGrantAccess",
+        "tags": [
+          "grants"
+        ],
+        "summary": "Narrow a grant: a lower level, fewer operations, a shorter window, or an earlier end. Nothing may widen; a wider grant needs a new offer (D347).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "grant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangedGrant"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/service-grants": {
+      "post": {
+        "operationId": "createServiceGrant",
+        "tags": [
+          "grants"
+        ],
+        "summary": "Let a service add measured data in some categories for the providers it fetches (D343). Garmin needs a service that serves this athlete only (D353).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceGrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grant"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listServiceGrants",
+        "tags": [
+          "grants"
+        ],
+        "summary": "Active service grants, each with the providers the service fetches.",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceGrantList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/access-review": {
+      "get": {
+        "operationId": "getAccessReview",
+        "tags": [
+          "grants"
+        ],
+        "summary": "The yearly review: who can see what, and when the review is due (D344).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "completeAccessReview",
+        "tags": [
+          "grants"
+        ],
+        "summary": "Mark the yearly review done, revoking grants and disconnecting apps named in the same request.",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/access-log": {
+      "get": {
+        "operationId": "getAccessLog",
+        "tags": [
+          "grants"
+        ],
+        "summary": "Who read what: reads counted by recipient, category, and day (D344).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "The first day, `YYYY-MM-DD`. The default is 90 days ago.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "The last day, `YYYY-MM-DD`. The default is today.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessLog"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/notices": {
+      "get": {
+        "operationId": "listNotices",
+        "tags": [
+          "grants"
+        ],
+        "summary": "What the owner is told: coach changes and withdrawals, and a guardian's setup when control passes (D345, D346).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notices"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/guardian-invitations": {
+      "post": {
+        "operationId": "createGuardianInvitation",
+        "tags": [
+          "grants"
+        ],
+        "summary": "Invite a guardian who approves and removes coaches, apps, and services until the athlete reaches the host's age of control (D345). The code is shown once.",
+        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianInvitationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianInvitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/guardian-invitations/accept": {
+      "post": {
+        "operationId": "acceptGuardianInvitation",
+        "tags": [
+          "grants"
+        ],
+        "summary": "Accept a guardian invitation.",
+        "description": "Who may call: any signed-in person.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptOfferRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guardian"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/guardians": {
+      "get": {
+        "operationId": "listGuardians",
+        "tags": [
+          "grants"
+        ],
+        "summary": "The record's guardians, past and present.",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
     "/v1/grant-offers/accept": {
       "post": {
         "operationId": "acceptGrantOffer",
@@ -1796,7 +2391,7 @@
           "apps"
         ],
         "summary": "The apps the owner has used with this record.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
         "parameters": [
           {
             "name": "id",
@@ -1842,7 +2437,7 @@
           "apps"
         ],
         "summary": "Disconnect an app from this record. Its next request gets `403 app_disconnected`. The last connected app cannot be disconnected.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
         "parameters": [
           {
             "name": "id",
@@ -1905,7 +2500,7 @@
           "apps"
         ],
         "summary": "Connect a disconnected app again, from an app that is still connected.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
         "parameters": [
           {
             "name": "id",
@@ -1963,6 +2558,961 @@
         }
       }
     },
+    "/v1/athletes/{id}/app-request": {
+      "put": {
+        "operationId": "requestAppAccess",
+        "tags": [
+          "apps"
+        ],
+        "summary": "The calling app asks for categories. The athlete approves or trims them from a main app (D342). Private categories are never offered to an app.",
+        "description": "Who may call: the owner, through any app that is not disconnected from the record (D342).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/App"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/apps/{client_id}/access": {
+      "put": {
+        "operationId": "approveApp",
+        "tags": [
+          "apps"
+        ],
+        "summary": "Approve what an app may see and do, which may trim its request (D342).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The app's client ID, percent-encoded."
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppApprovalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/App"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/apps/{client_id}/main": {
+      "put": {
+        "operationId": "makeMainApp",
+        "tags": [
+          "apps"
+        ],
+        "summary": "Mark an app as a main app: it gets the whole record (D342).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The app's client ID, percent-encoded."
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/App"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeMainApp",
+        "tags": [
+          "apps"
+        ],
+        "summary": "Remove the main-app mark. The last connected main app keeps it.",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The app's client ID, percent-encoded."
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/App"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/access": {
+      "get": {
+        "operationId": "getMyAccess",
+        "tags": [
+          "shared"
+        ],
+        "summary": "What the caller may see and do with this record.",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/freshness": {
+      "get": {
+        "operationId": "getFreshness",
+        "tags": [
+          "shared"
+        ],
+        "summary": "When each category the caller may see last arrived, and how each provider connection stands. No device names (D338).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Freshness"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/shared/records": {
+      "get": {
+        "operationId": "listSharedRecords",
+        "tags": [
+          "shared"
+        ],
+        "summary": "Current records the caller may see, oldest first, each filtered: a part the caller may not see is left out (D339).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "record_type",
+            "in": "query",
+            "required": false,
+            "description": "Only records of this type.",
+            "schema": {
+              "$ref": "#/components/schemas/RecordType"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "At most this many records. The default and maximum are the host's `page_size`.",
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "A `next` value from an earlier page. Treat it as opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRecordList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addSharedRecord",
+        "tags": [
+          "shared"
+        ],
+        "summary": "Add a record within the caller's categories: a coach's notes and programming, an app's records, or a service's measured data (D342, D343, D346).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyRequired"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedRecordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/shared/records/{record_id}": {
+      "get": {
+        "operationId": "getSharedRecord",
+        "tags": [
+          "shared"
+        ],
+        "summary": "One record the caller may see and its revisions, each filtered.",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "description": "Stable UUIDv7 record ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/shared/records/{record_id}/corrections": {
+      "post": {
+        "operationId": "changeSharedRecord",
+        "tags": [
+          "shared"
+        ],
+        "summary": "Change a record: a coach only what they wrote, a service only what it added. The owner is told of a coach's change (D346).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "description": "Stable UUIDv7 record ID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyRequired"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedCorrectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/shared/records/{record_id}/withdrawal": {
+      "post": {
+        "operationId": "withdrawSharedRecord",
+        "tags": [
+          "shared"
+        ],
+        "summary": "A coach withdraws a record they wrote: a new revision with status `cancelled`. Every version is kept, and the owner is told (D346).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "description": "Stable UUIDv7 record ID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyRequired"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/shared/records/{record_id}/deletion": {
+      "post": {
+        "operationId": "deleteSharedRecord",
+        "tags": [
+          "shared"
+        ],
+        "summary": "Delete a record: a service only what it added, an app within its categories. A coach withdraws instead.",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "description": "Stable UUIDv7 record ID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKeyRequired"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedDeletionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/shared/recordings/{record_id}": {
+      "get": {
+        "operationId": "getSharedRecording",
+        "tags": [
+          "shared"
+        ],
+        "summary": "A recording's current readings, when the caller may see the recording.",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "description": "Stable UUIDv7 record ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingReadings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/athletes/{id}/connections/{provider}": {
+      "put": {
+        "operationId": "setConnectionStatus",
+        "tags": [
+          "shared"
+        ],
+        "summary": "A service says how one provider connection stands: working, needs reconnecting, or failing (D343).",
+        "description": "Who may call: a service with an active service grant (D343).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
     "/v1/roster": {
       "get": {
         "operationId": "getRoster",
@@ -1998,7 +3548,7 @@
           "coaching"
         ],
         "summary": "Workout summaries, newest start first: exactly the fields the read grant allows.",
-        "description": "Who may call: a coach with an active grant through this app that includes `read_workout_summaries` (D262).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_summaries` covered (D262, D347). Everything returned goes through the core filter (D339).",
         "parameters": [
           {
             "name": "id",
@@ -2067,8 +3617,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "A workout's data and its recordings. Without `read_gps_routes`, the route and position recordings are left out.",
-        "description": "Who may call: a coach with an active grant through this app that includes `read_workout_details` (D262).",
+        "summary": "A workout and its recordings, each filtered by the core (D339). A route needs `location`.",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_details` covered (D262, D347). Everything returned goes through the core filter (D339).",
         "parameters": [
           {
             "name": "id",
@@ -2123,8 +3673,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "A recording's current readings. A position recording needs `read_gps_routes` too.",
-        "description": "Who may call: a coach with an active grant through this app that includes `read_workout_details` (D262).",
+        "summary": "A recording's current readings, when the coach may see the recording (D339).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_details` covered (D262, D347). Everything returned goes through the core filter (D339).",
         "parameters": [
           {
             "name": "id",
@@ -2180,7 +3730,7 @@
           "coaching"
         ],
         "summary": "Current injury and illness reports, oldest first.",
-        "description": "Who may call: a coach with an active grant through this app that includes `read_injury_illness_reports` (D262).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_injury_illness_reports` covered (D262, D347). Everything returned goes through the core filter (D339).",
         "parameters": [
           {
             "name": "id",
@@ -2199,7 +3749,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecordList"
+                  "$ref": "#/components/schemas/FilteredRecordList"
                 }
               }
             }
@@ -2226,7 +3776,7 @@
           "coaching"
         ],
         "summary": "Current goals, events, intensity references, plans, planned sessions, and saved calculations.",
-        "description": "Who may call: a coach with an active grant through this app that includes `read_training_setup` (D262).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_training_setup` covered (D262, D347). Everything returned goes through the core filter (D339).",
         "parameters": [
           {
             "name": "id",
@@ -2245,7 +3795,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecordList"
+                  "$ref": "#/components/schemas/FilteredRecordList"
                 }
               }
             }
@@ -2272,7 +3822,7 @@
           "coaching"
         ],
         "summary": "Add an intensity reference, an event, or an approval of a plan or planned session. The host writes the coach author.",
-        "description": "Who may call: a coach with an active grant through this app that includes `add_programming` (D262).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_programming` covered (D262, D347). Everything returned goes through the core filter (D339).",
         "parameters": [
           {
             "name": "id",
@@ -2343,7 +3893,7 @@
           "coaching"
         ],
         "summary": "Add a coach note. The host writes the coach author. Evidence needs the read grant too.",
-        "description": "Who may call: a coach with an active grant through this app that includes `add_coach_notes` (D262).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_coach_notes` covered (D262, D347). Everything returned goes through the core filter (D339).",
         "parameters": [
           {
             "name": "id",
@@ -2414,7 +3964,7 @@
           "coaching"
         ],
         "summary": "Add a training plan and its planned sessions. The result lists the plan, then its sessions.",
-        "description": "Who may call: a coach with an active grant through this app that includes `add_programming` (D262).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_programming` covered (D262, D347). Everything returned goes through the core filter (D339).",
         "parameters": [
           {
             "name": "id",
@@ -2985,6 +4535,28 @@
               "$ref": "#/components/schemas/Permission"
             }
           },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          },
+          "confirm_restricted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          },
+          "copy_from_grant": {
+            "type": "string",
+            "minLength": 1
+          },
           "client_id": {
             "type": "string",
             "minLength": 1,
@@ -3002,7 +4574,6 @@
           }
         },
         "required": [
-          "permissions",
           "client_id"
         ],
         "additionalProperties": false
@@ -3203,6 +4774,8 @@
               "stale",
               "request_conflict",
               "host_moving",
+              "app_limited",
+              "guardian_control",
               "limit_reached",
               "invalid",
               "refused",
@@ -3283,6 +4856,17 @@
           },
           "open_enrollment": {
             "type": "boolean"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          },
+          "guardian_age": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -3412,7 +4996,10 @@
             "type": "string",
             "enum": [
               "owner",
-              "coach"
+              "coach",
+              "app",
+              "service",
+              "guardian"
             ]
           },
           "state": {
@@ -3430,6 +5017,12 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "access_review_due_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
           }
         },
         "required": [
@@ -3528,6 +5121,28 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CurrentRecord"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ],
+        "additionalProperties": false
+      },
+      "FilteredRecordList": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
             }
           }
         },
@@ -3648,6 +5263,18 @@
           "client_id": {
             "type": "string",
             "minLength": 1
+          },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
           }
         },
         "required": [
@@ -3670,6 +5297,18 @@
             "items": {
               "$ref": "#/components/schemas/Permission"
             }
+          },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
           },
           "client_id": {
             "type": "string",
@@ -3790,6 +5429,31 @@
                 "type": "null"
               }
             ]
+          },
+          "recipient_kind": {
+            "$ref": "#/components/schemas/RecipientKind"
+          },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "single_athlete": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -3891,6 +5555,33 @@
           },
           "this_app": {
             "type": "boolean"
+          },
+          "main": {
+            "type": "boolean"
+          },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "requested": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
           }
         },
         "required": [
@@ -3975,6 +5666,18 @@
           "grant_id": {
             "type": "string",
             "minLength": 1
+          },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
           }
         },
         "required": [
@@ -4128,7 +5831,14 @@
         "type": "object",
         "properties": {
           "record": {
-            "$ref": "#/components/schemas/CurrentRecord"
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
           },
           "recordings": {
             "type": "array",
@@ -4542,6 +6252,846 @@
           "add_coach_notes",
           "add_programming"
         ]
+      },
+      "Category": {
+        "type": "string",
+        "enum": [
+          "completed_workouts",
+          "workout_streams",
+          "planned_workouts",
+          "goals_and_events",
+          "training_performance",
+          "training_load",
+          "session_feedback",
+          "daily_recovery",
+          "daily_sleep",
+          "sleep_timeline",
+          "daily_heart",
+          "continuous_heart",
+          "daily_activity",
+          "temperature",
+          "body_size",
+          "body_composition",
+          "nutrition",
+          "injury_illness",
+          "mood_and_stress_reports",
+          "blood_pressure",
+          "glucose_metabolic",
+          "cardiac_medical",
+          "respiratory_medical",
+          "symptoms",
+          "mental_health",
+          "medications",
+          "clinical_records",
+          "mobility_and_falls",
+          "hearing_exposure",
+          "menstrual_cycle",
+          "pregnancy_and_menopause",
+          "sexual_activity",
+          "substance_use",
+          "location",
+          "environment_exposure",
+          "profile_basics",
+          "personal_notes",
+          "attachments_and_files",
+          "devices_and_connections",
+          "data_freshness",
+          "account_identity",
+          "raw_sensor_data",
+          "coaching_notes"
+        ]
+      },
+      "RecipientKind": {
+        "type": "string",
+        "enum": [
+          "person",
+          "app",
+          "service"
+        ]
+      },
+      "CategoryPermission": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "status",
+              "summary",
+              "detail"
+            ]
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "add",
+                "change",
+                "delete"
+              ]
+            }
+          },
+          "window_start": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "ISO 8601 calendar date"
+          },
+          "window_end": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "ISO 8601 calendar date"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          }
+        },
+        "required": [
+          "category",
+          "detail",
+          "operations"
+        ],
+        "additionalProperties": false
+      },
+      "GrantAccessRequest": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          }
+        },
+        "required": [
+          "access"
+        ],
+        "additionalProperties": false
+      },
+      "AppAccessRequest": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          }
+        },
+        "required": [
+          "access"
+        ],
+        "additionalProperties": false
+      },
+      "AppApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "confirm_restricted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          }
+        },
+        "required": [
+          "access"
+        ],
+        "additionalProperties": false
+      },
+      "ServiceGrantRequest": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The service's client ID"
+          },
+          "access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "single_athlete": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "client_id",
+          "access",
+          "providers"
+        ],
+        "additionalProperties": false
+      },
+      "ServiceGrantList": {
+        "type": "object",
+        "properties": {
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          }
+        },
+        "required": [
+          "grants"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectionStatusRequest": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "working",
+              "needs_reconnecting",
+              "failing"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "AccessReviewRequest": {
+        "type": "object",
+        "properties": {
+          "revoke_grants": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "disconnect_apps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccessReview": {
+        "type": "object",
+        "properties": {
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/App"
+            }
+          }
+        },
+        "required": [
+          "due_at",
+          "reviewed_at",
+          "grants",
+          "apps"
+        ],
+        "additionalProperties": false
+      },
+      "GuardianInvitationRequest": {
+        "type": "object",
+        "properties": {
+          "birth_date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "ISO 8601 calendar date"
+          },
+          "valid_seconds": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long the code works, from 60 seconds to 30 days. The default is 7 days"
+          }
+        },
+        "required": [
+          "birth_date"
+        ],
+        "additionalProperties": false
+      },
+      "GuardianInvitation": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          },
+          "control_passes_on": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "ISO 8601 calendar date"
+          }
+        },
+        "required": [
+          "code",
+          "expires_at",
+          "control_passes_on"
+        ],
+        "additionalProperties": false
+      },
+      "Guardian": {
+        "type": "object",
+        "properties": {
+          "athlete_id": {
+            "type": "string",
+            "pattern": "^ath_[0-9a-f]{32}$",
+            "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+          },
+          "guardian_principal_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "control_passes_on": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "ISO 8601 calendar date"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "athlete_id",
+          "guardian_principal_id",
+          "control_passes_on",
+          "created_at",
+          "ended_at"
+        ],
+        "additionalProperties": false
+      },
+      "GuardianList": {
+        "type": "object",
+        "properties": {
+          "guardians": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Guardian"
+            }
+          }
+        },
+        "required": [
+          "guardians"
+        ],
+        "additionalProperties": false
+      },
+      "SharedRecordRequest": {
+        "type": "object",
+        "properties": {
+          "record_type": {
+            "$ref": "#/components/schemas/RecordType"
+          },
+          "data": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "The record's data. A coach's record leaves out `authorship`, except `authorship.evidence`; the host writes the rest"
+          },
+          "record_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            "description": "Stable UUIDv7 record ID"
+          },
+          "tool_version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "record_type",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "SharedCorrectionRequest": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "A record revision, from 1"
+          },
+          "data": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "The complete new data. A coach's record leaves out `authorship`, except `authorship.evidence`; the host writes the rest"
+          },
+          "tool_version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "expected_revision",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "WithdrawalRequest": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "A record revision, from 1"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "additionalProperties": false
+      },
+      "SharedDeletionRequest": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "A record revision, from 1"
+          },
+          "tool_version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "additionalProperties": false
+      },
+      "SharedRecordList": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
+            }
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "records",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "SharedRecord": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
+            }
+          }
+        },
+        "required": [
+          "record",
+          "revisions"
+        ],
+        "additionalProperties": false
+      },
+      "MyAccess": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "coach",
+              "app",
+              "service",
+              "guardian"
+            ]
+          },
+          "recipient_kind": {
+            "$ref": "#/components/schemas/RecipientKind"
+          },
+          "full": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryPermission"
+            }
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          }
+        },
+        "required": [
+          "role",
+          "full",
+          "permissions"
+        ],
+        "additionalProperties": false
+      },
+      "AccessLogEntry": {
+        "type": "object",
+        "properties": {
+          "recipient_kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recipient_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+            "description": "ISO 8601 calendar date"
+          },
+          "reads": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "last_read_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          }
+        },
+        "required": [
+          "recipient_kind",
+          "recipient_id",
+          "client_id",
+          "category",
+          "day",
+          "reads",
+          "last_read_at"
+        ],
+        "additionalProperties": false
+      },
+      "AccessLog": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessLogEntry"
+            }
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "Notice": {
+        "type": "object",
+        "properties": {
+          "notice_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                "description": "Stable UUIDv7 record ID"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "A record revision, from 1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          }
+        },
+        "required": [
+          "notice_id",
+          "kind",
+          "actor",
+          "record_id",
+          "revision",
+          "detail",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "Notices": {
+        "type": "object",
+        "properties": {
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            }
+          }
+        },
+        "required": [
+          "notices"
+        ],
+        "additionalProperties": false
+      },
+      "CategoryFreshness": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "last_arrived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "category",
+          "last_arrived_at"
+        ],
+        "additionalProperties": false
+      },
+      "Connection": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "working",
+              "needs_reconnecting",
+              "failing"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "description": "Normalized ISO 8601 timestamp in UTC with millisecond precision"
+          }
+        },
+        "required": [
+          "provider",
+          "state",
+          "reason",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "Freshness": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryFreshness"
+            }
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Connection"
+            }
+          }
+        },
+        "required": [
+          "categories",
+          "connections"
+        ],
+        "additionalProperties": false
       },
       "RecordType": {
         "type": "string",

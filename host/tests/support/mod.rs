@@ -25,6 +25,8 @@ pub const ISSUER: &str = "https://sign-in.test";
 pub const AUDIENCE: &str = "https://host.test";
 pub const ATHLETE_APP: &str = "athlete-app";
 pub const COACH_APP: &str = "coach-app";
+/// A client the test host names as a service (D343).
+pub const SERVICE_APP: &str = "sync-service";
 
 pub fn runtime() -> &'static tokio::runtime::Runtime {
     static RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
@@ -184,10 +186,12 @@ pub fn config(data: &Path, mode: Mode<'_>, jwks: &str) -> Config {
             audience: AUDIENCE.into(),
             jwks_uri: Some(jwks.into()),
             allowed_clients: Vec::new(),
+            service_clients: vec![SERVICE_APP.into()],
         },
         operator_disclosure: "Test host run by the test suite, storing records on this machine.".into(),
         open_enrollment: true,
         limits: Limits::default(),
+        guardian_age: 18,
     }
 }
 
