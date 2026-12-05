@@ -99,7 +99,7 @@ The remaining records are `athlete_profile`, `source`, `source_device`, and
 | `point_measurement` | measured fields, `quantity`, optional `recorded_at`, input timestamp receipt, source value, optional calculations |
 | `measurement_sample` | measured fields, `quantity`, `recorded_at`, input timestamp receipt, source value, optional duration and reconstruction receipt |
 | `sleep_session` | measured fields, start/end and input receipts, source summaries |
-| `workout_session` | measured fields, start/end and input receipts, activity, name, description, text result, heart-rate samples (the retired maximum and resting heart-rate fields are refused on new writes from 3.0.0), strength sets (with `movement` and `load_basis` since 2.1.2), route, source summaries, optional segments |
+| `workout_session` | measured fields, start/end and input receipts, activity, name, description, text result, heart-rate samples (the retired maximum and resting heart-rate fields are refused on new writes from 3.0.0), strength sets (with `movement` and `load_basis` since 2.1.2), source summaries, optional segments; an older `route` stays valid, and from 3.2.0 `ath` moves it into a position recording |
 | `benchmark_result` | measured fields, benchmark ID, time receipt, score, scaling, optional workout ID and segments |
 | `provider_summary` | measured fields, summary type, source value, instant or provider period |
 | `provider_score` | measured fields, metric, source value, scale, instant or provider period |
@@ -121,7 +121,7 @@ The remaining records are `athlete_profile`, `source`, `source_device`, and
 | `event` | authorship, title, completion status, dates, priority, event type, segments with sport and machine, expected environment, key efforts, result IDs (3.0.0) |
 | `approval` | authorship by a coach or the athlete, the exact `{record_id, revision}` subjects approved, note (3.0.0) |
 | `calculation_result` | authorship with every record read as evidence, calculation, method, method file hash, parameters, period, results (3.0.0) |
-| `device_recording` | measured fields, quantity, unit, reading kind, start and end, window length, reading count, optional workout and device IDs, pauses, and its list of blocks; the readings are in blocks, read with `ath recordings` (3.0.0) |
+| `device_recording` | measured fields, quantity, unit, reading kind, start and end, window length, reading count, optional workout and device IDs, pauses, and its list of blocks; the readings are in blocks, read with `ath recordings` (3.0.0). A GPS route is a `position` recording linked to its workout, with altitude and speed recordings when the points have them (3.2.0) |
 
 ## Measured value receipts
 
@@ -151,8 +151,8 @@ It is not a field the source sent. A record written before 2.1.0 has none.
 or `aggregator_normalized` when a service that passed the data on, such as Open
 Wearables, chose the word.
 `field_basis.route_summaries` is `calculated_on_import` when this software
-calculated an Apple workout's elevation gain or kilometre splits from its route
-file.
+calculated a workout's elevation gain or kilometre splits from its route: an Apple
+route file, or, from 3.2.0, a route's position and altitude readings.
 
 A source value has `standard_value` and `standard_unit`. It also has either
 `input_value` or `input_value_missing_reason`, and either `input_unit` or

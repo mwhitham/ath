@@ -51,9 +51,12 @@ apps. A version 3.0.0 database upgrades with `ath migrate` to SQL schema step 9,
 which records the version and changes no table. The behavior is in
 [`build-history/v3.1.0/spec.md`](build-history/v3.1.0/spec.md).
 
-Version 3.2.0 changes no record field. A version 3.1.0 database upgrades with
-`ath migrate` to SQL schema step 10, which records the version. The plan is in
-[`build-history/v3.2.0/spec.md`](build-history/v3.2.0/spec.md).
+Version 3.2.0 changes no record field. Every GPS route is a `position` device
+recording linked to its workout (section 6.29). A version 3.1.0 database upgrades
+with `ath migrate` to SQL schema step 10, which records the version and moves the
+routes stored inside workouts into recordings. The plan is in
+[`build-history/v3.2.0/spec.md`](build-history/v3.2.0/spec.md), and
+[`docs/upgrading-to-3-2-0.md`](docs/upgrading-to-3-2-0.md) explains the upgrade.
 
 Athletic Standard is an open, local-first record for one athlete's training and
 recovery data. SQLite is the sole live local record. JSON is an explicit, complete
@@ -414,7 +417,7 @@ measured record an import or `ath log` writes from version 2.1.0 on has
 | | `entered_by_hand`: a person entered the value, or an agent entered it through `ath log`. It was not read from a device file or service |
 | `activity_type` | `provider_label`: the writer named the activity. The software may drop Apple's `HKWorkoutActivityType` prefix and change the letter case |
 | | `aggregator_normalized`: a service that passed the data on, such as Open Wearables, chose the activity word |
-| `route_summaries` | `calculated_on_import`: the software calculated an Apple workout's elevation gain or kilometre splits from its route file |
+| `route_summaries` | `calculated_on_import`: the software calculated the workout's elevation gain or kilometre splits from its route: an Apple Health route file, or, from 3.2.0, a Garmin, Strava, or FIT route's position and altitude readings (D350) |
 
 From 3.0.0 a workout may also have `field_basis.machine`: `source` (the source's
 own label), `athlete` (the athlete said so), `preference_default` (the athlete's
@@ -584,12 +587,29 @@ In addition to the measured fields:
 | `resting_heart_rate_bpm` | retired | refused on new writes from 3.0.0 (D301) |
 | `heart_rate_samples` | no | array of `{ offset_ms, bpm }` from the start |
 | `sets` | no | strength set array |
-| `route` | no | route point array |
+| `route` | no | route point array, kept for older data; moved into recordings (D349) |
 | `source_reported_summaries` | yes | source summary array |
 | `segments` | no | workout segment array |
 | `sport`, `machine`, `machine_details` | no | section 5.8 (3.0.0) |
 | `environment` | no | section 5.8 (3.0.0) |
 | `original_file` | no | `{ sha256, format, byte_count, file_name?, entry?, scope }` (3.0.0) |
+
+A route is held one way: as a `position` device recording linked to the workout
+(section 6.29, D348). `route` stays in the format so every older file, package, and
+database stays valid, but `ath` never leaves a current workout holding it. Migration
+step 10 moves the `route` of each current, not deleted workout into recordings with
+the same points, instants, and UTC offsets, and saves a new workout revision without
+it. A package import does the same after the restore or merge, and a write that
+carries `route` is saved as sent and then moved in the same write (D349). Earlier
+revisions keep their points as history, and a deleted workout keeps its route.
+
+The kilometre splits and elevation gain of a route (D38) are worked out from its
+position and altitude readings, with 2.1.0's arithmetic (D350): one segment per
+kilometre with its time interpolated at the boundary, labelled `km 1`, `km 2`, and
+so on, a last `km N (partial)` segment of 100 m or more, and climbs under 1 m
+between points ignored. Splits become the workout's segments only when it has no
+laps, and the climb becomes an `elevation_gain` summary only when the source states
+none.
 
 `original_file` is the fingerprint of the smallest file that holds the workout
 (D307). `format` is `fit`, `gpx`, `tcx`, `apple_health_export`, or `other`. `entry`
@@ -1092,10 +1112,23 @@ degrees. Readings with the same offset keep their order. A measured zero is a
 reading with the value 0, a gap is the absence of readings, and a timer stop is a
 pause; the three stay distinct.
 
+A GPS route is a `position` recording linked to its workout, whatever imported it
+(D348). When the route's points have altitude, speed, or distance, each becomes its
+own recording: `altitude` in m, `speed` in m/s, and `distance` in m as a `counter`.
+Each reading keeps its point's instant. The recording's `input_start_timestamp`
+keeps the time text and UTC offset its first point's source wrote. Where the offset
+changes inside one route, each offset gets recordings of its own, so every point
+keeps its offset. An import key of a route recording is its workout's key with
+`:recording:position` (or `:recording:altitude`, and so on) for a file-keyed route,
+or `["device_recording", source, "position", workout start]` for Apple Health; a
+later offset adds `:2`, `:3`, and so on to the name. Other values a source sends for
+a point, such as course and accuracy, are not recording quantities; an import
+counts them as left out.
+
 Erasing a workout erases its recordings. Erasing a route recording erases the
 results built from it and leaves the other recordings. When a workout that stays
-holds a route inside it, from before 3.0.0, the erasure preview names it under
-`also_holding_locations`.
+holds a route inside any revision, from before 3.0.0 or from before its route moved
+at migration step 10, the erasure preview names it under `also_holding_locations`.
 
 Who may write the new types: a coach may author `intensity_reference`, `event`,
 and `approval` records, as well as `coaching_note`, `training_plan`, and
@@ -1502,6 +1535,8 @@ A v1 package import:
 - refuses unknown fields and records it cannot represent;
 - does not delete a local record merely because the package omits it;
 - accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, `3.1.0`, or `3.2.0` package;
+- moves the `route` of each current workout into recordings after the restore or
+  merge, in the same transaction (D349);
 - refuses prerelease Athletic Standard versions below `1.0.0`.
 
 A FIT activity file (3.0.0) becomes one workout per session. The workout gets
@@ -1616,7 +1651,9 @@ for iPhone and Android apps and changes no record field, so all 3.0.0 data stays
 3.1.0 data stays valid 3.2.0 data (D336).
 
 `ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, or `3.1.0`
-database to `3.2.0` without changing its records. Software before 2.1.1 refuses a
+database to `3.2.0`. Step 10 moves the route of each current, not deleted workout
+into recordings and saves a new workout revision without `route` (D349); every
+other record stays as it is. Software before 2.1.1 refuses a
 database at SQL schema step 5, software before 2.1.2 refuses one at step 6, software
 before 2.1.3 refuses one at step 7, software before 3.0.0 refuses one at step 8,
 software before 3.1.0 refuses one at step 9, and software before 3.2.0 refuses one at

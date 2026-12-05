@@ -7,7 +7,7 @@ decisions are D336–D361 in [decisions.md](decisions.md).
 |---|---|---|
 | 0 | Plan, decisions D336–D361, and the unapproved 2.2.0 draft kept in the appendix | done |
 | 1 | Access categories and the filter, the host's new permissions, the seven gaps, importer categories, generated categories page, docs (#76) | done; live sign-in provider not run |
-| 2 | Routes as position recordings, migration step 10, version 3.2.0 (#69) | not started |
+| 2 | Routes as position recordings, migration step 10, version 3.2.0 (#69) | done; a host's remote libSQL database keeps its routes inline |
 | 3 | `connect/` crate, provider readers, `ath connect`, `ath pull`, `ath sync`, Garmin in full, Polar routes, new data kinds, Oura export, generated sync page, notice (#79, #53, #73, #26) | not started |
 
 ## Step 0: the plan
@@ -47,6 +47,35 @@ decisions are D336–D361 in [decisions.md](decisions.md).
 - The API description is `schema/3.2.0/host-api.json` (D347).
 - Checks when step 1 was committed: `cargo test` 995 passed, 0 failed, 18 ignored;
   the npm tests 105 passed, 2 skipped.
+
+## Step 2: routes as position recordings, step 10, and version 3.2.0
+
+- Version 3.2.0 (D336): every crate, the npm package, and the phone packages name
+  3.2.0. Migration step 10 is `010-version-3-2-0.sql`. The build moved past 3.1.0, so
+  its migration, JSON Schemas, and host API description are pinned. 3.1.0 was never
+  released, so its calculation skills do not join the released list. The generated
+  3.2.0 schemas match the 3.1.0 files except for the version list and the schema IDs.
+- The splits-and-climb arithmetic moved into the core as
+  `athleticstandard_core::route`, unchanged (D350). Every Apple test and golden gives
+  the same splits and elevation gain, and the distances still match V8 bit for bit.
+- One route writer, `src/import/route_recording.rs`, turns every reader's route into
+  position recordings, with altitude, speed, and distance recordings when the points
+  carry them, one set per UTC offset (D348). Apple Health, Garmin GPX and activity
+  JSON, and Strava GPX use it. Garmin, Strava, and FIT workouts now get splits and a
+  climb from their readings; Apple Health keeps taking them from its route files.
+- One move, `src/store/routes.rs`, runs at step 10, after a package import, and on
+  every write that carries `route` (D349). Each recording gets the import key the
+  readers write. A later import of the same Apple export matches every record.
+- The 2.1.0 goldens and retained baselines still compare routes, through
+  `tests/import_support/route_fold.rs`. The deliberate changes are listed in
+  [appendix/cli-changes.md](appendix/cli-changes.md), changes 3 and 4.
+- [docs/upgrading-to-3-2-0.md](../../docs/upgrading-to-3-2-0.md) and `SPEC.md` describe
+  one route shape.
+- Checks: `cargo test` 990 passed, 0 failed, 18 ignored (978 before this step);
+  the npm tests 104 passed and 2 skipped.
+- Not done here: `ath-host migrate` moves a remote libSQL database with the SQL files
+  alone, so its routes stay inside their workouts, where they stay valid. The host's
+  local database files move with `ath migrate` and their routes move.
 
 ## Maintainer checks
 

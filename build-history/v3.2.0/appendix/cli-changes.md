@@ -73,7 +73,7 @@ it: the same instants, positions, UTC offsets, altitudes, and speeds. The
 command-line goldens leave the route recordings out of the output and its counts,
 as they do for a FIT file's recordings.
 
-## 2. Stored routes move into recordings (spec sections 5 and 7, D336, D349)
+## 4. Stored routes move into recordings (spec sections 5 and 7, D336, D349)
 
 `workout_session.route` stays in the format, so every older file, package, and
 database stays valid, but `ath` never leaves a current workout holding it. One
