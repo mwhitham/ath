@@ -42,6 +42,15 @@ validation-data/
 !tests/fixtures/exports/oura-spo2/oura_sleep_spo2_flat.csv
 !tests/fixtures/exports/oura-spo2/oura_sleep_spo2_json.csv
 !tests/fixtures/exports/oura-offset/sleep.csv
+!tests/fixtures/exports/oura-membership/dailycardiovascularage.csv
+!tests/fixtures/exports/oura-membership/dailyreadiness.csv
+!tests/fixtures/exports/oura-membership/dailyresilience.csv
+!tests/fixtures/exports/oura-membership/dailysleep.csv
+!tests/fixtures/exports/oura-membership/dailyspo2.csv
+!tests/fixtures/exports/oura-membership/heartrate.csv
+!tests/fixtures/exports/oura-membership/sleepmodel.csv
+!tests/fixtures/exports/oura-membership/temperature.csv
+!tests/fixtures/exports/oura-membership/vo2max.csv
 !tests/fixtures/exports/whoop/journal_entries.csv
 !tests/fixtures/exports/whoop/physiological_cycles.csv
 !tests/fixtures/exports/whoop/sleeps.csv

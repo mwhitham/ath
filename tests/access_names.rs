@@ -102,6 +102,7 @@ fn every_name_an_importer_creates_has_a_category() {
         "whoop",
         "oura",
         "oura-member-portal",
+        "oura-membership",
         "oura-offset",
         "oura-portal",
         "oura-spo2",

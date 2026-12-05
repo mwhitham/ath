@@ -376,6 +376,42 @@
     {
       "path": "tests/golden/connect/polar-route.json",
       "sha256": "4302e2f131b39183aeede5255d6a068f0cfe7af62f7bc931e3a06ca3fd506b9e"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailycardiovascularage.csv",
+      "sha256": "05dca27f8d01a2ab8a08e5b615e2c0edddcbe3f81b69f0b41e31fd4167e03532"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailyreadiness.csv",
+      "sha256": "623f152ce0ba50a1f403da226ed90d28334cb4b17a572cbd70acaa579410533c"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailyresilience.csv",
+      "sha256": "6846beb65dafeb003bdf62c7f804b2fd1ad4d9731a665744c73dead9c20a7e40"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailysleep.csv",
+      "sha256": "63f4a5c4d546cef99c2e848778450cd8a84625ae306177406216273efa657ddb"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailyspo2.csv",
+      "sha256": "b81055586724eb10596ec03761cee04b162436e070ddba2e535764d3902c8eba"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/heartrate.csv",
+      "sha256": "160a144fcd1547d99d3a95ddf4bf871dab293bb65196e47ca349c4fbaa9f129b"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/sleepmodel.csv",
+      "sha256": "8caef716bf93d5e7a9c1bf4b21bbd83cfaeff227856dd49b38bdf4b943fd673d"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/temperature.csv",
+      "sha256": "ceac3b2ca0206240a1fe251912228a56c4011e52d8c53aed79d6bac3193d65f5"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/vo2max.csv",
+      "sha256": "8c59b2094addec15a0d96fa0d9e6c475c0a3783bb47fb300dcfa4033e2025701"
     }
   ]
 }
