@@ -96,12 +96,13 @@ need, raise `authorship.content_version` by one, update `authored_at`, and updat
 ## Goals and a custom benchmark
 
 A goal that is a benchmark names the definition and the target score. A score is
-`{ "duration_s": ... }`, `{ "reps": ... }`, or `{ "weight_kg": ... }`.
+`{ "duration_s": ... }`, `{ "reps": ... }`, `{ "weight_kg": ... }`, `{ "power_w": ... }`,
+`{ "distance_m": ... }`, or `{ "energy_kcal": ... }`.
 
 For a test that `ath init` does not seed, create a `benchmark_definition` first.
 `benchmark_key` is lowercase letters, digits, `-`, and `_`. `benchmark_type` is
-`named_wod`, `run`, `hyrox`, `lift`, or `custom`. `score_type` is `time`, `reps`, or
-`load`.
+`named_wod`, `run`, `hyrox`, `lift`, or `custom`. `score_type` is `time`, `reps`,
+`load`, `power`, `distance`, or `energy`.
 
 ```json ath-record-example
 [

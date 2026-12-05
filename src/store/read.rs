@@ -42,7 +42,7 @@ fn parse_extensions(text: Option<String>) -> Result<Option<Extensions>> {
             value @ Value::Object(_) => {
                 crate::model::extensions::record_extensions().validate(&value)?;
                 match value {
-                    Value::Object(map) => Ok(Some(map)),
+                    Value::Object(map) => Ok(Some(crate::json::JsonObject(map))),
                     _ => unreachable!(),
                 }
             }
@@ -66,7 +66,7 @@ pub fn current_from_row(row: &Row<'_>) -> Result<CurrentRecord> {
     value.insert("current_revision".into(), Value::from(current_revision));
     value.insert("is_deleted".into(), Value::Bool(is_deleted == 1));
     if let Some(extensions) = parse_extensions(extensions_json)? {
-        value.insert("extensions".into(), Value::Object(extensions));
+        value.insert("extensions".into(), Value::Object(extensions.0));
     }
     value.insert("record_type".into(), Value::String(record_type));
     value.insert("data".into(), json::parse(&record_json)?);
@@ -94,7 +94,7 @@ pub fn revision_from_row(row: &Row<'_>) -> Result<RecordRevision> {
     value.insert("record_type".into(), Value::String(record_type));
     value.insert("data".into(), json::parse(&record_json)?);
     if let Some(extensions) = parse_extensions(extensions_json)? {
-        value.insert("extensions".into(), Value::Object(extensions));
+        value.insert("extensions".into(), Value::Object(extensions.0));
     }
     Ok(RecordRevision::from_value(&Value::Object(value))?)
 }

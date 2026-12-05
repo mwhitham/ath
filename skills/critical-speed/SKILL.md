@@ -2,9 +2,9 @@
 name: critical-speed
 description: Estimates threshold speed and the distance that can be covered above it from the athlete's own best efforts: four published critical speed fits, the 3-minute all-out running test, critical swim speed from 400 m and 200 m, and the 30-minute running time trial, which also gives threshold heart rate. Use when someone asks for their threshold pace or speed from their runs or swims. Results are shown first and saved only when a person asks.
 license: MIT
-compatibility: Requires the ath CLI 3.0.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply critical-speed --set sport=<sport> --set machine=<machine>.
+compatibility: Requires the ath CLI 3.1.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply critical-speed --set sport=<sport> --set machine=<machine>.
 metadata:
-  version: "3.0.0"
+  version: "3.1.0"
   kind: calculation
 ---
 
@@ -14,16 +14,16 @@ Threshold speed (critical speed) and the distance above it, from the athlete's o
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.0.0 or later.
+This skill runs `ath`, the Athletic Standard program, version 3.1.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
   `athleticstandard`. The npm package named `ath` is a different program. Install it
   with `npm install -g athleticstandard`, which needs Node.js 22 or later. Other ways
   to install it are at https://www.npmjs.com/package/athleticstandard.
-- If the version is older than 3.0.0, update it with `ath --update`.
+- If the version is older than 3.1.0, update it with `ath --update`.
 - Install or update only after the person agrees. Then run `ath --version` again. If
-  it is still older than 3.0.0, say so and stop.
+  it is still older than 3.1.0, say so and stop.
 
 If the answer needs the athlete's records or a calculation and `ath` cannot run, stop.
 Tell the person what is missing and how to fix it. Do not read the database another
