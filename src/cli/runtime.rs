@@ -84,6 +84,18 @@ pub struct Services {
     pub latest_version: fn() -> Result<String, String>,
     /// Open an address in the system browser, for `ath host` sign-in.
     pub open_browser: fn(&str) -> Result<(), String>,
+    /// Every provider address moved to a test server on this computer.
+    /// `None` means the published addresses, or the loopback root named by
+    /// [`crate::runtime::connect::CONNECT_BASE_URL_VARIABLE`].
+    pub connect_root: Option<String>,
+    /// The clock provider connections wait on. `None` means the real clock.
+    pub connect_waiter: Option<Rc<dyn athleticstandard_connect::pace::Waiter>>,
+    /// The port `ath connect` listens on for the browser. `None` means
+    /// `athleticstandard_connect::providers::CALLBACK_PORT`.
+    pub connect_callback_port: Option<u16>,
+    /// Now, in seconds since 1970, for provider connections. `None` means
+    /// the computer's clock.
+    pub connect_now: Option<i64>,
 }
 
 impl Default for Services {
@@ -95,6 +107,10 @@ impl Default for Services {
             prompt_secret: crate::runtime::keyring::prompt_secret,
             latest_version: published_version,
             open_browser: crate::cli::commands::open_system_browser,
+            connect_root: None,
+            connect_waiter: None,
+            connect_callback_port: None,
+            connect_now: None,
         }
     }
 }
@@ -146,6 +162,13 @@ pub enum Failure {
 
 impl From<Error> for Failure {
     fn from(error: Error) -> Self {
+        Failure::Refused(error.to_string())
+    }
+}
+
+impl From<athleticstandard_connect::ConnectError> for Failure {
+    fn from(error: athleticstandard_connect::ConnectError) -> Self {
+        // A connection error is a fixed sentence that holds no secret.
         Failure::Refused(error.to_string())
     }
 }
@@ -380,6 +403,22 @@ impl Context<'_> {
     /// The password store. This system's store is built on first use.
     pub fn secret_store(&mut self) -> Rc<dyn SecretStore> {
         self.services.secret_store.get_or_insert_with(|| Rc::new(OsSecretStore::for_this_system())).clone()
+    }
+
+    /// The test server every provider address is moved to, if any: the
+    /// injected root, or a loopback root from the environment.
+    pub fn connect_root(&self) -> Result<Option<String>, Failure> {
+        if let Some(root) = &self.services.connect_root {
+            return Ok(Some(root.clone()));
+        }
+        let variable = crate::runtime::connect::CONNECT_BASE_URL_VARIABLE;
+        match self.env(variable).filter(|value| !value.is_empty()) {
+            None => Ok(None),
+            Some(root) if is_loopback_root(root) => Ok(Some(root.trim_end_matches('/').to_string())),
+            Some(_) => Err(refuse(format!(
+                "{variable} must name a test server on this computer, such as http://127.0.0.1:8080; nothing was sent"
+            ))),
+        }
     }
 
     /// The gateway API roots: the injected roots, a loopback root from the

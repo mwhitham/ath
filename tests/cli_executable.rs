@@ -44,9 +44,21 @@ fn with_3_0_0_commands(text: &str) -> String {
     const EXPORT: &str =
         "  export [options] <directory>                write a complete deterministic Athletic Standard JSON package\n";
     const HOST: &str = "  host                                        keep a local copy of a record on a host, and work on it offline\n";
-    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
+    let text = text
+        .replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
         .replace(RECORDS, &format!("{RECORDS}{LOOKUP}"))
-        .replace(EXPORT, &format!("{EXPORT}{HOST}"))
+        .replace(EXPORT, &format!("{EXPORT}{HOST}"));
+    with_3_2_0_commands(&text)
+}
+
+/// 3.2.0 adds `ath connect` and `ath disconnect` before `ath pull`, and
+/// `ath sync` after it, and `ath pull` reads every connected provider
+/// (`build-history/v3.2.0/appendix/cli-changes.md`, change 5).
+fn with_3_2_0_commands(text: &str) -> String {
+    const PULL_2_1_0: &str =
+        "  pull [options] <source>                     read one day from Garmin's personal connection\n";
+    const CONNECTIONS: &str = "  connect                                     sign in to a provider with your own developer app or key, or list who syncs\n  disconnect [options] <provider>             cancel a provider login at the provider, then delete it here; your records stay\n  pull [options] [provider]                   read new data from a connected provider; preview first, write with --yes\n  sync                                        pull a provider on a schedule with this computer's scheduler; off until you switch it on\n";
+    text.replace(PULL_2_1_0, CONNECTIONS)
 }
 
 fn inventory() -> serde_json::Value {
@@ -72,6 +84,14 @@ fn probes_match_through_the_executable() {
                 .unwrap()
                 .replace("2.1.0", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION),
         };
+        if argv == ["pull", "garmin"] {
+            // 3.2.0 change 5: `--date` is optional, so the pull looks for the
+            // database instead of refusing the missing option.
+            let output = ath(folder.path(), &argv, b"");
+            assert_eq!(output.status, 1, "{argv:?}");
+            assert!(output.stderr.contains("no athlete.ath.sqlite in"), "{argv:?}: {}", output.stderr);
+            continue;
+        }
         assert_eq!(ath(folder.path(), &argv, b""), expected, "{argv:?}");
     }
 }
@@ -91,6 +111,13 @@ fn help_through_the_executable_matches_the_inventory() {
             // tests/cli_inventory.rs checks its new words.
             assert_eq!(output.status, 0, "{argv:?}");
             assert!(output.stdout.contains("hyrox"), "{argv:?}: {}", output.stdout);
+            continue;
+        }
+        if argv[0] == "pull" {
+            // 3.2.0 reads every connected provider (v3.2.0 cli-changes.md,
+            // change 5); tests/cli_inventory.rs checks the new words.
+            assert_eq!(output.status, 0, "{argv:?}");
+            assert!(output.stdout.contains("--from <day>"), "{argv:?}: {}", output.stdout);
             continue;
         }
         if argv[0] == "apply" {

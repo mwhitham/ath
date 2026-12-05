@@ -240,7 +240,10 @@ Read and calculate:
 | `ath recordings [recording-id]` | Read a device recording's readings, at its current or an earlier revision, or one quantity across recordings with `--quantity`, `--from`, and `--to` |
 | `ath calculate <operation> <quantity>` | Run named arithmetic without writing athlete data |
 | `ath apply <calculation>` | Run one calculation skill file on one record, or a threshold method on a window with `--set name=value`; `--save` previews the result to save and `--save --yes` saves it |
-| `ath pull garmin` | Read one day from Garmin's personal connection |
+| `ath connect <provider>` | Sign in to Garmin, Polar, WHOOP, Withings, Ultrahuman, or Google Health with the athlete's own developer app or key; `ath connect list` shows who syncs and why not, `ath connect status` each connection |
+| `ath disconnect <provider>` | Cancel a provider login at the provider and delete it here; records already pulled stay |
+| `ath pull <provider>` | Preview new data from a connected provider; `--yes` writes it, `--all` reads every connected provider, `ath pull garmin --date <day>` reads one day as 2.1.0 did |
+| `ath sync on <provider>` | After the athlete confirms, pull a provider every 6 hours through the computer's scheduler; `ath sync status` lists each scheduled pull and `ath sync off <provider>` stops it. Never switch it on without the athlete asking |
 
 The calculation operations are `summary`, `baseline`, `trend`, `coverage`,
 `compare-sources`, `correlation`, `workout-drift`, and

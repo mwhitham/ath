@@ -239,7 +239,8 @@ pub static ROOT: CommandSpec = CommandSpec {
     ],
     subcommands: &[
         INIT, SKILL, MIGRATE, REPAIR, IMPORT, CONFLICTS, EXPORT, HOST, LOG, LINK, CORRECT, DELETE, ERASE, CHECK, KEY, MODELS,
-        PREDICT, BACKTEST, SHARE, GRADE, APPLY, PULL, CALCULATE, SERIES, RECORDINGS, STATS, RECORDS, LOOKUP,
+        PREDICT, BACKTEST, SHARE, GRADE, APPLY, CONNECT, DISCONNECT, PULL, SYNC, CALCULATE, SERIES, RECORDINGS, STATS,
+        RECORDS, LOOKUP,
     ],
     action: true,
     examples: Some(include_str!("examples/ath.txt")),
@@ -849,20 +850,172 @@ pub const APPLY: CommandSpec = CommandSpec {
     examples: Some(include_str!("examples/apply.txt")),
 };
 
+pub const CONNECT: CommandSpec = CommandSpec {
+    name: "connect",
+    description: "sign in to a provider with your own developer app or key, or list who syncs",
+    group: Some(GROUP_GET_IN),
+    arguments: &[],
+    options: &[],
+    subcommands: &[
+        CONNECT_GARMIN,
+        CONNECT_POLAR,
+        CONNECT_WHOOP,
+        CONNECT_WITHINGS,
+        CONNECT_ULTRAHUMAN,
+        CONNECT_GOOGLE,
+        CONNECT_LIST,
+        CONNECT_STATUS,
+    ],
+    action: false,
+    examples: Some(include_str!("examples/connect.txt")),
+};
+
+/// The options of `ath connect <provider>` for a provider that signs in
+/// with OAuth.
+const OAUTH_CONNECT_OPTIONS: &[OptionSpec] = &[
+    value("client_id", "--client-id <id>", "the client ID of your own developer app"),
+    value(
+        "redirect_uri",
+        "--redirect-uri <url>",
+        "the HTTPS address you registered, for a provider that refuses local addresses",
+    ),
+    flag("json", "--json", "structured output"),
+];
+
+const fn connect_provider(name: &'static str, description: &'static str) -> CommandSpec {
+    CommandSpec {
+        name,
+        description,
+        group: None,
+        arguments: &[],
+        options: OAUTH_CONNECT_OPTIONS,
+        subcommands: &[],
+        action: true,
+        examples: None,
+    }
+}
+
+pub const CONNECT_GARMIN: CommandSpec = CommandSpec {
+    name: "garmin",
+    description: "save your own Garmin Personal API key and check it",
+    group: None,
+    arguments: &[],
+    options: &[flag("json", "--json", "structured output")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const CONNECT_POLAR: CommandSpec =
+    connect_provider("polar", "sign in to Polar AccessLink with your own app's client ID and secret");
+pub const CONNECT_WHOOP: CommandSpec =
+    connect_provider("whoop", "sign in to WHOOP with your own app's client ID and secret");
+pub const CONNECT_WITHINGS: CommandSpec =
+    connect_provider("withings", "sign in to Withings with your own app; paste back the address the browser lands on");
+pub const CONNECT_ULTRAHUMAN: CommandSpec =
+    connect_provider("ultrahuman", "sign in to Ultrahuman with your own app's client ID and secret");
+pub const CONNECT_GOOGLE: CommandSpec =
+    connect_provider("google", "sign in to the Google Health API with your own Google Cloud project's client");
+
+pub const CONNECT_LIST: CommandSpec = CommandSpec {
+    name: "list",
+    description: "show which providers sync, how, what you need, and if not, why and who decided",
+    group: None,
+    arguments: &[],
+    options: &[flag("json", "--json", "structured output")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const CONNECT_STATUS: CommandSpec = CommandSpec {
+    name: "status",
+    description: "show each connection and its scheduled pulls; no secret is printed",
+    group: None,
+    arguments: &[],
+    options: &[flag("json", "--json", "structured output")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const DISCONNECT: CommandSpec = CommandSpec {
+    name: "disconnect",
+    description: "cancel a provider login at the provider, then delete it here; your records stay",
+    group: Some(GROUP_GET_IN),
+    arguments: &[required("provider", "garmin, polar, whoop, withings, ultrahuman, or google")],
+    options: &[flag("json", "--json", "structured output")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
 pub const PULL: CommandSpec = CommandSpec {
     name: "pull",
-    description: "read one day from Garmin's personal connection",
+    description: "read new data from a connected provider; preview first, write with --yes",
     group: Some(GROUP_GET_IN),
-    arguments: &[required("source", "garmin")],
+    arguments: &[optional("provider", "garmin, polar, whoop, withings, ultrahuman, or google")],
     options: &[
-        value("date", "--date <day>", "YYYY-MM-DD").mandatory(),
-        value("base_url", "--base-url <url>", "personal API root, for a test server"),
+        flag("all", "--all", "pull every connected provider"),
+        value("from", "--from <day>", "first day to read, YYYY-MM-DD; otherwise from the newest stored record"),
+        value("to", "--to <day>", "last day to read, YYYY-MM-DD; otherwise today"),
+        value("date", "--date <day>", "Garmin only: read one day as 2.1.0 did, and write it at once"),
+        value("base_url", "--base-url <url>", "with --date: the personal API root, for a test server"),
         value("file", "--file <path>", "write into a database other than the one in this folder"),
+        flag("yes", "-y, --yes", "write what the preview shows"),
         flag("json", "--json", "structured result"),
     ],
     subcommands: &[],
     action: true,
     examples: Some(include_str!("examples/pull.txt")),
+};
+
+pub const SYNC: CommandSpec = CommandSpec {
+    name: "sync",
+    description: "pull a provider on a schedule with this computer's scheduler; off until you switch it on",
+    group: Some(GROUP_GET_IN),
+    arguments: &[],
+    options: &[],
+    subcommands: &[SYNC_ON, SYNC_OFF, SYNC_STATUS],
+    action: false,
+    examples: Some(include_str!("examples/sync.txt")),
+};
+
+pub const SYNC_ON: CommandSpec = CommandSpec {
+    name: "on",
+    description: "after you confirm, pull a provider into this database every 6 hours",
+    group: None,
+    arguments: &[required("provider", "garmin, polar, whoop, withings, ultrahuman, or google")],
+    options: &[
+        value("file", "--file <path>", "a database other than the one in this folder"),
+        flag("yes", "-y, --yes", "switch it on without asking, after reading what it does"),
+        flag("json", "--json", "structured output"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const SYNC_OFF: CommandSpec = CommandSpec {
+    name: "off",
+    description: "remove every scheduled pull of a provider from this computer",
+    group: None,
+    arguments: &[required("provider", "garmin, polar, whoop, withings, ultrahuman, or google")],
+    options: &[flag("json", "--json", "structured output")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const SYNC_STATUS: CommandSpec = CommandSpec {
+    name: "status",
+    description: "list every scheduled pull on this computer, each with its off switch",
+    group: None,
+    arguments: &[],
+    options: &[flag("json", "--json", "structured output")],
+    subcommands: &[],
+    action: true,
+    examples: None,
 };
 
 pub const CALCULATE: CommandSpec = CommandSpec {

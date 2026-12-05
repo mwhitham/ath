@@ -102,3 +102,38 @@ revisions hold the points, under `also_holding_locations` (3.0.0 release gate 3)
 A runner that runs only `010-version-3-2-0.sql` by hand, and a host's remote libSQL
 database, which `ath-host migrate` moves with the SQL files, keep routes inside
 their workouts, where they stay valid. Tests: `tests/routes_as_recordings.rs`.
+
+## 5. `ath connect`, `ath disconnect`, `ath sync`, and a wider `ath pull` (spec section 6.4, D351–D356)
+
+Three commands are new, and the root help lists them around `ath pull`:
+
+- `ath connect <provider>` saves the athlete's own credentials in the password
+  store and signs in: a Garmin Personal API key, which is checked before it is
+  saved, or the client ID and secret of the athlete's own developer app for Polar,
+  WHOOP, Withings, Ultrahuman, or Google Health. It reads no data and switches no
+  scheduled pull on. `ath connect list` prints the sync table, and `ath connect
+  status` each connection's state and scheduled pulls. Neither prints a secret.
+- `ath disconnect <provider>` cancels the login at the provider, then deletes it
+  here, and switches off that provider's scheduled pulls. Records already pulled
+  stay. Where the provider gives no way to cancel a login (Garmin, Withings), or
+  cannot be reached, it says so and still deletes the login here.
+- `ath sync on <provider>`, `ath sync off <provider>`, and `ath sync status` manage
+  scheduled pulls through the computer's own scheduler (D355).
+
+`ath pull` changes:
+
+- The argument is now `[provider]`, optional, and `--all` pulls every connected
+  provider. `--from`, `--to`, and `-y, --yes` are new.
+- Without `--date`, a pull reads every kind of data the provider serves, previews
+  it, and writes it only with `--yes`. `--json` prints the report; with `--yes` it
+  also writes. A provider that stops, such as one that asked to slow down three
+  times, ends the command with exit status 1 after the other providers ran.
+- `--date` is no longer required. `ath pull garmin --date <day>` keeps its 2.1.0
+  behaviour, words, and output: one day, written at once. `--date` with another
+  provider keeps the 2.1.0 refusal `pull currently reads garmin`.
+- So the 2.1.0 probe `ath pull garmin` without `--date` no longer refuses a missing
+  option. It looks for the database, and in a folder without one it refuses with
+  `no athlete.ath.sqlite in <folder>`.
+
+Tests: `tests/cli_connect.rs`, `tests/cli_pull.rs`, `tests/cli_inventory.rs`, and
+`tests/cli_executable.rs`.

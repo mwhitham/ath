@@ -28,9 +28,21 @@ fn with_3_0_0_commands(text: &str) -> String {
     const EXPORT: &str =
         "  export [options] <directory>                write a complete deterministic Athletic Standard JSON package\n";
     const HOST: &str = "  host                                        keep a local copy of a record on a host, and work on it offline\n";
-    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
+    let text = text
+        .replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
         .replace(RECORDS, &format!("{RECORDS}{LOOKUP}"))
-        .replace(EXPORT, &format!("{EXPORT}{HOST}"))
+        .replace(EXPORT, &format!("{EXPORT}{HOST}"));
+    with_3_2_0_commands(&text)
+}
+
+/// 3.2.0 adds `ath connect` and `ath disconnect` before `ath pull`, and
+/// `ath sync` after it, and `ath pull` reads every connected provider
+/// (`build-history/v3.2.0/appendix/cli-changes.md`, change 5).
+fn with_3_2_0_commands(text: &str) -> String {
+    const PULL_2_1_0: &str =
+        "  pull [options] <source>                     read one day from Garmin's personal connection\n";
+    const CONNECTIONS: &str = "  connect                                     sign in to a provider with your own developer app or key, or list who syncs\n  disconnect [options] <provider>             cancel a provider login at the provider, then delete it here; your records stay\n  pull [options] [provider]                   read new data from a connected provider; preview first, write with --yes\n  sync                                        pull a provider on a schedule with this computer's scheduler; off until you switch it on\n";
+    text.replace(PULL_2_1_0, CONNECTIONS)
 }
 
 fn inventory() -> Value {
@@ -80,6 +92,16 @@ fn changed_in_2_1_2(path: &[String]) -> Option<&'static [&'static str]> {
         ["export"] => {
             Some(&["Usage: ath export [options] <directory>", "--exported-at <timestamp>", "--share <access file>"])
         }
+        // build-history/v3.2.0/appendix/cli-changes.md, change 5.
+        ["pull"] => Some(&[
+            "Usage: ath pull [options] [provider]",
+            "--all",
+            "--from <day>",
+            "--to <day>",
+            "--date <day>",
+            "--base-url <url>",
+            "-y, --yes",
+        ]),
         // build-history/v3.0.0/appendix/cli-changes.md, change 7.
         ["apply"] => {
             Some(&["Usage: ath apply [options] <calculation>", "--set <name>=<value>", "--save", "--record <id>"])
@@ -138,6 +160,14 @@ fn every_probe_matches_the_inventory() {
         let expected_stdout = with_3_0_0_commands(&probe["stdout"].as_str().unwrap().replace(OLD_VERSION, NEW_VERSION));
         let expected_stderr = probe["stderr"].as_str().unwrap().replace(OLD_VERSION, NEW_VERSION);
         let (status, stdout, stderr) = run(&argv);
+        if argv == ["pull", "garmin"] {
+            // 3.2.0 change 5: `--date` is optional, so the pull looks for the
+            // database instead of refusing the missing option.
+            if status != 1 || !stderr.contains("no athlete.ath.sqlite in") {
+                failures.push(format!("{argv:?}: got {status} {stdout:?} {stderr:?}"));
+            }
+            continue;
+        }
         if status != expected_status || stdout != expected_stdout || stderr != expected_stderr {
             failures.push(format!(
                 "{argv:?}: expected {expected_status} {expected_stdout:?} {expected_stderr:?}, got {status} {stdout:?} {stderr:?}"

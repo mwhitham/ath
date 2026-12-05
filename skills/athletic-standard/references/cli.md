@@ -45,7 +45,21 @@ is offered, it shows the write and writes nothing.
 - [ath share](#ath-share) — not built yet — names the latest backtest report
 - [ath grade](#ath-grade) — grade an existing prediction against an existing benchmark result
 - [ath apply](#ath-apply) — run one calculation skill file on one record
-- [ath pull](#ath-pull) — read one day from Garmin's personal connection
+- [ath connect](#ath-connect) — sign in to a provider with your own developer app or key, or list who syncs
+- [ath connect garmin](#ath-connect-garmin) — save your own Garmin Personal API key and check it
+- [ath connect polar](#ath-connect-polar) — sign in to Polar AccessLink with your own app's client ID and secret
+- [ath connect whoop](#ath-connect-whoop) — sign in to WHOOP with your own app's client ID and secret
+- [ath connect withings](#ath-connect-withings) — sign in to Withings with your own app; paste back the address the browser lands on
+- [ath connect ultrahuman](#ath-connect-ultrahuman) — sign in to Ultrahuman with your own app's client ID and secret
+- [ath connect google](#ath-connect-google) — sign in to the Google Health API with your own Google Cloud project's client
+- [ath connect list](#ath-connect-list) — show which providers sync, how, what you need, and if not, why and who decided
+- [ath connect status](#ath-connect-status) — show each connection and its scheduled pulls; no secret is printed
+- [ath disconnect](#ath-disconnect) — cancel a provider login at the provider, then delete it here; your records stay
+- [ath pull](#ath-pull) — read new data from a connected provider; preview first, write with --yes
+- [ath sync](#ath-sync) — pull a provider on a schedule with this computer's scheduler; off until you switch it on
+- [ath sync on](#ath-sync-on) — after you confirm, pull a provider into this database every 6 hours
+- [ath sync off](#ath-sync-off) — remove every scheduled pull of a provider from this computer
+- [ath sync status](#ath-sync-status) — list every scheduled pull on this computer, each with its off switch
 - [ath calculate](#ath-calculate) — run a named calculation without writing athlete data
 - [ath series](#ath-series) — read a sample series back: one row per day, or the raw samples
 - [ath recordings](#ath-recordings) — read a device recording's readings, or one quantity across recordings in a time range
@@ -86,7 +100,10 @@ Get your data in:
   correct [options] <record-id>               replace one record's complete data and retain its prior revision
   delete [options] <record-id>                hide one current record while retaining its complete history
   erase [options] <record-id>                 permanently remove one record and every record that depends on it
-  pull [options] <source>                     read one day from Garmin's personal connection
+  connect                                     sign in to a provider with your own developer app or key, or list who syncs
+  disconnect [options] <provider>             cancel a provider login at the provider, then delete it here; your records stay
+  pull [options] [provider]                   read new data from a connected provider; preview first, write with --yes
+  sync                                        pull a provider on a schedule with this computer's scheduler; off until you switch it on
 
 Read your data:
   check [options] [file]                      make sure the file still obeys every rule of the format
@@ -1132,30 +1149,309 @@ The calculation file lives in the skill folder. Edit that file to change
 the zones. The result names the file, the record, and the fields it read.
 ```
 
+## ath connect
+
+```
+Usage: ath connect [options] [command]
+
+sign in to a provider with your own developer app or key, or list who syncs
+
+Options:
+  -h, --help            display help for command
+
+Commands:
+  garmin [options]      save your own Garmin Personal API key and check it
+  polar [options]       sign in to Polar AccessLink with your own app's client
+                        ID and secret
+  whoop [options]       sign in to WHOOP with your own app's client ID and
+                        secret
+  withings [options]    sign in to Withings with your own app; paste back the
+                        address the browser lands on
+  ultrahuman [options]  sign in to Ultrahuman with your own app's client ID and
+                        secret
+  google [options]      sign in to the Google Health API with your own Google
+                        Cloud project's client
+  list [options]        show which providers sync, how, what you need, and if
+                        not, why and who decided
+  status [options]      show each connection and its scheduled pulls; no secret
+                        is printed
+  help [command]        display help for command
+
+Examples:
+
+  See which providers sync, how, what you need, and if not, why:
+    $ ath connect list
+
+  Save your own Garmin Personal API key:
+    $ ath connect garmin
+
+  Sign in to Polar with your own developer app. Register the redirect
+  address http://127.0.0.1:48120/callback with the app first:
+    $ ath connect polar --client-id <your client ID>
+
+  Withings refuses local addresses. Register an HTTPS address you control,
+  then paste back the address the browser lands on:
+    $ ath connect withings --client-id <your client ID> --redirect-uri https://example.org/back
+
+  See each connection and its scheduled pulls:
+    $ ath connect status
+
+The client secret is asked for without showing it. Logins stay in the
+computer's password store, never in the athlete file. Connecting reads
+nothing; run ath pull <provider> to read new data.
+```
+
+## ath connect garmin
+
+```
+Usage: ath connect garmin [options]
+
+save your own Garmin Personal API key and check it
+
+Options:
+  --json      structured output
+  -h, --help  display help for command
+```
+
+## ath connect polar
+
+```
+Usage: ath connect polar [options]
+
+sign in to Polar AccessLink with your own app's client ID and secret
+
+Options:
+  --client-id <id>      the client ID of your own developer app
+  --redirect-uri <url>  the HTTPS address you registered, for a provider that
+                        refuses local addresses
+  --json                structured output
+  -h, --help            display help for command
+```
+
+## ath connect whoop
+
+```
+Usage: ath connect whoop [options]
+
+sign in to WHOOP with your own app's client ID and secret
+
+Options:
+  --client-id <id>      the client ID of your own developer app
+  --redirect-uri <url>  the HTTPS address you registered, for a provider that
+                        refuses local addresses
+  --json                structured output
+  -h, --help            display help for command
+```
+
+## ath connect withings
+
+```
+Usage: ath connect withings [options]
+
+sign in to Withings with your own app; paste back the address the browser lands
+on
+
+Options:
+  --client-id <id>      the client ID of your own developer app
+  --redirect-uri <url>  the HTTPS address you registered, for a provider that
+                        refuses local addresses
+  --json                structured output
+  -h, --help            display help for command
+```
+
+## ath connect ultrahuman
+
+```
+Usage: ath connect ultrahuman [options]
+
+sign in to Ultrahuman with your own app's client ID and secret
+
+Options:
+  --client-id <id>      the client ID of your own developer app
+  --redirect-uri <url>  the HTTPS address you registered, for a provider that
+                        refuses local addresses
+  --json                structured output
+  -h, --help            display help for command
+```
+
+## ath connect google
+
+```
+Usage: ath connect google [options]
+
+sign in to the Google Health API with your own Google Cloud project's client
+
+Options:
+  --client-id <id>      the client ID of your own developer app
+  --redirect-uri <url>  the HTTPS address you registered, for a provider that
+                        refuses local addresses
+  --json                structured output
+  -h, --help            display help for command
+```
+
+## ath connect list
+
+```
+Usage: ath connect list [options]
+
+show which providers sync, how, what you need, and if not, why and who decided
+
+Options:
+  --json      structured output
+  -h, --help  display help for command
+```
+
+## ath connect status
+
+```
+Usage: ath connect status [options]
+
+show each connection and its scheduled pulls; no secret is printed
+
+Options:
+  --json      structured output
+  -h, --help  display help for command
+```
+
+## ath disconnect
+
+```
+Usage: ath disconnect [options] <provider>
+
+cancel a provider login at the provider, then delete it here; your records stay
+
+Arguments:
+  provider    garmin, polar, whoop, withings, ultrahuman, or google
+
+Options:
+  --json      structured output
+  -h, --help  display help for command
+```
+
 ## ath pull
 
 ```
-Usage: ath pull [options] <source>
+Usage: ath pull [options] [provider]
 
-read one day from Garmin's personal connection
+read new data from a connected provider; preview first, write with --yes
 
 Arguments:
-  source            garmin
+  provider          garmin, polar, whoop, withings, ultrahuman, or google
 
 Options:
-  --date <day>      YYYY-MM-DD
-  --base-url <url>  personal API root, for a test server
+  --all             pull every connected provider
+  --from <day>      first day to read, YYYY-MM-DD; otherwise from the newest
+                    stored record
+  --to <day>        last day to read, YYYY-MM-DD; otherwise today
+  --date <day>      Garmin only: read one day as 2.1.0 did, and write it at once
+  --base-url <url>  with --date: the personal API root, for a test server
   --file <path>     write into a database other than the one in this folder
+  -y, --yes         write what the preview shows
   --json            structured result
   -h, --help        display help for command
 
 Examples:
 
-  Read one day from Garmin after the key is saved:
+  Preview what Polar has since the newest stored record, then write it:
+    $ ath pull polar
+    $ ath pull polar --yes
+
+  Read chosen days from WHOOP:
+    $ ath pull whoop --from 2026-01-01 --to 2026-01-31 --yes
+
+  Pull every connected provider:
+    $ ath pull --all --yes
+
+  Read one day from Garmin's personal connection, as 2.1.0 did:
     $ ath key set garmin
     $ ath pull garmin --date 2026-01-02
 
-The key stays in the password store. It is not written into the athlete file.
+The first pull reads 90 days, or fewer where the provider keeps less. Each
+later pull starts 3 days before the newest stored record, so late nights and
+re-scored sleep arrive. A record read twice is matched, not stored twice.
+Keys and tokens stay in the password store and are never printed.
+```
+
+## ath sync
+
+```
+Usage: ath sync [options] [command]
+
+pull a provider on a schedule with this computer's scheduler; off until you
+switch it on
+
+Options:
+  -h, --help                display help for command
+
+Commands:
+  on [options] <provider>   after you confirm, pull a provider into this
+                            database every 6 hours
+  off [options] <provider>  remove every scheduled pull of a provider from this
+                            computer
+  status [options]          list every scheduled pull on this computer, each
+                            with its off switch
+  help [command]            display help for command
+
+Examples:
+
+  Pull Polar into this folder's database every 6 hours, after you confirm:
+    $ ath sync on polar
+
+  See every scheduled pull on this computer, each with its off switch:
+    $ ath sync status
+
+  Switch Polar's scheduled pulls off:
+    $ ath sync off polar
+
+Scheduled pulls are off until you switch them on, one provider at a time.
+Nothing else switches them on: not ath connect, not ath pull, not an import.
+They run through this computer's own scheduler (launchd, a systemd user
+timer, or Task Scheduler), where you can also see and remove them. They are
+refused while a sync service fetches the same provider for this record.
+```
+
+## ath sync on
+
+```
+Usage: ath sync on [options] <provider>
+
+after you confirm, pull a provider into this database every 6 hours
+
+Arguments:
+  provider       garmin, polar, whoop, withings, ultrahuman, or google
+
+Options:
+  --file <path>  a database other than the one in this folder
+  -y, --yes      switch it on without asking, after reading what it does
+  --json         structured output
+  -h, --help     display help for command
+```
+
+## ath sync off
+
+```
+Usage: ath sync off [options] <provider>
+
+remove every scheduled pull of a provider from this computer
+
+Arguments:
+  provider    garmin, polar, whoop, withings, ultrahuman, or google
+
+Options:
+  --json      structured output
+  -h, --help  display help for command
+```
+
+## ath sync status
+
+```
+Usage: ath sync status [options]
+
+list every scheduled pull on this computer, each with its off switch
+
+Options:
+  --json      structured output
+  -h, --help  display help for command
 ```
 
 ## ath calculate
