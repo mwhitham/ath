@@ -504,9 +504,10 @@ fn sync_is_off_until_confirmed_and_lists_each_provider_with_its_off_switch() {
 #[test]
 fn sync_is_refused_while_a_sync_service_fetches_the_provider() {
     let host = FakeServer::start(|seen: &Seen| match seen.path() {
-        "/v1/athletes/athlete-1/service-grants" => {
-            Answer::json(200, json!({"items": [{"service": "invented-sync", "providers": ["polar"]}]}))
-        }
+        "/v1/athletes/athlete-1/service-grants" => Answer::json(
+            200,
+            json!({"grants": [{"client_id": "invented-sync", "revoked_at": null, "providers": ["polar"]}]}),
+        ),
         _ => Answer::text(404, ""),
     });
     let store = Rc::new(MemorySecretStore::new());

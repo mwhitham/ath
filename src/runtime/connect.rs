@@ -334,12 +334,24 @@ fn texts(value: &Value, field: &str) -> Vec<String> {
 }
 
 /// The providers a sync service fetches for this record, from the host's
-/// service grants (`GET /v1/athletes/{id}/service-grants`). Each grant has a
-/// `providers` list.
-pub fn providers_from_grants(value: &Value) -> Vec<String> {
-    let items = value.get("items").or(Some(value)).and_then(Value::as_array).cloned().unwrap_or_default();
-    let mut providers: Vec<String> = items
+/// service grants (`GET /v1/athletes/{id}/service-grants`, the `grants`
+/// list). Each grant has a `providers` list. A grant that was revoked, or
+/// whose `ends_at` is at or before `now` (seconds since 1970), fetches
+/// nothing.
+pub fn providers_from_grants(value: &Value, now: i64) -> Vec<String> {
+    let grants = value.get("grants").and_then(Value::as_array).cloned().unwrap_or_default();
+    let in_force = |grant: &Value| {
+        let revoked = grant.get("revoked_at").is_some_and(|at| !at.is_null());
+        let ended = grant
+            .get("ends_at")
+            .and_then(Value::as_str)
+            .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+            .is_some_and(|at| at.timestamp() <= now);
+        !revoked && !ended
+    };
+    let mut providers: Vec<String> = grants
         .iter()
+        .filter(|grant| in_force(grant))
         .flat_map(|grant| grant.get("providers").and_then(Value::as_array).cloned().unwrap_or_default())
         .filter_map(|provider| provider.as_str().map(str::to_ascii_lowercase))
         .collect();
@@ -366,15 +378,19 @@ mod tests {
 
     #[test]
     fn service_grants_name_their_providers() {
-        let grants = serde_json::json!({ "items": [
-            { "service": "a", "providers": ["polar", "Garmin"] },
-            { "service": "b", "providers": ["polar"] },
-            { "service": "c" }
+        // 2026-01-01T00:00:00Z.
+        let now = 1_767_225_600;
+        let grants = serde_json::json!({ "grants": [
+            { "client_id": "a", "revoked_at": null, "providers": ["polar", "Garmin"] },
+            { "client_id": "b", "revoked_at": null, "ends_at": "2026-02-01T00:00:00Z", "providers": ["polar"] },
+            { "client_id": "c", "revoked_at": null },
+            { "client_id": "d", "revoked_at": "2025-12-01T00:00:00Z", "providers": ["whoop"] },
+            { "client_id": "e", "revoked_at": null, "ends_at": "2025-12-31T00:00:00Z", "providers": ["oura"] }
         ]});
-        assert_eq!(providers_from_grants(&grants), ["garmin", "polar"]);
-        assert!(refuse_if_service_fetches(ProviderId::Polar, &providers_from_grants(&grants)).is_err());
-        assert!(refuse_if_service_fetches(ProviderId::Whoop, &providers_from_grants(&grants)).is_ok());
-        assert!(providers_from_grants(&serde_json::json!({})).is_empty());
+        assert_eq!(providers_from_grants(&grants, now), ["garmin", "polar"]);
+        assert!(refuse_if_service_fetches(ProviderId::Polar, &providers_from_grants(&grants, now)).is_err());
+        assert!(refuse_if_service_fetches(ProviderId::Whoop, &providers_from_grants(&grants, now)).is_ok());
+        assert!(providers_from_grants(&serde_json::json!({}), now).is_empty());
     }
 
     #[test]

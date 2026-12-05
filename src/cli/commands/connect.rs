@@ -483,7 +483,7 @@ fn services_fetching(context: &mut Context<'_>, database: &std::path::Path) -> R
             "ath could not check whether a sync service fetches this provider ({error}), so scheduled pulls stay off"
         ))
     })?;
-    Ok(runtime::providers_from_grants(&grants))
+    Ok(runtime::providers_from_grants(&grants, connect_now(context)))
 }
 
 fn scheduler(context: &Context<'_>) -> Result<Scheduler, Failure> {

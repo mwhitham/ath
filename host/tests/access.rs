@@ -565,6 +565,9 @@ fn a_service_adds_measured_data_in_its_categories_and_reads_only_freshness() {
     assert_eq!(granted.status, 201, "{}", granted.json);
     let listed = call("GET", &url(&host, &id, "/service-grants"), &owner, None, None);
     assert_eq!(listed.json["grants"][0]["providers"], json!(["polar"]));
+    // `ath sync on` reads this same answer to refuse a provider a service fetches (D355).
+    let now = chrono::Utc::now().timestamp();
+    assert_eq!(athleticstandard::runtime::connect::providers_from_grants(&listed.json, now), ["polar"]);
 
     let service = token(SERVICE_APP, SERVICE_APP);
     let at = days_ago(1);
