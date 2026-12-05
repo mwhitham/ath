@@ -256,7 +256,7 @@ fn step_five_as_four(text: &str) -> String {
 /// database. 3.0.0 keeps a FIT file's heart rate and route as recordings
 /// beside the workout (D305; `build-history/v3.0.0/appendix/cli-changes.md`,
 /// change 5), and from 3.2.0 every GPS route is a position recording (D348;
-/// `build-history/v3.2.0/appendix/cli-changes.md`, change 1).
+/// `build-history/v3.2.0/appendix/cli-changes.md`, change 3).
 /// `tests/import_garmin.rs` checks that their readings equal what 2.1.0
 /// stored; here they are left out of the output and its counts.
 fn fit_recording_ids(work: &Path) -> Vec<String> {

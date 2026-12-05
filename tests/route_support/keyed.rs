@@ -27,7 +27,7 @@
 //! - A GPX or activity JSON route is a position recording in 3.2.0, and the
 //!   workout gains the splits and climb it gives. `import_support::route_fold`
 //!   puts the points back and removes the rest, and the report leaves out the
-//!   recordings' IDs (`build-history/v3.2.0/appendix/cli-changes.md`, change 1).
+//!   recordings' IDs (`build-history/v3.2.0/appendix/cli-changes.md`, change 3).
 //! - A record that fails the 2.1.0 store's checks now fails the preview. When
 //!   the 2.1.0 preview printed a result and its write failed with a message,
 //!   the native preview must fail with that message and write nothing.

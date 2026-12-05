@@ -16,7 +16,7 @@
 //!   [`comparable_from_recordings`] give: those five values for each point.
 //!
 //! The change is listed in `build-history/v3.2.0/appendix/cli-changes.md`,
-//! change 1.
+//! change 3.
 
 use std::collections::{BTreeMap, VecDeque};
 

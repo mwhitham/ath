@@ -10,7 +10,7 @@
 //! database comparison, and the golden workouts lose their `route`. Each
 //! workout's recordings must then hold the last route 2.1.0 stored for it, in
 //! the form `route_fold` compares (`build-history/v3.2.0/appendix/cli-changes.md`,
-//! change 1).
+//! change 3).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
