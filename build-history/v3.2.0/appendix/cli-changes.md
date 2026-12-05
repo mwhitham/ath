@@ -72,3 +72,33 @@ recordings, and each workout's recordings must hold the last route 2.1.0 stored 
 it: the same instants, positions, UTC offsets, altitudes, and speeds. The
 command-line goldens leave the route recordings out of the output and its counts,
 as they do for a FIT file's recordings.
+
+## 2. Stored routes move into recordings (spec sections 5 and 7, D336, D349)
+
+`workout_session.route` stays in the format, so every older file, package, and
+database stays valid, but `ath` never leaves a current workout holding it. One
+function, in `src/store/routes.rs`, moves a route in three places:
+
+- **`ath migrate`.** Step 10 records version 3.2.0, then moves the route of each
+  current, not deleted workout into recordings with the same points, instants, and
+  UTC offsets, and saves a new workout revision without `route`. An Apple Health
+  `Location`'s `altitude` and `speed`, and a GPX point's `ele` and `speed`, kept
+  under the point's `supplied_fields`, become altitude and speed recordings. Each
+  recording gets the import key the reader writes, from each of the workout's
+  keys, so the next import of the same file matches it. Earlier revisions keep
+  their points, and a deleted workout keeps its route. The new revision and records
+  are written by the `ath` tool as a local write, and the database revision
+  advances once more when anything moved. The preview's step description says so.
+- **`ath import <package>`.** After a restore or a merge, in the same transaction,
+  each current workout's route moves the same way. A restore whose package held a
+  route advances the database revision once past the package's.
+- **Every write.** A write that carries `route`, from `ath correct`, the protocol's
+  `records.write`, or a host's record routes, is saved as sent and then moved in the
+  same transaction. The written workout's result is its moved revision, and the
+  recordings follow it.
+
+Erasing a moved route's position recording still lists the workout whose earlier
+revisions hold the points, under `also_holding_locations` (3.0.0 release gate 3).
+A runner that runs only `010-version-3-2-0.sql` by hand, and a host's remote libSQL
+database, which `ath-host migrate` moves with the SQL files, keep routes inside
+their workouts, where they stay valid. Tests: `tests/routes_as_recordings.rs`.

@@ -118,7 +118,13 @@ Rules:
 - Migration `009-version-3-1-0.sql` records software version 3.1.0. It changes no
   table, column, or row (D334).
 - Migration `010-version-3-2-0.sql` records software version 3.2.0. It changes no
-  table or column (D336).
+  table or column (D336). In the same transaction, `ath migrate` then moves the
+  `route` of each current, not deleted workout into position recordings, with
+  altitude, speed, and distance recordings when the points carry them, and saves a
+  new workout revision without `route` (D349). Earlier revisions and deleted
+  workouts keep their points. The move needs the program's block encoding, so it is
+  not in the file. A runner that runs only the file leaves routes inside their
+  workouts, where they stay valid.
 - Roll back the transaction on failure. A failed migration must leave the prior file
   usable.
 - `ath migrate` makes a verified backup with SQLite's backup API first. It then runs

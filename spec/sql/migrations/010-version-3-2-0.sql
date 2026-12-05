@@ -1,9 +1,13 @@
 -- Athletic Standard upgrade to software version 3.2.0 (migration step 10).
 -- This file is the executable migration. The ath program embeds it unchanged.
 --
--- See build-history/v3.2.0/spec.md section 7 and decision D336. No table or
--- column changes. The step stores athleticstandard_version 3.2.0 and
--- sql_schema_version 10.
+-- See build-history/v3.2.0/spec.md section 7 and decisions D336 and D349. No
+-- table or column changes. The step stores athleticstandard_version 3.2.0 and
+-- sql_schema_version 10. In the same transaction, the ath program then moves
+-- the route of each current, not deleted workout into position recordings
+-- and saves a new workout revision without the route. That move needs the
+-- program's block encoding, so it is not SQL. A runner that runs only this
+-- file leaves routes inside their workouts, where they stay valid.
 
 UPDATE database_metadata
 SET sql_schema_version = 10,

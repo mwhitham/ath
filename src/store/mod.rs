@@ -21,6 +21,7 @@ pub mod recording;
 pub mod repair;
 #[cfg(feature = "changesets")]
 pub mod replica;
+pub mod routes;
 pub mod stats;
 pub mod write;
 

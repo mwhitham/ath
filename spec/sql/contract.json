@@ -65,7 +65,7 @@
     {
       "version": 10,
       "file": "migrations/010-version-3-2-0.sql",
-      "description": "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version."
+      "description": "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route."
     }
   ],
   "metadata_insert": {

@@ -86,7 +86,7 @@ pub const MIGRATION_CHAIN: &[MigrationStep] = &[
     MigrationStep {
         version: 10,
         file: "migrations/010-version-3-2-0.sql",
-        description: "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version.",
+        description: "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route.",
         sql: include_str!("../../spec/sql/migrations/010-version-3-2-0.sql"),
     },
 ];
@@ -159,7 +159,8 @@ pub fn preview(source_version: u32, database_id: &str, planned_backup_path: Opti
 ///
 /// Step 2 first rebuilds typed rows whose stored JSON differs from the current
 /// revision only in key order. Any other difference stops the migration, so a
-/// person can review it with `ath repair`.
+/// person can review it with `ath repair`. After its file, step 10 moves the
+/// route of each current, not deleted workout into recordings (D349).
 pub(crate) fn apply_step(tx: &Transaction<'_>, version: u32) -> Result<StepOutcome> {
     if version == 1 {
         return Err(Error::other("The initial SQL schema cannot be applied to an existing Athletic Standard database"));
@@ -174,12 +175,22 @@ pub(crate) fn apply_step(tx: &Transaction<'_>, version: u32) -> Result<StepOutco
     }
     tx.execute_batch(step.sql)?;
     tx.pragma_update(None, "user_version", version)?;
-    Ok(StepOutcome { repaired_records: repaired })
+    let mut moved = 0;
+    if version == super::routes::ROUTES_AS_RECORDINGS_STEP {
+        // Step 10 moves each stored route into recordings (D349).
+        let layout = Layout { sql_schema_version: version };
+        moved = super::routes::move_routes(tx, layout, super::routes::Scope::All)?.len();
+    }
+    Ok(StepOutcome { repaired_records: repaired, moved_route_records: moved })
 }
 
 pub struct StepOutcome {
     /// Records whose typed rows step 2 rebuilt. A repair bumps the database revision.
     pub repaired_records: usize,
+    /// Records step 10 wrote to move stored routes into recordings: each
+    /// workout's new revision and its recordings. A move bumps the database
+    /// revision.
+    pub moved_route_records: usize,
 }
 
 /// Rebuild typed rows whose JSON text differs from the current revision only
@@ -343,7 +354,8 @@ pub fn migrate_with_verified_backup(store: &mut Store, verified: &VerifiedBackup
 fn apply_steps(tx: &Transaction<'_>, steps: &[u32]) -> Result<()> {
     let mut repaired = 0;
     for version in steps {
-        repaired += apply_step(tx, *version)?.repaired_records;
+        let outcome = apply_step(tx, *version)?;
+        repaired += outcome.repaired_records + outcome.moved_route_records;
         let after = read_metadata(tx)?;
         if after.sql_schema_version != *version {
             return Err(Error::other(format!("Migration to SQL schema {version} did not update database metadata")));
@@ -356,7 +368,7 @@ fn apply_steps(tx: &Transaction<'_>, steps: &[u32]) -> Result<()> {
         }
     }
     if repaired > 0 {
-        // Step 2 rebuilt typed rows, so the database changed.
+        // Step 2 rebuilt typed rows, or step 10 moved routes, so the database changed.
         tx.execute("UPDATE database_state SET current_revision = current_revision + 1 WHERE singleton_id = 1", [])?;
     }
     let last = read_metadata(tx)?;

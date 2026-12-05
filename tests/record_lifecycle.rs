@@ -98,10 +98,6 @@ fn period(id: &str) -> Value {
     json!({ "period_type": "whoop_physiological_cycle", "provider_period_id": id })
 }
 
-fn route_point(at: &str, latitude: f64, longitude: f64) -> Value {
-    json!({ "recorded_at": at, "latitude_deg": latitude, "longitude_deg": longitude })
-}
-
 /// The first revision and the corrected second revision of a type's data.
 /// Each correction is a real change. A type with child collections starts with
 /// at least one child, and its correction removes one.
@@ -119,11 +115,10 @@ fn revisions_for(record_type: RecordType, demo: &Value) -> (Value, Value) {
         }
         MeasurementSample => base["provider_reporting_periods"] = json!([period("cycle-2026-08-09")]),
         WorkoutSession => {
+            // From 3.2.0 a route saved inside a workout moves into recordings
+            // in the same write (D349), so the workout's child rows here are
+            // its segments. `tests/routes_as_recordings.rs` covers the move.
             push(&mut base, &["segments"], json!({ "label": "Cooldown", "source_reported_summaries": [] }));
-            base["route"] = json!([
-                route_point("2026-08-10T17:25:00.000Z", 10.0, 20.0),
-                route_point("2026-08-10T17:30:00.000Z", 10.001, 20.001),
-            ]);
         }
         BenchmarkResult => {
             base["segments"] = json!([
@@ -198,7 +193,6 @@ fn revisions_for(record_type: RecordType, demo: &Value) -> (Value, Value) {
         WorkoutSession => {
             corrected["name"] = json!("Fran attempt");
             keep_first(&mut corrected, &["segments"]);
-            keep_first(&mut corrected, &["route"]);
         }
         BenchmarkResult => {
             corrected["score"]["duration_s"] = value(295.0);
