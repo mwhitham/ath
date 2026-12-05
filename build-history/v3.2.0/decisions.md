@@ -374,6 +374,20 @@ database stays valid, so 3.2.0 is minor under D290. `ath` never writes the field
 Issue 69 asked whether `route` stays readable or is removed. Removing or refusing it
 would make this release 4.0.0, and no part of the plan needs that.
 
+How the build settled the details:
+
+- The move runs after every package import, whatever the package's version. A current
+  workout never holds `route`, so for a 3.2.0 package it finds nothing.
+- A move is one write by the `ath` tool, with one database revision. A restore that
+  moves routes ends one revision past the package.
+- A later import of a file whose workout no longer has route points leaves the stored
+  recordings as they are. 2.1.0 saved a workout revision without `route` instead.
+- Garmin and Strava routes stored before 3.2.0 kept no UTC offset or altitude, so the
+  next import of the same file corrects their recordings rather than matching them
+  exactly.
+- `ath-host migrate` on a remote database runs the SQL files on the server, then moves
+  the routes as one replicated write (D268).
+
 Rejected alternatives:
 
 - Refuse `route` on new writes. Rejected because D290 makes that a major change.
@@ -387,6 +401,12 @@ readings and, when present, its altitude readings, by one function in the core. 
 reader that writes a route uses it: Apple, Garmin, Strava, FIT, and the live readers.
 The arithmetic is 2.1.0's, unchanged: splits interpolated at each kilometre, a partial
 split of 100 m or more, and climbs under 1 m between points ignored.
+
+Apple Health workouts keep taking their splits and climb from every route file
+their time overlaps, as 2.1.0 did, through the same core function. Garmin, Strava,
+FIT, and live workouts take them from their own readings: the splits become the
+workout's segments when it has no laps, and the climb becomes an `elevation_gain`
+summary when the source states none.
 
 Rejected alternatives:
 
