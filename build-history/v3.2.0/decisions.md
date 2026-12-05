@@ -208,7 +208,10 @@ Rejected alternatives:
 
 The host can name OAuth clients as services in its sign-in configuration
 (`sign_in.service_clients`). A token issued to such a client is a service caller,
-identified by its client ID. A service is never an owner and never a coach.
+identified by its client ID. Its subject must be its client ID, as client-credential
+tokens usually are, so the host knows which service a grant names before the
+service first signs in. A service is never an owner, never a coach, and never a
+guardian, and it cannot create a record.
 
 The athlete grants a service one permission: add measured data, in the categories the
 athlete chooses, for the providers the service names. A service grant also gives
