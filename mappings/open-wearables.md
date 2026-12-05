@@ -37,10 +37,10 @@ start_field: start_time
 end_field: end_time
 type: activity_type basis aggregator_normalized
 name: name
-distance_meters: source_reported_summaries.distance m m
-elevation_gain_meters: source_reported_summaries.elevation_gain m m
-avg_heart_rate_bpm: provider_summary.average_heart_rate bpm bpm basis provider_or_aggregator
-max_heart_rate_bpm: provider_summary.max_heart_rate bpm bpm basis provider_or_aggregator
+distance_meters: source_reported_summaries.distance m m category completed_workouts
+elevation_gain_meters: source_reported_summaries.elevation_gain m m category completed_workouts
+avg_heart_rate_bpm: provider_summary.average_heart_rate bpm bpm basis provider_or_aggregator category daily_heart
+max_heart_rate_bpm: provider_summary.max_heart_rate bpm bpm basis provider_or_aggregator category daily_heart
 
 [timeseries]
 time_field: timestamp
@@ -57,7 +57,7 @@ type.skin_temperature: skin_temperature celsius °C
 type.skin_temperature: wrist_temperature_sleeping celsius °C when-writer apple
 type.oxygen_saturation: oxygen_saturation percent %
 type.heart_rate_recovery_one_minute: hr_recovery bpm bpm
-type.vo2_max: provider_summary.vo2_max ml_kg_min ml/kg/min
-type.garmin_stress_level: provider_score.garmin_stress_level score score scale 1-100
-type.garmin_body_battery: provider_score.garmin_body_battery percent score scale 0-100
+type.vo2_max: provider_summary.vo2_max ml_kg_min ml/kg/min category training_performance
+type.garmin_stress_level: provider_score.garmin_stress_level score score scale 1-100 category daily_recovery
+type.garmin_body_battery: provider_score.garmin_body_battery percent score scale 0-100 category daily_recovery
 ```

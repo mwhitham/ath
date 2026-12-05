@@ -107,7 +107,7 @@ detail.
 | Group | Category | Covers | Default |
 |---|---|---|---|
 | Training | `completed_workouts` | Workouts without route or free text; laps, sets, sport, machine, device totals; benchmark definitions and results. | Allowed / — |
-| | `workout_streams` | Every reading during a workout: its device recordings other than position and temperature, and its heart-rate samples. | — / Allowed |
+| | `workout_streams` | Every reading during a workout: its device recordings other than position, and its heart-rate samples. | — / Allowed |
 | | `planned_workouts` | Training plans, planned sessions, and approvals. | Allowed / Allowed |
 | | `goals_and_events` | Goals and events. | Allowed / Allowed |
 | | `training_performance` | Intensity references (thresholds, maximum heart rate, one-rep maxes), VO2max, best efforts, predictions and their grades. | Allowed / Allowed |
@@ -137,7 +137,7 @@ detail.
 | | `hearing_exposure` | Sound exposure. | Private |
 | Reproductive and sexual health, and substances | `menstrual_cycle`, `pregnancy_and_menopause`, `sexual_activity`, `substance_use` | | Private |
 | Location, personal, and system | `location` | Routes, position recordings, and time zone names. | Restricted / Restricted |
-| | `environment_exposure` | Weather, altitude, and the device's temperature sensor. | Optional / Restricted |
+| | `environment_exposure` | Altitude and temperature readings that belong to no workout. A workout's own surroundings belong to the workout. | Optional / Restricted |
 | | `profile_basics` | Name, birth year, sex, units, and sport preferences. | Optional / — |
 | | `personal_notes` | All free text: workout names and descriptions, notes, tags, comments, and journal answers. | Private |
 | | `attachments_and_files` | Attachments and original file fingerprints. | Restricted / Restricted |

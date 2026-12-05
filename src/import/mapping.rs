@@ -12,7 +12,14 @@
 //! - Sections `[sleep]`, `[workout]`, and `[timeseries]`, each naming the
 //!   fields of its rows, then one line per mapped field:
 //!   `their_field: our_field [their_unit our_unit] [basis B] [scale S]
-//!   [when-absent] [when-writer a,b]`.
+//!   [category C] [when-absent] [when-writer a,b]`.
+//!
+//! A line that creates a name (a provider summary, a provider score, or a
+//! workout's source-reported summary) gives its data category with `category`
+//! (D359). A declared category must agree with the classification table in
+//! `core/src/access/names.rs`. A line without one still loads, as 2.1 mapping
+//! files do, and a name the table does not list stays unclassified, so it is
+//! never shared.
 //!
 //! Units convert only by the fixed pairs of `convert_unit` (D180). For each of
 //! their fields, a line whose `when-writer` names the row's writer wins over
@@ -171,6 +178,8 @@ pub struct MapLine {
     pub units: Option<(String, String)>,
     pub basis: Option<String>,
     pub scale: Option<String>,
+    /// The data category a line that creates a name declares (D359).
+    pub category: Option<String>,
     pub when_absent: bool,
     pub when_writer: Option<Vec<String>>,
 }
@@ -296,12 +305,13 @@ fn parse_line(line: &str, their_field: &str, rest: &str) -> std::result::Result<
     let mut keywords_started = false;
     while let Some(token) = tokens.next() {
         match token {
-            "basis" | "scale" | "when-writer" => {
+            "basis" | "scale" | "category" | "when-writer" => {
                 keywords_started = true;
                 let value = tokens.next().ok_or_else(unreadable)?.to_string();
                 let slot_taken = match token {
                     "basis" => parsed.basis.replace(value).is_some(),
                     "scale" => parsed.scale.replace(value).is_some(),
+                    "category" => parsed.category.replace(value).is_some(),
                     _ => parsed.when_writer.replace(value.split(',').map(str::to_string).collect()).is_some(),
                 };
                 if slot_taken {
@@ -389,6 +399,8 @@ pub struct Line {
     pub basis: Option<String>,
     /// A provider score's scale.
     pub scale: Option<String>,
+    /// The data category the line declares for the name it creates (D359).
+    pub category: Option<crate::access::Category>,
     pub when_absent: bool,
     pub when_writer: Option<Vec<String>>,
 }
@@ -602,6 +614,36 @@ fn refuse_line(section: &Section, line: &MapLine) -> std::result::Result<(), Str
     Ok(())
 }
 
+/// The category a line declares for the name it creates (D359). Only a line
+/// that creates a name may declare one. A declaration must agree with the
+/// classification table when the table lists the name.
+fn check_category(kind: &Target, line: &MapLine) -> std::result::Result<Option<crate::access::Category>, String> {
+    use crate::access::{self, Class};
+    let Some(text) = &line.category else { return Ok(None) };
+    let category = access::Category::parse(text).ok_or_else(|| format!("unknown category {text}"))?;
+    let listed = match kind {
+        Target::Summary(name) => access::names::provider_summary_class(name),
+        Target::Score(name) => access::names::provider_score_class(name),
+        Target::WorkoutSummary(name, _) => access::source_summary_class(
+            crate::model::RecordType::WorkoutSession,
+            name,
+            Class::In(access::Category::CompletedWorkouts, access::DetailLevel::Summary),
+        ),
+        _ => {
+            return Err(format!(
+                "category is only used for a line that creates a summary or score name, not {}",
+                line.our_field
+            ))
+        }
+    };
+    match listed {
+        Class::In(known, _) if known != category => {
+            Err(format!("{} is classified as {known}, not {category}; see docs/data-categories.md", line.our_field))
+        }
+        _ => Ok(Some(category)),
+    }
+}
+
 fn check_line(section: &str, line: &MapLine) -> std::result::Result<Line, String> {
     let our = line.our_field.as_str();
     let Some(kind) = target(section, our) else {
@@ -634,6 +676,7 @@ fn check_line(section: &str, line: &MapLine) -> std::result::Result<Line, String
         (Target::Score(_), Some(_)) | (_, None) => {}
         (_, Some(_)) => return Err("scale is only used for provider_score".into()),
     }
+    let category = check_category(&kind, line)?;
     let checked = Line {
         their_field: line.their_field.clone(),
         our_field: line.our_field.clone(),
@@ -641,6 +684,7 @@ fn check_line(section: &str, line: &MapLine) -> std::result::Result<Line, String
         units: line.units.clone(),
         basis: line.basis.clone(),
         scale: line.scale.clone(),
+        category,
         when_absent: line.when_absent,
         when_writer: line.when_writer.clone(),
     };

@@ -21,6 +21,8 @@
 //!   written by hand.
 //! - `examples/demo-athlete/`: the demo database and its attachment, from
 //!   `tests/demo_support/history.json`.
+//! - `docs/data-categories.md`: the data categories and the classification
+//!   table, from `core/src/access/` (D339).
 //!
 //! Generators never write a published historical schema, the SQL migrations
 //! or contract in `spec/sql/`, or a fixture under `tests/fixtures/`.
@@ -126,6 +128,11 @@ fn json_schemas_match_the_model() {
 #[test]
 fn the_npm_protocol_module_matches_the_operation_definitions() {
     check_text(typescript::GENERATED_PATH, &typescript::generate());
+}
+
+#[test]
+fn the_data_categories_page_matches_the_classification() {
+    check_text("docs/data-categories.md", &athleticstandard::access::categories_page());
 }
 
 #[test]

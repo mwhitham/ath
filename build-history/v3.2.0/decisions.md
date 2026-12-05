@@ -524,20 +524,27 @@ This fixes [issue 26](https://github.com/mwhitham/ath/issues/26).
 
 ## D359. Importers and mapping files name a category for every name they create
 
-Every summary name, score name, source-reported summary name, and `supplied_fields`
-key that an importer writes under a fixed name is listed in the classification table
-with its category. A test runs every importer on its invented fixtures and fails when a
-created name has no class. Names that a file brings, such as an unknown column kept
-under its own name, are not created by the importer, and stay unclassified.
+Every provider summary name, provider score name, and source-reported summary name an
+importer creates is listed in the classification table with its category, and so is
+every `supplied_fields` key an importer writes under a fixed name of its own. A test
+runs every importer on its invented fixtures and fails when a created name has no
+class. A supplied field keeps a value under the name the file gave it, so it is not
+created by the importer and stays unclassified unless the table names it.
 
-A mapping line that writes a provider summary, a provider score, or a source-reported
-summary gives its category with `category <name>`. Loading the mapping fails when a
-line creates a name with no category.
+A mapping line that writes a provider summary, a provider score, or a workout's
+source-reported summary gives its category with `category <name>`. Every line in the
+shipped mapping files does, and a test checks it. A declared category must agree with
+the table; loading fails otherwise. A mapping file written for 2.1 has no
+declarations. It still loads, and a name it creates that the table does not list stays
+unclassified, so it is never shared.
 
 Rejected alternatives:
 
 - Classify names at read time by pattern. Rejected because a pattern cannot know what a
   new name means.
+- Refuse a mapping line without a category. Rejected because every mapping file written
+  for 2.1, including the 2.1.0 reference files, would stop loading. Leaving the name
+  unclassified is already safe.
 
 ## D360. What live connections return, and routes from them
 
