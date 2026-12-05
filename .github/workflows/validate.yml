@@ -311,6 +311,13 @@ jobs:
             mobile-release/apple/swift-package
             mobile-release/apple/apple-report.json
           if-no-files-found: error
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-apple-logs
+          path: mobile-release/apple/*.log
+          if-no-files-found: ignore
 
   # The Android library (D331, D332). Publishes it to a local Maven repository,
   # builds the example app that resolves it by coordinate, checks 16 KB alignment
@@ -351,3 +358,14 @@ jobs:
             mobile-release/android/maven
             mobile-release/android/android-report.json
           if-no-files-found: error
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-android-logs
+          path: |
+            ${{ runner.temp }}/emulator-*.log
+            mobile/android/athleticstandard/build/reports
+            mobile/android/example/app/build/reports
+            mobile/android/example/app/build/outputs/androidTest-results
+          if-no-files-found: ignore

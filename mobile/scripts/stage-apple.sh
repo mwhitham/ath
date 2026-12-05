@@ -121,6 +121,8 @@ status=0
 ) > "$OUT/consumer-mac.log" 2>&1 || status=$?
 grep -E 'Test run with|run,|calculations:' "$OUT/consumer-mac.log" || true
 if [ "$status" -ne 0 ]; then
+  # The end of the log names the build error or the failed test.
+  tail -n 80 "$OUT/consumer-mac.log" >&2
   echo "the installed package tests failed; see $OUT/consumer-mac.log" >&2
   exit 1
 fi
@@ -133,13 +135,19 @@ if [ "$MAC_ONLY" != "--mac-only" ]; then
     exit 1
   fi
   SIMULATOR="${SIMULATOR:-$(xcrun simctl list devices available | awk -F'[()]' '/iPhone/ { print $2; exit }')}"
+  status=0
   (
     cd "$CONSUMER"
     TEST_RUNNER_ATH_MOBILE_FIXTURES="$FIXTURES" TEST_RUNNER_ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/simulator" \
       TEST_RUNNER_ATH_TEST_HOST_URL="$ATH_TEST_HOST_URL" TEST_RUNNER_ATH_TEST_ISSUER="$ATH_TEST_ISSUER" \
       xcodebuild test -scheme AthleticStandardConsumer -destination "platform=iOS Simulator,id=$SIMULATOR" \
       -derivedDataPath "$OUT/consumer-xcode"
-  ) > "$OUT/consumer-simulator.log" 2>&1
+  ) > "$OUT/consumer-simulator.log" 2>&1 || status=$?
+  if [ "$status" -ne 0 ]; then
+    tail -n 80 "$OUT/consumer-simulator.log" >&2
+    echo "the simulator tests failed; see $OUT/consumer-simulator.log" >&2
+    exit 1
+  fi
   "$ROOT/mobile/scripts/roundtrip.sh" verify "$FIXTURES/roundtrip" "$ROUNDTRIP_OUT/simulator/phone-edited.ath.sqlite"
   SIMULATOR_RESULT="passed on simulator $SIMULATOR"
 fi

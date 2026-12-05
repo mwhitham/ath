@@ -11,16 +11,30 @@ set -euo pipefail
 
 IMAGE="${1:?usage: $0 <system image> [name]}"
 NAME="${2:-athleticstandard-test}"
+LOG="${RUNNER_TEMP:-/tmp}/emulator-$NAME.log"
+ADB="$ANDROID_HOME/platform-tools/adb"
+EMULATOR="$ANDROID_HOME/emulator/emulator"
+
+# Whether this machine can run an emulator with hardware acceleration.
+"$EMULATOR" -accel-check 2>&1 | tail -n 3 || true
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n "$NAME" -k "$IMAGE" -d pixel_7 > /dev/null
-nohup "$ANDROID_HOME/emulator/emulator" -avd "$NAME" -no-window -no-audio -no-boot-anim -no-snapshot \
-  -gpu swiftshader_indirect > "${RUNNER_TEMP:-/tmp}/emulator-$NAME.log" 2>&1 &
-"$ANDROID_HOME/platform-tools/adb" wait-for-device
+nohup "$EMULATOR" -avd "$NAME" -no-window -no-audio -no-boot-anim -no-snapshot \
+  -gpu swiftshader_indirect > "$LOG" 2>&1 &
+EMULATOR_PID=$!
+
+fail() {
+  echo "$1; the end of $LOG follows" >&2
+  tail -n 60 "$LOG" >&2 || true
+  exit 1
+}
+
+# Wait at most 10 minutes for the emulator to boot, and stop at once if it exits.
 for _ in $(seq 1 120); do
-  if [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then
+  kill -0 "$EMULATOR_PID" 2> /dev/null || fail "the emulator stopped"
+  if [ "$("$ADB" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then
     echo "emulator $NAME booted ($IMAGE)"
     exit 0
   fi
   sleep 5
 done
-echo "the emulator did not boot; see ${RUNNER_TEMP:-/tmp}/emulator-$NAME.log" >&2
-exit 1
+fail "the emulator did not boot in 10 minutes"
