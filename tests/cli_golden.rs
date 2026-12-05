@@ -12,9 +12,9 @@
 //!
 //! - A refusal is printed once (cli-changes.md 1, quirk S4). Where 2.1.0
 //!   printed the same `ath:` line twice in a row, one copy is expected.
-//! - The native program writes SQL schema step 9 (D211, D227, D254, D292,
-//!   D334). Steps 5 to 9 are removed from native migration plans, and a
-//!   source, target, or required step 5, 6, 7, 8, or 9 reads 4.
+//! - The native program writes SQL schema step 10 (D211, D227, D254, D292,
+//!   D334, D336). Steps 5 to 10 are removed from native migration plans, and
+//!   a source, target, or required step 5, 6, 7, 8, 9, or 10 reads 4.
 //! - `log` lists record data in published field order (deliberate-changes.md
 //!   25), so its output lines are compared without their order.
 //! - `share` finds the report `backtest` writes (deliberate-changes.md 5).
@@ -216,8 +216,9 @@ fn manifest_hashes(text: &str) -> String {
     out.join("\n")
 }
 
-/// The native program writes SQL schema step 9 (2.1.1 added step 5, 2.1.2
-/// step 6, 2.1.3 step 7, 3.0.0 step 8, 3.1.0 step 9); 2.1.0 wrote step 4.
+/// The native program writes SQL schema step 10 (2.1.1 added step 5, 2.1.2
+/// step 6, 2.1.3 step 7, 3.0.0 step 8, 3.1.0 step 9, 3.2.0 step 10); 2.1.0
+/// wrote step 4.
 fn step_five_as_four(text: &str) -> String {
     let mut out = text.to_string();
     for file in [
@@ -226,6 +227,7 @@ fn step_five_as_four(text: &str) -> String {
         "migrations/007-version-2-1-3.sql",
         "migrations/008-version-3-0-0.sql",
         "migrations/009-version-3-1-0.sql",
+        "migrations/010-version-3-2-0.sql",
     ] {
         let marker = format!("\"migration_file\": \"{file}\"");
         while let Some(position) = out.find(&marker) {
@@ -235,7 +237,7 @@ fn step_five_as_four(text: &str) -> String {
             out.replace_range(start..end, "");
         }
     }
-    for step in ["5", "6", "7", "8", "9"] {
+    for step in ["10", "5", "6", "7", "8", "9"] {
         out = out
             .replace(&format!("\"target_sql_schema_version\": {step}"), "\"target_sql_schema_version\": 4")
             .replace(&format!("\"source_sql_schema_version\": {step}"), "\"source_sql_schema_version\": 4")

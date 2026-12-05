@@ -83,6 +83,12 @@ pub const MIGRATION_CHAIN: &[MigrationStep] = &[
         description: "Upgrade the database to software version 3.1.0. No table, column, or row changes. The step records the version, as step 4 did for 2.1.0.",
         sql: include_str!("../../spec/sql/migrations/009-version-3-1-0.sql"),
     },
+    MigrationStep {
+        version: 10,
+        file: "migrations/010-version-3-2-0.sql",
+        description: "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version.",
+        sql: include_str!("../../spec/sql/migrations/010-version-3-2-0.sql"),
+    },
 ];
 
 /// The first step that rebuilds a table. From it on, the steps run with

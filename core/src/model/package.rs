@@ -16,15 +16,19 @@ use crate::json::{self, Value};
 use crate::{model_enum, model_object};
 
 /// The software, record, and database version (D152).
-pub const ATHLETIC_STANDARD_VERSION: &str = "3.1.0";
+pub const ATHLETIC_STANDARD_VERSION: &str = "3.2.0";
 
 /// Record files this software can read. New writes use `ATHLETIC_STANDARD_VERSION`.
-pub const ACCEPTED_RECORD_VERSIONS: &[&str] = &["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0"];
+pub const ACCEPTED_RECORD_VERSIONS: &[&str] =
+    &["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"];
 
 /// Package versions `ath import` restores. 2.1.x and 2.0.0 packages share the
 /// same fields. 3.0.0 adds record types and fields, and every 2.x package
-/// stays valid (D290). 3.1.0 packages have the 3.0.0 fields (D334).
-pub const IMPORTABLE_PACKAGE_VERSIONS: &[&str] = &["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0"];
+/// stays valid (D290). 3.1.0 packages have the 3.0.0 fields (D334). 3.2.0
+/// packages have them too; an older package's routes move into recordings
+/// after the import (D336, D349).
+pub const IMPORTABLE_PACKAGE_VERSIONS: &[&str] =
+    &["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"];
 
 model_enum! {
     /// A version of the record format, as written in `athleticstandard_version`.
@@ -45,6 +49,8 @@ model_enum! {
         V3_0_0 = "3.0.0",
         /// Stored as `3.1.0`.
         V3_1_0 = "3.1.0",
+        /// Stored as `3.2.0`.
+        V3_2_0 = "3.2.0",
     }
 }
 

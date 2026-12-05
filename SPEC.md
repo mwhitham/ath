@@ -1,11 +1,11 @@
-# Athletic Standard Format Specification v3.1.0
+# Athletic Standard Format Specification v3.2.0
 
 **Status:** current format
 **Live local file:** `athlete.ath.sqlite`
 **Portable package:** `athlete.ath.json` plus generated files
 **Normative model:** the Rust record model in [`core/src/model/`](core/src/model/) and its
 semantic checks
-**Generated JSON Schemas:** [`schema/3.1.0/`](schema/3.1.0/), generated from that
+**Generated JSON Schemas:** [`schema/3.2.0/`](schema/3.2.0/), generated from that
 model. The published 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, and 3.0.0 schemas stay in
 [`schema/2.0.0/`](schema/2.0.0/), [`schema/2.1.0/`](schema/2.1.0/),
 [`schema/2.1.1/`](schema/2.1.1/), [`schema/2.1.2/`](schema/2.1.2/),
@@ -50,6 +50,10 @@ Version 3.1.0 changes no record field. It adds the library for iPhone and Androi
 apps. A version 3.0.0 database upgrades with `ath migrate` to SQL schema step 9,
 which records the version and changes no table. The behavior is in
 [`build-history/v3.1.0/spec.md`](build-history/v3.1.0/spec.md).
+
+Version 3.2.0 changes no record field. A version 3.1.0 database upgrades with
+`ath migrate` to SQL schema step 10, which records the version. The plan is in
+[`build-history/v3.2.0/spec.md`](build-history/v3.2.0/spec.md).
 
 Athletic Standard is an open, local-first record for one athlete's training and
 recovery data. SQLite is the sole live local record. JSON is an explicit, complete
@@ -1108,7 +1112,7 @@ a version before 3.0.0 cannot contain a record of a 3.0.0 type.
 |---|---|
 | `application_marker` | `ATH1` |
 | `sql_schema_version` | Positive SQL migration version |
-| `athleticstandard_version` | `3.1.0` |
+| `athleticstandard_version` | `3.2.0` |
 | `database_id` | Stable UUIDv7 database ID |
 | `created_at` | Database creation timestamp |
 
@@ -1472,7 +1476,7 @@ A v1 package import:
   and erasure markers;
 - refuses unknown fields and records it cannot represent;
 - does not delete a local record merely because the package omits it;
-- accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, or `3.1.0` package;
+- accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, `3.1.0`, or `3.2.0` package;
 - refuses prerelease Athletic Standard versions below `1.0.0`.
 
 A FIT activity file (3.0.0) becomes one workout per session. The workout gets
@@ -1566,7 +1570,7 @@ backup operation. A closed, checkpointed database may be copied.
 
 ## 13. Version behavior
 
-The program, the record, and the database use one version, `3.1.0` (D152, D184,
+The program, the record, and the database use one version, `3.2.0` (D152, D184,
 D208, D290). The portable document, generated series files, export manifest, and
 live database metadata all carry that version.
 
@@ -1583,13 +1587,15 @@ optional fields, and are recorded exceptions to it (D227, D254). Version 3.0.0 i
 major because new writes refuse two workout fields (D301). Every 2.x record that
 does not use them stays valid 3.0.0 data. Version 3.1.0 is minor: it adds the library
 for iPhone and Android apps and changes no record field, so all 3.0.0 data stays valid
-3.1.0 data (D334).
+3.1.0 data (D334). Version 3.2.0 is minor too: it removes and refuses nothing, so all
+3.1.0 data stays valid 3.2.0 data (D336).
 
-`ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, or `3.0.0` database
-to `3.1.0` without changing its records. Software before 2.1.1 refuses a database at
-SQL schema step 5, software before 2.1.2 refuses one at step 6, software before 2.1.3
-refuses one at step 7, software before 3.0.0 refuses one at step 8, and software
-before 3.1.0 refuses one at step 9.
+`ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, or `3.1.0`
+database to `3.2.0` without changing its records. Software before 2.1.1 refuses a
+database at SQL schema step 5, software before 2.1.2 refuses one at step 6, software
+before 2.1.3 refuses one at step 7, software before 3.0.0 refuses one at step 8,
+software before 3.1.0 refuses one at step 9, and software before 3.2.0 refuses one at
+step 10.
 
 Normative package and record data objects are strict. Unknown fields are rejected.
 The v1 importer refuses Athletic Standard `0.x` documents without modifying them.

@@ -1,6 +1,8 @@
-//! The generated JSON Schema must match the published 3.0.0 files except for
-//! the version list and the schema IDs, because 3.1.0 changes no record field
-//! (D334). The published 3.0.0 files must match the published 2.1.3 files
+//! The generated JSON Schema must match the 3.1.0 files except for the version
+//! list and the schema IDs, because 3.2.0 changes no record field (D336). The
+//! 3.1.0 files must match the published 3.0.0 files except for those markers,
+//! because 3.1.0 changes no record field (D334). The published 3.0.0 files
+//! must match the published 2.1.3 files
 //! except for those markers and the 3.0.0 additions that
 //! `remove_3_0_0_additions` names. The published 2.1.3 files must match the
 //! published 2.1.2 files except for those markers and the 2.1.3 coach author
@@ -193,11 +195,11 @@ fn first_difference(expected: &str, actual: &str, name: &str) {
     }
 }
 
-/// Compare a generated document with the published 3.0.0 file.
+/// Compare a generated document with the 3.1.0 file.
 fn compare(generated: Value, name: &str) {
     let mut generated = generated;
-    rewrite_versions(&mut generated, package::ATHLETIC_STANDARD_VERSION, "3.0.0");
-    first_difference(&json::to_pretty(&published("3.0.0", name)), &json::to_pretty(&generated), name);
+    rewrite_versions(&mut generated, package::ATHLETIC_STANDARD_VERSION, "3.1.0");
+    first_difference(&json::to_pretty(&published("3.1.0", name)), &json::to_pretty(&generated), name);
 }
 
 #[test]
@@ -292,6 +294,15 @@ fn the_published_2_1_2_files_match_2_1_1_except_versions_and_additions() {
         rewrite_versions(&mut document, "2.1.2", "2.1.1");
         assert_eq!(remove_2_1_2_additions(&mut document), additions, "{name}: the 2.1.2 additions");
         first_difference(&json::to_pretty(&published("2.1.1", name)), &json::to_pretty(&document), name);
+    }
+}
+
+#[test]
+fn the_3_1_0_files_match_3_0_0_except_versions() {
+    for name in ["athleticstandard.schema.json", "measurement-series.schema.json", "export-manifest.schema.json"] {
+        let mut document = published("3.1.0", name);
+        rewrite_versions(&mut document, "3.1.0", "3.0.0");
+        first_difference(&json::to_pretty(&published("3.0.0", name)), &json::to_pretty(&document), name);
     }
 }
 

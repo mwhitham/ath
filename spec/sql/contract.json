@@ -1,6 +1,6 @@
 {
   "contract": "athleticstandard-sql",
-  "sql_schema_version": 9,
+  "sql_schema_version": 10,
   "minimum_sqlite_version": "3.45.0",
   "user_version_mirror": {
     "description": "On local SQLite files, PRAGMA user_version equals database_metadata.sql_schema_version after creation.",
@@ -61,6 +61,11 @@
       "version": 9,
       "file": "migrations/009-version-3-1-0.sql",
       "description": "Upgrade the database to software version 3.1.0. No table, column, or row changes. The step records the version, as step 4 did for 2.1.0."
+    },
+    {
+      "version": 10,
+      "file": "migrations/010-version-3-2-0.sql",
+      "description": "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version."
     }
   ],
   "metadata_insert": {
@@ -71,7 +76,7 @@
     ],
     "header_pragmas": [
       "PRAGMA application_id = 1096042545;",
-      "PRAGMA user_version = 9;"
+      "PRAGMA user_version = 10;"
     ]
   },
   "file_header_pragmas": {
