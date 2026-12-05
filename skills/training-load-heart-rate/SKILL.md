@@ -2,9 +2,9 @@
 name: training-load-heart-rate
 description: Computes Banister's heart-rate training load (TRIMP) for one workout from its heart rate, the maximum heart rate in effect that day, the latest measured resting heart rate on or before it, and the athlete's sex-specific weighting. Use when someone asks how much load a session put on them by heart rate, or wants to compare the internal load of two sessions or weeks. Not for load from the athlete's own effort rating (use training-load-effort) or time in zones (use heart-rate-zones).
 license: MIT
-compatibility: Requires the ath CLI 3.0.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply training-load-heart-rate --record <workout-session-id>.
+compatibility: Requires the ath CLI 3.1.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply training-load-heart-rate --record <workout-session-id>.
 metadata:
-  version: "3.0.0"
+  version: "3.1.0"
   kind: calculation
 ---
 
@@ -14,16 +14,16 @@ Banister's training impulse: minutes weighted by how far heart rate sits between
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.0.0 or later.
+This skill runs `ath`, the Athletic Standard program, version 3.1.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
   `athleticstandard`. The npm package named `ath` is a different program. Install it
   with `npm install -g athleticstandard`, which needs Node.js 22 or later. Other ways
   to install it are at https://www.npmjs.com/package/athleticstandard.
-- If the version is older than 3.0.0, update it with `ath --update`.
+- If the version is older than 3.1.0, update it with `ath --update`.
 - Install or update only after the person agrees. Then run `ath --version` again. If
-  it is still older than 3.0.0, say so and stop.
+  it is still older than 3.1.0, say so and stop.
 
 If the answer needs the athlete's records or a calculation and `ath` cannot run, stop.
 Tell the person what is missing and how to fix it. Do not read the database another

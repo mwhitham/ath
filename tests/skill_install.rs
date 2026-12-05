@@ -49,7 +49,8 @@ fn the_known_hashes_are_the_2_1_1_files() {
     first.sort();
     assert_eq!(first, expected, "every 2.1.1 calculation skill");
     // The 2.1.2 and 2.1.3 files follow: 24 skills each, with hyrox-race-splits.
-    assert_eq!(actual.len(), 23 + 24 + 24);
+    // Then the 31 calculation skills of 3.0.0.
+    assert_eq!(actual.len(), 23 + 24 + 24 + 31);
 }
 
 #[test]

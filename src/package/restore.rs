@@ -524,7 +524,7 @@ fn insert_revision(tx: &Transaction<'_>, revision: &RecordRevision) -> Result<()
         revision.revision as i64,
         revision.record_type().as_str(),
         revision.data.to_json(),
-        revision.extensions.as_ref().map(|map| json::to_string(&Value::Object(map.clone()))),
+        revision.extensions.as_ref().map(|map| json::to_string(&Value::Object(map.0.clone()))),
         revision.became_known_at,
         revision.became_known_at_basis.as_str(),
         json::encode(&revision.changed_by),
@@ -930,7 +930,7 @@ fn resolve_in(
     record_value.insert("current_revision".into(), Value::from(next));
     record_value.insert("is_deleted".into(), Value::Bool(false));
     if let Some(extensions) = &extensions {
-        record_value.insert("extensions".into(), Value::Object(extensions.clone()));
+        record_value.insert("extensions".into(), Value::Object(extensions.0.clone()));
     }
     record_value.insert("data".into(), data_value);
     let record = CurrentRecord::from_value(&Value::Object(record_value))?;

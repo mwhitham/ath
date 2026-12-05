@@ -95,7 +95,7 @@ pub fn open_zip(path: &Path) -> Result<ZipIndex> {
     let mut expanded: u64 = 0;
     for index in 0..archive.len() {
         let entry = archive.by_index_raw(index).map_err(|error| zip_error(path, error))?;
-        let name = entry.name().to_string();
+        let name = entry.name().map_err(|error| zip_error(path, error))?.to_string();
         check_entry_name(&name)?;
         let mode = (external_attributes(&mut raw, entry.central_header_start())? >> 16) & 0o170000;
         if mode == 0o120000 {
@@ -196,7 +196,7 @@ impl ZipIndex {
         check_entry_name(&entry.name)?;
         let mut archive = open_archive(&self.path)?;
         let file = archive.by_index(entry.index).map_err(|error| zip_error(&self.path, error))?;
-        if file.name() != entry.name {
+        if file.name().map_err(|error| zip_error(&self.path, error))? != entry.name.as_str() {
             return Err(Error::stale(format!("{} changed while it was read", self.path.display())));
         }
         check_entry_size(&entry.name, file.size(), file.compressed_size())?;

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use athleticstandard::model::RecordType;
+use athleticstandard::model::{RecordType, ATHLETIC_STANDARD_VERSION};
 use athleticstandard::store::check::check_database;
 use athleticstandard::store::contract;
 use athleticstandard::store::migrate::{execute_confirmed_migration, MigrationOptions};
@@ -112,7 +112,10 @@ fn every_2_x_fixture_moves_to_step_8_with_every_row_unchanged() {
         assert!(before["record_revisions"].len() > 1, "{name} has history to keep");
 
         migrate(&path);
-        assert_eq!(maintenance_support::stored_versions(&path), ("3.0.0".to_string(), SQL_SCHEMA_VERSION));
+        assert_eq!(
+            maintenance_support::stored_versions(&path),
+            (ATHLETIC_STANDARD_VERSION.to_string(), SQL_SCHEMA_VERSION)
+        );
 
         assert_eq!(every_row(&path), before, "{name}: a row changed");
         let definition = records_definition(&path);
@@ -197,7 +200,9 @@ fn step_8_stops_when_foreign_keys_are_on_and_records_exist() {
 }
 
 /// The published recipe for direct-SQL runners: foreign keys off before the
-/// transaction, the file, an empty foreign-key check, and commit.
+/// transaction, the file, an empty foreign-key check, and commit. The later
+/// published steps then run as files too, so the database reaches the
+/// program's step.
 #[test]
 fn step_8_runs_from_the_published_file_with_foreign_keys_off() {
     let path = at_step_7(&demo_fixture(), "ath-step-8-direct-");
@@ -210,6 +215,9 @@ fn step_8_runs_from_the_published_file_with_foreign_keys_off() {
         connection.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| row.get(0)).unwrap();
     assert_eq!(broken, 0);
     connection.execute_batch("PRAGMA user_version = 8; COMMIT; PRAGMA foreign_keys = ON;").unwrap();
+    // Step 9 records the version and changes no table (D334).
+    let step_9 = fs::read_to_string(repository().join("spec/sql/migrations/009-version-3-1-0.sql")).unwrap();
+    connection.execute_batch(&format!("BEGIN IMMEDIATE; {step_9} PRAGMA user_version = 9; COMMIT;")).unwrap();
     drop(connection);
     assert_eq!(every_row(&path), before);
     let store = Store::open(&path, OpenOptions { read_only: true, allow_outdated_schema: false }).unwrap();
@@ -597,7 +605,7 @@ pub mod new_types {
         let current = json::parse(&text).unwrap();
         assert_eq!(registry::shape("AthleticStandardPackage").unwrap().issues(&current).len(), 0);
         let older = json::parse(&text.replacen(
-            "\"athleticstandard_version\": \"3.0.0\"",
+            &format!("\"athleticstandard_version\": \"{}\"", athleticstandard::model::ATHLETIC_STANDARD_VERSION),
             "\"athleticstandard_version\": \"2.1.3\"",
             1,
         ))
@@ -975,7 +983,7 @@ mod new_fields {
         export_package(&store, &out, &ExportOptions::default()).unwrap();
         let text = fs::read_to_string(out.join(PACKAGE_DOCUMENT)).unwrap();
         let older = json::parse(&text.replacen(
-            "\"athleticstandard_version\": \"3.0.0\"",
+            &format!("\"athleticstandard_version\": \"{}\"", athleticstandard::model::ATHLETIC_STANDARD_VERSION),
             "\"athleticstandard_version\": \"2.1.3\"",
             1,
         ))

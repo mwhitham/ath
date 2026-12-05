@@ -1059,7 +1059,7 @@ fn location_point(attrs: &Attributes) -> std::result::Result<RoutePoint, String>
         latitude_deg: latitude,
         longitude_deg: longitude,
         input_timestamp: Some(timestamp_receipt(&original, None)),
-        supplied_fields: (!extra.is_empty()).then_some(extra),
+        supplied_fields: (!extra.is_empty()).then(|| extra.into()),
     })
 }
 

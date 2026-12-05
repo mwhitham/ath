@@ -130,5 +130,5 @@ Universal advice, stated in the README: a CSV or zip export has the data you nee
 | 1 (v0.2.0) | Importers: Apple Health export.zip, WHOOP CSV, Oura CSV | ✅ shipped |
 | 2 (fast-follow) | `ath pull`: Oura personal-token pull (easiest), OW connector (multi-provider), WHOOP direct | designed-for (source kinds + dedup already in the spec) |
 | 2.0.0 | Garmin account JSON, GPX, FIT record points, and a one-day personal pull | shipped |
-| 3.0.0 | Every FIT reading as device recordings, FIT totals, laps, sport, timer stops, weather, and zone settings | being built |
+| 3.0.0 | Every FIT reading as device recordings, FIT totals, laps, sport, timer stops, weather, and zone settings | shipped |
 | 3 (v2) | iOS companion app for Apple Watch users | v2 flagship |

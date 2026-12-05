@@ -19,16 +19,16 @@
 import { z } from "zod";
 import { RecordExtensions, validateExtensionsForRecordType } from "./extensions.js";
 
-export const ATHLETIC_STANDARD_VERSION = "3.0.0";
+export const ATHLETIC_STANDARD_VERSION = "3.1.0";
 
 /** Record files this software can read. New writes use ATHLETIC_STANDARD_VERSION. */
-export const ACCEPTED_RECORD_VERSIONS = ["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0"] as const;
+export const ACCEPTED_RECORD_VERSIONS = ["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0"] as const;
 
 /**
  * Package versions `ath import` restores. A minor version only adds optional
  * fields, so a 2.0.0 package is valid 2.1.0 data.
  */
-export const IMPORTABLE_PACKAGE_VERSIONS = ["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", ATHLETIC_STANDARD_VERSION] as const;
+export const IMPORTABLE_PACKAGE_VERSIONS = ["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", ATHLETIC_STANDARD_VERSION] as const;
 
 export const RecordFormatVersion = z.enum(ACCEPTED_RECORD_VERSIONS);
 
