@@ -1338,7 +1338,8 @@ not rely on Litestream for these databases yet.
 
 ### 10.8 Upgrading: `ath-host migrate`
 
-A host of this version writes SQL step 8. A 2.1.3 host wrote step 7. A host that
+A host of this version writes SQL step 10. A 3.1.0 host wrote step 9, a 3.0.0 host
+step 8, and a 2.1.3 host step 7. A host that
 meets a database at an older step refuses requests for that record with
 `500 internal`, and its log names the record and says to run `migrate`. Run it once
 after you install the new version, before you start serving:
@@ -1358,12 +1359,16 @@ What it keeps in `<folder>/<athlete id>/` before it changes anything:
   server database, checked row for row against the server. The host then migrates a
   second copy with the library, checks it with the database check, and exports the
   complete package from it with every attachment file from the bucket, as
-  `athlete-step-8.zip`. If the copy, the check, or the export fails, the server is
+  `athlete-step-10.zip`. If the copy, the check, or the export fails, the server is
   not changed. The server is then migrated in one transaction, with foreign keys
   off and checked before the commit, and compared row for row with the migrated
-  copy.
+  copy. The copy runs the SQL files alone, as the server does. Last, routes stored
+  inside workouts move into position recordings (D349) as one ordinary write, which
+  reaches the server as every remote write does. The printed line says how many
+  routes moved. The package keeps routes inside their workouts, where they stay
+  valid; importing it moves them.
 
-A record already at step 8 is left alone, so running `migrate` again is safe. To
+A record already at this step is left alone, so running `migrate` again is safe. To
 undo a remote migration, use the provider's restore to the time you noted (section
 10.5), or load `server-step-7.ath.sqlite` into the database with the server's own
 tools. Then run the earlier host version. To undo in directory mode, put

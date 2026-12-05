@@ -121,9 +121,10 @@ position --from <time> --to <time>` across every recording.
 The step-10 move needs the program's block encoding, so it is not in
 `spec/sql/migrations/010-version-3-2-0.sql`. A runner that runs only that file
 leaves routes inside their workouts, where they stay valid. `ath-host migrate`
-moves a host's local database files with `ath migrate`, so their routes move. A
-host's remote libSQL database is moved with the SQL files, so its routes stay
-inside their workouts.
+moves a host's local database files with `ath migrate`, so their routes move. On a
+host's remote libSQL database it runs the SQL files on the server, then moves the
+routes as one ordinary write, which reaches the server the way every remote write
+does.
 
 ## Access permissions
 

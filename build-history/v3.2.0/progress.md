@@ -7,7 +7,7 @@ decisions are D336–D361 in [decisions.md](decisions.md).
 |---|---|---|
 | 0 | Plan, decisions D336–D361, and the unapproved 2.2.0 draft kept in the appendix | done |
 | 1 | Access categories and the filter, the host's new permissions, the seven gaps, importer categories, generated categories page, docs (#76) | done; live sign-in provider not run |
-| 2 | Routes as position recordings, migration step 10, version 3.2.0 (#69) | done; a host's remote libSQL database keeps its routes inline |
+| 2 | Routes as position recordings, migration step 10, version 3.2.0 (#69) | done |
 | 3 | `connect/` crate, provider readers, `ath connect`, `ath pull`, `ath sync`, Garmin in full, Polar routes, new data kinds, Oura export, generated sync page, notice (#79, #53, #73, #26) | not started |
 
 ## Step 0: the plan
@@ -73,9 +73,12 @@ decisions are D336–D361 in [decisions.md](decisions.md).
   one route shape.
 - Checks: `cargo test` 990 passed, 0 failed, 18 ignored (978 before this step);
   the npm tests 104 passed and 2 skipped.
-- Not done here: `ath-host migrate` moves a remote libSQL database with the SQL files
-  alone, so its routes stay inside their workouts, where they stay valid. The host's
-  local database files move with `ath migrate` and their routes move.
+- `ath-host migrate` on a remote libSQL database first left routes inside their
+  workouts, and its row-for-row check would then have failed against a trial copy
+  that moved them. The trial copy now runs the SQL files alone, as the server does,
+  and the host then moves the routes as one replicated write
+  (`Store::move_stored_routes`). `host/tests/migrate.rs` checks it on a stand-in
+  server.
 
 ## Maintainer checks
 

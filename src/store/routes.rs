@@ -158,3 +158,21 @@ fn move_one(tx: &Transaction<'_>, layout: Layout, workout_id: &str) -> Result<Ve
     }
     write::write_in(tx, layout, changes)
 }
+
+impl super::Store {
+    /// Move the route of every current, not deleted workout into recordings,
+    /// as one write with its own database revision (D349). It writes nothing
+    /// when no workout holds a route, and before step 10. The host runs it
+    /// after a remote migration, so the move reaches the server as an ordinary
+    /// replicated write.
+    pub fn move_stored_routes(&mut self) -> Result<Vec<CurrentRecord>> {
+        let layout = self.layout();
+        self.transaction(|tx| {
+            let moved = move_routes(tx, layout, Scope::All)?;
+            if !moved.is_empty() {
+                super::write::advance_database_revision(tx)?;
+            }
+            Ok(moved)
+        })
+    }
+}

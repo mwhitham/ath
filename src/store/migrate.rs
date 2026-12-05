@@ -161,7 +161,11 @@ pub fn preview(source_version: u32, database_id: &str, planned_backup_path: Opti
 /// revision only in key order. Any other difference stops the migration, so a
 /// person can review it with `ath repair`. After its file, step 10 moves the
 /// route of each current, not deleted workout into recordings (D349).
-pub(crate) fn apply_step(tx: &Transaction<'_>, version: u32) -> Result<StepOutcome> {
+///
+/// Step 10's route move runs only when `move_routes` is true. The host's remote
+/// migration runs the SQL files alone on the server, so its trial copy does the
+/// same, and then moves routes through a replicated write.
+pub(crate) fn apply_step(tx: &Transaction<'_>, version: u32, move_routes: bool) -> Result<StepOutcome> {
     if version == 1 {
         return Err(Error::other("The initial SQL schema cannot be applied to an existing Athletic Standard database"));
     }
@@ -176,7 +180,7 @@ pub(crate) fn apply_step(tx: &Transaction<'_>, version: u32) -> Result<StepOutco
     tx.execute_batch(step.sql)?;
     tx.pragma_update(None, "user_version", version)?;
     let mut moved = 0;
-    if version == super::routes::ROUTES_AS_RECORDINGS_STEP {
+    if move_routes && version == super::routes::ROUTES_AS_RECORDINGS_STEP {
         // Step 10 moves each stored route into recordings (D349).
         let layout = Layout { sql_schema_version: version };
         moved = super::routes::move_routes(tx, layout, super::routes::Scope::All)?.len();
@@ -352,9 +356,13 @@ pub fn migrate_with_verified_backup(store: &mut Store, verified: &VerifiedBackup
 /// Apply the given steps in order inside the caller's write transaction and
 /// check that each one reached its schema step.
 fn apply_steps(tx: &Transaction<'_>, steps: &[u32]) -> Result<()> {
+    apply_steps_with(tx, steps, true)
+}
+
+fn apply_steps_with(tx: &Transaction<'_>, steps: &[u32], move_routes: bool) -> Result<()> {
     let mut repaired = 0;
     for version in steps {
-        let outcome = apply_step(tx, *version)?;
+        let outcome = apply_step(tx, *version, move_routes)?;
         repaired += outcome.repaired_records + outcome.moved_route_records;
         let after = read_metadata(tx)?;
         if after.sql_schema_version != *version {
@@ -386,6 +394,18 @@ fn apply_steps(tx: &Transaction<'_>, steps: &[u32]) -> Result<()> {
 /// callers that made their own backup; `ath migrate` always uses
 /// [`execute_confirmed_migration`].
 pub fn apply_pending_without_backup(store: &mut Store) -> Result<()> {
+    apply_pending_with(store, true)
+}
+
+/// Every pending step's SQL file, as a server runs it, without step 10's route
+/// move. The host's remote migration runs it on its trial copy, so the trial and
+/// the server hold the same rows. Routes then move through
+/// [`Store::move_stored_routes`], as a write the host replicates (D349).
+pub fn apply_pending_sql_only(store: &mut Store) -> Result<()> {
+    apply_pending_with(store, false)
+}
+
+fn apply_pending_with(store: &mut Store, move_routes: bool) -> Result<()> {
     let metadata = read_metadata(store.connection())?;
     if metadata.sql_schema_version >= SQL_SCHEMA_VERSION {
         return Ok(());
@@ -399,9 +419,9 @@ pub fn apply_pending_without_backup(store: &mut Store) -> Result<()> {
         )));
     }
     if needs_rebuild(&steps) {
-        store.rebuild_transaction(|tx| apply_steps(tx, &steps))?;
+        store.rebuild_transaction(|tx| apply_steps_with(tx, &steps, move_routes))?;
     } else {
-        store.transaction(|tx| apply_steps(tx, &steps))?;
+        store.transaction(|tx| apply_steps_with(tx, &steps, move_routes))?;
     }
     store.reload_metadata()
 }

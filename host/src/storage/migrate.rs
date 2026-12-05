@@ -14,7 +14,13 @@
 //! 3. runs the missing steps on the server in one transaction, with foreign keys
 //!    off, and commits only when `PRAGMA foreign_key_check` finds nothing and the
 //!    database revision has not moved since the copy;
-//! 4. compares every row of the server with the migrated local copy.
+//! 4. compares every row of the server with the migrated local copy;
+//! 5. moves routes stored inside workouts into recordings (D349) as one ordinary
+//!    write, which reaches the server the way every remote write does (D268).
+//!
+//! The trial copy runs the SQL files alone, as the server does, so steps 2 to 4
+//! compare like with like. The package from step 2 keeps routes inside their
+//! workouts, where they stay valid 3.2.0 data; importing it moves them.
 //!
 //! If any of these fails, the server is left as it was, or as the migrated copy
 //! describes. The host must not be serving while this runs.
@@ -39,6 +45,8 @@ pub struct Migrated {
     pub restore_copy: Option<PathBuf>,
     /// The complete package exported from the migrated copy (remote mode).
     pub package: Option<PathBuf>,
+    /// Workouts whose stored route moved into recordings (D349).
+    pub routes_moved: usize,
 }
 
 /// Tables a server keeps for itself. They are not part of the record.
@@ -191,7 +199,14 @@ impl Storage {
             let mut store = Store::open(&path, OpenOptions { read_only: false, allow_outdated_schema: true })?;
             let from_step = store.metadata().sql_schema_version;
             if from_step >= SQL_SCHEMA_VERSION {
-                return Ok(Migrated { athlete_id, from_step, to_step: from_step, restore_copy: None, package: None });
+                return Ok(Migrated {
+                    athlete_id,
+                    from_step,
+                    to_step: from_step,
+                    restore_copy: None,
+                    package: None,
+                    routes_moved: 0,
+                });
             }
             std::fs::create_dir_all(&folder)?;
             let backup_path = folder.join(format!("athlete-step-{from_step}.ath.sqlite"));
@@ -199,6 +214,14 @@ impl Storage {
                 backup_path: Some(backup_path.clone()),
                 now_millis: None,
             };
+            // Step 10 moves every current workout's stored route (D349).
+            let mut routes_moved = 0;
+            store.each_current_record(Some(athleticstandard::model::RecordType::WorkoutSession), false, |record| {
+                if let athleticstandard::model::RecordData::WorkoutSession(workout) = &record.data {
+                    routes_moved += usize::from(workout.route.is_some());
+                }
+                Ok(())
+            })?;
             athleticstandard::store::migrate::execute_confirmed_migration(&mut store, &options)?;
             Ok(Migrated {
                 athlete_id,
@@ -206,6 +229,7 @@ impl Storage {
                 to_step: store.metadata().sql_schema_version,
                 restore_copy: Some(backup_path),
                 package: None,
+                routes_moved,
             })
         })
         .await
@@ -221,6 +245,7 @@ impl Storage {
             to_step: from_step,
             restore_copy: None,
             package: None,
+            routes_moved: 0,
         };
         if from_step >= SQL_SCHEMA_VERSION {
             return Ok(unchanged);
@@ -258,7 +283,8 @@ impl Storage {
             let trial = trial.clone();
             blocking(move || -> athleticstandard::Result<Vec<String>> {
                 let mut store = Store::open(&trial, OpenOptions { read_only: false, allow_outdated_schema: true })?;
-                athleticstandard::store::migrate::apply_pending_without_backup(&mut store)?;
+                // The SQL files alone, as the server runs them; routes move in step 5.
+                athleticstandard::store::migrate::apply_pending_sql_only(&mut store)?;
                 // Every attachment record, deleted ones too. A revision's JSON is its data.
                 let connection = rusqlite::Connection::open(&trial)?;
                 let mut statement = connection.prepare(
@@ -369,6 +395,26 @@ impl Storage {
         }
         let _ = std::fs::remove_dir_all(&package_folder);
         let _ = std::fs::remove_dir_all(self.folder(resource_id));
-        Ok(Migrated { to_step: SQL_SCHEMA_VERSION, restore_copy: Some(restore), package: Some(zip), ..unchanged })
+
+        // 5. Routes stored inside workouts move into recordings as one write (D349).
+        let moved = self
+            .write(resource_id, None, |store, _| store.move_stored_routes())
+            .await
+            .map_err(|error| {
+                format!(
+                    "the server database was migrated, but its routes did not move into recordings: {}. They stay valid inside their workouts; run migrate again",
+                    error.message
+                )
+            })?;
+        Ok(Migrated {
+            to_step: SQL_SCHEMA_VERSION,
+            restore_copy: Some(restore),
+            package: Some(zip),
+            routes_moved: moved
+                .iter()
+                .filter(|record| record.record_type() == athleticstandard::model::RecordType::WorkoutSession)
+                .count(),
+            ..unchanged
+        })
     }
 }
