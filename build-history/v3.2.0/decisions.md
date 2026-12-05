@@ -499,6 +499,15 @@ this record. `ath sync status` lists every active provider, and `ath sync off
 A scheduled job reads the athlete's data while nobody watches, so it must be the
 athlete's deliberate choice.
 
+How the build settled the details:
+
+- A scheduled pull runs every 6 hours, as `ath pull <provider> --yes --file
+  <database>`.
+- When the database is a local copy of a record on a host, `ath sync on` reads the
+  host's service grants. A grant that is in force and names the provider refuses the
+  command. When the host cannot be asked, scheduled pulls stay off.
+- `ath disconnect` switches off that provider's scheduled pulls.
+
 Rejected alternatives:
 
 - Switch sync on when a provider is connected. Rejected for the reason above.
@@ -532,6 +541,21 @@ Open Wearables (MIT) was read for provider response shapes, type tables, and its
 fixes. The Rust is written for `ath`. `NOTICE.md` credits Open Wearables for the
 adapted tables and rules, with its licence. Nothing is copied from its Android SDK
 repository, which has no licence.
+
+How the build settled the details:
+
+- A value the provider gives only a date for, such as Polar and Google daily
+  values, is placed at noon UTC, so it stays on that date in every time zone. Its
+  receipt says the provider gave no time. Where the provider gives the instant the
+  day starts (Garmin, WHOOP, Withings, Ultrahuman), that instant is used.
+- Polar's aerobic and anaerobic thresholds name no sport, and a threshold is kept for
+  a sport (D303). So they are left out with a line that says why. Polar's maximum
+  heart rate setting is stored.
+- Weight and height the athlete typed into Polar or WHOOP are stored under a manual
+  source, not the device.
+- Each page a pull reads is one preview and one write. `ath pull --json --yes`
+  writes and prints the report. An import never writes with `--json`, but a pull
+  with `--yes` was asked to write.
 
 ## D358. Oura's current membership export
 
@@ -587,6 +611,19 @@ Routes:
 
 What a live connection gives that no export file does, and the reverse, is listed per
 provider in [docs/connections.md](../../docs/connections.md).
+
+How the build settled the details:
+
+- A `Retry-After` longer than 5 minutes stops that provider for this run instead of
+  waiting. The other providers still run, and the command ends with exit status 1.
+- A day that still fails with a server error after its window is split is skipped
+  and named in the report. The other days are still read.
+- `ath disconnect` deletes the login on this computer even when the provider gives
+  no way to cancel it (Garmin, Withings) or cannot be reached, and says so.
+- Scopes ask for no more than the readers use. WHOOP also asks for
+  `read:body_measurement`, for the maximum heart rate setting. Ultrahuman asks for
+  `ring_data` and `profile`, not `cgm_data`. Google reads daily steps and distance
+  by its daily roll-up and does not read active energy.
 
 ## D361. A shared copy and the protocol use the same filter
 
