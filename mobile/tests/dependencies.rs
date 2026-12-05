@@ -13,14 +13,16 @@ fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
-/// Download the Android build's crates once. A machine that never built for
-/// Android lacks some of them, and the tree below reads them offline.
-fn fetch_android_crates() {
+/// Download every platform's crates once. A machine that never built for
+/// Android lacks some of the Android build's crates, and the tree below also
+/// reads the host's own, such as Windows-only crates on Windows. It reads them
+/// offline.
+fn fetch_every_platform_crate() {
     static FETCH: Once = Once::new();
     FETCH.call_once(|| {
         let output = Command::new(env!("CARGO"))
             .current_dir(repository())
-            .args(["fetch", "--locked", "--target", "aarch64-linux-android"])
+            .args(["fetch", "--locked"])
             .output()
             .expect("run cargo fetch");
         assert!(output.status.success(), "cargo fetch failed: {}", String::from_utf8_lossy(&output.stderr));
@@ -29,7 +31,7 @@ fn fetch_android_crates() {
 
 /// The normal dependencies of the phone library for an Android phone.
 fn dependency_names(features: &[&str]) -> Vec<String> {
-    fetch_android_crates();
+    fetch_every_platform_crate();
     let mut command = Command::new(env!("CARGO"));
     command
         .current_dir(repository())
