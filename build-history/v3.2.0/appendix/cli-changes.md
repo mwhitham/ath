@@ -99,9 +99,10 @@ function, in `src/store/routes.rs`, moves a route in three places:
 
 Erasing a moved route's position recording still lists the workout whose earlier
 revisions hold the points, under `also_holding_locations` (3.0.0 release gate 3).
-A runner that runs only `010-version-3-2-0.sql` by hand, and a host's remote libSQL
-database, which `ath-host migrate` moves with the SQL files, keep routes inside
-their workouts, where they stay valid. Tests: `tests/routes_as_recordings.rs`.
+A runner that runs only `010-version-3-2-0.sql` by hand keeps routes inside their
+workouts, where they stay valid. `ath-host migrate` runs the SQL files on a host's
+remote libSQL database, then moves the routes as one ordinary write. Tests:
+`tests/routes_as_recordings.rs` and `host/tests/migrate.rs`.
 
 ## 5. `ath connect`, `ath disconnect`, `ath sync`, and a wider `ath pull` (spec section 6.4, D351–D356)
 
