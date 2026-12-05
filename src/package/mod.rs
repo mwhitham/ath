@@ -18,6 +18,7 @@ pub mod export;
 pub mod load;
 pub mod restore;
 pub(crate) mod series;
+pub mod shared_copy;
 pub mod sync;
 #[cfg(feature = "cli")]
 pub mod zipped;

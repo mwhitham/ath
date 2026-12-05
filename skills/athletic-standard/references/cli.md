@@ -426,6 +426,8 @@ Arguments:
 
 Options:
   --exported-at <timestamp>  include this exact UTC export time in the manifest
+  --share <access file>      write a shared copy with only what this access
+                             description allows
   --file <path>              export a database other than the one in this folder
   --json                     structured command result
   -h, --help                 display help for command

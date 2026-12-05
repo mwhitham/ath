@@ -76,6 +76,10 @@ fn changed_in_2_1_2(path: &[String]) -> Option<&'static [&'static str]> {
             "--answer <question>=<answer>",
             "--assume <question>=<answer>",
         ]),
+        // build-history/v3.2.0/appendix/cli-changes.md, change 1.
+        ["export"] => {
+            Some(&["Usage: ath export [options] <directory>", "--exported-at <timestamp>", "--share <access file>"])
+        }
         // build-history/v3.0.0/appendix/cli-changes.md, change 7.
         ["apply"] => {
             Some(&["Usage: ath apply [options] <calculation>", "--set <name>=<value>", "--save", "--record <id>"])

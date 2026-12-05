@@ -49,8 +49,26 @@ impl SharedImport {
     }
 }
 
+/// Refuse a shared copy made by `ath export --share` (D361). It holds only
+/// what one recipient may see, so it is never imported as a record.
+fn refuse_shared_copy(path: &Path) -> Result<()> {
+    use std::io::Read;
+    let file =
+        if path.is_dir() { path.join(crate::package::shared_copy::SHARED_COPY_DOCUMENT) } else { path.to_path_buf() };
+    let mut start = [0u8; 256];
+    let read = std::fs::File::open(&file).and_then(|mut opened| opened.read(&mut start)).unwrap_or(0);
+    let marker = format!("\"{}\"", crate::package::shared_copy::SHARED_COPY_KEY);
+    if String::from_utf8_lossy(&start[..read]).contains(&marker) {
+        return Err(Error::refused(
+            "this is a shared copy made with `ath export --share`. It holds only what one person may see, so it cannot be imported as a record",
+        ));
+    }
+    Ok(())
+}
+
 /// Choose the `ath import` route for an input path.
 pub fn classify(path: &Path, with_mapping: bool) -> Result<ImportRoute> {
+    refuse_shared_copy(path)?;
     if with_mapping {
         return Ok(ImportRoute::Mapped);
     }

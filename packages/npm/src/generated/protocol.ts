@@ -98,6 +98,24 @@ export interface OperationTypes {
     item: never;
     callbacks: Record<never, never>;
   };
+  "access.categories": {
+    input: Record<string, never>;
+    output: Array<{ category: string; group: string; covers: string; reveals: string | null; summary: string | null; detail: string | null }>;
+    item: never;
+    callbacks: Record<never, never>;
+  };
+  "access.classify": {
+    input: { record_type: string; data: unknown };
+    output: { category: string | null; level: string | null; unclassified: boolean; never_shared: boolean; derived_inputs: string[] };
+    item: never;
+    callbacks: Record<never, never>;
+  };
+  "access.filter": {
+    input: { access: { recipient_kind: "person" | "app" | "service"; permissions: Array<{ category: string; detail: "status" | "summary" | "detail"; operations: Array<"read" | "add" | "change" | "delete">; window_start?: string; window_end?: string; ends_at?: string }>; ends_at?: string; full?: boolean; author_id?: string }; now?: string; record_ids?: string[] };
+    output: { records: unknown[] };
+    item: never;
+    callbacks: Record<never, never>;
+  };
   "database.open": {
     input: { path: string; allow_outdated_schema?: boolean; defer_wal?: boolean; now_iso: string; sequence: number };
     output: { path: string; database_id: string; sql_schema_version: number; warnings: string[] };
@@ -474,6 +492,9 @@ export const OPERATIONS = {
   "backup.sqlite3_command": { kind: "sync", target: "none", streams: false, callbacks: [] },
   "calendar.date_in_zone": { kind: "sync", target: "none", streams: false, callbacks: [] },
   "json.deterministic": { kind: "sync", target: "none", streams: false, callbacks: [] },
+  "access.categories": { kind: "sync", target: "none", streams: false, callbacks: [] },
+  "access.classify": { kind: "async", target: "none", streams: false, callbacks: [] },
+  "access.filter": { kind: "async", target: "read", streams: false, callbacks: [] },
   "database.open": { kind: "async", target: "none", streams: false, callbacks: [] },
   "database.inspect": { kind: "async", target: "none", streams: false, callbacks: [] },
   "database.create": { kind: "async", target: "none", streams: false, callbacks: [] },

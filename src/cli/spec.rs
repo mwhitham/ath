@@ -553,6 +553,7 @@ pub const EXPORT: CommandSpec = CommandSpec {
     arguments: &[required("directory", "new directory to create for the package")],
     options: &[
         value("exported_at", "--exported-at <timestamp>", "include this exact UTC export time in the manifest"),
+        value("share", "--share <access file>", "write a shared copy with only what this access description allows"),
         value("file", "--file <path>", "export a database other than the one in this folder"),
         flag("json", "--json", "structured command result"),
     ],
