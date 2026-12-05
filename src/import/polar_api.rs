@@ -7,7 +7,9 @@
 //!   Polar's label, its totals, and its readings as device recordings: heart
 //!   rate, speed, cadence, altitude, power, temperature, and distance. Polar
 //!   writes local time with a separate offset in minutes, so the offset is
-//!   subtracted to reach UTC.
+//!   subtracted to reach UTC. The route, requested with `route=true`, is a
+//!   position recording written by the shared route writer, and its splits
+//!   and climb join the workout (D348, D350; #73).
 //! - `sleep`: each night as a sleep session keyed `sleep-<date>`, because
 //!   Polar gives nights no ID; the sleep score and sleep charge as provider
 //!   scores. Sleep Polar could not stage is still sleep. A stage Polar did
@@ -33,6 +35,7 @@ use super::connector::{
     self, check_page, iso_duration_seconds, number, number_at, reading, stage_minutes, text, At, Writer,
 };
 use super::provider::{CandidateSink, Route, RouteReader};
+use super::route_recording::{add_summary_to_data, PlannedRoute, RouteKey, RoutePoint};
 
 /// One page of Polar data.
 pub struct PolarApiReader {
@@ -143,6 +146,14 @@ fn exercise(writer: &mut Writer<'_, '_>, item: &Value) -> Result<()> {
         data.insert("supplied_fields".into(), fields);
     }
     let labels = label.as_deref().and_then(super::labels::polar);
+    // The route is planned first, so its splits and climb join the workout
+    // (D350). Polar sends the route only when asked with `route=true` (#73).
+    let route = route_points(writer, &id, &start, offset.unwrap_or(0), item);
+    let planned =
+        (!route.is_empty()).then(|| PlannedRoute::new(route, &source, &writer.received_at(), ValueBasis::Provider));
+    if let Some(summary) = planned.as_ref().and_then(PlannedRoute::summary) {
+        add_summary_to_data(&mut data, &summary);
+    }
     let workout_id = writer.workout(data, &key, labels)?;
     let running = matches!(labels, Some((Sport::Running | Sport::Walking, _)));
     for sample in item.get("samples").and_then(Value::as_array).into_iter().flatten() {
@@ -163,22 +174,59 @@ fn exercise(writer: &mut Writer<'_, '_>, item: &Value) -> Result<()> {
             .collect();
         writer.recording(&source, (&key, &workout_id), quantity, unit, kind, &start, readings)?;
     }
-    if item.get("route").and_then(Value::as_array).is_some_and(|route| !route.is_empty()) {
-        write_route(writer, &source, (&key, &workout_id), &start, item)?;
+    if let Some(planned) = planned {
+        writer.sink.understood("route");
+        planned.add(writer.sink, &workout_id, RouteKey::Keyed(&key), &format!("exercise {id}"))?;
     }
     Ok(())
 }
 
-/// The exercise's route as a position recording.
-fn write_route(
+/// The points of an exercise's route. A point's `time` is Polar's local
+/// time, placed with the exercise's offset as its start is; a time with its
+/// own offset, or a duration from the start such as `PT5S`, is read as
+/// written. A point without a position or a time is left out and counted.
+/// Satellites and fix are not recording quantities, so they are counted as
+/// left out too.
+fn route_points(
     writer: &mut Writer<'_, '_>,
-    _source: &str,
-    workout: (&str, &str),
-    _start: &At,
-    _item: &Value,
-) -> Result<()> {
-    writer.leave_out(format!("{}: the route was not stored", workout.0));
-    Ok(())
+    id: &str,
+    start: &At,
+    offset_minutes: i64,
+    item: &Value,
+) -> Vec<RoutePoint> {
+    let mut points = Vec::new();
+    let mut unplaced = 0;
+    for point in item.get("route").and_then(Value::as_array).into_iter().flatten() {
+        let (Some(latitude), Some(longitude)) = (number(point, "latitude"), number(point, "longitude")) else {
+            unplaced += 1;
+            continue;
+        };
+        let written = text(point, "time");
+        let at = written.and_then(|time| {
+            if time.starts_with('P') {
+                let seconds = iso_duration_seconds(time)?;
+                At::computed(start.millis() + (seconds * 1000.0).round() as i64)
+            } else {
+                At::text(time).or_else(|| At::local_with_offset_minutes(time, offset_minutes))
+            }
+        });
+        let Some(at) = at else {
+            unplaced += 1;
+            continue;
+        };
+        let mut route_point = RoutePoint::new(at.millis(), latitude, longitude);
+        route_point.input_timestamp = Some(at.receipt);
+        route_point.left_out = ["satellites", "fix"]
+            .iter()
+            .filter(|name| point.get(**name).is_some())
+            .map(|name| name.to_string())
+            .collect();
+        points.push(route_point);
+    }
+    if unplaced > 0 {
+        writer.leave_out(format!("exercise {id}: {unplaced} route points had no position or time"));
+    }
+    points
 }
 
 fn sleep(writer: &mut Writer<'_, '_>, item: &Value) -> Result<()> {

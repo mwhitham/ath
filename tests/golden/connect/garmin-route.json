@@ -1,5 +1,11 @@
 {
   "start_at": "2026-08-09T13:00:00.000Z",
+  "input_start_timestamp": {
+    "timestamp_text": "2026-08-09T13:00:00.000Z",
+    "utc_offset_text": "Z",
+    "utc_offset_meaning": "documented_recording_offset",
+    "timestamp_basis": "source_instant"
+  },
   "points": [
     {
       "offset_ms": 0,

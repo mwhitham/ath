@@ -165,11 +165,12 @@ fn garmin_pages_become_summaries_sleep_naps_body_battery_hrv_and_workouts() {
     assert_repeat_matches(&mut store, "garmin", &["daily", "sleep", "stress", "hrv", "activities"]);
 }
 
-#[test]
-fn a_garmin_route_matches_its_golden_file() {
+/// The position recording a page's workout gets, compared with its golden
+/// file in `tests/golden/connect/`. `ATH_WRITE_GOLDEN=1` writes the file.
+fn assert_route_golden(provider: &str, kind: &str, golden: &str) {
     let directory = TempDir::new();
     let mut store = new_store(directory.path());
-    pull(&mut store, page("garmin", "activities"));
+    pull(&mut store, page(provider, kind));
     let position = store
         .list_records(&ListOptions {
             record_type: Some(RecordType::DeviceRecording),
@@ -179,7 +180,7 @@ fn a_garmin_route_matches_its_golden_file() {
         .unwrap()
         .into_iter()
         .find(|record| record.data.to_value()["quantity"] == "position")
-        .unwrap();
+        .unwrap_or_else(|| panic!("{provider} {kind}: no position recording"));
     let readings = store.recording_readings(&position.record_id, None).unwrap();
     let points: Vec<Value> = readings
         .iter()
@@ -193,14 +194,31 @@ fn a_garmin_route_matches_its_golden_file() {
         })
         .collect();
     let data = position.data.to_value();
-    let found = serde_json::json!({ "start_at": data["start_at"], "points": points });
-    let golden_path = connect_support::folder().join("../../../golden/connect/garmin-route.json");
+    assert!(data["workout_session_id"].is_string(), "the route is linked to its workout");
+    let found = serde_json::json!({
+        "start_at": data["start_at"],
+        "input_start_timestamp": data["input_start_timestamp"],
+        "points": points,
+    });
+    let golden_path = connect_support::folder().join("../../../golden/connect").join(golden);
     if std::env::var("ATH_WRITE_GOLDEN").as_deref() == Ok("1") {
         std::fs::create_dir_all(golden_path.parent().unwrap()).unwrap();
         std::fs::write(&golden_path, format!("{}\n", athleticstandard::json::to_pretty(&found))).unwrap();
     }
-    let golden: Value = serde_json::from_str(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
-    assert_eq!(found, golden);
+    let expected: Value = serde_json::from_str(&std::fs::read_to_string(&golden_path).unwrap()).unwrap();
+    assert_eq!(found, expected, "{golden}");
+}
+
+#[test]
+fn a_garmin_route_matches_its_golden_file() {
+    assert_route_golden("garmin", "activities", "garmin-route.json");
+}
+
+/// #73: a Polar exercise's route, requested with `route=true`, is a position
+/// recording linked to the workout, at Polar's local time less its offset.
+#[test]
+fn a_polar_route_matches_its_golden_file() {
+    assert_route_golden("polar", "exercises", "polar-route.json");
 }
 
 #[test]

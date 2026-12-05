@@ -371,7 +371,11 @@
     },
     {
       "path": "tests/golden/connect/garmin-route.json",
-      "sha256": "bd421b7d79f5d50e53bd8a010e58ec7e3e30164adf5ea95eeb26040ded6b16de"
+      "sha256": "1893ca25fa8c1253f7a651dca26629efb199db32ea3a804d7cfe6892495d3430"
+    },
+    {
+      "path": "tests/golden/connect/polar-route.json",
+      "sha256": "4302e2f131b39183aeede5255d6a068f0cfe7af62f7bc931e3a06ca3fd506b9e"
     }
   ]
 }
