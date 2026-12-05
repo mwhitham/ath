@@ -48,14 +48,35 @@ phone crate deny missing documentation, so the build checks this.
   without grouping left out its last day (D335); SPEC.md listed three of the six record
   types a coach may write; two skill references listed three of the six score types.
 
-## 3. Not verified
+## 3. The release check on GitHub
 
-- The iPhone simulator. Xcode's license was not accepted on the build machine, so
-  `xcodebuild` and `simctl` could not run. The `mobile-apple` CI job runs it.
+`release-cross-platform.yml` with publishing off, which runs every job of
+`validate.yml`, passed on commit `cc35116` ([run 47546739624](https://github.com/mwhitham/ath/actions/runs/47546739624)):
+20 jobs passed and the 3 publishing jobs were skipped. On GitHub's machines:
+
+| Check | Result |
+|---|---|
+| `cargo test` on Linux, macOS, and Windows | pass |
+| iPhone package, installed by version from the staged release commit, on a Mac with Xcode 16.4 | 33 tests passed; calculations 50 cases, 119 requests, 0 failed; the desktop round trip passed |
+| iPhone package on an iPhone simulator | the tests passed with the `AthleticStandardConsumer-Package` scheme; the desktop round trip passed |
+| Android library, installed by coordinate, on an API 36 emulator | the tests passed in a debug and a shrunk release build; 4 of 4 native libraries aligned for 16 KB pages; the desktop round trip passed for both builds |
+| Release builds, archive checks, npm checks | pass |
+
+Its first runs found five problems in the phone jobs, each fixed: the dependency test
+read crates a fresh machine lacks, the emulator could not find its virtual device and
+the wait for it never ended, an empty list broke the Swift scripts under macOS bash
+3.2, and the simulator step named a scheme Xcode does not make. Failed phone jobs now
+print and upload their logs (progress step 12).
+
+## 4. Not verified
+
 - The iCloud Drive picker on a signed-in device.
 - The system browser sheets with a person, and a live WorkOS environment (issue 57).
-- The CI jobs and the release workflows. They were written in this build but have not
-  run on GitHub. The step that builds the Swift package release commit ran only as a
-  dry run with a stand-in for `gh`.
+- The publishing steps: `publish` and `publish-mobile` in
+  `release-cross-platform.yml`, and `release-mobile-packages.yml`. They run only for
+  a release. The step that builds the Swift package release commit ran only as a dry
+  run with a stand-in for `gh`.
+- The 16 KB Android emulator on GitHub: its Linux runners have no 16 KB x86_64 image.
+  That run is on this Mac only.
 - Publication. The Maven namespace and the publishing credentials belong to the
   maintainer.

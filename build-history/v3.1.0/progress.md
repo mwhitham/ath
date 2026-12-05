@@ -6,16 +6,17 @@ Status: **built; not released.** The plan is [spec.md](spec.md). Evidence:
 | Step | What | Status |
 |---|---|---|
 | 1 | Phone library plan, decisions D325–D334 ([plan](appendix/mobile-library-plan.md)) | done |
-| 2 | UniFFI crate, validation from the Swift package and the Android library | Mac and Android emulators pass; iPhone simulator not run |
-| 3 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | Mac and two Android emulators pass; iPhone simulator and iCloud not run |
-| 4 | Calculations from memory and SQLite through one reader interface | Mac and two Android emulators pass; iPhone simulator not run |
+| 2 | UniFFI crate, validation from the Swift package and the Android library | Mac, iPhone simulator, and Android emulators pass |
+| 3 | SQLite on phones: create, open, edit, close, reopen, save a copy, picked documents | Mac, iPhone simulator, and Android emulators pass; iCloud not run |
+| 4 | Calculations from memory and SQLite through one reader interface | Mac, iPhone simulator, and Android emulators pass |
 | 5 | Host client for Swift and Kotlin with browser sign-in | Mac and two Android emulators pass against a real host; live WorkOS not run |
-| 6 | Release packaging, phone test runs, release gate | staged and installed locally at 3.1.0; release CI jobs, simulator, and publication not run |
+| 6 | Release packaging, phone test runs, release gate | staged and installed at 3.1.0 on this Mac and in the release check on GitHub; publication not run |
 | 7 | Version 3.1.0 and migration step 9 | done |
-| 8 | Records and calculation answers as generated Swift and Kotlin types (D329) | Mac and two Android emulators pass; iPhone simulator not run |
-| 9 | The Swift package served from this repository (D332) | staged and installed by version from a tagged clone; the release workflows not run |
+| 8 | Records and calculation answers as generated Swift and Kotlin types (D329) | Mac, iPhone simulator, and Android emulators pass |
+| 9 | The Swift package served from this repository (D332) | staged and installed by version from a tagged clone, on this Mac and on GitHub; the publishing steps not run |
 | 10 | App guides, starting-point examples, and the contributor page | the guide check passes; both examples' tests pass on a Mac and on two Android emulators |
 | 11 | Fixes found while preparing the review: `zip` security update, calendar-day range bounds (D335), coach record types in SPEC.md, score types in two skills | done |
+| 12 | The release check on GitHub | passes, with publishing off, after five fixes to the phone jobs |
 
 The phone work was built on 3.0.0 as build steps 12 to 17, and moved here when 3.0.0
 was released without it (D334).
@@ -34,7 +35,7 @@ was released without it (D334).
 - Both Android libraries pass a 16 KB page alignment check when they are built.
 - The XCFramework is assembled by `mobile/scripts/build-apple.sh`, not by
   `xcodebuild -create-xcframework`. The iPhone simulator run needs Xcode's license to be
-  accepted on the build machine; it has not run yet.
+  accepted on the build machine; it first ran in the release check on GitHub (step 12).
 
 ## Step 3: real athlete files on phones
 
@@ -131,10 +132,10 @@ was released without it (D334).
   AndroidX test libraries name annotation classes they do not ship, and the test APK
   uses the app's copies of the Kotlin standard library and `androidx.tracing`. The
   library's own consumer rules needed no change.
-- The `mobile-apple` and `mobile-android` jobs in `validate.yml`, the
-  `publish-mobile` job in `release-cross-platform.yml`, and
-  `release-mobile-packages.yml` are written but have not run on GitHub. The 16 KB
-  emulator run is local only: GitHub's Linux runners have no 16 KB x86_64 image.
+- The `mobile-apple` and `mobile-android` jobs in `validate.yml` first passed on
+  GitHub in step 12. The `publish-mobile` job in `release-cross-platform.yml` and
+  `release-mobile-packages.yml` run only for a release. The 16 KB emulator run is
+  local only: GitHub's Linux runners have no 16 KB x86_64 image.
 - Runnable examples: the Android example app, and `swift run AthleticStandardExample`.
   Step 10 split both by task and added tests that run their code.
 
@@ -225,4 +226,32 @@ was released without it (D334).
 - Not changed: the `training_impact` question ("did it change your training: full,
   reduced, or none?") can be read two ways. Its values are described only by their
   stored names until its meaning is decided.
+
+## Step 12: the release check on GitHub
+
+The release check (`release-cross-platform.yml` with publishing off, which runs every
+job of `validate.yml`) had never run the phone jobs. Its first runs on this branch
+found five problems, each fixed in its own commit:
+
+- The phone dependency test read crates offline that a fresh runner had not
+  downloaded: an Android-only crate, and on Windows a Windows-only one. It now runs
+  `cargo fetch --locked` first.
+- The Android job waited until its 90-minute limit: `avdmanager` and the emulator
+  used different folders for virtual devices, and `adb wait-for-device` never gave
+  up. `start-emulator.sh` now gives both tools the same folder, stops after 10
+  minutes or when the emulator exits, and prints the emulator's log.
+- The iPhone job stopped before its Swift tests: macOS bash 3.2 treats an empty list
+  as unset under `set -u`. Both Swift test scripts now expand it safely.
+- The iPhone simulator step named a scheme Xcode does not make.
+  `mobile/scripts/xcode-test-scheme.sh` lists the package's schemes and picks the one
+  that runs every test.
+- A failed phone job now prints and uploads its logs.
+
+The fourth run passed every job, on commit `cc35116`: the tests on Linux, macOS, and
+Windows; the release builds and archive checks; the npm checks; the iPhone package
+installed by version on a Mac with Xcode 16.4 (33 tests) and on an iPhone simulator,
+with the desktop round trip on both; and the Android library installed by coordinate
+on an API 36 emulator in debug and shrunk release builds, with 16 KB alignment and
+the round trip. Publishing was off, so the publishing steps and
+`release-mobile-packages.yml` still wait for a real release.
 
