@@ -8,7 +8,7 @@ decisions are D336–D361 in [decisions.md](decisions.md).
 | 0 | Plan, decisions D336–D361, and the unapproved 2.2.0 draft kept in the appendix | done |
 | 1 | Access categories and the filter, the host's new permissions, the seven gaps, importer categories, generated categories page, docs (#76) | done; live sign-in provider not run |
 | 2 | Routes as position recordings, migration step 10, version 3.2.0 (#69) | done |
-| 3 | `connect/` crate, provider readers, `ath connect`, `ath pull`, `ath sync`, Garmin in full, Polar routes, new data kinds, Oura export, generated sync page, notice (#79, #53, #73, #26) | not started |
+| 3 | `connect/` crate, provider readers, `ath connect`, `ath pull`, `ath sync`, Garmin in full, Polar routes, new data kinds, Oura export, generated sync page, notice (#79, #53, #73, #26) | done; the maintainer checks below remain |
 
 ## Step 0: the plan
 
@@ -80,6 +80,76 @@ decisions are D336–D361 in [decisions.md](decisions.md).
   (`Store::move_stored_routes`). `host/tests/migrate.rs` checks it on a stand-in
   server.
 
+## Step 3: provider connections (#79, #53, #73, #26)
+
+Built on a separate branch, then moved onto this one:
+
+- **The `connect/` crate** (`athleticstandard-connect`, D356). It holds the provider
+  table, sign-in, the token rules, the HTTP rules, pacing and back-off, date
+  windows, and where a pull starts, with no file or database code. Garmin's key
+  exchange moved here; `ath pull garmin --date` keeps its 2.1.0 behaviour. Only the
+  command line depends on the crate, so the phone library has no HTTP client. The
+  pull size and time limits are in `core/src/limits.rs`, and
+  `src/input_policy.rs` names them.
+- **Readers** in `src/import/<provider>_api.rs` for Garmin, Polar, WHOOP,
+  Withings, Ultrahuman, and Google Health (D357). Each page is one preview and one
+  write. Records come from a `connector` source with `connector_received_time`
+  and `field_basis.value: provider`. Every new name has a category (D359), and
+  `tests/access_names.rs` runs every reader on its invented pages.
+- **Routes** (#73). Garmin activities read their FIT file with the FIT reader.
+  Polar exercises ask for `route=true`, and the shared route writer from step 2
+  stores the route as a position recording.
+- **New data kinds** (#53). Per-second power, cadence, speed, heart rate,
+  altitude, temperature, and distance become device recordings, device settings
+  become intensity references, and `docs/connections.md` lists what each live
+  connection gives that no export file does, and the reverse.
+- **Commands**: `ath connect <provider>`, `ath connect list`, `ath connect status`,
+  `ath disconnect`, `ath pull <provider>` and `ath pull --all`, and `ath sync on`,
+  `off`, and `status` (D355). The changes are change 5 in
+  [appendix/cli-changes.md](appendix/cli-changes.md).
+- **`docs/sync.md`** is generated from the provider table, as `ath connect list`
+  is (D352).
+- **Oura** (#26, D358): the current membership export's readiness score and
+  contributors, sleep score and contributors, and SpO2 average are stored, and a
+  recognised file whose filled columns made no record is counted as left out.
+- **`NOTICE.md`** credits Open Wearables (MIT) for the adapted tables and rules.
+
+Tests, all with invented data: 26 unit tests in the crate; 13 against a fake
+provider on 127.0.0.1 (`connect/tests/fake_provider.rs`: code exchange and refresh
+rotation, a 401 with one refresh and one retry, 429 and Withings 601 back-off,
+`Retry-After`, paging and window splitting, revocation, files only from the
+provider's own hosts, and no key or token in any message); 9 reader tests with
+invented pages and golden Garmin and Polar route files
+(`tests/import_connect.rs`); 11 command tests (`tests/cli_connect.rs`), including
+fake Garmin and Polar servers whose pulled workouts get position recordings; 6
+unit tests of the password-store logins and the scheduler entries; and 1 Oura
+membership export test. On its own branch, without step 1's host work, the whole
+run had 1,052 Rust tests passing, 0 failing, and 18 ignored, and 104 npm tests
+passing with 2 skipped.
+
+Choices made while building, each closest to the plan's words:
+
+- A day with no time from a provider (Polar dates, Google dates) is placed at noon
+  UTC, so it stays on that day in every time zone; its receipt says the provider
+  gave no time. Where the provider gives the day's start instant (Garmin, WHOOP,
+  Withings, Ultrahuman), that instant is used.
+- Polar's aerobic and anaerobic thresholds in its physical settings name no sport,
+  and a threshold is kept for a sport and machine, so they are left out with a line
+  that says so, as the FIT reader leaves out a threshold in a file with no sport.
+  Polar's maximum heart rate setting is stored.
+- The sync table also has a row for the Fitbit Web API, which D352 lists as shut by
+  the provider, so every "who decided" value of D352 appears.
+- A `Retry-After` longer than 5 minutes stops the provider for this run instead of
+  waiting.
+- `ath disconnect` deletes the login here even when the provider cannot be
+  reached or gives no way to cancel it (Garmin, Withings), and says so.
+- A one-day server error after splitting skips that day and reports it; the other
+  days are still read.
+- Scheduled pulls run every 6 hours.
+- The older Oura member-portal tables, which have no `id` column, keep their 2.1.0
+  behaviour, so the 2.1.0 comparisons still hold; the sleep contributors are
+  stored for the current membership export.
+
 ## Maintainer checks
 
 These need real accounts or devices. Code alone cannot finish them.
@@ -87,8 +157,26 @@ These need real accounts or devices. Code alone cannot finish them.
 - [ ] Pull once from each provider with a real developer app or key: Garmin, Polar,
   WHOOP, Withings, Ultrahuman, and Google Health. Record rounded results only, with no
   dates, routes, or device lists.
+  - [ ] Garmin: with a real Personal API key, confirm each path in
+    `connect/src/providers.rs`: the key exchange, the daily summary, sleep with
+    naps, stress and Body Battery, HRV, the activity search, and the FIT download
+    and the hosts it redirects to. Confirm the field names the reader expects.
+  - [ ] Polar: sign in with the loopback redirect, register the user, and confirm
+    the exercise route's point times and the physical settings fields.
+  - [ ] WHOOP: sign in, refresh once, and confirm the rotated refresh token is saved.
+  - [ ] Withings: sign in with a pasted address, confirm `sleep_hrv` returns
+    `rmssd` and `sdnn_1`, and that a 601 is retried.
+  - [ ] Ultrahuman: sign in, confirm the loopback redirect is allowed, and confirm
+    the metric names.
+  - [ ] Google Health: sign in with a Desktop client and PKCE, confirm the list
+    filters and the daily roll-up, and note the 7-day testing-mode sign-out.
 - [ ] Run `ath sync on` once on macOS, Linux, and Windows, check the scheduler entry,
   and switch it off again.
+  - [ ] macOS: the launchd agent in `~/Library/LaunchAgents` loads, runs the pull,
+    and `ath sync off` removes it.
+  - [ ] Linux: the systemd user timer starts, and `ath sync off` removes it.
+  - [ ] Windows: the Task Scheduler task under `AthleticStandard\` runs, and
+    `ath sync off` removes it.
 - [ ] Sign in to a host as a service through a real sign-in provider (a
   client-credentials token whose subject is the client ID), and as a coach with a
   converted grant.
