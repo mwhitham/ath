@@ -12,12 +12,18 @@ set -euo pipefail
 IMAGE="${1:?usage: $0 <system image> [name]}"
 NAME="${2:-athleticstandard-test}"
 LOG="${RUNNER_TEMP:-/tmp}/emulator-$NAME.log"
+# avdmanager and the emulator can default to different folders for virtual
+# devices, so both are told the same one.
+export ANDROID_USER_HOME="${ANDROID_USER_HOME:-$HOME/.android}"
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$ANDROID_USER_HOME/avd}"
+mkdir -p "$ANDROID_AVD_HOME"
 ADB="$ANDROID_HOME/platform-tools/adb"
 EMULATOR="$ANDROID_HOME/emulator/emulator"
 
 # Whether this machine can run an emulator with hardware acceleration.
 "$EMULATOR" -accel-check 2>&1 | tail -n 3 || true
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n "$NAME" -k "$IMAGE" -d pixel_7 > /dev/null
+"$EMULATOR" -list-avds | grep -qx "$NAME" || { echo "avdmanager made no device named $NAME in $ANDROID_AVD_HOME" >&2; exit 1; }
 nohup "$EMULATOR" -avd "$NAME" -no-window -no-audio -no-boot-anim -no-snapshot \
   -gpu swiftshader_indirect > "$LOG" 2>&1 &
 EMULATOR_PID=$!
