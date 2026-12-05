@@ -218,7 +218,7 @@ fn structured_logs_refuse_unknown_fields_and_check_extensions() {
         json::to_string(&json!({ "record_type": "athlete_report", "extensions": extensions, "data": note("x") }));
     write_log(&mut store, &valid, RecordActor::Athlete);
     let report = records(&store, RecordType::AthleteReport).remove(0);
-    assert_eq!(json::to_string(&Value::Object(report.extensions.unwrap())), json::to_string(&extensions));
+    assert_eq!(json::to_string(&Value::Object(report.extensions.unwrap().0)), json::to_string(&extensions));
 
     let bad_namespace = json::to_string(&json!({
         "record_type": "athlete_report", "extensions": { "example.com/x": { "app_mood": "great" } }, "data": note("x"),

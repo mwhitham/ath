@@ -1,6 +1,6 @@
 {
   "contract": "athleticstandard-sql",
-  "sql_schema_version": 8,
+  "sql_schema_version": 9,
   "minimum_sqlite_version": "3.45.0",
   "user_version_mirror": {
     "description": "On local SQLite files, PRAGMA user_version equals database_metadata.sql_schema_version after creation.",
@@ -56,6 +56,11 @@
       "version": 8,
       "file": "migrations/008-version-3-0-0.sql",
       "description": "Upgrade the database to software version 3.0.0. Rebuilds the records table once so record types are rows in the new record_types table. Every record, revision, and typed row stays as it is."
+    },
+    {
+      "version": 9,
+      "file": "migrations/009-version-3-1-0.sql",
+      "description": "Upgrade the database to software version 3.1.0. No table, column, or row changes. The step records the version, as step 4 did for 2.1.0."
     }
   ],
   "metadata_insert": {
@@ -66,7 +71,7 @@
     ],
     "header_pragmas": [
       "PRAGMA application_id = 1096042545;",
-      "PRAGMA user_version = 8;"
+      "PRAGMA user_version = 9;"
     ]
   },
   "file_header_pragmas": {

@@ -2,9 +2,9 @@
 name: maximum-heart-rate
 description: Estimates the athlete's maximum heart rate two labelled ways: the highest heart rate held for 5 seconds in their own recordings of the past year, which is a lower bound, or the age formula 208 minus 0.7 times age, which may be about 10 bpm off and runs only when the athlete asks. Use when no maximum heart rate is in effect and zones or loads need one. Never saved without the athlete's yes.
 license: MIT
-compatibility: Requires the ath CLI 3.0.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply maximum-heart-rate --set end_date=<date>.
+compatibility: Requires the ath CLI 3.1.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply maximum-heart-rate --set end_date=<date>.
 metadata:
-  version: "3.0.0"
+  version: "3.1.0"
   kind: calculation
 ---
 
@@ -14,16 +14,16 @@ A labelled estimate of maximum heart rate, for when none is in effect (D318, D32
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.0.0 or later.
+This skill runs `ath`, the Athletic Standard program, version 3.1.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
   `athleticstandard`. The npm package named `ath` is a different program. Install it
   with `npm install -g athleticstandard`, which needs Node.js 22 or later. Other ways
   to install it are at https://www.npmjs.com/package/athleticstandard.
-- If the version is older than 3.0.0, update it with `ath --update`.
+- If the version is older than 3.1.0, update it with `ath --update`.
 - Install or update only after the person agrees. Then run `ath --version` again. If
-  it is still older than 3.0.0, say so and stop.
+  it is still older than 3.1.0, say so and stop.
 
 If the answer needs the athlete's records or a calculation and `ath` cannot run, stop.
 Tell the person what is missing and how to fix it. Do not read the database another
