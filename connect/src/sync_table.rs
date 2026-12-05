@@ -66,10 +66,13 @@ pub fn page() -> String {
         let connection = id.connection();
         out.push_str(&format!("\n### {}\n\n", connection.label));
         for kind in connection.data {
-            let mut line = format!("- {}: {}-day windows", kind.description, kind.window_days);
-            if let Some(days) = kind.history_days {
-                line.push_str(&format!(", {days} days back at most"));
-            }
+            let line = match kind.history_days {
+                Some(1) => format!("- {}: the values in effect now", kind.description),
+                Some(days) => {
+                    format!("- {}: {}-day windows, {days} days back at most", kind.description, kind.window_days)
+                }
+                None => format!("- {}: {}-day windows", kind.description, kind.window_days),
+            };
             out.push_str(&line);
             out.push_str(".\n");
         }

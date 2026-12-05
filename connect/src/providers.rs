@@ -310,7 +310,7 @@ pub static POLAR: Connection = Connection {
         kind("sleep", "sleep", 28, Some(28), ("sleep_session", None)),
         kind(
             "nightly_recharge",
-            "Nightly Recharge: overnight HRV and breathing",
+            "Nightly Recharge, with overnight HRV and breathing",
             28,
             Some(28),
             ("point_measurement", Some("hrv_rmssd")),
@@ -319,7 +319,7 @@ pub static POLAR: Connection = Connection {
         kind("cardio_load", "cardio load", 28, Some(365), ("provider_summary", Some("cardio_load"))),
         kind(
             "physical_info",
-            "physical settings: maximum heart rate, thresholds, VO2max, and weight",
+            "physical settings, such as maximum heart rate, thresholds, VO2max, and weight",
             1,
             Some(1),
             ("point_measurement", Some("vo2_max")),
@@ -358,7 +358,7 @@ pub static WHOOP: Connection = Connection {
         kind("cycles", "physiological cycles with strain", 30, None, ("provider_score", Some("day_strain"))),
         kind(
             "recovery",
-            "recovery: score, resting heart rate, HRV, SpO2, and skin temperature",
+            "recovery, with its score, resting heart rate, HRV, SpO2, and skin temperature",
             30,
             None,
             ("provider_score", Some("recovery")),
@@ -400,7 +400,7 @@ pub static WITHINGS: Connection = Connection {
         register_user: false,
     }),
     data: &[
-        kind("measures", "body measures: weight, body composition, blood pressure, heart rate, SpO2, and temperature", 30, None, ("point_measurement", None)),
+        kind("measures", "body measures, such as weight, body composition, blood pressure, SpO2, and temperature", 30, None, ("point_measurement", None)),
         kind("activity", "daily activity", 30, None, ("provider_summary", Some("steps"))),
         kind("sleep", "sleep summaries", 30, None, ("sleep_session", None)),
         kind("sleep_hrv", "overnight HRV as RMSSD and SDNN", 1, None, ("point_measurement", Some("hrv_rmssd"))),
@@ -436,7 +436,7 @@ pub static ULTRAHUMAN: Connection = Connection {
     }),
     data: &[kind(
         "metrics",
-        "daily ring metrics: sleep, heart rate, HRV, temperature, steps, and Ultrahuman's scores",
+        "daily ring metrics, such as sleep, heart rate, HRV, temperature, steps, and Ultrahuman's scores",
         30,
         None,
         ("point_measurement", None),
@@ -472,13 +472,7 @@ pub static GOOGLE: Connection = Connection {
         register_user: false,
     }),
     data: &[
-        kind(
-            "daily_activity",
-            "daily steps, distance, and active energy",
-            30,
-            None,
-            ("provider_summary", Some("steps")),
-        ),
+        kind("daily_activity", "daily steps and distance", 30, None, ("provider_summary", Some("steps"))),
         kind(
             "daily_heart",
             "daily resting heart rate and daily HRV",

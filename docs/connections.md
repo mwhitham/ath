@@ -38,7 +38,7 @@ Grade each connection path against this list, not against total metric count.
 - **Why Apple Health is lossy here:** WHOOP measures HRV as RMSSD during deep sleep; Apple Health stores HRV as SDNN. Rather than write incomparable numbers, WHOOP writes nothing — confirmed policy, unlikely to change. Recovery and strain scores also never cross.
 - **API access:** free developer account, self-service app registration (client id/secret), OAuth2. Scopes: `read:recovery`, `read:sleep`, `read:workout`, `read:cycles`, `read:body_measurement`. Webhooks available.
 - **Open Wearables status:** recovery (score, RHR, HRV, SpO2, skin temp), sleep, and workouts fully implemented; hourly polling + webhooks; no steps (device has no pedometer).
-- **Athletic Standard handling:** v1 = CSV export importer (loses nothing that matters). Fast-follow = OW connector or direct API pull. Never advise WHOOP-via-Apple-Health as primary.
+- **Athletic Standard handling:** the CSV export importer, and since 3.2.0 `ath pull whoop` with the athlete's own developer app (see [Live connections](#live-connections-320)). Never advise WHOOP-via-Apple-Health as primary.
 
 Sources: trainconstant.com WHOOP/Apple Health sync tables; WHOOP v2 OpenAPI specs; openwearables.io provider quirks.
 
@@ -57,7 +57,7 @@ Sources: trainconstant.com WHOOP/Apple Health sync tables; WHOOP v2 OpenAPI spec
 - **The standout:** Oura offers **personal access tokens** — an individual can call the API with a pasted token, no OAuth app registration at all. Long-lived tokens. This makes Oura the easiest direct-API integration of any provider.
 - **Why Apple Health is lossy here:** no HRV, no RHR, no readiness cross into Apple Health (community workarounds exist via iOS Shortcuts hitting the API — evidence the gap is real).
 - **Open Wearables status:** sleep, readiness→recovery, 24/7 HR + HRV timeseries implemented via webhooks; per-sleep avg HR/HRV not yet persisted.
-- **Athletic Standard handling:** v1 = CSV export importer. Fast-follow = **direct API pull with a personal access token** (cheaper than requiring OW for Oura-only users) and/or OW connector. Never advise Oura-via-Apple-Health as primary.
+- **Athletic Standard handling:** the CSV export importer only. Oura's API agreement from 8 June 2026 bans giving API data to any AI model, even with consent, so `ath` does not call Oura's API (D352). The importer reads both the older flat CSV and the current membership export: one semicolon CSV per API model, a `score` column, and nested objects as JSON text (D358). Never advise Oura-via-Apple-Health as primary.
 
 Sources: openwearables.io Oura blog + provider quirks; api-evangelist Oura OpenAPI; Oura API docs; TheQuantifyingStack shortcuts repo.
 
@@ -105,7 +105,7 @@ HRV name is not stored as RMSSD.
 - **What it is:** MIT-licensed self-hosted server (Docker: FastAPI + PostgreSQL + Redis). Solves OAuth flows, webhooks, polling, canonical units, dedup across all providers above plus Polar, Suunto, Fitbit, Strava, Ultrahuman, Health Connect.
 - **What it costs the user:** running Docker on an always-on machine + registering their own developer app per provider (free, but a real step; Garmin additionally needs approval). No subscriptions anywhere.
 - **What it uniquely enables:** multi-provider users (e.g. WHOOP + Garmin watch), continuous background sync, Android/Health Connect, and provider-specific extras (body battery, stress).
-- **Athletic Standard handling:** the `ath pull` connector (fast-follow) reads OW's REST API and maps its already-canonical units 1:1 into Athletic Standard types — the spec was deliberately aligned with OW's vocabulary to make this mechanical.
+- **Athletic Standard handling:** Open Wearables files import through the shipped `open-wearables` mapping file. The planned pull from an Open Wearables server was replaced by direct connections (D337): `ath` reads each provider itself, so no extra server holds every login. Open Wearables (MIT) remains the source of many field tables and bug-fix rules the readers adapt; see `NOTICE.md`.
 
 ---
 
@@ -116,9 +116,10 @@ By device, best-first:
 | You wear | Today (v1) | When automation ships | Avoid |
 |---|---|---|---|
 | **Apple Watch** | Health app → Export All Health Data → `ath import export.zip` (RMSSD included, derived from the beat lists) | the Athletic Standard iOS app (v2) | — (Apple Health is complete for you) |
-| **WHOOP** | WHOOP app → Data Export → `ath import whoop.csv` | OW connector or direct API pull | relying on Apple Health — you'd lose HRV, recovery, strain |
-| **Oura** | web dashboard → export → `ath import oura.csv` | direct pull with a personal access token (no OAuth app needed) or OW | relying on Apple Health — you'd lose HRV, RHR, readiness |
-| **Garmin** | Account export, GPX, and FIT files | One-day personal pull is in 2.0.0. An Open Wearables pull is not built | expecting unnamed HRV to be RMSSD |
+| **WHOOP** | WHOOP app → Data Export → `ath import whoop.csv` | `ath connect whoop`, then `ath pull whoop` (3.2.0) | relying on Apple Health — you'd lose HRV, recovery, strain |
+| **Oura** | membership hub → export → `ath import <folder>` | stays a file import: Oura's terms ban API data in AI models (D352) | relying on Apple Health — you'd lose HRV, RHR, readiness |
+| **Garmin** | Account export, GPX, and FIT files | `ath connect garmin` with your own Personal API key, then `ath pull garmin` (3.2.0) | expecting unnamed HRV to be RMSSD |
+| **Polar, Withings, Ultrahuman, Google Health** | FIT files, where the app exports them | `ath connect <provider>` with your own developer app, then `ath pull <provider>` (3.2.0) | — |
 | **Multiple devices** | import each export; dedup handles overlap | Open Wearables (built for exactly this) | mixing SDNN and RMSSD baselines (Athletic Standard prevents this by typing them separately) |
 
 Universal advice, stated in the README: a CSV or zip export has the data you need and costs nothing to set up. Connecting an API later is easier, not richer. Garmin HRV that the file does not name as RMSSD or SDNN stays under that name.
@@ -128,7 +129,57 @@ Universal advice, stated in the README: a CSV or zip export has the data you nee
 | Tier | What | Status |
 |---|---|---|
 | 1 (v0.2.0) | Importers: Apple Health export.zip, WHOOP CSV, Oura CSV | ✅ shipped |
-| 2 (fast-follow) | `ath pull`: Oura personal-token pull (easiest), OW connector (multi-provider), WHOOP direct | designed-for (source kinds + dedup already in the spec) |
+| 2 (fast-follow) | `ath pull`: Oura personal-token pull, OW connector, WHOOP direct | replaced in 3.2.0 by direct connections (D337, D352) |
 | 2.0.0 | Garmin account JSON, GPX, FIT record points, and a one-day personal pull | shipped |
 | 3.0.0 | Every FIT reading as device recordings, FIT totals, laps, sport, timer stops, weather, and zone settings | shipped |
 | 3 (v2) | iOS companion app for Apple Watch users | v2 flagship |
+| 3.2.0 | Direct connections with the athlete's own credentials: Garmin's Personal API in full with FIT files, Polar, WHOOP, Withings, Ultrahuman, and Google Health; scheduled pulls after the athlete confirms | built |
+
+## Live connections (3.2.0)
+
+`ath connect <provider>` signs in with the athlete's own developer app or key, and
+`ath pull <provider>` reads each kind of data window by window (D351, D356). Which
+providers sync, and why the others do not, is [docs/sync.md](sync.md). Every live
+connection maps a value to the same record field a file import uses, so one value
+means the same thing whichever route it came by (D360). Readings go to device
+recordings, daily values to provider summaries, vendor scores to provider scores,
+and device settings to intensity references with `basis: device` (D303, D321). Each
+record comes from a `connector` source with `received_at_basis:
+connector_received_time`, and every name it creates has a data category (D359).
+
+### What each connection returns, and under which names
+
+| Provider | Returns | Stored as |
+|---|---|---|
+| Garmin (Personal API) | Daily summaries; sleep with naps and the sleep score; stress and Body Battery; overnight HRV; activities with their FIT files | Provider summaries (`steps`, `distance`, `active_calories`, `total_calories`, `basal_energy_burned`, `floors_climbed`, `resting_heart_rate`, `min_heart_rate`, `max_heart_rate`, `average_stress_level`, `max_stress_level`, `body_battery_charged`, `body_battery_drained`, `body_battery_highest`, `body_battery_lowest`, `moderate_intensity_seconds`, `vigorous_intensity_seconds`, `average_spo2`, `average_respiration`, `last_night_hrv_average`, `hrv_weekly_average`, `hrv_last_night_5_minute_high`); sleep sessions, naps keyed `nap-<start>`; the `sleep_score` provider score; workouts read with the FIT reader, so every reading, lap, total, and zone setting arrives as from a FIT file |
+| Polar (AccessLink) | Exercises with samples, zones, and routes; sleep; Nightly Recharge; daily activity; cardio load; physical settings | Workouts with per-second heart rate, speed, cadence, altitude, power, temperature, and distance recordings and a position recording; sleep sessions keyed `sleep-<date>`; `sleep_score`, `sleep_charge`, `nightly_recharge_status`, and `ans_charge` scores; `hrv_rmssd` and `respiratory_rate` from Nightly Recharge; `cardio_load` summaries; the maximum heart rate setting as an intensity reference; VO2max; weight and height typed in the app under the manual source |
+| WHOOP (API v2) | Cycles, recovery, sleep, workouts, and body measurements | The names the WHOOP export uses: `strain`, `recovery`, `activity_strain`, `sleep_performance`, `sleep_consistency`, and `sleep_efficiency` scores; `hrv_rmssd`, `resting_heart_rate`, `oxygen_saturation`, and `skin_temperature`; sleep sessions with stages; workouts with WHOOP's label; the maximum heart rate setting as an intensity reference |
+| Withings (Public API) | Body measures, daily activity, sleep summaries, overnight HRV, and workouts | Point measurements (weight, height, lean mass, body fat, blood pressure, SpO2, temperatures, VO2max); daily summaries; sleep sessions and the `sleep_score`; `hrv_rmssd` from `rmssd` and `hrv_sdnn` from `sdnn_1`; workouts. Measures typed in by hand go under the manual source |
+| Ultrahuman (Partner API) | Daily ring metrics | Sleep sessions keyed `sleep-<date>`; `hrv_rmssd` readings; heart rate and steps as measurement samples; skin temperature, resting heart rate, VO2max, and temperature deviation; `recovery_index`, `movement_index`, and `metabolic_score` scores; `active_minutes` |
+| Google Health (API v4) | Daily steps and distance by civil day; daily resting heart rate and HRV; HRV readings; breathing, SpO2, sleep temperature, VO2max, weight, and body fat; sleep; exercise | Provider summaries; point measurements, with HRV as `hrv_rmssd` or `hrv_sdnn` from the field that names each; sleep sessions with stages; workouts with Google's label |
+
+Thresholds: Garmin's come from each activity's FIT file, with the workout's sport and
+machine (D323 rule 2). Polar's aerobic and anaerobic thresholds in its physical
+settings name no sport, and a threshold is kept for a sport and machine, so they are
+left out with a line that says so, as the FIT reader leaves out a threshold in a file
+with no sport.
+
+### What a live connection gives that no export file does, and the reverse
+
+| Provider | Only the live connection | Only the export file |
+|---|---|---|
+| Garmin | The daily summary, sleep score, naps, stress, Body Battery, and overnight HRV summary of each day, without requesting an account export | The account export's years of history in one file; Garmin's other wellness files |
+| Polar | Nightly Recharge, cardio load, sleep charge, and the physical settings | Polar keeps 30 days of exercises and 28 days of sleep for the API; older history only comes from Polar Flow's own export |
+| WHOOP | Cycle start and end with WHOOP's own offset; heart rate zone durations; sleep disturbance counts | Journal answers, which the API does not serve |
+| Withings | Overnight HRV readings (`rmssd`, `sdnn_1`) | — (Withings has no export reader in `ath`) |
+| Ultrahuman | Everything: `ath` has no Ultrahuman export reader | — |
+| Google Health | Everything: the Fitbit Web API is shut (D352) | — |
+
+### Routes
+
+- Garmin: each activity's FIT file is downloaded from Garmin's own host and read by
+  the FIT reader, so the route arrives as a position recording (#73).
+- Polar: each exercise's route is requested with `route=true` and written as a
+  position recording by the shared route writer (#73, D348).
+- WHOOP, Withings, Ultrahuman, and Google Health give no workout route through their
+  APIs (D360).

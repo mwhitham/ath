@@ -457,10 +457,7 @@ fn withings(
                     ("action", "getactivity".into()),
                     ("startdateymd", from),
                     ("enddateymd", to),
-                    (
-                        "data_fields",
-                        "steps,distance,elevation,calories,totalcalories,active,hr_average,hr_min,hr_max".into(),
-                    ),
+                    ("data_fields", "steps,distance,calories,totalcalories,active,hr_average,hr_min,hr_max".into()),
                 ],
                 "activities",
                 "daily activity",

@@ -23,6 +23,8 @@
 //!   `tests/demo_support/history.json`.
 //! - `docs/data-categories.md`: the data categories and the classification
 //!   table, from `core/src/access/` (D339).
+//! - `docs/sync.md`: which providers sync and why not, from the provider
+//!   table in `connect/src/providers.rs` (D352).
 //!
 //! Generators never write a published historical schema, the SQL migrations
 //! or contract in `spec/sql/`, or a fixture under `tests/fixtures/`.
@@ -133,6 +135,11 @@ fn the_npm_protocol_module_matches_the_operation_definitions() {
 #[test]
 fn the_data_categories_page_matches_the_classification() {
     check_text("docs/data-categories.md", &athleticstandard::access::categories_page());
+}
+
+#[test]
+fn the_sync_page_matches_the_provider_table() {
+    check_text("docs/sync.md", &athleticstandard_connect::sync_table::page());
 }
 
 #[test]
