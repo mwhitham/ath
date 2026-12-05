@@ -310,6 +310,29 @@ fn pull_polar_previews_then_writes_records_and_a_route() {
     let new: u64 =
         report["providers"][0]["kinds"].as_array().unwrap().iter().map(|kind| kind["new"].as_u64().unwrap()).sum();
     assert_eq!(new, 0);
+    // A later pull without --from starts 3 days before the newest stored
+    // record of each kind; no position is saved between runs.
+    let later = session.run(&["pull", "polar", "--json"]);
+    let report: Value = serde_json::from_str(&later.stdout).unwrap();
+    let kinds = report["providers"][0]["kinds"].as_array().unwrap();
+    let from =
+        |name: &str| kinds.iter().find(|kind| kind["kind"] == name).unwrap()["from"].as_str().unwrap().to_string();
+    assert_eq!(from("exercises"), "2026-08-07", "the newest workout started on 2026-08-10");
+    assert_eq!(from("sleep"), "2026-08-06", "the newest sleep started on 2026-08-09 in UTC");
+    assert_eq!(report["write_confirmed"], false);
+}
+
+#[test]
+fn a_test_root_must_be_on_this_computer() {
+    let (_folder, mut session) = setup("http://127.0.0.1:9", Rc::new(MemorySecretStore::new()));
+    session.services.connect_root = None;
+    session.env.insert("ATH_CONNECT_BASE_URL".into(), "https://example.org".into());
+    let refused = session.run(&["pull", "polar"]);
+    assert_eq!(refused.status, 1);
+    assert_eq!(
+        refused.stderr,
+        "ath: ATH_CONNECT_BASE_URL must name a test server on this computer, such as http://127.0.0.1:8080; nothing was sent\n"
+    );
 }
 
 fn garmin_server() -> FakeServer {
