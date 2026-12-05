@@ -136,12 +136,14 @@ if [ "$MAC_ONLY" != "--mac-only" ]; then
     exit 1
   fi
   SIMULATOR="${SIMULATOR:-$(xcrun simctl list devices available | awk -F'[()]' '/iPhone/ { print $2; exit }')}"
+  SCHEME="$("$ROOT/mobile/scripts/xcode-test-scheme.sh" "$CONSUMER" AthleticStandardConsumer)"
+  echo "simulator $SIMULATOR, scheme $SCHEME"
   status=0
   (
     cd "$CONSUMER"
     TEST_RUNNER_ATH_MOBILE_FIXTURES="$FIXTURES" TEST_RUNNER_ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/simulator" \
       TEST_RUNNER_ATH_TEST_HOST_URL="$ATH_TEST_HOST_URL" TEST_RUNNER_ATH_TEST_ISSUER="$ATH_TEST_ISSUER" \
-      xcodebuild test -scheme AthleticStandardConsumer -destination "platform=iOS Simulator,id=$SIMULATOR" \
+      xcodebuild test -scheme "$SCHEME" -destination "platform=iOS Simulator,id=$SIMULATOR" \
       -derivedDataPath "$OUT/consumer-xcode"
   ) > "$OUT/consumer-simulator.log" 2>&1 || status=$?
   if [ "$status" -ne 0 ]; then

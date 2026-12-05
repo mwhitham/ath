@@ -71,10 +71,12 @@ if [ -z "$SIMULATOR" ]; then
   echo "no available iPhone simulator" >&2
   exit 1
 fi
+SCHEME="$("$ROOT/mobile/scripts/xcode-test-scheme.sh" "$ROOT" AthleticStandard)"
+echo "simulator $SIMULATOR, scheme $SCHEME"
 # xcodebuild passes TEST_RUNNER_ variables to the test process without the prefix.
 TEST_RUNNER_ATH_MOBILE_FIXTURES="$FIXTURES" TEST_RUNNER_ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/simulator" \
   TEST_RUNNER_ATH_TEST_HOST_URL="$ATH_TEST_HOST_URL" TEST_RUNNER_ATH_TEST_ISSUER="$ATH_TEST_ISSUER" \
-  xcodebuild test -scheme AthleticStandard \
+  xcodebuild test -scheme "$SCHEME" \
   -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$ROOT/.build/xcode" \
   | tail -n 40
 "$ROOT/mobile/scripts/roundtrip.sh" verify "$FIXTURES/roundtrip" "$ROUNDTRIP_OUT/simulator/phone-edited.ath.sqlite"
