@@ -1,0 +1,23 @@
+# Settings for the generated Swift and Kotlin bindings (D327, D331).
+
+[bindings.swift]
+# The Swift module apps import, and the C module the XCFramework provides.
+module_name = "AthleticStandard"
+ffi_module_name = "AthleticStandardFFI"
+ffi_module_filename = "AthleticStandardFFI"
+# Swift records keep `var` fields, so app code can change one field of a copy.
+# Kotlin records are read-only; change a field with `copy(...)`.
+# Lists of allowed values list their cases, for pickers.
+generate_case_iterable_conformance = true
+
+[bindings.kotlin]
+package_name = "ai.athleticstandard"
+cdylib_name = "athleticstandard_mobile"
+# Use the Android system cleaner where the phone has one (API 34 and later).
+android = true
+generate_immutable_records = true
+
+# Kotlin objects already have `close()`, which frees the native object
+# (`AutoCloseable`). The database's own close is `closeDatabase()` there.
+[bindings.kotlin.rename]
+"Database.close" = "closeDatabase"

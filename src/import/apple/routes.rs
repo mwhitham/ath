@@ -289,7 +289,7 @@ pub fn route_from_gpx(text: &str) -> (Vec<RoutePoint>, Vec<String>) {
             supplied_fields: elevation.map(|elevation| {
                 let mut fields = crate::json::Map::new();
                 fields.insert("ele".into(), crate::json::Value::String(elevation.to_string()));
-                fields
+                fields.into()
             }),
         });
     }

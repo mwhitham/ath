@@ -89,7 +89,8 @@ pub fn new_record(input: &Value) -> NewRecord {
     record.created_at = text(input, "created_at");
     record.became_known_at = text(input, "became_known_at");
     record.became_known_at_basis = basis(input.get("became_known_at_basis"));
-    record.extensions = input.get("extensions").and_then(Value::as_object).cloned();
+    record.extensions =
+        input.get("extensions").and_then(Value::as_object).cloned().map(athleticstandard::json::JsonObject);
     record
 }
 

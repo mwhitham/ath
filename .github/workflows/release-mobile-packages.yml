@@ -1,0 +1,116 @@
+# The last step of an iPhone and Android release (D332). The maintainer runs it by
+# hand after release-cross-platform.yml finished for a version and the Maven
+# Central deployment was published.
+#
+# swift-package checks that the tag names the Swift package release commit: its
+# Package.swift names the XCFramework on the GitHub release with the tested
+# checksum, and that zip has that checksum. Then it installs the package from
+# this repository by version, as an app does, and runs it offline.
+#
+# maven-check installs `ai.athleticstandard:athleticstandard` from Maven Central
+# in the example app and runs the library's tests on an emulator, offline from
+# any host except the local test host.
+name: Release iPhone and Android packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The released version tag, such as v3.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  swift-package:
+    name: Install the Swift package from this repository by version
+    runs-on: macos-15
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+          # The tag's commit and the tested commit under it.
+          fetch-depth: 2
+      - name: Check the tag names the tested XCFramework
+        run: |
+          version="${TAG#v}"
+          zip="AthleticStandardFFI-$version.xcframework.zip"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$zip" --pattern apple-report.json --dir released
+          tested="$(jq -r .asset_sha256 released/apple-report.json)"
+          found="$(shasum -a 256 "released/$zip" | cut -d ' ' -f 1)"
+          [ "$found" = "$tested" ] || { echo "::error::the released zip is $found; the release tested $tested"; exit 1; }
+          [ "$(jq -r .commit released/apple-report.json)" = "$(git rev-parse HEAD^)" ] ||
+            { echo "::error::$TAG does not name a release commit on top of the tested commit"; exit 1; }
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$zip"
+          grep -qF ".binaryTarget(name: \"AthleticStandardFFI\", url: \"$url\", checksum: \"$tested\")" Package.swift ||
+            { echo "::error::Package.swift at $TAG does not name $url with checksum $tested"; exit 1; }
+          echo "$TAG names the tested XCFramework, $tested."
+      - name: Install from this repository by version and run offline
+        run: |
+          version="${TAG#v}"
+          mkdir -p check/Sources/check
+          cat > check/Package.swift <<MANIFEST
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let package = Package(
+              name: "check", platforms: [.macOS(.v14)],
+              dependencies: [.package(url: "https://github.com/$GITHUB_REPOSITORY", exact: "$version")],
+              targets: [.executableTarget(name: "check", dependencies: [.product(name: "AthleticStandard", package: "ath")])])
+          MANIFEST
+          cat > check/Sources/check/main.swift <<'SOURCE'
+          import AthleticStandard
+          import Foundation
+          let source = RecordData.source(SourceData(sourceType: .wearable, dataWriter: "Example Band", dataRoute: "provider_export"))
+          try checkRecordData(data: source)
+          print(libraryVersion())
+          SOURCE
+          printed="$(cd check && swift run -q check)"
+          [ "$printed" = "$version" ] || { echo "::error::the public package reports $printed, not $version"; exit 1; }
+          echo "The Swift package $version installs from $GITHUB_REPOSITORY, runs offline, and reports $printed."
+
+  maven-check:
+    name: Install the Android library from Maven Central
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install the emulator
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.1.0" \
+            "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64" > /dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the emulator
+        run: mobile/scripts/start-emulator.sh "system-images;android-36;google_apis;x86_64"
+      - name: Run the library's tests against the public artifact
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          fixtures="$PWD/target/mobile-fixtures"
+          ATH_MOBILE_FIXTURES="$fixtures" cargo test --locked -p athleticstandard-mobile --test fixtures
+          cargo build --locked --bin ath
+          mobile/scripts/roundtrip.sh create "$fixtures/roundtrip"
+          mobile/scripts/host-test-env.sh start target/host-test
+          source target/host-test/env
+          adb reverse "tcp:$ATH_TEST_HOST_PORT" "tcp:$ATH_TEST_HOST_PORT"
+          adb reverse "tcp:$ATH_TEST_ISSUER_PORT" "tcp:$ATH_TEST_ISSUER_PORT"
+          cd mobile/android
+          ./gradlew --no-daemon -p example :app:connectedDebugAndroidTest \
+            -Pathleticstandard.repository=https://repo1.maven.org/maven2 -Pathleticstandard.fixtures="$fixtures" \
+            -Pandroid.testInstrumentationRunnerArguments.hostUrl="$ATH_TEST_HOST_URL" \
+            -Pandroid.testInstrumentationRunnerArguments.issuer="$ATH_TEST_ISSUER"

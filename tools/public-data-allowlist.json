@@ -3,7 +3,7 @@
   "fixtures": [
     {
       "path": "examples/demo-athlete/athlete.ath.sqlite",
-      "sha256": "5b3717b9135f525f33a7f6444355c0f8bda4b3d9823847a4bac2ffe26da5c926"
+      "sha256": "74b2b31af63883c0d8781809420f322832aed11491b3507636599379ef22614c"
     },
     {
       "path": "examples/demo-athlete/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png",
@@ -232,6 +232,26 @@
     {
       "path": "tests/golden/routes/invented-refusal-athlete-maximum.json",
       "sha256": "e1d945a461f9520d19c1fd68b3dd95f7b8c7ef041b6a2e0ced2f19df7533f67f"
+    },
+    {
+      "path": "mobile/android/athleticstandard/src/androidTest/AndroidManifest.xml",
+      "sha256": "1759f077b1ba559d4d0d88e126c334d50feaac8876184ffae9189116e55592e0"
+    },
+    {
+      "path": "mobile/android/athleticstandard/src/main/AndroidManifest.xml",
+      "sha256": "c8fe08b06e479efc7e3d00476fffe693a3e943e2b874b3c6a1ba5156fc180751"
+    },
+    {
+      "path": "mobile/android/example/app/src/main/AndroidManifest.xml",
+      "sha256": "7dbe9a251f12b91cb83281eb0dbaf6156a9306af57c6b120213b735a3b8f39e1"
+    },
+    {
+      "path": "mobile/android/example/app/src/main/res/values/strings.xml",
+      "sha256": "253b00c595747bc93f8de98e9b618bcc36a67742c368129523a22c71f5b41cae"
+    },
+    {
+      "path": "mobile/android/example/app/src/main/res/xml/network_security_config.xml",
+      "sha256": "6046c8e28ecf4a1ec69097368769600506b61ff0cdf2005f0c907dc244ce49a8"
     }
   ]
 }

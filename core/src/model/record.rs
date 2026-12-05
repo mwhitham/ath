@@ -15,19 +15,21 @@ use crate::json::{Map, Value};
 use crate::model_object;
 
 macro_rules! record_types {
-    ($($variant:ident => $data:ident),* $(,)?) => {
+    ($($(#[$meta:meta])* $variant:ident => $data:ident),* $(,)?) => {
         /// The data object of a record, by record type.
         ///
         /// A workout is the largest variant. Records are built and read one
         /// at a time, so boxing it would add a heap allocation to every read
         /// and change every match for no measured gain.
         #[derive(Debug, Clone, PartialEq)]
+        #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
         #[allow(clippy::large_enum_variant)]
         pub enum RecordData {
-            $($variant($data)),*
+            $($(#[$meta])* $variant($data)),*
         }
 
         impl RecordData {
+            /// The record type this data belongs to.
             pub fn record_type(&self) -> RecordType {
                 match self {
                     $(RecordData::$variant(_) => RecordType::$variant),*
@@ -66,38 +68,68 @@ macro_rules! record_types {
 }
 
 record_types! {
+    /// The data of an `athlete_profile` record: the athlete's profile.
     AthleteProfile => AthleteProfileData,
+    /// The data of a `source` record: who wrote measured data and by which route.
     Source => SourceData,
+    /// The data of a `source_device` record: a device behind a source's data.
     SourceDevice => SourceDeviceData,
+    /// The data of a `point_measurement` record: one measured value.
     PointMeasurement => PointMeasurementData,
+    /// The data of a `measurement_sample` record: one sample in a dense series.
     MeasurementSample => MeasurementSampleData,
+    /// The data of a `sleep_session` record: one sleep.
     SleepSession => SleepSessionData,
+    /// The data of a `workout_session` record: one workout.
     WorkoutSession => WorkoutSessionData,
+    /// The data of a `benchmark_result` record: the score of one benchmark attempt.
     BenchmarkResult => BenchmarkResultData,
+    /// The data of a `provider_summary` record: a total or duration a source reported.
     ProviderSummary => ProviderSummaryData,
+    /// The data of a `provider_score` record: a composite score from a provider.
     ProviderScore => ProviderScoreData,
+    /// The data of an `athlete_report` record: something the athlete said.
     AthleteReport => AthleteReportData,
+    /// The data of a `nutrition_entry` record: what the athlete said they ate or drank.
     NutritionEntry => NutritionEntryData,
+    /// The data of an `attachment` record: a file the athlete attached.
     Attachment => AttachmentData,
+    /// The data of a `benchmark_definition` record: a named test and its scoring.
     BenchmarkDefinition => BenchmarkDefinitionData,
+    /// The data of a `prediction` record: a predicted benchmark score.
     Prediction => PredictionData,
+    /// The data of a `prediction_result_link` record: a prediction and its result.
     PredictionResultLink => PredictionResultLinkData,
+    /// The data of a `prediction_grade` record: a prediction graded against its result.
     PredictionGrade => PredictionGradeData,
+    /// The data of a `prediction_error_analysis` record: why a prediction missed.
     PredictionErrorAnalysis => PredictionErrorAnalysisData,
+    /// The data of a `training_plan` record.
     TrainingPlan => TrainingPlanData,
+    /// The data of a `planned_session` record: one planned training session.
     PlannedSession => PlannedSessionData,
+    /// The data of a `coaching_note` record.
     CoachingNote => CoachingNoteData,
+    /// The data of a `saved_training_review` record: a review of training over a range of dates.
     SavedTrainingReview => SavedTrainingReviewData,
+    /// The data of a `goal` record.
     Goal => GoalData,
+    /// The data of a `nutrition_model_interpretation` record: a reading of a nutrition entry.
     NutritionModelInterpretation => NutritionModelInterpretationData,
+    /// The data of an `intensity_reference` record, such as a threshold.
     IntensityReference => IntensityReferenceData,
+    /// The data of an `event` record: a race or competition.
     Event => EventData,
+    /// The data of an `approval` record: the exact record versions approved.
     Approval => ApprovalData,
+    /// The data of a `calculation_result` record: one saved calculation result.
     CalculationResult => CalculationResultData,
+    /// The data of a `device_recording` record: one device's recording of one quantity.
     DeviceRecording => DeviceRecordingData,
 }
 
-/// Which of the three record classes a type belongs to.
+/// Which class of record a type belongs to: measured, athlete-reported, authored, or
+/// reference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordClass {
     /// Device or provider data. Requires a source.
@@ -111,6 +143,7 @@ pub enum RecordClass {
 }
 
 impl RecordType {
+    /// The class this record type belongs to.
     pub fn class(self) -> RecordClass {
         use RecordType::*;
         match self {
@@ -278,20 +311,30 @@ impl RecordData {
 }
 
 /// Optional record extensions, validated against the published limits.
-pub type Extensions = Map<String, Value>;
+pub type Extensions = crate::json::JsonObject;
 
 /// The current state of a record.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CurrentRecord {
+    /// The record's ID, a lowercase UUID version 7. It never changes.
     pub record_id: String,
+    /// When the record was created, a UTC instant such as `2026-01-02T03:04:05.678Z`.
     pub created_at: String,
+    /// The number of the latest retained revision, from 1 up.
     pub current_revision: u64,
+    /// True when a normal deletion hides the record from current views. Its data and
+    /// history remain.
     pub is_deleted: bool,
+    /// Namespaced extension values, with keys such as `org.example/widget`. Absent when
+    /// the record has none.
     pub extensions: Option<Extensions>,
+    /// The record's complete current data. Its variant gives the record type.
     pub data: RecordData,
 }
 
 impl CurrentRecord {
+    /// The record's type, read from its data.
     pub fn record_type(&self) -> RecordType {
         self.data.record_type()
     }
@@ -318,7 +361,7 @@ impl CurrentRecord {
             created_at: string_field(value, "created_at"),
             current_revision: value["current_revision"].as_f64().unwrap_or(0.0) as u64,
             is_deleted: value["is_deleted"].as_bool().unwrap_or(false),
-            extensions: value.get("extensions").and_then(Value::as_object).cloned(),
+            extensions: value.get("extensions").and_then(Value::as_object).cloned().map(crate::json::JsonObject),
             data: RecordData::from_checked(record_type, &value["data"])?,
         })
     }
@@ -331,7 +374,7 @@ impl CurrentRecord {
         map.insert("current_revision".into(), Value::from(self.current_revision));
         map.insert("is_deleted".into(), Value::Bool(self.is_deleted));
         if let Some(extensions) = &self.extensions {
-            map.insert("extensions".into(), Value::Object(extensions.clone()));
+            map.insert("extensions".into(), Value::Object(extensions.0.clone()));
         }
         map.insert("record_type".into(), Value::String(self.record_type().as_str().into()));
         map.insert("data".into(), self.data.to_value());
@@ -341,27 +384,40 @@ impl CurrentRecord {
 
 /// One retained revision of a record.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RecordRevision {
+    /// The ID of the record this revision belongs to.
     pub record_id: String,
+    /// This revision's number, from 1 up.
     pub revision: u64,
+    /// The revision before this one: absent for revision 1, otherwise `revision - 1`.
     pub previous_revision: Option<u64>,
+    /// When this state became available to the database, a UTC instant such as
+    /// `2026-01-02T03:04:05.678Z`. It cannot be earlier than the previous revision's.
     pub became_known_at: String,
+    /// How this state became known to the database.
     pub became_known_at_basis: BecameKnownAtBasis,
+    /// Who made the change.
     pub changed_by: RecordActor,
+    /// The complete record data at this revision.
     pub data: RecordData,
+    /// The record's extension values at this revision. Absent when it had none.
     pub extensions: Option<Extensions>,
 }
 
 impl RecordRevision {
+    /// The record's type, read from the revision's data.
     pub fn record_type(&self) -> RecordType {
         self.data.record_type()
     }
 
+    /// Validate and decode a retained revision.
     pub fn from_value(value: &Value) -> Result<Self, ValidationError> {
         record_revision_schema().validate(value)?;
         Self::from_checked(value)
     }
 
+    /// Validate and decode a retained revision that must not be a measurement sample.
     pub fn from_value_non_sample(value: &Value) -> Result<Self, ValidationError> {
         non_sample_revision_schema().validate(value)?;
         Self::from_checked(value)
@@ -380,10 +436,11 @@ impl RecordRevision {
             became_known_at_basis: from_checked_value(&value["became_known_at_basis"])?,
             changed_by: from_checked_value(&value["changed_by"])?,
             data: RecordData::from_checked(record_type, &value["data"])?,
-            extensions: value.get("extensions").and_then(Value::as_object).cloned(),
+            extensions: value.get("extensions").and_then(Value::as_object).cloned().map(crate::json::JsonObject),
         })
     }
 
+    /// The revision as JSON, with fields in published order.
     pub fn to_value(&self) -> Value {
         let mut map = Map::new();
         map.insert("record_id".into(), Value::String(self.record_id.clone()));
@@ -395,7 +452,7 @@ impl RecordRevision {
         map.insert("record_type".into(), Value::String(self.record_type().as_str().into()));
         map.insert("data".into(), self.data.to_value());
         if let Some(extensions) = &self.extensions {
-            map.insert("extensions".into(), Value::Object(extensions.clone()));
+            map.insert("extensions".into(), Value::Object(extensions.0.clone()));
         }
         Value::Object(map)
     }
@@ -416,9 +473,13 @@ fn record_type_of(value: &Value) -> Result<RecordType, ValidationError> {
 model_object! {
     /// A normal deletion. The record and its history stay; the record is hidden.
     pub struct RecordDeletion {
+        /// The ID of the deleted record.
         record_id: String = record_id(),
+        /// The revision that was current when the record was deleted.
         record_revision: u64 = revision_number(),
+        /// When the record was deleted, a UTC instant such as `2026-01-02T03:04:05.678Z`.
         deleted_at: String = utc_timestamp(),
+        /// Who deleted the record. A coach cannot delete a record.
         deleted_by: RecordActor,
     }
     refine(refine_deletion_actor)
@@ -433,8 +494,11 @@ fn refine_deletion_actor(value: &Value, issues: &mut Vec<Issue>) {
 model_object! {
     /// The value-free trace a privacy erasure leaves behind.
     pub struct RecordErasureMarker {
+        /// The ID of the erased record.
         record_id: String = record_id(),
+        /// When the record was erased, a UTC instant such as `2026-01-02T03:04:05.678Z`.
         erased_at: String = utc_timestamp(),
+        /// Why the record was erased.
         reason_code: ErasureReasonCode,
     }
 }
@@ -442,9 +506,14 @@ model_object! {
 model_object! {
     /// A provider matching key. It is separate from the stable record ID.
     pub struct RecordImportKey {
+        /// The ID of the record this key matches.
         record_id: String = record_id(),
+        /// The versioned import recipe that made the key, such as `apple_health/v1`.
         match_key_method: String,
+        /// The key the import route builds from the source's data. One key matches one
+        /// record.
         match_key: String,
+        /// When the key was recorded, a UTC instant such as `2026-01-02T03:04:05.678Z`.
         imported_at: String = utc_timestamp(),
     }
 }
@@ -582,11 +651,12 @@ pub fn non_sample_revision_schema() -> SchemaRef {
     &SCHEMA
 }
 
-/// `MeasurementSampleRecord` and `MeasurementSampleRevision`.
+/// `MeasurementSampleRecord`: the current-record shape for a measurement sample.
 pub fn measurement_sample_record_schema() -> SchemaRef {
     current_record_variant(RecordType::MeasurementSample)
 }
 
+/// `MeasurementSampleRevision`: the revision shape for a measurement sample.
 pub fn measurement_sample_revision_schema() -> SchemaRef {
     revision_variant(RecordType::MeasurementSample)
 }

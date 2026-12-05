@@ -105,7 +105,11 @@ fn serialize_date<S: serde::Serializer>(date: &NaiveDate, serializer: S) -> Resu
 /// A refusal: the operation it came from and a plain sentence saying why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ThresholdError {
+    /// The operation that refused, such as `critical_power_hyperbolic`.
+    /// It is `threshold` when the operation name itself is not known.
     pub operation: &'static str,
+    /// A plain sentence that says why, such as "needs a best effort of 720 s or
+    /// longer".
     pub message: String,
 }
 
@@ -298,27 +302,47 @@ pub fn check_sport_machine(operation: &str, sport: &str, machine: &str) -> Resul
 /// One best effort: the duration in seconds and the best mean power (W) or
 /// mean speed (m/s) over it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BestEffort {
+    /// The effort's duration in seconds.
     pub duration_s: f64,
+    /// The best mean over that duration: power in watts (W) for the power
+    /// methods, or speed in metres per second (m/s) for the speed methods.
     pub mean: f64,
 }
 
 /// Where one best effort came from, for the labels in main study 5.1.
 /// `start_ms` and `end_ms` are instants; the range is `[start_ms, end_ms)`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EffortOrigin {
+    /// The ID of the workout record the effort came from.
     pub workout: String,
+    /// The ID of the source record (the device or app) that wrote the
+    /// recording the effort came from.
     pub source: String,
+    /// Where the effort starts, in milliseconds since 1970-01-01 UTC.
     pub start_ms: i64,
+    /// Where the effort ends, in milliseconds since 1970-01-01 UTC. The effort
+    /// runs up to this instant, not including it.
     pub end_ms: i64,
 }
 
 /// The labels every fitted method reports (main study 5.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EffortLabels {
-    pub rides_used: usize,
-    pub overlapping_efforts: usize,
-    pub sources_used: usize,
+    /// The number of distinct workouts the efforts came from. A value of 1
+    /// means every effort came from one workout, which is reliable only for a
+    /// dedicated test with recovery between the efforts.
+    pub rides_used: u64,
+    /// The number of effort pairs whose time ranges overlap, such as a
+    /// best 7 minutes inside the best 12 minutes. Such efforts are not
+    /// independent; the fit still runs.
+    pub overlapping_efforts: u64,
+    /// The number of distinct sources (devices or apps) the efforts came from.
+    /// More than 1 means two power meters or two watches were combined.
+    pub sources_used: u64,
 }
 
 /// Counts the distinct workouts, the effort pairs whose time ranges overlap,
@@ -338,7 +362,7 @@ pub fn effort_labels(origins: &[EffortOrigin]) -> EffortLabels {
             }
         }
     }
-    EffortLabels { rides_used: workouts.len(), overlapping_efforts, sources_used: sources.len() }
+    EffortLabels { rides_used: workouts.len() as u64, overlapping_efforts, sources_used: sources.len() as u64 }
 }
 
 #[derive(Clone, Copy)]
@@ -869,31 +893,48 @@ fn three_parameter(
 
 /// The result of a two-parameter critical power fit (main study 5.2,
 /// supplement 4.1 and 4.2). The nonlinear form adds `iterations`,
-/// `sum_of_squares` (s²), and its starting values.
+/// `sum_of_squares`, and its starting values. `sum_of_squares` is the final
+/// sum of squared errors, in seconds squared; it is not the variance.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalPowerResult {
-    pub operation: &'static str,
-    /// W.
+    /// The operation that made this result: `critical_power_linear_work_time`,
+    /// `critical_power_linear_inverse_time`, or `critical_power_hyperbolic`.
+    pub operation: String,
+    /// The critical power (`CP`) from the fit, in watts: the highest power that can be held
+    /// without steadily using up a limited store of work.
     pub threshold_power: f64,
-    /// kJ.
+    /// The work capacity above critical power (`W′`) from the fit, in kilojoules: the limited
+    /// amount of extra work that can be done above critical power before stopping.
     pub work_capacity_above_threshold: f64,
-    /// W.
+    /// The standard error of `threshold_power`, in watts.
     pub threshold_power_standard_error: f64,
-    /// %.
+    /// The standard error of `threshold_power` as a percentage of it.
     pub threshold_power_standard_error_pct: f64,
-    /// kJ.
+    /// The standard error of `work_capacity_above_threshold`, in kilojoules.
     pub work_capacity_above_threshold_standard_error: f64,
-    /// %.
+    /// The standard error of `work_capacity_above_threshold` as a percentage of it.
     pub work_capacity_above_threshold_standard_error_pct: f64,
+    /// True when the standard error of `threshold_power` is at most 5 % of it
+    /// and the standard error of `work_capacity_above_threshold` is at most
+    /// 10 % of it.
     pub fit_acceptable: bool,
+    /// The iteration at which the nonlinear fit converged, from 1 to 100.
+    /// Present only for `critical_power_hyperbolic`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub iterations: Option<u32>,
+    /// The final sum of squared errors between the effort durations and the
+    /// fitted durations, in seconds squared. Present only for
+    /// `critical_power_hyperbolic`, which fits on time.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sum_of_squares: Option<f64>,
-    /// Starting `CP` in W, unrounded, for a reader to repeat the fit.
+    /// The starting critical power for the nonlinear fit, in watts, unrounded,
+    /// so a reader can repeat the fit. Present only for
+    /// `critical_power_hyperbolic`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_threshold: Option<f64>,
-    /// Starting `W′` in J, unrounded.
+    /// The starting work capacity above critical power for the nonlinear fit,
+    /// in joules, unrounded. Present only for `critical_power_hyperbolic`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_capacity: Option<f64>,
     /// The efforts used, in order of increasing duration.
@@ -904,7 +945,7 @@ fn power_result(operation: &'static str, fit: TwoParameterFit, efforts: Vec<Best
     let threshold_pct = fit.threshold_se / fit.threshold * 100.0;
     let capacity_pct = fit.capacity_se / fit.capacity * 100.0;
     CriticalPowerResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(fit.threshold),
         work_capacity_above_threshold: round4(fit.capacity / 1000.0),
         threshold_power_standard_error: round4(fit.threshold_se),
@@ -954,31 +995,56 @@ pub fn critical_power_hyperbolic(efforts: &[BestEffort]) -> Result<CriticalPower
 
 /// The result of `critical_power_three_parameter` (supplement 4.3).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalPowerThreeParameterResult {
-    pub operation: &'static str,
-    /// W.
+    /// The operation that made this result: always `critical_power_three_parameter`.
+    pub operation: String,
+    /// The critical power (`CP`) from the fit, in watts: the highest power that can be held
+    /// without steadily using up a limited store of work.
     pub threshold_power: f64,
-    /// kJ.
+    /// The work capacity above critical power (`W′`) from the fit, in kilojoules: the limited
+    /// amount of extra work that can be done above critical power before stopping.
     pub work_capacity_above_threshold: f64,
-    /// W. Stays in the calculation result; never written as `peak_power`.
+    /// The power at which the model's time to exhaustion is zero (`CP + W′ / k`), in
+    /// watts. It runs well below measured maximal power, so it stays in the
+    /// calculation result and is never saved as `peak_power`.
     pub maximal_power_from_model: f64,
-    /// s (`k`).
+    /// The model's time offset `k`, in seconds: the `k` in
+    /// `P = CP + W′ / (t + k)`.
     pub time_offset: f64,
+    /// The standard error of `threshold_power`, in watts.
     pub threshold_power_standard_error: f64,
+    /// The standard error of `threshold_power` as a percentage of it.
     pub threshold_power_standard_error_pct: f64,
+    /// The standard error of `work_capacity_above_threshold`, in kilojoules.
     pub work_capacity_above_threshold_standard_error: f64,
+    /// The standard error of `work_capacity_above_threshold` as a percentage of it.
     pub work_capacity_above_threshold_standard_error_pct: f64,
+    /// The standard error of `time_offset`, in seconds.
     pub time_offset_standard_error: f64,
+    /// The standard error of `time_offset` as a percentage of it.
     pub time_offset_standard_error_pct: f64,
+    /// The standard error of `maximal_power_from_model`, in watts.
     pub maximal_power_from_model_standard_error: f64,
+    /// True when the standard error of `threshold_power` is at most 5 % of it
+    /// and the standard error of `work_capacity_above_threshold` is at most
+    /// 10 % of it. `time_offset` and `maximal_power_from_model` are not
+    /// part of this check.
     pub fit_acceptable: bool,
+    /// The iteration at which the nonlinear fit converged, from 1 to 100.
     pub iterations: u32,
-    /// W².
+    /// The final sum of squared errors between the best mean powers and the
+    /// fitted powers, in watts squared.
     pub sum_of_squares: f64,
-    /// Starting `CP` (W), `W′` (J), and `k` (s), unrounded.
+    /// The starting critical power for the fit, in watts, unrounded, so a
+    /// reader can repeat the fit.
     pub start_threshold: f64,
+    /// The starting work capacity above threshold (`W′`) for the fit, in
+    /// joules, unrounded.
     pub start_capacity: f64,
+    /// The starting time offset (`k`) for the fit, in seconds, unrounded.
     pub start_time_offset: f64,
+    /// The efforts used, in order of increasing duration.
     pub efforts: Vec<BestEffort>,
 }
 
@@ -992,7 +1058,7 @@ pub fn critical_power_three_parameter(
     let threshold_pct = fit.threshold_se / fit.threshold * 100.0;
     let capacity_pct = fit.capacity_se / fit.capacity * 100.0;
     Ok(CriticalPowerThreeParameterResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(fit.threshold),
         work_capacity_above_threshold: round4(fit.capacity / 1000.0),
         maximal_power_from_model: round4(fit.maximal),
@@ -1021,25 +1087,47 @@ pub fn critical_power_three_parameter(
 /// The result of a two-parameter critical speed fit (main study 5.3,
 /// supplement 7.2 and 7.3).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalSpeedResult {
-    pub operation: &'static str,
-    /// m/s.
+    /// The operation that made this result:
+    /// `critical_speed_linear_distance_time`, `critical_speed_linear_inverse_time`,
+    /// or `critical_speed_hyperbolic`.
+    pub operation: String,
+    /// The critical speed (`CS`) from the fit, in m/s.
     pub threshold_speed: f64,
-    /// m.
+    /// The distance that can be covered above critical speed (`D′`), from the fit, in metres.
     pub distance_above_threshold: f64,
+    /// The standard error of `threshold_speed`, in m/s.
     pub threshold_speed_standard_error: f64,
+    /// The standard error of `threshold_speed` as a percentage of it.
     pub threshold_speed_standard_error_pct: f64,
+    /// The standard error of `distance_above_threshold`, in metres.
     pub distance_above_threshold_standard_error: f64,
+    /// The standard error of `distance_above_threshold` as a percentage of it.
     pub distance_above_threshold_standard_error_pct: f64,
+    /// True when the standard error of `threshold_speed` is at most 5 % of it
+    /// and the standard error of `distance_above_threshold` is at most 10 % of
+    /// it.
     pub fit_acceptable: bool,
+    /// The iteration at which the nonlinear fit converged, from 1 to 100.
+    /// Present only for `critical_speed_hyperbolic`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub iterations: Option<u32>,
+    /// The final sum of squared errors between the effort durations and the
+    /// fitted durations, in seconds squared. Present only for
+    /// `critical_speed_hyperbolic`, which fits on time.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sum_of_squares: Option<f64>,
+    /// The starting threshold speed for the nonlinear fit, in m/s,
+    /// unrounded, so a reader can repeat the fit. Present only for
+    /// `critical_speed_hyperbolic`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_threshold: Option<f64>,
+    /// The starting distance above threshold for the nonlinear fit, in
+    /// metres, unrounded. Present only for `critical_speed_hyperbolic`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_capacity: Option<f64>,
+    /// The efforts used, in order of increasing duration.
     pub efforts: Vec<BestEffort>,
 }
 
@@ -1047,7 +1135,7 @@ fn speed_result(operation: &'static str, fit: TwoParameterFit, efforts: Vec<Best
     let threshold_pct = fit.threshold_se / fit.threshold * 100.0;
     let capacity_pct = fit.capacity_se / fit.capacity * 100.0;
     CriticalSpeedResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(fit.threshold),
         distance_above_threshold: round4(fit.capacity),
         threshold_speed_standard_error: round4(fit.threshold_se),
@@ -1097,30 +1185,54 @@ pub fn critical_speed_hyperbolic(efforts: &[BestEffort]) -> Result<CriticalSpeed
 
 /// The result of `critical_speed_three_parameter` (supplement 7.4).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalSpeedThreeParameterResult {
-    pub operation: &'static str,
-    /// m/s.
+    /// The operation that made this result: always `critical_speed_three_parameter`.
+    pub operation: String,
+    /// The critical speed (`CS`) from the fit, in m/s.
     pub threshold_speed: f64,
-    /// m.
+    /// The distance that can be covered above critical speed (`D′`), from the fit, in metres.
     pub distance_above_threshold: f64,
-    /// m/s. Stays in the calculation result; never saved.
+    /// The speed at which the model's time to exhaustion is zero (`CS + D′ / k`), in
+    /// m/s. It is an extrapolation, so it stays in the calculation result and is never
+    /// saved.
     pub maximal_speed_from_model: f64,
-    /// s (`k`).
+    /// The model's time offset `k`, in seconds: the `k` in
+    /// `v = CS + D′ / (t + k)`.
     pub time_offset: f64,
+    /// The standard error of `threshold_speed`, in m/s.
     pub threshold_speed_standard_error: f64,
+    /// The standard error of `threshold_speed` as a percentage of it.
     pub threshold_speed_standard_error_pct: f64,
+    /// The standard error of `distance_above_threshold`, in metres.
     pub distance_above_threshold_standard_error: f64,
+    /// The standard error of `distance_above_threshold` as a percentage of it.
     pub distance_above_threshold_standard_error_pct: f64,
+    /// The standard error of `time_offset`, in seconds.
     pub time_offset_standard_error: f64,
+    /// The standard error of `time_offset` as a percentage of it.
     pub time_offset_standard_error_pct: f64,
+    /// The standard error of `maximal_speed_from_model`, in m/s.
     pub maximal_speed_from_model_standard_error: f64,
+    /// True when the standard error of `threshold_speed` is at most 5 % of it
+    /// and the standard error of `distance_above_threshold` is at most 10 % of
+    /// it. `time_offset` and `maximal_speed_from_model` are not part of this
+    /// check.
     pub fit_acceptable: bool,
+    /// The iteration at which the nonlinear fit converged, from 1 to 100.
     pub iterations: u32,
-    /// (m/s)².
+    /// The final sum of squared errors between the best mean speeds and the
+    /// fitted speeds, in (m/s)².
     pub sum_of_squares: f64,
+    /// The starting threshold speed for the fit, in m/s, unrounded, so a
+    /// reader can repeat the fit.
     pub start_threshold: f64,
+    /// The starting distance above threshold for the fit, in metres,
+    /// unrounded.
     pub start_capacity: f64,
+    /// The starting time offset (`k`) for the fit, in seconds, unrounded.
     pub start_time_offset: f64,
+    /// The efforts used, in order of increasing duration.
     pub efforts: Vec<BestEffort>,
 }
 
@@ -1134,7 +1246,7 @@ pub fn critical_speed_three_parameter(
     let threshold_pct = fit.threshold_se / fit.threshold * 100.0;
     let capacity_pct = fit.capacity_se / fit.capacity * 100.0;
     Ok(CriticalSpeedThreeParameterResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(fit.threshold),
         distance_above_threshold: round4(fit.capacity),
         maximal_speed_from_model: round4(fit.maximal),
@@ -1162,23 +1274,33 @@ pub fn critical_speed_three_parameter(
 
 /// The result of `fraction_of_best_20_minute_power` (main study 5.4).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FractionOf20MinuteResult {
-    pub operation: &'static str,
-    /// W.
+    /// The operation that made this result: always `fraction_of_best_20_minute_power`.
+    pub operation: String,
+    /// The threshold power, in watts: `fraction` × `best_20_minute_power`.
     pub threshold_power: f64,
-    /// W.
+    /// The best mean power over a fully recorded 1200 seconds (20 minutes)
+    /// in the window, in watts.
     pub best_20_minute_power: f64,
+    /// The fraction of `best_20_minute_power` taken as the threshold, from 0.80
+    /// to 1.00. The default is 0.95.
     pub fraction: f64,
 }
 
 /// The result of `fraction_of_best_8_minute_power` (supplement 5).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FractionOf8MinuteResult {
-    pub operation: &'static str,
-    /// W.
+    /// The operation that made this result: always `fraction_of_best_8_minute_power`.
+    pub operation: String,
+    /// The threshold power, in watts: `fraction` × `best_8_minute_power`.
     pub threshold_power: f64,
-    /// W.
+    /// The best mean power over a fully recorded 480 seconds (8 minutes)
+    /// in the window, in watts.
     pub best_8_minute_power: f64,
+    /// The fraction of `best_8_minute_power` taken as the threshold, from 0.80
+    /// to 1.00. The default is 0.90.
     pub fraction: f64,
 }
 
@@ -1204,7 +1326,7 @@ pub fn fraction_of_best_20_minute_power(
     let operation = FRACTION_OF_BEST_20_MINUTE_POWER;
     let power = fraction_rule(operation, best_1200_s_power, fraction, 1200)?;
     Ok(FractionOf20MinuteResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(fraction * power),
         best_20_minute_power: round4(power),
         fraction,
@@ -1219,7 +1341,7 @@ pub fn fraction_of_best_8_minute_power(
     let operation = FRACTION_OF_BEST_8_MINUTE_POWER;
     let power = fraction_rule(operation, best_480_s_power, fraction, 480)?;
     Ok(FractionOf8MinuteResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(fraction * power),
         best_8_minute_power: round4(power),
         fraction,
@@ -1331,39 +1453,58 @@ fn check_test_interval(operation: &'static str, interval_ms: i64) -> Result<(), 
 
 /// The result of `three_minute_all_out_cycling_test` (supplement 6.2).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ThreeMinuteCyclingResult {
-    pub operation: &'static str,
-    /// W.
+    /// The operation that made this result: always `three_minute_all_out_cycling_test`.
+    pub operation: String,
+    /// The end-test power, in watts: the mean power over the last 30 s of the 180 s test.
+    /// It is the test's estimate of critical power.
     pub threshold_power: f64,
-    /// kJ.
+    /// The work above end-test power in the first 150 s, in kilojoules: the work over
+    /// the first 150 s minus `threshold_power` × 150 s.
     pub work_capacity_above_threshold: f64,
-    /// W.
+    /// The mean power over the first 150 s of the test, in watts.
     pub mean_power_first_150_s: f64,
-    /// W.
+    /// The mean power over the whole 180 s test, in watts.
     pub mean_power_180_s: f64,
-    /// Seconds from the start to the first highest reading.
+    /// Seconds from the test start to the first highest power reading. Over 30 s
+    /// suggests the athlete did not start all out.
     pub highest_reading_time_s: f64,
-    /// W.
+    /// The mean power over the first 30 s of the test, in watts.
     pub mean_first_30_s: f64,
+    /// `mean_first_30_s` divided by `threshold_power`. A value near 1 means
+    /// the athlete paced the effort, so the test is not valid.
     pub end_test_ratio: f64,
+    /// How the bike set resistance during the test: `fixed_resistance`,
+    /// `constant_cadence`, or `free` (the rider changes gear, or the trainer
+    /// sets no mode).
     pub resistance_mode: String,
 }
 
 /// The result of `three_minute_all_out_rowing_test` (supplement 6.3).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ThreeMinuteRowingResult {
-    pub operation: &'static str,
-    /// W.
+    /// The operation that made this result: always `three_minute_all_out_rowing_test`.
+    pub operation: String,
+    /// The end-test power, in watts: the mean power over the last 30 s of the 180 s test.
+    /// It is the test's estimate of critical power.
     pub threshold_power: f64,
-    /// kJ. Stays in the calculation result only.
+    /// The work above end-test power in the first 150 s, in kilojoules. It did not track
+    /// `W′` in the one study of this test, so it stays in the calculation result and is
+    /// never saved.
     pub work_above_end_test_power: f64,
-    /// W.
+    /// The mean power over the first 150 s of the test, in watts.
     pub mean_power_first_150_s: f64,
-    /// W.
+    /// The mean power over the whole 180 s test, in watts.
     pub mean_power_180_s: f64,
+    /// Seconds from the test start to the first highest power reading. Over 30 s
+    /// suggests the athlete did not start all out.
     pub highest_reading_time_s: f64,
-    /// W.
+    /// The mean power over the first 30 s of the test, in watts.
     pub mean_first_30_s: f64,
+    /// `mean_first_30_s` divided by `threshold_power`. A value near 1 means
+    /// the athlete paced the effort, so the test is not valid.
     pub end_test_ratio: f64,
 }
 
@@ -1422,7 +1563,7 @@ pub fn three_minute_all_out_cycling_test(
     check_resistance_mode(resistance_mode)?;
     let test = power_test(operation, power, interval_ms)?;
     Ok(ThreeMinuteCyclingResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(test.threshold),
         work_capacity_above_threshold: round4(test.work_above / 1000.0),
         mean_power_first_150_s: round4(test.mean_150),
@@ -1442,7 +1583,7 @@ pub fn three_minute_all_out_rowing_test(
     let operation = THREE_MINUTE_ALL_OUT_ROWING_TEST;
     let test = power_test(operation, power, interval_ms)?;
     Ok(ThreeMinuteRowingResult {
-        operation,
+        operation: operation.to_string(),
         threshold_power: round4(test.threshold),
         work_above_end_test_power: round4(test.work_above / 1000.0),
         mean_power_first_150_s: round4(test.mean_150),
@@ -1455,18 +1596,25 @@ pub fn three_minute_all_out_rowing_test(
 
 /// The result of `three_minute_all_out_running_test` (supplement 6.4).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ThreeMinuteRunningResult {
-    pub operation: &'static str,
-    /// m/s.
+    /// The operation that made this result: always `three_minute_all_out_running_test`.
+    pub operation: String,
+    /// The end-test speed, in m/s: the distance covered in the last 30 s of the
+    /// 180 s test, divided by 30 s. It is the test's estimate of critical speed.
     pub threshold_speed: f64,
-    /// m.
+    /// The distance covered above end-test speed in the first 150 s, in metres: the
+    /// distance over the first 150 s minus `threshold_speed` × 150 s.
     pub distance_above_threshold: f64,
-    /// m/s.
+    /// The mean speed over the first 150 s of the test, in m/s.
     pub mean_speed_first_150_s: f64,
-    /// Start of the fastest stretch between two distance readings.
+    /// Seconds from the test start to the start of the fastest stretch between two
+    /// distance readings. Over 30 s suggests the athlete did not start all out.
     pub highest_reading_time_s: f64,
-    /// m/s.
+    /// The mean speed over the first 30 s of the test, in m/s.
     pub mean_first_30_s: f64,
+    /// `mean_first_30_s` divided by `threshold_speed`. A value near 1 means
+    /// the athlete paced the effort, so the test is not valid.
     pub end_test_ratio: f64,
 }
 
@@ -1505,7 +1653,7 @@ pub fn three_minute_all_out_running_test(
         }
     }
     Ok(ThreeMinuteRunningResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(threshold),
         distance_above_threshold: round4(capacity),
         mean_speed_first_150_s: round4(mean_150),
@@ -1523,22 +1671,32 @@ pub fn three_minute_all_out_running_test(
 /// its elapsed time, and its start instant.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Swim {
+    /// The swim's distance in metres. It must be exactly 400 for the 400 m
+    /// swim and exactly 200 for the 200 m swim.
     pub distance_m: f64,
+    /// The swim's elapsed time in seconds. It must be more than 0.
     pub elapsed_s: f64,
+    /// When the swim started, in milliseconds since 1970-01-01 UTC. The two
+    /// swims must start no more than 7 days apart.
     pub start_ms: i64,
 }
 
 /// The result of `critical_swim_speed_400_and_200_m` (supplement 8.1).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct CriticalSwimSpeedResult {
-    pub operation: &'static str,
-    /// m/s.
+    /// The operation that made this result: always `critical_swim_speed_400_and_200_m`.
+    pub operation: String,
+    /// The critical swim speed, in m/s: 200 m divided by the 400 m time minus
+    /// the 200 m time.
     pub threshold_speed: f64,
-    /// m. Stays in the calculation result only.
+    /// The distance that can be covered above critical swim speed (`D′`), in metres:
+    /// 400 m minus `threshold_speed` × the 400 m time. It was not reliable in studies,
+    /// so it stays in the calculation result and is never saved.
     pub distance_above_threshold: f64,
-    /// s.
+    /// The elapsed time of the 400 m swim, in seconds.
     pub time_400_m: f64,
-    /// s.
+    /// The elapsed time of the 200 m swim, in seconds.
     pub time_200_m: f64,
 }
 
@@ -1574,7 +1732,7 @@ pub fn critical_swim_speed_400_and_200_m(
     let threshold = (400.0 - 200.0) / (t400 - t200);
     let capacity = 400.0 - threshold * t400;
     Ok(CriticalSwimSpeedResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(threshold),
         distance_above_threshold: round4(capacity),
         time_400_m: round4(t400),
@@ -1584,17 +1742,23 @@ pub fn critical_swim_speed_400_and_200_m(
 
 /// The result of `thirty_minute_running_time_trial` (supplement 8.2).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ThirtyMinuteTimeTrialResult {
-    pub operation: &'static str,
-    /// m/s.
+    /// The operation that made this result: always `thirty_minute_running_time_trial`.
+    pub operation: String,
+    /// The threshold speed, in m/s: the distance covered in the 30 minutes
+    /// divided by 1800 s.
     pub threshold_speed: f64,
-    /// bpm.
+    /// The threshold heart rate, in beats per minute: the time-weighted
+    /// mean heart rate over the whole 30 minutes.
     pub threshold_heart_rate: f64,
-    /// m.
+    /// The distance covered in the 30 minutes, in metres.
     pub distance_30_min: f64,
-    /// bpm.
+    /// The time-weighted mean heart rate over the first 10 minutes, in beats per
+    /// minute. With `heart_rate_last_20_min`, it shows how far heart rate rose.
     pub heart_rate_first_10_min: f64,
-    /// bpm.
+    /// The time-weighted mean heart rate over the last 20 minutes, in
+    /// beats per minute.
     pub heart_rate_last_20_min: f64,
 }
 
@@ -1621,7 +1785,7 @@ pub fn thirty_minute_running_time_trial(
     let last_20 = covered_integral(&sorted, heart_rate_interval_ms, 600_000, 1_800_000).ok_or_else(gap)?;
     let covered = series.reading_at(1_800_000) - series.reading_at(0);
     Ok(ThirtyMinuteTimeTrialResult {
-        operation,
+        operation: operation.to_string(),
         threshold_speed: round4(covered / 1800.0),
         threshold_heart_rate: round4(whole / 1800.0),
         distance_30_min: round4(covered),
@@ -1634,26 +1798,63 @@ pub fn thirty_minute_running_time_trial(
 // Peak power
 // ---------------------------------------------------------------------------
 
+/// One reading in a result: milliseconds from the recording's start, and the
+/// value. It is written as a two-item list, `[offset_ms, value]`, as the
+/// published results have always been.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(into = "(i64, f64)")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct TimedReading {
+    /// Milliseconds from the recording's start.
+    pub offset_ms: i64,
+    /// The reading's value, such as power in watts.
+    pub value: f64,
+}
+
+impl From<TimedReading> for (i64, f64) {
+    fn from(reading: TimedReading) -> Self {
+        (reading.offset_ms, reading.value)
+    }
+}
+
+impl From<(i64, f64)> for TimedReading {
+    fn from((offset_ms, value): (i64, f64)) -> Self {
+        TimedReading { offset_ms, value }
+    }
+}
+
 /// One power recording in the window: `(offset_ms, watts)` and its interval.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PowerRecording {
+    /// The power readings, each as `(offset_ms, watts)`: milliseconds from the
+    /// recording's start, and the power.
     pub readings: Vec<(i64, f64)>,
+    /// The recording interval in milliseconds. Each reading counts until the
+    /// next reading or for this long, whichever is shorter. A recording with
+    /// an interval of 0 or less is skipped.
     pub interval_ms: i64,
 }
 
 /// The result of `best_1_second_power` or `best_5_second_power` (supplement 9.1).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PeakPowerResult {
-    pub operation: &'static str,
-    /// W.
+    /// The operation that made this result: `best_1_second_power` or
+    /// `best_5_second_power`.
+    pub operation: String,
+    /// The highest mean power over 1 second or 5 seconds in the recordings, in
+    /// watts.
     pub peak_power: f64,
-    /// The index of the recording in the input list.
-    pub recording_index: usize,
-    /// The effort's range `[start_offset_ms, end_offset_ms)`.
+    /// The position in the input list of the recording that holds the best
+    /// effort, counting from 0.
+    pub recording_index: u64,
+    /// Where the effort starts, in milliseconds from the recording's start.
     pub start_offset_ms: i64,
+    /// Where the effort ends, in milliseconds from the recording's start.
+    /// The effort runs up to this time, not including it.
     pub end_offset_ms: i64,
     /// The readings from 5 s before the effort to 5 s after it.
-    pub readings_around_best: Vec<(i64, f64)>,
+    pub readings_around_best: Vec<crate::thresholds::TimedReading>,
 }
 
 fn best_power(
@@ -1690,11 +1891,12 @@ fn best_power(
         .iter()
         .copied()
         .filter(|reading| reading.0 >= start - 5000 && reading.0 < end + 5000)
+        .map(TimedReading::from)
         .collect();
     Ok(PeakPowerResult {
-        operation,
+        operation: operation.to_string(),
         peak_power: round4(peak),
-        recording_index: index,
+        recording_index: index as u64,
         start_offset_ms: start,
         end_offset_ms: end,
         readings_around_best,
@@ -1717,10 +1919,18 @@ pub fn best_5_second_power(recordings: &[PowerRecording]) -> Result<PeakPowerRes
 
 /// The result of `age_formula_208_minus_0_7_age` (maximum heart-rate study 8.1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct AgeFormulaResult {
-    pub operation: &'static str,
+    /// The operation that made this result: always `age_formula_208_minus_0_7_age`.
+    pub operation: String,
+    /// The estimated maximum heart rate in beats per minute:
+    /// 208 − 0.7 × age, rounded half up to a whole number.
     pub maximum_heart_rate_bpm: i64,
+    /// The age used, in years: the estimate's year minus the birth year. It
+    /// can be one year high, because only the years are compared.
     pub age_years: i64,
+    /// How far the formula is typically off, in beats per minute.
+    /// Always 10.
     pub typical_error_bpm: i64,
 }
 
@@ -1728,12 +1938,20 @@ pub struct AgeFormulaResult {
 /// `missing: ["birth_year"]`) or `age_outside_source_range`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AgeFormulaRefusal {
+    /// The operation that refused: always `age_formula_208_minus_0_7_age`.
     pub operation: &'static str,
+    /// Why there is no value: `missing` when the birth year is absent, or
+    /// `age_outside_source_range` when the age is outside 18 to 80.
     pub reason: &'static str,
+    /// The inputs that were absent: `["birth_year"]` when `reason` is
+    /// `missing`. Empty otherwise.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<&'static str>,
+    /// The age in years, when it is outside 18 to 80. Absent when the birth
+    /// year is missing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub age_years: Option<i64>,
+    /// A plain sentence that says why there is no value.
     pub message: String,
 }
 
@@ -1765,7 +1983,7 @@ pub fn age_formula_208_minus_0_7_age(
     }
     let tenths = 2080 - 7 * age;
     Ok(AgeFormulaResult {
-        operation,
+        operation: operation.to_string(),
         maximum_heart_rate_bpm: (tenths + 5).div_euclid(10),
         age_years: age,
         typical_error_bpm: 10,
@@ -1777,54 +1995,95 @@ pub fn age_formula_208_minus_0_7_age(
 /// no step-rate recording.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct HeartRateRecording {
+    /// The ID of the workout record the readings belong to.
     pub workout: String,
+    /// The ID of the record that holds the heart-rate readings: a device
+    /// recording, or the workout itself when the readings are stored on it.
     pub recording: String,
-    /// The workout's start instant; a tie between workouts goes to the latest.
+    /// When the workout started, in milliseconds since 1970-01-01 UTC. When two
+    /// workouts hold the same highest value, the one that started later is
+    /// reported.
     pub workout_start_ms: i64,
     /// The workout's start date in the athlete's time zone.
     #[serde(serialize_with = "serialize_date")]
     pub workout_date: NaiveDate,
+    /// The workout's sport, such as `running`. The step-rate check runs only
+    /// for `running`.
     pub sport: String,
+    /// The heart-rate readings, each as `(offset_ms, bpm)`. Readings below 30
+    /// or above 250 beats per minute are ignored.
     pub heart_rate: Vec<(i64, f64)>,
+    /// The step-rate readings, each as `(offset_ms, steps per minute)`. Empty
+    /// when the workout has no step-rate recording.
     pub step_rate: Vec<(i64, f64)>,
 }
 
 /// Where the held value was found.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HeldHeartRateFound {
+    /// The ID of the workout the held value came from.
     pub workout: String,
+    /// The ID of the record that holds those heart-rate readings: a device
+    /// recording, or the workout itself when the readings are stored on it.
     pub recording: String,
     /// Seconds into the workout at the start of the run.
     pub time_s: f64,
+    /// The workout's sport, such as `running`.
     pub sport: String,
 }
 
 /// A run left out because it matched the step rate.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ExcludedRun {
+    /// The ID of the workout the run was in.
     pub workout: String,
+    /// Seconds into the workout at the start of the run.
     pub time_s: f64,
+    /// The run's held value in beats per minute: its lowest reading.
     pub value_bpm: f64,
-    pub reason: &'static str,
+    /// Why the run was left out: always `matches_step_rate`. Every reading in
+    /// the run was within 2 of the nearest step-rate reading, so the watch was
+    /// probably counting steps.
+    pub reason: String,
 }
 
 /// The result of `highest_heart_rate_held_5_s` (maximum heart-rate study 8.2).
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HeldHeartRateResult {
-    pub operation: &'static str,
+    /// The operation that made this result: always `highest_heart_rate_held_5_s`.
+    pub operation: String,
+    /// The highest heart rate held for 5 seconds, in beats per minute.
+    /// The true maximum is at least this value. Absent when no value held
+    /// for 5 seconds was found.
     pub maximum_heart_rate_bpm: Option<f64>,
+    /// True when `maximum_heart_rate_bpm` is present. A held value is a lower
+    /// bound, because ordinary sessions rarely reach the true maximum.
     pub lower_bound: bool,
+    /// Where the held value was found. Absent when there is no held value.
     pub found_in: Option<HeldHeartRateFound>,
+    /// The highest single heart-rate reading in the workouts read, in beats per
+    /// minute. Readings below 30 or above 250 are ignored. Absent when there
+    /// were no readings.
     pub highest_single_reading_bpm: Option<f64>,
-    pub workouts_read: usize,
-    pub workouts_with_runs: usize,
+    /// The number of distinct workouts in the window, and of the chosen sport
+    /// when one was given, whose heart-rate readings were read.
+    pub workouts_read: u64,
+    /// The number of those workouts with at least one value held for 5
+    /// seconds that was not left out for matching the step rate.
+    pub workouts_with_runs: u64,
+    /// Runs left out because they matched the step rate.
     pub excluded: Vec<ExcludedRun>,
+    /// What the estimate lacked: `["held_heart_rate_readings"]` when no value
+    /// was held for 5 seconds. Empty when a value was found.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub missing: Vec<&'static str>,
-    #[serde(serialize_with = "serialize_date")]
-    pub period_start: NaiveDate,
-    #[serde(serialize_with = "serialize_date")]
-    pub period_end: NaiveDate,
+    pub missing: Vec<String>,
+    /// The first day of the window, `YYYY-MM-DD`: 365 days before `period_end`.
+    pub period_start: String,
+    /// The last day of the window, `YYYY-MM-DD`: the date the estimate is for.
+    pub period_end: String,
 }
 
 const HOLD_MS: i64 = 5000;
@@ -1905,7 +2164,7 @@ pub fn highest_heart_rate_held_5_s(
                     workout: recording.workout.clone(),
                     time_s: start as f64 / 1000.0,
                     value_bpm: held,
-                    reason: "matches_step_rate",
+                    reason: "matches_step_rate".to_string(),
                 });
                 continue;
             }
@@ -1940,17 +2199,17 @@ pub fn highest_heart_rate_held_5_s(
         None => (None, None),
     };
     HeldHeartRateResult {
-        operation: HIGHEST_HEART_RATE_HELD_5_S,
+        operation: HIGHEST_HEART_RATE_HELD_5_S.to_string(),
         lower_bound: maximum.is_some(),
-        missing: if maximum.is_none() { vec!["held_heart_rate_readings"] } else { Vec::new() },
+        missing: if maximum.is_none() { vec!["held_heart_rate_readings".to_string()] } else { Vec::new() },
         maximum_heart_rate_bpm: maximum,
         found_in,
         highest_single_reading_bpm: highest_single,
-        workouts_read: workouts_read.len(),
-        workouts_with_runs: workouts_with_runs.len(),
+        workouts_read: workouts_read.len() as u64,
+        workouts_with_runs: workouts_with_runs.len() as u64,
         excluded,
-        period_start,
-        period_end: date,
+        period_start: period_start.format("%Y-%m-%d").to_string(),
+        period_end: date.format("%Y-%m-%d").to_string(),
     }
 }
 
@@ -2372,8 +2631,8 @@ mod tests {
         let five = best_5_second_power(&recordings).unwrap();
         assert_eq!(five.peak_power, 1154.0);
         assert_eq!((five.start_offset_ms, five.end_offset_ms), (3000, 8000));
-        assert_eq!(five.readings_around_best.first(), Some(&(0, 300.0)));
-        assert_eq!(five.readings_around_best.last(), Some(&(11_000, 300.0)));
+        assert_eq!(five.readings_around_best.first(), Some(&TimedReading::from((0, 300.0))));
+        assert_eq!(five.readings_around_best.last(), Some(&TimedReading::from((11_000, 300.0))));
     }
 
     #[test]
@@ -2464,11 +2723,11 @@ mod tests {
                 workout: "workout-3".to_string(),
                 time_s: 0.0,
                 value_bpm: 188.0,
-                reason: "matches_step_rate",
+                reason: "matches_step_rate".to_string(),
             }]
         );
-        assert_eq!(result.period_start, date("2025-11-27"));
-        assert_eq!(result.period_end, date("2026-11-27"));
+        assert_eq!(result.period_start, "2025-11-27");
+        assert_eq!(result.period_end, "2026-11-27");
         assert!(result.missing.is_empty());
     }
 

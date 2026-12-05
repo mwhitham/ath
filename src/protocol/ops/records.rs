@@ -125,7 +125,7 @@ fn apply_with_files(call: &mut Call<'_>, changes: Changes) -> Result<crate::stor
         let bytes = file
             .get("bytes_base64")
             .and_then(Value::as_str)
-            .and_then(super::prediction::base64_decode)
+            .and_then(super::base64_decode)
             .ok_or_else(|| Failure::Input("attachments[].bytes_base64 must be base64 text".into()))?;
         prepared.push(crate::package::attachments::PreparedAttachment::from_parts(
             store, record_id, created_at, changed_by, data, bytes,
@@ -238,7 +238,7 @@ fn corrected(
         }
         (None, true) => {
             if let Some(existing) = &current.extensions {
-                candidate.insert("extensions".into(), Value::Object(existing.clone()));
+                candidate.insert("extensions".into(), Value::Object(existing.0.clone()));
             }
         }
         (None, false) => {}
