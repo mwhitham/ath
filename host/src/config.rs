@@ -27,7 +27,7 @@ pub struct Config {
     pub open_enrollment: bool,
     #[serde(default)]
     pub limits: Limits,
-    /// The age at which a guardian's control passes to the athlete (D345). Set it
+    /// The age at which a guardian's control passes to the athlete (D346). Set it
     /// by local law; it is often between 13 and 18.
     #[serde(default = "Config::default_guardian_age")]
     pub guardian_age: u32,
@@ -101,7 +101,7 @@ pub struct SignInConfig {
     /// token to is accepted; grants still name the client.
     #[serde(default)]
     pub allowed_clients: Vec<String>,
-    /// Client IDs that are services, such as a sync service (D343). A token issued
+    /// Client IDs that are services, such as a sync service (D344). A token issued
     /// to one of them signs in as that service, never as a person.
     #[serde(default)]
     pub service_clients: Vec<String>,

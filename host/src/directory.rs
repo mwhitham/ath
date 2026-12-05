@@ -1,6 +1,6 @@
 //! The host's directory: signed-in people and services, the athlete records they
 //! own, grant offers, grants, app approvals, guardians, the access log, notices,
-//! and invitations (D256, D260, D262, D338–D346). It is a separate database from
+//! and invitations (D256, D260, D262, D339–D347). It is a separate database from
 //! every athlete's record. Grants are history-free host state; the record keeps
 //! only authorship (D255).
 
@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS transfers (
 
 /// The directory step this host writes. Step 2 is 3.2.0's: the new grant
 /// shape, app approvals, service grants, the access log, guardians, notices, and
-/// review dates (D338–D346).
+/// review dates (D339–D347).
 pub const DIRECTORY_STEP: i64 = 2;
 
 const STEP_2: &str = "
@@ -211,18 +211,18 @@ pub struct Grant {
     /// The recipient: a person or, for a service grant, the service.
     pub coach_principal_id: String,
     pub client_id: String,
-    /// The 3.0.0 permission names whose reach `access` fully holds (D347).
+    /// The 3.0.0 permission names whose reach `access` fully holds (D348).
     pub permissions: Vec<Permission>,
     pub coach_label: Option<String>,
     pub created_at: String,
     pub revoked_at: Option<String>,
     pub recipient_kind: RecipientKind,
-    /// What the recipient may see and do (D338).
+    /// What the recipient may see and do (D339).
     pub access: Vec<CategoryPermission>,
     pub ends_at: Option<String>,
-    /// For a service grant: the providers the service fetches (D343).
+    /// For a service grant: the providers the service fetches (D344).
     pub providers: Vec<String>,
-    /// For a service grant: the service serves this athlete only (D353).
+    /// For a service grant: the service serves this athlete only (D354).
     pub single_athlete: bool,
 }
 
@@ -250,7 +250,7 @@ impl Grant {
     }
 }
 
-/// An app the owner has used with one record (D270, D342). The app that creates a
+/// An app the owner has used with one record (D270, D343). The app that creates a
 /// record, and every app connected before 3.2.0, is a main app with the whole
 /// record. Another app reads only what the athlete approved.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -378,7 +378,7 @@ fn parse_access(text: &str) -> Vec<CategoryPermission> {
     serde_json::from_str(text).unwrap_or_default()
 }
 
-/// The 3.0.0 names a set of category permissions fully holds (D347).
+/// The 3.0.0 names a set of category permissions fully holds (D348).
 pub fn legacy_names(access: &[CategoryPermission]) -> Vec<Permission> {
     legacy_names_held(access).into_iter().filter_map(Permission::parse).collect()
 }
@@ -457,7 +457,7 @@ impl Directory {
     /// Bring the directory to [`DIRECTORY_STEP`] in one transaction. Step 2
     /// converts every grant to the new shape with the same reach and an
     /// all-history window, and makes every app connected so far a main app
-    /// (D338, D342).
+    /// (D339, D343).
     async fn upgrade(&self) -> DbResult<()> {
         if self.step().await? >= DIRECTORY_STEP {
             return Ok(());
@@ -595,7 +595,7 @@ impl Directory {
         Ok(rows.iter().map(athlete).collect())
     }
 
-    /// How the owner's app `client_id` stands with `resource_id` (D270, D342). An app
+    /// How the owner's app `client_id` stands with `resource_id` (D270, D343). An app
     /// is recorded on its first use. It is a main app when the record has no
     /// connected main app yet, such as the app that creates the record; otherwise
     /// it reads only what the athlete approves. A disconnected app is refused.
@@ -665,7 +665,7 @@ impl Directory {
         Ok(Some(changed == 1 || self.app(resource_id, client_id).await?.is_some_and(|app| app.main == main)))
     }
 
-    /// Record what an app asks for (D342). It takes effect only when approved.
+    /// Record what an app asks for (D343). It takes effect only when approved.
     pub async fn request_app_access(
         &self,
         resource_id: &str,
@@ -683,7 +683,7 @@ impl Directory {
     }
 
     /// Approve what an app may see and do: the athlete's choice, which may trim
-    /// the request (D342).
+    /// the request (D343).
     pub async fn approve_app(
         &self,
         resource_id: &str,
@@ -809,7 +809,7 @@ impl Directory {
 
     /// A grant offer for one athlete's record: what the coach may see and do, the
     /// app it must be accepted through, a label the athlete gave the coach, and an
-    /// optional end date (D338, D344).
+    /// optional end date (D339, D345).
     #[allow(clippy::too_many_arguments)]
     pub async fn create_grant_offer(
         &self,
@@ -891,7 +891,7 @@ impl Directory {
     }
 
     /// A grant to a service: add measured data in `access`'s categories for the
-    /// providers it names (D343).
+    /// providers it names (D344).
     #[allow(clippy::too_many_arguments)]
     pub async fn create_service_grant(
         &self,
@@ -999,7 +999,7 @@ impl Directory {
     }
 
     /// Replace an active grant's access and end date. The caller has checked that
-    /// nothing widens (D347). True when it changed.
+    /// nothing widens (D348). True when it changed.
     pub async fn set_access(
         &self,
         resource_id: &str,
@@ -1024,7 +1024,7 @@ impl Directory {
         Ok(changed == 1)
     }
 
-    /// Active service grants for one record (D343).
+    /// Active service grants for one record (D344).
     pub async fn service_grants(&self, resource_id: &str) -> DbResult<Vec<Grant>> {
         let rows = self
             .db
@@ -1326,7 +1326,7 @@ impl Directory {
     }
 }
 
-/// Reads one recipient made of one category on one day (D344).
+/// Reads one recipient made of one category on one day (D345).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AccessLogEntry {
     pub recipient_kind: String,
@@ -1338,7 +1338,7 @@ pub struct AccessLogEntry {
     pub last_read_at: String,
 }
 
-/// A guardian of one record (D345).
+/// A guardian of one record (D346).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Guardian {
     pub resource_id: String,
@@ -1357,7 +1357,7 @@ impl Guardian {
 }
 
 /// Something the owner is told: a coach changed or withdrew a record, or a
-/// guardian's setup passed to the athlete (D345, D346).
+/// guardian's setup passed to the athlete (D346, D347).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Notice {
     pub notice_id: String,
@@ -1369,7 +1369,7 @@ pub struct Notice {
     pub created_at: String,
 }
 
-/// What a service reported about one provider connection (D343).
+/// What a service reported about one provider connection (D344).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ConnectionStatus {
     pub grant_id: String,
@@ -1390,7 +1390,7 @@ fn guardian(row: &Row) -> Guardian {
 }
 
 impl Directory {
-    /// Count one recipient's read of some categories today (D344).
+    /// Count one recipient's read of some categories today (D345).
     pub async fn log_reads(
         &self,
         resource_id: &str,
@@ -1448,7 +1448,7 @@ impl Directory {
             .collect())
     }
 
-    /// An invitation for a guardian, used once (D345). Only the day control
+    /// An invitation for a guardian, used once (D346). Only the day control
     /// passes is kept.
     pub async fn create_guardian_invitation(
         &self,
@@ -1540,7 +1540,7 @@ impl Directory {
         Ok(passed)
     }
 
-    /// Tell the owner something (D345, D346).
+    /// Tell the owner something (D346, D347).
     pub async fn add_notice(
         &self,
         resource_id: &str,
@@ -1592,7 +1592,7 @@ impl Directory {
             .collect())
     }
 
-    /// When the record's access was last reviewed (D344).
+    /// When the record's access was last reviewed (D345).
     pub async fn last_review(&self, resource_id: &str) -> DbResult<Option<String>> {
         let rows = self
             .db
@@ -1614,7 +1614,7 @@ impl Directory {
         Ok(now)
     }
 
-    /// Record what a service says about one provider connection (D343).
+    /// Record what a service says about one provider connection (D344).
     pub async fn set_connection_status(
         &self,
         resource_id: &str,

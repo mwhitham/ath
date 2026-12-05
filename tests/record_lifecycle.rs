@@ -116,7 +116,7 @@ fn revisions_for(record_type: RecordType, demo: &Value) -> (Value, Value) {
         MeasurementSample => base["provider_reporting_periods"] = json!([period("cycle-2026-08-09")]),
         WorkoutSession => {
             // From 3.2.0 a route saved inside a workout moves into recordings
-            // in the same write (D349), so the workout's child rows here are
+            // in the same write (D350), so the workout's child rows here are
             // its segments. `tests/routes_as_recordings.rs` covers the move.
             push(&mut base, &["segments"], json!({ "label": "Cooldown", "source_reported_summaries": [] }));
         }

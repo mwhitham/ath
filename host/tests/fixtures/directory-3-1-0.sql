@@ -1,6 +1,6 @@
 -- A host directory as 3.1.0 wrote it: one athlete, a coach grant with four of
 -- the seven 3.0.0 permissions, and two apps. Every value is invented. The
--- 3.2.0 host converts it on open (D338, D342).
+-- 3.2.0 host converts it on open (D339, D343).
 CREATE TABLE IF NOT EXISTS host_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

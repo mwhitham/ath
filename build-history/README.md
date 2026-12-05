@@ -57,7 +57,7 @@ stay reserved, so they are never reused.
   2.1.1 keeps the same rebuild without its JavaScript removals (D208, D209).
 - [The 2.2.0 Open Wearables pull plan](v3.2.0/appendix/draft-2.2.0/spec.md) proposed
   D272–D289. It was not approved. Version 3.2.0 reads each provider directly instead
-  (D337).
+  (D338).
 
 ## Why
 

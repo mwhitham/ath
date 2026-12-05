@@ -1,5 +1,5 @@
 //! Names that importers and mapping files create, with their categories
-//! (D359).
+//! (D360).
 //!
 //! A provider summary is classified by `summary_type`, a provider score by
 //! `metric`, a source-reported summary by its `summary_type`, and a supplied
@@ -123,7 +123,7 @@ pub const PROVIDER_SCORES: &[(&str, NameClass)] = &[
     ("stress_level", In(C::DailyRecovery, S)),
     ("body_battery", In(C::DailyRecovery, S)),
     // Oura's readiness, sleep, and activity contributors. The body temperature
-    // contributor comes only from temperature (D339).
+    // contributor comes only from temperature (D340).
     ("readiness_contributor_activity_balance", In(C::DailyRecovery, S)),
     ("readiness_contributor_body_temperature", In(C::Temperature, S)),
     ("readiness_contributor_hrv_balance", In(C::DailyRecovery, S)),
@@ -133,7 +133,7 @@ pub const PROVIDER_SCORES: &[(&str, NameClass)] = &[
     ("readiness_contributor_resting_heart_rate", In(C::DailyRecovery, S)),
     ("readiness_contributor_sleep_balance", In(C::DailyRecovery, S)),
     ("readiness_contributor_sleep_regularity", In(C::DailyRecovery, S)),
-    // Oura's sleep score contributors, from the current membership export (D358).
+    // Oura's sleep score contributors, from the current membership export (D359).
     ("sleep_contributor_deep_sleep", In(C::DailySleep, S)),
     ("sleep_contributor_efficiency", In(C::DailySleep, S)),
     ("sleep_contributor_latency", In(C::DailySleep, S)),

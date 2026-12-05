@@ -1,4 +1,4 @@
-//! The 3.2.0 access routes (D338–D347): what a coach, an app, or a service reads
+//! The 3.2.0 access routes (D339–D348): what a coach, an app, or a service reads
 //! and writes through the core filter, data freshness, service grants, app
 //! approvals, the yearly review, the access log, notices, and guardians.
 
@@ -30,7 +30,7 @@ use crate::shapes::{self, AppView, GrantView, WriteResult};
 // ---- Guardians and reviews ----------------------------------------------------------
 
 /// End every guardianship whose day of control has come, and tell the athlete
-/// what was set up (D345). Every route that changes or reads sharing settings
+/// what was set up (D346). Every route that changes or reads sharing settings
 /// calls it first.
 pub async fn pass_control(state: &AppState, id: &str) -> ApiResult<()> {
     let today = now()[..10].to_string();
@@ -67,7 +67,7 @@ pub async fn pass_control(state: &AppState, id: &str) -> ApiResult<()> {
 }
 
 /// When the yearly access review is due: one year after the last review, or after
-/// the oldest access still in force (D344).
+/// the oldest access still in force (D345).
 pub async fn review_due_at(state: &AppState, id: &str) -> ApiResult<String> {
     let last = state.directory.last_review(id).await.map_err(directory_error)?;
     let base = match last {
@@ -116,7 +116,7 @@ pub(crate) async fn access_review(
     }))
 }
 
-/// Mark the yearly review done, removing anyone named in the same request (D344).
+/// Mark the yearly review done, removing anyone named in the same request (D345).
 pub(crate) async fn complete_review(
     State(state): State<Shared>,
     caller: Caller,
@@ -209,7 +209,7 @@ pub(crate) async fn notices(
     }))
 }
 
-/// Invite a guardian (D345). The birth date is used once, to work out the day
+/// Invite a guardian (D346). The birth date is used once, to work out the day
 /// control passes to the athlete.
 pub(crate) async fn create_guardian_invitation(
     State(state): State<Shared>,
@@ -286,7 +286,7 @@ pub(crate) async fn list_guardians(
     Ok(Json(shapes::GuardianList { guardians: guardians.iter().map(guardian_view).collect() }))
 }
 
-// ---- Apps (D342) -----------------------------------------------------------------------
+// ---- Apps (D343) -----------------------------------------------------------------------
 
 /// The calling app asks for categories. The athlete approves or trims the list
 /// from a main app. Private categories are never offered to an app.
@@ -313,7 +313,7 @@ pub(crate) async fn request_app_access(
     Ok(Json(AppView::new(&app, &caller.client_id)))
 }
 
-/// Approve what an app may see and do (D342).
+/// Approve what an app may see and do (D343).
 pub(crate) async fn approve_app(
     State(state): State<Shared>,
     caller: Caller,
@@ -369,10 +369,10 @@ pub(crate) async fn unmake_main(
     Ok(Json(set_main(&state, &caller, &id, &client_id, false).await?))
 }
 
-// ---- Services (D343) ---------------------------------------------------------------------
+// ---- Services (D344) ---------------------------------------------------------------------
 
 /// Grant a service: add measured data in some categories, for the providers it
-/// names. Garmin needs a service that serves this athlete only (D353).
+/// names. Garmin needs a service that serves this athlete only (D354).
 pub(crate) async fn create_service_grant(
     State(state): State<Shared>,
     caller: Caller,
@@ -443,7 +443,7 @@ pub(crate) async fn list_service_grants(
     Ok(Json(shapes::ServiceGrantList { grants: grants.iter().map(GrantView::from).collect() }))
 }
 
-/// A service says how one provider connection stands (D343).
+/// A service says how one provider connection stands (D344).
 pub(crate) async fn set_connection(
     State(state): State<Shared>,
     caller: Caller,
@@ -484,7 +484,7 @@ pub(crate) async fn my_access(
 }
 
 /// `data_freshness`: when each category the caller may see last arrived, and how
-/// each provider connection stands. No device names (D338, D342, D343).
+/// each provider connection stands. No device names (D339, D343, D344).
 pub(crate) async fn freshness(
     State(state): State<Shared>,
     caller: Caller,
@@ -580,7 +580,7 @@ pub(crate) struct SharedQuery {
     after: Option<String>,
 }
 
-/// The records the caller may see, filtered by the core (D339), oldest first.
+/// The records the caller may see, filtered by the core (D340), oldest first.
 pub(crate) async fn shared_records(
     State(state): State<Shared>,
     caller: Caller,
@@ -653,7 +653,7 @@ pub(crate) async fn shared_record(
     Ok(Json(shapes::SharedRecord { record, revisions }))
 }
 
-/// A recording's readings, when the caller may see the recording (D339).
+/// A recording's readings, when the caller may see the recording (D340).
 pub(crate) async fn shared_recording(
     State(state): State<Shared>,
     caller: Caller,
@@ -696,7 +696,7 @@ pub(crate) async fn shared_recording(
 // ---- Shared writes -----------------------------------------------------------------------
 
 /// Who a write is recorded as, and the data with the host's authorship for a
-/// coach (D255, D346).
+/// coach (D255, D347).
 struct Writer {
     relation: Relation,
     actor: RecordActor,
@@ -784,7 +784,7 @@ fn check(
     .map_err(ApiError::permission_denied)
 }
 
-/// Add a record as a coach, an app, or a service (D342, D343, D346).
+/// Add a record as a coach, an app, or a service (D343, D344, D347).
 pub(crate) async fn add_shared(
     State(state): State<Shared>,
     caller: Caller,
@@ -831,7 +831,7 @@ async fn existing(state: &AppState, id: &str, record_id: &str) -> ApiResult<athl
         .ok_or_else(ApiError::not_found)
 }
 
-/// A service changes or deletes only records it added (D343).
+/// A service changes or deletes only records it added (D344).
 async fn service_owns(state: &AppState, writer: &Writer, id: &str, record_id: &str) -> ApiResult<()> {
     if let Relation::Service(_, grant) = &writer.relation {
         if !state.directory.service_added(id, &grant.grant_id, record_id).await.map_err(directory_error)? {
@@ -841,7 +841,7 @@ async fn service_owns(state: &AppState, writer: &Writer, id: &str, record_id: &s
     Ok(())
 }
 
-/// Tell the owner a coach changed or withdrew a record (D346).
+/// Tell the owner a coach changed or withdrew a record (D347).
 async fn tell_owner(
     state: &AppState,
     writer: &Writer,
@@ -868,7 +868,7 @@ async fn tell_owner(
 }
 
 /// Change a record: a coach changes only what they wrote; a service only what it
-/// added; an app within its categories (D342, D343, D346).
+/// added; an app within its categories (D343, D344, D347).
 pub(crate) async fn change_shared(
     State(state): State<Shared>,
     caller: Caller,
@@ -915,7 +915,7 @@ pub(crate) async fn change_shared(
 }
 
 /// A coach withdraws a record they wrote: a new revision with status
-/// `cancelled`. Every version is kept, and the owner is told (D346).
+/// `cancelled`. Every version is kept, and the owner is told (D347).
 pub(crate) async fn withdraw_shared(
     State(state): State<Shared>,
     caller: Caller,

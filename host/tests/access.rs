@@ -1,4 +1,4 @@
-//! Data categories on the host (3.2.0 spec section 4, D338–D347), with invented
+//! Data categories on the host (3.2.0 spec section 4, D339–D348), with invented
 //! records. Each of the seven gaps of issue 76 has a test here that failed on
 //! 3.1.0.
 
@@ -326,7 +326,7 @@ fn gap_7_the_documents_describe_the_categories() {
 // ---- Conversion ----------------------------------------------------------------------
 
 /// A directory written before 3.2.0 converts every grant with the same reach,
-/// and every connected app becomes a main app (D338, D342).
+/// and every connected app becomes a main app (D339, D343).
 #[test]
 fn existing_grants_convert_with_the_same_reach() {
     let folder = temporary("ath-host-directory-");
@@ -565,7 +565,7 @@ fn a_service_adds_measured_data_in_its_categories_and_reads_only_freshness() {
     assert_eq!(granted.status, 201, "{}", granted.json);
     let listed = call("GET", &url(&host, &id, "/service-grants"), &owner, None, None);
     assert_eq!(listed.json["grants"][0]["providers"], json!(["polar"]));
-    // `ath sync on` reads this same answer to refuse a provider a service fetches (D355).
+    // `ath sync on` reads this same answer to refuse a provider a service fetches (D356).
     let now = chrono::Utc::now().timestamp();
     assert_eq!(athleticstandard::runtime::connect::providers_from_grants(&listed.json, now), ["polar"]);
 

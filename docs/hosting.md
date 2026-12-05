@@ -13,7 +13,7 @@ large writes in pieces, `ath-host migrate`, the sync routes `ath` uses (D313), a
 the test kit (D314). Version [3.2.0](../build-history/v3.2.0/spec.md) replaces the
 seven permissions with data categories, one access filter for every recipient, app
 approvals, service grants, data windows, end dates, a yearly review, an access log,
-and guardians (D338–D347). The categories are listed in
+and guardians (D339–D348). The categories are listed in
 [`docs/data-categories.md`](data-categories.md).
 
 ## 1. What ath-host is and is not
@@ -804,13 +804,13 @@ with browser sign-in for owners and coaches (D330).
   - **Anyone**: no token needed.
   - **Signed in**: any accepted token.
   - **Owner**: the person who owns the record, through a main app they have not
-    disconnected from that record (D342). The owner through an app that is not a main
+    disconnected from that record (D343). The owner through an app that is not a main
     app gets `403 app_limited` on these routes.
   - **Owner through any app**: the owner through any app that is not disconnected.
   - **Controller**: the owner through a main app or, while a guardian has control,
     the guardian (section 8.8). The owner then gets `403 guardian_control`.
   - **Recipient**: the owner through any app, a coach, or a service. What each one
-    sees goes through the core filter (D339).
+    sees goes through the core filter (D340).
   - **Coach**: a person with an active grant for the record, through the app that
     made the request.
   - **Service**: a client named in `service_clients` with an active service grant
@@ -881,7 +881,7 @@ itself, such as a malformed query, an unknown route, or a body that is too large
 ### 7.4 Owner routes
 
 These routes need the whole record, so the owner calls them through a main app
-(D342). While a record is frozen or staged for a move, every write below gets
+(D343). While a record is frozen or staged for a move, every write below gets
 `409 host_moving`. Reads still work. A staged record accepts only its package.
 
 | Method and path | Request | Response |
@@ -917,7 +917,7 @@ Section 8 explains what these do.
 | `PUT /v1/athletes/{id}/grants/{grant_id}/permissions` | Controller | `permissions`: the 3.0.0 names to keep. Each must already be in the grant. | `grant` and `access_epoch`. Only the categories the kept names cover stay. A name the grant does not hold gets `422 refused`; adding one needs a new offer. A coach write already waiting fails. |
 | `PUT /v1/athletes/{id}/grants/{grant_id}/access` | Controller | `access`, optional `ends_at`. | `grant` and `access_epoch`. Nothing may widen: a higher level, another operation, a wider window, a later end date, or no end date where there was one gets `422 refused`. |
 | `POST /v1/athletes/{id}/service-grants` | Controller | `client_id` (a service in `service_clients`), `access` (categories with `add`, and `change` and `delete` where the provider can send a newer version or a deletion), `providers`, optional `single_athlete`, optional `label`. | `201`: the grant. `data_freshness` is added. A permission with `read` gets `422 refused`. Garmin needs `single_athlete` (section 8.5). |
-| `GET /v1/athletes/{id}/service-grants` | Controller | None | `grants`: the active service grants, with the providers each service fetches. `ath sync` reads it (D355). |
+| `GET /v1/athletes/{id}/service-grants` | Controller | None | `grants`: the active service grants, with the providers each service fetches. `ath sync` reads it (D356). |
 | `GET /v1/athletes/{id}/access-review` | Controller | None | `due_at`, `reviewed_at`, and who can see what: active `grants` and connected `apps` (section 8.6). |
 | `POST /v1/athletes/{id}/access-review` | Controller | Optional `revoke_grants` and `disconnect_apps`. An empty body is allowed. | The review, after revoking and disconnecting. The next review is due a year later. |
 | `GET /v1/athletes/{id}/access-log?from=<day>&to=<day>` | Controller | Both optional: the default is the last 90 days. | `entries`: reads counted by recipient, client, category, and day, newest day first (section 8.7). |
@@ -937,7 +937,7 @@ Section 8 explains what these do.
 ### 7.6 Recipient and coach routes
 
 The recipient routes serve the owner through any app, a coach, and a service. Every
-record, revision, and reading they return goes through the core filter (D339): a part
+record, revision, and reading they return goes through the core filter (D340): a part
 the caller may not see is left out, so a filtered record can lack a field the full
 record requires. Reads are counted in the access log (section 8.7).
 
@@ -958,7 +958,7 @@ record requires. Reads are counted in the access log (section 8.7).
 | `GET /v1/athletes/{id}/workouts/{record_id}` | Coach with `completed_workouts` | None | `record`: the workout, filtered, and `recordings`: each of its device recordings the coach may see, with `record_id`, `revision`, `quantity`, `unit`, `start_at`, `end_at`, and `reading_count`. A route needs `location`. |
 | `GET /v1/athletes/{id}/recordings/{record_id}` | Coach | None | `record_id`, `revision`, `start_at`, `offsets_ms`, and `values`: the current readings. A recording the coach may not see, such as all-day heart rate without `continuous_heart` or a route without `location`, gets `403 permission_denied`. |
 | `GET /v1/athletes/{id}/problem-reports` | Coach with `injury_illness` | None | `records`: current injury and illness reports, oldest first, filtered. |
-| `GET /v1/athletes/{id}/training-setup` | Coach with `planned_workouts`, `goals_and_events`, or `training_performance` | None | `records`: current goals, events, intensity references, training plans, planned sessions, and saved calculation results the coach may see, oldest first. A saved calculation shows only when the coach may see every input (D340). |
+| `GET /v1/athletes/{id}/training-setup` | Coach with `planned_workouts`, `goals_and_events`, or `training_performance` | None | `records`: current goals, events, intensity references, training plans, planned sessions, and saved calculation results the coach may see, oldest first. A saved calculation shows only when the coach may see every input (D341). |
 | `POST /v1/athletes/{id}/programming` | Coach with `add` on the record's category | `record_type`: `intensity_reference`, `event`, or `approval`; `data` without `authorship`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. An approval may name only training plans and planned sessions; anything else gets `422 refused`. |
 | `POST /v1/athletes/{id}/notes` | Coach with `add` on `coaching_notes` | `note`, optional `title`, `applies_from`, `applies_to`, and `evidence`: a list of `record_id` and `revision`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. Each evidence item must be the current revision of a workout the coach may see. |
 | `POST /v1/athletes/{id}/programs` | Coach with `add` on `planned_workouts` | `plan`: training plan data. `sessions`: a list of planned session data. Neither may contain `authorship`. A session may not contain `training_plan_id`, `completion_status`, or `completed_workout_session_id`. `Idempotency-Key` required. | `201`: `database_revision` and `records`: the plan, then its sessions. |
@@ -1013,9 +1013,9 @@ version to keep (D91). The library's `package::sync` module does all of this.
 
 ## 8. Grants and revocation
 
-The athlete decides who sees what (D262, D338). The owner always sees the whole
+The athlete decides who sees what (D262, D339). The owner always sees the whole
 record. Everything a coach, an app, or a service reads goes through one filter in the
-core, the same one `ath export --share` and the npm client use (D339).
+core, the same one `ath export --share` and the npm client use (D340).
 
 ### 8.1 What a permission says
 
@@ -1044,10 +1044,10 @@ Each category has a default sharing level for coaches:
 | Never shared | `account_identity`. |
 
 Anything the classification does not name is unclassified and never shared: a
-supplied field, an extension, or a summary name that the table does not list (D339).
-Free text is `personal_notes`, which is private (D341). A record built from other
+supplied field, an extension, or a summary name that the table does not list (D340).
+Free text is `personal_notes`, which is private (D342). A record built from other
 records, such as a saved calculation, shows only when the recipient may see every
-input's category (D340). A link to a record the recipient cannot see is left out.
+input's category (D341). A link to a record the recipient cannot see is left out.
 
 ### 8.2 Coaches
 
@@ -1062,7 +1062,7 @@ input's category (D340). A link to a record the recipient cannot see is left out
 The athlete can list the offers nobody has accepted yet and cancel one (section 7.5).
 The code itself is shown only once, when the offer is made.
 
-Offers and grants still accept the seven 3.0.0 permission names (D347). Each converts
+Offers and grants still accept the seven 3.0.0 permission names (D348). Each converts
 to categories with the same reach and an all-history window. Grants made before 3.2.0
 convert the same way when the host upgrades its directory.
 
@@ -1081,7 +1081,7 @@ Free text, which 3.0.0 workout details showed, now needs `personal_notes`.
 ### 8.3 What a coach may write
 
 A coach adds coaching notes, training plans, planned sessions, approvals, events,
-and intensity references, with `add` on the record's category (D255, D346). A coach
+and intensity references, with `add` on the record's category (D255, D347). A coach
 changes or withdraws only what they wrote. Every version is kept, and the athlete is
 told through the notices. A coach never touches measured data or athlete reports,
 and never deletes: a withdrawal saves a revision with status `cancelled`. Notes and
@@ -1090,7 +1090,7 @@ plans keep their coach author after the grant ends.
 ### 8.4 Apps
 
 The app that creates a record is its first main app, and every app connected before
-3.2.0 is a main app (D342). A main app has the whole record. Another app the owner
+3.2.0 is a main app (D343). A main app has the whole record. Another app the owner
 signs in with reads only what the athlete approved:
 
 1. The app asks for the categories it needs with `PUT /v1/athletes/{id}/app-request`.
@@ -1106,7 +1106,7 @@ as a main app, and the last connected main app keeps the mark.
 ### 8.5 Services
 
 A service, such as a sync service, signs in as itself: a client named in
-`service_clients` (D343). The athlete grants it `add` on the categories its providers
+`service_clients` (D344). The athlete grants it `add` on the categories its providers
 supply, for the providers it names. The host adds `data_freshness`. A service:
 
 - adds measured data only in its categories;
@@ -1116,13 +1116,13 @@ supply, for the providers it names. The host adds `data_freshness`. A service:
 - never owns a record and never accepts an offer.
 
 Garmin's personal-key terms limit a key to tools the account holder uses for their
-own purposes, so a service grant for Garmin needs `single_athlete` (D353). A provider
-a service fetches is not switched on for `ath sync` (D355).
+own purposes, so a service grant for Garmin needs `single_athlete` (D354). A provider
+a service fetches is not switched on for `ath sync` (D356).
 
 ### 8.6 Windows, end dates, and the yearly review
 
 A new category permission covers the 90 days before the grant plus everything new,
-unless the offer names a window (D344). The athlete can narrow a window or set an
+unless the offer names a window (D345). The athlete can narrow a window or set an
 earlier end date with `PUT /v1/athletes/{id}/grants/{grant_id}/access`; widening needs
 a new offer. A grant can end on a date; a private category always has one.
 
@@ -1139,7 +1139,7 @@ what was read. The owner's own reads are not counted.
 
 ### 8.8 Guardians
 
-A record can name a guardian (D345). The owner invites them with the athlete's birth
+A record can name a guardian (D346). The owner invites them with the athlete's birth
 date; the host keeps only the day control passes, `guardian_age` years after it. Until
 that day the guardian makes offers, approves apps and services, and revokes them, and
 the athlete's own attempt gets `403 guardian_control`. A guardian reads no records. On
@@ -1363,7 +1363,7 @@ What it keeps in `<folder>/<athlete id>/` before it changes anything:
   not changed. The server is then migrated in one transaction, with foreign keys
   off and checked before the commit, and compared row for row with the migrated
   copy. The copy runs the SQL files alone, as the server does. Last, routes stored
-  inside workouts move into position recordings (D349) as one ordinary write, which
+  inside workouts move into position recordings (D350) as one ordinary write, which
   reaches the server as every remote write does. The printed line says how many
   routes moved. The package keeps routes inside their workouts, where they stay
   valid; importing it moves them.

@@ -5,7 +5,7 @@ database already holds into recordings, and adds data categories and access
 permissions. The plan and its decisions are in
 [build-history/v3.2.0](../build-history/v3.2.0/spec.md).
 
-3.2.0 is a minor version (D290, D336). It removes and refuses nothing: every 3.1.0
+3.2.0 is a minor version (D290, D337). It removes and refuses nothing: every 3.1.0
 record, package, and database stays valid, and `workout_session.route` stays in the
 format.
 
@@ -60,7 +60,7 @@ ath import <package> --yes
 ## Routes
 
 From 3.2.0 every GPS route is a `position` device recording linked to its workout
-(D348). When the points have altitude, speed, or distance, each becomes its own
+(D349). When the points have altitude, speed, or distance, each becomes its own
 recording. A recording keeps each point's instant, and its `input_start_timestamp`
 keeps the time text and UTC offset of its first point. When the offset changes
 inside a route, such as when daylight saving time ends during a run, each offset
@@ -77,7 +77,7 @@ way.
   "route point values that no recording holds". A Garmin or Strava report adds a
   left-out line for the file.
 - The kilometre splits and the elevation gain are worked out from the position and
-  altitude readings (D350). An Apple Health workout gets them from its route files,
+  altitude readings (D351). An Apple Health workout gets them from its route files,
   as before. A Garmin, Strava, or FIT workout now gets them too: the splits when it
   has no laps, and the climb when the source states none. Its
   `field_basis.route_summaries` is then `calculated_on_import`.
@@ -89,7 +89,7 @@ every difference in the import output.
 ### Routes you already have
 
 A route stored inside a workout moves into recordings in three places, all with the
-same points, instants, and offsets (D349):
+same points, instants, and offsets (D350):
 
 - **`ath migrate`.** Step 10 moves the route of each current, not deleted workout.
   An Apple Health `Location`'s `altitude` and `speed`, kept with each point, become

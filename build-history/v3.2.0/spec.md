@@ -1,6 +1,6 @@
 # Athletic Standard 3.2.0 — access permissions, routes as recordings, and direct provider connections
 
-Status: **being built; not released.** The decisions are D336–D361 in
+Status: **being built; not released.** The decisions are D337–D362 in
 [decisions.md](decisions.md). Progress is in [progress.md](progress.md).
 
 Version 3.2.0 does three things:
@@ -69,7 +69,7 @@ Not in 3.2.0. These are the next set and have their own issues:
 
 ## 4. Access permissions (#76)
 
-This replaces D315's seven permissions (D338). The rules are in D338–D347.
+This replaces D315's seven permissions (D339). The rules are in D339–D348.
 
 ### 4.1 What a permission says
 
@@ -151,7 +151,7 @@ detail.
 
 1. **One filter, used everywhere data leaves the record.** Host reads for coaches,
    apps, and services; shared copies made by `ath export --share`; and the protocol's
-   `access.filter` operation all call the same core function (D339).
+   `access.filter` operation all call the same core function (D340).
 2. **Classified by record type, field, and name**, not by record type alone. A
    workout's `route` is `location`; its `name` is `personal_notes`; its heart-rate
    samples are `workout_streams`. A provider summary or score is classified by its
@@ -159,14 +159,14 @@ detail.
 3. **Unknown means unclassified.** An unmapped `supplied_fields` key, a new summary or
    score name, an extension key, or a new list value is never shared.
 4. **A test fails** when a closed list value or a model field has no class. Importers
-   and mapping files declare the category of every name they create (D359).
+   and mapping files declare the category of every name they create (D360).
 5. **Derived records take the most sensitive category of their inputs.** Saved
    calculations, predictions and their grades, reviews, approvals, and intensity
    references with evidence are shown only to a recipient who may see every input
-   (D340).
+   (D341).
 6. **Free text is `personal_notes`** unless a field is named as an exception. A record
    whose only content is free text is personal notes as a whole. WHOOP journal answers
-   are such records (D341).
+   are such records (D342).
 7. **No trace.** A link to a record the recipient cannot see is removed: evidence,
    subjects, workout links, and attachment links. A measured record's `source_id`
    stays, because a random ID alone says nothing. A part the recipient cannot see is
@@ -177,7 +177,7 @@ detail.
 
 ### 4.5 Recipients and operations
 
-**Coaches** (D346):
+**Coaches** (D347):
 
 - read per their permissions;
 - add coaching notes, plans, sessions, approvals, events, and intensity references when
@@ -186,14 +186,14 @@ detail.
   athlete told through the owner's notices;
 - never touch measured data or athlete reports (D255).
 
-**Apps** (D342):
+**Apps** (D343):
 
 - list the categories they want when they first connect, and the athlete approves or
   trims the list from a main app;
 - full access only for an app the athlete marks as "my main app";
 - private data is never offered.
 
-**Services** (D343):
+**Services** (D344):
 
 - sign in as themselves, through a client the host names as a service;
 - add measured data only in the categories the athlete granted for the providers the
@@ -206,7 +206,7 @@ detail.
 
 - **Data window.** By default the last 90 days before the grant, plus everything new.
   The athlete can change it per recipient and per category: a start date, all
-  history, or an end date (D344).
+  history, or an end date (D345).
 - **End date.** None by default. Private sharing always has one.
 - **Yearly review.** Once a year after a grant starts or was last reviewed, the host
   marks the record's review as due. An app shows who can see what, with one action to
@@ -217,12 +217,12 @@ detail.
 
 The host records who read what, grouped by recipient, category, and day. The owner
 reads it through `GET /v1/athletes/{id}/access-log`. Apps and services appear the same
-way as coaches (D344).
+way as coaches (D345).
 
 ### 4.8 Guardians
 
 - A record can name a guardian who approves or removes coaches, apps, and services for
-  an athlete under the host's age of control (D345). Until then, those changes come
+  an athlete under the host's age of control (D346). Until then, those changes come
   from the guardian.
 - On the day the athlete reaches that age, control passes to the athlete, who is shown
   everything the guardian set up.
@@ -243,7 +243,7 @@ way as coaches (D344).
 Existing grants convert automatically with the same reach, an all-history data window,
 and no end date. Free text, which leaks through workout details today, needs
 `personal_notes`. The old permission names stay accepted by the host API and are
-converted the same way (D347).
+converted the same way (D348).
 
 ### 4.10 Where it goes
 
@@ -256,15 +256,15 @@ converted the same way (D347).
   migration that converts existing grants.
 - **`host/src/api.rs`**: every recipient read and write goes through the core filter
   and the operation check. The seven coach routes keep their paths and are served by
-  the filter (D347).
+  the filter (D348).
 - **`host/src/auth.rs`**: accept a token that belongs to a service as well as a person.
 - **`host/src/shapes.rs` and `host/src/operations.rs`**: the new shapes and operations.
-  The API description is regenerated into `schema/3.2.0/host-api.json` (D324, D347).
+  The API description is regenerated into `schema/3.2.0/host-api.json` (D324, D348).
 - **`src/`**: `ath export --share <access file>` writes a shared copy through the same
   filter, and the protocol gains `access.categories`, `access.classify`, and
   `access.filter`.
 - **`src/import/` and `mappings/`**: importers and mapping files name a category for
-  every name they create (D359).
+  every name they create (D360).
 - **Docs**: the generated `docs/data-categories.md`, and updates to `SPEC.md` section 9
   and `docs/hosting.md`.
 
@@ -284,7 +284,7 @@ Each fix has a test that failed before it.
 
 ## 5. Routes as position recordings (#69)
 
-The rules are D348–D350.
+The rules are D349–D351.
 
 - Every GPS route is a `position` recording linked to its workout. This replaces D38's
   rule against storing coordinates and the storage part of D175.
@@ -297,7 +297,7 @@ The rules are D348–D350.
 - Splits and elevation gain (D38) are worked out from the position and altitude
   readings by one function in the core, for every reader.
 - `workout_session.route` stays in the format, so every older file, package, and
-  database stays valid (D349). `ath` never writes it. A write that carries it is saved
+  database stays valid (D350). `ath` never writes it. A write that carries it is saved
   as sent and then moved, in the same write, exactly as migration step 10 moves stored
   routes.
 - Migration step 10 moves stored `route` points into recordings with the same points,
@@ -309,12 +309,12 @@ The rules are D348–D350.
 
 ## 6. Provider connections (#79, #53, #73, #26)
 
-The rules are D351–D358 and D360–D361.
+The rules are D352–D359 and D361–D362.
 
 ### 6.1 Who syncs and who does not
 
 One provider table in Rust holds each provider's row. It generates both
-[`docs/sync.md`](../../docs/sync.md) and `ath connect list` (D352).
+[`docs/sync.md`](../../docs/sync.md) and `ath connect list` (D353).
 
 | Provider | Syncs automatically | How | What you need | If not, why, and who decided |
 |---|---|---|---|---|
@@ -331,12 +331,12 @@ One provider table in Rust holds each provider's row. It generates both
 | Apple Health | No: file import | `ath import` of the Health export | The export from the Health app | The provider has no cloud API |
 | Health Connect | No | — | — | The provider has no cloud API |
 | Samsung Health | No | — | — | The provider has no cloud API |
-| Open Wearables files | No: file import | `ath import --mapping open-wearables` | Files from an Open Wearables server you run | It is a server the athlete runs, not a provider; this project replaced its pull with direct connections (D337) |
+| Open Wearables files | No: file import | `ath import --mapping open-wearables` | Files from an Open Wearables server you run | It is a server the athlete runs, not a provider; this project replaced its pull with direct connections (D338) |
 
 ### 6.2 The `connect/` crate
 
 A new workspace crate, `athleticstandard-connect`. It holds no file or database code,
-so `ath`, the phone library, and the sync service can share it (D356).
+so `ath`, the phone library, and the sync service can share it (D357).
 
 - **Provider table**: base address, sign-in kind, scopes, data read, window sizes,
   history limits, rate budget, and the sync table row.
@@ -366,7 +366,7 @@ so `ath`, the phone library, and the sync service can share it (D356).
 ### 6.3 Readers
 
 `src/import/<provider>_api.rs` for Garmin, Polar, WHOOP, Withings, Ultrahuman, and
-Google Health (D357).
+Google Health (D358).
 
 - Each reader is a `RouteReader` over in-memory pages. Each page is one preview and one
   apply.
@@ -383,7 +383,7 @@ Google Health (D357).
   gains `polar`, `withings`, `ultrahuman`, and `google`.
 - Readings go to `device_recording`. FIT files go through `src/import/fit.rs` and
   `src/import/fit_workout.rs`. Daily values become `provider_summary`, and vendor scores
-  become `provider_score`. Every name a reader creates has a category (D359).
+  become `provider_score`. Every name a reader creates has a category (D360).
 - Values keep their provider's meaning: `field_basis.value` is `provider`. HRV is
   stored as RMSSD or SDNN only where the provider documents which it is (D22).
 - **Garmin Personal API in full**: daily summaries, sleep with naps and sleep score,
@@ -391,12 +391,12 @@ Google Health (D357).
 - **Polar**: each exercise's route is requested and written as a position recording
   (#73).
 - **New data kinds** (#53): thresholds, device settings, and per-second power, cadence,
-  and speed map to the same fields the file imports use. D360 lists what each live
+  and speed map to the same fields the file imports use. D361 lists what each live
   connection returns, and what a live connection gives that no export file does.
 - **Oura** (#26): the current membership export, with one semicolon CSV per API model,
   a `score` column, and nested JSON cells, imports readiness, sleep score, contributors,
   and SpO2. A recognised file whose filled columns made no record is counted in the
-  preview (D358).
+  preview (D359).
 
 ### 6.4 Commands
 
@@ -409,7 +409,7 @@ Google Health (D357).
 - `ath pull <provider> [--from] [--to] [--yes] [--json]` and `ath pull --all`.
   `ath pull garmin --date` keeps working.
 - `ath sync on | off | status` runs scheduled pulls through the computer's own
-  scheduler (D355). It is off by default and switched on per provider, after a confirm
+  scheduler (D356). It is off by default and switched on per provider, after a confirm
   step. Nothing else switches it on. It is refused while a sync service fetches that
   provider. Every active provider is listed, with its own off switch.
 - `skills/athletic-standard/references/cli.md` and the JSON Schema are regenerated.
@@ -422,7 +422,7 @@ from the Open Wearables Android SDK repository, which has no licence.
 
 ## 7. Version and database
 
-- 3.2.0 is a minor release under D290 (D336). It adds categories, permissions, host
+- 3.2.0 is a minor release under D290 (D337). It adds categories, permissions, host
   tables, protocol operations, commands, and a crate. It removes and refuses nothing:
   `workout_session.route` stays valid.
 - Migration step 10 sets `athleticstandard_version` to 3.2.0 and moves stored routes
@@ -431,8 +431,8 @@ from the Open Wearables Android SDK repository, which has no licence.
 - New packages declare 3.2.0. `ath import` restores 3.2.0 packages and every version
   3.1.0 restores.
 - The host directory has its own step: existing grants convert, existing connected
-  apps become main apps, and the new tables are added (D338, D342).
-- The Open Wearables pull plan is replaced, and D272–D289 stay unadopted (D337).
+  apps become main apps, and the new tables are added (D339, D343).
+- The Open Wearables pull plan is replaced, and D272–D289 stay unadopted (D338).
 
 ## 8. Verification
 
@@ -464,7 +464,7 @@ Done when:
 
 | Step | Work | Done when |
 |---|---|---|
-| 0 | This plan and D336–D361 | Committed |
+| 0 | This plan and D337–D362 | Committed |
 | 1 | Access categories, the filter, the host, the seven gaps, importer categories, docs | Section 8's access items pass |
 | 2 | Routes as recordings, migration step 10, version 3.2.0 | Section 8's route items pass |
 | 3 | `connect/`, readers, commands, Garmin in full, Polar routes, new data kinds, Oura, `docs/sync.md`, notice | Section 8's connection items pass |

@@ -1,4 +1,4 @@
-//! OAuth 2 sign-in with the athlete's own client ID and secret (D351).
+//! OAuth 2 sign-in with the athlete's own client ID and secret (D352).
 //!
 //! 1. `ath` makes a one-time `state` value and, where the provider supports
 //!    it, a PKCE verifier. Only the verifier's SHA-256 hash, the challenge,

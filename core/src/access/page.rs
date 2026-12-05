@@ -1,4 +1,4 @@
-//! `docs/data-categories.md`, generated from the classification table (D339).
+//! `docs/data-categories.md`, generated from the classification table (D340).
 
 use std::fmt::Write;
 
@@ -88,7 +88,7 @@ pub fn categories_page() -> String {
     out.push_str(
         "This page is generated from `core/src/access/` by `cargo test --test generated`. Do not\nedit it by hand.\n\n",
     );
-    out.push_str("Every part of a record belongs to one data category. A coach, an app, or a service\nsees a part only when its permission includes that category at the part's level\n(D338, D339). The owner always sees the whole record. Anything this page does not\nname is unclassified and is never shared.\n\n");
+    out.push_str("Every part of a record belongs to one data category. A coach, an app, or a service\nsees a part only when its permission includes that category at the part's level\n(D339, D340). The owner always sees the whole record. Anything this page does not\nname is unclassified and is never shared.\n\n");
     out.push_str("Levels: `status` shows only whether data exists and when it last arrived;\n`summary` shows one value per day or per session; `detail` shows every reading. Each\nlevel includes the ones before it. A category whose records have no readings shows the\nsame records at summary and detail.\n\n");
     out.push_str("## Categories\n\nDefault levels for a coach are written summary / detail. \"—\" means the category has\nno such level.\n");
     let mut group = None;
@@ -109,7 +109,7 @@ pub fn categories_page() -> String {
         let _ =
             writeln!(out, "| `{category}` | {covers} | {summary_text} | {detail_text} | {} |", reveals.unwrap_or(""));
     }
-    out.push_str("\n## Records\n\nEach record type's main category, and where each of its fields goes. A derived\nrecord also needs every input's category (D340).\n");
+    out.push_str("\n## Records\n\nEach record type's main category, and where each of its fields goes. A derived\nrecord also needs every input's category (D341).\n");
     for record_type in RecordType::ALL {
         let main = record_main(*record_type);
         let main = if main.is_empty() {
@@ -161,7 +161,7 @@ pub fn categories_page() -> String {
         let _ = writeln!(out, "| `{report_type}` | {} |", class(report_type_class(*report_type)));
     }
     out.push_str(
-        "\nA report with nothing but a note is `personal_notes`, except an injury or illness\nreport (D341).\n",
+        "\nA report with nothing but a note is `personal_notes`, except an injury or illness\nreport (D342).\n",
     );
     out.push_str("\n## Provider summaries\n\n| `summary_type` | Category |\n|---|---|\n");
     for (name, value) in names::PROVIDER_SUMMARIES {

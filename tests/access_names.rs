@@ -1,5 +1,5 @@
 //! Every name an importer or a shipped mapping file creates has a category
-//! (D359).
+//! (D360).
 //!
 //! Each importer, and each live-connection reader, runs on its invented
 //! fixtures. The names it creates are the
@@ -131,7 +131,7 @@ fn every_name_an_importer_creates_has_a_category() {
         import_mapped(&mut store, &exports(file), mapping);
         check(&store);
     }
-    // The live-connection readers, on their invented pages (D359).
+    // The live-connection readers, on their invented pages (D360).
     for page in connect_support::all_pages() {
         let label = format!("{} {}", page.provider, page.kind);
         let directory = TempDir::new();
@@ -189,7 +189,7 @@ fn a_mapping_category_must_agree_with_the_table() {
     assert!(unknown.contains("unknown category everything"), "{unknown}");
 }
 
-/// Issue 76, gap 5: WHOOP journal answers are personal notes (D341). A coach
+/// Issue 76, gap 5: WHOOP journal answers are personal notes (D342). A coach
 /// with every category that is not private sees none of them.
 #[test]
 fn whoop_journal_answers_reach_no_coach_without_personal_notes() {

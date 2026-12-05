@@ -1,4 +1,4 @@
-//! Ultrahuman Partner API (D357, D360).
+//! Ultrahuman Partner API (D358, D361).
 //!
 //! Each page holds one response per day. Each metric becomes:
 //!

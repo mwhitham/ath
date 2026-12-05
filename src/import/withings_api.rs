@@ -1,4 +1,4 @@
-//! Withings Public API (D357, D360).
+//! Withings Public API (D358, D361).
 //!
 //! The pages come from `athleticstandard_connect::fetch`. Each kind becomes
 //! these records:

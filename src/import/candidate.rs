@@ -138,7 +138,7 @@ impl Candidate {
     }
 
     /// Route points this record would store: a position recording's
-    /// readings (D348), or the points of an older workout's `route`.
+    /// readings (D349), or the points of an older workout's `route`.
     pub fn route_points(&self) -> u64 {
         match &self.data {
             RecordData::WorkoutSession(workout) => workout.route.as_ref().map_or(0, |route| route.len() as u64),

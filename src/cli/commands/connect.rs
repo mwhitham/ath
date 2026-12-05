@@ -1,5 +1,5 @@
 //! `ath connect`, `ath disconnect`, `ath pull`, and `ath sync` (spec 3.2.0
-//! section 6.4; D351–D356).
+//! section 6.4; D352–D357).
 //!
 //! - `ath connect <provider>` saves the athlete's own credentials in the
 //!   password store and signs in. It reads no data.
@@ -9,7 +9,7 @@
 //!   deletes it here. Records already pulled stay.
 //! - `ath pull <provider>` previews new data and writes it with `--yes`;
 //!   `ath pull garmin --date` keeps its 2.1.0 behaviour.
-//! - `ath sync on | off | status` manages scheduled pulls (D355).
+//! - `ath sync on | off | status` manages scheduled pulls (D356).
 
 use std::rc::Rc;
 

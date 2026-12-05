@@ -76,7 +76,7 @@ fn gpx_at(lat: &str, lon: &str, first: &str, second: &str) -> String {
     )
 }
 
-/// A workout's recordings of one quantity (D348): each recording's data and
+/// A workout's recordings of one quantity (D349): each recording's data and
 /// its readings' values, in time order.
 fn recordings_of(store: &Store, workout: &Value, quantity: &str) -> Vec<(Value, Vec<Value>)> {
     let connection = direct(store.path());
@@ -120,7 +120,7 @@ fn baseline_text(file: &str) -> (String, String) {
 }
 
 /// The native snapshot and comparison text, and the retained text, each
-/// without its routes. From 3.2.0 a route is a set of recordings (D348), so
+/// without its routes. From 3.2.0 a route is a set of recordings (D349), so
 /// the routes are compared on their own, in the form `route_fold` gives.
 fn without_routes(store: &Store, file: &str) -> (baseline::Snapshot, String, String) {
     let connection = direct(store.path());
@@ -387,7 +387,7 @@ fn an_inline_route_stores_points_and_counts_the_ones_it_cannot_store() {
     let workouts = records(&store, RecordType::WorkoutSession);
     let run = workouts.iter().find(|workout| workout["activity_type"] == "running").unwrap();
     // The route is a position recording linked to the workout, and the
-    // Location altitudes an altitude recording (D348).
+    // Location altitudes an altitude recording (D349).
     assert!(run.get("route").is_none());
     assert_eq!(route_positions(&store, run), [(12.5, 56.5), (12.75, 56.75)]);
     let (position, _) = &recordings_of(&store, run, "position")[0];
@@ -417,7 +417,7 @@ fn an_inline_route_stores_points_and_counts_the_ones_it_cannot_store() {
 }
 
 /// Inline points whose UTC offset changes become one set of recordings per
-/// offset, each keeping its offset (D348). Altitude and speed become
+/// offset, each keeping its offset (D349). Altitude and speed become
 /// recordings; course, accuracy, and Apple's unknown speed of -1 are counted
 /// as left out. The points are invented.
 #[test]

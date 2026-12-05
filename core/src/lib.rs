@@ -17,9 +17,9 @@
 //!   stored as, and the statements that store them.
 //! - `limits`: the size and time limits a live provider connection keeps.
 //! - `access`: the data categories and the one access filter every place
-//!   data leaves the record calls (D338–D347).
+//!   data leaves the record calls (D339–D348).
 //! - `route`: GPS routes as recordings, and the kilometre splits and
-//!   elevation gain worked out from them (D348–D350).
+//!   elevation gain worked out from them (D349–D351).
 
 // Every public item needs a description: UniFFI copies it into the Swift and
 // Kotlin that Xcode and Android Studio show, and the desktop reads it too.

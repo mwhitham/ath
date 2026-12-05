@@ -19,7 +19,7 @@
 //!   hours starts a new night. Night totals are calculated on import.
 //! - Workouts keep their laps. Their inline route points and the route files a
 //!   `WorkoutRoute` names become position recordings linked to them, with
-//!   altitude and speed recordings when the points have them (D348). Every
+//!   altitude and speed recordings when the points have them (D349). Every
 //!   route file is also summarized into kilometre splits and climbing for the
 //!   workout it overlaps, with the core's arithmetic; those values are marked
 //!   `route_summaries: calculated_on_import`.
@@ -509,7 +509,7 @@ impl<'s, 'a> Import<'s, 'a> {
         let zone_owned = record.source_time_zone.clone();
         let (meta_start_ms, meta_end_ms) = (meta.start_ms, meta.end_ms);
         // The inline points and the named route files become recordings
-        // linked to the workout (D348). Splits and climbing still come from
+        // linked to the workout (D349). Splits and climbing still come from
         // every route file the workout overlaps, as above (D175).
         let planned = PlannedRoute::new(
             route.iter().filter_map(super::route_recording::RoutePoint::from_stored).collect(),

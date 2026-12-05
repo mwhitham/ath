@@ -11,7 +11,7 @@
 //!   stop is a pause. Running and walking cadence is doubled to steps per
 //!   minute (D304).
 //! - The kilometre splits and climb of the route come from the position and
-//!   altitude readings, with the core's arithmetic (D350). Splits become the
+//!   altitude readings, with the core's arithmetic (D351). Splits become the
 //!   workout's segments only when the file has no laps, and the climb is added
 //!   only when the device stated none.
 //! - The zone settings become intensity references with `basis: device`,
@@ -501,7 +501,7 @@ fn add_recordings(
 }
 
 /// The kilometre splits and climb of a FIT file's route, read from the
-/// position and altitude readings its recordings hold, by the core (D350).
+/// position and altitude readings its recordings hold, by the core (D351).
 /// None for positions from a virtual-riding app, which are not places.
 pub fn route_summary(activity: &FitActivity, records: &[&FitRecord]) -> Option<RouteSummary> {
     if activity.manufacturer == Some(fit::ZWIFT) {

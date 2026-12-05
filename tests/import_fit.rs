@@ -550,7 +550,7 @@ fn a_rowing_machine_marks_its_power_as_computed() {
 
 /// A file without laps gets its route's kilometre splits, and a file that
 /// states no climb gets the climb its altitudes give, both read from the
-/// recordings' readings by the core (D350). The ride that has laps keeps them.
+/// recordings' readings by the core (D351). The ride that has laps keeps them.
 #[test]
 fn a_route_without_laps_gives_kilometre_splits_and_a_climb() {
     let directory = TempDir::new();

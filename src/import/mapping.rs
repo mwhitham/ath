@@ -16,7 +16,7 @@
 //!
 //! A line that creates a name (a provider summary, a provider score, or a
 //! workout's source-reported summary) gives its data category with `category`
-//! (D359). A declared category must agree with the classification table in
+//! (D360). A declared category must agree with the classification table in
 //! `core/src/access/names.rs`. A line without one still loads, as 2.1 mapping
 //! files do, and a name the table does not list stays unclassified, so it is
 //! never shared.
@@ -178,7 +178,7 @@ pub struct MapLine {
     pub units: Option<(String, String)>,
     pub basis: Option<String>,
     pub scale: Option<String>,
-    /// The data category a line that creates a name declares (D359).
+    /// The data category a line that creates a name declares (D360).
     pub category: Option<String>,
     pub when_absent: bool,
     pub when_writer: Option<Vec<String>>,
@@ -399,7 +399,7 @@ pub struct Line {
     pub basis: Option<String>,
     /// A provider score's scale.
     pub scale: Option<String>,
-    /// The data category the line declares for the name it creates (D359).
+    /// The data category the line declares for the name it creates (D360).
     pub category: Option<crate::access::Category>,
     pub when_absent: bool,
     pub when_writer: Option<Vec<String>>,
@@ -614,7 +614,7 @@ fn refuse_line(section: &Section, line: &MapLine) -> std::result::Result<(), Str
     Ok(())
 }
 
-/// The category a line declares for the name it creates (D359). Only a line
+/// The category a line declares for the name it creates (D360). Only a line
 /// that creates a name may declare one. A declaration must agree with the
 /// classification table when the table lists the name.
 fn check_category(kind: &Target, line: &MapLine) -> std::result::Result<Option<crate::access::Category>, String> {

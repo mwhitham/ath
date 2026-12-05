@@ -1,4 +1,4 @@
-//! Athletic Standard provider connections (D351–D356).
+//! Athletic Standard provider connections (D352–D357).
 //!
 //! This crate reads each provider's own API with the athlete's own
 //! credentials. It holds no file or database code, so `ath` on a computer,
@@ -8,7 +8,7 @@
 //!
 //! - `providers`: the provider table. Each row has the provider's addresses,
 //!   sign-in kind, scopes, the data it reads, window sizes, history limits,
-//!   rate budget, and its row in the sync table (D352).
+//!   rate budget, and its row in the sync table (D353).
 //! - `sync_table`: `docs/sync.md` and the text `ath connect list` prints, both
 //!   from the provider table.
 //! - `http`: the HTTP rules. Size and time limits, no redirects, HTTPS only

@@ -1,4 +1,4 @@
-//! Data categories and the one access filter (3.2.0, D338–D347).
+//! Data categories and the one access filter (3.2.0, D339–D348).
 //!
 //! Every part of a record belongs to a data category. A permission names
 //! categories, a level of detail, operations, a data window, and an end date.

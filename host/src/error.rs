@@ -38,7 +38,7 @@ impl ApiError {
     }
 
     /// The owner's app reads only what the athlete approved, so it cannot use a
-    /// route that needs the whole record (D342).
+    /// route that needs the whole record (D343).
     pub fn app_limited() -> ApiError {
         ApiError::new(
             StatusCode::FORBIDDEN,
@@ -48,7 +48,7 @@ impl ApiError {
     }
 
     /// A guardian decides who can see this record until the athlete reaches the
-    /// host's age of control (D345).
+    /// host's age of control (D346).
     pub fn guardian_control(control_passes_on: &str) -> ApiError {
         ApiError::new(
             StatusCode::FORBIDDEN,

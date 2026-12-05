@@ -5,7 +5,7 @@
 //! with a public key, so a shared secret can never sign a token for it. The person is
 //! identified by issuer and subject, never by email address. A token issued to a
 //! client the configuration names in `service_clients` belongs to that service, not
-//! to a person (D343).
+//! to a person (D344).
 
 use std::time::{Duration, Instant};
 
@@ -40,7 +40,7 @@ pub struct Verified {
     pub subject: String,
     pub client_id: String,
     pub name: Option<String>,
-    /// True when the token belongs to a service, such as a sync service (D343).
+    /// True when the token belongs to a service, such as a sync service (D344).
     pub service: bool,
 }
 

@@ -1,4 +1,4 @@
-//! What the live provider readers share (D356, D357, D360).
+//! What the live provider readers share (D357, D358, D361).
 //!
 //! Each reader in `<provider>_api.rs` turns one page a provider connection
 //! fetched into records through [`Writer`]. Every record:

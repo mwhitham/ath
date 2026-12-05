@@ -1,8 +1,8 @@
-//! Shared copies: the records one recipient may see, filtered (D361).
+//! Shared copies: the records one recipient may see, filtered (D362).
 //!
 //! `ath export <folder> --share <access file>` writes `shared-copy.json`: the
 //! current records an access description allows, each passed through the same
-//! filter the host uses (D339). A shared copy is not a package. It holds no
+//! filter the host uses (D340). A shared copy is not a package. It holds no
 //! history, no measurement series, and no attachment files, and a filtered
 //! record can lack fields the full record requires, so `ath import` refuses it.
 

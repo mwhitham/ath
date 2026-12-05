@@ -1,5 +1,5 @@
 //! Provider connections on this computer: where logins are kept, the refresh
-//! lock, where a pull starts, and one pull (D355, D356).
+//! lock, where a pull starts, and one pull (D356, D357).
 //!
 //! The provider code itself is the `athleticstandard_connect` crate. This
 //! module gives it what only a computer has:
@@ -13,7 +13,7 @@
 //! - [`newest_day`]: the day of the newest stored record of one source and
 //!   kind of data, where a later pull starts.
 //! - [`pull`]: each kind of data, window by window, with one preview and one
-//!   write per page. No raw response is kept (D354).
+//!   write per page. No raw response is kept (D355).
 
 use std::fs::OpenOptions;
 use std::path::PathBuf;
@@ -361,7 +361,7 @@ pub fn providers_from_grants(value: &Value, now: i64) -> Vec<String> {
 }
 
 /// Refuse scheduled pulls of a provider a sync service already fetches for
-/// this record (D355): two fetchers would race for one login.
+/// this record (D356): two fetchers would race for one login.
 pub fn refuse_if_service_fetches(provider: ProviderId, fetched_by_services: &[String]) -> Result<()> {
     if fetched_by_services.iter().any(|name| name == provider.as_str()) {
         return Err(Error::refused(format!(

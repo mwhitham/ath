@@ -4,7 +4,7 @@
 //! helper. This port produces the same bytes from a native database: it drops
 //! `received_at` and `imported_at`, replaces record IDs with stable labels, and
 //! lists route points, attachments, and relationship columns. From 3.2.0 a
-//! route is a set of recordings beside its workout (D348); the methods below
+//! route is a set of recordings beside its workout (D349); the methods below
 //! put a Garmin or Strava route back, or set an Apple Health route aside for
 //! its own comparison (`route_fold`).
 
@@ -299,7 +299,7 @@ impl Snapshot {
 
 /// A retained comparison text without the routes inside its workouts and its
 /// `route_points` list, and each workout's route in the form `route_fold`
-/// compares, by label. From 3.2.0 a route is a set of recordings (D348).
+/// compares, by label. From 3.2.0 a route is a set of recordings (D349).
 pub fn without_route_text(text: &str) -> (String, HashMap<String, Value>) {
     let mut value = json::parse(text).unwrap();
     let mut routes = HashMap::new();

@@ -1,5 +1,5 @@
 //! The classification table: which category each part of a record belongs to
-//! (D339, D340, D341).
+//! (D340, D341, D342).
 //!
 //! A record has a main class, read from its record type and, where the type
 //! holds several kinds of data, from its quantity, report type, or name. Each
@@ -51,7 +51,7 @@ pub enum FieldRule {
     Record,
     /// In this class, whatever the record's class is.
     In(Class),
-    /// Free text: `personal_notes` (D341).
+    /// Free text: `personal_notes` (D342).
     FreeText,
     /// `supplied_fields`: each key by the supplied-field table.
     Supplied,
@@ -486,7 +486,7 @@ const REPORT_FACTS: &[&str] = &[
 ];
 
 /// The record types whose main class also needs every input's category
-/// (D340).
+/// (D341).
 pub fn is_derived(record_type: RecordType) -> bool {
     matches!(
         record_type,
@@ -533,7 +533,7 @@ pub fn record_class(record_type: RecordType, data: &Value) -> Class {
             let problem = matches!(report_type, AthleteReportType::Injury | AthleteReportType::Illness);
             let facts = REPORT_FACTS.iter().any(|field| data.get(*field).is_some());
             // A report that holds nothing but the athlete's words is personal
-            // notes as a whole (D341). An injury or illness report says what
+            // notes as a whole (D342). An injury or illness report says what
             // happened by its type, so it keeps its category.
             if problem || facts {
                 report_type_class(report_type)
@@ -560,7 +560,7 @@ pub fn record_class(record_type: RecordType, data: &Value) -> Class {
         RecordType::SavedTrainingReview => summary(C::TrainingLoad),
         RecordType::Goal | RecordType::Event => summary(C::GoalsAndEvents),
         RecordType::NutritionModelInterpretation => summary(C::Nutrition),
-        // A saved calculation takes only its inputs' categories (D340). With
+        // A saved calculation takes only its inputs' categories (D341). With
         // no inputs it is unclassified.
         RecordType::CalculationResult => {
             if derived_inputs(record_type, data).is_empty() {
@@ -579,7 +579,7 @@ pub fn record_class(record_type: RecordType, data: &Value) -> Class {
 }
 
 /// Whether a record type's main class says nothing on its own: a saved
-/// calculation is shown under its inputs' categories only (D340).
+/// calculation is shown under its inputs' categories only (D341).
 pub fn class_is_only_inputs(record_type: RecordType) -> bool {
     record_type == RecordType::CalculationResult
 }
@@ -596,7 +596,7 @@ fn push_references(value: Option<&Value>, out: &mut Vec<String>) {
     }
 }
 
-/// The records a derived record was built from, in data order (D340). Empty
+/// The records a derived record was built from, in data order (D341). Empty
 /// for a record type that is not derived.
 pub fn derived_inputs(record_type: RecordType, data: &Value) -> Vec<String> {
     if !is_derived(record_type) {

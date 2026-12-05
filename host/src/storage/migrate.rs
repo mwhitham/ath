@@ -15,7 +15,7 @@
 //!    off, and commits only when `PRAGMA foreign_key_check` finds nothing and the
 //!    database revision has not moved since the copy;
 //! 4. compares every row of the server with the migrated local copy;
-//! 5. moves routes stored inside workouts into recordings (D349) as one ordinary
+//! 5. moves routes stored inside workouts into recordings (D350) as one ordinary
 //!    write, which reaches the server the way every remote write does (D268).
 //!
 //! The trial copy runs the SQL files alone, as the server does, so steps 2 to 4
@@ -45,7 +45,7 @@ pub struct Migrated {
     pub restore_copy: Option<PathBuf>,
     /// The complete package exported from the migrated copy (remote mode).
     pub package: Option<PathBuf>,
-    /// Workouts whose stored route moved into recordings (D349).
+    /// Workouts whose stored route moved into recordings (D350).
     pub routes_moved: usize,
 }
 
@@ -214,7 +214,7 @@ impl Storage {
                 backup_path: Some(backup_path.clone()),
                 now_millis: None,
             };
-            // Step 10 moves every current workout's stored route (D349).
+            // Step 10 moves every current workout's stored route (D350).
             let mut routes_moved = 0;
             store.each_current_record(Some(athleticstandard::model::RecordType::WorkoutSession), false, |record| {
                 if let athleticstandard::model::RecordData::WorkoutSession(workout) = &record.data {
@@ -396,7 +396,7 @@ impl Storage {
         let _ = std::fs::remove_dir_all(&package_folder);
         let _ = std::fs::remove_dir_all(self.folder(resource_id));
 
-        // 5. Routes stored inside workouts move into recordings as one write (D349).
+        // 5. Routes stored inside workouts move into recordings as one write (D350).
         let moved = self
             .write(resource_id, None, |store, _| store.move_stored_routes())
             .await

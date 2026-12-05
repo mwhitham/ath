@@ -1,5 +1,5 @@
 //! Data categories and the access filter for apps that serve records from a
-//! local file (D339, D361). The host and `ath export --share` use the same
+//! local file (D340, D362). The host and `ath export --share` use the same
 //! filter in `athleticstandard_core::access`.
 
 use crate::access::{self, AccessDescription, Class, Filter, CATEGORIES};

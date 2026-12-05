@@ -1371,8 +1371,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Offer a coach access through one app: data categories (D338), or 3.0.0 permission names, which convert with the same reach (D347). The code is shown once. A repeat makes a second offer.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "summary": "Offer a coach access through one app: data categories (D339), or 3.0.0 permission names, which convert with the same reach (D348). The code is shown once. A repeat makes a second offer.",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
         "parameters": [
           {
@@ -1441,7 +1441,7 @@
           "grants"
         ],
         "summary": "Offers nobody has accepted that have not expired. Codes are never shown again.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -1487,7 +1487,7 @@
           "grants"
         ],
         "summary": "Cancel a pending offer.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -1551,7 +1551,7 @@
           "grants"
         ],
         "summary": "Every grant for the record, revoked ones included.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -1597,7 +1597,7 @@
           "grants"
         ],
         "summary": "Revoke a grant. The coach's next request fails, and a coach write already waiting fails too.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -1661,7 +1661,7 @@
           "grants"
         ],
         "summary": "Switch 3.0.0 permissions off: keep only the categories the named permissions cover. Each kept permission must already be in the grant; a coach write already waiting fails.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -1740,8 +1740,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Narrow a grant: a lower level, fewer operations, a shorter window, or an earlier end. Nothing may widen; a wider grant needs a new offer (D347).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "summary": "Narrow a grant: a lower level, fewer operations, a shorter window, or an earlier end. Nothing may widen; a wider grant needs a new offer (D348).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -1820,8 +1820,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Let a service add measured data in some categories for the providers it fetches (D343). Garmin needs a service that serves this athlete only (D353).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "summary": "Let a service add measured data in some categories for the providers it fetches (D344). Garmin needs a service that serves this athlete only (D354).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -1890,7 +1890,7 @@
           "grants"
         ],
         "summary": "Active service grants, each with the providers the service fetches.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -1935,8 +1935,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "The yearly review: who can see what, and when the review is due (D344).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "summary": "The yearly review: who can see what, and when the review is due (D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -1980,7 +1980,7 @@
           "grants"
         ],
         "summary": "Mark the yearly review done, revoking grants and disconnecting apps named in the same request.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2050,8 +2050,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Who read what: reads counted by recipient, category, and day (D344).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "summary": "Who read what: reads counted by recipient, category, and day (D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2119,8 +2119,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "What the owner is told: coach changes and withdrawals, and a guardian's setup when control passes (D345, D346).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "summary": "What the owner is told: coach changes and withdrawals, and a guardian's setup when control passes (D346, D347).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2165,7 +2165,7 @@
         "tags": [
           "grants"
         ],
-        "summary": "Invite a guardian who approves and removes coaches, apps, and services until the athlete reaches the host's age of control (D345). The code is shown once.",
+        "summary": "Invite a guardian who approves and removes coaches, apps, and services until the athlete reaches the host's age of control (D346). The code is shown once.",
         "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
         "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
         "parameters": [
@@ -2290,7 +2290,7 @@
           "grants"
         ],
         "summary": "The record's guardians, past and present.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2391,7 +2391,7 @@
           "apps"
         ],
         "summary": "The apps the owner has used with this record.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2437,7 +2437,7 @@
           "apps"
         ],
         "summary": "Disconnect an app from this record. Its next request gets `403 app_disconnected`. The last connected app cannot be disconnected.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2500,7 +2500,7 @@
           "apps"
         ],
         "summary": "Connect a disconnected app again, from an app that is still connected.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2564,8 +2564,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "The calling app asks for categories. The athlete approves or trims them from a main app (D342). Private categories are never offered to an app.",
-        "description": "Who may call: the owner, through any app that is not disconnected from the record (D342).",
+        "summary": "The calling app asks for categories. The athlete approves or trims them from a main app (D343). Private categories are never offered to an app.",
+        "description": "Who may call: the owner, through any app that is not disconnected from the record (D343).",
         "parameters": [
           {
             "name": "id",
@@ -2635,8 +2635,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "Approve what an app may see and do, which may trim its request (D342).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "summary": "Approve what an app may see and do, which may trim its request (D343).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2716,8 +2716,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "Mark an app as a main app: it gets the whole record (D342).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "summary": "Mark an app as a main app: it gets the whole record (D343).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2780,7 +2780,7 @@
           "apps"
         ],
         "summary": "Remove the main-app mark. The last connected main app keeps it.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D342, D345).",
+        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
         "parameters": [
           {
             "name": "id",
@@ -2845,7 +2845,7 @@
           "shared"
         ],
         "summary": "What the caller may see and do with this record.",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -2890,8 +2890,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "When each category the caller may see last arrived, and how each provider connection stands. No device names (D338).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "summary": "When each category the caller may see last arrived, and how each provider connection stands. No device names (D339).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -2936,8 +2936,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "Current records the caller may see, oldest first, each filtered: a part the caller may not see is left out (D339).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "summary": "Current records the caller may see, oldest first, each filtered: a part the caller may not see is left out (D340).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3013,8 +3013,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "Add a record within the caller's categories: a coach's notes and programming, an app's records, or a service's measured data (D342, D343, D346).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "summary": "Add a record within the caller's categories: a coach's notes and programming, an app's records, or a service's measured data (D343, D344, D347).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3085,7 +3085,7 @@
           "shared"
         ],
         "summary": "One record the caller may see and its revisions, each filtered.",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3140,8 +3140,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "Change a record: a coach only what they wrote, a service only what it added. The owner is told of a coach's change (D346).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "summary": "Change a record: a coach only what they wrote, a service only what it added. The owner is told of a coach's change (D347).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3221,8 +3221,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "A coach withdraws a record they wrote: a new revision with status `cancelled`. Every version is kept, and the owner is told (D346).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "summary": "A coach withdraws a record they wrote: a new revision with status `cancelled`. Every version is kept, and the owner is told (D347).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3303,7 +3303,7 @@
           "shared"
         ],
         "summary": "Delete a record: a service only what it added, an app within its categories. A coach withdraws instead.",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3384,7 +3384,7 @@
           "shared"
         ],
         "summary": "A recording's current readings, when the caller may see the recording.",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D339).",
+        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3439,8 +3439,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "A service says how one provider connection stands: working, needs reconnecting, or failing (D343).",
-        "description": "Who may call: a service with an active service grant (D343).",
+        "summary": "A service says how one provider connection stands: working, needs reconnecting, or failing (D344).",
+        "description": "Who may call: a service with an active service grant (D344).",
         "parameters": [
           {
             "name": "id",
@@ -3548,7 +3548,7 @@
           "coaching"
         ],
         "summary": "Workout summaries, newest start first: exactly the fields the read grant allows.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_summaries` covered (D262, D347). Everything returned goes through the core filter (D339).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_summaries` covered (D262, D348). Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3617,8 +3617,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "A workout and its recordings, each filtered by the core (D339). A route needs `location`.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_details` covered (D262, D347). Everything returned goes through the core filter (D339).",
+        "summary": "A workout and its recordings, each filtered by the core (D340). A route needs `location`.",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_details` covered (D262, D348). Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3673,8 +3673,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "A recording's current readings, when the coach may see the recording (D339).",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_details` covered (D262, D347). Everything returned goes through the core filter (D339).",
+        "summary": "A recording's current readings, when the coach may see the recording (D340).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_details` covered (D262, D348). Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3730,7 +3730,7 @@
           "coaching"
         ],
         "summary": "Current injury and illness reports, oldest first.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_injury_illness_reports` covered (D262, D347). Everything returned goes through the core filter (D339).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_injury_illness_reports` covered (D262, D348). Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3776,7 +3776,7 @@
           "coaching"
         ],
         "summary": "Current goals, events, intensity references, plans, planned sessions, and saved calculations.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_training_setup` covered (D262, D347). Everything returned goes through the core filter (D339).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_training_setup` covered (D262, D348). Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3822,7 +3822,7 @@
           "coaching"
         ],
         "summary": "Add an intensity reference, an event, or an approval of a plan or planned session. The host writes the coach author.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_programming` covered (D262, D347). Everything returned goes through the core filter (D339).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_programming` covered (D262, D348). Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3893,7 +3893,7 @@
           "coaching"
         ],
         "summary": "Add a coach note. The host writes the coach author. Evidence needs the read grant too.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_coach_notes` covered (D262, D347). Everything returned goes through the core filter (D339).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_coach_notes` covered (D262, D348). Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3964,7 +3964,7 @@
           "coaching"
         ],
         "summary": "Add a training plan and its planned sessions. The result lists the plan, then its sessions.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_programming` covered (D262, D347). Everything returned goes through the core filter (D339).",
+        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_programming` covered (D262, D348). Everything returned goes through the core filter (D340).",
         "parameters": [
           {
             "name": "id",
@@ -5142,7 +5142,7 @@
               "additionalProperties": {
                 "$ref": "#/components/schemas/JsonValue"
               },
-              "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
+              "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D340)"
             }
           }
         },
@@ -5838,7 +5838,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
             },
-            "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
+            "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D340)"
           },
           "recordings": {
             "type": "array",
@@ -6772,7 +6772,7 @@
               "additionalProperties": {
                 "$ref": "#/components/schemas/JsonValue"
               },
-              "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
+              "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D340)"
             }
           },
           "next": {
@@ -6804,7 +6804,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
             },
-            "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
+            "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D340)"
           },
           "revisions": {
             "type": "array",
@@ -6816,7 +6816,7 @@
               "additionalProperties": {
                 "$ref": "#/components/schemas/JsonValue"
               },
-              "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)"
+              "description": "A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D340)"
             }
           }
         },

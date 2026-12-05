@@ -5,7 +5,7 @@ edit it by hand.
 
 Every part of a record belongs to one data category. A coach, an app, or a service
 sees a part only when its permission includes that category at the part's level
-(D338, D339). The owner always sees the whole record. Anything this page does not
+(D339, D340). The owner always sees the whole record. Anything this page does not
 name is unclassified and is never shared.
 
 Levels: `status` shows only whether data exists and when it last arrived;
@@ -94,7 +94,7 @@ no such level.
 ## Records
 
 Each record type's main category, and where each of its fields goes. A derived
-record also needs every input's category (D340).
+record also needs every input's category (D341).
 
 ### `athlete_profile`
 
@@ -661,7 +661,7 @@ A reference to a record the recipient cannot see is left out.
 | `illness` | `injury_illness` summary |
 
 A report with nothing but a note is `personal_notes`, except an injury or illness
-report (D341).
+report (D342).
 
 ## Provider summaries
 

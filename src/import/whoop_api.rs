@@ -1,7 +1,7 @@
-//! WHOOP API v2 (D357, D360).
+//! WHOOP API v2 (D358, D361).
 //!
 //! The pages come from `athleticstandard_connect::fetch`. Each kind becomes
-//! the records the WHOOP export file gives, under the same names (D360):
+//! the records the WHOOP export file gives, under the same names (D361):
 //!
 //! - `cycles`: day strain as the `strain` score, with the cycle as a WHOOP
 //!   reporting period. A cycle goes on the local day of its midpoint, because

@@ -348,7 +348,7 @@ fn app_disconnection(host: &Host) {
     let note = |text: &str| json!({ "record_type": "athlete_report", "data": report(text) });
 
     // Two independently registered apps use the same record. The second app reads
-    // only what the athlete approves until the athlete makes it a main app (D342).
+    // only what the athlete approves until the athlete makes it a main app (D343).
     let limited = call("POST", &athlete_url(host, &id, "/records"), &watch, Some(note("From the watch.")), Some("w-0"));
     assert_eq!(
         (limited.status, limited.json["error"]["code"].as_str()),

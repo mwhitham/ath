@@ -21,7 +21,7 @@ use crate::directory::{valid_resource_id, AppConnection, Grant};
 
 model_enum! {
     /// The seven coach permissions of 3.0.0 (D315). From 3.2.0 each converts to
-    /// data categories with the same reach (D338, D347); offers still accept them.
+    /// data categories with the same reach (D339, D348); offers still accept them.
     pub enum Permission {
         ReadWorkoutSummaries = "read_workout_summaries",
         /// A workout's data and its recordings, without GPS routes.
@@ -75,9 +75,9 @@ fn record_data(description: &'static str) -> SchemaRef {
 }
 
 /// A record as a recipient may see it: every part the recipient may not see is
-/// left out, so a field the full record requires can be missing (D339).
+/// left out, so a field the full record requires can be missing (D340).
 pub fn filtered_record() -> SchemaRef {
-    record_data("A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D339)")
+    record_data("A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D340)")
 }
 
 fn revision() -> SchemaRef {
@@ -162,18 +162,18 @@ model_object! {
 
 model_object! {
     /// `POST /v1/athletes/{id}/grant-offers`. Give `access` in the 3.2.0 shape, or
-    /// `permissions` with 3.0.0 names, which convert with the same reach (D347).
+    /// `permissions` with 3.0.0 names, which convert with the same reach (D348).
     pub struct GrantOfferRequest {
         /// 3.0.0 permission names. Each converts to data categories.
         permissions?: Vec<Permission>,
-        /// What the coach may see and do, by data category (D338).
+        /// What the coach may see and do, by data category (D339).
         access?: Vec<CategoryPermission>,
         /// When the grant ends. A private category needs its own end date too.
         ends_at?: String = utc_timestamp(),
-        /// Every restricted category in `access`, confirmed by the athlete (D344).
+        /// Every restricted category in `access`, confirmed by the athlete (D345).
         confirm_restricted?: Vec<Category>,
         /// Start from another coach's grant: its access is copied, then `access`
-        /// is added. The athlete confirms the copy by making the offer (D338).
+        /// is added. The athlete confirms the copy by making the offer (D339).
         copy_from_grant?: String,
         client_id: String = described(string().check(Check::MinLength(1)), "The app the coach must use to accept the offer"),
         coach_label?: String,
@@ -299,7 +299,7 @@ model_object! {
 
 model_object! {
     /// `PUT /v1/athletes/{id}/grants/{grant_id}/access`: the grant's new access and
-    /// end date. Nothing may widen: a wider grant needs a new offer (D347).
+    /// end date. Nothing may widen: a wider grant needs a new offer (D348).
     pub struct GrantAccessRequest {
         access: Vec<CategoryPermission>,
         ends_at?: String = utc_timestamp(),
@@ -307,7 +307,7 @@ model_object! {
 }
 
 model_object! {
-    /// `PUT /v1/athletes/{id}/app-request`: what the calling app asks for (D342).
+    /// `PUT /v1/athletes/{id}/app-request`: what the calling app asks for (D343).
     pub struct AppAccessRequest {
         access: Vec<CategoryPermission>,
     }
@@ -315,7 +315,7 @@ model_object! {
 
 model_object! {
     /// `PUT /v1/athletes/{id}/apps/{client_id}/access`: what the athlete approves
-    /// for an app, which may trim its request (D342).
+    /// for an app, which may trim its request (D343).
     pub struct AppApprovalRequest {
         access: Vec<CategoryPermission>,
         /// Every restricted category in `access`, confirmed by the athlete.
@@ -324,7 +324,7 @@ model_object! {
 }
 
 model_object! {
-    /// `POST /v1/athletes/{id}/service-grants` (D343).
+    /// `POST /v1/athletes/{id}/service-grants` (D344).
     pub struct ServiceGrantRequest {
         /// The service's client ID, as the host's sign-in configuration names it.
         client_id: String = described(string().check(Check::MinLength(1)), "The service's client ID"),
@@ -333,7 +333,7 @@ model_object! {
         access: Vec<CategoryPermission>,
         /// The providers the service fetches for this record, such as `polar`.
         providers: Vec<String>,
-        /// The service serves this athlete only. Garmin needs it (D353).
+        /// The service serves this athlete only. Garmin needs it (D354).
         single_athlete?: bool,
         label?: String,
     }
@@ -341,7 +341,7 @@ model_object! {
 
 model_object! {
     /// `PUT /v1/athletes/{id}/connections/{provider}`: a service says how one
-    /// provider connection stands (D343).
+    /// provider connection stands (D344).
     pub struct ConnectionStatusRequest {
         state: String = one_of(CONNECTION_STATES),
         reason?: String,
@@ -350,7 +350,7 @@ model_object! {
 
 model_object! {
     /// `POST /v1/athletes/{id}/access-review`: mark the yearly review done, and
-    /// remove anyone in the same request (D344).
+    /// remove anyone in the same request (D345).
     pub struct AccessReviewRequest {
         revoke_grants?: Vec<String>,
         disconnect_apps?: Vec<String>,
@@ -358,7 +358,7 @@ model_object! {
 }
 
 model_object! {
-    /// `POST /v1/athletes/{id}/guardian-invitations` (D345). The birth date is
+    /// `POST /v1/athletes/{id}/guardian-invitations` (D346). The birth date is
     /// used once to work out the day control passes; the host does not keep it.
     pub struct GuardianInvitationRequest {
         birth_date: String = calendar_date(),
@@ -469,9 +469,9 @@ model_object! {
         permissions: Vec<Permission>,
         operator_disclosure: String = any_string(),
         open_enrollment: bool = boolean(),
-        /// Every data category (D338). `docs/data-categories.md` says what each covers.
+        /// Every data category (D339). `docs/data-categories.md` says what each covers.
         categories?: Vec<Category>,
-        /// The age at which a guardian's control passes to the athlete (D345).
+        /// The age at which a guardian's control passes to the athlete (D346).
         guardian_age?: u64 = positive_int(),
     }
 }
@@ -516,7 +516,7 @@ model_object! {
         operator_disclosure: String = any_string(),
         /// For the owner only.
         database_revision?: u64 = count(),
-        /// For the owner only: when the yearly access review is due (D344).
+        /// For the owner only: when the yearly access review is due (D345).
         access_review_due_at?: String = utc_timestamp(),
     }
 }
@@ -553,7 +553,7 @@ model_object! {
 }
 
 model_object! {
-    /// Records a recipient may see, each filtered by the core filter (D339).
+    /// Records a recipient may see, each filtered by the core filter (D340).
     pub struct FilteredRecordList {
         records: Vec<Value> = array_of(filtered_record()),
     }
@@ -595,7 +595,7 @@ model_object! {
         /// Give this code to the coach. It works once and is never shown again.
         code: String,
         expires_at: String = utc_timestamp(),
-        /// The 3.0.0 names whose reach the offer fully holds (D347).
+        /// The 3.0.0 names whose reach the offer fully holds (D348).
         permissions: Vec<Permission>,
         client_id: String,
         access?: Vec<CategoryPermission>,
@@ -635,7 +635,7 @@ model_object! {
         /// The recipient: a coach or, for a service grant, the service.
         coach_principal_id: String,
         client_id: String,
-        /// The 3.0.0 names whose reach the grant fully holds (D347).
+        /// The 3.0.0 names whose reach the grant fully holds (D348).
         permissions: Vec<Permission>,
         coach_label: Option<String> = nullable(any_string()),
         created_at: String = utc_timestamp(),
@@ -643,9 +643,9 @@ model_object! {
         recipient_kind?: RecipientKind,
         access?: Vec<CategoryPermission>,
         ends_at?: String = utc_timestamp(),
-        /// For a service grant: the providers the service fetches (D343).
+        /// For a service grant: the providers the service fetches (D344).
         providers?: Vec<String>,
-        /// For a service grant: it serves this athlete only (D353).
+        /// For a service grant: it serves this athlete only (D354).
         single_athlete?: bool,
     }
 }
@@ -708,7 +708,7 @@ model_object! {
         disconnected_at: Option<String> = nullable(utc_timestamp()),
         /// True for the app that made the request.
         this_app: bool = boolean(),
-        /// A main app has the whole record (D342).
+        /// A main app has the whole record (D343).
         main?: bool,
         /// What the athlete approved for an app that is not a main app.
         access?: Vec<CategoryPermission>,
@@ -780,7 +780,7 @@ model_object! {
 }
 
 model_object! {
-    /// Records the caller may see, each filtered by the core filter (D339). A
+    /// Records the caller may see, each filtered by the core filter (D340). A
     /// filtered record leaves out every part the caller may not see, so it can
     /// lack fields the full record requires.
     pub struct SharedRecordList {
@@ -817,14 +817,14 @@ model_object! {
 }
 
 model_object! {
-    /// Who read what, grouped by recipient, category, and day (D344).
+    /// Who read what, grouped by recipient, category, and day (D345).
     pub struct AccessLog {
         entries: Vec<AccessLogEntryView>,
     }
 }
 
 model_object! {
-    /// The yearly review: who can see what (D344).
+    /// The yearly review: who can see what (D345).
     pub struct AccessReview {
         due_at: String = utc_timestamp(),
         reviewed_at: Option<String> = nullable(utc_timestamp()),
@@ -847,7 +847,7 @@ model_object! {
 
 model_object! {
     /// What the owner is told: coach changes, and a guardian's setup when control
-    /// passes (D345, D346).
+    /// passes (D346, D347).
     pub struct Notices {
         notices: Vec<NoticeView>,
     }
@@ -897,7 +897,7 @@ model_object! {
 
 model_object! {
     /// `data_freshness`: when each category the caller may see last arrived, and
-    /// whether a connection needs attention. No device names (D338).
+    /// whether a connection needs attention. No device names (D339).
     pub struct Freshness {
         categories: Vec<CategoryFreshness>,
         connections: Vec<ConnectionView>,
@@ -936,7 +936,7 @@ model_object! {
 
 model_object! {
     /// A workout and its recordings, each as the coach's permission shows it. A
-    /// route needs `location`; a part the coach may not see is left out (D339).
+    /// route needs `location`; a part the coach may not see is left out (D340).
     pub struct WorkoutDetail {
         record: Value = filtered_record(),
         recordings: Vec<RecordingSummary>,

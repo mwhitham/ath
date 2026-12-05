@@ -291,7 +291,7 @@ fn a_17_digit_coordinate_survives_a_correction_and_the_check() {
 
     data["name"] = json!("Corrected ride");
     let decoded = RecordData::decode(RecordType::WorkoutSession, &data).unwrap();
-    // The route moved into a recording when it was written (D349), so the
+    // The route moved into a recording when it was written (D350), so the
     // workout is at its second revision, known from the time of the move.
     let current = store.get_record(workout).unwrap().unwrap().current_revision;
     let correction = Correction {

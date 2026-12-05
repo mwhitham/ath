@@ -2,8 +2,8 @@
 //!
 //! From 3.2.0 every GPS route is a `position` device recording linked to its
 //! workout, with `altitude`, `speed`, and `distance` recordings when the points
-//! have them (D348). A Garmin or Strava route's kilometre splits and climb join
-//! its workout, as an Apple Health route file's always did (D350). Earlier
+//! have them (D349). A Garmin or Strava route's kilometre splits and climb join
+//! its workout, as an Apple Health route file's always did (D351). Earlier
 //! versions kept the points inside the workout as `route`.
 //!
 //! - A Garmin or Strava point held only its instant and position, so
@@ -206,7 +206,7 @@ pub fn comparable_from_recordings(recordings: &[RouteRecording], workout_id: &st
     )
 }
 
-/// Remove what a route's summary added to a Garmin or Strava workout (D350):
+/// Remove what a route's summary added to a Garmin or Strava workout (D351):
 /// its kilometre splits, the climb, and `field_basis.route_summaries`. 2.1.0
 /// worked them out only for Apple Health route files.
 pub fn strip_route_summaries(data: &mut Map<String, Value>) {

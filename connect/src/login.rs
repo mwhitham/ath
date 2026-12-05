@@ -11,7 +11,7 @@
 //! - One lock is held around a refresh, so two runs never refresh at once.
 //!
 //! The caller keeps the login. On a computer, `ath` saves it in the password
-//! store (D75, D356).
+//! store (D75, D357).
 
 use std::cell::RefCell;
 use std::collections::HashMap;

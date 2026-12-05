@@ -203,7 +203,7 @@ fn authorship(author: Value, evidence: Value) -> Value {
     json!({ "author": author, "authored_at": "2026-11-21T00:00:00.000Z", "evidence": evidence, "content_version": 1, "status": "active" })
 }
 
-/// Gap 4: a saved calculation needs every input's category (D340).
+/// Gap 4: a saved calculation needs every input's category (D341).
 #[test]
 fn a_saved_calculation_needs_its_inputs_categories() {
     let hrv = point("01930000-0000-7000-8000-000000000021", "hrv_rmssd");
@@ -241,7 +241,7 @@ fn report(id: &str, report_type: &str, extra: Value) -> Value {
     record(id, "athlete_report", data)
 }
 
-/// Gap 5: journal answers are personal notes as a whole (D341).
+/// Gap 5: journal answers are personal notes as a whole (D342).
 #[test]
 fn journal_answers_stay_private() {
     let nutrition = record(

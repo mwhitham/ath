@@ -1,4 +1,4 @@
-//! GPS routes (D348–D350): the points a reader found, the recordings they
+//! GPS routes (D349–D351): the points a reader found, the recordings they
 //! become, and the kilometre splits and elevation gain worked out from them.
 //!
 //! Every GPS route is a `position` device recording linked to its workout.
@@ -8,7 +8,7 @@
 //! whose offset changes is split into one recording per offset.
 //!
 //! The splits and the elevation gain are 2.1.0's arithmetic, unchanged (D38,
-//! D350): one split per kilometre with its time interpolated at the boundary,
+//! D351): one split per kilometre with its time interpolated at the boundary,
 //! a last partial split of 100 m or more, and climbs under 1 m between points
 //! ignored. [`summarize`] works on recording readings, and [`summarize_points`]
 //! on points already paired with their altitude. Both give the same result for
@@ -476,7 +476,7 @@ pub fn summarize_recordings(recordings: &[RouteRecording]) -> Option<RouteSummar
 /// The import key text of a route recording, from the import key text of its
 /// workout under the same method. The readers write these keys, so a route
 /// that migration step 10 moved is found again by the next import of the same
-/// file (D349).
+/// file (D350).
 ///
 /// - A keyed route's workout key, such as a Garmin file name or a Strava
 ///   activity ID, gives `{workout key}:recording:{name}`, as a FIT file's

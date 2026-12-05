@@ -431,7 +431,7 @@ if ($op -eq 'get') {
 /// The account `ath key set` saves under. `garmin` is accepted although the
 /// argument help names only the two gateways, as in 2.1.0. A provider
 /// connection's login is saved under its own account by `ath connect`
-/// (D356): the client ID, secret, and tokens as one JSON value.
+/// (D357): the client ID, secret, and tokens as one JSON value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyAccount {
     Gateway(Gateway),

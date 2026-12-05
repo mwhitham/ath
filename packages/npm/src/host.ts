@@ -16,7 +16,7 @@ import type { CurrentRecordT, RecordRevisionT, RecordTypeT } from "./schema.js";
 
 /**
  * The seven coach permissions of 3.0.0 (D315). From 3.2.0 each converts to data
- * categories with the same reach, and offers still accept them (D347).
+ * categories with the same reach, and offers still accept them (D348).
  */
 export type HostPermission =
   | "read_workout_summaries"
@@ -88,14 +88,14 @@ export interface HostWriteOptions {
   idempotencyKey?: string;
 }
 
-/** How much of a category a permission shows (D338). Each level includes the ones before it. */
+/** How much of a category a permission shows (D339). Each level includes the ones before it. */
 export type HostDetailLevel = "status" | "summary" | "detail";
 
 /** What a recipient may do with a category. */
 export type HostOperation = "read" | "add" | "change" | "delete";
 
 /**
- * One data category in a permission (D338). `docs/data-categories.md` lists every
+ * One data category in a permission (D339). `docs/data-categories.md` lists every
  * category. A window without dates covers all history.
  */
 export interface HostCategoryPermission {
@@ -144,7 +144,7 @@ export interface HostAthleteSummary {
   operator_disclosure: string;
   /** Present for the owner through a main app only. */
   database_revision?: number;
-  /** When the yearly access review is due (D344). Owner only. */
+  /** When the yearly access review is due (D345). Owner only. */
   access_review_due_at?: string;
 }
 
@@ -203,14 +203,14 @@ export interface HostAttachment {
 }
 
 export interface HostGrantOfferRequest {
-  /** 3.0.0 names; each converts to categories with the same reach (D347). */
+  /** 3.0.0 names; each converts to categories with the same reach (D348). */
   permissions?: HostPermission[];
-  /** What the coach may see and do, by data category (D338). */
+  /** What the coach may see and do, by data category (D339). */
   access?: HostCategoryPermission[];
   ends_at?: string;
-  /** Every restricted category in `access`, confirmed by the athlete (D344). */
+  /** Every restricted category in `access`, confirmed by the athlete (D345). */
   confirm_restricted?: string[];
-  /** Start from another coach's grant (D338). */
+  /** Start from another coach's grant (D339). */
   copy_from_grant?: string;
   /** The app the coach must use to accept the offer. */
   client_id: string;
@@ -243,12 +243,12 @@ export interface HostGrant {
   recipient_kind?: "person" | "app" | "service";
   access?: HostCategoryPermission[];
   ends_at?: string;
-  /** For a service grant: the providers the service fetches (D343). */
+  /** For a service grant: the providers the service fetches (D344). */
   providers?: string[];
   single_athlete?: boolean;
 }
 
-/** An app the athlete has used with one record (D270, D342). */
+/** An app the athlete has used with one record (D270, D343). */
 export interface HostApp {
   client_id: string;
   state: "connected" | "disconnected";
@@ -283,7 +283,7 @@ export interface HostMyAccess {
   ends_at?: string;
 }
 
-/** When each category last arrived, and how each provider connection stands (D338). */
+/** When each category last arrived, and how each provider connection stands (D339). */
 export interface HostFreshness {
   categories: Array<{ category: string; last_arrived_at: string | null }>;
   connections: Array<{
@@ -295,7 +295,7 @@ export interface HostFreshness {
 }
 
 /**
- * Records as the caller may see them (D339). A part the caller may not see is
+ * Records as the caller may see them (D340). A part the caller may not see is
  * left out, so a field the full record requires can be missing.
  */
 export interface HostSharedRecordList {
@@ -551,7 +551,7 @@ export interface HostConnection {
   ): Promise<{ app: HostApp; access_epoch: number }>;
   /** Connect a disconnected app again. Call this from an app that is still connected. */
   connectApp(athleteId: string, clientId: string, options?: HostWriteOptions): Promise<{ app: HostApp }>;
-  /** The calling app asks for categories; the athlete approves them from a main app (D342). */
+  /** The calling app asks for categories; the athlete approves them from a main app (D343). */
   requestAppAccess(athleteId: string, access: HostCategoryPermission[], options?: HostWriteOptions): Promise<HostApp>;
   /** Approve, or trim, what an app may see and do. */
   approveApp(
@@ -565,7 +565,7 @@ export interface HostConnection {
   /** Remove the main-app mark. The last connected main app keeps it. */
   removeMainApp(athleteId: string, clientId: string, options?: HostWriteOptions): Promise<HostApp>;
 
-  // Access in the 3.2.0 shape (D338–D347).
+  // Access in the 3.2.0 shape (D339–D348).
   /** Narrow a grant. Nothing may widen; a wider grant needs a new offer. */
   setGrantAccess(
     athleteId: string,
@@ -591,7 +591,7 @@ export interface HostConnection {
   acceptGuardianInvitation(code: string, options?: HostWriteOptions): Promise<HostGuardian>;
   guardians(athleteId: string): Promise<{ guardians: HostGuardian[] }>;
 
-  // Any recipient: the owner through any app, a coach, or a service (D339).
+  // Any recipient: the owner through any app, a coach, or a service (D340).
   myAccess(athleteId: string): Promise<HostMyAccess>;
   freshness(athleteId: string): Promise<HostFreshness>;
   sharedRecords(
@@ -624,7 +624,7 @@ export interface HostConnection {
     deletion: { expected_revision: number; tool_version?: string },
     options?: HostWriteOptions,
   ): Promise<HostWriteResult>;
-  /** A service says how one provider connection stands (D343). */
+  /** A service says how one provider connection stands (D344). */
   setConnectionStatus(
     athleteId: string,
     provider: string,

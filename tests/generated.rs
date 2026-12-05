@@ -22,9 +22,9 @@
 //! - `examples/demo-athlete/`: the demo database and its attachment, from
 //!   `tests/demo_support/history.json`.
 //! - `docs/data-categories.md`: the data categories and the classification
-//!   table, from `core/src/access/` (D339).
+//!   table, from `core/src/access/` (D340).
 //! - `docs/sync.md`: which providers sync and why not, from the provider
-//!   table in `connect/src/providers.rs` (D352).
+//!   table in `connect/src/providers.rs` (D353).
 //!
 //! Generators never write a published historical schema, the SQL migrations
 //! or contract in `spec/sql/`, or a fixture under `tests/fixtures/`.

@@ -4,11 +4,11 @@ This file lists every deliberate difference between the 3.1.0 command line and
 3.2.0. Anything not listed here keeps its 3.1.0 words, output, and exit status.
 The 3.0.0 changes are in [the 3.0.0 list](../../v3.0.0/appendix/cli-changes.md).
 
-## 1. `ath export --share` writes a shared copy (D361)
+## 1. `ath export --share` writes a shared copy (D362)
 
 `ath export <folder> --share <access file>` writes `shared-copy.json` in a new
 folder: the current records an access description allows, each filtered by the
-core filter that hosts use (D339). The access file is a JSON access description:
+core filter that hosts use (D340). The access file is a JSON access description:
 `recipient_kind`, `permissions` (each with `category`, `detail`, `operations`, and
 an optional window and end date), and an optional `ends_at`. A permission that
 breaks a rule, such as a private category without an end date, is refused and
@@ -16,13 +16,13 @@ nothing is written. Without `--share`, `ath export` writes a complete package as
 before. Tests: `tests/access_share.rs`, `tests/cli_inventory.rs`, and
 `tests/cli_executable.rs`.
 
-## 2. `ath import` refuses a shared copy (D361)
+## 2. `ath import` refuses a shared copy (D362)
 
 `ath import` refuses a folder or file that is a shared copy, with a message that
 says why. A shared copy holds only what one person may see, so it is never
 imported as a record. Test: `tests/access_share.rs`.
 
-## 3. `ath import` stores every GPS route as recordings (spec section 5, D348–D350)
+## 3. `ath import` stores every GPS route as recordings (spec section 5, D349–D351)
 
 A workout from Apple Health, a Garmin GPX file or activity JSON, or a Strava GPX
 file no longer holds `route`. Its points are a `position` device recording linked
@@ -47,7 +47,7 @@ file is found the same way.
   holds: <names>`. In 2.1.0 an Apple Health point kept them under its own
   `supplied_fields`, and a GPX point dropped them without a line.
 - **Splits and climb.** The kilometre splits and elevation gain of D38 are worked
-  out by the core from the position and altitude readings (D350). An Apple Health
+  out by the core from the position and altitude readings (D351). An Apple Health
   workout still takes them from every route file it overlaps, with the same values.
   A Garmin, Strava, or FIT workout now gets them too: the splits become its segments
   when it has no laps, the climb becomes an `elevation_gain` summary when the source
@@ -73,7 +73,7 @@ it: the same instants, positions, UTC offsets, altitudes, and speeds. The
 command-line goldens leave the route recordings out of the output and its counts,
 as they do for a FIT file's recordings.
 
-## 4. Stored routes move into recordings (spec sections 5 and 7, D336, D349)
+## 4. Stored routes move into recordings (spec sections 5 and 7, D337, D350)
 
 `workout_session.route` stays in the format, so every older file, package, and
 database stays valid, but `ath` never leaves a current workout holding it. One
@@ -104,7 +104,7 @@ workouts, where they stay valid. `ath-host migrate` runs the SQL files on a host
 remote libSQL database, then moves the routes as one ordinary write. Tests:
 `tests/routes_as_recordings.rs` and `host/tests/migrate.rs`.
 
-## 5. `ath connect`, `ath disconnect`, `ath sync`, and a wider `ath pull` (spec section 6.4, D351–D356)
+## 5. `ath connect`, `ath disconnect`, `ath sync`, and a wider `ath pull` (spec section 6.4, D352–D357)
 
 Three commands are new, and the root help lists them around `ath pull`:
 
@@ -119,7 +119,7 @@ Three commands are new, and the root help lists them around `ath pull`:
   stay. Where the provider gives no way to cancel a login (Garmin, Withings), or
   cannot be reached, it says so and still deletes the login here.
 - `ath sync on <provider>`, `ath sync off <provider>`, and `ath sync status` manage
-  scheduled pulls through the computer's own scheduler (D355).
+  scheduled pulls through the computer's own scheduler (D356).
 
 `ath pull` changes:
 

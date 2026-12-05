@@ -386,7 +386,7 @@ fn remote_mode_moves_an_older_record_on_a_libsql_server() {
 
 /// A server database at step 9 that holds a workout with a stored route moves to
 /// step 10, and the route moves into a position recording on the server through an
-/// ordinary replicated write (D349). Every value is invented.
+/// ordinary replicated write (D350). Every value is invented.
 #[test]
 fn remote_mode_moves_stored_routes_into_recordings() {
     use athleticstandard::model::{RecordActor, RecordData, RecordType};

@@ -1,4 +1,4 @@
-//! The sync table as a page and as command output (D352).
+//! The sync table as a page and as command output (D353).
 //!
 //! `docs/sync.md` and `ath connect list` both come from
 //! [`crate::providers::SYNC_TABLE`], so they cannot disagree.
@@ -35,12 +35,12 @@ pub fn page() -> String {
     );
     out.push_str(
         "A provider that syncs is read with your own credentials: your own developer app,\n\
-         or for Garmin your own Personal API key (D351). No shared app is used.\n\
+         or for Garmin your own Personal API key (D352). No shared app is used.\n\
          `ath connect <provider>` saves them in the computer's password store and signs in.\n\
          `ath pull <provider>` reads new data, and `ath sync on <provider>` reads it on a\n\
-         schedule after you confirm (D355). A provider that does not sync still imports\n\
+         schedule after you confirm (D356). A provider that does not sync still imports\n\
          its files where it has them, and the last column says why it does not sync and\n\
-         who decided (D352).\n\n",
+         who decided (D353).\n\n",
     );
     out.push_str("| Provider | Syncs automatically | How | What you need | If not, why, and who decided |\n");
     out.push_str("|---|---|---|---|---|\n");

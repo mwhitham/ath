@@ -1,4 +1,4 @@
-//! One writer for every GPS route a reader finds (D348–D350).
+//! One writer for every GPS route a reader finds (D349–D351).
 //!
 //! A GPS route is a `position` device recording linked to its workout. When
 //! the points carry altitude, speed, or distance, each becomes its own
@@ -137,7 +137,7 @@ impl PlannedRoute {
     }
 
     /// The splits and elevation gain of the route, read from its position
-    /// and altitude readings by the core (D350).
+    /// and altitude readings by the core (D351).
     pub fn summary(&self) -> Option<RouteSummary> {
         route::summarize_recordings(&self.recordings)
     }
@@ -194,7 +194,7 @@ impl PlannedRoute {
 }
 
 /// Put a route's splits and elevation gain on a workout, as Apple Health
-/// workouts get them (D38, D350). The splits become the workout's segments
+/// workouts get them (D38, D351). The splits become the workout's segments
 /// when it has none, such as laps the athlete pressed. The climb becomes an
 /// `elevation_gain` summary when it is more than 0 and the workout states no
 /// climb of its own. Either marks `field_basis.route_summaries` as
@@ -276,7 +276,7 @@ fn understood_names(route: &PlannedRoute) -> Vec<&'static str> {
 /// so a route point that cannot be stored refuses the import with the same
 /// words as before. Then the route leaves the workout: its points become
 /// recordings linked to it, keyed from `key`, and their splits and elevation
-/// gain join the workout (D348–D350). `label` starts a left-out line, such as
+/// gain join the workout (D349–D351). `label` starts a left-out line, such as
 /// the file name.
 pub fn add_keyed_workout(
     sink: &mut CandidateSink<'_>,

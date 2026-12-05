@@ -33,7 +33,7 @@ required-features = ["cli"]
 
 [dependencies]
 athleticstandard-core = { path = "core" }
-# Provider connections for `ath connect` and `ath pull` (D356). Only the
+# Provider connections for `ath connect` and `ath pull` (D357). Only the
 # command line uses them, so phone builds have no HTTP client.
 athleticstandard-connect = { path = "connect", optional = true }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }

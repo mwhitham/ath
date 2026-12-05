@@ -5,7 +5,7 @@
 //! workout's stored route. Separately, every route file is summarized into
 //! one split per kilometre and an elevation gain, and a workout whose time
 //! overlaps the route takes them. The arithmetic is in the core
-//! (`athleticstandard_core::route`), shared by every reader (D350).
+//! (`athleticstandard_core::route`), shared by every reader (D351).
 //!
 //! 2.1.0 read GPX with regular expressions rather than an XML parser, and
 //! these functions keep that reading exactly, including what it does with a
@@ -137,7 +137,7 @@ pub fn parse_gpx(text: &str) -> Vec<TrackPoint> {
 }
 
 /// `summarizeRoute`: the splits and climbing of a route file's points, with
-/// the core's 2.1.0 arithmetic (D350).
+/// the core's 2.1.0 arithmetic (D351).
 pub fn summarize_route(points: Vec<TrackPoint>) -> Option<RouteSummary> {
     athleticstandard_core::route::summarize_points(points)
 }
@@ -172,7 +172,7 @@ pub fn route_from_gpx(text: &str) -> (Vec<RoutePoint>, Vec<String>) {
         }
         // `ele` and `speed` become altitude and speed recordings. Apple's
         // course and accuracy are not recording quantities, so the route
-        // writer counts them as left out (D348).
+        // writer counts them as left out (D349).
         let mut fields = crate::json::Map::new();
         for name in GPX_POINT_VALUES {
             if let Some(text) = element(found.body, name).map(js_trim).filter(|text| !text.is_empty()) {

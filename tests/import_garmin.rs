@@ -68,7 +68,7 @@ fn recording(
 
 /// A GPX route is a position recording linked to its workout, with an
 /// altitude recording from `<ele>`, one recording per UTC offset, and its
-/// splits and climb on the workout (D348–D350). Values no recording holds are
+/// splits and climb on the workout (D349–D351). Values no recording holds are
 /// left out with a line. The points are invented.
 #[test]
 fn a_gpx_route_is_stored_as_position_and_altitude_recordings() {
@@ -352,13 +352,13 @@ fn garmin_and_strava_imports_keep_their_meaning() {
     let strava = import_shared(&mut store, &exports().join("strava"), SharedImport::Strava, &step_time(2));
     assert!(strings(&strava, "preserved").contains(&"Gear".to_string()));
     assert!(strings(&strava, "understood").contains(&"route".to_string()));
-    // The ride and the position recording its GPX route became (D348).
+    // The ride and the position recording its GPX route became (D349).
     assert_eq!(ids(&strava).len(), 2);
     let ride_id = ids(&strava)[0].clone();
     let ride = store.get_record(&ride_id).unwrap().unwrap();
     let RecordData::WorkoutSession(ride) = &ride.data else { panic!("not a workout") };
     assert!(ride.route.is_none());
-    // The route's one partial kilometre is the ride's split (D350).
+    // The route's one partial kilometre is the ride's split (D351).
     assert_eq!(
         athleticstandard::json::to_value(&ride.field_basis),
         serde_json::json!({

@@ -156,7 +156,7 @@ fn connect_polar_signs_in_through_the_browser_and_saves_the_login() {
     assert!(token.header("authorization").unwrap().starts_with("Basic "));
     assert_eq!(token.param("code").as_deref(), Some("code-1"));
     assert_eq!(server.seen_at("/v3/users").len(), 1, "the athlete is registered with the app");
-    // Connecting switches no scheduled pull on (D355).
+    // Connecting switches no scheduled pull on (D356).
     let status = session.run(&["sync", "status"]);
     assert!(status.stdout.contains("No scheduled pulls"), "{}", status.stdout);
 }

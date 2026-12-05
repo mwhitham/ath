@@ -1,4 +1,4 @@
-//! The provider table (D352, D356).
+//! The provider table (D353, D357).
 //!
 //! One table holds every provider an athlete might ask about. Each row says
 //! whether the provider syncs automatically, how, what the athlete needs,
@@ -509,14 +509,14 @@ pub enum Syncs {
     No,
 }
 
-/// Who decided that a provider does not sync (D352).
+/// Who decided that a provider does not sync (D353).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecidedBy {
     ProviderTerms,
     NoAccessForIndividuals,
     NoCloudApi,
     ProviderShutApi,
-    /// Open Wearables is a server the athlete runs, not a provider (D337).
+    /// Open Wearables is a server the athlete runs, not a provider (D338).
     NotAProvider,
 }
 
@@ -542,7 +542,7 @@ pub struct SyncRow {
     pub need: &'static str,
     /// Who decided, for a provider that does not sync.
     pub decided_by: Option<DecidedBy>,
-    /// Why, for a provider that does not sync (D352).
+    /// Why, for a provider that does not sync (D353).
     pub reason: Option<&'static str>,
     /// The connection, for a provider that syncs.
     pub connection: Option<ProviderId>,
@@ -563,7 +563,7 @@ const fn not_synced(
     SyncRow { provider, syncs, how, need, decided_by: Some(decided_by), reason: Some(reason), connection: None }
 }
 
-/// Every row of the sync table, in the order it is printed (spec 6.1, D352).
+/// Every row of the sync table, in the order it is printed (spec 6.1, D353).
 pub static SYNC_TABLE: &[SyncRow] = &[
     syncs("Garmin", "Personal API key", "Your own Garmin Personal API key", ProviderId::Garmin),
     syncs("Polar", "AccessLink (OAuth 2)", "Your own Polar developer app", ProviderId::Polar),
@@ -632,7 +632,7 @@ pub static SYNC_TABLE: &[SyncRow] = &[
         "`ath import --mapping open-wearables`",
         "Files from an Open Wearables server you run",
         DecidedBy::NotAProvider,
-        "This project replaced its pull with direct connections (D337).",
+        "This project replaced its pull with direct connections (D338).",
     ),
 ];
 

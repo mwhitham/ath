@@ -23,7 +23,7 @@
 //!   when it holds JSON instead of a number.
 //! - Oura's current membership export has one semicolon CSV per API model, each
 //!   with an `id` column, a `score` column, and nested objects as JSON text
-//!   (D358). Its readiness score and contributors, sleep score and
+//!   (D359). Its readiness score and contributors, sleep score and
 //!   contributors, and SpO2 average are stored. A recognised file whose filled
 //!   columns made no record, such as daily resilience or cardiovascular age, is
 //!   counted in the preview, so nothing is dropped silently.
@@ -200,7 +200,7 @@ impl Reader<'_, '_> {
                 rows_with_values += 1;
             }
             // The current membership export has one table per API model, each
-            // with an `id` column (D358). Its sleep table's contributors are
+            // with an `id` column (D359). Its sleep table's contributors are
             // stored; the older member-portal table keeps 2.1.0's behaviour.
             let api_model = cell(row, &["id"]).is_some();
             let end_text = bedtime_end_text.as_deref();
@@ -317,7 +317,7 @@ impl Reader<'_, '_> {
         } else if self.added == added_before && rows_with_values > 0 {
             // A table Oura exports, such as daily resilience or cardiovascular
             // age, whose filled columns made no record is counted, so nothing
-            // is dropped without a word (D358).
+            // is dropped without a word (D359).
             self.sink.skip_count(&format!("{name}: rows with values no record stores"), rows_with_values);
         }
         Ok(())

@@ -1,4 +1,4 @@
-//! Routes stored inside workouts move into position recordings (D349).
+//! Routes stored inside workouts move into position recordings (D350).
 //!
 //! Migration step 10, a package import, and a write that carries `route` all
 //! move a route the same way, with one function: the same points, instants,
@@ -538,7 +538,7 @@ fn made(path: PathBuf) -> PathBuf {
 }
 
 /// The protocol's `records.write` goes through the same store write, so a
-/// workout it sends with `route` ends up with a position recording (D349).
+/// workout it sends with `route` ends up with a position recording (D350).
 #[test]
 fn the_protocol_write_of_a_route_ends_as_a_recording() {
     let directory = TempDir::new();

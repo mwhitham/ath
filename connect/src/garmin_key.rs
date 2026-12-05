@@ -1,4 +1,4 @@
-//! Garmin's Personal API key exchange (D353).
+//! Garmin's Personal API key exchange (D354).
 //!
 //! The athlete's own Personal API key is sent once per run, in the token
 //! request's `Authorization` header, and Garmin answers with a short-lived

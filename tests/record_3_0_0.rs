@@ -218,7 +218,7 @@ fn step_8_runs_from_the_published_file_with_foreign_keys_off() {
     // Step 9 records the version and changes no table (D334).
     let step_9 = fs::read_to_string(repository().join("spec/sql/migrations/009-version-3-1-0.sql")).unwrap();
     connection.execute_batch(&format!("BEGIN IMMEDIATE; {step_9} PRAGMA user_version = 9; COMMIT;")).unwrap();
-    // Step 10 records the version (D336).
+    // Step 10 records the version (D337).
     let step_10 = fs::read_to_string(repository().join("spec/sql/migrations/010-version-3-2-0.sql")).unwrap();
     connection.execute_batch(&format!("BEGIN IMMEDIATE; {step_10} PRAGMA user_version = 10; COMMIT;")).unwrap();
     drop(connection);

@@ -26,7 +26,7 @@ pub const ACCEPTED_RECORD_VERSIONS: &[&str] =
 /// same fields. 3.0.0 adds record types and fields, and every 2.x package
 /// stays valid (D290). 3.1.0 packages have the 3.0.0 fields (D334). 3.2.0
 /// packages have them too; an older package's routes move into recordings
-/// after the import (D336, D349).
+/// after the import (D337, D350).
 pub const IMPORTABLE_PACKAGE_VERSIONS: &[&str] =
     &["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"];
 

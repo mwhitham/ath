@@ -1,4 +1,4 @@
-//! Scheduled pulls through the computer's own scheduler (D355).
+//! Scheduled pulls through the computer's own scheduler (D356).
 //!
 //! `ath sync on <provider>` adds one entry that runs
 //! `ath pull <provider> --yes --file <database>` every few hours:

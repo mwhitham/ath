@@ -1,5 +1,5 @@
-//! What a permission says, and the rules every permission follows (D338,
-//! D342–D344).
+//! What a permission says, and the rules every permission follows (D339,
+//! D343–D345).
 
 use crate::model::{calendar_date, utc_timestamp};
 use crate::{model_enum, model_object};
@@ -25,15 +25,15 @@ model_enum! {
 }
 
 model_enum! {
-    /// Who a permission is for. There are no teams (D338).
+    /// Who a permission is for. There are no teams (D339).
     pub enum RecipientKind {
         /// One named person, such as a coach.
         /// Stored as `person`.
         Person = "person",
-        /// An app the athlete uses (D342).
+        /// An app the athlete uses (D343).
         /// Stored as `app`.
         App = "app",
-        /// A service that signs in as itself, such as a sync service (D343).
+        /// A service that signs in as itself, such as a sync service (D344).
         /// Stored as `service`.
         Service = "service",
     }
@@ -41,7 +41,7 @@ model_enum! {
 
 model_object! {
     /// One category in a permission: how much of it, what the recipient may
-    /// do, and when (D338, D344).
+    /// do, and when (D339, D345).
     pub struct CategoryPermission {
         /// The category.
         category: Category,
@@ -62,7 +62,7 @@ model_object! {
 }
 
 model_object! {
-    /// Everything one recipient may see and do with one record (D338).
+    /// Everything one recipient may see and do with one record (D339).
     pub struct AccessDescription {
         /// Who the permission is for.
         recipient_kind: RecipientKind,
@@ -71,10 +71,10 @@ model_object! {
         /// When the whole permission ends, a UTC instant. Absent means no end.
         ends_at?: String = utc_timestamp(),
         /// True for the owner and for an app the owner marked as a main app:
-        /// the whole record, with nothing filtered (D342).
+        /// the whole record, with nothing filtered (D343).
         full?: bool,
         /// The author ID of the recipient, such as a coach's `coach_id`. The
-        /// recipient always sees the records they wrote (D346).
+        /// recipient always sees the records they wrote (D347).
         author_id?: String,
     }
 }
@@ -163,7 +163,7 @@ impl AccessDescription {
     }
 
     /// The restricted categories in this permission: each needs the athlete's
-    /// confirmation (D344).
+    /// confirmation (D345).
     pub fn restricted_categories(&self) -> Vec<Category> {
         self.permissions
             .iter()
@@ -176,7 +176,7 @@ impl AccessDescription {
 }
 
 /// Whether a category is private: never offered to apps or services, and
-/// shared with one person only with an end date (D344).
+/// shared with one person only with an end date (D345).
 pub fn is_private(category: Category) -> bool {
     let info = category_info(category);
     [info.summary, info.detail].into_iter().flatten().any(|level| level == SharingLevel::Private)
@@ -215,7 +215,7 @@ pub fn check_permission(kind: RecipientKind, permission: &CategoryPermission) ->
 }
 
 /// The seven permission names of 3.0.0 (D315). Each converts to categories
-/// with the same reach (D338, spec section 4.9).
+/// with the same reach (D339, spec section 4.9).
 pub const LEGACY_PERMISSIONS: &[&str] = &[
     "read_workout_summaries",
     "read_workout_details",
@@ -327,7 +327,7 @@ pub fn holds(permissions: &[CategoryPermission], held: &[CategoryPermission]) ->
 }
 
 /// The 3.0.0 names whose converted reach `permissions` fully hold, in
-/// published order. The host lists them on a grant for older apps (D347).
+/// published order. The host lists them on a grant for older apps (D348).
 pub fn legacy_names_held(permissions: &[CategoryPermission]) -> Vec<&'static str> {
     LEGACY_PERMISSIONS
         .iter()
@@ -337,7 +337,7 @@ pub fn legacy_names_held(permissions: &[CategoryPermission]) -> Vec<&'static str
 }
 
 /// The default permissions for a new coach: every category whose default
-/// level is Allowed, at its highest Allowed level, to read (D338).
+/// level is Allowed, at its highest Allowed level, to read (D339).
 pub fn coach_defaults() -> Vec<CategoryPermission> {
     super::category::CATEGORIES
         .iter()

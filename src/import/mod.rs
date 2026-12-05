@@ -14,10 +14,10 @@
 //!   which reads a JSON file through a mapping file.
 //! - `apple` is the Apple Health reader, with its routes, ECGs, and HRV.
 //! - `route_recording` turns every reader's GPS route into position, altitude,
-//!   speed, and distance recordings, with splits and climbing (D348–D350).
+//!   speed, and distance recordings, with splits and climbing (D349–D351).
 //! - `connector` and `<provider>_api` read the pages a live provider
 //!   connection fetched: Garmin, Polar, WHOOP, Withings, Ultrahuman, and
-//!   Google Health (D356, D357).
+//!   Google Health (D357, D358).
 
 pub mod apple;
 pub mod candidate;
@@ -88,7 +88,7 @@ pub fn preview_mapped(
 }
 
 /// Preview one page a live provider connection fetched (`ath pull
-/// <provider>`). Each page is one preview and one write (D356).
+/// <provider>`). Each page is one preview and one write (D357).
 pub fn preview_page(
     store: &Store,
     page: athleticstandard_connect::Page,

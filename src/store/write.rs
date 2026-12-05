@@ -4,7 +4,7 @@
 //! validates every record, writes revisions and current state through the one
 //! encoder, checks relationships, and advances the database revision once.
 //! Callers cannot run these steps separately. A workout saved with `route`
-//! has its route moved into recordings in the same change (`routes`, D349).
+//! has its route moved into recordings in the same change (`routes`, D350).
 
 use rusqlite::{params, OptionalExtension, Transaction};
 
@@ -202,7 +202,7 @@ pub(crate) fn write_in(tx: &Transaction<'_>, layout: Layout, changes: Changes) -
     }
     // A workout saved with `route` is saved as sent, then its route moves
     // into recordings in the same write, as migration step 10 moves stored
-    // routes (D349). The workout's entry becomes its new revision, and the
+    // routes (D350). The workout's entry becomes its new revision, and the
     // recordings follow.
     let carried: Vec<String> = written
         .iter()

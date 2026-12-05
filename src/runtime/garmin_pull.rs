@@ -57,7 +57,7 @@ pub fn fetch_day(base_url: &str, api_key: &str, date: &str) -> Result<PersonalDa
 }
 
 /// The token for the key. The exchange itself is the shared one in the
-/// provider connection crate (D356); the messages are the ones 2.1.0 printed.
+/// provider connection crate (D357); the messages are the ones 2.1.0 printed.
 fn obtain_token(base_url: &str, api_key: &str) -> std::result::Result<String, String> {
     let url = format!("{}{TOKEN_PATH}", base_url.trim_end_matches('/'));
     let client = athleticstandard_connect::http::Client::new("Garmin");

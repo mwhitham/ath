@@ -5,12 +5,12 @@ Run `ATH_WRITE_GENERATED=1 cargo test --test generated` to write it again.
 `ath connect list` prints the same table.
 
 A provider that syncs is read with your own credentials: your own developer app,
-or for Garmin your own Personal API key (D351). No shared app is used.
+or for Garmin your own Personal API key (D352). No shared app is used.
 `ath connect <provider>` saves them in the computer's password store and signs in.
 `ath pull <provider>` reads new data, and `ath sync on <provider>` reads it on a
-schedule after you confirm (D355). A provider that does not sync still imports
+schedule after you confirm (D356). A provider that does not sync still imports
 its files where it has them, and the last column says why it does not sync and
-who decided (D352).
+who decided (D353).
 
 | Provider | Syncs automatically | How | What you need | If not, why, and who decided |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ who decided (D352).
 | Health Connect | No | — | — | The provider has no cloud API. The data lives only on the phone. |
 | Samsung Health | No | — | — | The provider has no cloud API. The data lives only on the phone. |
 | Fitbit Web API | No | — | Connect Google Health instead | The provider shut its API. Fitbit shut it on 2 November 2026; the Google Health API replaces it. |
-| Open Wearables files | No: file import | `ath import --mapping open-wearables` | Files from an Open Wearables server you run | It is a server the athlete runs, not a provider. This project replaced its pull with direct connections (D337). |
+| Open Wearables files | No: file import | `ath import --mapping open-wearables` | Files from an Open Wearables server you run | It is a server the athlete runs, not a provider. This project replaced its pull with direct connections (D338). |
 
 ## What each connection reads
 

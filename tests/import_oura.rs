@@ -274,7 +274,7 @@ fn a_bedtime_without_an_offset_is_not_read_in_local_time() {
     assert_eq!(point.provider_reporting_periods.as_ref().unwrap()[0].provider_date.as_deref(), Some("2026-08-09"));
 }
 
-/// Issue 26 (D358): Oura's current membership export has one semicolon CSV
+/// Issue 26 (D359): Oura's current membership export has one semicolon CSV
 /// per API model, a `score` column, and nested objects as JSON text. The
 /// readiness score and contributors, the sleep score and contributors, and
 /// the SpO2 average are stored, and a recognised file whose filled columns

@@ -1,22 +1,24 @@
 # v3.2.0 progress
 
 Status: **being built; not released.** The plan is [spec.md](spec.md), and the
-decisions are D336–D361 in [decisions.md](decisions.md).
+decisions are D337–D362 in [decisions.md](decisions.md).
 
 | Step | What | Status |
 |---|---|---|
-| 0 | Plan, decisions D336–D361, and the unapproved 2.2.0 draft kept in the appendix | done |
+| 0 | Plan, decisions D337–D362, and the unapproved 2.2.0 draft kept in the appendix | done |
 | 1 | Access categories and the filter, the host's new permissions, the seven gaps, importer categories, generated categories page, docs (#76) | done; live sign-in provider not run |
 | 2 | Routes as position recordings, migration step 10, version 3.2.0 (#69) | done |
 | 3 | `connect/` crate, provider readers, `ath connect`, `ath pull`, `ath sync`, Garmin in full, Polar routes, new data kinds, Oura export, generated sync page, notice (#79, #53, #73, #26) | done; the maintainer checks below remain |
 
 ## Step 0: the plan
 
-- The task asked for decisions from D335. D335 was already used on the 3.1.0 branch,
-  so the decisions start at D336 (D336). No other branch uses D336 or later.
+- The task asked for decisions from D335. 3.1.0 used D335 and, in its last commits
+  before it merged, D336. So the decisions start at D337 (D337). They were first
+  numbered from D336 and moved up by one when this branch was rebased onto `main`.
+  No other branch uses D337 or later.
 - The Open Wearables pull plan was never approved. It is kept unchanged in
   [appendix/draft-2.2.0/](appendix/draft-2.2.0/spec.md), and its D272–D289 stay
-  unadopted (D337, D224).
+  unadopted (D338, D224).
 
 ## Step 1: access permissions (#76)
 
@@ -24,47 +26,47 @@ decisions are D336–D361 in [decisions.md](decisions.md).
   classification table by record type, field, and name, the permission shapes, the
   filter, the derived-data rule, the write check, and the generated
   `docs/data-categories.md`. A test fails when any field of any record type, or any
-  value of a list the table reads, has no class (D339).
+  value of a list the table reads, has no class (D340).
 - Every name the importers create on their invented fixtures has a category, and a
   test checks it. The shipped mapping files declare `category` on every line that
-  creates a name; a declaration that disagrees with the table is refused (D359).
+  creates a name; a declaration that disagrees with the table is refused (D360).
 - A record that holds nothing but free text is personal notes, so WHOOP journal
-  answers stay private (D341). A test imports the invented WHOOP files and checks
+  answers stay private (D342). A test imports the invented WHOOP files and checks
   that a coach with every category that is not private sees none of the journal.
 - `ath export --share <access file>` writes a shared copy through the same filter,
   and `ath import` refuses one. The protocol gains `access.categories`,
-  `access.classify`, and `access.filter` (D361).
+  `access.classify`, and `access.filter` (D362).
 - The host converts existing grants with the same reach and makes every connected
   app a main app (directory step 2). It adds app approvals and main apps, service
   sign-in and service grants, data windows, end dates, private sharing, the yearly
   review, the access log, notices, guardians, `data_freshness`, and the recipient
-  routes, and serves the seven 3.0.0 coach routes through the filter (D338–D347).
+  routes, and serves the seven 3.0.0 coach routes through the filter (D339–D348).
 - Each of the seven gaps has a host test that failed on 3.1.0
   (`host/tests/access.rs`).
 - The npm host client gains a method for each new route.
 - `SPEC.md` section 9.1 and `docs/hosting.md` sections 7 and 8 describe the
   categories.
-- The API description is `schema/3.2.0/host-api.json` (D347).
+- The API description is `schema/3.2.0/host-api.json` (D348).
 - Checks when step 1 was committed: `cargo test` 995 passed, 0 failed, 18 ignored;
   the npm tests 105 passed, 2 skipped.
 
 ## Step 2: routes as position recordings, step 10, and version 3.2.0
 
-- Version 3.2.0 (D336): every crate, the npm package, and the phone packages name
+- Version 3.2.0 (D337): every crate, the npm package, and the phone packages name
   3.2.0. Migration step 10 is `010-version-3-2-0.sql`. The build moved past 3.1.0, so
   its migration, JSON Schemas, and host API description are pinned. 3.1.0 was never
   released, so its calculation skills do not join the released list. The generated
   3.2.0 schemas match the 3.1.0 files except for the version list and the schema IDs.
 - The splits-and-climb arithmetic moved into the core as
-  `athleticstandard_core::route`, unchanged (D350). Every Apple test and golden gives
+  `athleticstandard_core::route`, unchanged (D351). Every Apple test and golden gives
   the same splits and elevation gain, and the distances still match V8 bit for bit.
 - One route writer, `src/import/route_recording.rs`, turns every reader's route into
   position recordings, with altitude, speed, and distance recordings when the points
-  carry them, one set per UTC offset (D348). Apple Health, Garmin GPX and activity
+  carry them, one set per UTC offset (D349). Apple Health, Garmin GPX and activity
   JSON, and Strava GPX use it. Garmin, Strava, and FIT workouts now get splits and a
   climb from their readings; Apple Health keeps taking them from its route files.
 - One move, `src/store/routes.rs`, runs at step 10, after a package import, and on
-  every write that carries `route` (D349). Each recording gets the import key the
+  every write that carries `route` (D350). Each recording gets the import key the
   readers write. A later import of the same Apple export matches every record.
 - The 2.1.0 goldens and retained baselines still compare routes, through
   `tests/import_support/route_fold.rs`. The deliberate changes are listed in
@@ -84,7 +86,7 @@ decisions are D336–D361 in [decisions.md](decisions.md).
 
 Built on a separate branch, then moved onto this one:
 
-- **The `connect/` crate** (`athleticstandard-connect`, D356). It holds the provider
+- **The `connect/` crate** (`athleticstandard-connect`, D357). It holds the provider
   table, sign-in, the token rules, the HTTP rules, pacing and back-off, date
   windows, and where a pull starts, with no file or database code. Garmin's key
   exchange moved here; `ath pull garmin --date` keeps its 2.1.0 behaviour. Only the
@@ -92,9 +94,9 @@ Built on a separate branch, then moved onto this one:
   pull size and time limits are in `core/src/limits.rs`, and
   `src/input_policy.rs` names them.
 - **Readers** in `src/import/<provider>_api.rs` for Garmin, Polar, WHOOP,
-  Withings, Ultrahuman, and Google Health (D357). Each page is one preview and one
+  Withings, Ultrahuman, and Google Health (D358). Each page is one preview and one
   write. Records come from a `connector` source with `connector_received_time`
-  and `field_basis.value: provider`. Every new name has a category (D359), and
+  and `field_basis.value: provider`. Every new name has a category (D360), and
   `tests/access_names.rs` runs every reader on its invented pages.
 - **Routes** (#73). Garmin activities read their FIT file with the FIT reader.
   Polar exercises ask for `route=true`, and the shared route writer from step 2
@@ -105,11 +107,11 @@ Built on a separate branch, then moved onto this one:
   connection gives that no export file does, and the reverse.
 - **Commands**: `ath connect <provider>`, `ath connect list`, `ath connect status`,
   `ath disconnect`, `ath pull <provider>` and `ath pull --all`, and `ath sync on`,
-  `off`, and `status` (D355). The changes are change 5 in
+  `off`, and `status` (D356). The changes are change 5 in
   [appendix/cli-changes.md](appendix/cli-changes.md).
 - **`docs/sync.md`** is generated from the provider table, as `ath connect list`
-  is (D352).
-- **Oura** (#26, D358): the current membership export's readiness score and
+  is (D353).
+- **Oura** (#26, D359): the current membership export's readiness score and
   contributors, sleep score and contributors, and SpO2 average are stored, and a
   recognised file whose filled columns made no record is counted as left out.
 - **`NOTICE.md`** credits Open Wearables (MIT) for the adapted tables and rules.
@@ -137,8 +139,8 @@ Choices made while building, each closest to the plan's words:
   and a threshold is kept for a sport and machine, so they are left out with a line
   that says so, as the FIT reader leaves out a threshold in a file with no sport.
   Polar's maximum heart rate setting is stored.
-- The sync table also has a row for the Fitbit Web API, which D352 lists as shut by
-  the provider, so every "who decided" value of D352 appears.
+- The sync table also has a row for the Fitbit Web API, which D353 lists as shut by
+  the provider, so every "who decided" value of D353 appears.
 - A `Retry-After` longer than 5 minutes stops the provider for this run instead of
   waiting.
 - `ath disconnect` deletes the login here even when the provider cannot be

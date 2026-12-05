@@ -1,4 +1,4 @@
-//! Polar AccessLink (D357, D360; #73).
+//! Polar AccessLink (D358, D361; #73).
 //!
 //! The pages come from `athleticstandard_connect::fetch`. Each kind becomes
 //! these records:
@@ -9,7 +9,7 @@
 //!   writes local time with a separate offset in minutes, so the offset is
 //!   subtracted to reach UTC. The route, requested with `route=true`, is a
 //!   position recording written by the shared route writer, and its splits
-//!   and climb join the workout (D348, D350; #73).
+//!   and climb join the workout (D349, D351; #73).
 //! - `sleep`: each night as a sleep session keyed `sleep-<date>`, because
 //!   Polar gives nights no ID; the sleep score and sleep charge as provider
 //!   scores. Sleep Polar could not stage is still sleep. A stage Polar did
@@ -147,7 +147,7 @@ fn exercise(writer: &mut Writer<'_, '_>, item: &Value) -> Result<()> {
     }
     let labels = label.as_deref().and_then(super::labels::polar);
     // The route is planned first, so its splits and climb join the workout
-    // (D350). Polar sends the route only when asked with `route=true` (#73).
+    // (D351). Polar sends the route only when asked with `route=true` (#73).
     let route = route_points(writer, &id, &start, offset.unwrap_or(0), item);
     let planned =
         (!route.is_empty()).then(|| PlannedRoute::new(route, &source, &writer.received_at(), ValueBasis::Provider));

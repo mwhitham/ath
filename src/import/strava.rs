@@ -5,7 +5,7 @@
 //! `Filename` names the activity file inside the export. When that file is a
 //! GPX track, its heart-rate samples join the workout, and its route becomes
 //! position recordings linked to the workout, with the splits and climb they
-//! give (D348–D350). From 3.0.0,
+//! give (D349–D351). From 3.0.0,
 //! when it is the original FIT upload, plain or as `.fit.gz`, its readings
 //! become device recordings linked to the workout, and its totals, laps,
 //! sport, machine, and zone settings are read as for a Garmin FIT file. A

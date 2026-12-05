@@ -1,4 +1,4 @@
-//! The live-connection readers on invented pages (D356, D357, D360; #53, #73).
+//! The live-connection readers on invented pages (D357, D358, D361; #53, #73).
 //!
 //! Each provider's pages become records from a `connector` source, received
 //! by the connector, with the provider's meaning kept. A page read twice is

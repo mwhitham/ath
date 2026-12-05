@@ -49,7 +49,7 @@ impl SharedImport {
     }
 }
 
-/// Refuse a shared copy made by `ath export --share` (D361). It holds only
+/// Refuse a shared copy made by `ath export --share` (D362). It holds only
 /// what one recipient may see, so it is never imported as a record.
 fn refuse_shared_copy(path: &Path) -> Result<()> {
     use std::io::Read;

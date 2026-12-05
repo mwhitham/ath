@@ -44,7 +44,7 @@ async fn owned_any_state(state: &Shared, caller: &Caller, id: &str) -> ApiResult
     if athlete.owner_principal_id != caller.principal.principal_id {
         return Err(ApiError::not_found());
     }
-    // Moving a record needs the whole record, so only a main app may (D342).
+    // Moving a record needs the whole record, so only a main app may (D343).
     match crate::api::owner_app(state, caller, id).await? {
         crate::directory::AppStanding::Main(_) => Ok(athlete),
         crate::directory::AppStanding::Limited(_) => Err(ApiError::app_limited()),

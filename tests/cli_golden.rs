@@ -13,7 +13,7 @@
 //! - A refusal is printed once (cli-changes.md 1, quirk S4). Where 2.1.0
 //!   printed the same `ath:` line twice in a row, one copy is expected.
 //! - The native program writes SQL schema step 10 (D211, D227, D254, D292,
-//!   D334, D336). Steps 5 to 10 are removed from native migration plans, and
+//!   D334, D337). Steps 5 to 10 are removed from native migration plans, and
 //!   a source, target, or required step 5, 6, 7, 8, 9, or 10 reads 4.
 //! - `log` lists record data in published field order (deliberate-changes.md
 //!   25), so its output lines are compared without their order.
@@ -255,7 +255,7 @@ fn step_five_as_four(text: &str) -> String {
 /// The device recordings a FIT import or a GPS route wrote in a scenario's
 /// database. 3.0.0 keeps a FIT file's heart rate and route as recordings
 /// beside the workout (D305; `build-history/v3.0.0/appendix/cli-changes.md`,
-/// change 5), and from 3.2.0 every GPS route is a position recording (D348;
+/// change 5), and from 3.2.0 every GPS route is a position recording (D349;
 /// `build-history/v3.2.0/appendix/cli-changes.md`, change 3).
 /// `tests/import_garmin.rs` checks that their readings equal what 2.1.0
 /// stored; here they are left out of the output and its counts.

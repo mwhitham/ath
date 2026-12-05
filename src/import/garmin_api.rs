@@ -1,4 +1,4 @@
-//! Garmin's Personal API in full (D353, D357, D360; #73).
+//! Garmin's Personal API in full (D354, D358, D361; #73).
 //!
 //! The pages come from `athleticstandard_connect::fetch`. Each kind becomes
 //! these records:
@@ -16,10 +16,10 @@
 //!   that earlier figures can be lower.
 //! - `hrv`: the overnight HRV summary as provider summaries under Garmin's
 //!   own names. Garmin does not document which statistic it is, so it is not
-//!   stored as RMSSD or SDNN (D22, D357).
+//!   stored as RMSSD or SDNN (D22, D358).
 //! - `activities`: each activity as a workout with its sport, machine, and
 //!   Garmin's label. Its FIT file is read by the FIT reader, so the route,
-//!   readings, laps, and device settings arrive (#73, D360).
+//!   readings, laps, and device settings arrive (#73, D361).
 //!
 //! Garmin's GMT fields are UTC and are read as UTC on every computer.
 

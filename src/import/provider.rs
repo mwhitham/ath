@@ -131,7 +131,7 @@ pub enum ReportKind {
     /// One page of a live provider connection (`ath pull <provider>`):
     /// `provider`, `kind`, `record_ids`, `outcome`, `understood`, `preserved`,
     /// and `left_out`. Its records come from a connector source and were
-    /// received by the connector (D356).
+    /// received by the connector (D357).
     Connected { provider: String, kind: String },
 }
 
@@ -331,7 +331,7 @@ impl<'a> CandidateSink<'a> {
         provisional_id
     }
 
-    /// The source for records a live provider connection read (D356): the
+    /// The source for records a live provider connection read (D357): the
     /// writer, this route, the vendor, and the device when the provider names
     /// one. A second call with the same writer and device returns the same ID.
     pub fn connector_source(&mut self, writer: &str, vendor: &str, sensor: Option<&str>) -> String {
@@ -504,7 +504,7 @@ impl<'a> CandidateSink<'a> {
 
 /// On a live provider connection the connector received every record, so a
 /// shared builder's `import_time` becomes `connector_received_time`. The FIT
-/// reader, for one, writes `import_time` for files (D356).
+/// reader, for one, writes `import_time` for files (D357).
 fn connector_received(mut candidate: Candidate) -> Result<Candidate> {
     let mut data = candidate.data.to_value();
     let Some(basis) = data.get_mut("received_at_basis") else {

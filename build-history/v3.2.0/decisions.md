@@ -1,24 +1,25 @@
 # v3.2.0 decisions
 
-Decisions continue after D335 in [v3.1.0](../v3.1.0/decisions.md). D272–D289 were
+Decisions continue after D336 in [v3.1.0](../v3.1.0/decisions.md). D272–D289 were
 proposed for the Open Wearables pull plan and were never adopted. They stay unused
-(D337). The plan is [spec.md](spec.md).
+(D338). The plan is [spec.md](spec.md).
 
-## D336. Version 3.2.0 and migration step 10
+## D337. Version 3.2.0 and migration step 10
 
 This release is 3.2.0. Under
 [D290](../v3.0.0/decisions.md#d290-version-300-under-a-clearer-version-rule) it is a
 minor release. It adds data categories, permissions, host tables, protocol operations,
 commands, and a crate. Every 3.1.0 record, package, and database stays valid.
-`workout_session.route` is not refused (D349).
+`workout_session.route` is not refused (D350).
 
 Migration step 10 sets `athleticstandard_version` to 3.2.0 and moves stored routes into
-position recordings (D349). A 3.1.0 program refuses a step-10 database, because its SQL
+position recordings (D350). A 3.1.0 program refuses a step-10 database, because its SQL
 step is newer, and asks for an update. A 3.2.0 package declares 3.2.0. `ath import` in
 3.2.0 restores every package version 3.1.0 restores.
 
-The task that started this plan asked for decisions from D335. D335 was already used by
-3.1.0 for calendar-day bounds, so this plan starts at D336.
+The task that started this plan asked for decisions from D335. 3.1.0 used D335 for
+calendar-day bounds and D336 for the meaning of `training_impact`, so this plan starts
+at D337.
 
 Rejected alternatives:
 
@@ -27,9 +28,9 @@ Rejected alternatives:
 - 3.1.1. Rejected because D290 keeps a patch for fixes, and this release adds record
   parts and commands.
 
-## D337. Direct provider connections replace the Open Wearables pull plan
+## D338. Direct provider connections replace the Open Wearables pull plan
 
-`ath` reads each provider's own API with the athlete's own credentials (D351). It does
+`ath` reads each provider's own API with the athlete's own credentials (D352). It does
 not pull from an Open Wearables server. The 3.1.0 plan said the Open Wearables pull
 plan would follow as 3.2.0 with migration step 10 and keep D272–D289 (D334). That plan
 is replaced. D272–D289 stay unadopted, and their numbers are never reused. The draft
@@ -49,7 +50,7 @@ Rejected alternatives:
 - Renumber the draft's decisions into this plan. Rejected because cited numbers must
   keep one meaning (D224).
 
-## D338. Data categories replace the seven coach permissions
+## D339. Data categories replace the seven coach permissions
 
 A permission now answers five questions: who (one named person, an app, or a service;
 no teams), what (a data category), how much detail (`status`, `summary`, or `detail`,
@@ -79,13 +80,13 @@ Rejected alternatives:
 - Teams of coaches. Rejected because a permission names one person, so the athlete
   always knows who sees what.
 - Classify by record type alone. Rejected because one workout holds location, free
-  text, and readings, which need different permissions (D339).
+  text, and readings, which need different permissions (D340).
 
-## D339. One filter in the core, classified by record type, field, and name
+## D340. One filter in the core, classified by record type, field, and name
 
 `core/src/access/` holds the category list, the classification table, and the filter.
 Every place data leaves the record calls it: host reads for coaches, apps, and
-services; shared copies (D361); and the protocol's `access.filter`. It has no file,
+services; shared copies (D362); and the protocol's `access.filter`. It has no file,
 database, or network access (D312), so the host, `ath`, and the phone library run the
 same code.
 
@@ -122,7 +123,7 @@ Rejected alternatives:
 - Treat unknown names as their record's category. Rejected because an unmapped name
   can hold anything, including location or medical data.
 
-## D340. Derived records take the most sensitive category of their inputs
+## D341. Derived records take the most sensitive category of their inputs
 
 A record built from other records belongs to its own category and to the category of
 every record it was built from: saved calculation results, predictions and their links,
@@ -152,7 +153,7 @@ Rejected alternatives:
 - Show a derived record with the input links removed. Rejected because the values
   still carry the inputs' meaning.
 
-## D341. Free text is personal notes
+## D342. Free text is personal notes
 
 All free text is `personal_notes` (Private) unless the table names the field as an
 exception. Exceptions are text that an author writes for the record's own purpose:
@@ -180,7 +181,7 @@ Rejected alternatives:
 - Drop journal text on import. Rejected because the athlete's own record should keep
   what they said.
 
-## D342. Apps ask for categories, and a main app has the whole record
+## D343. Apps ask for categories, and a main app has the whole record
 
 An app the owner signs in with for the first time asks for the categories it needs.
 Until the athlete approves the request from a main app, the new app reads nothing
@@ -204,7 +205,7 @@ Rejected alternatives:
 - Let a new app read everything until the athlete objects. Rejected because data
   already read cannot be recalled.
 
-## D343. A service signs in as itself
+## D344. A service signs in as itself
 
 The host can name OAuth clients as services in its sign-in configuration
 (`sign_in.service_clients`). A token issued to such a client is a service caller,
@@ -231,7 +232,7 @@ Rejected alternatives:
 - Mark a service by a claim in its token. Rejected because sign-in providers name
   client-credential tokens differently. The host's own list is plain.
 
-## D344. Data windows, end dates, the yearly review, and the access log
+## D345. Data windows, end dates, the yearly review, and the access log
 
 - **Data window.** Each category in a permission has a window. By default it is the 90
   days before the grant plus everything new. The athlete can set a start date, all
@@ -261,7 +262,7 @@ Rejected alternatives:
 - Send reminders from the host. Rejected because the host has no way to reach the
   athlete; apps already show the athlete their record.
 
-## D345. Guardians
+## D346. Guardians
 
 A record can name a guardian. The owner invites them with the athlete's birth date. The
 host sets the age of control (`guardian_age`); the default is 18, and operators set it
@@ -284,7 +285,7 @@ Rejected alternatives:
   code is shown once to whoever makes it, so a waiting offer would need a second way to
   hand the code over.
 
-## D346. Coaches change or withdraw only their own records
+## D347. Coaches change or withdraw only their own records
 
 A coach can add coaching notes, training plans, planned sessions, approvals, events,
 and intensity references when granted `add` on the matching category. A coach can
@@ -305,7 +306,7 @@ Rejected alternatives:
 - Let coaches delete their records. Rejected because a withdrawal keeps the history the
   athlete may need, and deletion of shared advice should stay the athlete's choice.
 
-## D347. The host API stays at version 1, and old permission names keep working
+## D348. The host API stays at version 1, and old permission names keep working
 
 The host keeps API version 1. Every 3.1.0 route and field stays. The seven coach routes
 keep their paths and answers, and are now served by the core filter with the converted
@@ -329,7 +330,7 @@ Rejected alternatives:
 - Keep `permissions` as the only field. Rejected because seven names cannot describe a
   category, a level, a window, or an end date.
 
-## D348. Every GPS route is a position recording
+## D349. Every GPS route is a position recording
 
 A GPS route is a `position` device recording linked to its workout, whatever imported
 it. When the route data has altitude, speed, or distance, each becomes its own
@@ -355,7 +356,7 @@ Rejected alternatives:
 - Keep both shapes. Rejected because every reader, the filter, and erasure would need
   to handle both forever.
 
-## D349. `workout_session.route` stays readable, and stored routes move at step 10
+## D350. `workout_session.route` stays readable, and stored routes move at step 10
 
 `workout_session.route` stays in the 3.2.0 format. Every older file, package, and
 database stays valid, so 3.2.0 is minor under D290. `ath` never writes the field.
@@ -394,7 +395,7 @@ Rejected alternatives:
 - Move routes only on new imports. Rejected because stored routes would keep the old
   shape forever.
 
-## D350. Splits and elevation gain read the recording
+## D351. Splits and elevation gain read the recording
 
 The kilometre splits and elevation gain of D38 are worked out from a route's position
 readings and, when present, its altitude readings, by one function in the core. Every
@@ -413,7 +414,7 @@ Rejected alternatives:
 - Keep the arithmetic inside the Apple reader. Rejected because the other readers
   would each need their own copy.
 
-## D351. Athletes use their own credentials
+## D352. Athletes use their own credentials
 
 Each athlete registers their own developer app with each provider and uses its client
 ID and secret. For Garmin, they use their own Personal API key. No shared app is ever
@@ -429,7 +430,7 @@ Rejected alternatives:
 - A shared app run by this project or a host operator. Rejected because one app would
   hold every athlete's login and depend on one operator's provider approval.
 
-## D352. Which providers sync automatically, and which stay file imports
+## D353. Which providers sync automatically, and which stay file imports
 
 These providers sync automatically: Garmin (Personal API key), Polar AccessLink, WHOOP
 API v2, Withings, Ultrahuman, and the Google Health API, which replaced the Fitbit Web
@@ -447,7 +448,7 @@ These stay file imports, each for the reason given:
 | Fitbit Web API | Shut on 2 November 2026; Google Health replaces it. | The provider shut its API |
 
 Open Wearables files keep importing through the mapping file; the pull is replaced
-(D337).
+(D338).
 
 One provider table in Rust holds every row. It generates `docs/sync.md` and the output
 of `ath connect list`, and `cargo test --test generated` fails when the page is behind.
@@ -459,7 +460,7 @@ Rejected alternatives:
 - Call Strava's or Oura's API anyway, with the athlete's consent. Rejected because
   both agreements ban AI use even with consent, and `ath` exists for AI agents to read.
 
-## D353. Garmin follows its personal-key terms
+## D354. Garmin follows its personal-key terms
 
 Garmin's Personal API terms limit a key to tools the account holder uses for their own
 purposes. So Garmin syncs from the athlete's own computer or phone, or through a sync
@@ -472,7 +473,7 @@ Rejected alternatives:
 - Let any sync service fetch Garmin with the athlete's key. Rejected because the key is
   then used by a tool that serves other people.
 
-## D354. No raw provider copies are kept
+## D355. No raw provider copies are kept
 
 A pull keeps only Athletic Standard records. The provider's response is read, turned
 into records, and dropped. Values the provider sent that have no typed field stay in
@@ -486,7 +487,7 @@ Rejected alternatives:
 - Keep each response for reprocessing. Rejected for the reasons above; a later reader
   can pull again.
 
-## D355. Laptop sync cannot be switched on by accident
+## D356. Laptop sync cannot be switched on by accident
 
 `ath sync on <provider>` runs scheduled pulls through the computer's own scheduler:
 `launchd` on macOS, a `systemd` user timer on Linux, and Task Scheduler on Windows. It
@@ -514,7 +515,7 @@ Rejected alternatives:
 - A background process of `ath`'s own. Rejected because the computer's scheduler already
   survives restarts and sleep, and the athlete can see and remove its entry.
 
-## D356. Provider code lives in a `connect` crate
+## D357. Provider code lives in a `connect` crate
 
 A new workspace crate, `athleticstandard-connect` in `connect/`, holds the provider
 table, sign-in, token rules, HTTP rules, rate pacing, windows, and history rules. It
@@ -530,7 +531,7 @@ Rejected alternatives:
 - Keep provider code in `src/runtime/`. Rejected because the phone library and a sync
   service could not use it without the whole command line.
 
-## D357. Readers keep each provider's meaning
+## D358. Readers keep each provider's meaning
 
 Each reader maps the provider's own fields, so a provider value has `field_basis.value`
 `provider`. HRV is stored as RMSSD or SDNN only where the provider documents which it
@@ -557,19 +558,19 @@ How the build settled the details:
   writes and prints the report. An import never writes with `--json`, but a pull
   with `--yes` was asked to write.
 
-## D358. Oura's current membership export
+## D359. Oura's current membership export
 
 `ath import` reads both Oura layouts: the older flat comma CSV and the current export,
 which has one semicolon CSV per API model, a `score` column, and nested objects as JSON
 text. `dailyreadiness.csv` gives the readiness score and each contributor;
 `dailysleep.csv` gives the sleep score and its contributors; `dailyspo2.csv` gives the
 night's average SpO2 from `spo2_percentage.average`. Oura's body temperature
-contributor is `temperature` (D339). A recognised Oura file whose filled columns made
+contributor is `temperature` (D340). A recognised Oura file whose filled columns made
 no record is counted in the preview as left out, so nothing is dropped silently.
 
 This fixes [issue 26](https://github.com/mwhitham/ath/issues/26).
 
-## D359. Importers and mapping files name a category for every name they create
+## D360. Importers and mapping files name a category for every name they create
 
 Every provider summary name, provider score name, and source-reported summary name an
 importer creates is listed in the classification table with its category, and so is
@@ -593,7 +594,7 @@ Rejected alternatives:
   for 2.1, including the 2.1.0 reference files, would stop loading. Leaving the name
   unclassified is already safe.
 
-## D360. What live connections return, and routes from them
+## D361. What live connections return, and routes from them
 
 Every live connection maps a value to the same record field a file import uses for it,
 so one value means the same thing whichever route it came by (#53). Thresholds and
@@ -625,7 +626,7 @@ How the build settled the details:
   `ring_data` and `profile`, not `cgm_data`. Google reads daily steps and distance
   by its daily roll-up and does not read active energy.
 
-## D361. A shared copy and the protocol use the same filter
+## D362. A shared copy and the protocol use the same filter
 
 `ath export <folder> --share <access file>` writes a shared copy: the records the access
 file allows, each filtered by the core. A shared copy is not a package. It cannot be

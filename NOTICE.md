@@ -20,7 +20,7 @@ below. The adapted parts are:
   not used; a downloaded Garmin file comes only from Garmin's own hosts.
 
 The Rust is written for Athletic Standard. Nothing is copied from the Open Wearables
-Android SDK repository, which has no licence (D357).
+Android SDK repository, which has no licence (D358).
 
 ```text
 MIT License

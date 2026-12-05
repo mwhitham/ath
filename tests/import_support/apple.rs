@@ -5,7 +5,7 @@
 //! whose bytes are copied from the repository. A folder input may name the
 //! file to open inside it, such as a bare `export.xml` beside its folders.
 //!
-//! From 3.2.0 a route is a set of recordings beside its workout (D348).
+//! From 3.2.0 a route is a set of recordings beside its workout (D349).
 //! The recordings leave the preview's lists, the write's counts, and the
 //! database comparison, and the golden workouts lose their `route`. Each
 //! workout's recordings must then hold the last route 2.1.0 stored for it, in

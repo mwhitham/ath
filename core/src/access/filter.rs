@@ -1,7 +1,7 @@
-//! The one filter every place data leaves the record calls (D339).
+//! The one filter every place data leaves the record calls (D340).
 //!
 //! A recipient sees a record when they may read its main class, and, for a
-//! derived record, every input's class (D340). A record they see is copied
+//! derived record, every input's class (D341). A record they see is copied
 //! with each part they may not read left out, so no trace of it remains: free
 //! text, supplied fields and extensions by key, summaries by name, links to
 //! records they cannot see, other people's names, and named time zones.
@@ -104,7 +104,7 @@ impl<'a> Filter<'a> {
         }
     }
 
-    /// The classes a record needs, following derived inputs (D340). A cycle
+    /// The classes a record needs, following derived inputs (D341). A cycle
     /// or a missing input makes the record unreadable.
     fn needs(&self, record_type: RecordType, data: &Value) -> Option<Vec<(Category, DetailLevel)>> {
         let mut needs = Vec::new();
@@ -331,7 +331,7 @@ impl<'a> Filter<'a> {
     }
 
     /// A person named as an author or actor: another person's name is account
-    /// identity, so it is left out (D346).
+    /// identity, so it is left out (D347).
     fn actor(&self, value: &Value) -> Value {
         let mut actor = value.as_object().cloned().unwrap_or_default();
         let coach = actor.get("author_type").and_then(Value::as_str) == Some("coach");
@@ -347,7 +347,7 @@ impl<'a> Filter<'a> {
     }
 
     /// Copy a kept value. A reference to a record the recipient cannot see is
-    /// left out, and so is a named time zone without `location` (D339).
+    /// left out, and so is a named time zone without `location` (D340).
     fn walk(&self, value: &Value, day: Option<&str>) -> Value {
         match value {
             Value::Object(map) => {
@@ -381,7 +381,7 @@ impl<'a> Filter<'a> {
     }
 }
 
-/// Free text: `personal_notes` at the summary level (D341).
+/// Free text: `personal_notes` at the summary level (D342).
 fn free_text() -> Class {
     Class::In(Category::PersonalNotes, DetailLevel::Summary)
 }

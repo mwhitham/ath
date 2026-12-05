@@ -3,9 +3,9 @@
 //! Every request carries an OAuth access token. The host checks the token, then the
 //! caller's relation to the athlete: owner through a main app or a limited app, coach
 //! with a grant through this app, service with a service grant, guardian, or nothing
-//! (D338, D342, D343, D345). A caller with no relation gets `not_found`, the same as
+//! (D339, D343, D344, D346). A caller with no relation gets `not_found`, the same as
 //! for a record that does not exist. Everything a recipient reads goes through the
-//! core filter (D339). Every write carries an `Idempotency-Key`; a repeated request
+//! core filter (D340). Every write carries an `Idempotency-Key`; a repeated request
 //! with the same body returns the original result (D261).
 
 use std::path::PathBuf;
@@ -210,7 +210,7 @@ pub struct Caller {
     pub principal: Principal,
     pub client_id: String,
     /// True when the token was issued to a client the host names as a service
-    /// (D343). A service is never an owner, a coach, or a guardian.
+    /// (D344). A service is never an owner, a coach, or a guardian.
     pub service: bool,
 }
 
@@ -236,15 +236,15 @@ impl FromRequestParts<Shared> for Caller {
 
 /// How the caller relates to one athlete's record.
 pub(crate) enum Relation {
-    /// The owner, through a main app: the whole record (D342).
+    /// The owner, through a main app: the whole record (D343).
     Owner(Athlete),
-    /// The owner, through an app that reads only what was approved (D342).
+    /// The owner, through an app that reads only what was approved (D343).
     OwnerApp(Athlete, AppConnection),
     /// A coach with an active grant through this app.
     Coach(Athlete, Grant),
-    /// A service with an active service grant (D343).
+    /// A service with an active service grant (D344).
     Service(Athlete, Grant),
-    /// A guardian who has control of who can see the record (D345).
+    /// A guardian who has control of who can see the record (D346).
     Guardian(Athlete, Guardian),
 }
 
@@ -270,7 +270,7 @@ impl Relation {
         }
     }
 
-    /// What the caller may see and do, for the core filter (D339). A guardian
+    /// What the caller may see and do, for the core filter (D340). A guardian
     /// manages access and reads no records.
     pub(crate) fn description(&self, caller: &Caller) -> AccessDescription {
         match self {
@@ -333,7 +333,7 @@ pub(crate) async fn relation(state: &AppState, caller: &Caller, resource_id: &st
     }
 }
 
-/// How the owner's app stands with this record (D270, D342). An app is recorded
+/// How the owner's app stands with this record (D270, D343). An app is recorded
 /// on its first use.
 pub(crate) async fn owner_app(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<AppStanding> {
     state
@@ -364,7 +364,7 @@ fn same_epoch(store: &Store, epoch: Option<u64>) -> athleticstandard::Result<()>
     }
 }
 
-/// The owner, through a main app (D342).
+/// The owner, through a main app (D343).
 pub(crate) async fn owner(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<Athlete> {
     match relation(state, caller, resource_id).await? {
         Relation::Owner(athlete) => Ok(athlete),
@@ -374,7 +374,7 @@ pub(crate) async fn owner(state: &AppState, caller: &Caller, resource_id: &str) 
 }
 
 /// Who may change who can see the record: the guardian while they have control,
-/// otherwise the owner through a main app (D345). Returns the record and the
+/// otherwise the owner through a main app (D346). Returns the record and the
 /// principal making the change. Guardianships whose day has come end first, and
 /// the owner is told what the guardian set up.
 pub(crate) async fn controller(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<(Athlete, String)> {
@@ -702,7 +702,7 @@ pub(crate) async fn create_athlete(
         .await
         .map_err(|e| ApiError::internal("directory", e))?;
     let revision = state.storage.create(&athlete.resource_id).await?;
-    // The app that creates a record is its first main app (D270, D342).
+    // The app that creates a record is its first main app (D270, D343).
     owner_app(&state, &caller, &athlete.resource_id).await?;
     Ok((
         StatusCode::CREATED,
@@ -1466,14 +1466,14 @@ pub(crate) async fn download_attachment(
     Ok(response)
 }
 
-// ---- Owner: grants (D262, D338) ---------------------------------------------------------
+// ---- Owner: grants (D262, D339) ---------------------------------------------------------
 
 pub(crate) fn directory_error(error: crate::db::DbError) -> ApiError {
     ApiError::internal("directory", error)
 }
 
 /// Check an access description for a recipient and the athlete's confirmations
-/// of every restricted category (D344).
+/// of every restricted category (D345).
 pub(crate) fn check_access(
     kind: RecipientKind,
     access: &[CategoryPermission],
@@ -1505,7 +1505,7 @@ pub(crate) fn check_access(
 }
 
 /// A new grant's default window: the 90 days before it, plus everything new
-/// (D344). An offer that names a window keeps it.
+/// (D345). An offer that names a window keeps it.
 pub(crate) fn with_default_window(access: Vec<CategoryPermission>) -> Vec<CategoryPermission> {
     let start = (chrono::Utc::now() - chrono::Duration::days(90)).format("%Y-%m-%d").to_string();
     access
@@ -1528,7 +1528,7 @@ pub(crate) async fn create_grant_offer(
     let (_, actor) = controller(&state, &caller, &id).await?;
     let request: shapes::GrantOfferRequest = body_json(&body)?;
     let legacy = request.permissions.clone().unwrap_or_default();
-    // A 3.0.0 offer keeps its all-history reach, as converted grants do (D347).
+    // A 3.0.0 offer keeps its all-history reach, as converted grants do (D348).
     let mut access = converted(&legacy);
     if let Some(from) = &request.copy_from_grant {
         let grants = state.directory.grants_for_athlete(&id).await.map_err(directory_error)?;
@@ -1634,7 +1634,7 @@ async fn active_grant_of(state: &AppState, id: &str, grant_id: &str) -> ApiResul
         .ok_or_else(ApiError::not_found)
 }
 
-/// Switch 3.0.0 permissions off (D315, D347): keep only the categories the named
+/// Switch 3.0.0 permissions off (D315, D348): keep only the categories the named
 /// permissions cover. A permission the grant does not hold needs a new offer, so it
 /// is refused. The access epoch rises, so a coach write that is already waiting
 /// fails.
@@ -1672,7 +1672,7 @@ pub(crate) async fn narrow_grant(
 }
 
 /// Narrow a grant in the 3.2.0 shape: a level, an operation, a window, or an end
-/// date. Nothing may widen; a wider grant needs a new offer (D347).
+/// date. Nothing may widen; a wider grant needs a new offer (D348).
 pub(crate) async fn set_grant_access(
     State(state): State<Shared>,
     caller: Caller,
@@ -1708,7 +1708,7 @@ fn grant_restricted(grant: &Grant) -> Vec<access_rules::Category> {
     grant.description(None).restricted_categories()
 }
 
-// ---- Owner: apps (D270, D342) ------------------------------------------------------------
+// ---- Owner: apps (D270, D343) ------------------------------------------------------------
 
 /// The apps the owner has used with this record. Coach apps are listed with grants.
 pub(crate) async fn list_apps(
@@ -1772,7 +1772,7 @@ impl RecordLookup for StoreLookup<'_> {
 
 /// Current records of some types (every type when empty) as `description` may
 /// see them, oldest first, with the categories of what was shown for the access
-/// log (D344).
+/// log (D345).
 pub(crate) fn shown_records(
     store: &Store,
     description: &AccessDescription,
@@ -1894,7 +1894,7 @@ fn coach_reads(caller: &Caller, grant: &Grant, categories: &[access_rules::Categ
 }
 
 /// Workout summaries: record ID, revision, start, end, and activity type of each
-/// workout the coach's `completed_workouts` permission shows (D262, D347).
+/// workout the coach's `completed_workouts` permission shows (D262, D348).
 pub(crate) async fn workout_summaries(
     State(state): State<Shared>,
     caller: Caller,
@@ -1947,7 +1947,7 @@ pub(crate) async fn workout_summaries(
     Ok(Json(shapes::WorkoutPage { workouts: page, next }))
 }
 
-/// A workout and its recordings, each as the coach's permission shows it (D339).
+/// A workout and its recordings, each as the coach's permission shows it (D340).
 /// A route or a recording the coach may not see is left out.
 pub(crate) async fn workout_detail(
     State(state): State<Shared>,
@@ -2006,7 +2006,7 @@ pub(crate) async fn workout_detail(
 }
 
 /// A recording's current readings, when the coach's permission shows the
-/// recording (D339). Gap 1 of issue 76: a recording outside a workout needs its
+/// recording (D340). Gap 1 of issue 76: a recording outside a workout needs its
 /// own category.
 pub(crate) async fn recording_readings(
     State(state): State<Shared>,
@@ -2073,7 +2073,7 @@ async fn coach_list(
     Ok(shapes::FilteredRecordList { records })
 }
 
-/// Injury and illness reports the coach may see (D315, D347).
+/// Injury and illness reports the coach may see (D315, D348).
 pub(crate) async fn problem_reports(
     State(state): State<Shared>,
     caller: Caller,
@@ -2089,8 +2089,8 @@ pub(crate) async fn problem_reports(
 }
 
 /// The training setup the coach may see: goals, events, intensity references,
-/// plans, planned sessions, and saved calculations (D315, D347). A saved
-/// calculation shows only when the coach may see every input (D340).
+/// plans, planned sessions, and saved calculations (D315, D348). A saved
+/// calculation shows only when the coach may see every input (D341).
 pub(crate) async fn training_setup(
     State(state): State<Shared>,
     caller: Caller,
@@ -2123,7 +2123,7 @@ pub(crate) fn coach_authorship(
     j!({ "author": coach_author(caller, grant), "authored_at": now(), "evidence": evidence, "content_version": content_version, "status": status })
 }
 
-/// Check a coach's write against the grant (D346).
+/// Check a coach's write against the grant (D347).
 fn check_coach_write(
     caller: &Caller,
     grant: &Grant,
@@ -2144,7 +2144,7 @@ fn check_coach_write(
 }
 
 /// An intensity reference, an event, or an approval of a plan or planned
-/// session, under `add` on its category (D315, D346). The host writes the coach
+/// session, under `add` on its category (D315, D347). The host writes the coach
 /// author. An approval may name only plans and planned sessions.
 pub(crate) async fn add_programming(
     State(state): State<Shared>,

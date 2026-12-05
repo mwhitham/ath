@@ -268,7 +268,7 @@ describe.skipIf(!hostAvailable)(hostTitle, () => {
     const phone = as("athlete-5", ATHLETE_APP);
     const watch = as("athlete-5", "training-app");
     const { athlete_id: id } = await phone.createAthlete();
-    // A second app reads only what the athlete approves until it is a main app (D342).
+    // A second app reads only what the athlete approves until it is a main app (D343).
     const limited = await failure(
       watch.createRecord(id, { record_type: "athlete_report", data: report("From the watch.") }),
     );

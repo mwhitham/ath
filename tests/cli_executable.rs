@@ -245,7 +245,7 @@ fn an_apple_zip_with_a_route_file_imports_through_the_executable() {
         |record| record["record_type"] == "point_measurement" && record["data"]["quantity"] == "resting_heart_rate"
     ));
     let workout = records.iter().find(|record| record["record_type"] == "workout_session").unwrap();
-    // The route is a position recording linked to the workout (D348).
+    // The route is a position recording linked to the workout (D349).
     assert!(workout["data"].get("route").is_none());
     let route = records
         .iter()

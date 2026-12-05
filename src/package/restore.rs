@@ -15,7 +15,7 @@
 //! after the preview. A package from before 3.2.0 can hold routes inside its
 //! workouts. After the restore or merge, in the same transaction, each current
 //! workout's route moves into recordings, as migration step 10 moves stored
-//! routes (D349).
+//! routes (D350).
 //!
 //! A restore reads each measurement-series file one item at a time and writes
 //! the items as they pass their checks, so memory does not grow with the size
@@ -412,7 +412,7 @@ pub fn apply_package_import(
                 restore_in(tx, layout, loaded, reading, &read_whole)?;
                 // A package from before 3.2.0 can hold routes inside its
                 // workouts; they move into recordings after the restore, and
-                // the move is a change of its own (D349).
+                // the move is a change of its own (D350).
                 if !store::routes::move_routes(tx, layout, store::routes::Scope::All)?.is_empty() {
                     write::advance_database_revision(tx)?;
                 }
@@ -885,7 +885,7 @@ fn merge_in(
         }
     }
     // A merged workout that holds `route` moves it into recordings in the
-    // same change (D349).
+    // same change (D350).
     store::routes::move_routes(tx, layout, store::routes::Scope::All)?;
     tx.execute("UPDATE database_state SET current_revision = current_revision + 1 WHERE singleton_id = 1", [])?;
     Ok(())

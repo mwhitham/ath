@@ -4,7 +4,7 @@
 //! becomes one [`Page`]: the provider's items as JSON, any files downloaded
 //! for them, and fixed sentences about what could not be read. The caller
 //! turns each page into records with one preview and one write, then drops
-//! it (D354). No page is kept.
+//! it (D355). No page is kept.
 //!
 //! The request shapes follow each provider's documentation and the field
 //! tables adapted from Open Wearables (MIT); see `NOTICE.md`.

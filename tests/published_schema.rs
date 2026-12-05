@@ -1,5 +1,5 @@
 //! The generated JSON Schema must match the 3.1.0 files except for the version
-//! list and the schema IDs, because 3.2.0 changes no record field (D336). The
+//! list and the schema IDs, because 3.2.0 changes no record field (D337). The
 //! 3.1.0 files must match the published 3.0.0 files except for those markers,
 //! because 3.1.0 changes no record field (D334). The published 3.0.0 files
 //! must match the published 2.1.3 files

@@ -1,4 +1,4 @@
-//! Which writes a recipient may make (D342, D343, D346).
+//! Which writes a recipient may make (D343, D344, D347).
 
 use crate::json::Value;
 use crate::model::RecordType;
@@ -7,7 +7,7 @@ use super::category::Category;
 use super::classify::{record_class, Class};
 use super::permission::{AccessDescription, AccessOperation, RecipientKind};
 
-/// The record types a coach may author (D255, D346).
+/// The record types a coach may author (D255, D347).
 pub const COACH_RECORD_TYPES: &[RecordType] = &[
     RecordType::CoachingNote,
     RecordType::TrainingPlan,
@@ -18,7 +18,7 @@ pub const COACH_RECORD_TYPES: &[RecordType] = &[
 ];
 
 /// The record types a service may add: measured data and the sources and
-/// devices it came from (D343).
+/// devices it came from (D344).
 pub const SERVICE_RECORD_TYPES: &[RecordType] = &[
     RecordType::Source,
     RecordType::SourceDevice,
@@ -77,7 +77,7 @@ pub fn check_write(
                 return Err("a coach writes records under their own name only".into());
             }
             if operation == AccessOperation::Change {
-                // A coach changes or withdraws only what they wrote (D346).
+                // A coach changes or withdraws only what they wrote (D347).
                 if existing.and_then(author_coach_id) != mine {
                     return Err("a coach can change only records they wrote".into());
                 }

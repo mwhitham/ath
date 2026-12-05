@@ -1,4 +1,4 @@
-//! Google Health API v4, which replaced the Fitbit Web API (D352, D357).
+//! Google Health API v4, which replaced the Fitbit Web API (D353, D358).
 //!
 //! Each data point names its type in `dataType`, which the fetch adds. They
 //! become:

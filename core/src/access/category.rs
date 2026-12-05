@@ -1,11 +1,11 @@
 //! The data categories, their groups, and their default sharing levels
-//! (3.2.0 spec section 4.3, D338).
+//! (3.2.0 spec section 4.3, D339).
 
 use crate::model_enum;
 
 model_enum! {
     /// What a part of the record is about. A permission names one category
-    /// (D338). The published list, with what each covers, is
+    /// (D339). The published list, with what each covers, is
     /// `docs/data-categories.md`.
     pub enum Category {
         /// Workouts without route or free text: laps, sets, sport, machine,
@@ -168,7 +168,7 @@ model_enum! {
 }
 
 model_enum! {
-    /// How a category is offered to a coach by default (D338).
+    /// How a category is offered to a coach by default (D339).
     pub enum SharingLevel {
         /// On by default when sharing with a coach. The athlete can switch it off.
         /// Stored as `allowed`.

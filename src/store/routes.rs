@@ -1,11 +1,11 @@
-//! Moving routes stored inside workouts into recordings (D349).
+//! Moving routes stored inside workouts into recordings (D350).
 //!
 //! `workout_session.route` stays in the format, so every older file, package,
 //! and database stays valid. `ath` never leaves a current workout holding it.
 //! [`move_routes`] moves the route of each current, not deleted workout in
 //! scope into a `position` recording linked to it, with `altitude`, `speed`,
 //! and `distance` recordings when the points carry them, as the readers write
-//! them (D348). It then saves a new workout revision without `route`. Earlier
+//! them (D349). It then saves a new workout revision without `route`. Earlier
 //! revisions keep their points as history, and a deleted workout keeps its
 //! route. Three places call it, so a route moves the same way from each:
 //!
@@ -161,7 +161,7 @@ fn move_one(tx: &Transaction<'_>, layout: Layout, workout_id: &str) -> Result<Ve
 
 impl super::Store {
     /// Move the route of every current, not deleted workout into recordings,
-    /// as one write with its own database revision (D349). It writes nothing
+    /// as one write with its own database revision (D350). It writes nothing
     /// when no workout holds a route, and before step 10. The host runs it
     /// after a remote migration, so the move reaches the server as an ordinary
     /// replicated write.

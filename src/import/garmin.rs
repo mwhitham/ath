@@ -12,7 +12,7 @@
 //! - `.gpx`: the track points become one workout. Its route is a position
 //!   recording linked to it, with altitude and speed recordings when the points
 //!   have `<ele>` or `<speed>`, and its kilometre splits and climb come from
-//!   those readings (D348–D350). A track point without a time is left out and
+//!   those readings (D349–D351). A track point without a time is left out and
 //!   counted. A time without an offset is never read in the computer's
 //!   timezone: it is kept as written, and the workout check then refuses the
 //!   import, as 2.1.0 refused it when it wrote.
@@ -316,7 +316,7 @@ pub fn workout_from_gpx(
     data.insert("provider_record_id".into(), Value::String(name.into()));
     // The route as an older reader stored it, with each point's time as
     // written and its other values. `add_keyed_workout` checks it and turns
-    // it into recordings (D348).
+    // it into recordings (D349).
     let route: Vec<Value> = points
         .iter()
         .map(|point| {
@@ -381,7 +381,7 @@ struct GpxPoint {
 
 /// The point values read beside the position. `ele` and `speed` become
 /// altitude and speed recordings. The others are not recording quantities, so
-/// they are counted as left out (D348).
+/// they are counted as left out (D349).
 const GPX_POINT_VALUES: [&str; 11] =
     ["ele", "speed", "course", "bearing", "magvar", "geoidheight", "fix", "sat", "hdop", "vdop", "pdop"];
 

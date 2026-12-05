@@ -160,7 +160,7 @@ pub fn preview(source_version: u32, database_id: &str, planned_backup_path: Opti
 /// Step 2 first rebuilds typed rows whose stored JSON differs from the current
 /// revision only in key order. Any other difference stops the migration, so a
 /// person can review it with `ath repair`. After its file, step 10 moves the
-/// route of each current, not deleted workout into recordings (D349).
+/// route of each current, not deleted workout into recordings (D350).
 ///
 /// Step 10's route move runs only when `move_routes` is true. The host's remote
 /// migration runs the SQL files alone on the server, so its trial copy does the
@@ -181,7 +181,7 @@ pub(crate) fn apply_step(tx: &Transaction<'_>, version: u32, move_routes: bool) 
     tx.pragma_update(None, "user_version", version)?;
     let mut moved = 0;
     if move_routes && version == super::routes::ROUTES_AS_RECORDINGS_STEP {
-        // Step 10 moves each stored route into recordings (D349).
+        // Step 10 moves each stored route into recordings (D350).
         let layout = Layout { sql_schema_version: version };
         moved = super::routes::move_routes(tx, layout, super::routes::Scope::All)?.len();
     }
@@ -400,7 +400,7 @@ pub fn apply_pending_without_backup(store: &mut Store) -> Result<()> {
 /// Every pending step's SQL file, as a server runs it, without step 10's route
 /// move. The host's remote migration runs it on its trial copy, so the trial and
 /// the server hold the same rows. Routes then move through
-/// [`Store::move_stored_routes`], as a write the host replicates (D349).
+/// [`Store::move_stored_routes`], as a write the host replicates (D350).
 pub fn apply_pending_sql_only(store: &mut Store) -> Result<()> {
     apply_pending_with(store, false)
 }
