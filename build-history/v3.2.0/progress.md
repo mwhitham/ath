@@ -152,6 +152,22 @@ Choices made while building, each closest to the plan's words:
   behaviour, so the 2.1.0 comparisons still hold; the sleep contributors are
   stored for the current membership export.
 
+## The combined branch
+
+The three steps were built on separate branches, then moved onto one branch and
+rebased onto `main` after 3.1.0 merged. Two fixes came from combining them:
+
+- `ath sync on` read the host's service grants under the wrong name, so it found no
+  sync service and would have switched on beside one. It now reads the host's
+  `grants` list and skips a revoked or ended grant. The host's own test runs the
+  check on the host's answer.
+- 3.1.0 added D336 before it merged, so the 3.2.0 decisions moved up by one, to
+  D337–D362.
+
+Checks on the rebased branch: `cargo fmt --check` and `cargo clippy --all-targets
+-- -D warnings` pass; `cargo test` 1,074 passed, 0 failed, 18 ignored; the npm
+typecheck passes, and the npm tests 105 passed and 2 skipped.
+
 ## Maintainer checks
 
 These need real accounts or devices. Code alone cannot finish them.
