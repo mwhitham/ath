@@ -175,6 +175,7 @@ dependencies = [
 name = "athleticstandard"
 version = "3.2.0"
 dependencies = [
+ "athleticstandard-connect",
  "athleticstandard-core",
  "chrono",
  "chrono-tz",
@@ -191,6 +192,19 @@ dependencies = [
  "ureq",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "athleticstandard-connect"
+version = "3.2.0"
+dependencies = [
+ "athleticstandard-core",
+ "chrono",
+ "serde",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "uuid",
 ]
 
 [[package]]

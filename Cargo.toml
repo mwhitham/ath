@@ -8,9 +8,9 @@ license = "MIT"
 publish = false
 
 [workspace]
-members = [".", "core", "host", "mobile", "mobile/bindgen", "wasm"]
+members = [".", "connect", "core", "host", "mobile", "mobile/bindgen", "wasm"]
 # The binding generator is built only by the mobile scripts.
-default-members = [".", "core", "host", "mobile", "wasm"]
+default-members = [".", "connect", "core", "host", "mobile", "wasm"]
 resolver = "2"
 
 [lib]
@@ -33,6 +33,9 @@ required-features = ["cli"]
 
 [dependencies]
 athleticstandard-core = { path = "core" }
+# Provider connections for `ath connect` and `ath pull` (D356). Only the
+# command line uses them, so phone builds have no HTTP client.
+athleticstandard-connect = { path = "connect", optional = true }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 chrono-tz = { version = "0.10.4", features = ["case-insensitive"] }
 clap = { version = "4.6.7", features = ["derive", "wrap_help"], optional = true }
@@ -59,7 +62,7 @@ required-features = ["changesets"]
 default = ["cli"]
 # The sign-in and sync runtime sends and reads JSON with `ureq` and makes
 # random `uuid` values, so the feature turns those on.
-cli = ["dep:clap", "dep:flate2", "dep:quick-xml", "dep:terminal_size", "dep:ureq", "dep:zip", "ureq/json", "uuid/v4"]
+cli = ["dep:athleticstandard-connect", "dep:clap", "dep:flate2", "dep:quick-xml", "dep:terminal_size", "dep:ureq", "dep:zip", "ureq/json", "uuid/v4"]
 # Record the rows a write changes and replay them on another copy (D268).
 # Only the host program turns this on.
 changesets = []

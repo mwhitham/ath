@@ -15,6 +15,7 @@
 //!   only entry point.
 //! - `save`: the typed rows and child rows a record's current state is
 //!   stored as, and the statements that store them.
+//! - `limits`: the size and time limits a live provider connection keeps.
 //! - `access`: the data categories and the one access filter every place
 //!   data leaves the record calls (D338–D347).
 //! - `route`: GPS routes as recordings, and the kilometre splits and
@@ -31,6 +32,7 @@ pub mod calendar;
 pub mod engine;
 mod error;
 pub mod json;
+pub mod limits;
 pub mod model;
 pub mod route;
 pub mod save;
