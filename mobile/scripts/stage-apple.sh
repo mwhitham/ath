@@ -111,13 +111,14 @@ set -a
 # shellcheck disable=SC1091
 source "$HOST_ENV/env"
 set +a
+# Expanded as ${SWIFT_TEST_FLAGS[@]+...}: macOS bash 3.2 calls an empty list unset under set -u.
 SWIFT_TEST_FLAGS=()
 PLUGINS="$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
 [ -d "$PLUGINS" ] && SWIFT_TEST_FLAGS=(-Xswiftc -plugin-path -Xswiftc "$PLUGINS")
 status=0
 (
   cd "$CONSUMER"
-  ATH_MOBILE_FIXTURES="$FIXTURES" ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/mac" swift test "${SWIFT_TEST_FLAGS[@]}"
+  ATH_MOBILE_FIXTURES="$FIXTURES" ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/mac" swift test ${SWIFT_TEST_FLAGS[@]+"${SWIFT_TEST_FLAGS[@]}"}
 ) > "$OUT/consumer-mac.log" 2>&1 || status=$?
 grep -E 'Test run with|run,|calculations:' "$OUT/consumer-mac.log" || true
 if [ "$status" -ne 0 ]; then

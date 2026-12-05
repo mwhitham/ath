@@ -46,12 +46,13 @@ set +a
 cd "$ROOT"
 # Some Command Line Tools releases leave the Swift Testing macro plugin out of
 # the search path; naming its folder is harmless when it is already found.
+# Expanded as ${SWIFT_TEST_FLAGS[@]+...}: macOS bash 3.2 calls an empty list unset under set -u.
 SWIFT_TEST_FLAGS=()
 PLUGINS="$(xcode-select -p)/usr/lib/swift/host/plugins/testing"
 if [ -d "$PLUGINS" ]; then
   SWIFT_TEST_FLAGS=(-Xswiftc -plugin-path -Xswiftc "$PLUGINS")
 fi
-ATH_MOBILE_FIXTURES="$FIXTURES" ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/mac" swift test "${SWIFT_TEST_FLAGS[@]}"
+ATH_MOBILE_FIXTURES="$FIXTURES" ATH_MOBILE_ROUNDTRIP_OUT="$ROUNDTRIP_OUT/mac" swift test ${SWIFT_TEST_FLAGS[@]+"${SWIFT_TEST_FLAGS[@]}"}
 # The desktop `ath` checks the file the phone library saved.
 "$ROOT/mobile/scripts/roundtrip.sh" verify "$FIXTURES/roundtrip" "$ROUNDTRIP_OUT/mac/phone-edited.ath.sqlite"
 
