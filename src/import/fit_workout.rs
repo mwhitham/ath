@@ -10,6 +10,10 @@
 //!   temperature. A gap stays a gap, a stored zero stays a zero, and a timer
 //!   stop is a pause. Running and walking cadence is doubled to steps per
 //!   minute (D304).
+//! - The kilometre splits and climb of the route come from the position and
+//!   altitude readings, with the core's arithmetic (D350). Splits become the
+//!   workout's segments only when the file has no laps, and the climb is added
+//!   only when the device stated none.
 //! - The zone settings become intensity references with `basis: device`,
 //!   written only when the device's own value changed (D303, D321). A
 //!   session's zone record wins over the file's zone settings, which win over
@@ -27,7 +31,9 @@ use crate::model::*;
 use super::candidate::{Candidate, CandidateRule, MatchKey, Section};
 use super::fit::{self, FitActivity, FitPeriod, FitRecord, FitSettings, Timer};
 use super::provider::CandidateSink;
+use super::route_recording::{add_summary_to_data, RouteSummary};
 use super::shared::{format_millis, keyed_candidate, provider_basis, timestamp_receipt};
+use athleticstandard_core::route::TimedReadings;
 
 /// One FIT file as the reader found it.
 pub struct FitFile<'a> {
@@ -64,7 +70,10 @@ pub fn add_fit_activity(
         let records: Vec<&FitRecord> =
             activity.records.iter().filter(|record| record.at_ms >= start_ms && record.at_ms <= end_ms).collect();
         let labels = session.and_then(|session| sport_and_machine(session, activity.manufacturer));
-        let data = workout(source_id, received_at, file, activity, start_ms, end_ms, session, labels, index);
+        let mut data = workout(source_id, received_at, file, activity, start_ms, end_ms, session, labels, index);
+        if let Some(summary) = route_summary(activity, &records) {
+            add_summary_to_data(&mut data, &summary);
+        }
         for field in ["name", "route", "heart_rate_samples"] {
             sink.understood(field);
         }
@@ -489,6 +498,32 @@ fn add_recordings(
         )?;
     }
     Ok(())
+}
+
+/// The kilometre splits and climb of a FIT file's route, read from the
+/// position and altitude readings its recordings hold, by the core (D350).
+/// None for positions from a virtual-riding app, which are not places.
+pub fn route_summary(activity: &FitActivity, records: &[&FitRecord]) -> Option<RouteSummary> {
+    if activity.manufacturer == Some(fit::ZWIFT) {
+        return None;
+    }
+    let readings = |pick: &dyn Fn(&FitRecord) -> Option<ReadingValue>| -> (i64, Vec<Reading>) {
+        let picked: Vec<(i64, ReadingValue)> =
+            records.iter().filter_map(|record| Some((record.at_ms, pick(record)?))).collect();
+        let first = picked.first().map_or(0, |(at_ms, _)| *at_ms);
+        let readings = picked
+            .into_iter()
+            .map(|(at_ms, value)| Reading { offset_ms: (at_ms - first) as u64, value, duration_ms: None })
+            .collect();
+        (first, readings)
+    };
+    let (position_start, positions) =
+        readings(&|record| Some(ReadingValue::Position(record.latitude_deg?, record.longitude_deg?)));
+    let (altitude_start, altitudes) = readings(&|record| record.altitude.map(ReadingValue::Number));
+    athleticstandard_core::route::summarize(
+        &[TimedReadings { start_ms: position_start, readings: &positions }],
+        &[TimedReadings { start_ms: altitude_start, readings: &altitudes }],
+    )
 }
 
 /// The timer stops inside a recording's span, as offsets from its start.

@@ -21,3 +21,54 @@ before. Tests: `tests/access_share.rs`, `tests/cli_inventory.rs`, and
 `ath import` refuses a folder or file that is a shared copy, with a message that
 says why. A shared copy holds only what one person may see, so it is never
 imported as a record. Test: `tests/access_share.rs`.
+
+## 3. `ath import` stores every GPS route as recordings (spec section 5, D348–D350)
+
+A workout from Apple Health, a Garmin GPX file or activity JSON, or a Strava GPX
+file no longer holds `route`. Its points are a `position` device recording linked
+to it, as a FIT file's points already were (D305). When the points have altitude,
+speed, or distance, each becomes its own recording: an Apple Health `Location`'s
+`altitude` and `speed`, and a GPX point's `<ele>` and `<speed>`. A recording keeps
+each point's instant, and its `input_start_timestamp` keeps the time text and UTC
+offset of its first point. Where the offset changes inside a route, each offset gets
+its own recordings. D175's reading rules stay: the same points are kept, and a route
+file is found the same way.
+
+- **Keys.** A Garmin or Strava route recording's key is the workout's key with
+  `:recording:position`, as a FIT file's recordings are keyed. An Apple Health
+  route recording's key is `["device_recording", source, "position", workout
+  start]`, numbered as the workout's key is. A later offset adds `:2`, `:3`, and so
+  on to the name. The same file again matches every recording.
+- **Values no recording holds.** A point's course, accuracy, and satellite values,
+  and Apple Health's unknown speed of -1, are not recording quantities. An Apple
+  Health preview counts them under the skip reason "route point values that no
+  recording holds", with the first name as its example. A Garmin or Strava report
+  adds the left-out line `<file>: left out <n> route point values that no recording
+  holds: <names>`. In 2.1.0 an Apple Health point kept them under its own
+  `supplied_fields`, and a GPX point dropped them without a line.
+- **Splits and climb.** The kilometre splits and elevation gain of D38 are worked
+  out by the core from the position and altitude readings (D350). An Apple Health
+  workout still takes them from every route file it overlaps, with the same values.
+  A Garmin, Strava, or FIT workout now gets them too: the splits become its segments
+  when it has no laps, the climb becomes an `elevation_gain` summary when the source
+  states none, and `field_basis.route_summaries` is `calculated_on_import`.
+- **Reports.** An Apple Health preview's record lists name the recordings, and
+  `route_points_stored` counts the position readings in the new, matching, and
+  changed recordings. A keyed report's `record_ids` lists each route recording after
+  its workout, and `understood` adds `altitude`, `speed`, and `distance` when the
+  route has them, as for a FIT file.
+- **A later file without the route.** A later import whose workout no longer has
+  route points leaves the stored recordings as they are. 2.1.0 saved a workout
+  revision without `route`.
+
+Tests: `tests/import_garmin.rs`, `tests/import_fit.rs`, `tests/import_apple_behavior.rs`,
+`tests/cli_executable.rs`, and the core's own tests in `core/src/route/`. The 2.1.0
+comparisons go through `tests/import_support/route_fold.rs`. A Garmin or Strava
+point held only its instant and position in 2.1.0, so the readings are put back
+into the workout exactly, and the splits and climb are removed. An Apple Health
+point also held its time text and every other `Location` attribute. The Apple
+golden files and retained baselines are compared without `route` and without the
+recordings, and each workout's recordings must hold the last route 2.1.0 stored for
+it: the same instants, positions, UTC offsets, altitudes, and speeds. The
+command-line goldens leave the route recordings out of the output and its counts,
+as they do for a FIT file's recordings.

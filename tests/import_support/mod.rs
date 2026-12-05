@@ -8,6 +8,7 @@
 pub mod apple;
 pub mod baseline;
 pub mod fit_fold;
+pub mod route_fold;
 pub mod v3_0_0;
 
 use std::collections::HashMap;

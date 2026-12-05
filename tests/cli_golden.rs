@@ -252,9 +252,11 @@ fn step_five_as_four(text: &str) -> String {
     without_3_0_0_zero_counts(&out)
 }
 
-/// The device recordings a FIT import wrote in a scenario's database. 3.0.0
-/// keeps a FIT file's heart rate and route as recordings beside the workout
-/// (D305; `build-history/v3.0.0/appendix/cli-changes.md`, change 5).
+/// The device recordings a FIT import or a GPS route wrote in a scenario's
+/// database. 3.0.0 keeps a FIT file's heart rate and route as recordings
+/// beside the workout (D305; `build-history/v3.0.0/appendix/cli-changes.md`,
+/// change 5), and from 3.2.0 every GPS route is a position recording (D348;
+/// `build-history/v3.2.0/appendix/cli-changes.md`, change 1).
 /// `tests/import_garmin.rs` checks that their readings equal what 2.1.0
 /// stored; here they are left out of the output and its counts.
 fn fit_recording_ids(work: &Path) -> Vec<String> {
@@ -266,7 +268,8 @@ fn fit_recording_ids(work: &Path) -> Vec<String> {
     let Ok(mut statement) = connection.prepare(
         "SELECT records.record_id FROM records JOIN device_recordings USING (record_id)
          JOIN workout_sessions ON workout_sessions.record_id = device_recordings.workout_session_id
-         WHERE workout_sessions.original_file_sha256 IS NOT NULL",
+         WHERE workout_sessions.original_file_sha256 IS NOT NULL
+            OR device_recordings.quantity IN ('position', 'altitude', 'speed', 'distance')",
     ) else {
         return Vec::new();
     };

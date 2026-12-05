@@ -142,8 +142,13 @@ pub fn summarize_route(points: Vec<TrackPoint>) -> Option<RouteSummary> {
     athleticstandard_core::route::summarize_points(points)
 }
 
+/// The values an Apple route file writes for a point beside its position and
+/// time: elevation, and speed, course, and accuracy in `<extensions>`.
+const GPX_POINT_VALUES: [&str; 5] = ["ele", "speed", "course", "hAcc", "vAcc"];
+
 /// `routeFromGpx`: the points a named route file stores, and an example for
-/// each point it cannot store.
+/// each point it cannot store. Each point keeps its other values under
+/// `supplied_fields` for the route writer.
 pub fn route_from_gpx(text: &str) -> (Vec<RoutePoint>, Vec<String>) {
     let mut points = Vec::new();
     let mut skipped = Vec::new();
@@ -165,17 +170,21 @@ pub fn route_from_gpx(text: &str) -> (Vec<RoutePoint>, Vec<String>) {
             skipped.push(format!("track point {index} longitude \"{}\"", longitude_text.unwrap_or("(none)")));
             continue;
         }
-        let elevation = element(found.body, "ele").map(js_trim).filter(|elevation| !elevation.is_empty());
+        // `ele` and `speed` become altitude and speed recordings. Apple's
+        // course and accuracy are not recording quantities, so the route
+        // writer counts them as left out (D348).
+        let mut fields = crate::json::Map::new();
+        for name in GPX_POINT_VALUES {
+            if let Some(text) = element(found.body, name).map(js_trim).filter(|text| !text.is_empty()) {
+                fields.insert(name.into(), crate::json::Value::String(text.to_string()));
+            }
+        }
         points.push(RoutePoint {
             recorded_at,
             latitude_deg: latitude,
             longitude_deg: longitude,
             input_timestamp: Some(receipt),
-            supplied_fields: elevation.map(|elevation| {
-                let mut fields = crate::json::Map::new();
-                fields.insert("ele".into(), crate::json::Value::String(elevation.to_string()));
-                fields.into()
-            }),
+            supplied_fields: (!fields.is_empty()).then(|| fields.into()),
         });
     }
     (points, skipped)

@@ -218,12 +218,22 @@ fn an_apple_zip_with_a_route_file_imports_through_the_executable() {
         |record| record["record_type"] == "point_measurement" && record["data"]["quantity"] == "resting_heart_rate"
     ));
     let workout = records.iter().find(|record| record["record_type"] == "workout_session").unwrap();
-    let route = workout["data"]["route"].as_array().unwrap();
-    assert_eq!(route.len(), 2);
-    assert_eq!(route[0]["recorded_at"], "2026-06-14T13:01:00.000Z");
-    assert_eq!(route[0]["latitude_deg"], 13.5);
-    assert_eq!(route[1]["longitude_deg"], 57.75);
-    assert!(route.iter().all(|point| point["input_timestamp"]["utc_offset_text"] == "-05:00"));
+    // The route is a position recording linked to the workout (D348).
+    assert!(workout["data"].get("route").is_none());
+    let route = records
+        .iter()
+        .find(|record| record["record_type"] == "device_recording" && record["data"]["quantity"] == "position")
+        .unwrap();
+    assert_eq!(route["data"]["workout_session_id"], workout["record_id"]);
+    assert_eq!(route["data"]["input_start_timestamp"]["utc_offset_text"], "-05:00");
+    let read = ath(folder.path(), &["recordings", route["record_id"].as_str().unwrap(), "--json"], b"");
+    assert_eq!(read.status, 0, "{read:?}");
+    let view: serde_json::Value = serde_json::from_str(&read.stdout).unwrap();
+    let readings = view["recordings"][0]["readings"].as_array().unwrap();
+    assert_eq!(readings.len(), 2);
+    assert_eq!(readings[0]["at"], "2026-06-14T13:01:00.000Z");
+    assert_eq!(readings[0]["value"], serde_json::json!([13.5, 57.5]));
+    assert_eq!(readings[1]["value"], serde_json::json!([13.75, 57.75]));
     let supplied = &workout["data"]["supplied_fields"]["WorkoutRoute"][0];
     assert_eq!(supplied["FileReference"], "/workout-routes/route_2026-06-14.gpx");
     assert_eq!(supplied["MetadataEntry"][0]["key"], "HKMetadataKeySyncVersion");

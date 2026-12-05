@@ -24,6 +24,10 @@
 //!   the workout gains fields 2.1.0 never wrote. `import_support::fit_fold`
 //!   puts the readings back and removes the rest before the comparison
 //!   (`build-history/v3.0.0/appendix/cli-changes.md`, change 5).
+//! - A GPX or activity JSON route is a position recording in 3.2.0, and the
+//!   workout gains the splits and climb it gives. `import_support::route_fold`
+//!   puts the points back and removes the rest, and the report leaves out the
+//!   recordings' IDs (`build-history/v3.2.0/appendix/cli-changes.md`, change 1).
 //! - A record that fails the 2.1.0 store's checks now fails the preview. When
 //!   the 2.1.0 preview printed a result and its write failed with a message,
 //!   the native preview must fail with that message and write nothing.
@@ -41,7 +45,9 @@ use athleticstandard::store::{Changes, Deletion, Store};
 use rusqlite::Connection;
 
 use super::{golden, materialize};
-use crate::import_support::{assert_same_json, direct, fit_fold, new_store, replace_uuids, v3_0_0, TempDir};
+use crate::import_support::{
+    assert_same_json, direct, fit_fold, new_store, replace_uuids, route_fold, v3_0_0, TempDir,
+};
 
 /// The fixed import time of a step, which the comparison names `<step N>`.
 pub fn step_time(index: usize) -> String {
@@ -249,8 +255,21 @@ fn snapshot(connection: &Connection, labels: &mut KeyedLabels, times: &Times) ->
 
 /// The records as a 2.1.0 FIT import would have left them: each FIT
 /// workout's heart rate and route back inside it, and the recordings and
-/// device settings removed (`import_support::fit_fold`).
+/// device settings removed (`import_support::fit_fold`). A GPX or activity
+/// JSON route goes back into every revision of its workout as 2.1.0 stored
+/// it, and the splits and climb it gave leave the workout
+/// (`import_support::route_fold`).
 fn fit_as_2_1_0(connection: &Connection, labels: &KeyedLabels, records: Vec<(String, Value)>) -> Vec<(String, Value)> {
+    let routes = route_fold::route_recordings(connection);
+    let routed: HashMap<String, Vec<Value>> = routes
+        .iter()
+        .filter_map(|recording| {
+            let route = route_fold::keyed_route(&routes, &recording.workout_id)?;
+            Some((labels.text(&recording.workout_id), route))
+        })
+        .collect();
+    let route_ids: Vec<String> = routes.iter().map(|recording| labels.text(&recording.record_id)).collect();
+    let records: Vec<(String, Value)> = records.into_iter().filter(|(label, _)| !route_ids.contains(label)).collect();
     let readings: HashMap<String, fit_fold::Recorded> =
         fit_fold::recordings(connection).into_iter().map(|(id, entry)| (labels.text(&id), entry)).collect();
     let current = |record: &Value| record["revisions"].as_array().unwrap().last().unwrap()["record"].clone();
@@ -272,6 +291,10 @@ fn fit_as_2_1_0(connection: &Connection, labels: &KeyedLabels, records: Vec<(Str
             let Value::Object(data) = &mut revision["record"] else { continue };
             let is_fit = fit_fold::is_fit_workout(&Value::Object(data.clone()));
             v3_0_0::as_2_1_0(&record_type, data);
+            if let Some(route) = routed.get(label.as_str()) {
+                route_fold::strip_route_summaries(data);
+                data.insert("route".into(), Value::Array(route.clone()));
+            }
             if !is_fit {
                 continue;
             }
@@ -301,14 +324,15 @@ fn report_as_2_1_0(mut report: Value, has_fit: bool) -> Value {
             !about_original || as_in_2_1_0
         });
     }
+    // 2.1.0 wrote no device recording; from 3.2.0 a GPX route is one.
+    if let Some(Value::Array(ids)) = report.get_mut("record_ids") {
+        ids.retain(|id| !id.as_str().unwrap_or_default().starts_with("<device_recording "));
+    }
     if !has_fit {
         return report;
     }
     if let Some(Value::Array(ids)) = report.get_mut("record_ids") {
-        ids.retain(|id| {
-            let id = id.as_str().unwrap_or_default();
-            !id.starts_with("<device_recording ") && !id.starts_with("<intensity_reference ")
-        });
+        ids.retain(|id| !id.as_str().unwrap_or_default().starts_with("<intensity_reference "));
     }
     if let Some(Value::Array(fields)) = report.get_mut("understood") {
         fields.retain(|field| !fit_fold::FIT_UNDERSTOOD_FROM_3_0_0.contains(&field.as_str().unwrap_or_default()));

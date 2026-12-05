@@ -17,9 +17,11 @@
 //!   measurement. RMSSD and SDNN never share a record.
 //! - Sleep stage records are joined into nights per writer: a gap over three
 //!   hours starts a new night. Night totals are calculated on import.
-//! - Workouts keep their laps, inline route points, and the route files a
-//!   `WorkoutRoute` names. Every route file is also summarized into kilometre
-//!   splits and climbing for the workout it overlaps; those values are marked
+//! - Workouts keep their laps. Their inline route points and the route files a
+//!   `WorkoutRoute` names become position recordings linked to them, with
+//!   altitude and speed recordings when the points have them (D348). Every
+//!   route file is also summarized into kilometre splits and climbing for the
+//!   workout it overlaps, with the core's arithmetic; those values are marked
 //!   `route_summaries: calculated_on_import`.
 //! - ECG recordings in sinus rhythm give `ecg_beats` samples and an RMSSD under
 //!   their own source, because electrical and optical beats are different
@@ -52,6 +54,7 @@ use super::candidate::{
 use super::detect::DetectedExport;
 use super::instant::{normalized_utc, parse_instant};
 use super::provider::{CandidateSink, ProviderReader};
+use super::route_recording::{PlannedRoute, RouteKey};
 use scratch::Scratch;
 use writers::{Device, Spaces, Writers};
 use xml::{ActivityRecord, PointRecord, RecordingSample, SeriesRecord, SleepFragment, ThresholdSample, WorkoutRecord};
@@ -505,6 +508,15 @@ impl<'s, 'a> Import<'s, 'a> {
         let zone = record.source_time_zone.as_deref();
         let zone_owned = record.source_time_zone.clone();
         let (meta_start_ms, meta_end_ms) = (meta.start_ms, meta.end_ms);
+        // The inline points and the named route files become recordings
+        // linked to the workout (D348). Splits and climbing still come from
+        // every route file the workout overlaps, as above (D175).
+        let planned = PlannedRoute::new(
+            route.iter().filter_map(super::route_recording::RoutePoint::from_stored).collect(),
+            &source_id,
+            self.sink.received_at(),
+            field_basis.value.unwrap_or(ValueBasis::Provider),
+        );
         let data = WorkoutSessionData {
             source_id,
             provider_record_id: None,
@@ -525,7 +537,7 @@ impl<'s, 'a> Import<'s, 'a> {
             resting_heart_rate_bpm: None,
             heart_rate_samples: None,
             sets: None,
-            route: (!route.is_empty()).then_some(route),
+            route: None,
             source_reported_summaries: source_reported_summaries(&aggregates),
             segments,
             sport: labels.map(|(sport, _)| sport),
@@ -542,7 +554,14 @@ impl<'s, 'a> Import<'s, 'a> {
                 Section::Record,
             ),
         )?;
-        let (Some(workout_id), Some(start_ms), Some(end_ms)) = (workout_id, meta_start_ms, meta_end_ms) else {
+        let Some(workout_id) = workout_id else {
+            return Ok(());
+        };
+        planned.report_left_out(self.sink, "");
+        for candidate in planned.candidates(&workout_id, RouteKey::Session { workout_start: &start_at }) {
+            self.add(Stage::Samples, candidate)?;
+        }
+        let (Some(start_ms), Some(end_ms)) = (meta_start_ms, meta_end_ms) else {
             return Ok(());
         };
         self.cycling_recordings(&workout_id, &start_at, start_ms, end_ms, &record.timers, zone_owned.as_deref())

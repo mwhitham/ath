@@ -13,6 +13,8 @@
 //!   Garmin pull's responses. `shared` holds what they share with `mapping`,
 //!   which reads a JSON file through a mapping file.
 //! - `apple` is the Apple Health reader, with its routes, ECGs, and HRV.
+//! - `route_recording` turns every reader's GPS route into position, altitude,
+//!   speed, and distance recordings, with splits and climbing (D348–D350).
 
 pub mod apple;
 pub mod candidate;
@@ -28,6 +30,7 @@ pub mod labels;
 pub mod mapping;
 pub mod oura;
 pub mod provider;
+pub mod route_recording;
 mod rules;
 pub mod shared;
 mod staging;
