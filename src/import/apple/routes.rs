@@ -4,7 +4,8 @@
 //! `workout-routes/`. A `WorkoutRoute` that names a file makes that file the
 //! workout's stored route. Separately, every route file is summarized into
 //! one split per kilometre and an elevation gain, and a workout whose time
-//! overlaps the route takes them.
+//! overlaps the route takes them. The arithmetic is in the core
+//! (`athleticstandard_core::route`), shared by every reader (D350).
 //!
 //! 2.1.0 read GPX with regular expressions rather than an XML parser, and
 //! these functions keep that reading exactly, including what it does with a
@@ -18,24 +19,8 @@ use crate::model::*;
 use crate::text::{js_number, js_trim};
 
 use super::super::instant;
-use super::trig;
 
-/// One split per kilometre, as runners talk about a run.
-const SPLIT_DISTANCE_M: f64 = 1000.0;
-/// Elevation changes smaller than this between points are GPS noise.
-const ELEVATION_NOISE_M: f64 = 1.0;
-const EARTH_RADIUS_M: f64 = 6_371_000.0;
-
-/// Great-circle distance between two positions, with 2.1.0's arithmetic.
-pub fn haversine_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
-    let to_rad = std::f64::consts::PI / 180.0;
-    let d_lat = (lat2 - lat1) * to_rad;
-    let d_lon = (lon2 - lon1) * to_rad;
-    let half_lat = trig::sin(d_lat / 2.0);
-    let half_lon = trig::sin(d_lon / 2.0);
-    let a = half_lat * half_lat + trig::cos(lat1 * to_rad) * trig::cos(lat2 * to_rad) * (half_lon * half_lon);
-    2.0 * EARTH_RADIUS_M * trig::asin(a.sqrt())
-}
+pub use athleticstandard_core::route::{haversine_m, RouteSplit, RouteSummary, TrackPoint};
 
 /// One `<trkpt>` as the 2.1.0 expression
 /// `/<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>|<trkpt\b([^>]*)\/>/g` found it.
@@ -130,16 +115,6 @@ pub fn route_time_ms(text: &str) -> Option<i64> {
     instant::parse_instant(text)
 }
 
-/// A track point for summaries.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TrackPoint {
-    pub latitude: f64,
-    pub longitude: f64,
-    pub elevation_m: Option<f64>,
-    pub at: String,
-    pub at_ms: i64,
-}
-
 /// `parseGpx`: points with a finite position and a readable time.
 pub fn parse_gpx(text: &str) -> Vec<TrackPoint> {
     let mut points = Vec::new();
@@ -156,105 +131,15 @@ pub fn parse_gpx(text: &str) -> Vec<TrackPoint> {
             continue;
         };
         let elevation = element(found.body, "ele").map_or(f64::NAN, js_number);
-        points.push(TrackPoint {
-            latitude,
-            longitude,
-            elevation_m: elevation.is_finite().then_some(elevation),
-            at: at.to_string(),
-            at_ms,
-        });
+        points.push(TrackPoint { latitude, longitude, elevation_m: elevation.is_finite().then_some(elevation), at_ms });
     }
     points
 }
 
-/// One kilometre split, or the partial remainder.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RouteSplit {
-    pub label: String,
-    pub duration_s: f64,
-    pub distance_m: f64,
-}
-
-/// What a route file says about the workout it belongs to.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RouteSummary {
-    pub start_ms: i64,
-    pub end_ms: i64,
-    pub splits: Vec<RouteSplit>,
-    pub distance_m: f64,
-    pub elevation_gain_m: f64,
-}
-
-/// `Math.round`.
-fn js_round(value: f64) -> f64 {
-    crate::model::grade::js_round(value)
-}
-
-/// `summarizeRoute`: splits with times interpolated at each kilometre, and
-/// climbing above the noise threshold. Nothing for fewer than two points.
-pub fn summarize_route(mut points: Vec<TrackPoint>) -> Option<RouteSummary> {
-    if points.len() < 2 {
-        return None;
-    }
-    // A stable sort, as Array.prototype.sort is.
-    points.sort_by_key(|point| point.at_ms);
-    let start_ms = points[0].at_ms;
-    let mut cumulative_m = 0.0;
-    let mut elevation_gain_m = 0.0;
-    let mut split_start_ms = start_ms as f64;
-    let mut next_boundary_m = SPLIT_DISTANCE_M;
-    let mut last_elevation = points[0].elevation_m;
-    let mut splits = Vec::new();
-    for pair in points.windows(2) {
-        let (previous, current) = (&pair[0], &pair[1]);
-        let segment_m = haversine_m(previous.latitude, previous.longitude, current.latitude, current.longitude);
-        let previous_cumulative_m = cumulative_m;
-        cumulative_m += segment_m;
-        match (current.elevation_m, last_elevation) {
-            (Some(elevation), Some(last)) => {
-                let rise = elevation - last;
-                if rise.abs() >= ELEVATION_NOISE_M {
-                    if rise > 0.0 {
-                        elevation_gain_m += rise;
-                    }
-                    last_elevation = Some(elevation);
-                }
-            }
-            (Some(elevation), None) => last_elevation = Some(elevation),
-            _ => {}
-        }
-        // One leg can cross more than one boundary when GPS dropped out.
-        while cumulative_m >= next_boundary_m {
-            let previous_ms = previous.at_ms as f64;
-            let current_ms = current.at_ms as f64;
-            let fraction = if segment_m > 0.0 { (next_boundary_m - previous_cumulative_m) / segment_m } else { 1.0 };
-            // Math.min(1, Math.max(0, fraction)); NaN stays NaN.
-            let boundary_ms = previous_ms + (current_ms - previous_ms) * fraction.clamp(0.0, 1.0);
-            splits.push(RouteSplit {
-                label: format!("km {}", splits.len() + 1),
-                duration_s: js_round((boundary_ms - split_start_ms) / 100.0) / 10.0,
-                distance_m: SPLIT_DISTANCE_M,
-            });
-            split_start_ms = boundary_ms;
-            next_boundary_m += SPLIT_DISTANCE_M;
-        }
-    }
-    let end_ms = points[points.len() - 1].at_ms;
-    let remainder_m = cumulative_m - (next_boundary_m - SPLIT_DISTANCE_M);
-    if remainder_m >= 100.0 {
-        splits.push(RouteSplit {
-            label: format!("km {} (partial)", splits.len() + 1),
-            duration_s: js_round((end_ms as f64 - split_start_ms) / 100.0) / 10.0,
-            distance_m: js_round(remainder_m),
-        });
-    }
-    Some(RouteSummary {
-        start_ms,
-        end_ms,
-        splits,
-        distance_m: js_round(cumulative_m),
-        elevation_gain_m: js_round(elevation_gain_m),
-    })
+/// `summarizeRoute`: the splits and climbing of a route file's points, with
+/// the core's 2.1.0 arithmetic (D350).
+pub fn summarize_route(points: Vec<TrackPoint>) -> Option<RouteSummary> {
+    athleticstandard_core::route::summarize_points(points)
 }
 
 /// `routeFromGpx`: the points a named route file stores, and an example for
@@ -360,12 +245,6 @@ mod tests {
 
     fn gpx(points: &str) -> String {
         format!("<gpx><trk><trkseg>{points}</trkseg></trk></gpx>")
-    }
-
-    #[test]
-    fn a_degree_of_latitude_is_about_111_km_and_a_point_is_zero() {
-        assert!((haversine_m(0.0, 0.0, 1.0, 0.0) - 111_195.0).abs() < 50.0);
-        assert_eq!(haversine_m(37.7749, -122.4194, 37.7749, -122.4194), 0.0);
     }
 
     #[test]

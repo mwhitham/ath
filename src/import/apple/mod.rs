@@ -34,7 +34,6 @@ pub mod hrv;
 pub mod routes;
 pub mod rpeaks;
 mod scratch;
-pub mod trig;
 mod writers;
 pub mod xml;
 

@@ -17,6 +17,8 @@
 //!   stored as, and the statements that store them.
 //! - `access`: the data categories and the one access filter every place
 //!   data leaves the record calls (D338–D347).
+//! - `route`: GPS routes as recordings, and the kilometre splits and
+//!   elevation gain worked out from them (D348–D350).
 
 // Every public item needs a description: UniFFI copies it into the Swift and
 // Kotlin that Xcode and Android Studio show, and the desktop reads it too.
@@ -30,6 +32,7 @@ pub mod engine;
 mod error;
 pub mod json;
 pub mod model;
+pub mod route;
 pub mod save;
 pub mod thresholds;
 
