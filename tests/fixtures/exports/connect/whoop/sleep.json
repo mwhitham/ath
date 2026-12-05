@@ -1,0 +1,38 @@
+{
+  "provider": "whoop",
+  "kind": "sleep",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "id": "sleep-invented-1",
+      "cycle_id": 880001,
+      "start": "2026-08-09T04:10:00.000Z",
+      "end": "2026-08-09T11:10:00.000Z",
+      "timezone_offset": "-05:00",
+      "nap": false,
+      "score_state": "SCORED",
+      "score": {
+        "stage_summary": {
+          "total_in_bed_time_milli": 25200000,
+          "total_awake_time_milli": 1800000,
+          "total_light_sleep_time_milli": 12600000,
+          "total_slow_wave_sleep_time_milli": 5400000,
+          "total_rem_sleep_time_milli": 5400000,
+          "disturbance_count": 7
+        },
+        "respiratory_rate": 15.2,
+        "sleep_performance_percentage": 88,
+        "sleep_consistency_percentage": 74,
+        "sleep_efficiency_percentage": 92.9
+      }
+    },
+    {
+      "id": "nap-invented-2",
+      "start": "2026-08-09T19:00:00.000Z",
+      "end": "2026-08-09T19:30:00.000Z",
+      "timezone_offset": "-05:00",
+      "nap": true,
+      "score_state": "PENDING_SCORE"
+    }
+  ]
+}

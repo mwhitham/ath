@@ -15,28 +15,38 @@
 //! - `apple` is the Apple Health reader, with its routes, ECGs, and HRV.
 //! - `route_recording` turns every reader's GPS route into position, altitude,
 //!   speed, and distance recordings, with splits and climbing (D348–D350).
+//! - `connector` and `<provider>_api` read the pages a live provider
+//!   connection fetched: Garmin, Polar, WHOOP, Withings, Ultrahuman, and
+//!   Google Health (D356, D357).
 
 pub mod apple;
 pub mod candidate;
 pub mod collate;
+pub mod connector;
 pub mod csv;
 pub mod detect;
 pub mod fit;
 pub mod fit_workout;
 pub mod garmin;
+pub mod garmin_api;
+pub mod google_api;
 pub mod input;
 pub mod instant;
 pub mod labels;
 pub mod mapping;
 pub mod oura;
+pub mod polar_api;
 pub mod provider;
 pub mod route_recording;
 mod rules;
 pub mod shared;
 mod staging;
 pub mod strava;
+pub mod ultrahuman_api;
 pub mod units;
 pub mod whoop;
+pub mod whoop_api;
+pub mod withings_api;
 
 use std::path::Path;
 
@@ -75,6 +85,24 @@ pub fn preview_mapped(
     options: &ImportOptions,
 ) -> Result<ProviderPreview> {
     preview_route(store, &mapping::MappedReader::new(mapping.clone(), input), options)
+}
+
+/// Preview one page a live provider connection fetched (`ath pull
+/// <provider>`). Each page is one preview and one write (D356).
+pub fn preview_page(
+    store: &Store,
+    page: athleticstandard_connect::Page,
+    options: &ImportOptions,
+) -> Result<ProviderPreview> {
+    use athleticstandard_connect::ProviderId;
+    match page.provider {
+        ProviderId::Garmin => preview_route(store, &garmin_api::GarminApiReader { page }, options),
+        ProviderId::Polar => preview_route(store, &polar_api::PolarApiReader { page }, options),
+        ProviderId::Whoop => preview_route(store, &whoop_api::WhoopApiReader { page }, options),
+        ProviderId::Withings => preview_route(store, &withings_api::WithingsApiReader { page }, options),
+        ProviderId::Ultrahuman => preview_route(store, &ultrahuman_api::UltrahumanApiReader { page }, options),
+        ProviderId::Google => preview_route(store, &google_api::GoogleApiReader { page }, options),
+    }
 }
 
 /// Preview one day the Garmin personal connection returned (`ath pull garmin`).

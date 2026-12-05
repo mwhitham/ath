@@ -1,13 +1,15 @@
 //! Every name an importer or a shipped mapping file creates has a category
 //! (D359).
 //!
-//! Each importer runs on its invented fixtures. The names it creates are the
+//! Each importer, and each live-connection reader, runs on its invented
+//! fixtures. The names it creates are the
 //! provider summary names, the provider score names, and the source-reported
 //! summary names on workouts, laps, and sleeps. Each must be in the
 //! classification table in `core/src/access/names.rs`. Supplied fields keep
 //! values under the names the file gave them, so they are not created by the
 //! importer and stay unclassified unless the table names them.
 
+mod connect_support;
 mod import_support;
 
 use std::collections::BTreeSet;
@@ -126,6 +128,15 @@ fn every_name_an_importer_creates_has_a_category() {
         let directory = TempDir::new();
         let mut store = new_store(directory.path());
         import_mapped(&mut store, &exports(file), mapping);
+        check(&store);
+    }
+    // The live-connection readers, on their invented pages (D359).
+    for page in connect_support::all_pages() {
+        let label = format!("{} {}", page.provider, page.kind);
+        let directory = TempDir::new();
+        let mut store = new_store(directory.path());
+        let preview = import::preview_page(&store, page, &options()).unwrap_or_else(|error| panic!("{label}: {error}"));
+        preview.apply(&mut store).unwrap_or_else(|error| panic!("{label}: {error}"));
         check(&store);
     }
     assert!(!seen.is_empty(), "the importers created no names");

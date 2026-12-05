@@ -1,0 +1,55 @@
+{
+  "start_at": "2026-08-09T13:00:00.000Z",
+  "points": [
+    {
+      "offset_ms": 0,
+      "latitude": 46.5,
+      "longitude": 7.25
+    },
+    {
+      "offset_ms": 1000,
+      "latitude": 46.5001,
+      "longitude": 7.2502
+    },
+    {
+      "offset_ms": 2000,
+      "latitude": 46.5002,
+      "longitude": 7.2504
+    },
+    {
+      "offset_ms": 3000,
+      "latitude": 46.5003,
+      "longitude": 7.2506
+    },
+    {
+      "offset_ms": 4000,
+      "latitude": 46.5004,
+      "longitude": 7.2508
+    },
+    {
+      "offset_ms": 5000,
+      "latitude": 46.5005,
+      "longitude": 7.251
+    },
+    {
+      "offset_ms": 6000,
+      "latitude": 46.5006,
+      "longitude": 7.2512
+    },
+    {
+      "offset_ms": 7000,
+      "latitude": 46.5007,
+      "longitude": 7.2514
+    },
+    {
+      "offset_ms": 8000,
+      "latitude": 46.5008,
+      "longitude": 7.2516
+    },
+    {
+      "offset_ms": 9000,
+      "latitude": 46.5009,
+      "longitude": 7.2518
+    }
+  ]
+}

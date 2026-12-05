@@ -699,6 +699,7 @@ report (D341).
 | `total_calories` | `daily_activity` summary |
 | `total_distance` | `daily_activity` summary |
 | `time_in_daylight` | `daily_activity` summary |
+| `distance_from_steps` | `daily_activity` summary |
 | `average_heart_rate` | `daily_heart` summary |
 | `max_heart_rate` | `daily_heart` summary |
 | `min_heart_rate` | `daily_heart` summary |
@@ -706,6 +707,9 @@ report (D341).
 | `last_night_hrv_average` | `daily_heart` summary |
 | `hrv_weekly_average` | `daily_heart` summary |
 | `lowest_heart_rate` | `daily_heart` summary |
+| `hrv_last_night_5_minute_high` | `daily_heart` summary |
+| `sleep_average_heart_rate` | `daily_heart` summary |
+| `beat_to_beat_average` | `daily_heart` summary |
 | `average_stress_level` | `daily_recovery` summary |
 | `max_stress_level` | `daily_recovery` summary |
 | `body_battery_highest` | `daily_recovery` summary |
@@ -718,6 +722,9 @@ report (D341).
 | `training_load` | `training_load` summary |
 | `cardio_load` | `training_load` summary |
 | `muscle_load` | `training_load` summary |
+| `cardio_load_strain` | `training_load` summary |
+| `cardio_load_tolerance` | `training_load` summary |
+| `cardio_load_ratio` | `training_load` summary |
 | `sleep_duration_seconds` | `daily_sleep` summary |
 | `time_in_bed_seconds` | `daily_sleep` summary |
 
@@ -740,6 +747,11 @@ report (D341).
 | `sleep_consistency` | `daily_sleep` summary |
 | `sleep_efficiency` | `daily_sleep` summary |
 | `activity_score` | `daily_activity` summary |
+| `nightly_recharge_status` | `daily_recovery` summary |
+| `ans_charge` | `daily_recovery` summary |
+| `sleep_charge` | `daily_sleep` summary |
+| `movement_index` | `daily_activity` summary |
+| `metabolic_score` | `glucose_metabolic` summary |
 | `garmin_stress_level` | `daily_recovery` summary |
 | `garmin_body_battery` | `daily_recovery` summary |
 | `stress_level` | `daily_recovery` summary |
@@ -800,6 +812,7 @@ report (D341).
 | `workout_session` | `sleep_duration` | with its record |
 | `workout_session` | `time_in_bed` | with its record |
 | `workout_session` | `elevation_loss` | with its record |
+| `workout_session` | `timer_time` | with its record |
 | `sleep_session` | `asleep_seconds` | with its record |
 | `sleep_session` | `sleep_duration` | with its record |
 | `sleep_session` | `time_in_bed` | with its record |

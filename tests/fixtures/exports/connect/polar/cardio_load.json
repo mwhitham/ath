@@ -1,0 +1,17 @@
+{
+  "provider": "polar",
+  "kind": "cardio_load",
+  "window": ["2026-08-01", "2026-08-28"],
+  "items": [
+    {
+      "date": "2026-08-09",
+      "cardio_load_status": "LOAD_STATUS_OK",
+      "cardio_load": 54.2,
+      "strain": 61.0,
+      "tolerance": 58.3,
+      "cardio_load_ratio": 1.05,
+      "cardio_load_level": { "very_low": 10, "low": 25, "medium": 50, "high": 75, "very-high": 100 }
+    },
+    { "date": "2026-08-10", "cardio_load_status": "LOAD_STATUS_NOT_AVAILABLE" }
+  ]
+}

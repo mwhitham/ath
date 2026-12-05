@@ -61,6 +61,7 @@ pub const PROVIDER_SUMMARIES: &[(&str, NameClass)] = &[
     ("total_calories", In(C::DailyActivity, S)),
     ("total_distance", In(C::DailyActivity, S)),
     ("time_in_daylight", In(C::DailyActivity, S)),
+    ("distance_from_steps", In(C::DailyActivity, S)),
     // Heart through the day.
     ("average_heart_rate", In(C::DailyHeart, S)),
     ("max_heart_rate", In(C::DailyHeart, S)),
@@ -69,6 +70,9 @@ pub const PROVIDER_SUMMARIES: &[(&str, NameClass)] = &[
     ("last_night_hrv_average", In(C::DailyHeart, S)),
     ("hrv_weekly_average", In(C::DailyHeart, S)),
     ("lowest_heart_rate", In(C::DailyHeart, S)),
+    ("hrv_last_night_5_minute_high", In(C::DailyHeart, S)),
+    ("sleep_average_heart_rate", In(C::DailyHeart, S)),
+    ("beat_to_beat_average", In(C::DailyHeart, S)),
     // Recovery and stress.
     ("average_stress_level", In(C::DailyRecovery, S)),
     ("max_stress_level", In(C::DailyRecovery, S)),
@@ -83,6 +87,9 @@ pub const PROVIDER_SUMMARIES: &[(&str, NameClass)] = &[
     ("training_load", In(C::TrainingLoad, S)),
     ("cardio_load", In(C::TrainingLoad, S)),
     ("muscle_load", In(C::TrainingLoad, S)),
+    ("cardio_load_strain", In(C::TrainingLoad, S)),
+    ("cardio_load_tolerance", In(C::TrainingLoad, S)),
+    ("cardio_load_ratio", In(C::TrainingLoad, S)),
     // Sleep.
     ("sleep_duration_seconds", In(C::DailySleep, S)),
     ("time_in_bed_seconds", In(C::DailySleep, S)),
@@ -105,6 +112,12 @@ pub const PROVIDER_SCORES: &[(&str, NameClass)] = &[
     ("sleep_consistency", In(C::DailySleep, S)),
     ("sleep_efficiency", In(C::DailySleep, S)),
     ("activity_score", In(C::DailyActivity, S)),
+    // Polar's Nightly Recharge and sleep charge, and Ultrahuman's indexes.
+    ("nightly_recharge_status", In(C::DailyRecovery, S)),
+    ("ans_charge", In(C::DailyRecovery, S)),
+    ("sleep_charge", In(C::DailySleep, S)),
+    ("movement_index", In(C::DailyActivity, S)),
+    ("metabolic_score", In(C::GlucoseMetabolic, S)),
     ("garmin_stress_level", In(C::DailyRecovery, S)),
     ("garmin_body_battery", In(C::DailyRecovery, S)),
     ("stress_level", In(C::DailyRecovery, S)),
@@ -168,6 +181,7 @@ pub const SOURCE_SUMMARIES: &[(RecordType, &str, NameClass)] = &[
     (RecordType::WorkoutSession, "sleep_duration", Record),
     (RecordType::WorkoutSession, "time_in_bed", Record),
     (RecordType::WorkoutSession, "elevation_loss", Record),
+    (RecordType::WorkoutSession, "timer_time", Record),
     (RecordType::SleepSession, "asleep_seconds", Record),
     (RecordType::SleepSession, "sleep_duration", Record),
     (RecordType::SleepSession, "time_in_bed", Record),

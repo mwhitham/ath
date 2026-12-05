@@ -128,6 +128,11 @@ pub enum ReportKind {
     /// A mapped import: `mapping`, `record_ids`, `outcome`, `understood`,
     /// `preserved`, and `left_out`.
     Mapped { mapping: String },
+    /// One page of a live provider connection (`ath pull <provider>`):
+    /// `provider`, `kind`, `record_ids`, `outcome`, `understood`, `preserved`,
+    /// and `left_out`. Its records come from a connector source and were
+    /// received by the connector (D356).
+    Connected { provider: String, kind: String },
 }
 
 /// A provider route's reader. It turns an export into candidates.
@@ -326,6 +331,43 @@ impl<'a> CandidateSink<'a> {
         provisional_id
     }
 
+    /// The source for records a live provider connection read (D356): the
+    /// writer, this route, the vendor, and the device when the provider names
+    /// one. A second call with the same writer and device returns the same ID.
+    pub fn connector_source(&mut self, writer: &str, vendor: &str, sensor: Option<&str>) -> String {
+        let sensor = sensor.filter(|sensor| !sensor.is_empty()).map(str::to_string);
+        if let Some(existing) = self.sources.iter().find(|entry| {
+            entry.data.source_type == SourceType::Connector
+                && entry.data.data_writer == writer
+                && entry.data.sensor_type == sensor
+        }) {
+            return existing.provisional_id.clone();
+        }
+        let provisional_id = crate::ids::new_record_id();
+        let detail = match &sensor {
+            Some(sensor) => format!("{writer} {sensor} via {}", self.route.label),
+            None => format!("{writer} via {}", self.route.label),
+        };
+        self.sources.push(SourceEntry {
+            provisional_id: provisional_id.clone(),
+            data: SourceData {
+                source_type: SourceType::Connector,
+                data_writer: writer.to_string(),
+                data_route: self.route.data_route.clone(),
+                vendor: Some(vendor.to_string()),
+                sensor_type: sensor,
+                detail: Some(detail),
+                supplied_fields: None,
+            },
+        });
+        provisional_id
+    }
+
+    /// True when this route is a live provider connection.
+    pub fn is_connector(&self) -> bool {
+        matches!(self.route.report, ReportKind::Connected { .. })
+    }
+
     /// Start a keyed route's group: the records of one source object, file, or
     /// row. Candidates added after this call belong to it. When matching leaves
     /// one out, the line starts with `label` and takes the group's place among
@@ -410,6 +452,7 @@ impl<'a> CandidateSink<'a> {
             }
         }
         let record_id = crate::ids::new_record_id();
+        let candidate = if self.is_connector() { connector_received(candidate)? } else { candidate };
         let data = candidate.data.to_value();
         check_record(&record_id, self.received_at, candidate.data.record_type(), &data)?;
         self.staging.insert(
@@ -457,6 +500,22 @@ impl<'a> CandidateSink<'a> {
         skipped.sort_by(|(left, _), (right, _)| locale_compare(left, right));
         Ok((self.sources, skipped, self.report))
     }
+}
+
+/// On a live provider connection the connector received every record, so a
+/// shared builder's `import_time` becomes `connector_received_time`. The FIT
+/// reader, for one, writes `import_time` for files (D356).
+fn connector_received(mut candidate: Candidate) -> Result<Candidate> {
+    let mut data = candidate.data.to_value();
+    let Some(basis) = data.get_mut("received_at_basis") else {
+        return Ok(candidate);
+    };
+    if basis.as_str() != Some("import_time") {
+        return Ok(candidate);
+    }
+    *basis = Value::String("connector_received_time".into());
+    candidate.data = RecordData::decode(candidate.data.record_type(), &data)?;
+    Ok(candidate)
 }
 
 fn note_under(notes: &mut std::collections::BTreeMap<String, Vec<String>>, source_id: &str, field: String) {
@@ -1250,6 +1309,19 @@ impl ProviderPreview {
                 if !self.report.left_out.is_empty() {
                     out.insert("left_out".into(), left_out);
                 }
+            }
+            ReportKind::Connected { provider, kind } => {
+                let mut outcome = json::Map::new();
+                outcome.insert("new".into(), Value::from(self.counts[0]));
+                outcome.insert("changed".into(), Value::from(self.counts[2]));
+                outcome.insert("unchanged".into(), Value::from(self.counts[1]));
+                out.insert("provider".into(), Value::String(provider.clone()));
+                out.insert("kind".into(), Value::String(kind.clone()));
+                out.insert("record_ids".into(), ids);
+                out.insert("outcome".into(), Value::Object(outcome));
+                out.insert("understood".into(), list(&self.report.understood));
+                out.insert("preserved".into(), list(&self.report.preserved));
+                out.insert("left_out".into(), left_out);
             }
             ReportKind::Mapped { mapping } => {
                 let mut outcome = json::Map::new();

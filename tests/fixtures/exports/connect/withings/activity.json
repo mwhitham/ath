@@ -1,0 +1,23 @@
+{
+  "provider": "withings",
+  "kind": "activity",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "date": "2026-08-09",
+      "timezone": "Europe/Paris",
+      "deviceid": "dev-invented",
+      "brand": 1,
+      "is_tracker": true,
+      "steps": 8040,
+      "distance": 6100.5,
+      "calories": 401.2,
+      "totalcalories": 2201.4,
+      "active": 3120,
+      "hr_average": 71,
+      "hr_min": 49,
+      "hr_max": 151
+    },
+    { "date": "2026-08-10", "timezone": "Europe/Paris", "brand": 18, "steps": 1200 }
+  ]
+}
