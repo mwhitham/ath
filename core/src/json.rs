@@ -18,9 +18,103 @@ use std::fmt::Write as _;
 
 pub use serde_json::{Map, Number, Value};
 
+/// A JSON object the format keeps as given, with its keys in order: the names a
+/// source supplied, sleep stage minutes, and record extensions. It has its own
+/// name so the Swift and Kotlin bindings can carry it as JSON text.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct JsonObject(pub Map<String, Value>);
+
+/// Any JSON value the format keeps as given, such as a calculation parameter.
+/// It has its own name so the Swift and Kotlin bindings can carry it as JSON
+/// text.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct JsonValue(pub Value);
+
+impl JsonObject {
+    /// An empty object.
+    pub fn new() -> Self {
+        JsonObject(Map::new())
+    }
+}
+
+impl std::ops::Deref for JsonObject {
+    type Target = Map<String, Value>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for JsonObject {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl From<Map<String, Value>> for JsonObject {
+    fn from(map: Map<String, Value>) -> Self {
+        JsonObject(map)
+    }
+}
+
+impl From<JsonObject> for Map<String, Value> {
+    fn from(object: JsonObject) -> Self {
+        object.0
+    }
+}
+
+impl From<JsonObject> for Value {
+    fn from(object: JsonObject) -> Self {
+        Value::Object(object.0)
+    }
+}
+
+impl FromIterator<(String, Value)> for JsonObject {
+    fn from_iter<I: IntoIterator<Item = (String, Value)>>(items: I) -> Self {
+        JsonObject(items.into_iter().collect())
+    }
+}
+
+impl<'a> IntoIterator for &'a JsonObject {
+    type Item = (&'a String, &'a Value);
+    type IntoIter = serde_json::map::Iter<'a>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl IntoIterator for JsonObject {
+    type Item = (String, Value);
+    type IntoIter = serde_json::map::IntoIter;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
+impl std::ops::Deref for JsonValue {
+    type Target = Value;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl From<Value> for JsonValue {
+    fn from(value: Value) -> Self {
+        JsonValue(value)
+    }
+}
+
+impl From<JsonValue> for Value {
+    fn from(value: JsonValue) -> Self {
+        value.0
+    }
+}
+
 /// A JSON text could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JsonError {
+    /// What was wrong with the text.
     pub message: String,
 }
 
@@ -306,3 +400,21 @@ mod tests {
         assert!(parse(r#""\ud800""#).is_err());
     }
 }
+
+// The Swift and Kotlin bindings carry both wrappers as JSON text, written and
+// read by this module's own JSON code.
+#[cfg(feature = "uniffi")]
+uniffi::custom_type!(JsonObject, String, {
+    lower: |object| to_string(&Value::Object(object.0)),
+    try_lift: |text| match parse(&text) {
+        Ok(Value::Object(map)) => Ok(JsonObject(map)),
+        Ok(_) => Err(uniffi::deps::anyhow::anyhow!("a JSON object was expected")),
+        Err(error) => Err(uniffi::deps::anyhow::anyhow!(error.message)),
+    },
+});
+
+#[cfg(feature = "uniffi")]
+uniffi::custom_type!(JsonValue, String, {
+    lower: |value| to_string(&value.0),
+    try_lift: |text| parse(&text).map(JsonValue).map_err(|error| uniffi::deps::anyhow::anyhow!(error.message)),
+});

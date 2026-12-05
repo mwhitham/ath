@@ -97,6 +97,18 @@ impl From<std::io::Error> for Error {
     }
 }
 
+/// The core's errors keep their code and message (D312).
+impl From<athleticstandard_core::Error> for Error {
+    fn from(error: athleticstandard_core::Error) -> Self {
+        match error {
+            athleticstandard_core::Error::Invalid(validation) => Error::Invalid(validation),
+            athleticstandard_core::Error::NotFound(message) => Error::NotFound(message),
+            athleticstandard_core::Error::Refused(message) => Error::Refused(message),
+            athleticstandard_core::Error::Other(message) => Error::Other(message),
+        }
+    }
+}
+
 impl From<crate::json::JsonError> for Error {
     fn from(error: crate::json::JsonError) -> Self {
         Error::Other(error.message)

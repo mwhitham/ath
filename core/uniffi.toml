@@ -1,0 +1,29 @@
+# Settings for the Swift and Kotlin types generated from the core's record and
+# result types (D329). They are used only when the phone library is built.
+
+[bindings.swift]
+# Swift: the core's types compile into the same `AthleticStandard` module as
+# the phone library. This name only sets the generated file's name,
+# AthleticStandardCore.swift. Both generated files share one C module.
+module_name = "AthleticStandardCore"
+ffi_module_name = "AthleticStandardFFI"
+ffi_module_filename = "AthleticStandardCoreFFI"
+# Swift records keep `var` fields, so app code can change one field of a copy.
+# Kotlin records are read-only; change a field with `copy(...)`.
+# Lists of allowed values list their cases, for pickers.
+generate_case_iterable_conformance = true
+
+# `none` would read as Swift's own `Optional.none`.
+[bindings.swift.rename]
+"CalculationGroup.None" = "ungrouped"
+
+[bindings.kotlin]
+# Kotlin: each generated file declares its own copy of UniFFI's helper types,
+# so the core's types need their own package.
+package_name = "ai.athleticstandard.core"
+cdylib_name = "athleticstandard_mobile"
+android = true
+generate_immutable_records = true
+
+[bindings.kotlin.rename]
+"CalculationGroup.None" = "Ungrouped"

@@ -53,8 +53,8 @@ and `onset_date`. `ath log` then asks:
   `problem_status: ongoing`.
 - `onset`: did it start suddenly or gradually?
 - `onset_date`: what day did it start, when the text does not say?
-- `training_impact`: over the past 7 days, did it change training: full, reduced, or
-  none?
+- `training_impact`: over the past 7 days, did you train fully (`full`), train less
+  (`reduced`), or not train at all (`none`)?
 
 These are the athlete's own words, not a diagnosis. Never add a cause or a
 treatment.

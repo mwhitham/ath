@@ -22,68 +22,16 @@ use serde::Serialize;
 use super::methods::Profile;
 use super::record::StoredRecord;
 use super::recorded::{self, ReadRecording, WindowEffort, WindowWorkout};
-use super::thresholds::{self as t, BestEffort, EffortLabels, EffortOrigin};
+use super::thresholds::{self as t, BestEffort, EffortOrigin};
 use crate::error::Result;
 use crate::json::Value;
 use crate::model::{time, EvidenceReference, ReadingValue, RecordingQuantity};
 use rusqlite::Connection;
 
-/// An intensity reference a person may save from the outcome.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct ReferenceToSave {
-    pub quantity: String,
-    pub value: f64,
-    pub unit: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sport: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
-    pub effective_date: String,
-    pub basis: String,
-    pub method: String,
-    /// The records a saved reference cites; a `model` value cites the saved
-    /// calculation result instead.
-    pub evidence: Vec<EvidenceReference>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    /// Saved only when the person asks for it specifically (supplement 6).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub only_when_asked: bool,
-}
-
-/// What a threshold method found.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct ThresholdOutcome {
-    pub operation: String,
-    pub parameters: BTreeMap<String, Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub period_start: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub period_end: Option<String>,
-    /// The method's own result, with the names and units of its study.
-    pub result: Value,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub efforts: Vec<WindowEffort>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub labels: Option<EffortLabels>,
-    /// What a person must confirm before a value becomes the one in effect.
-    pub confirm_before_saving: Vec<String>,
-    pub references_to_save: Vec<ReferenceToSave>,
-}
-
-/// What `ath apply` passed in.
-pub struct ThresholdRequest<'a> {
-    pub operation: &'a str,
-    pub record: Option<&'a StoredRecord>,
-    pub parameters: &'a BTreeMap<String, String>,
-    pub max_gap_s: u64,
-}
-
-/// The outcome, or the plain reason the method refused, and every record read.
-pub struct ThresholdRun {
-    pub outcome: std::result::Result<ThresholdOutcome, String>,
-    pub evidence: Vec<EvidenceReference>,
-}
+pub use athleticstandard_core::calculate::window::{
+    is_threshold_operation, needs_record, ReferenceToSave, ThresholdOutcome, ThresholdRequest, ThresholdResult,
+    ThresholdRun,
+};
 
 fn serialized<T: Serialize>(value: &T) -> Value {
     crate::json::to_value(value)
@@ -190,26 +138,6 @@ const FITS_SPEED: [&str; 4] = [
     t::CRITICAL_SPEED_HYPERBOLIC,
     t::CRITICAL_SPEED_THREE_PARAMETER,
 ];
-const TESTS: [&str; 5] = [
-    t::THREE_MINUTE_ALL_OUT_CYCLING_TEST,
-    t::THREE_MINUTE_ALL_OUT_ROWING_TEST,
-    t::THREE_MINUTE_ALL_OUT_RUNNING_TEST,
-    t::CRITICAL_SWIM_SPEED_400_AND_200_M,
-    t::THIRTY_MINUTE_RUNNING_TIME_TRIAL,
-];
-
-/// Every operation a threshold skill may name.
-pub fn is_threshold_operation(operation: &str) -> bool {
-    t::THRESHOLD_OPERATIONS.contains(&operation)
-        || operation == t::AGE_FORMULA_208_MINUS_0_7_AGE
-        || operation == t::HIGHEST_HEART_RATE_HELD_5_S
-}
-
-/// True when the operation reads one workout a person names.
-pub fn needs_record(operation: &str) -> bool {
-    TESTS.contains(&operation)
-}
-
 /// Run one threshold method.
 pub fn run(connection: &Connection, request: &ThresholdRequest<'_>, profile: &Profile) -> Result<ThresholdRun> {
     let mut evidence = Vec::new();
@@ -256,10 +184,10 @@ fn run_inner(
         };
         return Ok(Ok(ThresholdOutcome {
             operation: operation.into(),
-            parameters: params.used,
+            parameters: params.used.into_iter().collect(),
             period_start: None,
             period_end: Some(end_date.clone()),
-            result: serialized(&outcome),
+            result: outcome.clone().into(),
             efforts: Vec::new(),
             labels: None,
             confirm_before_saving: vec![
@@ -300,19 +228,20 @@ fn run_inner(
         evidence.push(workout.reference.clone());
         evidence.extend(workout.recordings.iter().map(|recording| recording.reference.clone()));
     }
-    let base = |references: Vec<ReferenceToSave>, result: Value, efforts: Vec<WindowEffort>, labels, confirm| {
-        ThresholdOutcome {
-            operation: operation.into(),
-            parameters: BTreeMap::new(),
-            period_start: Some(period_start.clone()),
-            period_end: Some(end_date.clone()),
-            result,
-            efforts,
-            labels,
-            confirm_before_saving: confirm,
-            references_to_save: references,
-        }
-    };
+    let base =
+        |references: Vec<ReferenceToSave>, result: ThresholdResult, efforts: Vec<WindowEffort>, labels, confirm| {
+            ThresholdOutcome {
+                operation: operation.into(),
+                parameters: Default::default(),
+                period_start: Some(period_start.clone()),
+                period_end: Some(end_date.clone()),
+                result,
+                efforts,
+                labels,
+                confirm_before_saving: confirm,
+                references_to_save: references,
+            }
+        };
     let reference =
         |quantity: &str, value: f64, unit: &str, basis: &str, references: Vec<EvidenceReference>| ReferenceToSave {
             quantity: quantity.into(),
@@ -349,7 +278,7 @@ fn run_inner(
         } else {
             t::best_5_second_power(&inputs)
         });
-        let (workout, recording) = recordings[found.recording_index];
+        let (workout, recording) = recordings[found.recording_index as usize];
         let mut outcome = base(
             vec![reference(
                 "peak_power",
@@ -358,12 +287,12 @@ fn run_inner(
                 "recorded",
                 vec![workout.reference.clone(), recording.reference.clone()],
             )],
-            serialized(&found),
+            found.clone().into(),
             Vec::new(),
             None,
             vec!["The effort was a full sprint, not a burst inside a ride.".into()],
         );
-        outcome.parameters = params.used;
+        outcome.parameters = params.used.into_iter().collect();
         return Ok(Ok(outcome));
     }
     let durations: Vec<u32> = match params.text("durations_s") {
@@ -414,10 +343,10 @@ fn run_inner(
             let best_mean = efforts.first().map(|effort| effort.effort.mean);
             let (value, result) = if operation == t::FRACTION_OF_BEST_20_MINUTE_POWER {
                 let result = refuse!(t::fraction_of_best_20_minute_power(best_mean, fraction));
-                (result.threshold_power, serialized(&result))
+                (result.threshold_power, result.clone().into())
             } else {
                 let result = refuse!(t::fraction_of_best_8_minute_power(best_mean, fraction));
-                (result.threshold_power, serialized(&result))
+                (result.threshold_power, result.clone().into())
             };
             base(
                 vec![reference("threshold_power", value, "W", "model", effort_evidence)],
@@ -431,7 +360,7 @@ fn run_inner(
             let (threshold, capacity, acceptable, result) = match op {
                 t::CRITICAL_POWER_THREE_PARAMETER => {
                     let r = refuse!(t::critical_power_three_parameter(&best));
-                    (r.threshold_power, r.work_capacity_above_threshold, r.fit_acceptable, serialized(&r))
+                    (r.threshold_power, r.work_capacity_above_threshold, r.fit_acceptable, r.clone().into())
                 }
                 _ => {
                     let r = refuse!(match op {
@@ -439,7 +368,7 @@ fn run_inner(
                         t::CRITICAL_POWER_LINEAR_INVERSE_TIME => t::critical_power_linear_inverse_time(&best),
                         _ => t::critical_power_hyperbolic(&best),
                     });
-                    (r.threshold_power, r.work_capacity_above_threshold, r.fit_acceptable, serialized(&r))
+                    (r.threshold_power, r.work_capacity_above_threshold, r.fit_acceptable, r.clone().into())
                 }
             };
             // A fit that is not acceptable is not offered for saving (main study 5.1).
@@ -462,7 +391,7 @@ fn run_inner(
             let (speed, distance, acceptable, result) = match op {
                 t::CRITICAL_SPEED_THREE_PARAMETER => {
                     let r = refuse!(t::critical_speed_three_parameter(&best));
-                    (r.threshold_speed, r.distance_above_threshold, r.fit_acceptable, serialized(&r))
+                    (r.threshold_speed, r.distance_above_threshold, r.fit_acceptable, r.clone().into())
                 }
                 _ => {
                     let r = refuse!(match op {
@@ -470,7 +399,7 @@ fn run_inner(
                         t::CRITICAL_SPEED_LINEAR_INVERSE_TIME => t::critical_speed_linear_inverse_time(&best),
                         _ => t::critical_speed_hyperbolic(&best),
                     });
-                    (r.threshold_speed, r.distance_above_threshold, r.fit_acceptable, serialized(&r))
+                    (r.threshold_speed, r.distance_above_threshold, r.fit_acceptable, r.clone().into())
                 }
             };
             let references = if acceptable {
@@ -484,7 +413,7 @@ fn run_inner(
             base(references, result, efforts, Some(labels), confirm_fit)
         }
     };
-    outcome.parameters = params.used;
+    outcome.parameters = params.used.into_iter().collect();
     Ok(Ok(outcome))
 }
 
@@ -597,19 +526,20 @@ fn run_test(
         "The effort was all out from the start, with no pacing, for the full 180 s.".to_string(),
         "Only a warm-up came before it.".into(),
     ];
-    let outcome = |result: Value, references: Vec<ReferenceToSave>, confirm: Vec<String>, params: &mut Params<'_>| {
-        ThresholdOutcome {
-            operation: operation.into(),
-            parameters: std::mem::take(&mut params.used),
-            period_start: Some(date.clone()),
-            period_end: Some(date.clone()),
-            result,
-            efforts: Vec::new(),
-            labels: None,
-            confirm_before_saving: confirm,
-            references_to_save: references,
-        }
-    };
+    let outcome =
+        |result: ThresholdResult, references: Vec<ReferenceToSave>, confirm: Vec<String>, params: &mut Params<'_>| {
+            ThresholdOutcome {
+                operation: operation.into(),
+                parameters: std::mem::take(&mut params.used).into_iter().collect(),
+                period_start: Some(date.clone()),
+                period_end: Some(date.clone()),
+                result,
+                efforts: Vec::new(),
+                labels: None,
+                confirm_before_saving: confirm,
+                references_to_save: references,
+            }
+        };
     Ok(Ok(match operation {
         t::THREE_MINUTE_ALL_OUT_CYCLING_TEST => {
             let power = refuse!(readings_of(RecordingQuantity::Power, evidence)?);
@@ -618,7 +548,7 @@ fn run_test(
             let mut confirm = confirm_all_out;
             confirm.push("The resistance mode of the trainer.".into());
             outcome(
-                serialized(&result),
+                result.clone().into(),
                 vec![
                     reference("threshold_power", result.threshold_power, "W", false),
                     reference("work_capacity_above_threshold", result.work_capacity_above_threshold, "kJ", true),
@@ -631,7 +561,7 @@ fn run_test(
             let power = refuse!(readings_of(RecordingQuantity::Power, evidence)?);
             let result = refuse!(t::three_minute_all_out_rowing_test(&power, interval_ms(&power)));
             outcome(
-                serialized(&result),
+                result.clone().into(),
                 vec![reference("threshold_power", result.threshold_power, "W", false)],
                 confirm_all_out,
                 params,
@@ -641,7 +571,7 @@ fn run_test(
             let distance = refuse!(readings_of(RecordingQuantity::Distance, evidence)?);
             let result = refuse!(t::three_minute_all_out_running_test(&distance, interval_ms(&distance)));
             outcome(
-                serialized(&result),
+                result.clone().into(),
                 vec![
                     reference("threshold_speed", result.threshold_speed, "m/s", false),
                     reference("distance_capacity_above_threshold", result.distance_above_threshold, "m", true),
@@ -660,7 +590,7 @@ fn run_test(
                 interval_ms(&heart_rate)
             ));
             outcome(
-                serialized(&result),
+                result.clone().into(),
                 vec![
                     reference("threshold_speed", result.threshold_speed, "m/s", false),
                     reference("threshold_heart_rate", result.threshold_heart_rate, "bpm", false),
@@ -678,7 +608,7 @@ fn run_test(
             let label_200 = refuse!(params.text("lap_200").ok_or("needs --set lap_200=<lap label>"));
             let second = match params.text("workout_200") {
                 Some(id) => {
-                    let workout = super::record::stored_record(connection, &id)?;
+                    let workout = super::sqlite::stored_record(connection, &id)?;
                     evidence
                         .push(EvidenceReference { record_id: workout.record_id.clone(), revision: workout.revision });
                     workout
@@ -698,7 +628,7 @@ fn run_test(
                 refuse!(swim(&second, &label_200))
             ));
             outcome(
-                serialized(&result),
+                result.clone().into(),
                 vec![reference("threshold_speed", result.threshold_speed, "m/s", false)],
                 vec!["Both swims were maximal, front crawl, and in the same pool length.".into()],
                 params,
@@ -736,7 +666,7 @@ fn held_heart_rate(
         .collect::<rusqlite::Result<_>>()?;
     let mut recordings = Vec::new();
     for (workout_id, revision, start_at, workout_sport) in rows {
-        let workout = super::record::stored_record(connection, &workout_id)?;
+        let workout = super::sqlite::stored_record(connection, &workout_id)?;
         evidence.push(EvidenceReference { record_id: workout_id.clone(), revision: revision as u64 });
         let start_ms = time::parse_utc_timestamp(&start_at).unwrap_or_default();
         let local = profile
@@ -805,10 +735,10 @@ fn held_heart_rate(
     let _ = period_start;
     Ok(Ok(ThresholdOutcome {
         operation: operation.into(),
-        parameters: std::mem::take(&mut params.used),
-        period_start: Some(result.period_start.format("%Y-%m-%d").to_string()),
+        parameters: std::mem::take(&mut params.used).into_iter().collect(),
+        period_start: Some(result.period_start.clone()),
         period_end: Some(end_date.to_string()),
-        result: serialized(&result),
+        result: result.clone().into(),
         efforts: Vec::new(),
         labels: None,
         confirm_before_saving: vec![

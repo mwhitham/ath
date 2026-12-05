@@ -11,8 +11,9 @@
 //! `schema/athleticstandard.schema.json`) are checked by `tests/generated.rs`.
 //! The host API description of the current version
 //! (`schema/<version>/host-api.json`) is generated too, and
-//! `host/tests/generated.rs` checks it (D271, D324). The copy released with
-//! 2.1.3, `schema/host-api/1/openapi.json`, is pinned below.
+//! `host/tests/generated.rs` checks it (D271, D324). The copies released with
+//! 2.1.3, `schema/host-api/1/openapi.json`, and with 3.0.0,
+//! `schema/3.0.0/host-api.json`, are pinned below.
 //! The current SQL migration step is still part of this build. When a version
 //! is released, its files join the list below.
 
@@ -34,6 +35,7 @@ const PUBLISHED: &[(&str, &str)] = &[
     ("spec/sql/migrations/005-version-2-1-1.sql", "e393d69ba46a2f79cc40a34014e1fdf7da0cd8350a5d2dd151d88fe814ca2dbb"),
     ("spec/sql/migrations/006-version-2-1-2.sql", "b9e6be1fc880929aae2a585d0cd7b9b5185f48299981a4c07997df36131b7422"),
     ("spec/sql/migrations/007-version-2-1-3.sql", "384822e53105cc8eb6a5c7a27d00a107e6b50cec775db34f6467aaa63fc99397"),
+    ("spec/sql/migrations/008-version-3-0-0.sql", "ec3cf1801657a964572e76ce5873063e9dcc12317273285c67af5053280b8eb9"),
     ("schema/0.4.3/athleticstandard.schema.json", "9b8675c8bf69fe3bc4b9d9957bab617a10dbd665af67c17ea098415b94901c32"),
     ("schema/1.0.0/athleticstandard.schema.json", "68ebd0c8a0f6b1659d7d3df78cfcc9d9851937d38351ca182d72432d678af56e"),
     ("schema/1.0.0/export-manifest.schema.json", "22be5db19afec81fd4a2a68f1925974833ff474c245a31310f88eaa67666d236"),
@@ -53,6 +55,10 @@ const PUBLISHED: &[(&str, &str)] = &[
     ("schema/2.1.3/athleticstandard.schema.json", "39a0a2b9613e70f08d52f324afbb7a2156d9ed9cabf8b3e0738b54bca0b12156"),
     ("schema/2.1.3/export-manifest.schema.json", "22f5028fc22529930b7ef7ceb34acf0eccdfd68fe25ac894c9a72a2f6372cb29"),
     ("schema/2.1.3/measurement-series.schema.json", "62973d5f4112f42db6674c14642c3e02c86c4cdc349703b6d75205da6889c9e1"),
+    ("schema/3.0.0/athleticstandard.schema.json", "310688b5c7a85cde487bced47ff9dac980eb1dc975871bd109ae88c22317e844"),
+    ("schema/3.0.0/export-manifest.schema.json", "a732de9d421d618454c4c99deac5f6dd4cf0a0f712f04d62c80350c9644a1a97"),
+    ("schema/3.0.0/measurement-series.schema.json", "b1d8e12d5d2580f8e4821723954b3d277130abe5842c2cb022433d3e5ca77ecd"),
+    ("schema/3.0.0/host-api.json", "bed9d8c28fd8d60e5b14ee54b3defc8dedbb2baf44eb19210897f8859b89b8a0"),
     ("schema/host-api/1/openapi.json", "15c96d65d3a23b28bc9a02a02259f521f01d9e2a6b80d826b8a1ab1a0fe1053a"),
 ];
 

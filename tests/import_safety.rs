@@ -277,8 +277,13 @@ fn zip_declaring(name: &str, data: &[u8], declared: u32) -> Vec<u8> {
     out
 }
 
-/// The count after "got at least" in the measured reader's refusal.
+/// The bytes read before a refusal: the count after "got at least" in the
+/// measured reader's refusal, or the declared size when the archive library
+/// stopped there first, as zip 9 does.
 fn counted(error: &str, declared: usize) -> u64 {
+    if error.ends_with("File is larger than its declared uncompressed size") {
+        return declared as u64;
+    }
     let prefix = format!("too many bytes in the stream. expected {declared}. got at least ");
     let rest = error.strip_prefix(&prefix).unwrap_or_else(|| panic!("{error}"));
     rest.parse().unwrap()
@@ -301,7 +306,8 @@ fn an_entry_that_expands_past_its_declared_size_is_refused_while_it_is_read() {
     let path = directory.path().join("whoop.zip");
     std::fs::write(&path, zip_declaring(name, &data, text.len() as u32)).unwrap();
 
-    // The archive library alone, which trusts the header, gives every byte.
+    // The archive library reports the declared size. Since zip 9 it also stops
+    // reading at that size, but the checks below do not rely on it.
     let mut archive = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
     let mut entry = archive.by_index(0).unwrap();
     assert_eq!(entry.size(), text.len() as u64);
@@ -313,7 +319,7 @@ fn an_entry_that_expands_past_its_declared_size_is_refused_while_it_is_read() {
         }
         total += count as u64;
     }
-    assert_eq!(total, expanded);
+    assert!(total < expanded, "the library read {total} of {expanded} bytes");
     drop(entry);
 
     // The checked index accepts the headers. Reading counts the real bytes

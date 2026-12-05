@@ -63,7 +63,9 @@ prediction or result.
 
 ## Arithmetic
 
-The benchmark definition selects `duration_s`, `reps`, or `weight_kg`.
+The benchmark definition's `score_type` selects the score value: `time` reads
+`duration_s`, `reps` reads `reps`, `load` reads `weight_kg`, `power` reads `power_w`,
+`distance` reads `distance_m`, and `energy` reads `energy_kcal`.
 
 ```text
 signed_error = predicted value - actual value
