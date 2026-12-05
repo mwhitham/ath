@@ -963,8 +963,9 @@ model_object! {
         /// Whether the problem is new, ongoing, or resolved. Only on an `injury` or
         /// `illness` report. New in 3.0.0.
         problem_status?: ProblemStatus,
-        /// How much the problem changed training over the past 7 days. Only on an
-        /// `injury` or `illness` report. New in 3.0.0.
+        /// How much the athlete trained over the past 7 days with the problem: fully,
+        /// less than planned, or not at all. Only on an `injury` or `illness` report.
+        /// New in 3.0.0.
         training_impact?: TrainingImpact,
         /// The record ID of the first report of the same problem, an athlete report of
         /// the same type. Only on an `injury` or `illness` report. New in 3.0.0.

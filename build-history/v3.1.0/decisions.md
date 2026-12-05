@@ -388,3 +388,28 @@ Rejected alternatives:
   moves the edges for anyone outside UTC.
 - Keep the text comparison and document it. Rejected because it contradicts the 1.0.0
   specification and the `--to` help ("latest day"), and loses data without saying so.
+
+## D336. `training_impact` says how much the athlete trained
+
+`training_impact` on an injury or illness report (D310) records how much the athlete
+trained over the past 7 days with the problem: `full` means fully, as planned;
+`reduced` means less than planned; `none` means not at all. `ath log` asks "Over the
+past 7 days, did you train fully (full), train less (reduced), or not train at all
+(none)?" It is the athlete's own answer, for the athlete and for a coach the athlete
+grants access, and no calculation reads it.
+
+D310 named the field and its values but not their meaning, and the question asked
+"did it change your training: full, reduced, or none?". That reads two ways: `none`
+could mean the athlete did not train, or that training did not change, which are
+opposite answers. The three values read most naturally as how much the athlete
+trained, which is also how injury studies ask about training. Answers given to the
+old question keep their values; the record cannot show which reading the athlete
+meant.
+
+Rejected alternatives:
+
+- Read the values as how much the problem changed training (`none` for no change).
+  Rejected because `reduced` does not fit an amount of change, and `full` would mean
+  the opposite of its plain reading.
+- Rename the values. Rejected because they are released in 3.0.0 records, and the
+  meaning can be stated without a migration.

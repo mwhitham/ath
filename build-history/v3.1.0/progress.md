@@ -223,9 +223,9 @@ was released without it (D334).
 - The tool skill's grading reference and the CrossFit skill's records reference listed
   three score types. There are six: `power`, `distance`, and `energy` were added in
   3.0.0.
-- Not changed: the `training_impact` question ("did it change your training: full,
-  reduced, or none?") can be read two ways. Its values are described only by their
-  stored names until its meaning is decided.
+- The `training_impact` question ("did it change your training: full, reduced, or
+  none?") could be read two ways. D336 states that the values say how much the
+  athlete trained, and `ath log` now asks it that way.
 
 ## Step 12: the release check on GitHub
 

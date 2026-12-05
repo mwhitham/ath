@@ -46,7 +46,8 @@ phone crate deny missing documentation, so the build checks this.
 - **Found while preparing the review** (progress step 11): `zip` 2.6.1 had open
   security advisories and is now 9.9.0; a calendar-day bound on a range calculation
   without grouping left out its last day (D335); SPEC.md listed three of the six record
-  types a coach may write; two skill references listed three of the six score types.
+  types a coach may write; two skill references listed three of the six score types;
+  the `training_impact` question could be read two ways (D336).
 
 ## 3. The release check on GitHub
 

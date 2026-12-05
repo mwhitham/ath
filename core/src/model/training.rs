@@ -1220,12 +1220,16 @@ model_enum! {
 }
 
 model_enum! {
-    /// How much the problem changed training over the past 7 days.
+    /// How much the athlete trained over the past 7 days, with the problem an injury
+    /// or illness report describes, as the athlete answered (D336).
     pub enum TrainingImpact {
+        /// The athlete trained fully, as planned.
         /// Stored as `full`.
         Full = "full",
+        /// The athlete trained, but less than planned.
         /// Stored as `reduced`.
         Reduced = "reduced",
+        /// The athlete did not train at all.
         /// Stored as `none`.
         None = "none",
     }

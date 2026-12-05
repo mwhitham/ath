@@ -691,7 +691,7 @@ or sleep score. It is not a sensor measurement.
 | `onset` | no, injury or illness | `sudden` or `gradual` (3.0.0) |
 | `onset_date` | no, injury or illness | calendar date (3.0.0) |
 | `problem_status` | no, injury or illness | `new`, `ongoing`, or `resolved` (3.0.0) |
-| `training_impact` | no, injury or illness | `full`, `reduced`, or `none`, over the past 7 days (3.0.0) |
+| `training_impact` | no, injury or illness | how much the athlete trained over the past 7 days with the problem: `full` (fully), `reduced` (less than planned), or `none` (not at all) (3.0.0; meaning stated in 3.1.0) |
 | `first_report_id` | no, injury or illness | the first report of the same problem, an athlete report of the same type (3.0.0) |
 
 This record has no source field. Unknown fields are rejected.
