@@ -49,14 +49,30 @@ model_enum! {
     /// What a recording records. Each has one unit, except cadence, whose
     /// unit follows the sport (D304).
     pub enum RecordingQuantity {
+        /// Heart rate, in beats per minute (`bpm`).
+        /// Stored as `heart_rate`.
         HeartRate = "heart_rate",
+        /// Power, in watts (`W`).
+        /// Stored as `power`.
         Power = "power",
+        /// Cadence, in `rpm` for cycling, `steps/min` for running and walking, and
+        /// `strokes/min` for rowing, swimming, and cross-country skiing.
+        /// Stored as `cadence`.
         Cadence = "cadence",
+        /// Speed, in metres per second (`m/s`).
+        /// Stored as `speed`.
         Speed = "speed",
+        /// Distance, in metres (`m`).
+        /// Stored as `distance`.
         Distance = "distance",
+        /// Altitude, in metres (`m`).
+        /// Stored as `altitude`.
         Altitude = "altitude",
+        /// Temperature, in degrees Celsius (`°C`).
+        /// Stored as `temperature`.
         Temperature = "temperature",
         /// Latitude and longitude in degrees, kept together.
+        /// Stored as `position`.
         Position = "position",
     }
 }
@@ -80,17 +96,23 @@ model_enum! {
     /// What one reading means (D305).
     pub enum ReadingKind {
         /// The value at one instant.
+        /// Stored as `instant`.
         Instant = "instant",
         /// A total over the reading's interval, such as energy over a minute.
+        /// Stored as `interval_total`.
         IntervalTotal = "interval_total",
         /// One value held over the reading's interval.
+        /// Stored as `interval_held`.
         IntervalHeld = "interval_held",
         /// A running total since the recording began, such as distance.
+        /// Stored as `counter`.
         Counter = "counter",
     }
 }
 
 impl ReadingKind {
+    /// Whether a reading of this kind covers an interval and so has a duration:
+    /// true for `interval_total` and `interval_held`.
     pub fn has_duration(self) -> bool {
         matches!(self, ReadingKind::IntervalTotal | ReadingKind::IntervalHeld)
     }
@@ -100,7 +122,10 @@ model_object! {
     /// A timer stop: from `start_offset_ms` the device was paused, until
     /// `end_offset_ms`. A pause is not a gap and not a zero.
     pub struct RecordingPause {
+        /// When the timer stopped, in milliseconds after the recording's `start_at`.
         start_offset_ms: u64 = nonnegative_int(),
+        /// When the timer started again, in milliseconds after the recording's
+        /// `start_at`. Not before `start_offset_ms`.
         end_offset_ms: u64 = nonnegative_int(),
     }
 }
@@ -110,13 +135,24 @@ model_object! {
     /// revision wrote it, how many readings it holds, and the fingerprint of
     /// its readings.
     pub struct RecordingBlockRef {
+        /// Which window the block covers, counted from 0. Window `n` starts
+        /// `n` times `window_ms` milliseconds after the recording's `start_at`.
         window_index: u64 = nonnegative_int(),
+        /// Which part of its window the block is, counted from 0. A window with
+        /// too many readings is split into parts.
         part: u64 = nonnegative_int(),
         /// The revision that wrote this version of the block.
         version: u64 = positive_int(),
+        /// The number of readings in the block. More than 0.
         reading_count: u64 = positive_int(),
+        /// The offset of the block's first reading, in milliseconds after the
+        /// recording's `start_at`.
         first_offset_ms: u64 = nonnegative_int(),
+        /// The offset of the block's last reading, in milliseconds after the
+        /// recording's `start_at`. Not before `first_offset_ms`.
         last_offset_ms: u64 = nonnegative_int(),
+        /// The SHA-256 of the block's stored readings text, as 64 lowercase
+        /// hexadecimal characters.
         sha256: String = sha256(),
     }
 }
@@ -130,23 +166,42 @@ fn window_ms() -> SchemaRef {
 model_object! {
     /// One device's recording of one quantity (D305).
     pub struct DeviceRecordingData {
+        /// The record ID of the `source` record this recording came from.
         source_id: String = record_id(),
+        /// The source's own ID for this recording. Absent when the source gives none.
         provider_record_id?: String,
+        /// The provider's own reporting periods this recording belongs to, such as
+        /// a WHOOP physiological cycle or an Oura day.
         provider_reporting_periods?: Vec<super::common::ProviderReportingPeriod>,
+        /// When the data was received, a UTC instant such as
+        /// `2026-01-02T03:04:05.678Z`. `received_at_basis` says which time it is.
         received_at: String = utc_timestamp(),
+        /// Which time `received_at` holds, such as a time the provider supplied
+        /// or the time of the import.
         received_at_basis: super::common::ReceivedAtBasis,
+        /// Values the source sent that have no typed field, kept under the names
+        /// they arrived with.
         supplied_fields?: super::common::SuppliedFields = super::schema::supplied_fields(),
+        /// On what basis the software stored some values. The software writes it;
+        /// the source never sends it.
         field_basis?: super::common::FieldBasis,
+        /// What the recording measures, such as power or heart rate.
         quantity: RecordingQuantity,
+        /// The unit of every reading. It must fit `quantity`: `bpm`, `W`, `rpm`,
+        /// `steps/min`, `strokes/min`, `m/s`, `m`, `°C`, or `deg`.
         unit: String,
+        /// What each reading means: a value at one instant, a total or a held value
+        /// over an interval, or a running total since the recording began.
         reading_kind: ReadingKind,
         /// The instant offset 0 stands for.
         start_at: String = utc_timestamp(),
         /// The last instant a reading covers.
         end_at: String = utc_timestamp(),
+        /// The start time as the source wrote it, and how it was read.
         input_start_timestamp: InputTimestampReceipt,
         /// The length of every window of this recording, in milliseconds.
         window_ms: u64 = window_ms(),
+        /// The number of readings: the sum of the blocks' reading counts.
         reading_count: u64 = nonnegative_int(),
         /// The workout this recording belongs to, when one is known.
         workout_session_id?: String = record_id(),
@@ -155,7 +210,11 @@ model_object! {
         /// The source worked these values out instead of measuring them, such
         /// as a rowing machine's watts from pace (D323).
         computed_by_source?: bool,
+        /// The times the device's timer was stopped. A pause is not a gap and not
+        /// a zero.
         pauses?: Vec<RecordingPause>,
+        /// The blocks that hold this revision's readings, each once, in window and
+        /// part order.
         blocks: Vec<RecordingBlockRef>,
     }
     refine(refine_recording)
@@ -221,19 +280,23 @@ fn refine_recording(value: &Value, issues: &mut Vec<Issue>) {
 pub struct Reading {
     /// Milliseconds after the recording's `start_at`.
     pub offset_ms: u64,
+    /// The reading's value: a number, or a position for a `position` recording.
     pub value: ReadingValue,
     /// For an interval reading: how long the interval lasts.
     pub duration_ms: Option<u64>,
 }
 
+/// The value of one reading.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ReadingValue {
+    /// A number in the recording's unit.
     Number(f64),
     /// Latitude and longitude in degrees.
     Position(f64, f64),
 }
 
 impl ReadingValue {
+    /// The number, or none for a position.
     pub fn number(self) -> Option<f64> {
         match self {
             ReadingValue::Number(value) => Some(value),
@@ -246,13 +309,20 @@ impl ReadingValue {
 /// readings, durations, each in reading order. Equal offsets keep their order.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct BlockReadings {
+    /// Each reading's offset, in milliseconds after the recording's `start_at`.
     pub offsets_ms: Vec<u64>,
+    /// Each reading's value: a number, or `[latitude, longitude]` in degrees for a
+    /// position.
     pub values: Vec<serde_json::Value>,
+    /// Each reading's duration, in milliseconds. Absent when no reading in the
+    /// block has a duration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub durations_ms: Option<Vec<u64>>,
 }
 
 impl BlockReadings {
+    /// The stored form of `readings`. When any reading has a duration, every
+    /// reading gets one, and a reading without one gets 0.
     pub fn from_readings(readings: &[Reading]) -> BlockReadings {
         let has_durations = readings.iter().any(|reading| reading.duration_ms.is_some());
         BlockReadings {
@@ -374,7 +444,9 @@ pub fn sha256_hex(text: &str) -> String {
 /// One block as written: its reference in the record and its stored readings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlannedBlock {
+    /// The block's entry in the record's `blocks` list.
     pub block: RecordingBlockRef,
+    /// The block's readings as stored.
     pub readings: BlockReadings,
 }
 

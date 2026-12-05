@@ -254,7 +254,9 @@ fn a_resolved_conflict_keeps_the_chosen_side_s_extensions() {
     let base = materialize_golden_package("demo", &directory);
     let local = restored_copy(&base, &directory, "local");
     let imported = restored_copy(&base, &directory, "imported");
-    let side = |name: &str| json!({ "example.com/side": { "from": name } }).as_object().cloned();
+    let side = |name: &str| {
+        json!({ "example.com/side": { "from": name } }).as_object().cloned().map(athleticstandard::json::JsonObject)
+    };
     correct_profile(&local, "Local name", ExtensionsUpdate::Set(side("local")));
     correct_profile(&imported, "Imported name", ExtensionsUpdate::Set(side("imported")));
     let incoming = directory.join("incoming");
@@ -542,7 +544,10 @@ fn a_database_s_own_export_imports_without_conflicts() {
     )
     .unwrap();
     let mut create = NewRecord::new(data, RecordActor::Athlete);
-    create.extensions = json!({ "example.com/zz": { "b": 1, "a": 2 }, "example.com/aa": 1 }).as_object().cloned();
+    create.extensions = json!({ "example.com/zz": { "b": 1, "a": 2 }, "example.com/aa": 1 })
+        .as_object()
+        .cloned()
+        .map(athleticstandard::json::JsonObject);
     let written = store.apply(Changes { creates: vec![create], ..Changes::default() }).unwrap();
     let id = written.records[0].record_id.clone();
     let before = stored_texts(&store, &id);

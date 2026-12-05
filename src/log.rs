@@ -170,7 +170,7 @@ pub fn render_log_plan(plan: &LogPlan) -> String {
         indented(&input.data.to_value(), &mut lines);
         if let Some(extensions) = &input.extensions {
             lines.push("    extensions".into());
-            indented(&Value::Object(extensions.clone()), &mut lines);
+            indented(&Value::Object(extensions.0.clone()), &mut lines);
         }
     }
     if !plan.asked.open.is_empty() {
