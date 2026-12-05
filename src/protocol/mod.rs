@@ -74,7 +74,7 @@ pub mod typescript;
 pub mod worker;
 
 pub use definition::{Kind, Operation, TargetUse, OPERATIONS};
-pub use worker::serve;
+pub use worker::{run_in_process, serve, Failure, LocalOutput};
 
 /// The protocol version. A request naming another version is refused.
 pub const PROTOCOL_VERSION: u32 = 1;

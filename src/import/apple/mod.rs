@@ -512,7 +512,7 @@ impl<'s, 'a> Import<'s, 'a> {
             provider_reporting_periods: None,
             received_at: self.sink.received_at().to_string(),
             received_at_basis: ReceivedAtBasis::ImportTime,
-            supplied_fields,
+            supplied_fields: supplied_fields.map(Into::into),
             field_basis: Some(field_basis),
             start_at: start_at.clone(),
             end_at,

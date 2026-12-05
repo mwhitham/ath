@@ -34,6 +34,12 @@ impl From<Error> for Failure {
     }
 }
 
+impl From<athleticstandard_core::Error> for Failure {
+    fn from(error: athleticstandard_core::Error) -> Self {
+        Failure::Error(error.into())
+    }
+}
+
 impl From<crate::model::ValidationError> for Failure {
     fn from(error: crate::model::ValidationError) -> Self {
         Failure::Error(Error::Invalid(error))
@@ -107,6 +113,8 @@ impl Target {
 struct Events {
     id: String,
     out: Mutex<BufWriter<Box<dyn Write + Send>>>,
+    /// In-process calls keep their events here instead of writing them.
+    kept: Option<Mutex<Vec<Map<String, Value>>>>,
 }
 
 impl Events {
@@ -119,6 +127,10 @@ impl Events {
     }
 
     fn write(&self, event: Map<String, Value>, flush: bool) {
+        if let Some(kept) = &self.kept {
+            kept.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(event);
+            return;
+        }
         let line = self.line(event);
         let mut out = self.out.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         // A client that went away cannot read anything more; the operation
@@ -286,7 +298,8 @@ pub fn serve_streams(
     let request = match request {
         Ok(request) => request,
         Err((code, message, id)) => {
-            let events = Events { id, out: Mutex::new(BufWriter::with_capacity(EVENT_BUFFER_BYTES, output)) };
+            let events =
+                Events { id, out: Mutex::new(BufWriter::with_capacity(EVENT_BUFFER_BYTES, output)), kept: None };
             write_error(&events, protocol_error(&code, &message));
             flush(&events);
             return EXIT_PROTOCOL;
@@ -295,6 +308,7 @@ pub fn serve_streams(
     let events = Arc::new(Events {
         id: request.id.clone(),
         out: Mutex::new(BufWriter::with_capacity(EVENT_BUFFER_BYTES, output)),
+        kept: None,
     });
     let finished = Arc::new(AtomicBool::new(false));
 
@@ -367,6 +381,56 @@ fn finish_store(store: Option<Store>, outcome: Outcome) -> std::result::Result<(
     let output = outcome?;
     closed?;
     Ok((output, database_id))
+}
+
+/// What an operation run in this process returned: its output and the items
+/// it streamed, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalOutput {
+    pub output: Value,
+    pub items: Vec<Value>,
+}
+
+/// Run one operation in this process on a store the caller holds open (D327).
+///
+/// The handler is the one the worker runs, so the checks, refusals, and
+/// messages are the same as for the npm client. The store is handed to the
+/// operation and back: it stays open after the call, and `store` is `None`
+/// afterwards only if it was `None` before and the operation needs no
+/// database. An operation that asks the caller for a callback is refused.
+pub fn run_in_process(
+    name: &str,
+    input: Value,
+    store: &mut Option<Store>,
+) -> std::result::Result<LocalOutput, Failure> {
+    let operation = definition::find(name).ok_or_else(|| Failure::Input(format!("unknown operation {name:?}")))?;
+    if !operation.callbacks.is_empty() {
+        return Err(Failure::Input(format!("{name} calls back to its client and cannot run in this process")));
+    }
+    let events = Events {
+        id: String::new(),
+        out: Mutex::new(BufWriter::new(Box::new(std::io::sink()))),
+        kept: Some(Mutex::new(Vec::new())),
+    };
+    let mut call = Call {
+        input,
+        operation,
+        target: None,
+        store: store.take(),
+        events: &events,
+        callbacks: Callbacks { operation, events: &events, answers: None, next_callback: std::cell::Cell::new(0) },
+    };
+    let outcome = (operation.run)(&mut call);
+    *store = call.store.take();
+    let output = outcome?;
+    let kept =
+        events.kept.map(|kept| kept.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner())).unwrap_or_default();
+    let items = kept
+        .into_iter()
+        .filter(|event| event.get("type").and_then(Value::as_str) == Some("item"))
+        .filter_map(|mut event| event.remove("item"))
+        .collect();
+    Ok(LocalOutput { output, items })
 }
 
 fn flush(events: &Events) {

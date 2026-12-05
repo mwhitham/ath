@@ -471,7 +471,7 @@ pub fn problem_questions(entry: &ProblemEntry, open: Option<&(String, String)>) 
     }
     questions.push(Question::choice(
         "training_impact",
-        "Over the past 7 days, did it change your training: full, reduced, or none?",
+        "Over the past 7 days, did you train fully (full), train less (reduced), or not train at all (none)?",
         &["full", "reduced", "none"],
         "training_impact",
         true,

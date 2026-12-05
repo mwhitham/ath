@@ -7,11 +7,50 @@
 mod database;
 mod helpers;
 mod package;
+#[cfg(feature = "cli")]
 mod prediction;
 mod query;
 mod records;
 
 use super::definition::Operation;
+
+/// Decode standard base64 with padding.
+pub(crate) fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let value = |byte: u8| -> Option<u32> {
+        Some(match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let bytes = text.as_bytes();
+    if !bytes.len().is_multiple_of(4) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for chunk in bytes.chunks(4) {
+        let padding = chunk.iter().rev().take_while(|byte| **byte == b'=').count();
+        if padding > 2 {
+            return None;
+        }
+        let mut n = 0u32;
+        for (index, byte) in chunk.iter().enumerate() {
+            let digit = if index >= 4 - padding { 0 } else { value(*byte)? };
+            n = (n << 6) | digit;
+        }
+        out.push((n >> 16) as u8);
+        if padding < 2 {
+            out.push((n >> 8) as u8);
+        }
+        if padding < 1 {
+            out.push(n as u8);
+        }
+    }
+    Some(out)
+}
 
 /// Every operation, in a stable order.
 pub fn all() -> Vec<Operation> {
@@ -20,8 +59,11 @@ pub fn all() -> Vec<Operation> {
     out.extend_from_slice(database::OPERATIONS);
     out.extend_from_slice(records::OPERATIONS);
     out.extend_from_slice(query::OPERATIONS);
+    #[cfg(feature = "cli")]
     out.extend_from_slice(prediction::OPERATIONS);
     out.extend_from_slice(package::OPERATIONS);
+    #[cfg(feature = "cli")]
+    out.extend_from_slice(package::PROVIDER_OPERATIONS);
     let mut names: Vec<&str> = out.iter().map(|operation| operation.name).collect();
     names.sort_unstable();
     names.dedup();

@@ -324,7 +324,10 @@ fn a_repair_from_revisions_restores_the_values_a_calculation_reads() {
         assert_eq!(output.status, 0, "{output:?}");
         output.stdout
     };
-    assert!(baseline(folder.path()).contains("999"), "the damaged typed column is what the calculation reads");
+    assert!(
+        baseline(folder.path()).contains("\"mean\": 999"),
+        "the damaged typed column is what the calculation reads"
+    );
     assert_eq!(ath(folder.path(), &["check"], b"").status, 1, "check reports the damaged column");
 
     let temporary = private_folder();
@@ -334,7 +337,7 @@ fn a_repair_from_revisions_restores_the_values_a_calculation_reads() {
     let checked = ath(folder.path(), &["check"], b"");
     assert_eq!(checked.status, 0, "{checked:?}");
     let after = baseline(folder.path());
-    assert!(!after.contains("999") && after.contains("64"), "{after}");
+    assert!(!after.contains("\"mean\": 999") && after.contains("\"mean\": 64"), "{after}");
 }
 
 #[test]

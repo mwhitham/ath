@@ -5,7 +5,7 @@ athlete can let a coach read workout summaries and add notes and programming. Ap
 reach the records through a versioned API. This guide is for people who run a host
 and for people who write apps that call one.
 
-The guide describes the code in [`host/`](../host/) as it is in version 3.0.0.
+The guide describes the code in [`host/`](../host/) as it is in version 3.1.0.
 Where a plan asks for something the code does not do yet, the guide says so. The
 host was planned in [2.1.3](../build-history/v2.1.3/spec.md) (D254–D271); version
 [3.0.0](../build-history/v3.0.0/spec.md) adds the seven coach permissions (D315),
@@ -41,7 +41,7 @@ What is built today:
 | `ath-host backup` and `ath-host restore` (section 10) | Built and covered by tests. `restore` works in directory mode only. |
 | A Litestream recipe | Not published. It has not been run with the library (D264). |
 | Clients: the npm host client `connectHost`, a starter app, and an example MCP server | Built. See section 7. |
-| A generated description of the API (D266) | Built: `schema/3.0.0/host-api.json`, from the operation table in `host/src/operations.rs` (section 7). |
+| A generated description of the API (D266) | Built: `schema/3.1.0/host-api.json`, from the operation table in `host/src/operations.rs` (section 7). |
 
 ## 2. Choosing a backend
 
@@ -267,7 +267,7 @@ ath-host version
   (section 10.3).
 - `migrate` brings athletes' databases an older host wrote to this version's SQL
   step, keeping a restore copy of each first (section 10.8).
-- `version` prints `ath-host 3.0.0`.
+- `version` prints `ath-host 3.1.0`.
 
 `setup`, `invite`, and `backup` can run while the host serves. They do not delete the
 host's working copies or staged files. In remote mode, give `backup` its own data
@@ -769,9 +769,10 @@ for the `basic` scope.
 ## 7. API version 1
 
 The routes are described in OpenAPI 3.1 in
-[`schema/3.0.0/host-api.json`](../schema/3.0.0/host-api.json), beside the record
-schemas of the same version (D324). The copy released with 2.1.3 stays in
-[`schema/host-api/1/openapi.json`](../schema/host-api/1/openapi.json). The description
+[`schema/3.1.0/host-api.json`](../schema/3.1.0/host-api.json), beside the record
+schemas of the same version (D324). The copies released with 2.1.3 and 3.0.0 stay in
+[`schema/host-api/1/openapi.json`](../schema/host-api/1/openapi.json) and
+[`schema/3.0.0/host-api.json`](../schema/3.0.0/host-api.json). The description
 is generated from the same Rust table the host builds its routes from, so it lists
 exactly the routes the host serves (D266, D271). Records and revisions in it point to
 the published package schemas in `schema/<version>/`.
@@ -780,7 +781,9 @@ JavaScript and TypeScript programs can call these routes through `connectHost` i
 npm package `athleticstandard`. [`examples/host-starter/`](../examples/host-starter/)
 runs a coach's steps with it, and [`examples/host-mcp/`](../examples/host-mcp/) is an
 MCP server built on it. [`examples/host-swift/`](../examples/host-swift/) is a Swift
-client for macOS and iOS apps that runs the same coach steps.
+client for macOS and iOS apps that runs the same coach steps. The iPhone and Android
+packages in [`mobile/`](../mobile/README.md#5-if-you-chose-a-host) include a client
+with browser sign-in for owners and coaches (D330).
 
 ### 7.1 Conventions
 
@@ -1310,7 +1313,7 @@ record with your own access checks, as `ath-host` does with grants.
 ### 13.3 Edge platform databases
 
 Storing records in edge platform databases, such as Cloudflare D1 or Durable Objects,
-is not supported in 3.0.0 (D316). A study follows (#61). A builder who tries should:
+is not supported in 3.0.0 or 3.1.0 (D316). A study follows (#61). A builder who tries should:
 
 - use a store with a real transaction for each athlete's database;
 - keep the version in the metadata table, as a libSQL server needs (D258);

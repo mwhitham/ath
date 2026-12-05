@@ -18,10 +18,12 @@ fn digits(bytes: &[u8]) -> Option<u32> {
     Some(bytes.iter().fold(0, |total, digit| total * 10 + u32::from(digit - b'0')))
 }
 
+/// Whether a year is a leap year under the Gregorian rule.
 pub fn is_leap_year(year: u32) -> bool {
     year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
 }
 
+/// The number of days in a month of a year, for months 1 to 12. 0 for any other month.
 pub fn days_in_month(year: u32, month: u32) -> u32 {
     match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
@@ -47,6 +49,7 @@ pub fn parse_calendar_date(text: &str) -> Option<(u32, u32, u32)> {
     Some((year, month, day))
 }
 
+/// Whether `text` is a valid calendar day, `YYYY-MM-DD`.
 pub fn is_calendar_date(text: &str) -> bool {
     parse_calendar_date(text).is_some()
 }
@@ -75,6 +78,7 @@ pub fn parse_utc_timestamp(text: &str) -> Option<i64> {
     Some(((days * 24 + hour as i64) * 60 + minute as i64) * 60_000 + second as i64 * 1000 + millisecond as i64)
 }
 
+/// Whether `text` is a UTC instant in the stored form, such as `2026-01-02T03:04:05.678Z`.
 pub fn is_utc_timestamp(text: &str) -> bool {
     parse_utc_timestamp(text).is_some()
 }
@@ -122,6 +126,7 @@ pub fn now_utc() -> String {
     format_utc_millis(now_millis())
 }
 
+/// The current time in milliseconds since 1970-01-01 UTC. 0 when the clock reads earlier.
 pub fn now_millis() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
