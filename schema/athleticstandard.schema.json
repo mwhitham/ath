@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://athleticstandard.ai/schema/3.0.0/athleticstandard.schema.json",
+  "$id": "https://athleticstandard.ai/schema/3.1.0/athleticstandard.schema.json",
   "title": "Athletic Standard portable package document",
   "type": "object",
   "properties": {
@@ -13,7 +13,8 @@
         "2.1.1",
         "2.1.2",
         "2.1.3",
-        "3.0.0"
+        "3.0.0",
+        "3.1.0"
       ]
     },
     "database_id": {

@@ -120,7 +120,7 @@ describe.skipIf(!hostAvailable)(hostTitle, () => {
   it("lets an owner save a report with a photo, retry it, export it, and restore it", async () => {
     const owner = as("athlete-1", ATHLETE_APP);
     const capabilities = await owner.capabilities();
-    expect(capabilities).toMatchObject({ api_version: 1, athleticstandard_version: "3.0.0", storage: "directory" });
+    expect(capabilities).toMatchObject({ api_version: 1, athleticstandard_version: "3.1.0", storage: "directory" });
 
     const { athlete_id: id } = await owner.createAthlete({ display_name: "Test athlete" });
     expect((await owner.me()).athletes).toEqual([id]);

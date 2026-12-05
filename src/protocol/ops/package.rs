@@ -169,6 +169,12 @@ pub const OPERATIONS: &[Operation] = &[
         callbacks: &[],
         run: erase_apply,
     },
+];
+
+/// Provider imports read export files with the import readers, which only the
+/// `cli` build has (D327).
+#[cfg(feature = "cli")]
+pub const PROVIDER_OPERATIONS: &[Operation] = &[
     Operation {
         name: "provider.preview",
         kind: Kind::Async,
@@ -568,6 +574,7 @@ fn erase_apply(call: &mut Call<'_>) -> Outcome {
 
 /// `previewProviderImport(database, inputPath, options)`. Planned records
 /// stream one per line.
+#[cfg(feature = "cli")]
 fn provider_preview(call: &mut Call<'_>) -> Outcome {
     let input_path = input::required_string(&call.input, "input_path")?;
     let received_at = match input::get(&call.input, "received_at") {
@@ -610,6 +617,7 @@ fn provider_preview(call: &mut Call<'_>) -> Outcome {
 /// previewed again at the caller's import time. A database or export that
 /// changed after the caller's preview is refused. The export's fingerprint
 /// must match the preview's before and after it is read again.
+#[cfg(feature = "cli")]
 fn provider_import(call: &mut Call<'_>) -> Outcome {
     let request = call.input.clone();
     let input_path = input::required_string(&request, "input_path")?;

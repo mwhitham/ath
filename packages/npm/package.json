@@ -1,6 +1,6 @@
 {
   "name": "athleticstandard",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "An open, local-first SQLite format for an athlete's training and recovery data, with complete JSON import and export.",
   "license": "MIT",
   "homepage": "https://ath.fit",
@@ -58,9 +58,9 @@
       "import": "./dist/core.js"
     },
     "./core/wasm": "./core/athleticstandard_core.wasm",
-    "./json-schema": "./schema/3.0.0/athleticstandard.schema.json",
-    "./json-schema/export-manifest": "./schema/3.0.0/export-manifest.schema.json",
-    "./json-schema/measurement-series": "./schema/3.0.0/measurement-series.schema.json",
+    "./json-schema": "./schema/3.1.0/athleticstandard.schema.json",
+    "./json-schema/export-manifest": "./schema/3.1.0/export-manifest.schema.json",
+    "./json-schema/measurement-series": "./schema/3.1.0/measurement-series.schema.json",
     "./skill": "./skills/athletic-standard/SKILL.md"
   },
   "bin": {

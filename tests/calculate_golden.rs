@@ -146,9 +146,22 @@ fn range(store: &mut Store, call: &str, input: &Value, _: &Path) -> (Value, Comp
     (output, Compare::Exact)
 }
 
+/// Cases whose 2.1.0 output a later decision changed, with the reason.
+/// `tests/calculate_day_bounds.rs` tests their new behavior.
+const CHANGED_SINCE_2_1_0: &[(&str, &str)] = &[
+    ("summary with raw text bounds", "D335: a calendar-day bound covers the whole day in a time zone"),
+    ("trend needs two inputs", "D335: a calendar-day bound with no time zone is refused"),
+];
+
 #[test]
 fn range_calculations_match_the_reference() {
-    Scenario::open("calculate/range.json").check(range);
+    let mut scenario = Scenario::open("calculate/range.json");
+    for (name, _) in CHANGED_SINCE_2_1_0 {
+        let before = scenario.cases.len();
+        scenario.cases.retain(|case| case["name"].as_str() != Some(*name));
+        assert_eq!(scenario.cases.len() + 1, before, "the reference has no case named {name}");
+    }
+    scenario.check(range);
 }
 
 /// The 2.1.1 calculation files, kept so the recorded 2.1.0 results can be
