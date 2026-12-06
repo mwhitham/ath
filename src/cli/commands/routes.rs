@@ -1,5 +1,5 @@
 //! The keyed import routes of `ath import` (Garmin and Strava files, and a
-//! JSON file read through `--mapping`) and `ath pull garmin`.
+//! JSON file read through `--mapping`) and `ath pull garmin --date`.
 //!
 //! These ran in the 2.1.0 helper. Their results have the `source` or
 //! `mapping`, `record_ids`, `understood`, `preserved`, and `left_out` fields
@@ -16,7 +16,7 @@ use crate::runtime::garmin_pull::{pull_day, PERSONAL_API_BASE};
 use crate::runtime::keyring::{Keyring, GARMIN_ACCOUNT};
 
 /// The line every keyed preview ends with.
-const NOTHING_WRITTEN: &str = "nothing written; pass --yes after reviewing this preview";
+pub(super) const NOTHING_WRITTEN: &str = "nothing written; pass --yes after reviewing this preview";
 
 /// The result with `write_confirmed: false`, as 2.1.0 printed it.
 fn unconfirmed(mut result: Value) -> Value {
@@ -139,12 +139,9 @@ pub fn import_shared(
 }
 
 /// `ath pull garmin --date <day>`: one day from Garmin's personal
-/// connection, written without a preview, as 2.1.0 did.
-pub fn pull(context: &mut Context<'_>, args: &Args) -> CommandResult {
-    let source = super::shared::required_argument(args, "source");
-    if source != "garmin" {
-        return Err(refuse("pull currently reads garmin"));
-    }
+/// connection, written without a preview, as 2.1.0 did. `ath pull` without
+/// `--date` reads every kind of data (`commands::connect::pull`).
+pub fn pull_one_day(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let path = context.find_database(args.value("file"))?;
     let store_handle = context.secret_store();
     let env = context.io.env.clone();

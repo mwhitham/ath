@@ -1,0 +1,39 @@
+{
+  "provider": "ultrahuman",
+  "kind": "metrics",
+  "window": ["2026-08-09", "2026-08-09"],
+  "items": [
+    {
+      "date": "2026-08-09",
+      "metrics": [
+        {
+          "type": "Sleep",
+          "object": {
+            "bedtime_start": 1786228200,
+            "bedtime_end": 1786255200,
+            "quick_metrics": [{ "type": "time_in_bed", "value": 27000 }, { "type": "sleep_efic", "value": 90 }],
+            "sleep_stages": [
+              { "type": "deep_sleep", "stage_time": 5100 },
+              { "type": "light_sleep", "stage_time": 13800 },
+              { "type": "rem_sleep", "stage_time": 5400 },
+              { "type": "awake", "stage_time": 2700 }
+            ],
+            "sleep_graph": { "data": [{ "start": 1786228200, "end": 1786229100, "type": "light" }] }
+          }
+        },
+        { "type": "hrv", "object": { "values": [{ "timestamp": 1786230000, "value": 48 }, { "timestamp": 1786230300, "value": 0 }] } },
+        { "type": "hr", "object": { "values": [{ "timestamp": 1786230000, "value": 54 }, { "timestamp": 1786230300, "value": 52 }] } },
+        { "type": "temp", "object": { "values": [{ "timestamp": 1786230000, "value": 34.6 }] } },
+        { "type": "steps", "object": { "values": [{ "timestamp": 1786262400, "value": 320 }, { "timestamp": 1786263300, "value": 0 }] } },
+        { "type": "sleep_rhr", "object": { "value": 49, "day_start_timestamp": 1786226400 } },
+        { "type": "vo2_max", "object": { "value": 47, "day_start_timestamp": 1786226400 } },
+        { "type": "temperature_deviation", "object": { "value": -0.2, "day_start_timestamp": 1786226400 } },
+        { "type": "recovery_index", "object": { "value": 77, "day_start_timestamp": 1786226400 } },
+        { "type": "movement_index", "object": { "value": 64, "day_start_timestamp": 1786226400 } },
+        { "type": "metabolic_score", "object": { "value": 71, "day_start_timestamp": 1786226400 } },
+        { "type": "active_minutes", "object": { "value": 58, "day_start_timestamp": 1786226400 } },
+        { "type": "glucose", "object": { "values": [] } }
+      ]
+    }
+  ]
+}

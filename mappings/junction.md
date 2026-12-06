@@ -25,6 +25,6 @@ stage_deep_second: stage_minutes.deep s min
 hr_resting: resting_heart_rate bpm bpm
 respiratory_rate: respiratory_rate brpm brpm
 average_hrv: hrv_rmssd ms ms basis hrv_mean_rmssd when-writer oura,whoop_v2,garmin,fitbit,polar
-score: provider_score.sleep.score score score scale 1-100
-recovery_readiness_score: provider_score.recovery_readiness_score score score scale 0-100
+score: provider_score.sleep.score score score scale 1-100 category daily_sleep
+recovery_readiness_score: provider_score.recovery_readiness_score score score scale 0-100 category daily_recovery
 ```

@@ -21,6 +21,21 @@ pub fn export(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let options =
         ExportOptions { exported_at: args.value("exported_at").map(ToString::to_string), ..Default::default() };
     let json = args.flag("json");
+    if let Some(access_file) = args.value("share") {
+        let access = crate::package::shared_copy::read_access_file(&context.resolve(access_file))?;
+        let now = options.exported_at.clone().unwrap_or_else(crate::model::time::now_utc);
+        return with_store(context, args, Open::ReadOnly, |context, store, _| {
+            let result = crate::package::shared_copy::write_shared_copy(store, &directory, &access, &now)?;
+            if json {
+                return context.say_json(&json::to_value(&result));
+            }
+            context.say(&format!(
+                "wrote a shared copy of {} records at database revision {} to {}",
+                result.record_count, result.database_revision, result.path
+            ))?;
+            context.say("  it holds only what the access file allows, and it cannot be imported as a record")
+        });
+    }
     with_store(context, args, Open::ReadOnly, |context, store, _| {
         let result = export_package(store, &directory, &options)?;
         if json {

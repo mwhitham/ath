@@ -1,0 +1,28 @@
+{
+  "provider": "google",
+  "kind": "sleep",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "dataType": "sleep",
+      "name": "users/me/dataTypes/sleep/dataPoints/invented-8",
+      "dataSource": { "device": { "displayName": "Invented Band" } },
+      "sleep": {
+        "interval": { "startTime": "2026-08-09T05:30:00Z", "endTime": "2026-08-09T13:00:00Z", "startUtcOffset": "-25200s" },
+        "summary": {
+          "minutesInSleepPeriod": 450,
+          "minutesAsleep": 410,
+          "minutesAwake": 40,
+          "stagesSummary": [
+            { "type": "LIGHT", "minutes": 220 },
+            { "type": "DEEP", "minutes": 90 },
+            { "type": "REM", "minutes": 100 },
+            { "type": "AWAKE", "minutes": 40 }
+          ]
+        },
+        "stages": [{ "startTime": "2026-08-09T05:30:00Z", "endTime": "2026-08-09T06:00:00Z", "type": "LIGHT" }],
+        "metadata": { "nap": false, "processed": true }
+      }
+    }
+  ]
+}

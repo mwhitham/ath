@@ -3,7 +3,8 @@
 //! A caller describes a complete change. The store checks every expectation,
 //! validates every record, writes revisions and current state through the one
 //! encoder, checks relationships, and advances the database revision once.
-//! Callers cannot run these steps separately.
+//! Callers cannot run these steps separately. A workout saved with `route`
+//! has its route moved into recordings in the same change (`routes`, D350).
 
 use rusqlite::{params, OptionalExtension, Transaction};
 
@@ -198,6 +199,23 @@ pub(crate) fn write_in(tx: &Transaction<'_>, layout: Layout, changes: Changes) -
     }
     for record in &written {
         validate_relationships(tx, &record.data)?;
+    }
+    // A workout saved with `route` is saved as sent, then its route moves
+    // into recordings in the same write, as migration step 10 moves stored
+    // routes (D350). The workout's entry becomes its new revision, and the
+    // recordings follow.
+    let carried: Vec<String> = written
+        .iter()
+        .filter(|record| matches!(&record.data, RecordData::WorkoutSession(workout) if workout.route.is_some()))
+        .map(|record| record.record_id.clone())
+        .collect();
+    if !carried.is_empty() {
+        for record in super::routes::move_routes(tx, layout, super::routes::Scope::Only(&carried))? {
+            match written.iter_mut().find(|existing| existing.record_id == record.record_id) {
+                Some(existing) => *existing = record,
+                None => written.push(record),
+            }
+        }
     }
     Ok(written)
 }

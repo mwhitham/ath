@@ -3,7 +3,9 @@
 //! `activities.csv` lists one activity per row. Each row becomes one workout
 //! keyed by its Activity ID, or by its start when it has none. A row's
 //! `Filename` names the activity file inside the export. When that file is a
-//! GPX track, its route and heart-rate samples join the workout. From 3.0.0,
+//! GPX track, its heart-rate samples join the workout, and its route becomes
+//! position recordings linked to the workout, with the splits and climb they
+//! give (D349–D351). From 3.0.0,
 //! when it is the original FIT upload, plain or as `.fit.gz`, its readings
 //! become device recordings linked to the workout, and its totals, laps,
 //! sport, machine, and zone settings are read as for a Garmin FIT file. A
@@ -26,15 +28,14 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 use crate::json::{Map, Value};
-use crate::model::RecordType;
 
-use super::fit::{read_activity, FitActivity};
-use super::fit_workout::{add_fit_children, add_fit_fields, plan_for_workout, FitFile};
+use super::fit::{read_activity, FitActivity, FitRecord};
+use super::fit_workout::{add_fit_children, add_fit_fields, plan_for_workout, route_summary, FitFile};
 use super::garmin::{untimed_line, workout_from_gpx};
 use super::provider::{CandidateSink, ReportKind, Route, RouteReader};
+use super::route_recording::{add_keyed_workout, add_summary_to_data};
 use super::shared::{
-    add_seconds, keyed_candidate, normalize_timestamp, provider_basis, timestamp_receipt, SharedFiles,
-    FILE_ROUTE_POLICY,
+    add_seconds, normalize_timestamp, provider_basis, timestamp_receipt, SharedFiles, FILE_ROUTE_POLICY,
 };
 
 /// A Strava bulk export: a folder or zip archive with `activities.csv`.
@@ -131,6 +132,8 @@ impl RouteReader for StravaReader {
                 data.insert("provider_record_id".into(), Value::String(activity_id.clone()));
             }
             let mut fit: Option<(String, Vec<u8>, FitActivity)> = None;
+            // Lines about the route's points start with the GPX file's name.
+            let mut route_label: Option<String> = None;
             if let Some(filename) = record.get("Filename").filter(|value| !value.is_empty()) {
                 match names.iter().find(|name| name.ends_with(filename.as_str())) {
                     Some(name) => {
@@ -156,6 +159,7 @@ impl RouteReader for StravaReader {
                             if let Some(route) = track.data.get("route") {
                                 data.insert("route".into(), route.clone());
                                 sink.understood("route");
+                                route_label = Some(filename.clone());
                             }
                             if let Some(samples) = track.data.get("heart_rate_samples") {
                                 data.insert("heart_rate_samples".into(), samples.clone());
@@ -188,10 +192,15 @@ impl RouteReader for StravaReader {
                 let plan = plan_for_workout(activity)?;
                 // The device's own sport and machine win over the typed label.
                 add_fit_fields(&mut data, &file, activity, plan.span, plan.session, plan.labels, 0);
+                let records: Vec<&FitRecord> = activity.records.iter().collect();
+                if let Some(summary) = route_summary(activity, &records) {
+                    add_summary_to_data(&mut data, &summary);
+                }
                 Some(plan)
             });
             sink.begin_group(key.clone());
-            let workout_id = sink.add_with_id(keyed_candidate(RecordType::WorkoutSession, data, &key)?)?;
+            let label = route_label.unwrap_or_else(|| key.clone());
+            let workout_id = add_keyed_workout(sink, data, &key, &label)?;
             if let (Some((name, bytes, activity)), Some(plan)) = (&fit, &planned) {
                 let file = FitFile { name, bytes, in_zip, key: &key };
                 add_fit_children(sink, &source_id, &received_at, &file, activity, plan, &key, &workout_id)?;
