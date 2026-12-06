@@ -1,0 +1,25 @@
+{
+  "provider": "google",
+  "kind": "exercise",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "dataType": "exercise",
+      "name": "users/me/dataTypes/exercise/dataPoints/invented-9",
+      "dataSource": { "device": { "displayName": "Invented Band" } },
+      "exercise": {
+        "interval": { "startTime": "2026-08-09T14:00:00Z", "endTime": "2026-08-09T14:40:00Z", "startUtcOffset": "-25200s" },
+        "exerciseType": "RUNNING",
+        "activeDuration": "2340s",
+        "metricsSummary": {
+          "caloriesKcal": 402,
+          "distanceMillimeters": 6420000,
+          "steps": 6100,
+          "averageSpeedMillimetersPerSecond": 2743,
+          "averageHeartRateBeatsPerMinute": 151,
+          "elevationGainMillimeters": 42000
+        }
+      }
+    }
+  ]
+}

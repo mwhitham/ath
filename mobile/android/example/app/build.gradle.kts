@@ -63,7 +63,7 @@ android {
 }
 
 dependencies {
-    // An app names the version, such as "ai.athleticstandard:athleticstandard:3.1.0".
+    // An app names the version, such as "ai.athleticstandard:athleticstandard:3.2.0".
     implementation("ai.athleticstandard:athleticstandard:$athleticStandardVersion")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

@@ -1,0 +1,26 @@
+{
+  "start_at": "2026-08-09T06:00:00.000Z",
+  "input_start_timestamp": {
+    "timestamp_text": "2026-08-09T08:00:00.000",
+    "utc_offset_text": "+02:00",
+    "utc_offset_meaning": "documented_recording_offset",
+    "timestamp_basis": "source_local_timestamp_with_documented_offset"
+  },
+  "points": [
+    {
+      "offset_ms": 0,
+      "latitude": 61.0001,
+      "longitude": 24.0001
+    },
+    {
+      "offset_ms": 5000,
+      "latitude": 61.0002,
+      "longitude": 24.0003
+    },
+    {
+      "offset_ms": 10000,
+      "latitude": 61.0004,
+      "longitude": 24.0006
+    }
+  ]
+}

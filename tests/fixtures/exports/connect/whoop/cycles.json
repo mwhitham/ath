@@ -1,0 +1,29 @@
+{
+  "provider": "whoop",
+  "kind": "cycles",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "id": 880001,
+      "start": "2026-08-09T04:00:00.000Z",
+      "end": "2026-08-10T04:30:00.000Z",
+      "timezone_offset": "-05:00",
+      "score_state": "SCORED",
+      "score": { "strain": 12.4567, "kilojoule": 9500.0, "average_heart_rate": 68, "max_heart_rate": 171 }
+    },
+    {
+      "id": 880002,
+      "start": "2026-08-10T04:30:00.000Z",
+      "timezone_offset": "-05:00",
+      "score_state": "SCORED",
+      "score": { "strain": 3.1 }
+    },
+    {
+      "id": 880003,
+      "start": "2026-08-07T04:00:00.000Z",
+      "end": "2026-08-08T04:00:00.000Z",
+      "timezone_offset": "-05:00",
+      "score_state": "PENDING_SCORE"
+    }
+  ]
+}

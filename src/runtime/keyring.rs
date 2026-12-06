@@ -429,11 +429,27 @@ if ($op -eq 'get') {
 "#;
 
 /// The account `ath key set` saves under. `garmin` is accepted although the
-/// argument help names only the two gateways, as in 2.1.0.
+/// argument help names only the two gateways, as in 2.1.0. A provider
+/// connection's login is saved under its own account by `ath connect`
+/// (D357): the client ID, secret, and tokens as one JSON value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyAccount {
     Gateway(Gateway),
     Garmin,
+    Provider(athleticstandard_connect::ProviderId),
+}
+
+/// The password-store account of a provider connection's login.
+pub fn provider_account(provider: athleticstandard_connect::ProviderId) -> &'static str {
+    use athleticstandard_connect::ProviderId;
+    match provider {
+        ProviderId::Garmin => "connect:garmin",
+        ProviderId::Polar => "connect:polar",
+        ProviderId::Whoop => "connect:whoop",
+        ProviderId::Withings => "connect:withings",
+        ProviderId::Ultrahuman => "connect:ultrahuman",
+        ProviderId::Google => "connect:google",
+    }
 }
 
 impl KeyAccount {
@@ -450,6 +466,7 @@ impl KeyAccount {
         match self {
             KeyAccount::Gateway(gateway) => gateway.as_str(),
             KeyAccount::Garmin => GARMIN_ACCOUNT,
+            KeyAccount::Provider(provider) => provider_account(provider),
         }
     }
 
@@ -458,6 +475,7 @@ impl KeyAccount {
         match self {
             KeyAccount::Gateway(gateway) => format!("Paste your {gateway} key: "),
             KeyAccount::Garmin => "Paste your Garmin personal API key: ".to_string(),
+            KeyAccount::Provider(provider) => format!("Paste your {} client secret: ", provider.label()),
         }
     }
 

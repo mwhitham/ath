@@ -138,6 +138,34 @@ pub(crate) fn list_records(connection: &Connection, options: &ListOptions) -> Re
     Ok(out)
 }
 
+/// Every current record of one type, or of every type, in creation order,
+/// handed to `each` one at a time. Unlike `list_records` it has no limit, so a
+/// filter can read a whole record without holding it in memory at once.
+pub(crate) fn each_current_record(
+    connection: &Connection,
+    record_type: Option<RecordType>,
+    include_deleted: bool,
+    each: &mut dyn FnMut(CurrentRecord) -> Result<()>,
+) -> Result<()> {
+    let mut conditions = Vec::new();
+    let mut args: Vec<rusqlite::types::Value> = Vec::new();
+    if let Some(record_type) = record_type {
+        conditions.push("records.record_type = ?");
+        args.push(rusqlite::types::Value::Text(record_type.as_str().into()));
+    }
+    if !include_deleted {
+        conditions.push("records.is_deleted = 0");
+    }
+    let filter = if conditions.is_empty() { String::new() } else { format!("WHERE {}", conditions.join(" AND ")) };
+    let sql = format!("{CURRENT_SELECT} {filter} ORDER BY records.created_at, records.record_id");
+    let mut statement = connection.prepare(&sql)?;
+    let mut rows = statement.query(rusqlite::params_from_iter(args))?;
+    while let Some(row) = rows.next()? {
+        each(current_from_row(row)?)?;
+    }
+    Ok(())
+}
+
 /// Every retained revision of a record, oldest first.
 pub(crate) fn revisions(connection: &Connection, record_id: &str) -> Result<Vec<RecordRevision>> {
     let mut statement = connection.prepare_cached(&format!(
@@ -172,6 +200,18 @@ pub(crate) fn current_revision(connection: &Connection, record_id: &str) -> Resu
 }
 
 impl Store {
+    /// Hand every current record of `record_type`, or of every type, to `each`,
+    /// in creation order, with no limit. Deleted records are left out unless
+    /// `include_deleted` is true.
+    pub fn each_current_record(
+        &self,
+        record_type: Option<RecordType>,
+        include_deleted: bool,
+        mut each: impl FnMut(CurrentRecord) -> Result<()>,
+    ) -> Result<()> {
+        each_current_record(self.connection(), record_type, include_deleted, &mut each)
+    }
+
     pub fn get_record(&self, record_id: &str) -> Result<Option<CurrentRecord>> {
         get_record(self.connection(), record_id)
     }

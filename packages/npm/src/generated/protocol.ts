@@ -21,8 +21,8 @@ export const WORKER_ARGUMENT = "__client" as const;
 
 /** Values the native library defines and the JavaScript exports repeat. */
 export const NATIVE_CONSTANTS = {
-  ATHLETIC_STANDARD_VERSION: "3.1.0",
-  SQL_SCHEMA_VERSION: 9,
+  ATHLETIC_STANDARD_VERSION: "3.2.0",
+  SQL_SCHEMA_VERSION: 10,
   SQLITE_APPLICATION_ID: 1096042545,
   SQLITE_APPLICATION_MARKER: "ATH1",
   MAX_ATTACHMENT_BYTES: 26214400,
@@ -95,6 +95,24 @@ export interface OperationTypes {
   "json.deterministic": {
     input: { value: unknown };
     output: string;
+    item: never;
+    callbacks: Record<never, never>;
+  };
+  "access.categories": {
+    input: Record<string, never>;
+    output: Array<{ category: string; group: string; covers: string; reveals: string | null; summary: string | null; detail: string | null }>;
+    item: never;
+    callbacks: Record<never, never>;
+  };
+  "access.classify": {
+    input: { record_type: string; data: unknown };
+    output: { category: string | null; level: string | null; unclassified: boolean; never_shared: boolean; derived_inputs: string[] };
+    item: never;
+    callbacks: Record<never, never>;
+  };
+  "access.filter": {
+    input: { access: { recipient_kind: "person" | "app" | "service"; permissions: Array<{ category: string; detail: "status" | "summary" | "detail"; operations: Array<"read" | "add" | "change" | "delete">; window_start?: string; window_end?: string; ends_at?: string }>; ends_at?: string; full?: boolean; author_id?: string }; now?: string; record_ids?: string[] };
+    output: { records: unknown[] };
     item: never;
     callbacks: Record<never, never>;
   };
@@ -474,6 +492,9 @@ export const OPERATIONS = {
   "backup.sqlite3_command": { kind: "sync", target: "none", streams: false, callbacks: [] },
   "calendar.date_in_zone": { kind: "sync", target: "none", streams: false, callbacks: [] },
   "json.deterministic": { kind: "sync", target: "none", streams: false, callbacks: [] },
+  "access.categories": { kind: "sync", target: "none", streams: false, callbacks: [] },
+  "access.classify": { kind: "async", target: "none", streams: false, callbacks: [] },
+  "access.filter": { kind: "async", target: "read", streams: false, callbacks: [] },
   "database.open": { kind: "async", target: "none", streams: false, callbacks: [] },
   "database.inspect": { kind: "async", target: "none", streams: false, callbacks: [] },
   "database.create": { kind: "async", target: "none", streams: false, callbacks: [] },

@@ -9,6 +9,7 @@ use athleticstandard::model::schema::{nonnegative_int, positive_int, text, Schem
 use athleticstandard::model::RecordType;
 use axum::routing::{on, MethodFilter, MethodRouter};
 
+use crate::access_routes as access;
 use crate::api::{self, Shared};
 use crate::moves;
 use crate::shapes::{self, Permission};
@@ -24,8 +25,19 @@ pub enum Who {
     Owner,
     /// The owner, or a coach with any active grant through this app.
     OwnerOrCoach,
-    /// A coach with an active grant through this app that includes the permission.
+    /// A coach with an active grant through this app whose categories cover what the
+    /// 3.0.0 permission covered (D348).
     Coach(Permission),
+    /// The owner through any app, a coach, or a service. What each sees goes
+    /// through the core filter (D340).
+    Recipient,
+    /// The owner through a main app, or the record's guardian while they have
+    /// control (D343, D346).
+    Controller,
+    /// The owner through any app, main or not (D343).
+    OwnerApp,
+    /// A service with an active service grant (D344).
+    Service,
     /// Anyone holding the single-use activation code. The destination host calls it.
     CodeHolder,
 }
@@ -150,6 +162,42 @@ const RECORD_QUERY: &[Query] = &[
     },
 ];
 
+const SHARED_QUERY: &[Query] = &[
+    Query {
+        name: "record_type",
+        required: false,
+        schema: record_type_shape,
+        description: "Only records of this type.",
+    },
+    Query {
+        name: "limit",
+        required: false,
+        schema: positive_int,
+        description: "At most this many records. The default and maximum are the host's `page_size`.",
+    },
+    Query {
+        name: "after",
+        required: false,
+        schema: text,
+        description: "A `next` value from an earlier page. Treat it as opaque.",
+    },
+];
+
+const LOG_QUERY: &[Query] = &[
+    Query {
+        name: "from",
+        required: false,
+        schema: text,
+        description: "The first day, `YYYY-MM-DD`. The default is 90 days ago.",
+    },
+    Query {
+        name: "to",
+        required: false,
+        schema: text,
+        description: "The last day, `YYYY-MM-DD`. The default is today.",
+    },
+];
+
 const WORKOUT_QUERY: &[Query] = &[
     Query {
         name: "limit",
@@ -240,36 +288,109 @@ pub fn routes() -> Vec<Route> {
             { who: Owner, request: Empty, status: 200, response: File, key: Key::None }),
         // ---- Grants (D262)
         operation!(POST "/v1/athletes/{id}/grant-offers" => api::create_grant_offer,
-            "createGrantOffer", "grants", "Offer a coach access through one app. The code is shown once. A repeat makes a second offer.",
-            { who: Owner, request: json(shapes::GrantOfferRequest::schema), status: 201, response: json(shapes::GrantOffer::schema), key: Key::NotRemembered }),
+            "createGrantOffer", "grants", "Offer a coach access through one app: data categories (D339), or 3.0.0 permission names, which convert with the same reach (D348). The code is shown once. A repeat makes a second offer.",
+            { who: Controller, request: json(shapes::GrantOfferRequest::schema), status: 201, response: json(shapes::GrantOffer::schema), key: Key::NotRemembered }),
         operation!(GET "/v1/athletes/{id}/grant-offers/pending" => api::pending_offers,
             "listPendingOffers", "grants", "Offers nobody has accepted that have not expired. Codes are never shown again.",
-            { who: Owner, request: Empty, status: 200, response: json(shapes::PendingOffers::schema), key: Key::None }),
+            { who: Controller, request: Empty, status: 200, response: json(shapes::PendingOffers::schema), key: Key::None }),
         operation!(DELETE "/v1/athletes/{id}/grant-offers/{offer_id}" => api::cancel_offer,
             "cancelGrantOffer", "grants", "Cancel a pending offer.",
-            { who: Owner, request: Empty, status: 200, response: json(shapes::CancelledOffer::schema), key: Key::Optional }),
+            { who: Controller, request: Empty, status: 200, response: json(shapes::CancelledOffer::schema), key: Key::Optional }),
         operation!(GET "/v1/athletes/{id}/grants" => api::list_grants,
             "listGrants", "grants", "Every grant for the record, revoked ones included.",
-            { who: Owner, request: Empty, status: 200, response: json(shapes::GrantList::schema), key: Key::None }),
+            { who: Controller, request: Empty, status: 200, response: json(shapes::GrantList::schema), key: Key::None }),
         operation!(DELETE "/v1/athletes/{id}/grants/{grant_id}" => api::revoke_grant,
             "revokeGrant", "grants", "Revoke a grant. The coach's next request fails, and a coach write already waiting fails too.",
-            { who: Owner, request: Empty, status: 200, response: json(shapes::RevokedGrant::schema), key: Key::Optional }),
+            { who: Controller, request: Empty, status: 200, response: json(shapes::RevokedGrant::schema), key: Key::Optional }),
         operation!(PUT "/v1/athletes/{id}/grants/{grant_id}/permissions" => api::narrow_grant,
-            "narrowGrant", "grants", "Switch permissions off. Each kept permission must already be in the grant; a coach write already waiting fails.",
-            { who: Owner, request: json(shapes::GrantPermissionsRequest::schema), status: 200, response: json(shapes::ChangedGrant::schema), key: Key::Optional }),
+            "narrowGrant", "grants", "Switch 3.0.0 permissions off: keep only the categories the named permissions cover. Each kept permission must already be in the grant; a coach write already waiting fails.",
+            { who: Controller, request: json(shapes::GrantPermissionsRequest::schema), status: 200, response: json(shapes::ChangedGrant::schema), key: Key::Optional }),
+        operation!(PUT "/v1/athletes/{id}/grants/{grant_id}/access" => api::set_grant_access,
+            "setGrantAccess", "grants", "Narrow a grant: a lower level, fewer operations, a shorter window, or an earlier end. Nothing may widen; a wider grant needs a new offer (D348).",
+            { who: Controller, request: json(shapes::GrantAccessRequest::schema), status: 200, response: json(shapes::ChangedGrant::schema), key: Key::Optional }),
+        operation!(POST "/v1/athletes/{id}/service-grants" => access::create_service_grant,
+            "createServiceGrant", "grants", "Let a service add measured data in some categories for the providers it fetches (D344). Garmin needs a service that serves this athlete only (D354).",
+            { who: Controller, request: json(shapes::ServiceGrantRequest::schema), status: 201, response: json(shapes::GrantView::schema), key: Key::Optional }),
+        operation!(GET "/v1/athletes/{id}/service-grants" => access::list_service_grants,
+            "listServiceGrants", "grants", "Active service grants, each with the providers the service fetches.",
+            { who: Controller, request: Empty, status: 200, response: json(shapes::ServiceGrantList::schema), key: Key::None }),
+        operation!(GET "/v1/athletes/{id}/access-review" => access::access_review,
+            "getAccessReview", "grants", "The yearly review: who can see what, and when the review is due (D345).",
+            { who: Controller, request: Empty, status: 200, response: json(shapes::AccessReview::schema), key: Key::None }),
+        operation!(POST "/v1/athletes/{id}/access-review" => access::complete_review,
+            "completeAccessReview", "grants", "Mark the yearly review done, revoking grants and disconnecting apps named in the same request.",
+            { who: Controller, request: Body::Json { schema: shapes::AccessReviewRequest::schema, required: false }, status: 200, response: json(shapes::AccessReview::schema), key: Key::Optional }),
+        operation!(GET "/v1/athletes/{id}/access-log" => access::access_log,
+            "getAccessLog", "grants", "Who read what: reads counted by recipient, category, and day (D345).",
+            { who: Controller, request: Empty, status: 200, response: json(shapes::AccessLog::schema), key: Key::None, query: LOG_QUERY }),
+        operation!(GET "/v1/athletes/{id}/notices" => access::notices,
+            "listNotices", "grants", "What the owner is told: coach changes and withdrawals, and a guardian's setup when control passes (D346, D347).",
+            { who: Controller, request: Empty, status: 200, response: json(shapes::Notices::schema), key: Key::None }),
+        operation!(POST "/v1/athletes/{id}/guardian-invitations" => access::create_guardian_invitation,
+            "createGuardianInvitation", "grants", "Invite a guardian who approves and removes coaches, apps, and services until the athlete reaches the host's age of control (D346). The code is shown once.",
+            { who: Owner, request: json(shapes::GuardianInvitationRequest::schema), status: 201, response: json(shapes::GuardianInvitation::schema), key: Key::NotRemembered }),
+        operation!(POST "/v1/guardian-invitations/accept" => access::accept_guardian_invitation,
+            "acceptGuardianInvitation", "grants", "Accept a guardian invitation.",
+            { who: SignedIn, request: json(shapes::AcceptOfferRequest::schema), status: 200, response: json(shapes::GuardianView::schema), key: Key::Optional }),
+        operation!(GET "/v1/athletes/{id}/guardians" => access::list_guardians,
+            "listGuardians", "grants", "The record's guardians, past and present.",
+            { who: Controller, request: Empty, status: 200, response: json(shapes::GuardianList::schema), key: Key::None }),
         operation!(POST "/v1/grant-offers/accept" => api::accept_grant_offer,
             "acceptGrantOffer", "grants", "Accept an offer, through the app it names.",
             { who: SignedIn, request: json(shapes::AcceptOfferRequest::schema), status: 200, response: json(shapes::AcceptedGrant::schema), key: Key::Optional }),
         // ---- Apps (D270)
         operation!(GET "/v1/athletes/{id}/apps" => api::list_apps,
             "listApps", "apps", "The apps the owner has used with this record.",
-            { who: Owner, request: Empty, status: 200, response: json(shapes::AppList::schema), key: Key::None }),
+            { who: Controller, request: Empty, status: 200, response: json(shapes::AppList::schema), key: Key::None }),
         operation!(DELETE "/v1/athletes/{id}/apps/{client_id}" => api::disconnect_app,
             "disconnectApp", "apps", "Disconnect an app from this record. Its next request gets `403 app_disconnected`. The last connected app cannot be disconnected.",
-            { who: Owner, request: Empty, status: 200, response: json(shapes::DisconnectedApp::schema), key: Key::Optional }),
+            { who: Controller, request: Empty, status: 200, response: json(shapes::DisconnectedApp::schema), key: Key::Optional }),
         operation!(PUT "/v1/athletes/{id}/apps/{client_id}" => api::connect_app,
             "connectApp", "apps", "Connect a disconnected app again, from an app that is still connected.",
-            { who: Owner, request: Empty, status: 200, response: json(shapes::ConnectedApp::schema), key: Key::Optional }),
+            { who: Controller, request: Empty, status: 200, response: json(shapes::ConnectedApp::schema), key: Key::Optional }),
+        operation!(PUT "/v1/athletes/{id}/app-request" => access::request_app_access,
+            "requestAppAccess", "apps", "The calling app asks for categories. The athlete approves or trims them from a main app (D343). Private categories are never offered to an app.",
+            { who: OwnerApp, request: json(shapes::AppAccessRequest::schema), status: 200, response: json(shapes::AppView::schema), key: Key::Optional }),
+        operation!(PUT "/v1/athletes/{id}/apps/{client_id}/access" => access::approve_app,
+            "approveApp", "apps", "Approve what an app may see and do, which may trim its request (D343).",
+            { who: Controller, request: json(shapes::AppApprovalRequest::schema), status: 200, response: json(shapes::AppView::schema), key: Key::Optional }),
+        operation!(PUT "/v1/athletes/{id}/apps/{client_id}/main" => access::make_main,
+            "makeMainApp", "apps", "Mark an app as a main app: it gets the whole record (D343).",
+            { who: Controller, request: Empty, status: 200, response: json(shapes::AppView::schema), key: Key::Optional }),
+        operation!(DELETE "/v1/athletes/{id}/apps/{client_id}/main" => access::unmake_main,
+            "removeMainApp", "apps", "Remove the main-app mark. The last connected main app keeps it.",
+            { who: Controller, request: Empty, status: 200, response: json(shapes::AppView::schema), key: Key::Optional }),
+        // ---- Recipients (D340)
+        operation!(GET "/v1/athletes/{id}/access" => access::my_access,
+            "getMyAccess", "shared", "What the caller may see and do with this record.",
+            { who: Recipient, request: Empty, status: 200, response: json(shapes::MyAccess::schema), key: Key::None }),
+        operation!(GET "/v1/athletes/{id}/freshness" => access::freshness,
+            "getFreshness", "shared", "When each category the caller may see last arrived, and how each provider connection stands. No device names (D339).",
+            { who: Recipient, request: Empty, status: 200, response: json(shapes::Freshness::schema), key: Key::None }),
+        operation!(GET "/v1/athletes/{id}/shared/records" => access::shared_records,
+            "listSharedRecords", "shared", "Current records the caller may see, oldest first, each filtered: a part the caller may not see is left out (D340).",
+            { who: Recipient, request: Empty, status: 200, response: json(shapes::SharedRecordList::schema), key: Key::None, query: SHARED_QUERY }),
+        operation!(POST "/v1/athletes/{id}/shared/records" => access::add_shared,
+            "addSharedRecord", "shared", "Add a record within the caller's categories: a coach's notes and programming, an app's records, or a service's measured data (D343, D344, D347).",
+            { who: Recipient, request: json(shapes::SharedRecordRequest::schema), status: 201, response: json(shapes::WriteResult::schema), key: Key::Required }),
+        operation!(GET "/v1/athletes/{id}/shared/records/{record_id}" => access::shared_record,
+            "getSharedRecord", "shared", "One record the caller may see and its revisions, each filtered.",
+            { who: Recipient, request: Empty, status: 200, response: json(shapes::SharedRecord::schema), key: Key::None }),
+        operation!(POST "/v1/athletes/{id}/shared/records/{record_id}/corrections" => access::change_shared,
+            "changeSharedRecord", "shared", "Change a record: a coach only what they wrote, a service only what it added. The owner is told of a coach's change (D347).",
+            { who: Recipient, request: json(shapes::SharedCorrectionRequest::schema), status: 200, response: json(shapes::WriteResult::schema), key: Key::Required }),
+        operation!(POST "/v1/athletes/{id}/shared/records/{record_id}/withdrawal" => access::withdraw_shared,
+            "withdrawSharedRecord", "shared", "A coach withdraws a record they wrote: a new revision with status `cancelled`. Every version is kept, and the owner is told (D347).",
+            { who: Recipient, request: json(shapes::WithdrawalRequest::schema), status: 200, response: json(shapes::WriteResult::schema), key: Key::Required }),
+        operation!(POST "/v1/athletes/{id}/shared/records/{record_id}/deletion" => access::delete_shared,
+            "deleteSharedRecord", "shared", "Delete a record: a service only what it added, an app within its categories. A coach withdraws instead.",
+            { who: Recipient, request: json(shapes::SharedDeletionRequest::schema), status: 200, response: json(shapes::WriteResult::schema), key: Key::Required }),
+        operation!(GET "/v1/athletes/{id}/shared/recordings/{record_id}" => access::shared_recording,
+            "getSharedRecording", "shared", "A recording's current readings, when the caller may see the recording.",
+            { who: Recipient, request: Empty, status: 200, response: json(shapes::RecordingReadings::schema), key: Key::None }),
+        operation!(PUT "/v1/athletes/{id}/connections/{provider}" => access::set_connection,
+            "setConnectionStatus", "shared", "A service says how one provider connection stands: working, needs reconnecting, or failing (D344).",
+            { who: Service, request: json(shapes::ConnectionStatusRequest::schema), status: 200, response: json(shapes::ConnectionView::schema), key: Key::Optional }),
         // ---- Coaches
         operation!(GET "/v1/roster" => api::roster,
             "getRoster", "coaching", "Each record that granted the caller access through this app.",
@@ -278,17 +399,17 @@ pub fn routes() -> Vec<Route> {
             "listWorkouts", "coaching", "Workout summaries, newest start first: exactly the fields the read grant allows.",
             { who: Coach(Permission::ReadWorkoutSummaries), request: Empty, status: 200, response: json(shapes::WorkoutPage::schema), key: Key::None, query: WORKOUT_QUERY }),
         operation!(GET "/v1/athletes/{id}/workouts/{record_id}" => api::workout_detail,
-            "getWorkoutDetail", "coaching", "A workout's data and its recordings. Without `read_gps_routes`, the route and position recordings are left out.",
+            "getWorkoutDetail", "coaching", "A workout and its recordings, each filtered by the core (D340). A route needs `location`.",
             { who: Coach(Permission::ReadWorkoutDetails), request: Empty, status: 200, response: json(shapes::WorkoutDetail::schema), key: Key::None }),
         operation!(GET "/v1/athletes/{id}/recordings/{record_id}" => api::recording_readings,
-            "getRecordingReadings", "coaching", "A recording's current readings. A position recording needs `read_gps_routes` too.",
+            "getRecordingReadings", "coaching", "A recording's current readings, when the coach may see the recording (D340).",
             { who: Coach(Permission::ReadWorkoutDetails), request: Empty, status: 200, response: json(shapes::RecordingReadings::schema), key: Key::None }),
         operation!(GET "/v1/athletes/{id}/problem-reports" => api::problem_reports,
             "listProblemReports", "coaching", "Current injury and illness reports, oldest first.",
-            { who: Coach(Permission::ReadInjuryIllnessReports), request: Empty, status: 200, response: json(shapes::RecordList::schema), key: Key::None }),
+            { who: Coach(Permission::ReadInjuryIllnessReports), request: Empty, status: 200, response: json(shapes::FilteredRecordList::schema), key: Key::None }),
         operation!(GET "/v1/athletes/{id}/training-setup" => api::training_setup,
             "getTrainingSetup", "coaching", "Current goals, events, intensity references, plans, planned sessions, and saved calculations.",
-            { who: Coach(Permission::ReadTrainingSetup), request: Empty, status: 200, response: json(shapes::RecordList::schema), key: Key::None }),
+            { who: Coach(Permission::ReadTrainingSetup), request: Empty, status: 200, response: json(shapes::FilteredRecordList::schema), key: Key::None }),
         operation!(POST "/v1/athletes/{id}/programming" => api::add_programming,
             "addProgramming", "coaching", "Add an intensity reference, an event, or an approval of a plan or planned session. The host writes the coach author.",
             { who: Coach(Permission::AddProgramming), request: json(shapes::ProgrammingRequest::schema), status: 201, response: json(shapes::WriteResult::schema), key: Key::Required }),

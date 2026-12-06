@@ -1,0 +1,3 @@
+id;day;score;timestamp;contributors
+s-invented-1;2026-09-01;77;2026-09-01T00:00:00.000+02:00;{"deep_sleep": 71, "efficiency": 88, "latency": 82, "rem_sleep": 69, "restfulness": 74, "timing": 90, "total_sleep": 76}
+s-invented-2;2026-09-02;84;2026-09-02T00:00:00.000+02:00;{"deep_sleep": 80, "efficiency": 91, "latency": 85, "rem_sleep": 77, "restfulness": 79, "timing": 93, "total_sleep": 83}

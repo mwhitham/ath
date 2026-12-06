@@ -80,7 +80,7 @@ fn save_refresh_token(context: &mut Context<'_>, host_url: &str, athlete_id: &st
 
 /// An access token for a connected database: the environment's, or a new one
 /// from the saved refresh token.
-fn access_token(context: &mut Context<'_>, connection: &HostConnection) -> Result<String, Failure> {
+pub(super) fn access_token(context: &mut Context<'_>, connection: &HostConnection) -> Result<String, Failure> {
     if let Some(token) = context.env(HOST_TOKEN_VARIABLE).filter(|token| !token.is_empty()) {
         return Ok(token.to_string());
     }

@@ -76,16 +76,37 @@ fn gpx_at(lat: &str, lon: &str, first: &str, second: &str) -> String {
     )
 }
 
-fn route_positions(workout: &Value) -> Vec<(f64, f64)> {
-    workout["route"]
-        .as_array()
-        .map(|route| {
-            route
-                .iter()
-                .map(|point| (point["latitude_deg"].as_f64().unwrap(), point["longitude_deg"].as_f64().unwrap()))
-                .collect()
+/// A workout's recordings of one quantity (D349): each recording's data and
+/// its readings' values, in time order.
+fn recordings_of(store: &Store, workout: &Value, quantity: &str) -> Vec<(Value, Vec<Value>)> {
+    let connection = direct(store.path());
+    records(store, RecordType::DeviceRecording)
+        .into_iter()
+        .filter(|recording| {
+            recording["workout_session_id"] == workout["record_id"] && recording["quantity"] == quantity
         })
-        .unwrap_or_default()
+        .map(|recording| {
+            let id = recording["record_id"].as_str().unwrap().to_string();
+            let readings = athleticstandard::store::recording::recording_readings(&connection, &id, None)
+                .unwrap()
+                .into_iter()
+                .map(|reading| match reading.value {
+                    ReadingValue::Number(value) => serde_json::json!(value),
+                    ReadingValue::Position(lat, lon) => serde_json::json!([lat, lon]),
+                })
+                .collect();
+            (recording, readings)
+        })
+        .collect()
+}
+
+/// A workout's route: the positions its position recordings hold.
+fn route_positions(store: &Store, workout: &Value) -> Vec<(f64, f64)> {
+    recordings_of(store, workout, "position")
+        .into_iter()
+        .flat_map(|(_, readings)| readings)
+        .map(|value| (value[0].as_f64().unwrap(), value[1].as_f64().unwrap()))
+        .collect()
 }
 
 // ---- The import baseline ------------------------------------------------------------
@@ -98,11 +119,25 @@ fn baseline_text(file: &str) -> (String, String) {
     )
 }
 
-fn assert_baseline(store: &Store, file: &str, directory: &Path) {
-    let snapshot = baseline::read_snapshot(&direct(store.path()));
+/// The native snapshot and comparison text, and the retained text, each
+/// without its routes. From 3.2.0 a route is a set of recordings (D349), so
+/// the routes are compared on their own, in the form `route_fold` gives.
+fn without_routes(store: &Store, file: &str) -> (baseline::Snapshot, String, String) {
+    let connection = direct(store.path());
+    let (snapshot, routes) = baseline::read_snapshot(&connection).without_route_recordings(&connection);
+    let (expected, expected_routes) = baseline::without_route_text(&baseline_text(file).0);
+    let sorted = |routes: &std::collections::HashMap<String, Value>| -> BTreeMap<String, Value> {
+        routes.iter().map(|(label, route)| (label.clone(), route.clone())).collect()
+    };
+    assert_eq!(sorted(&routes), sorted(&expected_routes), "{file}: the routes");
     let text = baseline::comparison_string(&snapshot, Some("field_basis"));
+    (snapshot, text, expected)
+}
+
+fn assert_baseline(store: &Store, file: &str, directory: &Path) {
+    let (snapshot, text, expected) = without_routes(store, file);
     assert!(!text.contains(&directory.display().to_string()));
-    let (expected, basis) = baseline_text(file);
+    let (_, basis) = baseline_text(file);
     assert_eq!(text, expected, "{file}");
     assert_eq!(baseline::field_basis_string(&snapshot), basis, "{file}");
     for record in &snapshot.records {
@@ -160,10 +195,10 @@ fn the_route_mismatch_fixture_differs_from_the_baseline_only_in_the_offset_free_
     let directory = TempDir::new();
     let mut store = new_store(directory.path());
     import_path(&mut store, &exports("apple-route-mismatch"));
-    let snapshot = baseline::read_snapshot(&direct(store.path()));
-    let (expected, basis) = baseline_text("04-apple-mismatch.json");
+    let (snapshot, actual, expected) = without_routes(&store, "04-apple-mismatch.json");
+    let (_, basis) = baseline_text("04-apple-mismatch.json");
     assert_eq!(baseline::field_basis_string(&snapshot), basis);
-    let mut actual = json::parse(&baseline::comparison_string(&snapshot, Some("field_basis"))).unwrap();
+    let mut actual = json::parse(&actual).unwrap();
     let mut expected = json::parse(&expected).unwrap();
     let mut removed = Vec::new();
     for document in [&mut actual, &mut expected] {
@@ -351,10 +386,16 @@ fn an_inline_route_stores_points_and_counts_the_ones_it_cannot_store() {
     preview.apply(&mut store).unwrap();
     let workouts = records(&store, RecordType::WorkoutSession);
     let run = workouts.iter().find(|workout| workout["activity_type"] == "running").unwrap();
-    assert_eq!(route_positions(run), [(12.5, 56.5), (12.75, 56.75)]);
-    assert_eq!(run["route"][0]["recorded_at"], "2026-06-14T13:01:00.000Z");
+    // The route is a position recording linked to the workout, and the
+    // Location altitudes an altitude recording (D349).
+    assert!(run.get("route").is_none());
+    assert_eq!(route_positions(&store, run), [(12.5, 56.5), (12.75, 56.75)]);
+    let (position, _) = &recordings_of(&store, run, "position")[0];
+    assert_eq!(position["start_at"], "2026-06-14T13:01:00.000Z");
+    assert_eq!(position["end_at"], "2026-06-14T13:02:00.000Z");
+    assert_eq!(position["unit"], "deg");
     assert_eq!(
-        run["route"][0]["input_timestamp"],
+        position["input_start_timestamp"],
         serde_json::json!({
             "timestamp_text": "2026-06-14 08:01:00 -0500",
             "utc_offset_text": "-0500",
@@ -362,13 +403,114 @@ fn an_inline_route_stores_points_and_counts_the_ones_it_cannot_store() {
             "timestamp_basis": "source_offset_timestamp",
         })
     );
-    assert_eq!(run["route"][0]["supplied_fields"], serde_json::json!({ "altitude": "200" }));
+    let altitude = recordings_of(&store, run, "altitude");
+    assert_eq!(altitude[0].1, [serde_json::json!(200.0), serde_json::json!(201.0)]);
+    assert_eq!(altitude[0].0["unit"], "m");
     assert_eq!(
         run["supplied_fields"]["WorkoutRoute"][0]["MetadataEntry"],
         serde_json::json!([{ "key": "HKMetadataKeySyncVersion", "value": "3" }])
     );
     let walk = workouts.iter().find(|workout| workout["activity_type"] == "walking").unwrap();
     assert!(walk.get("route").is_none());
+    assert!(route_positions(&store, walk).is_empty());
+    assert!(check::check_database(&store).unwrap().valid);
+}
+
+/// Inline points whose UTC offset changes become one set of recordings per
+/// offset, each keeping its offset (D349). Altitude and speed become
+/// recordings; course, accuracy, and Apple's unknown speed of -1 are counted
+/// as left out. The points are invented.
+#[test]
+fn an_inline_route_splits_by_offset_and_counts_values_no_recording_holds() {
+    let directory = TempDir::new();
+    let root = directory.path().join("input");
+    let location = |date: &str, latitude: &str, rest: &str| {
+        format!("   <Location date=\"{date}\" latitude=\"{latitude}\" longitude=\"-97.0\" {rest}/>\n")
+    };
+    let locations = [
+        location(
+            "2026-11-01 01:58:00 -0500",
+            "30.0",
+            "altitude=\"150\" speed=\"3.0\" course=\"90\" horizontalAccuracy=\"5\"",
+        ),
+        location(
+            "2026-11-01 01:59:00 -0500",
+            "30.001",
+            "altitude=\"151\" speed=\"-1\" course=\"91\" horizontalAccuracy=\"5\"",
+        ),
+        location(
+            "2026-11-01 01:00:00 -0600",
+            "30.002",
+            "altitude=\"152\" speed=\"3.1\" course=\"92\" horizontalAccuracy=\"4\"",
+        ),
+        location("2026-11-01 01:01:00 -0600", "30.003", "altitude=\"153\" speed=\"3.2\""),
+    ]
+    .concat();
+    let xml = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HealthData>\n <Workout workoutActivityType=\"HKWorkoutActivityTypeRunning\" duration=\"20\" durationUnit=\"min\" sourceName=\"Apple Watch\" startDate=\"2026-11-01 01:50:00 -0500\" endDate=\"2026-11-01 01:10:00 -0600\">\n  <WorkoutRoute sourceName=\"Apple Watch\">\n{locations}  </WorkoutRoute>\n </Workout>\n</HealthData>\n"
+    );
+    write_files(&root, &[("export.xml", &xml)]);
+    let mut store = new_store(directory.path());
+    let preview = import::preview(&store, &root.join("export.xml"), &options(RECEIVED_AT)).unwrap();
+    assert_eq!(preview.route_points_stored, 4);
+    assert_eq!(
+        skipped(&preview, athleticstandard::import::route_recording::LEFT_OUT_REASON),
+        Some((7, Some("course".into())))
+    );
+    preview.apply(&mut store).unwrap();
+    let workout = &records(&store, RecordType::WorkoutSession)[0];
+    assert!(workout.get("route").is_none());
+    let positions = recordings_of(&store, workout, "position");
+    let groups: Vec<(String, String, usize)> = positions
+        .iter()
+        .map(|(data, readings)| {
+            (
+                data["start_at"].as_str().unwrap().to_string(),
+                data["input_start_timestamp"]["timestamp_text"].as_str().unwrap().to_string(),
+                readings.len(),
+            )
+        })
+        .collect();
+    let mut groups = groups;
+    groups.sort();
+    assert_eq!(
+        groups,
+        [
+            ("2026-11-01T06:58:00.000Z".to_string(), "2026-11-01 01:58:00 -0500".to_string(), 2),
+            ("2026-11-01T07:00:00.000Z".to_string(), "2026-11-01 01:00:00 -0600".to_string(), 2),
+        ]
+    );
+    let mut altitudes: Vec<Vec<Value>> =
+        recordings_of(&store, workout, "altitude").into_iter().map(|(_, r)| r).collect();
+    altitudes.sort_by_key(|readings| readings[0].as_f64().unwrap() as i64);
+    assert_eq!(
+        altitudes,
+        [
+            vec![serde_json::json!(150.0), serde_json::json!(151.0)],
+            vec![serde_json::json!(152.0), serde_json::json!(153.0)]
+        ]
+    );
+    let mut speeds: Vec<Vec<Value>> = recordings_of(&store, workout, "speed").into_iter().map(|(_, r)| r).collect();
+    speeds.sort_by_key(|readings| readings.len());
+    assert_eq!(speeds, [vec![serde_json::json!(3.0)], vec![serde_json::json!(3.1), serde_json::json!(3.2)]]);
+    // The keys follow the workout's: by source and start, one name per offset.
+    let names: Vec<String> = direct(store.path())
+        .prepare(
+            "SELECT json_extract(match_key, '$[2]') FROM record_import_keys
+               JOIN records USING (record_id) WHERE records.record_type = 'device_recording' ORDER BY 1",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(names, ["altitude", "altitude:2", "position", "position:2", "speed", "speed:2"]);
+    // The same export again matches every record.
+    let revision = store.database_revision().unwrap();
+    let again = import::preview(&store, &root.join("export.xml"), &options("2026-10-14T12:00:00.000Z")).unwrap();
+    assert_eq!(again.new_record_count() + again.changed_record_count(), 0);
+    again.apply(&mut store).unwrap();
+    assert_eq!(store.database_revision().unwrap(), revision);
     assert!(check::check_database(&store).unwrap().valid);
 }
 
@@ -398,9 +540,12 @@ fn a_zip_with_a_referenced_gpx_stores_that_route() {
         .iter()
         .any(|record| record["quantity"] == "resting_heart_rate"));
     let workout = &records(&store, RecordType::WorkoutSession)[0];
-    assert_eq!(route_positions(workout), [(13.5, 57.5), (13.75, 57.75)]);
-    assert_eq!(workout["route"][0]["recorded_at"], "2026-06-14T13:01:00.000Z");
-    assert_eq!(workout["route"][1]["input_timestamp"]["utc_offset_text"], "-05:00");
+    assert_eq!(route_positions(&store, workout), [(13.5, 57.5), (13.75, 57.75)]);
+    let (position, _) = &recordings_of(&store, workout, "position")[0];
+    assert_eq!(position["start_at"], "2026-06-14T13:01:00.000Z");
+    assert_eq!(position["input_start_timestamp"]["timestamp_text"], "2026-06-14T08:01:00-05:00");
+    assert_eq!(position["input_start_timestamp"]["utc_offset_text"], "-05:00");
+    assert_eq!(recordings_of(&store, workout, "altitude")[0].1, [serde_json::json!(10.0), serde_json::json!(11.0)]);
     assert_eq!(
         workout["supplied_fields"]["WorkoutRoute"],
         serde_json::json!([{
@@ -434,9 +579,9 @@ fn a_route_file_outside_the_workout_or_named_twice_is_not_stored() {
     preview.apply(&mut store).unwrap();
     let workouts = records(&store, RecordType::WorkoutSession);
     let by_activity = |activity: &str| workouts.iter().find(|workout| workout["activity_type"] == activity).unwrap();
-    assert!(by_activity("running").get("route").is_none());
-    assert_eq!(route_positions(by_activity("cycling")), [(15.5, 59.5), (15.75, 59.75)]);
-    assert!(by_activity("walking").get("route").is_none());
+    assert!(route_positions(&store, by_activity("running")).is_empty());
+    assert_eq!(route_positions(&store, by_activity("cycling")), [(15.5, 59.5), (15.75, 59.75)]);
+    assert!(route_positions(&store, by_activity("walking")).is_empty());
 }
 
 #[test]
@@ -459,7 +604,7 @@ fn a_bare_xml_reads_only_the_folders_beside_it() {
     assert!(skipped(&preview, "ECG recordings we could not read").is_none());
     preview.apply(&mut store).unwrap();
     let workout = &records(&store, RecordType::WorkoutSession)[0];
-    assert_eq!(route_positions(workout), [(16.5, 60.5), (16.5, 60.5)]);
+    assert_eq!(route_positions(&store, workout), [(16.5, 60.5), (16.5, 60.5)]);
 }
 
 #[test]
@@ -499,7 +644,7 @@ fn two_route_files_on_one_workout_are_both_stored() {
     assert!(skipped(&preview, "workout routes with no workout in the same window").is_none());
     preview.apply(&mut store).unwrap();
     let workout = &records(&store, RecordType::WorkoutSession)[0];
-    assert_eq!(route_positions(workout), [(18.5, 62.5), (18.5, 62.5), (18.75, 62.75), (18.75, 62.75)]);
+    assert_eq!(route_positions(&store, workout), [(18.5, 62.5), (18.5, 62.5), (18.75, 62.75), (18.75, 62.75)]);
 }
 
 #[cfg(unix)]
