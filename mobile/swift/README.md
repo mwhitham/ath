@@ -18,7 +18,7 @@ host. In a `Package.swift`:
 
 <!-- names the version -->
 ```swift
-dependencies: [.package(url: "https://github.com/mwhitham/ath", from: "3.1.0")],
+dependencies: [.package(url: "https://github.com/mwhitham/ath", from: "3.2.0")],
 targets: [
     .target(name: "MyApp", dependencies: [.product(name: "AthleticStandard", package: "ath")]),
 ],

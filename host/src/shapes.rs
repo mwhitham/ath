@@ -5,12 +5,14 @@
 //! in `schema/<version>/host-api.json` is generated from the same shapes, so the two cannot
 //! drift apart. Request bodies are checked against their shape before they are read.
 
+use athleticstandard::access::{Category, CategoryPermission, RecipientKind};
 use athleticstandard::model::schema::{
     any_string, array_of, boolean, json_value, leak, nonnegative_int, positive_int, string, text, Check, Kind, Schema,
     SchemaRef, Shape,
 };
 use athleticstandard::model::{
-    current_record_schema, record_id, record_revision_schema, utc_timestamp, ErasureReasonCode, RecordType,
+    calendar_date, current_record_schema, record_id, record_revision_schema, utc_timestamp, ErasureReasonCode,
+    RecordType,
 };
 use athleticstandard::{model_enum, model_object};
 use serde_json::Value;
@@ -18,8 +20,8 @@ use serde_json::Value;
 use crate::directory::{valid_resource_id, AppConnection, Grant};
 
 model_enum! {
-    /// What a coach may do with one record (D262, D315). The athlete approves the
-    /// set in the offer and can switch any of them off later.
+    /// The seven coach permissions of 3.0.0 (D315). From 3.2.0 each converts to
+    /// data categories with the same reach (D339, D348); offers still accept them.
     pub enum Permission {
         ReadWorkoutSummaries = "read_workout_summaries",
         /// A workout's data and its recordings, without GPS routes.
@@ -72,6 +74,12 @@ fn record_data(description: &'static str) -> SchemaRef {
     leak(Schema::new(Kind::Record { key: any_string(), value: json_value() }).describe(description))
 }
 
+/// A record as a recipient may see it: every part the recipient may not see is
+/// left out, so a field the full record requires can be missing (D340).
+pub fn filtered_record() -> SchemaRef {
+    record_data("A record as the caller may see it. Every part the caller may not see is left out, so a field the full record requires can be missing (D340)")
+}
+
 fn revision() -> SchemaRef {
     described(
         Schema::new(Kind::Number { integer: true }).check(Check::Minimum { value: 1.0, inclusive: true }),
@@ -90,8 +98,9 @@ fn sha256() -> SchemaRef {
 const STATES: &[&str] = &["active", "frozen", "staged"];
 const CHANGE_KINDS: &[&str] = &["revision", "deletion", "erasure"];
 const STORAGE: &[&str] = &["directory", "libsql"];
-const ROLES: &[&str] = &["owner", "coach"];
+const ROLES: &[&str] = &["owner", "coach", "app", "service", "guardian"];
 const APP_STATES: &[&str] = &["connected", "disconnected"];
+const CONNECTION_STATES: &[&str] = &["working", "needs_reconnecting", "failing"];
 /// Every stable error code of version 1.
 pub const ERROR_CODES: &[&str] = &[
     "sign_in_required",
@@ -101,6 +110,8 @@ pub const ERROR_CODES: &[&str] = &[
     "stale",
     "request_conflict",
     "host_moving",
+    "app_limited",
+    "guardian_control",
     "limit_reached",
     "invalid",
     "refused",
@@ -150,8 +161,20 @@ model_object! {
 }
 
 model_object! {
+    /// `POST /v1/athletes/{id}/grant-offers`. Give `access` in the 3.2.0 shape, or
+    /// `permissions` with 3.0.0 names, which convert with the same reach (D348).
     pub struct GrantOfferRequest {
-        permissions: Vec<Permission>,
+        /// 3.0.0 permission names. Each converts to data categories.
+        permissions?: Vec<Permission>,
+        /// What the coach may see and do, by data category (D339).
+        access?: Vec<CategoryPermission>,
+        /// When the grant ends. A private category needs its own end date too.
+        ends_at?: String = utc_timestamp(),
+        /// Every restricted category in `access`, confirmed by the athlete (D345).
+        confirm_restricted?: Vec<Category>,
+        /// Start from another coach's grant: its access is copied, then `access`
+        /// is added. The athlete confirms the copy by making the offer (D339).
+        copy_from_grant?: String,
         client_id: String = described(string().check(Check::MinLength(1)), "The app the coach must use to accept the offer"),
         coach_label?: String,
         valid_seconds?: i64 = described(
@@ -275,6 +298,116 @@ model_object! {
 }
 
 model_object! {
+    /// `PUT /v1/athletes/{id}/grants/{grant_id}/access`: the grant's new access and
+    /// end date. Nothing may widen: a wider grant needs a new offer (D348).
+    pub struct GrantAccessRequest {
+        access: Vec<CategoryPermission>,
+        ends_at?: String = utc_timestamp(),
+    }
+}
+
+model_object! {
+    /// `PUT /v1/athletes/{id}/app-request`: what the calling app asks for (D343).
+    pub struct AppAccessRequest {
+        access: Vec<CategoryPermission>,
+    }
+}
+
+model_object! {
+    /// `PUT /v1/athletes/{id}/apps/{client_id}/access`: what the athlete approves
+    /// for an app, which may trim its request (D343).
+    pub struct AppApprovalRequest {
+        access: Vec<CategoryPermission>,
+        /// Every restricted category in `access`, confirmed by the athlete.
+        confirm_restricted?: Vec<Category>,
+    }
+}
+
+model_object! {
+    /// `POST /v1/athletes/{id}/service-grants` (D344).
+    pub struct ServiceGrantRequest {
+        /// The service's client ID, as the host's sign-in configuration names it.
+        client_id: String = described(string().check(Check::MinLength(1)), "The service's client ID"),
+        /// The categories it may add measured data in, each with `add` and, where
+        /// the provider can send a newer version or a deletion, `change` and `delete`.
+        access: Vec<CategoryPermission>,
+        /// The providers the service fetches for this record, such as `polar`.
+        providers: Vec<String>,
+        /// The service serves this athlete only. Garmin needs it (D354).
+        single_athlete?: bool,
+        label?: String,
+    }
+}
+
+model_object! {
+    /// `PUT /v1/athletes/{id}/connections/{provider}`: a service says how one
+    /// provider connection stands (D344).
+    pub struct ConnectionStatusRequest {
+        state: String = one_of(CONNECTION_STATES),
+        reason?: String,
+    }
+}
+
+model_object! {
+    /// `POST /v1/athletes/{id}/access-review`: mark the yearly review done, and
+    /// remove anyone in the same request (D345).
+    pub struct AccessReviewRequest {
+        revoke_grants?: Vec<String>,
+        disconnect_apps?: Vec<String>,
+    }
+}
+
+model_object! {
+    /// `POST /v1/athletes/{id}/guardian-invitations` (D346). The birth date is
+    /// used once to work out the day control passes; the host does not keep it.
+    pub struct GuardianInvitationRequest {
+        birth_date: String = calendar_date(),
+        valid_seconds?: i64 = described(
+            Schema::new(Kind::Number { integer: true }),
+            "How long the code works, from 60 seconds to 30 days. The default is 7 days",
+        ),
+    }
+}
+
+model_object! {
+    /// `POST /v1/shared/records` and the recipient write routes: one record.
+    pub struct SharedRecordRequest {
+        record_type: RecordType,
+        data: Value = record_data("The record's data. A coach's record leaves out `authorship`, except `authorship.evidence`; the host writes the rest"),
+        record_id?: String = record_id(),
+        /// For a service: the version of the program that writes, a semantic
+        /// version such as `1.2.0`. Its changes are recorded as that tool's.
+        tool_version?: String,
+    }
+}
+
+model_object! {
+    /// A recipient's change to a record it may change.
+    pub struct SharedCorrectionRequest {
+        expected_revision: u64 = revision(),
+        data: Value = record_data("The complete new data. A coach's record leaves out `authorship`, except `authorship.evidence`; the host writes the rest"),
+        /// For a service: the version of the program that writes.
+        tool_version?: String,
+    }
+}
+
+model_object! {
+    /// A recipient deletes a record it may delete.
+    pub struct SharedDeletionRequest {
+        expected_revision: u64 = revision(),
+        /// For a service: the version of the program that writes.
+        tool_version?: String,
+    }
+}
+
+model_object! {
+    /// A coach withdraws a record they wrote: a new revision with status `cancelled`.
+    pub struct WithdrawalRequest {
+        expected_revision: u64 = revision(),
+    }
+}
+
+model_object! {
     pub struct FreezeRequest {
         destination: String = described(string().check(Check::MinLength(1)), "The destination host's `public_url`"),
     }
@@ -336,6 +469,10 @@ model_object! {
         permissions: Vec<Permission>,
         operator_disclosure: String = any_string(),
         open_enrollment: bool = boolean(),
+        /// Every data category (D339). `docs/data-categories.md` says what each covers.
+        categories?: Vec<Category>,
+        /// The age at which a guardian's control passes to the athlete (D346).
+        guardian_age?: u64 = positive_int(),
     }
 }
 
@@ -379,6 +516,8 @@ model_object! {
         operator_disclosure: String = any_string(),
         /// For the owner only.
         database_revision?: u64 = count(),
+        /// For the owner only: when the yearly access review is due (D345).
+        access_review_due_at?: String = utc_timestamp(),
     }
 }
 
@@ -410,6 +549,13 @@ model_object! {
 model_object! {
     pub struct RecordList {
         records: Vec<Value> = array_of(current_record_schema()),
+    }
+}
+
+model_object! {
+    /// Records a recipient may see, each filtered by the core filter (D340).
+    pub struct FilteredRecordList {
+        records: Vec<Value> = array_of(filtered_record()),
     }
 }
 
@@ -449,8 +595,11 @@ model_object! {
         /// Give this code to the coach. It works once and is never shown again.
         code: String,
         expires_at: String = utc_timestamp(),
+        /// The 3.0.0 names whose reach the offer fully holds (D348).
         permissions: Vec<Permission>,
         client_id: String,
+        access?: Vec<CategoryPermission>,
+        ends_at?: String = utc_timestamp(),
     }
 }
 
@@ -458,6 +607,8 @@ model_object! {
     pub struct PendingOffer {
         offer_id: String,
         permissions: Vec<Permission>,
+        access?: Vec<CategoryPermission>,
+        ends_at?: String = utc_timestamp(),
         client_id: String,
         coach_label: Option<String> = nullable(any_string()),
         created_at: String = utc_timestamp(),
@@ -481,17 +632,27 @@ model_object! {
     pub struct GrantView {
         grant_id: String,
         resource_id: String = athlete_id(),
+        /// The recipient: a coach or, for a service grant, the service.
         coach_principal_id: String,
         client_id: String,
+        /// The 3.0.0 names whose reach the grant fully holds (D348).
         permissions: Vec<Permission>,
         coach_label: Option<String> = nullable(any_string()),
         created_at: String = utc_timestamp(),
         revoked_at: Option<String> = nullable(utc_timestamp()),
+        recipient_kind?: RecipientKind,
+        access?: Vec<CategoryPermission>,
+        ends_at?: String = utc_timestamp(),
+        /// For a service grant: the providers the service fetches (D344).
+        providers?: Vec<String>,
+        /// For a service grant: it serves this athlete only (D354).
+        single_athlete?: bool,
     }
 }
 
 impl From<&Grant> for GrantView {
     fn from(grant: &Grant) -> GrantView {
+        let service = grant.recipient_kind == RecipientKind::Service;
         GrantView {
             grant_id: grant.grant_id.clone(),
             resource_id: grant.resource_id.clone(),
@@ -501,6 +662,11 @@ impl From<&Grant> for GrantView {
             coach_label: grant.coach_label.clone(),
             created_at: grant.created_at.clone(),
             revoked_at: grant.revoked_at.clone(),
+            recipient_kind: Some(grant.recipient_kind),
+            access: Some(grant.access.clone()),
+            ends_at: grant.ends_at.clone(),
+            providers: service.then(|| grant.providers.clone()),
+            single_athlete: service.then_some(grant.single_athlete),
         }
     }
 }
@@ -542,6 +708,14 @@ model_object! {
         disconnected_at: Option<String> = nullable(utc_timestamp()),
         /// True for the app that made the request.
         this_app: bool = boolean(),
+        /// A main app has the whole record (D343).
+        main?: bool,
+        /// What the athlete approved for an app that is not a main app.
+        access?: Vec<CategoryPermission>,
+        /// What the app asked for.
+        requested?: Vec<CategoryPermission>,
+        requested_at?: String = utc_timestamp(),
+        approved_at?: String = utc_timestamp(),
     }
 }
 
@@ -554,6 +728,11 @@ impl AppView {
             last_used_at: app.last_used_at.clone(),
             disconnected_at: app.disconnected_at.clone(),
             this_app: app.client_id == caller_client_id,
+            main: Some(app.main),
+            access: app.access.clone(),
+            requested: app.requested.clone(),
+            requested_at: app.requested_at.clone(),
+            approved_at: app.approved_at.clone(),
         }
     }
 }
@@ -583,6 +762,145 @@ model_object! {
         display_name: Option<String> = nullable(any_string()),
         permissions: Vec<Permission>,
         grant_id: String,
+        access?: Vec<CategoryPermission>,
+        ends_at?: String = utc_timestamp(),
+    }
+}
+
+model_object! {
+    /// What the caller may see and do with one record.
+    pub struct MyAccess {
+        role: String = one_of(ROLES),
+        recipient_kind?: RecipientKind,
+        /// True for the owner through a main app: the whole record.
+        full: bool = boolean(),
+        permissions: Vec<CategoryPermission>,
+        ends_at?: String = utc_timestamp(),
+    }
+}
+
+model_object! {
+    /// Records the caller may see, each filtered by the core filter (D340). A
+    /// filtered record leaves out every part the caller may not see, so it can
+    /// lack fields the full record requires.
+    pub struct SharedRecordList {
+        records: Vec<Value> = array_of(filtered_record()),
+        /// The value to send as `after` for the next page, or null on the last page.
+        next: Option<String> = nullable(text()),
+    }
+}
+
+model_object! {
+    /// One record the caller may see and its revisions, each filtered.
+    pub struct SharedRecord {
+        record: Value = filtered_record(),
+        revisions: Vec<Value> = array_of(filtered_record()),
+    }
+}
+
+model_object! {
+    pub struct ServiceGrantList {
+        grants: Vec<GrantView>,
+    }
+}
+
+model_object! {
+    pub struct AccessLogEntryView {
+        recipient_kind: String,
+        recipient_id: String,
+        client_id: String,
+        category: String,
+        day: String = calendar_date(),
+        reads: u64 = count(),
+        last_read_at: String = utc_timestamp(),
+    }
+}
+
+model_object! {
+    /// Who read what, grouped by recipient, category, and day (D345).
+    pub struct AccessLog {
+        entries: Vec<AccessLogEntryView>,
+    }
+}
+
+model_object! {
+    /// The yearly review: who can see what (D345).
+    pub struct AccessReview {
+        due_at: String = utc_timestamp(),
+        reviewed_at: Option<String> = nullable(utc_timestamp()),
+        grants: Vec<GrantView>,
+        apps: Vec<AppView>,
+    }
+}
+
+model_object! {
+    pub struct NoticeView {
+        notice_id: String,
+        kind: String,
+        actor: String,
+        record_id: Option<String> = nullable(record_id()),
+        revision: Option<u64> = nullable(revision()),
+        detail: String,
+        created_at: String = utc_timestamp(),
+    }
+}
+
+model_object! {
+    /// What the owner is told: coach changes, and a guardian's setup when control
+    /// passes (D346, D347).
+    pub struct Notices {
+        notices: Vec<NoticeView>,
+    }
+}
+
+model_object! {
+    pub struct GuardianInvitation {
+        /// Give this code to the guardian. It works once and is never shown again.
+        code: String,
+        expires_at: String = utc_timestamp(),
+        control_passes_on: String = calendar_date(),
+    }
+}
+
+model_object! {
+    pub struct GuardianView {
+        athlete_id: String = athlete_id(),
+        guardian_principal_id: String,
+        control_passes_on: String = calendar_date(),
+        created_at: String = utc_timestamp(),
+        ended_at: Option<String> = nullable(utc_timestamp()),
+    }
+}
+
+model_object! {
+    pub struct GuardianList {
+        guardians: Vec<GuardianView>,
+    }
+}
+
+model_object! {
+    pub struct CategoryFreshness {
+        category: Category,
+        /// When data in this category last arrived, or null when it has none.
+        last_arrived_at: Option<String> = nullable(utc_timestamp()),
+    }
+}
+
+model_object! {
+    pub struct ConnectionView {
+        provider: String,
+        state: String = one_of(CONNECTION_STATES),
+        reason: Option<String> = nullable(any_string()),
+        updated_at: String = utc_timestamp(),
+    }
+}
+
+model_object! {
+    /// `data_freshness`: when each category the caller may see last arrived, and
+    /// whether a connection needs attention. No device names (D339).
+    pub struct Freshness {
+        categories: Vec<CategoryFreshness>,
+        connections: Vec<ConnectionView>,
     }
 }
 
@@ -617,10 +935,10 @@ model_object! {
 }
 
 model_object! {
-    /// A workout's data and its recordings, under `read_workout_details`. Without
-    /// `read_gps_routes`, the route and position recordings are left out.
+    /// A workout and its recordings, each as the coach's permission shows it. A
+    /// route needs `location`; a part the coach may not see is left out (D340).
     pub struct WorkoutDetail {
-        record: Value = current_record_schema(),
+        record: Value = filtered_record(),
         recordings: Vec<RecordingSummary>,
     }
 }
@@ -711,6 +1029,7 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("LoggedChange", LoggedChange::schema()),
         ("ChangeList", ChangeList::schema()),
         ("RecordList", RecordList::schema()),
+        ("FilteredRecordList", FilteredRecordList::schema()),
         ("RecordWithHistory", RecordWithHistory::schema()),
         ("WrittenRecord", WrittenRecord::schema()),
         ("WriteResult", WriteResult::schema()),
@@ -749,6 +1068,35 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("ActivatedRecord", ActivatedRecord::schema()),
         ("VerifiedTransfer", VerifiedTransfer::schema()),
         ("Permission", Permission::schema()),
+        ("Category", Category::schema()),
+        ("RecipientKind", RecipientKind::schema()),
+        ("CategoryPermission", CategoryPermission::schema()),
+        ("GrantAccessRequest", GrantAccessRequest::schema()),
+        ("AppAccessRequest", AppAccessRequest::schema()),
+        ("AppApprovalRequest", AppApprovalRequest::schema()),
+        ("ServiceGrantRequest", ServiceGrantRequest::schema()),
+        ("ServiceGrantList", ServiceGrantList::schema()),
+        ("ConnectionStatusRequest", ConnectionStatusRequest::schema()),
+        ("AccessReviewRequest", AccessReviewRequest::schema()),
+        ("AccessReview", AccessReview::schema()),
+        ("GuardianInvitationRequest", GuardianInvitationRequest::schema()),
+        ("GuardianInvitation", GuardianInvitation::schema()),
+        ("Guardian", GuardianView::schema()),
+        ("GuardianList", GuardianList::schema()),
+        ("SharedRecordRequest", SharedRecordRequest::schema()),
+        ("SharedCorrectionRequest", SharedCorrectionRequest::schema()),
+        ("WithdrawalRequest", WithdrawalRequest::schema()),
+        ("SharedDeletionRequest", SharedDeletionRequest::schema()),
+        ("SharedRecordList", SharedRecordList::schema()),
+        ("SharedRecord", SharedRecord::schema()),
+        ("MyAccess", MyAccess::schema()),
+        ("AccessLogEntry", AccessLogEntryView::schema()),
+        ("AccessLog", AccessLog::schema()),
+        ("Notice", NoticeView::schema()),
+        ("Notices", Notices::schema()),
+        ("CategoryFreshness", CategoryFreshness::schema()),
+        ("Connection", ConnectionView::schema()),
+        ("Freshness", Freshness::schema()),
         ("RecordType", RecordType::schema()),
         ("ErasureReasonCode", ErasureReasonCode::schema()),
     ]
@@ -806,6 +1154,6 @@ mod tests {
         assert!(read::<DeletionRequest>(br#"{"expected_revision": 0}"#).is_err(), "revisions start at 1");
         let offer: GrantOfferRequest =
             read(br#"{"permissions": ["add_coach_notes"], "client_id": "coach-app"}"#).unwrap();
-        assert_eq!(offer.permissions, vec![Permission::AddCoachNotes]);
+        assert_eq!(offer.permissions, Some(vec![Permission::AddCoachNotes]));
     }
 }

@@ -154,11 +154,12 @@ async fn migrate(config: ath_host::config::Config, args: &[String]) {
         match (&done.restore_copy, &done.package) {
             (None, _) => println!("{athlete}\talready at SQL step {}", done.to_step),
             (Some(copy), package) => println!(
-                "{athlete}\tSQL step {} to {}\trestore copy {}{}",
+                "{athlete}\tSQL step {} to {}\trestore copy {}{}{}",
                 done.from_step,
                 done.to_step,
                 copy.display(),
-                package.as_ref().map(|zip| format!("\tpackage {}", zip.display())).unwrap_or_default()
+                package.as_ref().map(|zip| format!("\tpackage {}", zip.display())).unwrap_or_default(),
+                if done.routes_moved > 0 { format!("\troutes moved {}", done.routes_moved) } else { String::new() }
             ),
         }
     }

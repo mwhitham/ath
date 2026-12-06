@@ -1,6 +1,7 @@
 //! The Garmin personal connection: `ath pull garmin --date <day>`.
 //!
-//! The pull exchanges the person's API key for a token, then reads the latest
+//! The pull exchanges the person's API key for a token with the shared
+//! exchange in `athleticstandard_connect::garmin_key`, then reads the latest
 //! activities and the day's HRV summary. The key is sent only in the token
 //! request's `Authorization` header. It is never written to the database, and
 //! a message or result that would contain it is replaced.
@@ -15,6 +16,8 @@
 use std::io::Read;
 use std::time::Duration;
 
+use athleticstandard_connect::ConnectError;
+
 use crate::error::{Error, Result};
 use crate::import::{self, ImportOptions, PersonalDay};
 use crate::input_policy::MAX_PULL_RESPONSE_BYTES;
@@ -24,7 +27,7 @@ use crate::store::Store;
 /// Garmin's personal API root.
 pub const PERSONAL_API_BASE: &str = "https://personal.connectapi.garmin.com";
 
-const TOKEN_PATH: &str = "/personalapitoken-service/personal-api/personal-api-key/token";
+const TOKEN_PATH: &str = athleticstandard_connect::providers::GARMIN_TOKEN_PATH;
 const ACTIVITIES_PATH: &str = "/activitylist-service/activities/search/activities?start=0&limit=20";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
@@ -47,25 +50,24 @@ pub fn fetch_day(base_url: &str, api_key: &str, date: &str) -> Result<PersonalDa
             Error::other(message)
         }
     };
-    let token = obtain_token(&agent, base_url, api_key).map_err(hide)?;
+    let token = obtain_token(base_url, api_key).map_err(hide)?;
     let activities = get_json(&agent, base_url, ACTIVITIES_PATH, &token).map_err(hide)?;
     let hrv = get_json(&agent, base_url, &format!("/hrv-service/hrv/{date}"), &token).ok();
     Ok(PersonalDay { date: date.to_string(), activities, hrv })
 }
 
-fn obtain_token(agent: &ureq::Agent, base_url: &str, api_key: &str) -> std::result::Result<String, String> {
-    let response = agent
-        .post(&format!("{}{TOKEN_PATH}", base_url.trim_end_matches('/')))
-        .set("Authorization", &format!("ApiKey {api_key}"))
-        .set("Accept", "*/*")
-        .call()
-        .map_err(|error| format!("Garmin token request failed: {error}"))?;
-    let token = read_body(response, TOKEN_PATH)?;
-    let token = token.trim();
-    if token.split('.').count() < 3 {
-        return Err("Garmin token response was not a JWT".into());
-    }
-    Ok(token.to_string())
+/// The token for the key. The exchange itself is the shared one in the
+/// provider connection crate (D357); the messages are the ones 2.1.0 printed.
+fn obtain_token(base_url: &str, api_key: &str) -> std::result::Result<String, String> {
+    let url = format!("{}{TOKEN_PATH}", base_url.trim_end_matches('/'));
+    let client = athleticstandard_connect::http::Client::new("Garmin");
+    athleticstandard_connect::garmin_key::exchange(&client, &url, api_key).map_err(|error| match error {
+        ConnectError::Status { status, .. } => format!("Garmin token request failed: {url}: status code {status}"),
+        ConnectError::Unreadable { .. } | ConnectError::TooLarge { .. } => {
+            "Garmin token response was not a JWT".to_string()
+        }
+        other => format!("Garmin token request failed: {other}"),
+    })
 }
 
 fn get_json(agent: &ureq::Agent, base_url: &str, path: &str, token: &str) -> std::result::Result<Value, String> {
@@ -136,7 +138,6 @@ mod tests {
                 format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             let _ = stream.write_all(response.as_bytes());
         });
-        let agent = ureq::AgentBuilder::new().build();
-        assert_eq!(obtain_token(&agent, &format!("http://{address}"), "test-key").unwrap(), "aaa.bbb.ccc");
+        assert_eq!(obtain_token(&format!("http://{address}"), "test-key").unwrap(), "aaa.bbb.ccc");
     }
 }

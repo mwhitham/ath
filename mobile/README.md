@@ -58,7 +58,7 @@ service cannot lose an edit.
 Create the app in Xcode or Android Studio, then add the library:
 
 - iPhone: add the package `https://github.com/mwhitham/ath` by version.
-- Android: add `implementation("ai.athleticstandard:athleticstandard:3.1.0")`.
+- Android: add `implementation("ai.athleticstandard:athleticstandard:3.2.0")`.
 
 Each guide lists the rest of the setup, such as the Android manifest entries a host
 connection needs.

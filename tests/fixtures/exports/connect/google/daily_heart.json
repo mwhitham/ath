@@ -1,0 +1,23 @@
+{
+  "provider": "google",
+  "kind": "daily_heart",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "dataType": "daily-resting-heart-rate",
+      "name": "users/me/dataTypes/daily-resting-heart-rate/dataPoints/invented-1",
+      "dataSource": { "platform": "FITBIT", "device": { "displayName": "Invented Band", "manufacturer": "Invented" } },
+      "dailyRestingHeartRate": { "date": { "year": 2026, "month": 8, "day": 9 }, "beatsPerMinute": 52 }
+    },
+    {
+      "dataType": "daily-heart-rate-variability",
+      "name": "users/me/dataTypes/daily-heart-rate-variability/dataPoints/invented-2",
+      "dataSource": { "device": { "displayName": "Invented Band" } },
+      "dailyHeartRateVariability": {
+        "date": { "year": 2026, "month": 8, "day": 9 },
+        "averageHeartRateVariabilityMilliseconds": 38.4,
+        "deepSleepRootMeanSquareOfSuccessiveDifferencesMilliseconds": 41.2
+      }
+    }
+  ]
+}

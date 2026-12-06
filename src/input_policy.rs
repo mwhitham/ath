@@ -74,7 +74,9 @@ pub const IMPORT_BATCH_RECORDS: usize = 500;
 //   folder limit, and `MAX_SHARED_FILE_BYTES` for each file read whole. The
 //   2.1.0 helper read these inputs whole with no limit of its own, and it
 //   followed links inside a folder. A link anywhere in the input is refused.
-// - The Garmin pull: `MAX_PULL_RESPONSE_BYTES` for each response.
+// - Live provider connections (`ath pull`): `MAX_PULL_RESPONSE_BYTES` for
+//   each response, `MAX_PULL_FILE_BYTES` for each downloaded file, and the
+//   connect and read timeouts.
 // - Mapped imports: `MAX_MAPPED_INPUT_BYTES` for the JSON file read whole.
 //   The mapping file itself is read whole; it is a small text file a person
 //   edits.
@@ -83,9 +85,21 @@ pub const IMPORT_BATCH_RECORDS: usize = 500;
 /// or JSON activity file. 256 MiB.
 pub const MAX_SHARED_FILE_BYTES: u64 = 256 * 1024 * 1024;
 
-/// Bytes of one Garmin personal connection response: 10 MiB, the limit the
-/// 2.1.0 HTTP client applied when it read a response as text.
-pub const MAX_PULL_RESPONSE_BYTES: u64 = 10 * 1024 * 1024;
+// ---- Live provider connections (`ath pull`) -------------------------------
+//
+// The provider connection crate reads these too, so they are defined once in
+// the core and named here.
+
+/// Bytes of one provider API response read whole into memory: 10 MiB, the
+/// limit the 2.1.0 HTTP client applied when it read a response as text.
+pub use athleticstandard_core::limits::MAX_PULL_RESPONSE_BYTES;
+
+/// Bytes of one file a provider connection downloads, such as a Garmin
+/// activity's FIT file in its zip: 64 MiB.
+pub use athleticstandard_core::limits::MAX_PULL_FILE_BYTES;
+
+/// Seconds a provider connection waits to connect, and to read one response.
+pub use athleticstandard_core::limits::{PULL_CONNECT_TIMEOUT_SECONDS, PULL_READ_TIMEOUT_SECONDS};
 
 /// Bytes of the JSON file a mapped import reads whole into memory. 512 MiB.
 pub const MAX_MAPPED_INPUT_BYTES: u64 = 512 * 1024 * 1024;

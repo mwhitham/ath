@@ -3,7 +3,9 @@
 //! The host checks the issuer, the signature against the provider's published keys,
 //! the expiry, the audience, and the client. It accepts only signature algorithms
 //! with a public key, so a shared secret can never sign a token for it. The person is
-//! identified by issuer and subject, never by email address.
+//! identified by issuer and subject, never by email address. A token issued to a
+//! client the configuration names in `service_clients` belongs to that service, not
+//! to a person (D344).
 
 use std::time::{Duration, Instant};
 
@@ -38,6 +40,8 @@ pub struct Verified {
     pub subject: String,
     pub client_id: String,
     pub name: Option<String>,
+    /// True when the token belongs to a service, such as a sync service (D344).
+    pub service: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -87,7 +91,11 @@ impl Verifier {
         if !self.config.allowed_clients.is_empty() && !self.config.allowed_clients.contains(&client_id) {
             return Err(ApiError::sign_in_required("This host does not accept tokens issued to this app"));
         }
-        Ok(Verified { issuer: claims.iss, subject: claims.sub, client_id, name: claims.name })
+        let service = self.config.service_clients.contains(&client_id);
+        if service && claims.sub != client_id {
+            return Err(ApiError::sign_in_required("A service's token must name its client ID as the subject"));
+        }
+        Ok(Verified { issuer: claims.iss, subject: claims.sub, client_id, name: claims.name, service })
     }
 
     async fn key(&self, kid: Option<&str>) -> ApiResult<DecodingKey> {

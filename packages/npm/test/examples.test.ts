@@ -34,7 +34,7 @@ describe("examples", () => {
   it("runs the README imports against a real database", () => {
     expect(runExample("readme.ts")).toEqual({
       measurements: 1,
-      package_version: "3.1.0",
+      package_version: "3.2.0",
       package_records: 2,
     });
   });

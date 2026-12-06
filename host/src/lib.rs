@@ -2,6 +2,7 @@
 //! over HTTPS (build-history/v2.1.3/spec.md). Every record operation goes through the
 //! Athletic Standard library. The host adds sign-in, grants, receipts, and storage.
 
+pub mod access_routes;
 pub mod api;
 pub mod auth;
 pub mod backup;
