@@ -1,0 +1,19 @@
+{
+  "provider": "polar",
+  "kind": "physical_info",
+  "window": ["2026-08-09", "2026-08-09"],
+  "items": [
+    {
+      "weight": 71.5,
+      "height": 178,
+      "created": "2026-01-02T08:00:00.000Z",
+      "modified": "2026-08-01T08:00:00.000Z",
+      "maximum_heart_rate": 191,
+      "resting_heart_rate": 47,
+      "aerobic_threshold": 142,
+      "anaerobic_threshold": 168,
+      "vo2_max": 54,
+      "weight_source": "SOURCE_USER"
+    }
+  ]
+}

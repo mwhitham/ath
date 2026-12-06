@@ -1,0 +1,26 @@
+{
+  "provider": "google",
+  "kind": "hrv",
+  "window": ["2026-08-09", "2026-08-09"],
+  "items": [
+    {
+      "dataType": "heart-rate-variability",
+      "name": "users/me/dataTypes/heart-rate-variability/dataPoints/invented-3",
+      "dataSource": { "device": { "displayName": "Invented Band" } },
+      "heartRateVariability": {
+        "sampleTime": { "physicalTime": "2026-08-09T03:05:00Z", "utcOffset": "-25200s" },
+        "rootMeanSquareOfSuccessiveDifferencesMilliseconds": 36.5,
+        "standardDeviationMilliseconds": 0
+      }
+    },
+    {
+      "dataType": "heart-rate-variability",
+      "name": "users/me/dataTypes/heart-rate-variability/dataPoints/invented-4",
+      "heartRateVariability": {
+        "sampleTime": { "physicalTime": "2026-08-09T03:10:00Z", "utcOffset": "-25200s" },
+        "rootMeanSquareOfSuccessiveDifferencesMilliseconds": 39.0,
+        "standardDeviationMilliseconds": 51.5
+      }
+    }
+  ]
+}

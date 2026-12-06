@@ -3,7 +3,10 @@
 //! The retained files in `tests/fixtures/import-baseline/` were written by that
 //! helper. This port produces the same bytes from a native database: it drops
 //! `received_at` and `imported_at`, replaces record IDs with stable labels, and
-//! lists route points, attachments, and relationship columns.
+//! lists route points, attachments, and relationship columns. From 3.2.0 a
+//! route is a set of recordings beside its workout (D349); the methods below
+//! put a Garmin or Strava route back, or set an Apple Health route aside for
+//! its own comparison (`route_fold`).
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -245,6 +248,69 @@ impl Snapshot {
         self.links.retain(|link| !removed.contains(&link.owner));
         self
     }
+}
+
+impl Snapshot {
+    /// The snapshot as a 2.1.0 Garmin or Strava import left it: each
+    /// workout's route back inside it from its position recordings, the route
+    /// recordings removed, and the splits and climb the route gave removed
+    /// (`route_fold`).
+    pub fn with_keyed_routes_as_2_1_0(mut self, connection: &Connection) -> Snapshot {
+        let recordings = super::route_fold::route_recordings(connection);
+        for record in &mut self.records {
+            if record.record_type != "workout_session" {
+                continue;
+            }
+            let Some(route) = super::route_fold::keyed_route(&recordings, &record.record_id) else { continue };
+            let Value::Object(data) = &mut record.data else { continue };
+            super::route_fold::strip_route_summaries(data);
+            for (order, point) in route.iter().enumerate() {
+                self.route_points.push((record.record_id.clone(), order as i64, point.clone()));
+            }
+            data.insert("route".into(), Value::Array(route));
+        }
+        let removed: std::collections::HashSet<String> =
+            recordings.into_iter().map(|recording| recording.record_id).collect();
+        self.records.retain(|record| !removed.contains(&record.record_id));
+        self.keys.retain(|id, _| !removed.contains(id));
+        self.links.retain(|link| !removed.contains(&link.owner));
+        self
+    }
+
+    /// The snapshot without its route recordings, and each workout's route
+    /// from them in the form `route_fold` compares, by the workout's label.
+    pub fn without_route_recordings(mut self, connection: &Connection) -> (Snapshot, HashMap<String, Value>) {
+        let recordings = super::route_fold::route_recordings(connection);
+        let removed: std::collections::HashSet<String> =
+            recordings.iter().map(|recording| recording.record_id.clone()).collect();
+        self.records.retain(|record| !removed.contains(&record.record_id));
+        self.keys.retain(|id, _| !removed.contains(id));
+        self.links.retain(|link| !removed.contains(&link.owner));
+        let labels = label_records(&self, Some("field_basis"));
+        let mut routes = HashMap::new();
+        for recording in &recordings {
+            routes
+                .entry(labels[&recording.workout_id].clone())
+                .or_insert_with(|| super::route_fold::comparable_from_recordings(&recordings, &recording.workout_id));
+        }
+        (self, routes)
+    }
+}
+
+/// A retained comparison text without the routes inside its workouts and its
+/// `route_points` list, and each workout's route in the form `route_fold`
+/// compares, by label. From 3.2.0 a route is a set of recordings (D349).
+pub fn without_route_text(text: &str) -> (String, HashMap<String, Value>) {
+    let mut value = json::parse(text).unwrap();
+    let mut routes = HashMap::new();
+    for record in value["records"].as_array_mut().unwrap() {
+        let label = record["label"].as_str().unwrap().to_string();
+        if let Some(Value::Array(route)) = record["data"].as_object_mut().unwrap().shift_remove("route") {
+            routes.insert(label, super::route_fold::comparable_route(&route));
+        }
+    }
+    value["route_points"] = Value::Array(Vec::new());
+    (json::to_deterministic_pretty(&value), routes)
 }
 
 fn without_times(value: &Value) -> Value {
