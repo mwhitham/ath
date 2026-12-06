@@ -1,0 +1,41 @@
+{
+  "provider": "withings",
+  "kind": "measures",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "grpid": 5550001,
+      "attrib": 0,
+      "date": 1786262400,
+      "timezone": "Europe/Paris",
+      "category": 1,
+      "model": "Invented Scale",
+      "measures": [
+        { "value": 72450, "type": 1, "unit": -3 },
+        { "value": 182, "type": 6, "unit": -1 },
+        { "value": 5910, "type": 5, "unit": -2 },
+        { "value": 3020, "type": 76, "unit": -2 }
+      ]
+    },
+    {
+      "grpid": 5550002,
+      "attrib": 0,
+      "date": 1786266000,
+      "timezone": "Europe/Paris",
+      "category": 1,
+      "model": "Invented Cuff",
+      "measures": [
+        { "value": 118, "type": 10, "unit": 0 },
+        { "value": 76, "type": 9, "unit": 0 }
+      ]
+    },
+    {
+      "grpid": 5550003,
+      "attrib": 2,
+      "date": 1786269600,
+      "timezone": "Europe/Paris",
+      "category": 1,
+      "measures": [{ "value": 180, "type": 4, "unit": -2 }]
+    }
+  ]
+}

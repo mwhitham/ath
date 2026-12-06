@@ -1,0 +1,3 @@
+id;day;score;temperature_deviation;temperature_trend_deviation;timestamp;contributors
+r-invented-1;2026-09-01;81;-0.12;0.05;2026-09-01T00:00:00.000+02:00;{"activity_balance": 84, "body_temperature": 97, "hrv_balance": 72, "previous_day_activity": 90, "previous_night": 78, "recovery_index": 66, "resting_heart_rate": 88, "sleep_balance": 80, "sleep_regularity": 74}
+r-invented-2;2026-09-02;69;0.31;0.12;2026-09-02T00:00:00.000+02:00;{"activity_balance": 70, "body_temperature": 85, "hrv_balance": null, "previous_day_activity": 64, "previous_night": 61, "recovery_index": 58, "resting_heart_rate": 79, "sleep_balance": 72, "sleep_regularity": 70}

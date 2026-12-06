@@ -4,6 +4,7 @@
 //! 2.1.0 JavaScript result shapes. They hold no SQL and no domain rule of
 //! their own; checks that 2.1.0 made on arguments use the published shapes.
 
+mod access;
 mod database;
 mod helpers;
 mod package;
@@ -56,6 +57,7 @@ pub(crate) fn base64_decode(text: &str) -> Option<Vec<u8>> {
 pub fn all() -> Vec<Operation> {
     let mut out = Vec::new();
     out.extend_from_slice(helpers::OPERATIONS);
+    out.extend_from_slice(access::OPERATIONS);
     out.extend_from_slice(database::OPERATIONS);
     out.extend_from_slice(records::OPERATIONS);
     out.extend_from_slice(query::OPERATIONS);

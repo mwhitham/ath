@@ -383,3 +383,108 @@ fn remote_mode_moves_an_older_record_on_a_libsql_server() {
     let served = host(remote("ath-host-migrate-libsql-served-"));
     assert_eq!(record_count(&served, &owner, &id), demo_record_count());
 }
+
+/// A server database at step 9 that holds a workout with a stored route moves to
+/// step 10, and the route moves into a position recording on the server through an
+/// ordinary replicated write (D350). Every value is invented.
+#[test]
+fn remote_mode_moves_stored_routes_into_recordings() {
+    use athleticstandard::model::{RecordActor, RecordData, RecordType};
+    use athleticstandard::store::{Changes, CreateOptions, NewRecord, OpenOptions, Store};
+
+    let jwks = key_server();
+    let (bucket_url, _bucket) = bucket_server();
+    let server = temporary("ath-host-routes-server-");
+    let remote =
+        |prefix: &str| config(&temporary(prefix), Mode::LocalServer { server: &server, bucket: &bucket_url }, &jwks);
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = runtime().block_on(async {
+        let state = ath_host::state(remote("ath-host-routes-first-")).await.unwrap();
+        let principal = state.directory.principal(ISSUER, "athlete-1", None).await.unwrap();
+        state.directory.create_athlete(&principal.principal_id, None).await.unwrap().resource_id
+    });
+    // The database as 3.1.0 left it: step 9, with a route inside a workout.
+    let database = server.join(format!("{}.sqlite", id.replace('_', "-")));
+    drop(Store::create(&database, CreateOptions::default()).unwrap());
+    rusqlite::Connection::open(&database)
+        .unwrap()
+        .execute_batch(
+            "UPDATE database_metadata SET sql_schema_version = 9, athleticstandard_version = '3.1.0';
+             PRAGMA user_version = 9;",
+        )
+        .unwrap();
+    let decode = |record_type: RecordType, value: serde_json::Value| {
+        RecordData::decode(record_type, &athleticstandard::json::parse(&value.to_string()).unwrap()).unwrap()
+    };
+    let source_id = "01890f3e-e7d3-7cc0-88c8-b00000000001";
+    let workout_id = "01890f3e-e7d3-7cc0-88c8-b00000000002";
+    let missing = serde_json::json!({ "timestamp_missing_reason": "not_exposed_by_route", "utc_offset_missing_reason": "not_exposed_by_route" });
+    {
+        let mut store = Store::open(&database, OpenOptions { read_only: false, allow_outdated_schema: true }).unwrap();
+        let source = decode(
+            RecordType::Source,
+            serde_json::json!({ "source_type": "export_file", "data_writer": "Invented Watch", "data_route": "garmin_account" }),
+        );
+        let workout = decode(
+            RecordType::WorkoutSession,
+            serde_json::json!({
+                "source_id": source_id, "received_at": "2026-11-03T16:00:00.000Z", "received_at_basis": "import_time",
+                "start_at": "2026-11-03T15:00:00.000Z", "end_at": "2026-11-03T15:30:00.000Z",
+                "input_start_timestamp": missing, "input_end_timestamp": missing, "source_reported_summaries": [],
+                "route": [
+                    { "recorded_at": "2026-11-03T15:00:00.000Z", "latitude_deg": 40.0, "longitude_deg": -105.0 },
+                    { "recorded_at": "2026-11-03T15:00:05.000Z", "latitude_deg": 40.0005, "longitude_deg": -105.0 }
+                ] }),
+        );
+        store
+            .apply(Changes {
+                creates: vec![
+                    NewRecord { record_id: Some(source_id.into()), ..NewRecord::new(source, RecordActor::Athlete) },
+                    NewRecord { record_id: Some(workout_id.into()), ..NewRecord::new(workout, RecordActor::Athlete) },
+                ],
+                ..Changes::default()
+            })
+            .unwrap();
+    }
+    let route_in = |path: &std::path::Path| -> bool {
+        rusqlite::Connection::open(path)
+            .unwrap()
+            .query_row(
+                "SELECT json_type(record_revisions.record_json, '$.route') IS NOT NULL FROM records
+                 JOIN record_revisions ON record_revisions.record_id = records.record_id
+                  AND record_revisions.revision = records.current_revision
+                 WHERE records.record_id = ?1",
+                [workout_id],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    assert!(route_in(&database), "3.1.0 kept the route inside the workout");
+
+    let backup = temporary("ath-host-routes-backup-");
+    let state = runtime().block_on(ath_host::state(remote("ath-host-routes-run-"))).unwrap();
+    let done = runtime().block_on(state.storage.migrate(&id, &backup)).unwrap();
+    assert_eq!((done.from_step, done.to_step, done.routes_moved), (9, SQL_SCHEMA_VERSION, 1));
+    assert_eq!(step_of(&database), SQL_SCHEMA_VERSION as i64);
+    assert!(!route_in(&database), "the workout's current revision has no route");
+    let positions: Vec<(String, String)> = rusqlite::Connection::open(&database)
+        .unwrap()
+        .prepare(
+            "SELECT json_extract(record_revisions.record_json, '$.quantity'),
+                    json_extract(record_revisions.record_json, '$.workout_session_id') FROM records
+             JOIN record_revisions ON record_revisions.record_id = records.record_id
+              AND record_revisions.revision = records.current_revision
+             WHERE records.record_type = 'device_recording'",
+        )
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(positions, vec![("position".to_string(), workout_id.to_string())]);
+    // The host serves the moved record, and a second run changes nothing.
+    let served = host(remote("ath-host-routes-served-"));
+    assert_eq!(call("GET", &format!("{}/v1/athletes/{id}/export", served.url), &owner, None, None).status, 200);
+    let again = runtime().block_on(state.storage.migrate(&id, &backup)).unwrap();
+    assert_eq!((again.restore_copy, again.routes_moved), (None, 0));
+}

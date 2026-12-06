@@ -1,0 +1,24 @@
+{
+  "provider": "whoop",
+  "kind": "workouts",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "id": "workout-invented-1",
+      "start": "2026-08-09T22:00:00.000Z",
+      "end": "2026-08-09T22:45:00.000Z",
+      "timezone_offset": "-05:00",
+      "sport_name": "Spin",
+      "sport_id": 57,
+      "score_state": "SCORED",
+      "score": {
+        "strain": 11.2,
+        "average_heart_rate": 139,
+        "max_heart_rate": 168,
+        "kilojoule": 2000.0,
+        "percent_recorded": 100,
+        "zone_durations": { "zone_zero_milli": 0, "zone_one_milli": 600000, "zone_two_milli": 2100000 }
+      }
+    }
+  ]
+}

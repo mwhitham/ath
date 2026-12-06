@@ -1,0 +1,17 @@
+{
+  "provider": "google",
+  "kind": "body",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "dataType": "weight",
+      "name": "users/me/dataTypes/weight/dataPoints/invented-6",
+      "weight": { "sampleTime": { "physicalTime": "2026-08-09T13:00:00Z", "utcOffset": "-25200s" }, "weightGrams": 70250 }
+    },
+    {
+      "dataType": "body-fat",
+      "name": "users/me/dataTypes/body-fat/dataPoints/invented-7",
+      "bodyFat": { "sampleTime": { "physicalTime": "2026-08-09T13:00:00Z", "utcOffset": "-25200s" }, "percentage": 17.5 }
+    }
+  ]
+}

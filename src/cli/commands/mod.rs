@@ -8,6 +8,7 @@
 //! [`not_connected`]. Connecting one means adding its handler to
 //! [`handler`] and its path to [`CONNECTED`].
 
+mod connect;
 mod edit;
 mod host;
 mod init;
@@ -54,7 +55,14 @@ pub fn handler(path: &[&str]) -> Handler {
         ["host", "disconnect"] => host::disconnect,
         ["host", "test-kit"] => host::test_kit,
         ["erase"] => package::erase,
-        ["pull"] => routes::pull,
+        ["connect", "list"] => connect::list,
+        ["connect", "status"] => connect::status,
+        ["connect", _] => connect::connect,
+        ["disconnect"] => connect::disconnect,
+        ["pull"] => connect::pull,
+        ["sync", "on"] => connect::sync_on,
+        ["sync", "off"] => connect::sync_off,
+        ["sync", "status"] => connect::sync_status,
         ["log"] => write::log,
         ["link"] => edit::link,
         ["correct"] => edit::correct,
@@ -102,7 +110,19 @@ pub const CONNECTED: &[&[&str]] = &[
     &["host", "disconnect"],
     &["host", "test-kit"],
     &["erase"],
+    &["connect", "garmin"],
+    &["connect", "polar"],
+    &["connect", "whoop"],
+    &["connect", "withings"],
+    &["connect", "ultrahuman"],
+    &["connect", "google"],
+    &["connect", "list"],
+    &["connect", "status"],
+    &["disconnect"],
     &["pull"],
+    &["sync", "on"],
+    &["sync", "off"],
+    &["sync", "status"],
     &["log"],
     &["link"],
     &["correct"],
