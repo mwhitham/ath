@@ -547,3 +547,51 @@ fn a_rowing_machine_marks_its_power_as_computed() {
     let (_, cadence, _) = recording(&store, RecordingQuantity::Cadence);
     assert_eq!(cadence.unit, "strokes/min");
 }
+
+/// A file without laps gets its route's kilometre splits, and a file that
+/// states no climb gets the climb its altitudes give, both read from the
+/// recordings' readings by the core (D351). The ride that has laps keeps them.
+#[test]
+fn a_route_without_laps_gives_kilometre_splits_and_a_climb() {
+    let directory = TempDir::new();
+    let mut store = new_store(directory.path());
+    let t0 = fit_time(START);
+    let mut fit = FitWriter::new();
+    fit.message(0, &[(0, V::Enum(4)), (1, V::U16(1)), (2, V::U16(3121)), (4, V::U32(t0))]);
+    // North at 5 m a second for 450 seconds, climbing 2 m every 10 seconds.
+    for second in 0..=450u32 {
+        fit.message(
+            20,
+            &[
+                (253, V::U32(t0 + second)),
+                (0, V::S32(semicircles(47.0 + f64::from(second) * 5.0 / 111_195.0))),
+                (1, V::S32(semicircles(8.0))),
+                (78, V::U32((300 + second / 10 * 2 + 500) * 5)),
+            ],
+        );
+    }
+    import_garmin(&mut store, &write(directory.path(), "hill.fit", &fit.finish()), "2026-06-02T12:00:00.000Z");
+    let (_, workout) = workout(&store);
+    let labels: Vec<&str> = workout.segments.as_ref().unwrap().iter().map(|segment| segment.label.as_str()).collect();
+    assert_eq!(labels, ["km 1", "km 2", "km 3 (partial)"]);
+    let climb = workout.source_reported_summaries.iter().find(|summary| summary.summary_type == "elevation_gain");
+    assert_eq!(climb.map(|summary| summary.standard_value), Some(90.0));
+    assert_eq!(
+        workout.field_basis.as_ref().and_then(|basis| basis.route_summaries),
+        Some(RouteSummariesBasis::CalculatedOnImport)
+    );
+    let (_, position, readings) = recording(&store, RecordingQuantity::Position);
+    assert_eq!(readings.len(), 451);
+    assert_eq!(position.start_at, "2026-06-01T07:00:00.000Z");
+
+    // The ride's own laps stay its segments.
+    let directory = TempDir::new();
+    let mut store = new_store(directory.path());
+    import_garmin(
+        &mut store,
+        &write(directory.path(), "ride.fit", &ride(&Ride::default())),
+        "2026-06-02T12:00:00.000Z",
+    );
+    let (_, laps) = self::workout(&store);
+    assert!(laps.segments.as_ref().unwrap().iter().all(|segment| segment.label.starts_with("lap ")));
+}

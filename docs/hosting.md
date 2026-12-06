@@ -1,16 +1,20 @@
 # Hosting records with ath-host
 
 `ath-host` is an optional program that serves many athletes' records over HTTPS. An
-athlete can let a coach read workout summaries and add notes and programming. Apps
-reach the records through a versioned API. This guide is for people who run a host
-and for people who write apps that call one.
+athlete can let a coach, an app, or a service see chosen data categories, and let a
+coach add notes and programming. Apps reach the records through a versioned API. This
+guide is for people who run a host and for people who write apps that call one.
 
-The guide describes the code in [`host/`](../host/) as it is in version 3.1.0.
+The guide describes the code in [`host/`](../host/) as it is in version 3.2.0.
 Where a plan asks for something the code does not do yet, the guide says so. The
 host was planned in [2.1.3](../build-history/v2.1.3/spec.md) (D254–D271); version
 [3.0.0](../build-history/v3.0.0/spec.md) adds the seven coach permissions (D315),
 large writes in pieces, `ath-host migrate`, the sync routes `ath` uses (D313), and
-the test kit (D314).
+the test kit (D314). Version [3.2.0](../build-history/v3.2.0/spec.md) replaces the
+seven permissions with data categories, one access filter for every recipient, app
+approvals, service grants, data windows, end dates, a yearly review, an access log,
+and guardians (D339–D348). The categories are listed in
+[`docs/data-categories.md`](data-categories.md).
 
 ## 1. What ath-host is and is not
 
@@ -37,11 +41,12 @@ What is built today:
 | Remote mode: databases on a libSQL server, attachments in an S3-compatible bucket | Built. Tested against a local stand-in for the server and the bucket. A test against a real libSQL server exists but has not been run (section 5.6). |
 | Sign-in checks | Built. Tested with a fixed test key. The recipes in section 6 have not been run against live provider accounts. |
 | Grants, revocation, coach notes, and programming | Built and covered by tests. |
+| Data categories, app approvals, service grants, the access log, the yearly review, and guardians (section 8) | Built and covered by tests with invented records. Not run against a live sign-in provider. |
 | Moves between hosts (section 9) | Built and covered by tests between two hosts in directory mode. |
 | `ath-host backup` and `ath-host restore` (section 10) | Built and covered by tests. `restore` works in directory mode only. |
 | A Litestream recipe | Not published. It has not been run with the library (D264). |
 | Clients: the npm host client `connectHost`, a starter app, and an example MCP server | Built. See section 7. |
-| A generated description of the API (D266) | Built: `schema/3.1.0/host-api.json`, from the operation table in `host/src/operations.rs` (section 7). |
+| A generated description of the API (D266) | Built: `schema/3.2.0/host-api.json`, from the operation table in `host/src/operations.rs` (section 7). |
 
 ## 2. Choosing a backend
 
@@ -100,6 +105,7 @@ ignored.
 | `operator_disclosure` | Yes | Text shown to an athlete when they connect: who runs this host and who runs its storage (D264). The API returns it from `/v1/capabilities`, from `/v1/athletes/{id}`, and when a record is created. |
 | `open_enrollment` | No, default `false` | When `true`, any signed-in person can create a record. When `false`, a person needs a code from `ath-host invite`. |
 | `limits` | No | Size and time limits (section 3.5). Every field has a default. |
+| `guardian_age` | No, default `18` | The age at which a guardian's control passes to the athlete (section 8.8). Set it by the law that applies to you; it is often between 13 and 18. |
 
 ### 3.2 `storage`
 
@@ -150,6 +156,7 @@ athletes.
 | `audience` | Yes | The value the `aud` claim must contain. Use the same value as `public_url`, so clients that ask for a token for the host get one the host accepts. |
 | `jwks_uri` | No | Where to read the provider's public signing keys. When absent, the host reads `jwks_uri` from `<issuer>/.well-known/openid-configuration`. |
 | `allowed_clients` | No, default empty | The client IDs of the apps the host accepts. When the list is empty, any app the provider issued a token to is accepted. Grants still name the app. |
+| `service_clients` | No, default empty | The client IDs that are services, such as a sync service (section 8.5). A token issued to one of them signs in as that service, never as a person. Its subject must be its client ID, as client-credential tokens usually are. |
 
 ### 3.5 `limits`
 
@@ -267,7 +274,7 @@ ath-host version
   (section 10.3).
 - `migrate` brings athletes' databases an older host wrote to this version's SQL
   step, keeping a restore copy of each first (section 10.8).
-- `version` prints `ath-host 3.1.0`.
+- `version` prints `ath-host 3.2.0`.
 
 `setup`, `invite`, and `backup` can run while the host serves. They do not delete the
 host's working copies or staged files. In remote mode, give `backup` its own data
@@ -769,7 +776,7 @@ for the `basic` scope.
 ## 7. API version 1
 
 The routes are described in OpenAPI 3.1 in
-[`schema/3.1.0/host-api.json`](../schema/3.1.0/host-api.json), beside the record
+[`schema/3.2.0/host-api.json`](../schema/3.2.0/host-api.json), beside the record
 schemas of the same version (D324). The copies released with 2.1.3 and 3.0.0 stay in
 [`schema/host-api/1/openapi.json`](../schema/host-api/1/openapi.json) and
 [`schema/3.0.0/host-api.json`](../schema/3.0.0/host-api.json). The description
@@ -796,15 +803,23 @@ with browser sign-in for owners and coaches (D330).
 - Who may call a route:
   - **Anyone**: no token needed.
   - **Signed in**: any accepted token.
-  - **Owner**: the person who owns the record, through any accepted app they have not
-    disconnected from that record.
-  - **Coach with a permission**: a person with an active grant for the record,
-    through the app that made the request, that includes the permission.
-- A caller who is neither the owner nor a coach with an active grant gets
-  `404 not_found`, the same answer as for a record that does not exist. The host
-  checks this before it reads the athlete's database, so an unknown record and one
-  that is not shared look the same. A coach on an owner route, and an owner on a
-  coach route, get `403 permission_denied`.
+  - **Owner**: the person who owns the record, through a main app they have not
+    disconnected from that record (D343). The owner through an app that is not a main
+    app gets `403 app_limited` on these routes.
+  - **Owner through any app**: the owner through any app that is not disconnected.
+  - **Controller**: the owner through a main app or, while a guardian has control,
+    the guardian (section 8.8). The owner then gets `403 guardian_control`.
+  - **Recipient**: the owner through any app, a coach, or a service. What each one
+    sees goes through the core filter (D340).
+  - **Coach**: a person with an active grant for the record, through the app that
+    made the request.
+  - **Service**: a client named in `service_clients` with an active service grant
+    (section 8.5).
+- A caller who is neither the owner, a coach or service with an active grant, nor a
+  guardian with control gets `404 not_found`, the same answer as for a record that
+  does not exist. The host checks this before it reads the athlete's database, so an
+  unknown record and one that is not shared look the same. A coach on an owner
+  route, and an owner on a coach route, get `403 permission_denied`.
 
 **Retries.** Send an `Idempotency-Key` header of 1 to 200 characters with every
 request that changes something, and send the same key when you repeat it (D261).
@@ -821,9 +836,10 @@ request that changes something, and send the same key when you repeat it (D261).
   key for each new request.
 - Only successful answers are remembered. A request that failed can be sent again
   with the same key.
-- Two kinds of request are not remembered: creating a grant offer, and the move
-  steps. Their answers carry one-time codes, which the host stores only as hashes.
-  Sections 7.5 and 7.7 say what a repeat of each one does.
+- Three kinds of request are not remembered: creating a grant offer, creating a
+  guardian invitation, and the move steps. Their answers carry one-time codes,
+  which the host stores only as hashes. Sections 7.5 and 7.7 say what a repeat of
+  each one does.
 
 ### 7.2 Errors
 
@@ -840,6 +856,8 @@ itself, such as a malformed query, an unknown route, or a body that is too large
 | 401 | `sign_in_required` | No token, or a token that fails a check in section 6.1. An expired token gets this code too. The answer carries a `WWW-Authenticate` header (section 6.4). |
 | 403 | `permission_denied` | The caller is related to the record, but the route or permission is not theirs. Also returned when creating a record without an invitation on a host without open enrollment, and when the source host does not confirm a move. |
 | 403 | `app_disconnected` | The owner disconnected the app that made the request from this record. Connect it again from another app (section 7.5). |
+| 403 | `app_limited` | The app reads only what the athlete approved for it, so it cannot use a route that needs the whole record. The athlete can make it a main app from a main app (section 8.4). |
+| 403 | `guardian_control` | A guardian decides who can see this record until the day named in the message (section 8.8). |
 | 404 | `not_found` | No such record, resource, code, or route, an athlete ID the host could not have issued, or nothing the caller may see. |
 | 405 | `invalid` | The route exists, but not for this method. |
 | 409 | `stale` | An expected revision is out of date, access to the record changed while a write waited (a grant was revoked or an app disconnected), or a move step came out of order. |
@@ -854,15 +872,16 @@ itself, such as a malformed query, an unknown route, or a body that is too large
 | Method and path | Who | Request | Response |
 |---|---|---|---|
 | `GET /.well-known/oauth-protected-resource` | Anyone | None | Protected-resource metadata (section 6.4). |
-| `GET /v1/capabilities` | Anyone | None | `api_version` (1), `athleticstandard_version`, `storage` (`directory` or `libsql`), `permissions` (the seven permission names), `operator_disclosure`, `open_enrollment`. |
+| `GET /v1/capabilities` | Anyone | None | `api_version` (1), `athleticstandard_version`, `storage` (`directory` or `libsql`), `permissions` (the seven 3.0.0 permission names, still accepted), `operator_disclosure`, `open_enrollment`, `categories` (every data category), and `guardian_age`. |
 | `GET /v1/me` | Signed in | None | `principal_id`, `client_id`, `coach_id` (the ID written into this person's coach notes), and `athletes`: the resource IDs they own, leaving out records this app was disconnected from. |
-| `POST /v1/athletes` | Signed in | Optional `display_name`, optional `invitation`, optional `incoming`. An empty body is allowed. | `201`: `athlete_id`, `database_revision`, `operator_disclosure`. Without open enrollment, a valid unused invitation is required. With `"incoming": true` the record is created `staged`, for a record arriving by a move (section 9). |
+| `POST /v1/athletes` | Signed in | Optional `display_name`, optional `invitation`, optional `incoming`. An empty body is allowed. | `201`: `athlete_id`, `database_revision`, `operator_disclosure`. Without open enrollment, a valid unused invitation is required. With `"incoming": true` the record is created `staged`, for a record arriving by a move (section 9). The app that creates a record is its first main app. A service gets `403 permission_denied`: it never owns a record. |
 | `GET /v1/athletes` | Signed in | None | `athletes`: each record the caller owns, with `athlete_id`, `display_name`, and `state` (`active`, `frozen`, or `staged`). Retired records, and records this app was disconnected from, are not listed. |
-| `GET /v1/athletes/{id}` | Owner or coach | None | `athlete_id`, `role` (`owner` or `coach`), `state`, `operator_disclosure`, and, for the owner, `database_revision`. |
+| `GET /v1/athletes/{id}` | Owner, coach, app, service, or guardian | None | `athlete_id`, `role` (`owner`, `app`, `coach`, `service`, or `guardian`), `state`, `operator_disclosure`, and, for the owner through a main app, `database_revision` and `access_review_due_at`. |
 
 ### 7.4 Owner routes
 
-While a record is frozen or staged for a move, every write below gets
+These routes need the whole record, so the owner calls them through a main app
+(D343). While a record is frozen or staged for a move, every write below gets
 `409 host_moving`. Reads still work. A staged record accepts only its package.
 
 | Method and path | Request | Response |
@@ -886,37 +905,70 @@ While a record is frozen or staged for a move, every write below gets
 
 ### 7.5 Grant and app routes
 
-| Method and path | Who | Request | Response |
-|---|---|---|---|
-| `POST /v1/athletes/{id}/grant-offers` | Owner | `permissions` (one or more of the seven in section 8), `client_id` (the app the coach must use), optional `coach_label`, optional `valid_seconds`. | `201`: `code`, `expires_at`, `permissions`, `client_id`. An offer lasts 7 days unless `valid_seconds` says otherwise, from 60 seconds to 30 days. A repeat makes a second offer; cancel the one you do not use. |
-| `GET /v1/athletes/{id}/grant-offers/pending` | Owner | None | `offers`: each offer that nobody accepted and that has not expired, with `offer_id`, `permissions`, `client_id`, `coach_label`, `created_at`, and `expires_at`. The code is never shown again. |
-| `DELETE /v1/athletes/{id}/grant-offers/{offer_id}` | Owner | None | `cancelled` (the offer ID). An offer that is unknown, already accepted, or for another record gets `404 not_found`. |
-| `GET /v1/athletes/{id}/grants` | Owner | None | `grants`, revoked ones included. Each has `grant_id`, `resource_id`, `coach_principal_id`, `client_id`, `permissions`, `coach_label`, `created_at`, and `revoked_at`. |
-| `DELETE /v1/athletes/{id}/grants/{grant_id}` | Owner | None | `revoked` (the grant ID) and `access_epoch`. A grant that is unknown or already revoked gets `404 not_found`. |
-| `GET /v1/athletes/{id}/apps` | Owner | None | `apps`: each app the owner has used with this record, with `client_id`, `state` (`connected` or `disconnected`), `connected_at`, `last_used_at` (updated at most once an hour), `disconnected_at`, and `this_app` (true for the app that asked). Coach apps are not listed here; they appear in the grants. |
-| `DELETE /v1/athletes/{id}/apps/{client_id}` | Owner | None. Percent-encode the client ID. | `app` and `access_epoch`. The app's next request for this record gets `403 app_disconnected`, and an owner write from it that is already waiting fails. Disconnecting the record's last connected app gets `422 refused`. A repeat gives the same answer. An app this record never used gets `404 not_found`. |
-| `PUT /v1/athletes/{id}/apps/{client_id}` | Owner, from a connected app | None | `app`, connected again. An app this record never used gets `404 not_found`. A disconnected app cannot connect itself: it gets `403 app_disconnected`. |
-| `PUT /v1/athletes/{id}/grants/{grant_id}/permissions` | Owner | `permissions`: the ones to keep. Each must already be in the grant. | `grant` and `access_epoch`. A permission the grant does not hold gets `422 refused`; adding one needs a new offer. A coach write already waiting fails. |
-| `POST /v1/grant-offers/accept` | Signed in, through the app the offer names | `code` | `grant`. A code that is unknown, used, cancelled, expired, for another app, or the caller's own offer gets `404 not_found`. |
-
-### 7.6 Coach routes
+Section 8 explains what these do.
 
 | Method and path | Who | Request | Response |
 |---|---|---|---|
-| `GET /v1/roster` | Signed in | None | `athletes`: each record that granted the caller access through this app, with `athlete_id`, `display_name`, `permissions`, and `grant_id`. |
-| `GET /v1/athletes/{id}/workouts?limit=<n>&after=<next>` | Coach with `read_workout_summaries` | Both parameters optional. `after` is a `next` value from an earlier page. | `workouts`, newest start first, each with exactly `record_id`, `revision`, `start_at`, `end_at`, and `activity_type`. `next` is the value to send as `after` for the next page, or null on the last page. Treat it as opaque. A workout deleted between pages does not end the list early. |
-| `GET /v1/athletes/{id}/workouts/{record_id}` | Coach with `read_workout_details` | None | `record`: the workout's current data, and `recordings`: each of its device recordings with `record_id`, `revision`, `quantity`, `unit`, `start_at`, `end_at`, and `reading_count`. Without `read_gps_routes`, the workout's `route` and its position recordings are left out. |
-| `GET /v1/athletes/{id}/recordings/{record_id}` | Coach with `read_workout_details` | None | `record_id`, `revision`, `start_at`, `offsets_ms`, and `values`: the current readings. A position recording also needs `read_gps_routes`, else `403 permission_denied`. |
-| `GET /v1/athletes/{id}/problem-reports` | Coach with `read_injury_illness_reports` | None | `records`: current injury and illness reports, oldest first. |
-| `GET /v1/athletes/{id}/training-setup` | Coach with `read_training_setup` | None | `records`: current goals, events, intensity references, training plans, planned sessions, and saved calculation results, oldest first. |
-| `POST /v1/athletes/{id}/programming` | Coach with `add_programming` | `record_type`: `intensity_reference`, `event`, or `approval`; `data` without `authorship`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. An approval may name only training plans and planned sessions; anything else gets `422 refused`. |
-| `POST /v1/athletes/{id}/notes` | Coach with `add_coach_notes` | `note`, optional `title`, `applies_from`, `applies_to`, and `evidence`: a list of `record_id` and `revision`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. Evidence needs the read permission too, and each item must be the current revision of a workout that is not deleted. |
-| `POST /v1/athletes/{id}/programs` | Coach with `add_programming` | `plan`: training plan data. `sessions`: a list of planned session data. Neither may contain `authorship`. A session may not contain `training_plan_id`, `completion_status`, or `completed_workout_session_id`. `Idempotency-Key` required. | `201`: `database_revision` and `records`: the plan, then its sessions. |
+| `POST /v1/athletes/{id}/grant-offers` | Controller | `access`: category permissions (section 8.1), and/or `permissions`: 3.0.0 names, which convert with the same reach (section 8.2). `client_id` (the app the coach must use), optional `ends_at`, optional `confirm_restricted` (every restricted category in `access`), optional `copy_from_grant` (start from another coach's grant), optional `coach_label`, optional `valid_seconds`. | `201`: `code`, `expires_at`, `permissions` (the 3.0.0 names the offer fully holds), `access`, `ends_at`, `client_id`. An offer lasts 7 days unless `valid_seconds` says otherwise, from 60 seconds to 30 days. A restricted category without its confirmation, a private category without an end date, and `account_identity` get `422 refused`. A repeat makes a second offer; cancel the one you do not use. |
+| `GET /v1/athletes/{id}/grant-offers/pending` | Controller | None | `offers`: each offer that nobody accepted and that has not expired, with `offer_id`, `permissions`, `access`, `ends_at`, `client_id`, `coach_label`, `created_at`, and `expires_at`. The code is never shown again. |
+| `DELETE /v1/athletes/{id}/grant-offers/{offer_id}` | Controller | None | `cancelled` (the offer ID). An offer that is unknown, already accepted, or for another record gets `404 not_found`. |
+| `GET /v1/athletes/{id}/grants` | Controller | None | `grants`, revoked ones and service grants included. Each has `grant_id`, `resource_id`, `coach_principal_id`, `client_id`, `permissions`, `access`, `ends_at`, `recipient_kind`, `coach_label`, `created_at`, `revoked_at`, and, for a service, `providers` and `single_athlete`. |
+| `DELETE /v1/athletes/{id}/grants/{grant_id}` | Controller | None | `revoked` (the grant ID) and `access_epoch`. A grant that is unknown or already revoked gets `404 not_found`. |
+| `PUT /v1/athletes/{id}/grants/{grant_id}/permissions` | Controller | `permissions`: the 3.0.0 names to keep. Each must already be in the grant. | `grant` and `access_epoch`. Only the categories the kept names cover stay. A name the grant does not hold gets `422 refused`; adding one needs a new offer. A coach write already waiting fails. |
+| `PUT /v1/athletes/{id}/grants/{grant_id}/access` | Controller | `access`, optional `ends_at`. | `grant` and `access_epoch`. Nothing may widen: a higher level, another operation, a wider window, a later end date, or no end date where there was one gets `422 refused`. |
+| `POST /v1/athletes/{id}/service-grants` | Controller | `client_id` (a service in `service_clients`), `access` (categories with `add`, and `change` and `delete` where the provider can send a newer version or a deletion), `providers`, optional `single_athlete`, optional `label`. | `201`: the grant. `data_freshness` is added. A permission with `read` gets `422 refused`. Garmin needs `single_athlete` (section 8.5). |
+| `GET /v1/athletes/{id}/service-grants` | Controller | None | `grants`: the active service grants, with the providers each service fetches. `ath sync` reads it (D356). |
+| `GET /v1/athletes/{id}/access-review` | Controller | None | `due_at`, `reviewed_at`, and who can see what: active `grants` and connected `apps` (section 8.6). |
+| `POST /v1/athletes/{id}/access-review` | Controller | Optional `revoke_grants` and `disconnect_apps`. An empty body is allowed. | The review, after revoking and disconnecting. The next review is due a year later. |
+| `GET /v1/athletes/{id}/access-log?from=<day>&to=<day>` | Controller | Both optional: the default is the last 90 days. | `entries`: reads counted by recipient, client, category, and day, newest day first (section 8.7). |
+| `GET /v1/athletes/{id}/notices` | Controller | None | `notices`, newest first: a coach's change or withdrawal, and a guardian's setup when control passes. |
+| `POST /v1/athletes/{id}/guardian-invitations` | Owner | `birth_date`, optional `valid_seconds`. | `201`: `code`, `expires_at`, `control_passes_on`. The birth date is used once and not kept. An athlete already at `guardian_age` gets `422 refused`. A repeat makes a second invitation. |
+| `POST /v1/guardian-invitations/accept` | Signed in | `code` | The guardian, with `control_passes_on`. A code that is unknown, used, expired, or the caller's own gets `404 not_found`. |
+| `GET /v1/athletes/{id}/guardians` | Controller | None | `guardians`, past and present. |
+| `GET /v1/athletes/{id}/apps` | Controller | None | `apps`: each app the owner has used with this record, with `client_id`, `state` (`connected` or `disconnected`), `connected_at`, `last_used_at` (updated at most once an hour), `disconnected_at`, `this_app`, `main`, `access` (what was approved), `requested`, `requested_at`, and `approved_at`. Coach apps are not listed here; they appear in the grants. |
+| `PUT /v1/athletes/{id}/app-request` | Owner through any app | `access`: the categories the app asks for. | The app. Nothing changes until the athlete approves. A private category gets `422 refused`. |
+| `PUT /v1/athletes/{id}/apps/{client_id}/access` | Controller | `access`, optional `confirm_restricted`. | The app, with what it may now see and do. The athlete may trim the request. |
+| `PUT /v1/athletes/{id}/apps/{client_id}/main` | Controller | None | The app, now a main app with the whole record. |
+| `DELETE /v1/athletes/{id}/apps/{client_id}/main` | Controller | None | The app, no longer a main app. The last connected main app gets `422 refused`. |
+| `DELETE /v1/athletes/{id}/apps/{client_id}` | Controller | None. Percent-encode the client ID. | `app` and `access_epoch`. The app's next request for this record gets `403 app_disconnected`, and an owner write from it that is already waiting fails. Disconnecting the record's last connected main app gets `422 refused`. A repeat gives the same answer. An app this record never used gets `404 not_found`. |
+| `PUT /v1/athletes/{id}/apps/{client_id}` | Controller | None | `app`, connected again. An app this record never used gets `404 not_found`. A disconnected app cannot connect itself: it gets `403 app_disconnected`. |
+| `POST /v1/grant-offers/accept` | Signed in, through the app the offer names | `code` | `grant`. A code that is unknown, used, cancelled, expired, for another app, or the caller's own offer gets `404 not_found`. A service gets `403 permission_denied`. |
 
-The host writes the authorship of notes and programming. The author is
+### 7.6 Recipient and coach routes
+
+The recipient routes serve the owner through any app, a coach, and a service. Every
+record, revision, and reading they return goes through the core filter (D340): a part
+the caller may not see is left out, so a filtered record can lack a field the full
+record requires. Reads are counted in the access log (section 8.7).
+
+| Method and path | Who | Request | Response |
+|---|---|---|---|
+| `GET /v1/athletes/{id}/access` | Recipient | None | `role`, `recipient_kind`, `full` (true for a main app), `permissions`, `ends_at`. |
+| `GET /v1/athletes/{id}/freshness` | Recipient | None | `categories`: each category the caller may see at any level, with `last_arrived_at`; and `connections`: each provider a service fetches, with `state` (`working`, `needs_reconnecting`, or `failing`) and `reason`. No device names. Connections are shown to the owner, apps, services, and coaches with `data_freshness`. |
+| `GET /v1/athletes/{id}/shared/records?record_type=<type>&limit=<n>&after=<next>` | Recipient | All optional. | `records`: current records the caller may see, oldest first, each filtered. `next` is the value to send as `after`, or null on the last page. |
+| `GET /v1/athletes/{id}/shared/records/{record_id}` | Recipient | None | `record` and `revisions`, each filtered. A record the caller may not see gets `404 not_found`. |
+| `GET /v1/athletes/{id}/shared/recordings/{record_id}` | Recipient | None | `record_id`, `revision`, `start_at`, `offsets_ms`, `values`, when the caller may see the recording. |
+| `POST /v1/athletes/{id}/shared/records` | Recipient | `record_type`, `data`, optional `record_id`, and, for a service, `tool_version`. A coach leaves out `authorship` except `authorship.evidence`; the host writes the rest. `Idempotency-Key` required. | `201`: `database_revision` and `records`. A write outside the caller's categories or operations gets `403 permission_denied` (section 8.3). |
+| `POST /v1/athletes/{id}/shared/records/{record_id}/corrections` | Recipient | `expected_revision`, `data`, and, for a service, `tool_version`. `Idempotency-Key` required. | `database_revision` and `records`. A coach changes only what they wrote, and the owner is told. A service changes only what it added. |
+| `POST /v1/athletes/{id}/shared/records/{record_id}/withdrawal` | Coach | `expected_revision`. `Idempotency-Key` required. | A new revision with status `cancelled`. Every version is kept, and the owner is told. |
+| `POST /v1/athletes/{id}/shared/records/{record_id}/deletion` | Recipient | `expected_revision`, and, for a service, `tool_version`. `Idempotency-Key` required. | A service deletes only what it added; an app needs `delete` on the category. A coach withdraws instead. |
+| `PUT /v1/athletes/{id}/connections/{provider}` | Service | `state`, optional `reason`. | The connection as stored. The provider must be named in the service's grant. |
+| `GET /v1/roster` | Signed in | None | `athletes`: each record that granted the caller access through this app, with `athlete_id`, `display_name`, `permissions`, `access`, `ends_at`, and `grant_id`. |
+| `GET /v1/athletes/{id}/workouts?limit=<n>&after=<next>` | Coach with `completed_workouts` | Both parameters optional. `after` is a `next` value from an earlier page. | `workouts`, newest start first, each with exactly `record_id`, `revision`, `start_at`, `end_at`, and `activity_type`. `next` is the value to send as `after` for the next page, or null on the last page. Treat it as opaque. A workout deleted between pages does not end the list early. |
+| `GET /v1/athletes/{id}/workouts/{record_id}` | Coach with `completed_workouts` | None | `record`: the workout, filtered, and `recordings`: each of its device recordings the coach may see, with `record_id`, `revision`, `quantity`, `unit`, `start_at`, `end_at`, and `reading_count`. A route needs `location`. |
+| `GET /v1/athletes/{id}/recordings/{record_id}` | Coach | None | `record_id`, `revision`, `start_at`, `offsets_ms`, and `values`: the current readings. A recording the coach may not see, such as all-day heart rate without `continuous_heart` or a route without `location`, gets `403 permission_denied`. |
+| `GET /v1/athletes/{id}/problem-reports` | Coach with `injury_illness` | None | `records`: current injury and illness reports, oldest first, filtered. |
+| `GET /v1/athletes/{id}/training-setup` | Coach with `planned_workouts`, `goals_and_events`, or `training_performance` | None | `records`: current goals, events, intensity references, training plans, planned sessions, and saved calculation results the coach may see, oldest first. A saved calculation shows only when the coach may see every input (D341). |
+| `POST /v1/athletes/{id}/programming` | Coach with `add` on the record's category | `record_type`: `intensity_reference`, `event`, or `approval`; `data` without `authorship`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. An approval may name only training plans and planned sessions; anything else gets `422 refused`. |
+| `POST /v1/athletes/{id}/notes` | Coach with `add` on `coaching_notes` | `note`, optional `title`, `applies_from`, `applies_to`, and `evidence`: a list of `record_id` and `revision`. `Idempotency-Key` required. | `201`: `database_revision` and `records`. Each evidence item must be the current revision of a workout the coach may see. |
+| `POST /v1/athletes/{id}/programs` | Coach with `add` on `planned_workouts` | `plan`: training plan data. `sessions`: a list of planned session data. Neither may contain `authorship`. A session may not contain `training_plan_id`, `completion_status`, or `completed_workout_session_id`. `Idempotency-Key` required. | `201`: `database_revision` and `records`: the plan, then its sessions. |
+
+The host writes the authorship of a coach's records. The author is
 `{"author_type": "coach", "coach": <name>, "coach_id": <coach_id>}` (D255). The name
 is the `coach_label` the athlete gave in the offer, or else the coach's `name` claim,
-or else `Coach`. Sessions are linked to the new plan and start as `planned`.
+or else `Coach`. Another coach sees the record without that name: another person's
+name is `account_identity`, which is never shared. Sessions are linked to the new
+plan and start as `planned`.
 
 ### 7.7 Move routes
 
@@ -961,50 +1013,157 @@ version to keep (D91). The library's `package::sync` module does all of this.
 
 ## 8. Grants and revocation
 
-The athlete decides who sees what (D262).
+The athlete decides who sees what (D262, D339). The owner always sees the whole
+record. Everything a coach, an app, or a service reads goes through one filter in the
+core, the same one `ath export --share` and the npm client use (D340).
 
-1. The owner makes an offer for one app, with the permissions they choose. No
-   permission is chosen by default.
-2. The owner gives the code to the coach, outside the host.
+### 8.1 What a permission says
+
+A permission answers five questions:
+
+| Question | Answer |
+|---|---|
+| Who | One named person, an app, or a service. There are no teams. |
+| What | A data category. [`docs/data-categories.md`](data-categories.md) lists every category and where each part of every record belongs. |
+| How much detail | `status` (only whether data exists and when it last arrived), `summary` (one value per day or per session), or `detail` (every reading). Each level includes the ones before it. |
+| What they may do | `read`, `add`, `change`, or `delete`. |
+| When | A data window (`window_start`, `window_end`) and an end date (`ends_at`). |
+
+In JSON, one category permission is
+`{ "category": "completed_workouts", "detail": "summary", "operations": ["read"] }`,
+with an optional `window_start`, `window_end`, and `ends_at`.
+
+Each category has a default sharing level for coaches:
+
+| Level | Meaning |
+|---|---|
+| Allowed | On by default when sharing with a coach. The athlete can switch it off. |
+| Optional | Off by default, shown in the main list. |
+| Restricted | Off by default. An offer must list it in `confirm_restricted`; apps show the one line on what it reveals first. |
+| Private | Shared only with one named person, with an end date on the category. Never offered to apps or services. |
+| Never shared | `account_identity`. |
+
+Anything the classification does not name is unclassified and never shared: a
+supplied field, an extension, or a summary name that the table does not list (D340).
+Free text is `personal_notes`, which is private (D342). A record built from other
+records, such as a saved calculation, shows only when the recipient may see every
+input's category (D341). A link to a record the recipient cannot see is left out.
+
+### 8.2 Coaches
+
+1. The athlete makes an offer for one app, with the categories they choose. Nothing is
+   chosen by default; apps can start from the Allowed list or from another coach's
+   grant (`copy_from_grant`).
+2. The athlete gives the code to the coach, outside the host.
 3. The coach signs in through the named app and accepts the code. The code works
    once. A coach cannot accept their own offer.
 4. The coach sees the athlete in `/v1/roster` for that app.
 
-The owner can list the offers nobody has accepted yet and cancel one (section 7.5). The
-code itself is shown only once, when the offer is made.
+The athlete can list the offers nobody has accepted yet and cancel one (section 7.5).
+The code itself is shown only once, when the offer is made.
 
-What each permission allows:
+Offers and grants still accept the seven 3.0.0 permission names (D348). Each converts
+to categories with the same reach and an all-history window. Grants made before 3.2.0
+convert the same way when the host upgrades its directory.
 
-| Permission | Allows | Does not allow |
-|---|---|---|
-| `read_workout_summaries` | Listing current workouts: record ID, revision, start, end, and activity type. | Routes, descriptions, samples, source IDs, reports, attachments, extensions, full record JSON. |
-| `read_workout_details` | One workout's full data and its device recordings with their readings (3.0.0). | Its GPS route and position recordings, without `read_gps_routes`. |
-| `read_gps_routes` | With `read_workout_details`: a workout's `route` and its position recordings (3.0.0). | Anything else. |
-| `read_injury_illness_reports` | Current injury and illness reports (3.0.0). | Other athlete reports, such as soreness, mood, or notes. |
-| `read_training_setup` | Current goals, events, intensity references, plans, planned sessions, and saved calculation results (3.0.0). | Workouts, reports, measurements. |
-| `add_coach_notes` | Adding a coaching note with an optional title and dates. Evidence may name only workouts the read permission shows. | Reading notes, correcting, deleting. |
-| `add_programming` | Creating a training plan with its planned sessions in one request; and, from 3.0.0, an intensity reference, an event, or an approval of a plan or planned session. | Personal records, completion, links to completed workouts, editing existing plans, approving anything else, deleting. |
+| 3.0.0 permission | Categories |
+|---|---|
+| `read_workout_summaries` | `completed_workouts` summary, read |
+| `read_workout_details` | `completed_workouts` summary and `workout_streams` detail, read: the recordings that belong to a workout |
+| `read_gps_routes` | `location` detail, read |
+| `read_injury_illness_reports` | `injury_illness` detail, read |
+| `read_training_setup` | `planned_workouts`, `goals_and_events`, and `training_performance` detail, read |
+| `add_coach_notes` | `coaching_notes` summary, add |
+| `add_programming` | `planned_workouts`, `goals_and_events`, and `training_performance` detail, add |
 
-The athlete approves the set in the offer and can switch any permission off later
-with `PUT /v1/athletes/{id}/grants/{grant_id}/permissions` (D315). Switching one off
-raises the access epoch, as revocation does. Adding a permission needs a new offer.
+Free text, which 3.0.0 workout details showed, now needs `personal_notes`.
 
-The owner keeps every other right: full reads, export, corrections, imports, deletion,
-erasure, and grants. A coach cannot correct, delete, or export the athlete's history.
-Notes and plans keep their coach author after the grant ends.
+### 8.3 What a coach may write
 
-**Revocation.** `DELETE /v1/athletes/{id}/grants/{grant_id}` marks the grant revoked
-and raises the access epoch, a counter kept inside the athlete's own database. Every
-coach request checks the grant first. A coach write also records the epoch it saw,
-and commits only if the epoch is still the same, in the same transaction as the
-change. So:
+A coach adds coaching notes, training plans, planned sessions, approvals, events,
+and intensity references, with `add` on the record's category (D255, D347). A coach
+changes or withdraws only what they wrote. Every version is kept, and the athlete is
+told through the notices. A coach never touches measured data or athlete reports,
+and never deletes: a withdrawal saves a revision with status `cancelled`. Notes and
+plans keep their coach author after the grant ends.
 
-- a coach request that starts after the revocation gets `404 not_found`;
-- a coach write that was already waiting when the revocation happened gets
-  `409 stale` and writes nothing.
+### 8.4 Apps
 
-Data already sent to the coach cannot be recalled. To change coach, revoke the old
-grant and make a new offer. The record does not move (D267).
+The app that creates a record is its first main app, and every app connected before
+3.2.0 is a main app (D343). A main app has the whole record. Another app the owner
+signs in with reads only what the athlete approved:
+
+1. The app asks for the categories it needs with `PUT /v1/athletes/{id}/app-request`.
+   Private categories are never offered to an app.
+2. The athlete approves the list, or trims it, from a main app with
+   `PUT /v1/athletes/{id}/apps/{client_id}/access`.
+3. The app reads through the recipient routes, and writes as the athlete within its
+   categories and operations.
+
+Until then the app sees only data freshness. The athlete can mark more than one app
+as a main app, and the last connected main app keeps the mark.
+
+### 8.5 Services
+
+A service, such as a sync service, signs in as itself: a client named in
+`service_clients` (D344). The athlete grants it `add` on the categories its providers
+supply, for the providers it names. The host adds `data_freshness`. A service:
+
+- adds measured data only in its categories;
+- changes or deletes only records it added, when the provider sends a newer version
+  or a deletion;
+- reads nothing but data freshness, and reports each provider connection's state;
+- never owns a record and never accepts an offer.
+
+Garmin's personal-key terms limit a key to tools the account holder uses for their
+own purposes, so a service grant for Garmin needs `single_athlete` (D354). A provider
+a service fetches is not switched on for `ath sync` (D356).
+
+### 8.6 Windows, end dates, and the yearly review
+
+A new category permission covers the 90 days before the grant plus everything new,
+unless the offer names a window (D345). The athlete can narrow a window or set an
+earlier end date with `PUT /v1/athletes/{id}/grants/{grant_id}/access`; widening needs
+a new offer. A grant can end on a date; a private category always has one.
+
+Once a year after the oldest access in force, or after the last review, the review
+is due. `GET /v1/athletes/{id}` tells the owner when. Apps show who can see what from
+`GET /v1/athletes/{id}/access-review` and can remove anyone in the same request that
+marks the review done.
+
+### 8.7 The access log
+
+Each recipient read is counted by recipient, client, category, and day. The owner
+reads the counts with `GET /v1/athletes/{id}/access-log`. Only counts are kept, never
+what was read. The owner's own reads are not counted.
+
+### 8.8 Guardians
+
+A record can name a guardian (D346). The owner invites them with the athlete's birth
+date; the host keeps only the day control passes, `guardian_age` years after it. Until
+that day the guardian makes offers, approves apps and services, and revokes them, and
+the athlete's own attempt gets `403 guardian_control`. A guardian reads no records. On
+that day control passes to the athlete, and the notices list everything set up so far.
+
+Operators must follow the law that applies to them on children's data, including
+the age of consent and whether a guardian is required. Set `guardian_age` to match.
+
+### 8.9 Revocation
+
+`DELETE /v1/athletes/{id}/grants/{grant_id}` marks the grant revoked and raises the
+access epoch, a counter kept inside the athlete's own database. Every recipient
+request checks the grant first. A write also records the epoch it saw, and commits
+only if the epoch is still the same, in the same transaction as the change. So:
+
+- a request that starts after the revocation gets `404 not_found`;
+- a write that was already waiting when the revocation happened gets `409 stale` and
+  writes nothing.
+
+Narrowing a grant, disconnecting an app, removing a main-app mark, and approving an
+app raise the epoch too. Every change takes effect on the next request (D262).
+
+Data already sent cannot be recalled. To change coach, revoke the old grant and make
+a new offer. The record does not move (D267).
 
 ## 9. Moving a record to another host
 
@@ -1179,7 +1338,8 @@ not rely on Litestream for these databases yet.
 
 ### 10.8 Upgrading: `ath-host migrate`
 
-A host of this version writes SQL step 8. A 2.1.3 host wrote step 7. A host that
+A host of this version writes SQL step 10. A 3.1.0 host wrote step 9, a 3.0.0 host
+step 8, and a 2.1.3 host step 7. A host that
 meets a database at an older step refuses requests for that record with
 `500 internal`, and its log names the record and says to run `migrate`. Run it once
 after you install the new version, before you start serving:
@@ -1199,12 +1359,16 @@ What it keeps in `<folder>/<athlete id>/` before it changes anything:
   server database, checked row for row against the server. The host then migrates a
   second copy with the library, checks it with the database check, and exports the
   complete package from it with every attachment file from the bucket, as
-  `athlete-step-8.zip`. If the copy, the check, or the export fails, the server is
+  `athlete-step-10.zip`. If the copy, the check, or the export fails, the server is
   not changed. The server is then migrated in one transaction, with foreign keys
   off and checked before the commit, and compared row for row with the migrated
-  copy.
+  copy. The copy runs the SQL files alone, as the server does. Last, routes stored
+  inside workouts move into position recordings (D350) as one ordinary write, which
+  reaches the server as every remote write does. The printed line says how many
+  routes moved. The package keeps routes inside their workouts, where they stay
+  valid; importing it moves them.
 
-A record already at step 8 is left alone, so running `migrate` again is safe. To
+A record already at this step is left alone, so running `migrate` again is safe. To
 undo a remote migration, use the provider's restore to the time you noted (section
 10.5), or load `server-step-7.ath.sqlite` into the database with the server's own
 tools. Then run the earlier host version. To undo in directory mode, put
@@ -1313,7 +1477,7 @@ record with your own access checks, as `ath-host` does with grants.
 ### 13.3 Edge platform databases
 
 Storing records in edge platform databases, such as Cloudflare D1 or Durable Objects,
-is not supported in 3.0.0 or 3.1.0 (D316). A study follows (#61). A builder who tries should:
+is not supported in 3.0.0, 3.1.0, or 3.2.0 (D316). A study follows (#61). A builder who tries should:
 
 - use a store with a real transaction for each athlete's database;
 - keep the version in the metadata table, as a libSQL server needs (D258);

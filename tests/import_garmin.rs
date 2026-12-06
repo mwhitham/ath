@@ -12,7 +12,7 @@ mod route_support;
 
 use athleticstandard::import::{self, ImportOptions, SharedImport};
 use athleticstandard::json::Value;
-use athleticstandard::model::{Machine, RecordData, RecordType, Sport};
+use athleticstandard::model::{Machine, ReadingValue, RecordData, RecordType, RecordingQuantity, Sport};
 use athleticstandard::runtime::garmin_pull;
 use athleticstandard::store::read::ListOptions;
 use athleticstandard::store::Store;
@@ -40,6 +40,135 @@ fn strings(value: &Value, field: &str) -> Vec<String> {
 
 fn revisions(store: &Store, record_id: &str) -> usize {
     store.revisions(record_id).unwrap().len()
+}
+
+/// A recording's data, readings as (offset, value), and import keys.
+fn recording(
+    store: &Store,
+    record_id: &str,
+) -> (athleticstandard::model::DeviceRecordingData, Vec<(u64, ReadingValue)>, Vec<String>) {
+    let RecordData::DeviceRecording(data) = store.get_record(record_id).unwrap().unwrap().data else {
+        panic!("{record_id} is not a recording")
+    };
+    let readings = store
+        .recording_readings(record_id, None)
+        .unwrap()
+        .into_iter()
+        .map(|reading| (reading.offset_ms, reading.value))
+        .collect();
+    let keys = direct(store.path())
+        .prepare("SELECT match_key FROM record_import_keys WHERE record_id = ?1")
+        .unwrap()
+        .query_map([record_id], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    (data, readings, keys)
+}
+
+/// A GPX route is a position recording linked to its workout, with an
+/// altitude recording from `<ele>`, one recording per UTC offset, and its
+/// splits and climb on the workout (D349–D351). Values no recording holds are
+/// left out with a line. The points are invented.
+#[test]
+fn a_gpx_route_is_stored_as_position_and_altitude_recordings() {
+    let directory = TempDir::new();
+    let mut store = new_store(directory.path());
+    let file = directory.path().join("hill.gpx");
+    // Northward at 5 m a second, climbing 2 m every 10 seconds. The offset
+    // changes from -05:00 to -06:00 at 07:00 UTC, as it does where daylight
+    // saving time ends then.
+    let mut points = String::new();
+    for index in 0..60u32 {
+        let utc = 6 * 3600 + 55 * 60 + index * 10;
+        let (offset, local) = if index < 30 { ("-05:00", utc - 5 * 3600) } else { ("-06:00", utc - 6 * 3600) };
+        let time = format!("2026-11-01T{:02}:{:02}:{:02}{offset}", local / 3600, local / 60 % 60, local % 60);
+        points.push_str(&format!(
+            "<trkpt lat=\"{:.6}\" lon=\"-105.0\"><ele>{}</ele><time>{time}</time><course>12.5</course><hdop>1.2</hdop></trkpt>\n",
+            40.0 + f64::from(index) * 50.0 / 111_195.0,
+            1600 + index * 2
+        ));
+    }
+    std::fs::write(&file, format!("<gpx><trk><name>Invented hill</name><trkseg>\n{points}</trkseg></trk></gpx>"))
+        .unwrap();
+    let report = import_shared(&mut store, &file, SharedImport::Garmin, &step_time(0));
+    assert!(strings(&report, "understood").contains(&"altitude".to_string()));
+    assert_eq!(
+        strings(&report, "left_out"),
+        ["hill.gpx: left out 120 route point values that no recording holds: course, hdop"]
+    );
+    let record_ids = ids(&report);
+    assert_eq!(record_ids.len(), 5, "the workout, then position and altitude for each offset");
+    let RecordData::WorkoutSession(workout) = store.get_record(&record_ids[0]).unwrap().unwrap().data else {
+        panic!("not a workout")
+    };
+    assert!(workout.route.is_none());
+    let splits = workout.segments.as_ref().unwrap();
+    assert_eq!(splits.iter().map(|split| split.label.as_str()).collect::<Vec<_>>(), ["km 1", "km 2", "km 3 (partial)"]);
+    let climb = workout.source_reported_summaries.iter().find(|summary| summary.summary_type == "elevation_gain");
+    assert_eq!(climb.map(|summary| summary.standard_value), Some(118.0));
+
+    let (first, readings, keys) = recording(&store, &record_ids[1]);
+    assert_eq!(first.quantity, RecordingQuantity::Position);
+    assert_eq!(first.workout_session_id.as_deref(), Some(record_ids[0].as_str()));
+    assert_eq!(first.start_at, "2026-11-01T06:55:00.000Z");
+    assert_eq!(first.input_start_timestamp.timestamp_text.as_deref(), Some("2026-11-01T01:55:00-05:00"));
+    assert_eq!(first.input_start_timestamp.utc_offset_text.as_deref(), Some("-05:00"));
+    assert_eq!(readings.len(), 30);
+    assert_eq!(readings[1].0, 10_000);
+    assert_eq!(keys, ["hill.gpx:recording:position"]);
+    let (altitude, readings, keys) = recording(&store, &record_ids[2]);
+    assert_eq!((altitude.quantity, altitude.unit.as_str()), (RecordingQuantity::Altitude, "m"));
+    assert_eq!(readings[0], (0, ReadingValue::Number(1600.0)));
+    assert_eq!(keys, ["hill.gpx:recording:altitude"]);
+    let (second, readings, keys) = recording(&store, &record_ids[3]);
+    assert_eq!(second.quantity, RecordingQuantity::Position);
+    assert_eq!(second.start_at, "2026-11-01T07:00:00.000Z");
+    assert_eq!(second.input_start_timestamp.timestamp_text.as_deref(), Some("2026-11-01T01:00:00-06:00"));
+    assert_eq!(readings.len(), 30);
+    assert_eq!(keys, ["hill.gpx:recording:position:2"]);
+    assert_eq!(recording(&store, &record_ids[4]).2, ["hill.gpx:recording:altitude:2"]);
+
+    // The same file again matches every record and writes nothing.
+    let revision = store.database_revision().unwrap();
+    let again = import_shared(&mut store, &file, SharedImport::Garmin, &step_time(1));
+    assert_eq!(ids(&again), record_ids);
+    assert_eq!(store.database_revision().unwrap(), revision);
+}
+
+/// An activity's `route` list becomes a position recording too.
+#[test]
+fn an_activity_json_route_is_stored_as_a_position_recording() {
+    let directory = TempDir::new();
+    let mut store = new_store(directory.path());
+    let file = directory.path().join("activity.json");
+    let activity = serde_json::json!({
+        "activityId": 9101,
+        "activityName": "Invented track",
+        "startTimeGMT": "2026-03-04T15:00:00.000Z",
+        "duration": 60,
+        "route": [
+            { "recorded_at": "2026-03-04T15:00:00.000Z", "latitude_deg": 10.0, "longitude_deg": 20.0 },
+            { "recorded_at": "2026-03-04T15:00:30.000Z", "latitude_deg": 10.001, "longitude_deg": 20.0 }
+        ]
+    });
+    std::fs::write(&file, activity.to_string()).unwrap();
+    let report = import_shared(&mut store, &file, SharedImport::Garmin, &step_time(0));
+    assert!(strings(&report, "understood").contains(&"route".to_string()));
+    let record_ids = ids(&report);
+    assert_eq!(record_ids.len(), 2);
+    let RecordData::WorkoutSession(workout) = store.get_record(&record_ids[0]).unwrap().unwrap().data else {
+        panic!("not a workout")
+    };
+    assert!(workout.route.is_none());
+    let (route, readings, keys) = recording(&store, &record_ids[1]);
+    assert_eq!(route.quantity, RecordingQuantity::Position);
+    assert_eq!(route.workout_session_id.as_deref(), Some(record_ids[0].as_str()));
+    // The list wrote no time text, so the recording says the route kept no offset.
+    assert_eq!(route.input_start_timestamp.timestamp_text.as_deref(), Some("2026-03-04T15:00:00.000Z"));
+    assert_eq!(route.input_start_timestamp.utc_offset_text, None);
+    assert_eq!(readings, [(0, ReadingValue::Position(10.0, 20.0)), (30_000, ReadingValue::Position(10.001, 20.0))]);
+    assert_eq!(keys, ["9101:recording:position"]);
 }
 
 #[test]
@@ -122,9 +251,11 @@ fn a_deleted_garmin_workout_is_left_out() {
 fn shared_fixtures_match_the_retained_import_baseline() {
     let root = import_support::repository_root().join("tests/fixtures/import-baseline");
     let compare = |store: &Store, file: &str| {
-        // A FIT file's readings are recordings in 3.0.0; `fit_fold` puts them back.
+        // A FIT file's readings are recordings in 3.0.0, and a GPX route's are
+        // in 3.2.0; `fit_fold` and `route_fold` put them back.
         let connection = direct(store.path());
-        let snapshot = baseline::read_snapshot(&connection).with_fit_as_2_1_0(&connection);
+        let snapshot =
+            baseline::read_snapshot(&connection).with_keyed_routes_as_2_1_0(&connection).with_fit_as_2_1_0(&connection);
         let expected = std::fs::read_to_string(root.join(file)).unwrap();
         assert_eq!(baseline::comparison_string(&snapshot, Some("field_basis")), expected, "{file}");
         let basis = std::fs::read_to_string(root.join("field-basis").join(file)).unwrap();
@@ -221,13 +352,46 @@ fn garmin_and_strava_imports_keep_their_meaning() {
     let strava = import_shared(&mut store, &exports().join("strava"), SharedImport::Strava, &step_time(2));
     assert!(strings(&strava, "preserved").contains(&"Gear".to_string()));
     assert!(strings(&strava, "understood").contains(&"route".to_string()));
-    assert_eq!(ids(&strava).len(), 1);
-    let ride = store.get_record(&ids(&strava)[0]).unwrap().unwrap();
+    // The ride and the position recording its GPX route became (D349).
+    assert_eq!(ids(&strava).len(), 2);
+    let ride_id = ids(&strava)[0].clone();
+    let ride = store.get_record(&ride_id).unwrap().unwrap();
     let RecordData::WorkoutSession(ride) = &ride.data else { panic!("not a workout") };
+    assert!(ride.route.is_none());
+    // The route's one partial kilometre is the ride's split (D351).
     assert_eq!(
         athleticstandard::json::to_value(&ride.field_basis),
-        serde_json::json!({ "activity_type": "provider_label", "value": "provider", "machine": "source" })
+        serde_json::json!({
+            "activity_type": "provider_label",
+            "value": "provider",
+            "route_summaries": "calculated_on_import",
+            "machine": "source"
+        })
     );
+    let splits = ride.segments.as_ref().unwrap();
+    assert_eq!(splits.len(), 1);
+    assert_eq!(splits[0].label, "km 1 (partial)");
+    let route = store.get_record(&ids(&strava)[1]).unwrap().unwrap();
+    let RecordData::DeviceRecording(route) = &route.data else { panic!("not a recording") };
+    assert_eq!(route.quantity, RecordingQuantity::Position);
+    assert_eq!(route.workout_session_id.as_deref(), Some(ride_id.as_str()));
+    assert_eq!(route.start_at, "2026-01-03T16:00:00.000Z");
+    assert_eq!(route.input_start_timestamp.utc_offset_text.as_deref(), Some("Z"));
+    let readings = store.recording_readings(&ids(&strava)[1], None).unwrap();
+    let positions: Vec<(u64, ReadingValue)> =
+        readings.iter().map(|reading| (reading.offset_ms, reading.value)).collect();
+    assert_eq!(
+        positions,
+        [(0, ReadingValue::Position(40.0, -105.0)), (2000, ReadingValue::Position(40.001, -105.001))]
+    );
+    let keys: Vec<String> = direct(store.path())
+        .prepare("SELECT match_key FROM record_import_keys WHERE record_id = ?1")
+        .unwrap()
+        .query_map([&ids(&strava)[1]], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(keys, ["2002:recording:position"]);
     // A Strava ride does not say whether it was on a trainer.
     assert_eq!((ride.sport, ride.machine), (Some(Sport::Cycling), Some(Machine::Unknown)));
     // Garmin and Strava stay two sources.

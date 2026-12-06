@@ -21,6 +21,12 @@
 //! - Activity columns, breathing disturbance, and cardiovascular age are not
 //!   stored. Each present value is counted as skipped. A `met` cell counts even
 //!   when it holds JSON instead of a number.
+//! - Oura's current membership export has one semicolon CSV per API model, each
+//!   with an `id` column, a `score` column, and nested objects as JSON text
+//!   (D359). Its readiness score and contributors, sleep score and
+//!   contributors, and SpO2 average are stored. A recognised file whose filled
+//!   columns made no record, such as daily resilience or cardiovascular age, is
+//!   counted in the preview, so nothing is dropped silently.
 //!
 //! These are the rules of `crates/ath-core/src/oura.rs` and the Oura branch of
 //! `src/db/provider-import.ts` in 2.1.0.
@@ -122,7 +128,7 @@ impl ProviderReader for OuraReader {
     fn read(&self, export: &DetectedExport, sink: &mut CandidateSink<'_>) -> Result<()> {
         let files = detect::read_csv_bundle(export)?;
         let source_id = sink.export_source("Oura", "oura", None);
-        let mut reader = Reader { sink, source_id };
+        let mut reader = Reader { sink, source_id, added: 0 };
         for (name, text) in &files {
             let rows = csv::parse_csv(text);
             if rows.is_empty() {
@@ -138,6 +144,8 @@ impl ProviderReader for OuraReader {
 struct Reader<'s, 'a> {
     sink: &'s mut CandidateSink<'a>,
     source_id: String,
+    /// Records added so far, so a file that added none can be counted.
+    added: u64,
 }
 
 /// The provider days one row can carry, by period type.
@@ -168,6 +176,8 @@ struct Placed {
 impl Reader<'_, '_> {
     fn rows(&mut self, name: &str, rows: &[Row]) -> Result<()> {
         let mut used = 0;
+        let added_before = self.added;
+        let mut rows_with_values = 0;
         let portal = detect_portal(rows);
         for row in rows {
             let bedtime_start_text = cell(row, &["bedtime_start", "Bedtime Start"]);
@@ -186,6 +196,13 @@ impl Reader<'_, '_> {
                 continue;
             };
             used += 1;
+            if row_has_values(row) {
+                rows_with_values += 1;
+            }
+            // The current membership export has one table per API model, each
+            // with an `id` column (D359). Its sleep table's contributors are
+            // stored; the older member-portal table keeps 2.1.0's behaviour.
+            let api_model = cell(row, &["id"]).is_some();
             let end_text = bedtime_end_text.as_deref();
 
             if let Some(spo2) = cell(row, &SPO2_COLUMNS) {
@@ -268,6 +285,13 @@ impl Reader<'_, '_> {
                             };
                             if CONTRIBUTORS.contains(&key.as_str()) {
                                 contributor_values.insert(key, number);
+                            } else if api_model
+                                && portal == Some("sleep_score")
+                                && SLEEP_CONTRIBUTORS.contains(&key.as_str())
+                            {
+                                let metric = format!("sleep_contributor_{key}");
+                                let at = Placement { anchor: &anchor, timestamp: None, period: days.sleep.clone() };
+                                self.score(&metric, number, at)?;
                             } else {
                                 self.sink.skip_count(&format!("{name}: contributor column {key}"), 1);
                             }
@@ -290,6 +314,11 @@ impl Reader<'_, '_> {
         }
         if used == 0 {
             self.sink.skip_count(&format!("{name}: no rows we could place"), 1);
+        } else if self.added == added_before && rows_with_values > 0 {
+            // A table Oura exports, such as daily resilience or cardiovascular
+            // age, whose filled columns made no record is counted, so nothing
+            // is dropped without a word (D359).
+            self.sink.skip_count(&format!("{name}: rows with values no record stores"), rows_with_values);
         }
         Ok(())
     }
@@ -320,6 +349,7 @@ impl Reader<'_, '_> {
             value: source_value(round2(value), unit, Some(&SourceInput::written(value, unit))),
             calculations: None,
         };
+        self.added += 1;
         self.sink.add(Candidate::new(
             RecordData::PointMeasurement(data),
             MatchKey::measured(RecordType::PointMeasurement, quantity.as_str(), &placed.key_anchor),
@@ -343,6 +373,7 @@ impl Reader<'_, '_> {
             recorded_at: placed.recorded_at,
             input_timestamp: placed.input_timestamp,
         };
+        self.added += 1;
         self.sink.add(Candidate::new(
             RecordData::ProviderScore(data),
             MatchKey::measured(RecordType::ProviderScore, metric, &placed.key_anchor),
@@ -393,6 +424,7 @@ impl Reader<'_, '_> {
             interruptions: None,
             stage_minutes: None,
         };
+        self.added += 1;
         self.sink.add(Candidate::new(
             RecordData::SleepSession(data),
             MatchKey::session(RecordType::SleepSession, &start_at),
@@ -562,6 +594,17 @@ fn portal_metric(keys: &[String]) -> Option<&'static str> {
         return Some("activity_score");
     }
     Some("readiness")
+}
+
+/// Columns that name or place a row rather than hold a value.
+const PLACING_COLUMNS: [&str; 6] = ["id", "day", "date", "summary_date", "timestamp", "period"];
+
+/// True when the row has a filled cell besides the columns that place it.
+fn row_has_values(row: &Row) -> bool {
+    row.iter().any(|(column, value)| {
+        let column = column.trim().to_lowercase();
+        !PLACING_COLUMNS.contains(&column.as_str()) && !value.trim().is_empty()
+    })
 }
 
 /// Milliseconds for an RFC 3339 time, or 0 when it cannot be read.

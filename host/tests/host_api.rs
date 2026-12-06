@@ -347,7 +347,17 @@ fn app_disconnection(host: &Host) {
     let id = create_athlete(host, &phone);
     let note = |text: &str| json!({ "record_type": "athlete_report", "data": report(text) });
 
-    // Two independently registered apps use the same record.
+    // Two independently registered apps use the same record. The second app reads
+    // only what the athlete approves until the athlete makes it a main app (D343).
+    let limited = call("POST", &athlete_url(host, &id, "/records"), &watch, Some(note("From the watch.")), Some("w-0"));
+    assert_eq!(
+        (limited.status, limited.json["error"]["code"].as_str()),
+        (403, Some("app_limited")),
+        "{}",
+        limited.json
+    );
+    let made_main = call("PUT", &athlete_url(host, &id, &format!("/apps/{TRAINING_APP}/main")), &phone, None, None);
+    assert_eq!((made_main.status, made_main.json["main"].as_bool()), (200, Some(true)), "{}", made_main.json);
     let first = call("POST", &athlete_url(host, &id, "/records"), &watch, Some(note("From the watch.")), Some("w-1"));
     assert_eq!(first.status, 201, "{}", first.json);
     let apps = call("GET", &athlete_url(host, &id, "/apps"), &phone, None, None);
@@ -408,7 +418,7 @@ fn app_disconnection(host: &Host) {
     assert_eq!(itself.status, 403);
 
     // The phone app still works. It cannot disconnect itself while it is the only
-    // connected app, so the athlete is never locked out.
+    // connected main app, so the athlete is never locked out.
     let still = call("POST", &athlete_url(host, &id, "/records"), &phone, Some(note("From the phone.")), Some("p-1"));
     assert_eq!(still.status, 201, "{}", still.json);
     let last = call("DELETE", &athlete_url(host, &id, &format!("/apps/{ATHLETE_APP}")), &phone, None, None);

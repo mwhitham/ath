@@ -273,3 +273,51 @@ fn a_bedtime_without_an_offset_is_not_read_in_local_time() {
     assert_eq!(point.recorded_at, None);
     assert_eq!(point.provider_reporting_periods.as_ref().unwrap()[0].provider_date.as_deref(), Some("2026-08-09"));
 }
+
+/// Issue 26 (D359): Oura's current membership export has one semicolon CSV
+/// per API model, a `score` column, and nested objects as JSON text. The
+/// readiness score and contributors, the sleep score and contributors, and
+/// the SpO2 average are stored, and a recognised file whose filled columns
+/// made no record is counted as left out. Every value is invented.
+#[test]
+fn the_membership_export_keeps_scores_contributors_and_spo2() {
+    let directory = TempDir::new();
+    let mut store = new_store(directory.path());
+    let preview = import_path(&mut store, &exports().join("oura-membership"));
+    let scores = scores(&store);
+    let count = |metric: &str| scores.iter().filter(|score| score.metric == metric).count();
+    assert_eq!(count("readiness"), 2);
+    assert_eq!(count("sleep_score"), 2);
+    assert_eq!(scores.iter().filter(|score| score.metric.starts_with("readiness_contributor_")).count(), 17);
+    assert_eq!(count("readiness_contributor_sleep_regularity"), 2);
+    assert_eq!(scores.iter().filter(|score| score.metric.starts_with("sleep_contributor_")).count(), 14);
+    let timing =
+        scores.iter().find(|score| score.metric == "sleep_contributor_timing" && on_day(score, "2026-09-01")).unwrap();
+    assert_eq!(timing.value.standard_value, 90.0);
+    let readiness = scores.iter().find(|score| score.metric == "readiness" && on_day(score, "2026-09-02")).unwrap();
+    assert_eq!(readiness.value.standard_value, 69.0);
+
+    let spo2: Vec<f64> = records(&store, RecordType::PointMeasurement)
+        .into_iter()
+        .filter_map(|record| match record.data {
+            RecordData::PointMeasurement(point) if point.quantity.as_str() == "oxygen_saturation" => {
+                Some(point.value.standard_value)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spo2, [96.48, 97.2]);
+
+    let skipped: Vec<(String, u64)> =
+        preview.skipped.iter().map(|(reason, skip)| (reason.clone(), skip.count)).collect();
+    for (reason, rows) in [
+        ("dailyresilience.csv: rows with values no record stores", 2),
+        ("dailycardiovascularage.csv: rows with values no record stores", 2),
+        ("heartrate.csv: rows without a date", 2),
+        ("temperature.csv: rows without a date", 2),
+    ] {
+        assert!(skipped.contains(&(reason.to_string(), rows)), "{reason} is not counted: {skipped:?}");
+    }
+    assert!(!skipped.iter().any(|(reason, _)| reason.starts_with("dailysleep.csv")), "{skipped:?}");
+    assert_database_valid(&store);
+}

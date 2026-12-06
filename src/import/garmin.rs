@@ -9,18 +9,24 @@
 //!   settings become intensity references when they changed. A FIT file with
 //!   no timed record message and no session, or one the decoder cannot read,
 //!   is left out with the reason.
-//! - `.gpx`: the track points become one workout. A track point without a time
-//!   is left out and counted. A time without an offset is never read in the
-//!   computer's timezone: it is kept as written, and the workout check then
-//!   refuses the import, as 2.1.0 refused it when it wrote.
-//! - `.json`: each activity becomes one workout. Fields the reader does not
-//!   map stay in `supplied_fields` under their own names. Garmin's `maxHR` is
+//! - `.gpx`: the track points become one workout. Its route is a position
+//!   recording linked to it, with altitude and speed recordings when the points
+//!   have `<ele>` or `<speed>`, and its kilometre splits and climb come from
+//!   those readings (D349–D351). A track point without a time is left out and
+//!   counted. A time without an offset is never read in the computer's
+//!   timezone: it is kept as written, and the workout check then refuses the
+//!   import, as 2.1.0 refused it when it wrote.
+//! - `.json`: each activity becomes one workout. A `route` list becomes
+//!   recordings in the same way. Fields the reader does not map stay in
+//!   `supplied_fields` under their own names. Garmin's `maxHR` is
 //!   that workout's peak, not the athlete's known maximum, so it becomes a
 //!   `max_heart_rate` provider summary and never `maximum_heart_rate_bpm`.
 //! - Any other file is left out as not a training or recovery file.
 //!
 //! A workout's key is its activity ID, or its file name. The summary's key is
-//! the workout's key with `:max_heart_rate`. The Garmin pull reads one day of
+//! the workout's key with `:max_heart_rate`, and a route recording's key is the
+//! workout's key with `:recording:position`, as a FIT file's recordings are
+//! keyed. The Garmin pull reads one day of
 //! activities and the night's HRV average from the personal connection with
 //! the same activity rules; its keys use the method `garmin_personal/v1`.
 //!
@@ -30,12 +36,14 @@
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
-use crate::json::{Map, Value};
-use crate::model::RecordType;
+use crate::json::{self, Map, Value};
+use crate::model::{RecordType, UtcOffsetMeaning};
 
+use super::candidate::offset_timestamp_receipt;
 use super::fit::read_activity;
 use super::fit_workout::{add_fit_activity, FitFile};
 use super::provider::{CandidateSink, ReportKind, Route, RouteReader};
+use super::route_recording::add_keyed_workout;
 use super::shared::{
     add_seconds, keyed_candidate, normalize_timestamp, provider_basis, timestamp_receipt, SharedFiles,
     FILE_ROUTE_POLICY,
@@ -93,7 +101,7 @@ impl RouteReader for GarminReader {
                     sink.leave_out(untimed_line(name, workout.untimed));
                 }
                 sink.begin_group(name.clone());
-                sink.add(keyed_candidate(RecordType::WorkoutSession, workout.data, name)?)?;
+                add_keyed_workout(sink, workout.data, name, name)?;
                 continue;
             }
             if lower.ends_with(".json") {
@@ -114,7 +122,7 @@ impl RouteReader for GarminReader {
                     }
                     let start_at = workout.data.get("start_at").and_then(Value::as_str).unwrap_or_default().to_string();
                     sink.begin_group(key.clone());
-                    sink.add(keyed_candidate(RecordType::WorkoutSession, workout.data, &key)?)?;
+                    add_keyed_workout(sink, workout.data, &key, &key)?;
                     if let Some(bpm) = max_hr {
                         let summary = max_heart_rate_summary(&source_id, &received_at, &start_at, bpm, &key);
                         sink.add(keyed_candidate(
@@ -301,24 +309,39 @@ pub fn workout_from_gpx(
         }
         return Err(format!("{name} has no track points"));
     }
-    let start = points[0].0.clone();
-    let end = points[points.len() - 1].0.clone();
+    let start = points[0].time.clone();
+    let end = points[points.len() - 1].time.clone();
     let mut data = base(source_id, received_at, &start, &end);
     data.insert("name".into(), Value::String(track_name(gpx).unwrap_or_else(|| name.to_string())));
     data.insert("provider_record_id".into(), Value::String(name.into()));
+    // The route as an older reader stored it, with each point's time as
+    // written and its other values. `add_keyed_workout` checks it and turns
+    // it into recordings (D349).
     let route: Vec<Value> = points
         .iter()
-        .map(
-            |(time, lat, lon, _)| serde_json::json!({ "recorded_at": time, "latitude_deg": lat, "longitude_deg": lon }),
-        )
+        .map(|point| {
+            let receipt = offset_timestamp_receipt(&point.written, UtcOffsetMeaning::MeaningNotDocumented);
+            let mut value = serde_json::json!({
+                "recorded_at": point.time,
+                "latitude_deg": point.lat,
+                "longitude_deg": point.lon,
+                "input_timestamp": json::to_value(&receipt),
+            });
+            if !point.values.is_empty() {
+                let fields: Map<String, Value> =
+                    point.values.iter().map(|(name, text)| (name.clone(), Value::String(text.clone()))).collect();
+                value["supplied_fields"] = Value::Object(fields);
+            }
+            value
+        })
         .collect();
     data.insert("route".into(), Value::Array(route));
-    let start_ms = parse_time_ms(&points[0].0).unwrap_or(0);
+    let start_ms = parse_time_ms(&points[0].time).unwrap_or(0);
     let samples: Vec<Value> = points
         .iter()
-        .filter_map(|(time, _, _, hr)| {
-            let bpm = (*hr)?;
-            let offset = parse_time_ms(time).unwrap_or(start_ms) - start_ms;
+        .filter_map(|point| {
+            let bpm = point.hr?;
+            let offset = parse_time_ms(&point.time).unwrap_or(start_ms) - start_ms;
             Some(serde_json::json!({ "offset_ms": offset, "bpm": bpm }))
         })
         .collect();
@@ -343,11 +366,29 @@ fn track_name(gpx: &str) -> Option<String> {
     tag_text(&after[..seg], "name")
 }
 
-type GpxPoint = (String, f64, f64, Option<f64>);
+/// One `<trkpt>` the reader keeps.
+struct GpxPoint {
+    /// The stored UTC instant, or the time as written when it has no offset.
+    time: String,
+    /// The time exactly as the file wrote it.
+    written: String,
+    lat: f64,
+    lon: f64,
+    hr: Option<f64>,
+    /// Other values the point holds, by local name, as written.
+    values: Vec<(String, String)>,
+}
 
-/// Each `<trkpt>` with a latitude and longitude: its time, position, and heart
-/// rate, and the number of points without a time. A time with an offset
-/// becomes a stored UTC instant; any other time is kept as written.
+/// The point values read beside the position. `ele` and `speed` become
+/// altitude and speed recordings. The others are not recording quantities, so
+/// they are counted as left out (D349).
+const GPX_POINT_VALUES: [&str; 11] =
+    ["ele", "speed", "course", "bearing", "magvar", "geoidheight", "fix", "sat", "hdop", "vdop", "pdop"];
+
+/// Each `<trkpt>` with a latitude and longitude: its time, position, heart
+/// rate, and other values, and the number of points without a time. A time
+/// with an offset becomes a stored UTC instant; any other time is kept as
+/// written.
 fn gpx_points(gpx: &str) -> (Vec<GpxPoint>, usize) {
     let mut points = Vec::new();
     let mut untimed = 0;
@@ -361,7 +402,14 @@ fn gpx_points(gpx: &str) -> (Vec<GpxPoint>, usize) {
             continue;
         };
         let hr = tag_text(chunk, "hr").and_then(|value| value.parse().ok());
-        points.push((normalize_timestamp(&time).unwrap_or(time), lat, lon, hr));
+        // The point's own values end at its closing tag.
+        let body = chunk.find("</trkpt>").map_or(chunk, |end| &chunk[..end]);
+        let values = GPX_POINT_VALUES
+            .iter()
+            .filter_map(|name| Some((name.to_string(), tag_text(body, name).filter(|value| !value.is_empty())?)))
+            .collect();
+        let stored = normalize_timestamp(&time).unwrap_or_else(|_| time.clone());
+        points.push(GpxPoint { time: stored, written: time, lat, lon, hr, values });
     }
     (points, untimed)
 }
@@ -486,7 +534,7 @@ impl RouteReader for PersonalReader {
                 workout.data.get("start_at").and_then(Value::as_str).unwrap_or("activity").to_string()
             });
             sink.begin_group(key.clone());
-            sink.add(keyed_candidate(RecordType::WorkoutSession, workout.data, &key)?)?;
+            add_keyed_workout(sink, workout.data, &key, &key)?;
         }
         let Some(Value::Object(hrv)) = &self.day.hrv else {
             return Ok(());

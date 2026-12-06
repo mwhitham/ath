@@ -469,12 +469,12 @@ fn migrated_tables_match_the_2_1_0_migration() {
             serde_json::Value::from(preview.source_sql_schema_version),
             old_preview["source_sql_schema_version"]
         );
-        // 2.1.0 planned the same steps, ending five steps earlier.
+        // 2.1.0 planned the same steps, ending six steps earlier.
         let old_steps = old_preview["planned_steps"].as_array().unwrap();
         for (ours, theirs) in preview.planned_steps.iter().zip(old_steps) {
             assert_eq!(serde_json::to_value(ours).unwrap(), *theirs, "{name}");
         }
-        assert_eq!(preview.planned_steps.len(), old_steps.len() + 5, "{name}");
+        assert_eq!(preview.planned_steps.len(), old_steps.len() + 6, "{name}");
         let added: Vec<&str> =
             preview.planned_steps[old_steps.len()..].iter().map(|step| step.migration_file.as_str()).collect();
         assert_eq!(
@@ -484,7 +484,8 @@ fn migrated_tables_match_the_2_1_0_migration() {
                 "migrations/006-version-2-1-2.sql",
                 "migrations/007-version-2-1-3.sql",
                 "migrations/008-version-3-0-0.sql",
-                "migrations/009-version-3-1-0.sql"
+                "migrations/009-version-3-1-0.sql",
+                "migrations/010-version-3-2-0.sql"
             ]
         );
 

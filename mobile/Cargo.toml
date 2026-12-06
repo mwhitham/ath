@@ -1,6 +1,6 @@
 [package]
 name = "athleticstandard-mobile"
-version = "3.1.0"
+version = "3.2.0"
 edition = "2021"
 rust-version = "1.95"
 description = "Athletic Standard for iPhone and Android apps: UniFFI bindings to the record checks, calculations, and SQLite store"
