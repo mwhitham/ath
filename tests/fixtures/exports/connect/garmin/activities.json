@@ -1,0 +1,35 @@
+{
+  "provider": "garmin",
+  "kind": "activities",
+  "window": ["2026-08-09", "2026-08-09"],
+  "fit_files": ["70001"],
+  "items": [
+    {
+      "activityId": 70001,
+      "activityName": "Invented Lake Ride",
+      "startTimeGMT": "2026-08-09 13:00:00",
+      "beginTimestamp": 1786280400000,
+      "duration": 630,
+      "elapsedDuration": 630,
+      "activityType": { "typeKey": "road_biking", "typeId": 10 },
+      "distance": 4950,
+      "calories": 210,
+      "averageHR": 144,
+      "maxHR": 171,
+      "averageSpeed": 8.25,
+      "avgPower": 201,
+      "maxPower": 400,
+      "deviceId": 990001
+    },
+    {
+      "activityId": 70002,
+      "activityName": "Invented Treadmill Run",
+      "startTimeGMT": "2026-08-09 22:00:00",
+      "duration": 1800,
+      "activityType": { "typeKey": "treadmill_running" },
+      "distance": 5000,
+      "calories": 330,
+      "averageHR": 150
+    }
+  ]
+}

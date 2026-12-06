@@ -2,9 +2,9 @@
 name: work-capacity-balance
 description: Tracks how much of the athlete's work capacity above threshold power is left through one workout, with the published exponential model, from the power recording and the threshold power and work capacity in effect. Use when someone asks how deep an interval session went, when they ran out, or for work_capacity_used targets. Needs both intensity references.
 license: MIT
-compatibility: Requires the ath CLI 3.1.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply work-capacity-balance --record <workout-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply work-capacity-balance --record <workout-session-id>.
 metadata:
-  version: "3.1.0"
+  version: "3.2.0"
   kind: calculation
 ---
 
@@ -14,16 +14,16 @@ How much of the work capacity above threshold power (W′) is left at each momen
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.1.0 or later.
+This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
   `athleticstandard`. The npm package named `ath` is a different program. Install it
   with `npm install -g athleticstandard`, which needs Node.js 22 or later. Other ways
   to install it are at https://www.npmjs.com/package/athleticstandard.
-- If the version is older than 3.1.0, update it with `ath --update`.
+- If the version is older than 3.2.0, update it with `ath --update`.
 - Install or update only after the person agrees. Then run `ath --version` again. If
-  it is still older than 3.1.0, say so and stop.
+  it is still older than 3.2.0, say so and stop.
 
 If the answer needs the athlete's records or a calculation and `ath` cannot run, stop.
 Tell the person what is missing and how to fix it. Do not read the database another

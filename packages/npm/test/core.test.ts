@@ -17,7 +17,7 @@ describe.skipIf(!existsSync(modulePath))("the WebAssembly core", () => {
     const core = await loadCore(new Uint8Array(readFileSync(modulePath)));
     expect(core.call({ op: "version" })).toEqual({
       ok: true,
-      result: { athleticstandard_version: "3.1.0", sql_schema_version: 9 },
+      result: { athleticstandard_version: "3.2.0", sql_schema_version: 10 },
     });
     const fit = core.call({
       op: "thresholds.critical_power_linear_work_time",

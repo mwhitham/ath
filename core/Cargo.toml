@@ -1,6 +1,6 @@
 [package]
 name = "athleticstandard-core"
-version = "3.1.0"
+version = "3.2.0"
 edition = "2021"
 rust-version = "1.95"
 description = "Athletic Standard core: the record model, its checks, the arithmetic, and the exact database changes a save needs, with no file, database, or network access"

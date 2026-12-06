@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 // Athletic Standard for iPhone apps (D325, D331, D332).
 //
-// Apps add this repository by version, such as 3.1.0. A release's tag names a commit
+// Apps add this repository by version, such as 3.2.0. A release's tag names a commit
 // whose binary target below is the XCFramework on the GitHub release, by address and
 // checksum, and which adds the generated Swift. On every other commit the binary
 // target is the XCFramework that mobile/scripts/build-apple.sh writes, for

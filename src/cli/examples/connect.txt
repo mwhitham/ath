@@ -1,0 +1,22 @@
+Examples:
+
+  See which providers sync, how, what you need, and if not, why:
+    $ ath connect list
+
+  Save your own Garmin Personal API key:
+    $ ath connect garmin
+
+  Sign in to Polar with your own developer app. Register the redirect
+  address http://127.0.0.1:48120/callback with the app first:
+    $ ath connect polar --client-id <your client ID>
+
+  Withings refuses local addresses. Register an HTTPS address you control,
+  then paste back the address the browser lands on:
+    $ ath connect withings --client-id <your client ID> --redirect-uri https://example.org/back
+
+  See each connection and its scheduled pulls:
+    $ ath connect status
+
+The client secret is asked for without showing it. Logins stay in the
+computer's password store, never in the athlete file. Connecting reads
+nothing; run ath pull <provider> to read new data.

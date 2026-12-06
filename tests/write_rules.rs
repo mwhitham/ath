@@ -15,7 +15,7 @@ mod temporary_root;
 use std::path::PathBuf;
 
 use athleticstandard::json::{self, Value};
-use athleticstandard::model::{BecameKnownAtBasis, RecordActor, RecordData, RecordType};
+use athleticstandard::model::{BecameKnownAtBasis, ReadingValue, RecordActor, RecordData, RecordType};
 use athleticstandard::store::write::StaleStyle;
 use athleticstandard::store::{Changes, Correction, Deletion, ExtensionsUpdate, NewRecord, OpenOptions, Store};
 use serde_json::json;
@@ -291,21 +291,45 @@ fn a_17_digit_coordinate_survives_a_correction_and_the_check() {
 
     data["name"] = json!("Corrected ride");
     let decoded = RecordData::decode(RecordType::WorkoutSession, &data).unwrap();
+    // The route moved into a recording when it was written (D350), so the
+    // workout is at its second revision, known from the time of the move.
+    let current = store.get_record(workout).unwrap().unwrap().current_revision;
     let correction = Correction {
         record_id: workout.to_string(),
-        expected_revision: 1,
+        expected_revision: current,
         data: decoded,
         extensions: ExtensionsUpdate::Keep,
         changed_by: tool(),
-        became_known_at: Some(NOW.to_string()),
+        became_known_at: None,
         became_known_at_basis: BecameKnownAtBasis::LocalWrite,
         stale_style: StaleStyle::Revision,
     };
     store.apply(Changes { corrections: vec![correction], ..Changes::default() }).unwrap();
     assert!(check(&store).valid, "{:?}", check(&store).issues);
-    let stored = json::parse(&store.get_record(workout).unwrap().unwrap().data.to_json()).unwrap();
-    assert_eq!(stored["route"][0]["latitude_deg"].as_f64(), Some(precise));
-    assert!(store.get_record(workout).unwrap().unwrap().data.to_json().contains("14.384010205470487"));
+    // The revisions saved as sent keep the exact text, and every position
+    // recording the route moved into keeps the exact number.
+    for revision in store.revisions(workout).unwrap() {
+        let text = revision.data.to_json();
+        assert_eq!(text.contains("\"route\""), text.contains("14.384010205470487"), "revision {}", revision.revision);
+    }
+    let positions: Vec<String> = store
+        .list_records(&athleticstandard::store::read::ListOptions {
+            record_type: Some(RecordType::DeviceRecording),
+            include_deleted: false,
+            limit: 10,
+        })
+        .unwrap()
+        .into_iter()
+        .filter(|record| {
+            matches!(&record.data, RecordData::DeviceRecording(data) if data.workout_session_id.as_deref() == Some(workout))
+        })
+        .map(|record| record.record_id)
+        .collect();
+    assert_eq!(positions.len(), 2);
+    for id in positions {
+        let readings = store.recording_readings(&id, None).unwrap();
+        assert_eq!(readings[0].value, ReadingValue::Position(precise, -105.0));
+    }
 }
 
 #[cfg(unix)]

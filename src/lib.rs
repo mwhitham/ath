@@ -17,7 +17,7 @@ pub mod import;
 pub mod input_policy;
 #[cfg(feature = "cli")]
 pub mod log;
-pub use athleticstandard_core::{json, model, model_enum, model_object};
+pub use athleticstandard_core::{access, json, model, model_enum, model_object};
 pub mod package;
 #[cfg(feature = "cli")]
 pub mod prediction;

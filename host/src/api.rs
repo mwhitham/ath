@@ -1,10 +1,12 @@
 //! Version 1 of the host API (spec section 6.5, D266).
 //!
 //! Every request carries an OAuth access token. The host checks the token, then the
-//! caller's relation to the athlete: owner, coach with a grant through this app, or
-//! nothing. A caller with no relation gets `not_found`, the same as for a record that
-//! does not exist. Every write carries an `Idempotency-Key`; a repeated request with
-//! the same body returns the original result (D261).
+//! caller's relation to the athlete: owner through a main app or a limited app, coach
+//! with a grant through this app, service with a service grant, guardian, or nothing
+//! (D339, D343, D344, D346). A caller with no relation gets `not_found`, the same as
+//! for a record that does not exist. Everything a recipient reads goes through the
+//! core filter (D340). Every write carries an `Idempotency-Key`; a repeated request
+//! with the same body returns the original result (D261).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -32,7 +34,14 @@ use sha2::{Digest, Sha256};
 
 use crate::auth::Verifier;
 use crate::config::Config;
-use crate::directory::{hex, now, Athlete, Directory, Disconnection, Grant, Permission, Principal};
+use athleticstandard::access::{
+    self as access_rules, AccessDescription, AccessOperation, CategoryPermission, Filter, RecipientKind, RecordLookup,
+};
+
+use crate::directory::{
+    converted, hex, now, AppConnection, AppStanding, Athlete, Directory, Disconnection, Grant, Guardian, Permission,
+    Principal,
+};
 use crate::error::{ApiError, ApiResult};
 use crate::shapes::{self, AppView, GrantView, WriteResult};
 use crate::storage::Storage;
@@ -188,15 +197,21 @@ async fn idempotent(State(state): State<Shared>, request: Request, next: Next) -
 /// Writes whose answers carry one-time codes, so a repeat is not answered from memory:
 /// grant offers and move steps (`Key::NotRemembered` in the operation table).
 fn not_remembered(path: &str) -> bool {
-    path.starts_with("/v1/transfers/") || path.contains("/move/") || path.ends_with("/grant-offers")
+    path.starts_with("/v1/transfers/")
+        || path.contains("/move/")
+        || path.ends_with("/grant-offers")
+        || path.ends_with("/guardian-invitations")
 }
 
 // ---- The caller -------------------------------------------------------------
 
-/// A signed-in caller: the person and the app the token was issued to.
+/// A signed-in caller: the person or service, and the app the token was issued to.
 pub struct Caller {
     pub principal: Principal,
     pub client_id: String,
+    /// True when the token was issued to a client the host names as a service
+    /// (D344). A service is never an owner, a coach, or a guardian.
+    pub service: bool,
 }
 
 impl FromRequestParts<Shared> for Caller {
@@ -215,17 +230,67 @@ impl FromRequestParts<Shared> for Caller {
             .principal(&verified.issuer, &verified.subject, verified.name.as_deref())
             .await
             .map_err(|error| ApiError::internal("directory", error))?;
-        Ok(Caller { principal, client_id: verified.client_id })
+        Ok(Caller { principal, client_id: verified.client_id, service: verified.service })
     }
 }
 
 /// How the caller relates to one athlete's record.
-enum Relation {
+pub(crate) enum Relation {
+    /// The owner, through a main app: the whole record (D343).
     Owner(Athlete),
+    /// The owner, through an app that reads only what was approved (D343).
+    OwnerApp(Athlete, AppConnection),
+    /// A coach with an active grant through this app.
     Coach(Athlete, Grant),
+    /// A service with an active service grant (D344).
+    Service(Athlete, Grant),
+    /// A guardian who has control of who can see the record (D346).
+    Guardian(Athlete, Guardian),
 }
 
-async fn relation(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<Relation> {
+impl Relation {
+    pub(crate) fn athlete(&self) -> &Athlete {
+        match self {
+            Relation::Owner(athlete)
+            | Relation::OwnerApp(athlete, _)
+            | Relation::Coach(athlete, _)
+            | Relation::Service(athlete, _)
+            | Relation::Guardian(athlete, _) => athlete,
+        }
+    }
+
+    /// The caller's role, as `GET /v1/athletes/{id}` reports it.
+    pub(crate) fn role(&self) -> &'static str {
+        match self {
+            Relation::Owner(_) => "owner",
+            Relation::OwnerApp(..) => "app",
+            Relation::Coach(..) => "coach",
+            Relation::Service(..) => "service",
+            Relation::Guardian(..) => "guardian",
+        }
+    }
+
+    /// What the caller may see and do, for the core filter (D340). A guardian
+    /// manages access and reads no records.
+    pub(crate) fn description(&self, caller: &Caller) -> AccessDescription {
+        match self {
+            Relation::Owner(_) => AccessDescription::full(),
+            Relation::OwnerApp(_, app) => app.description(),
+            Relation::Coach(_, grant) => grant.description(Some(&caller.principal.coach_id)),
+            Relation::Service(_, grant) => grant.description(None),
+            // A guardian manages who can see the record until control passes.
+            Relation::Guardian(_, guardian) => AccessDescription {
+                recipient_kind: RecipientKind::Person,
+                permissions: Vec::new(),
+                ends_at: Some(format!("{}T00:00:00.000Z", guardian.control_passes_on)),
+                full: None,
+                author_id: None,
+            },
+        }
+    }
+}
+
+pub(crate) async fn relation(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<Relation> {
     let athlete = state
         .directory
         .athlete(resource_id)
@@ -233,34 +298,49 @@ async fn relation(state: &AppState, caller: &Caller, resource_id: &str) -> ApiRe
         .map_err(|error| ApiError::internal("directory", error))?
         .filter(|athlete| athlete.state != "retired")
         .ok_or_else(ApiError::not_found)?;
-    if athlete.owner_principal_id == caller.principal.principal_id {
-        owner_app(state, caller, resource_id).await?;
-        return Ok(Relation::Owner(athlete));
-    }
-    match state
+    let grant = state
         .directory
         .active_grant(resource_id, &caller.principal.principal_id, &caller.client_id)
         .await
+        .map_err(|error| ApiError::internal("directory", error))?;
+    if caller.service {
+        return match grant {
+            Some(grant) if grant.recipient_kind == RecipientKind::Service => Ok(Relation::Service(athlete, grant)),
+            _ => Err(ApiError::not_found()),
+        };
+    }
+    if athlete.owner_principal_id == caller.principal.principal_id {
+        return match owner_app(state, caller, resource_id).await? {
+            AppStanding::Main(_) => Ok(Relation::Owner(athlete)),
+            AppStanding::Limited(app) => Ok(Relation::OwnerApp(athlete, app)),
+            AppStanding::Disconnected => Err(ApiError::app_disconnected()),
+        };
+    }
+    if let Some(grant) = grant.filter(|grant| grant.recipient_kind == RecipientKind::Person) {
+        return Ok(Relation::Coach(athlete, grant));
+    }
+    let today = &now()[..10];
+    let guardian = state
+        .directory
+        .guardians(resource_id)
+        .await
         .map_err(|error| ApiError::internal("directory", error))?
-    {
-        Some(grant) => Ok(Relation::Coach(athlete, grant)),
+        .into_iter()
+        .find(|guardian| guardian.guardian_principal_id == caller.principal.principal_id && guardian.in_control(today));
+    match guardian {
+        Some(guardian) => Ok(Relation::Guardian(athlete, guardian)),
         None => Err(ApiError::not_found()),
     }
 }
 
-/// Refuse an owner's request from an app the owner disconnected from this record
-/// (D270). An app connects on its first use.
-pub(crate) async fn owner_app(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<()> {
-    let allowed = state
+/// How the owner's app stands with this record (D270, D343). An app is recorded
+/// on its first use.
+pub(crate) async fn owner_app(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<AppStanding> {
+    state
         .directory
-        .owner_app_allowed(resource_id, &caller.client_id)
+        .app_standing(resource_id, &caller.client_id)
         .await
-        .map_err(|error| ApiError::internal("directory", error))?;
-    if allowed {
-        Ok(())
-    } else {
-        Err(ApiError::app_disconnected())
-    }
+        .map_err(|error| ApiError::internal("directory", error))
 }
 
 /// The owner's record and the access epoch, read between two owner checks. A write
@@ -284,30 +364,67 @@ fn same_epoch(store: &Store, epoch: Option<u64>) -> athleticstandard::Result<()>
     }
 }
 
+/// The owner, through a main app (D343).
 pub(crate) async fn owner(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<Athlete> {
     match relation(state, caller, resource_id).await? {
         Relation::Owner(athlete) => Ok(athlete),
-        Relation::Coach(..) => Err(ApiError::permission_denied("Only the athlete can do this")),
+        Relation::OwnerApp(..) => Err(ApiError::app_limited()),
+        _ => Err(ApiError::permission_denied("Only the athlete can do this")),
     }
 }
 
-/// The coach's grant for `permission`, with the access epoch read before the grant
-/// check (D262): a write committed after a revocation then fails.
-async fn coach_grant(
-    state: &AppState,
-    caller: &Caller,
-    resource_id: &str,
-    permission: Permission,
-) -> ApiResult<(Grant, u64)> {
+/// Who may change who can see the record: the guardian while they have control,
+/// otherwise the owner through a main app (D346). Returns the record and the
+/// principal making the change. Guardianships whose day has come end first, and
+/// the owner is told what the guardian set up.
+pub(crate) async fn controller(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<(Athlete, String)> {
+    crate::access_routes::pass_control(state, resource_id).await?;
+    match relation(state, caller, resource_id).await? {
+        Relation::Guardian(athlete, _) => Ok((athlete, caller.principal.principal_id.clone())),
+        Relation::Owner(athlete) => {
+            let today = &now()[..10];
+            let guarded = state
+                .directory
+                .guardians(resource_id)
+                .await
+                .map_err(|error| ApiError::internal("directory", error))?
+                .into_iter()
+                .find(|guardian| guardian.in_control(today));
+            match guarded {
+                Some(guardian) => Err(ApiError::guardian_control(&guardian.control_passes_on)),
+                None => Ok((athlete, caller.principal.principal_id.clone())),
+            }
+        }
+        Relation::OwnerApp(..) => Err(ApiError::app_limited()),
+        _ => Err(ApiError::permission_denied("Only the athlete or their guardian can do this")),
+    }
+}
+
+/// Who may read the record's sharing settings: the owner through a main app, or a
+/// guardian with control.
+pub(crate) async fn controller_reads(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<Athlete> {
+    crate::access_routes::pass_control(state, resource_id).await?;
+    match relation(state, caller, resource_id).await? {
+        Relation::Owner(athlete) | Relation::Guardian(athlete, _) => Ok(athlete),
+        Relation::OwnerApp(..) => Err(ApiError::app_limited()),
+        _ => Err(ApiError::permission_denied("Only the athlete or their guardian can do this")),
+    }
+}
+
+/// A coach's grant, with the access epoch read before the grant check (D262): a
+/// write committed after a revocation then fails.
+async fn coach_grant(state: &AppState, caller: &Caller, resource_id: &str) -> ApiResult<(Grant, u64)> {
     // The athlete must exist and be shared with this caller before storage is touched,
     // so an unknown ID and an unshared one look the same.
     relation(state, caller, resource_id).await?;
     // Read the epoch before the grant check that decides (D262).
     let epoch = state.storage.access_epoch(resource_id).await.map_err(hide_missing)?;
     match relation(state, caller, resource_id).await? {
-        Relation::Coach(_, grant) if grant.allows(permission) => Ok((grant, epoch)),
-        Relation::Coach(..) => Err(ApiError::permission_denied("Your access to this athlete does not include this")),
-        Relation::Owner(_) => Err(ApiError::permission_denied("Use the owner operations for your own record")),
+        Relation::Coach(_, grant) => Ok((grant, epoch)),
+        Relation::Owner(_) | Relation::OwnerApp(..) => {
+            Err(ApiError::permission_denied("Use the owner operations for your own record"))
+        }
+        _ => Err(ApiError::permission_denied("Your access to this athlete does not include this")),
     }
 }
 
@@ -362,7 +479,7 @@ fn canonical_body(body: &[u8]) -> Vec<u8> {
     }
 }
 
-fn idempotency_key(headers: &HeaderMap) -> ApiResult<String> {
+pub(crate) fn idempotency_key(headers: &HeaderMap) -> ApiResult<String> {
     let key = headers
         .get("idempotency-key")
         .and_then(|value| value.to_str().ok())
@@ -372,7 +489,13 @@ fn idempotency_key(headers: &HeaderMap) -> ApiResult<String> {
     Ok(key.to_string())
 }
 
-fn receipt(state: &AppState, caller: &Caller, operation: &str, request_id: String, body: &[u8]) -> WriteReceipt {
+pub(crate) fn receipt(
+    state: &AppState,
+    caller: &Caller,
+    operation: &str,
+    request_id: String,
+    body: &[u8],
+) -> WriteReceipt {
     let mut digest = Sha256::new();
     digest.update(state.receipt_key.as_bytes());
     digest.update([0]);
@@ -395,7 +518,7 @@ enum Outcome {
 
 /// Run one write with a receipt. `build` makes the change; it runs again if the server
 /// moved on. A repeated request returns the stored result.
-async fn write_with_receipt(
+pub(crate) async fn write_with_receipt(
     state: &AppState,
     resource_id: &str,
     guard_epoch: Option<u64>,
@@ -470,7 +593,7 @@ fn from_json(value: &Value) -> ApiResult<json::Value> {
         .map_err(|error| ApiError::invalid(format!("The request is not valid JSON: {error}")))
 }
 
-fn decode(record_type: RecordType, data: &Value) -> ApiResult<RecordData> {
+pub(crate) fn decode(record_type: RecordType, data: &Value) -> ApiResult<RecordData> {
     RecordData::decode(record_type, &from_json(data)?).map_err(|error| ApiError::invalid(error.to_string()))
 }
 
@@ -479,7 +602,7 @@ pub(crate) fn body_json<T: athleticstandard::model::Shape + serde::de::Deseriali
     shapes::read(body).map_err(ApiError::invalid)
 }
 
-fn coach_author(caller: &Caller, grant: &Grant) -> Value {
+pub(crate) fn coach_author(caller: &Caller, grant: &Grant) -> Value {
     let name = grant
         .coach_label
         .clone()
@@ -488,7 +611,7 @@ fn coach_author(caller: &Caller, grant: &Grant) -> Value {
     j!({ "author_type": "coach", "coach": name, "coach_id": caller.principal.coach_id })
 }
 
-fn coach_actor(caller: &Caller, grant: &Grant) -> ApiResult<RecordActor> {
+pub(crate) fn coach_actor(caller: &Caller, grant: &Grant) -> ApiResult<RecordActor> {
     serde_json::from_value(coach_author(caller, grant)).map_err(|error| ApiError::internal("coach author", error))
 }
 
@@ -522,6 +645,8 @@ pub(crate) async fn capabilities(State(state): State<Shared>) -> Json<shapes::Ca
         permissions: Permission::ALL.to_vec(),
         operator_disclosure: state.config.operator_disclosure.clone(),
         open_enrollment: state.config.open_enrollment,
+        categories: Some(access_rules::Category::ALL.to_vec()),
+        guardian_age: Some(u64::from(state.config.guardian_age)),
     })
 }
 
@@ -546,6 +671,9 @@ pub(crate) async fn create_athlete(
     caller: Caller,
     body: Bytes,
 ) -> ApiResult<(StatusCode, Json<shapes::CreatedAthlete>)> {
+    if caller.service {
+        return Err(ApiError::permission_denied("A service adds data to records; it never owns one"));
+    }
     // A record arriving from another host (`incoming`) accepts only its package and
     // stays hidden until the move activates it (D267).
     let request: shapes::NewAthleteRequest = if body.is_empty() {
@@ -574,7 +702,7 @@ pub(crate) async fn create_athlete(
         .await
         .map_err(|e| ApiError::internal("directory", e))?;
     let revision = state.storage.create(&athlete.resource_id).await?;
-    // The app that creates a record is its first connected app (D270).
+    // The app that creates a record is its first main app (D270, D343).
     owner_app(&state, &caller, &athlete.resource_id).await?;
     Ok((
         StatusCode::CREATED,
@@ -609,20 +737,20 @@ pub(crate) async fn athlete_summary(
     caller: Caller,
     Path(id): Path<String>,
 ) -> ApiResult<Json<shapes::AthleteSummary>> {
+    crate::access_routes::pass_control(&state, &id).await?;
     let relation = relation(&state, &caller, &id).await?;
-    let (athlete, role) = match &relation {
-        Relation::Owner(athlete) => (athlete, "owner"),
-        Relation::Coach(athlete, _) => (athlete, "coach"),
-    };
+    let athlete = relation.athlete();
     let mut summary = shapes::AthleteSummary {
         athlete_id: athlete.resource_id.clone(),
-        role: role.to_string(),
+        role: relation.role().to_string(),
         state: athlete.state.clone(),
         operator_disclosure: state.config.operator_disclosure.clone(),
         database_revision: None,
+        access_review_due_at: None,
     };
     if let Relation::Owner(_) = relation {
         summary.database_revision = Some(state.storage.read(&id, |store| store.database_revision()).await?);
+        summary.access_review_due_at = Some(crate::access_routes::review_due_at(&state, &id).await?);
     }
     Ok(Json(summary))
 }
@@ -1338,7 +1466,58 @@ pub(crate) async fn download_attachment(
     Ok(response)
 }
 
-// ---- Owner: grants (D262) ---------------------------------------------------------
+// ---- Owner: grants (D262, D339) ---------------------------------------------------------
+
+pub(crate) fn directory_error(error: crate::db::DbError) -> ApiError {
+    ApiError::internal("directory", error)
+}
+
+/// Check an access description for a recipient and the athlete's confirmations
+/// of every restricted category (D345).
+pub(crate) fn check_access(
+    kind: RecipientKind,
+    access: &[CategoryPermission],
+    ends_at: Option<&str>,
+    confirmed: &[access_rules::Category],
+) -> ApiResult<()> {
+    let description = AccessDescription {
+        recipient_kind: kind,
+        permissions: access.to_vec(),
+        ends_at: ends_at.map(str::to_string),
+        full: None,
+        author_id: None,
+    };
+    description.check().map_err(ApiError::refused)?;
+    if let Some(missing) =
+        description.restricted_categories().into_iter().find(|category| !confirmed.contains(category))
+    {
+        return Err(ApiError::refused(format!(
+            "{missing} is restricted: {}. Confirm it by listing it in confirm_restricted",
+            access_rules::category_info(missing).reveals.unwrap_or("it reveals more than training data")
+        )));
+    }
+    if let Some(end) = ends_at {
+        if end <= now().as_str() {
+            return Err(ApiError::invalid("ends_at must be in the future"));
+        }
+    }
+    Ok(())
+}
+
+/// A new grant's default window: the 90 days before it, plus everything new
+/// (D345). An offer that names a window keeps it.
+pub(crate) fn with_default_window(access: Vec<CategoryPermission>) -> Vec<CategoryPermission> {
+    let start = (chrono::Utc::now() - chrono::Duration::days(90)).format("%Y-%m-%d").to_string();
+    access
+        .into_iter()
+        .map(|mut permission| {
+            if permission.window_start.is_none() && permission.window_end.is_none() {
+                permission.window_start = Some(start.clone());
+            }
+            permission
+        })
+        .collect()
+}
 
 pub(crate) async fn create_grant_offer(
     State(state): State<Shared>,
@@ -1346,33 +1525,52 @@ pub(crate) async fn create_grant_offer(
     Path(id): Path<String>,
     body: Bytes,
 ) -> ApiResult<(StatusCode, Json<shapes::GrantOffer>)> {
-    owner(&state, &caller, &id).await?;
+    let (_, actor) = controller(&state, &caller, &id).await?;
     let request: shapes::GrantOfferRequest = body_json(&body)?;
-    if request.permissions.is_empty() {
-        return Err(ApiError::invalid("Choose at least one permission"));
+    let legacy = request.permissions.clone().unwrap_or_default();
+    // A 3.0.0 offer keeps its all-history reach, as converted grants do (D348).
+    let mut access = converted(&legacy);
+    if let Some(from) = &request.copy_from_grant {
+        let grants = state.directory.grants_for_athlete(&id).await.map_err(directory_error)?;
+        let copied = grants
+            .into_iter()
+            .find(|grant| &grant.grant_id == from && grant.recipient_kind == RecipientKind::Person)
+            .ok_or_else(|| ApiError::invalid(format!("There is no coach grant {from} on this record to copy")))?;
+        access.extend(copied.access);
     }
-    let mut permissions = request.permissions.clone();
-    permissions.sort();
-    permissions.dedup();
+    access.extend(with_default_window(request.access.clone().unwrap_or_default()));
+    let access = access_rules::merge_permissions(access);
+    if access.is_empty() {
+        return Err(ApiError::invalid("Choose at least one category or permission"));
+    }
+    check_access(
+        RecipientKind::Person,
+        &access,
+        request.ends_at.as_deref(),
+        request.confirm_restricted.as_deref().unwrap_or_default(),
+    )?;
     let offer = state
         .directory
         .create_grant_offer(
             &id,
-            &permissions,
+            &access,
+            request.ends_at.as_deref(),
             &request.client_id,
             request.coach_label.as_deref(),
-            &caller.principal.principal_id,
+            &actor,
             request.valid_seconds.unwrap_or(7 * 24 * 3600).clamp(60, 30 * 24 * 3600),
         )
         .await
-        .map_err(|e| ApiError::internal("directory", e))?;
+        .map_err(directory_error)?;
     Ok((
         StatusCode::CREATED,
         Json(shapes::GrantOffer {
             code: offer.code,
             expires_at: offer.expires_at,
-            permissions,
+            permissions: crate::directory::legacy_names(&access),
             client_id: request.client_id,
+            access: Some(access),
+            ends_at: request.ends_at,
         }),
     ))
 }
@@ -1382,8 +1580,8 @@ pub(crate) async fn pending_offers(
     caller: Caller,
     Path(id): Path<String>,
 ) -> ApiResult<Json<shapes::PendingOffers>> {
-    owner(&state, &caller, &id).await?;
-    let offers = state.directory.pending_offers(&id).await.map_err(|e| ApiError::internal("directory", e))?;
+    controller_reads(&state, &caller, &id).await?;
+    let offers = state.directory.pending_offers(&id).await.map_err(directory_error)?;
     Ok(Json(shapes::PendingOffers { offers }))
 }
 
@@ -1392,8 +1590,8 @@ pub(crate) async fn cancel_offer(
     caller: Caller,
     Path((id, offer_id)): Path<(String, String)>,
 ) -> ApiResult<Json<shapes::CancelledOffer>> {
-    owner(&state, &caller, &id).await?;
-    if !state.directory.cancel_offer(&id, &offer_id).await.map_err(|e| ApiError::internal("directory", e))? {
+    controller(&state, &caller, &id).await?;
+    if !state.directory.cancel_offer(&id, &offer_id).await.map_err(directory_error)? {
         return Err(ApiError::not_found());
     }
     Ok(Json(shapes::CancelledOffer { cancelled: offer_id }))
@@ -1404,8 +1602,8 @@ pub(crate) async fn list_grants(
     caller: Caller,
     Path(id): Path<String>,
 ) -> ApiResult<Json<shapes::GrantList>> {
-    owner(&state, &caller, &id).await?;
-    let grants = state.directory.grants_for_athlete(&id).await.map_err(|e| ApiError::internal("directory", e))?;
+    controller_reads(&state, &caller, &id).await?;
+    let grants = state.directory.grants_for_athlete(&id).await.map_err(directory_error)?;
     Ok(Json(shapes::GrantList { grants: grants.iter().map(GrantView::from).collect() }))
 }
 
@@ -1416,8 +1614,8 @@ pub(crate) async fn revoke_grant(
     caller: Caller,
     Path((id, grant_id)): Path<(String, String)>,
 ) -> ApiResult<Json<shapes::RevokedGrant>> {
-    owner(&state, &caller, &id).await?;
-    let revoked = state.directory.revoke(&id, &grant_id).await.map_err(|e| ApiError::internal("directory", e))?;
+    controller(&state, &caller, &id).await?;
+    let revoked = state.directory.revoke(&id, &grant_id).await.map_err(directory_error)?;
     if !revoked {
         return Err(ApiError::not_found());
     }
@@ -1425,38 +1623,92 @@ pub(crate) async fn revoke_grant(
     Ok(Json(shapes::RevokedGrant { revoked: grant_id, access_epoch: epoch }))
 }
 
-/// Switch permissions off (D315): keep only those named. A permission the grant
-/// does not hold needs a new offer, so it is refused. The access epoch rises, so
-/// a coach write that is already waiting fails.
+async fn active_grant_of(state: &AppState, id: &str, grant_id: &str) -> ApiResult<Grant> {
+    state
+        .directory
+        .grants_for_athlete(id)
+        .await
+        .map_err(directory_error)?
+        .into_iter()
+        .find(|grant| grant.grant_id == grant_id && grant.revoked_at.is_none())
+        .ok_or_else(ApiError::not_found)
+}
+
+/// Switch 3.0.0 permissions off (D315, D348): keep only the categories the named
+/// permissions cover. A permission the grant does not hold needs a new offer, so it
+/// is refused. The access epoch rises, so a coach write that is already waiting
+/// fails.
 pub(crate) async fn narrow_grant(
     State(state): State<Shared>,
     caller: Caller,
     Path((id, grant_id)): Path<(String, String)>,
     body: Bytes,
 ) -> ApiResult<Json<shapes::ChangedGrant>> {
-    owner(&state, &caller, &id).await?;
+    controller(&state, &caller, &id).await?;
     let request: shapes::GrantPermissionsRequest = body_json(&body)?;
-    let grants = state.directory.grants_for_athlete(&id).await.map_err(|e| ApiError::internal("directory", e))?;
-    let grant = grants
-        .into_iter()
-        .find(|grant| grant.grant_id == grant_id && grant.revoked_at.is_none())
-        .ok_or_else(ApiError::not_found)?;
+    let grant = active_grant_of(&state, &id, &grant_id).await?;
     if let Some(added) = request.permissions.iter().find(|permission| !grant.permissions.contains(permission)) {
         return Err(ApiError::refused(format!(
             "The grant does not hold {}; adding a permission needs a new offer the athlete approves",
             added.as_str()
         )));
     }
-    let mut kept: Vec<Permission> =
-        Permission::ALL.iter().copied().filter(|p| request.permissions.contains(p)).collect();
-    kept.dedup();
-    state.directory.set_permissions(&id, &grant_id, &kept).await.map_err(|e| ApiError::internal("directory", e))?;
+    let wanted = converted(&request.permissions);
+    let kept: Vec<CategoryPermission> = grant
+        .access
+        .iter()
+        .filter_map(|have| {
+            let want = wanted.iter().find(|want| want.category == have.category)?;
+            let mut kept = have.clone();
+            kept.detail = have.detail.min(want.detail);
+            kept.operations.retain(|operation| want.operations.contains(operation));
+            (!kept.operations.is_empty()).then_some(kept)
+        })
+        .collect();
+    state.directory.set_access(&id, &grant_id, &kept, grant.ends_at.as_deref()).await.map_err(directory_error)?;
     let epoch = state.storage.raise_access_epoch(&id).await?;
-    let changed = Grant { permissions: kept, ..grant };
+    let changed = active_grant_of(&state, &id, &grant_id).await?;
     Ok(Json(shapes::ChangedGrant { grant: GrantView::from(&changed), access_epoch: epoch }))
 }
 
-// ---- Owner: apps (D270) --------------------------------------------------------------
+/// Narrow a grant in the 3.2.0 shape: a level, an operation, a window, or an end
+/// date. Nothing may widen; a wider grant needs a new offer (D348).
+pub(crate) async fn set_grant_access(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path((id, grant_id)): Path<(String, String)>,
+    body: Bytes,
+) -> ApiResult<Json<shapes::ChangedGrant>> {
+    controller(&state, &caller, &id).await?;
+    let request: shapes::GrantAccessRequest = body_json(&body)?;
+    let grant = active_grant_of(&state, &id, &grant_id).await?;
+    if !access_rules::holds(&grant.access, &request.access) {
+        return Err(ApiError::refused(
+            "This change widens the grant; a wider grant needs a new offer the athlete approves",
+        ));
+    }
+    let ends_at = match (&grant.ends_at, &request.ends_at) {
+        (Some(old), Some(new)) if new > old => {
+            return Err(ApiError::refused("A later end date widens the grant; it needs a new offer"))
+        }
+        (Some(_), None) => {
+            return Err(ApiError::refused("Removing the end date widens the grant; it needs a new offer"))
+        }
+        (_, new) => new.clone(),
+    };
+    check_access(grant.recipient_kind, &request.access, ends_at.as_deref(), &grant_restricted(&grant))?;
+    state.directory.set_access(&id, &grant_id, &request.access, ends_at.as_deref()).await.map_err(directory_error)?;
+    let epoch = state.storage.raise_access_epoch(&id).await?;
+    let changed = active_grant_of(&state, &id, &grant_id).await?;
+    Ok(Json(shapes::ChangedGrant { grant: GrantView::from(&changed), access_epoch: epoch }))
+}
+
+/// The restricted categories a grant already holds: confirmed when it was offered.
+fn grant_restricted(grant: &Grant) -> Vec<access_rules::Category> {
+    grant.description(None).restricted_categories()
+}
+
+// ---- Owner: apps (D270, D343) ------------------------------------------------------------
 
 /// The apps the owner has used with this record. Coach apps are listed with grants.
 pub(crate) async fn list_apps(
@@ -1464,78 +1716,159 @@ pub(crate) async fn list_apps(
     caller: Caller,
     Path(id): Path<String>,
 ) -> ApiResult<Json<shapes::AppList>> {
-    owner(&state, &caller, &id).await?;
-    let apps = state.directory.apps(&id).await.map_err(|e| ApiError::internal("directory", e))?;
+    controller_reads(&state, &caller, &id).await?;
+    let apps = state.directory.apps(&id).await.map_err(directory_error)?;
     Ok(Json(shapes::AppList { apps: apps.iter().map(|app| AppView::new(app, &caller.client_id)).collect() }))
 }
 
 /// Disconnect one app: mark it, then raise the access epoch, so an owner write from
-/// that app that is already waiting fails (D270). Another app must stay connected.
+/// that app that is already waiting fails (D270). Another main app must stay
+/// connected.
 pub(crate) async fn disconnect_app(
     State(state): State<Shared>,
     caller: Caller,
     Path((id, client_id)): Path<(String, String)>,
 ) -> ApiResult<Json<shapes::DisconnectedApp>> {
-    owner(&state, &caller, &id).await?;
-    let app =
-        match state.directory.disconnect_app(&id, &client_id).await.map_err(|e| ApiError::internal("directory", e))? {
-            Disconnection::Done(app) => app,
-            Disconnection::LastApp => return Err(ApiError::refused(
-                "This is the only app connected to this record. Use another app with it before disconnecting this one",
-            )),
-            Disconnection::Unknown => return Err(ApiError::not_found()),
-        };
+    controller(&state, &caller, &id).await?;
+    let app = match state.directory.disconnect_app(&id, &client_id).await.map_err(directory_error)? {
+        Disconnection::Done(app) => app,
+        Disconnection::LastApp => {
+            return Err(ApiError::refused(
+                "This is the only main app connected to this record. Make another app a main app before disconnecting this one",
+            ))
+        }
+        Disconnection::Unknown => return Err(ApiError::not_found()),
+    };
     let epoch = state.storage.raise_access_epoch(&id).await?;
     Ok(Json(shapes::DisconnectedApp { app: AppView::new(&app, &caller.client_id), access_epoch: epoch }))
 }
 
-/// Connect a disconnected app again, from an app that is still connected.
+/// Connect a disconnected app again, from a main app that is still connected.
 pub(crate) async fn connect_app(
     State(state): State<Shared>,
     caller: Caller,
     Path((id, client_id)): Path<(String, String)>,
 ) -> ApiResult<Json<shapes::ConnectedApp>> {
-    owner(&state, &caller, &id).await?;
+    controller(&state, &caller, &id).await?;
     let app = state
         .directory
         .reconnect_app(&id, &client_id)
         .await
-        .map_err(|e| ApiError::internal("directory", e))?
+        .map_err(directory_error)?
         .ok_or_else(ApiError::not_found)?;
     Ok(Json(shapes::ConnectedApp { app: AppView::new(&app, &caller.client_id) }))
 }
 
 // ---- Coach -------------------------------------------------------------------------
 
+/// Current records read from a store by ID, for the filter's links and inputs.
+pub(crate) struct StoreLookup<'a>(pub &'a Store);
+
+impl RecordLookup for StoreLookup<'_> {
+    fn current(&self, record_id: &str) -> Option<Value> {
+        self.0.get_record(record_id).ok().flatten().map(|record| record.to_value())
+    }
+}
+
+/// Current records of some types (every type when empty) as `description` may
+/// see them, oldest first, with the categories of what was shown for the access
+/// log (D345).
+pub(crate) fn shown_records(
+    store: &Store,
+    description: &AccessDescription,
+    types: &[RecordType],
+) -> athleticstandard::Result<(Vec<Value>, Vec<access_rules::Category>)> {
+    let now = now();
+    let lookup = StoreLookup(store);
+    let filter = Filter::new(description, &now, &lookup);
+    let mut records = Vec::new();
+    let types: Vec<RecordType> = if types.is_empty() { RecordType::ALL.to_vec() } else { types.to_vec() };
+    for record_type in types {
+        if record_type == RecordType::MeasurementSample && !description.is_full() {
+            // Samples are read through the series routes, not record lists.
+            continue;
+        }
+        for record in store.list_records(&ListOptions {
+            record_type: Some(record_type),
+            include_deleted: false,
+            limit: 10_000,
+        })? {
+            records.push(record.to_value());
+        }
+    }
+    records.sort_by(|left, right| {
+        (left["created_at"].as_str(), left["record_id"].as_str())
+            .cmp(&(right["created_at"].as_str(), right["record_id"].as_str()))
+    });
+    let mut shown = Vec::new();
+    let mut categories = Vec::new();
+    for record in &records {
+        if let Some(filtered) = filter.record(record) {
+            categories.extend(filter.categories_of(record));
+            shown.push(filtered);
+        }
+    }
+    categories.sort();
+    categories.dedup();
+    Ok((shown, categories))
+}
+
+/// Count a recipient's read in the access log. The owner's reads are not counted.
+pub(crate) async fn log_reads(
+    state: &AppState,
+    caller: &Caller,
+    relation: &Relation,
+    id: &str,
+    categories: &[access_rules::Category],
+) -> ApiResult<()> {
+    let kind = match relation {
+        Relation::Owner(_) | Relation::Guardian(..) => return Ok(()),
+        Relation::OwnerApp(..) => RecipientKind::App,
+        Relation::Coach(..) => RecipientKind::Person,
+        Relation::Service(..) => RecipientKind::Service,
+    };
+    if categories.is_empty() {
+        return Ok(());
+    }
+    state
+        .directory
+        .log_reads(id, kind, &caller.principal.principal_id, &caller.client_id, categories)
+        .await
+        .map_err(directory_error)
+}
+
 pub(crate) async fn accept_grant_offer(
     State(state): State<Shared>,
     caller: Caller,
     body: Bytes,
 ) -> ApiResult<Json<shapes::AcceptedGrant>> {
+    if caller.service {
+        return Err(ApiError::permission_denied("A service is granted access by the athlete, not by an offer"));
+    }
     let request: shapes::AcceptOfferRequest = body_json(&body)?;
     let grant = state
         .directory
         .accept_grant_offer(&request.code, &caller.principal, &caller.client_id)
         .await
-        .map_err(|e| ApiError::internal("directory", e))?
+        .map_err(directory_error)?
         .ok_or_else(ApiError::not_found)?;
     Ok(Json(shapes::AcceptedGrant { grant: GrantView::from(&grant) }))
 }
 
 pub(crate) async fn roster(State(state): State<Shared>, caller: Caller) -> ApiResult<Json<shapes::Roster>> {
-    let roster = state
-        .directory
-        .roster(&caller.principal.principal_id, &caller.client_id)
-        .await
-        .map_err(|e| ApiError::internal("directory", e))?;
+    let roster =
+        state.directory.roster(&caller.principal.principal_id, &caller.client_id).await.map_err(directory_error)?;
     Ok(Json(shapes::Roster {
         athletes: roster
             .into_iter()
+            .filter(|(_, grant)| grant.recipient_kind == RecipientKind::Person)
             .map(|(athlete, grant)| shapes::RosterEntry {
                 athlete_id: athlete.resource_id,
                 display_name: athlete.display_name,
-                permissions: grant.permissions,
-                grant_id: grant.grant_id,
+                permissions: grant.permissions.clone(),
+                grant_id: grant.grant_id.clone(),
+                access: Some(grant.access.clone()),
+                ends_at: grant.ends_at.clone(),
             })
             .collect(),
     }))
@@ -1550,39 +1883,42 @@ pub(crate) struct WorkoutQuery {
     after: Option<String>,
 }
 
-/// Workout summaries under the read grant: record ID, revision, start, end, and
-/// activity type. Nothing else from the workout (D262).
+/// The coach's access, refused when it holds no read of `category` at all.
+fn coach_reads(caller: &Caller, grant: &Grant, categories: &[access_rules::Category]) -> ApiResult<AccessDescription> {
+    let description = grant.description(Some(&caller.principal.coach_id));
+    let now = now();
+    if !categories.iter().any(|category| description.reads(*category, access_rules::DetailLevel::Status, None, &now)) {
+        return Err(ApiError::permission_denied("Your access to this athlete does not include this"));
+    }
+    Ok(description)
+}
+
+/// Workout summaries: record ID, revision, start, end, and activity type of each
+/// workout the coach's `completed_workouts` permission shows (D262, D348).
 pub(crate) async fn workout_summaries(
     State(state): State<Shared>,
     caller: Caller,
     Path(id): Path<String>,
     Query(query): Query<WorkoutQuery>,
 ) -> ApiResult<Json<shapes::WorkoutPage>> {
-    let (_, _) = coach_grant(&state, &caller, &id, Permission::ReadWorkoutSummaries).await?;
+    let (grant, _) = coach_grant(&state, &caller, &id).await?;
+    let description = coach_reads(&caller, &grant, &[access_rules::Category::CompletedWorkouts])?;
     let limit = query.limit.unwrap_or(state.config.limits.page_size).clamp(1, state.config.limits.page_size) as usize;
-    let mut summaries: Vec<shapes::WorkoutSummary> = state
-        .storage
-        .read(&id, |store| {
-            let records = store.list_records(&ListOptions {
-                record_type: Some(RecordType::WorkoutSession),
-                include_deleted: false,
-                limit: 10_000,
-            })?;
-            Ok(records
-                .into_iter()
-                .filter_map(|record| match &record.data {
-                    RecordData::WorkoutSession(data) => Some(shapes::WorkoutSummary {
-                        record_id: record.record_id.clone(),
-                        revision: record.current_revision,
-                        start_at: data.start_at.clone(),
-                        end_at: data.end_at.clone(),
-                        activity_type: data.activity_type.clone(),
-                    }),
-                    _ => None,
-                })
-                .collect())
+    let (records, categories) =
+        state.storage.read(&id, move |store| shown_records(store, &description, &[RecordType::WorkoutSession])).await?;
+    let mut summaries: Vec<shapes::WorkoutSummary> = records
+        .iter()
+        .filter_map(|record| {
+            let data = record.get("data")?;
+            Some(shapes::WorkoutSummary {
+                record_id: record["record_id"].as_str()?.to_string(),
+                revision: record["current_revision"].as_u64()?,
+                start_at: data["start_at"].as_str()?.to_string(),
+                end_at: data["end_at"].as_str()?.to_string(),
+                activity_type: data.get("activity_type").and_then(Value::as_str).map(str::to_string),
+            })
         })
-        .await?;
+        .collect();
     summaries.sort_by(|left, right| (&right.start_at, &right.record_id).cmp(&(&left.start_at, &left.record_id)));
     // The cursor is the start time and record ID of the last workout shown, so a
     // workout deleted between pages does not end the listing early.
@@ -1601,71 +1937,84 @@ pub(crate) async fn workout_summaries(
     } else {
         None
     };
+    let relation = Relation::Coach(
+        state.directory.athlete(&id).await.map_err(directory_error)?.ok_or_else(ApiError::not_found)?,
+        grant,
+    );
+    if !page.is_empty() {
+        log_reads(&state, &caller, &relation, &id, &categories).await?;
+    }
     Ok(Json(shapes::WorkoutPage { workouts: page, next }))
 }
 
-/// A workout's data and its recordings under `read_workout_details` (D315).
-/// Without `read_gps_routes` the route and position recordings are left out.
+/// A workout and its recordings, each as the coach's permission shows it (D340).
+/// A route or a recording the coach may not see is left out.
 pub(crate) async fn workout_detail(
     State(state): State<Shared>,
     caller: Caller,
     Path((id, record_id)): Path<(String, String)>,
 ) -> ApiResult<Json<shapes::WorkoutDetail>> {
-    let (grant, _) = coach_grant(&state, &caller, &id, Permission::ReadWorkoutDetails).await?;
-    let routes = grant.allows(Permission::ReadGpsRoutes);
-    let detail = state
+    let (grant, _) = coach_grant(&state, &caller, &id).await?;
+    let description = coach_reads(&caller, &grant, &[access_rules::Category::CompletedWorkouts])?;
+    let (detail, categories) = state
         .storage
         .read(&id, move |store| {
             let Some(record) = store.get_record(&record_id)? else { return Ok(None) };
             if record.is_deleted || record.record_type() != RecordType::WorkoutSession {
                 return Ok(None);
             }
-            let mut value = record.to_value();
-            if !routes {
-                if let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) {
-                    data.shift_remove("route");
+            let now = now();
+            let lookup = StoreLookup(store);
+            let filter = Filter::new(&description, &now, &lookup);
+            let value = record.to_value();
+            let Some(shown) = filter.record(&value) else { return Ok(None) };
+            let mut categories = filter.categories_of(&value);
+            let mut recordings = Vec::new();
+            for recording in store.list_records(&ListOptions {
+                record_type: Some(RecordType::DeviceRecording),
+                include_deleted: false,
+                limit: 10_000,
+            })? {
+                let RecordData::DeviceRecording(data) = &recording.data else { continue };
+                if data.workout_session_id.as_deref() != Some(record_id.as_str()) {
+                    continue;
                 }
+                let value = recording.to_value();
+                if filter.record(&value).is_none() {
+                    continue;
+                }
+                categories.extend(filter.categories_of(&value));
+                recordings.push(shapes::RecordingSummary {
+                    record_id: recording.record_id.clone(),
+                    revision: recording.current_revision,
+                    quantity: data.quantity.as_str().to_string(),
+                    unit: data.unit.clone(),
+                    start_at: data.start_at.clone(),
+                    end_at: data.end_at.clone(),
+                    reading_count: data.reading_count,
+                });
             }
-            let recordings = store
-                .list_records(&ListOptions {
-                    record_type: Some(RecordType::DeviceRecording),
-                    include_deleted: false,
-                    limit: 10_000,
-                })?
-                .into_iter()
-                .filter_map(|recording| match &recording.data {
-                    RecordData::DeviceRecording(data)
-                        if data.workout_session_id.as_deref() == Some(record_id.as_str())
-                            && (routes || data.quantity.as_str() != "position") =>
-                    {
-                        Some(shapes::RecordingSummary {
-                            record_id: recording.record_id.clone(),
-                            revision: recording.current_revision,
-                            quantity: data.quantity.as_str().to_string(),
-                            unit: data.unit.clone(),
-                            start_at: data.start_at.clone(),
-                            end_at: data.end_at.clone(),
-                            reading_count: data.reading_count,
-                        })
-                    }
-                    _ => None,
-                })
-                .collect();
-            Ok(Some(shapes::WorkoutDetail { record: value, recordings }))
+            categories.sort();
+            categories.dedup();
+            Ok(Some((shapes::WorkoutDetail { record: shown, recordings }, categories)))
         })
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let athlete = state.directory.athlete(&id).await.map_err(directory_error)?.ok_or_else(ApiError::not_found)?;
+    log_reads(&state, &caller, &Relation::Coach(athlete, grant), &id, &categories).await?;
     Ok(Json(detail))
 }
 
-/// A recording's current readings. A position recording needs `read_gps_routes`.
+/// A recording's current readings, when the coach's permission shows the
+/// recording (D340). Gap 1 of issue 76: a recording outside a workout needs its
+/// own category.
 pub(crate) async fn recording_readings(
     State(state): State<Shared>,
     caller: Caller,
     Path((id, record_id)): Path<(String, String)>,
 ) -> ApiResult<Json<shapes::RecordingReadings>> {
-    let (grant, _) = coach_grant(&state, &caller, &id, Permission::ReadWorkoutDetails).await?;
-    let routes = grant.allows(Permission::ReadGpsRoutes);
+    let (grant, _) = coach_grant(&state, &caller, &id).await?;
+    let description = grant.description(Some(&caller.principal.coach_id));
     let found = state
         .storage
         .read(&id, move |store| {
@@ -1674,71 +2023,79 @@ pub(crate) async fn recording_readings(
             if record.is_deleted {
                 return Ok(None);
             }
-            if data.quantity.as_str() == "position" && !routes {
+            let now = now();
+            let lookup = StoreLookup(store);
+            let filter = Filter::new(&description, &now, &lookup);
+            let value = record.to_value();
+            if filter.record(&value).is_none() {
                 return Ok(Some(Err(())));
             }
+            let categories = filter.categories_of(&value);
             let readings = store.recording_readings(&record_id, None)?;
             let blocks = athleticstandard::model::BlockReadings::from_readings(&readings);
-            Ok(Some(Ok(shapes::RecordingReadings {
-                record_id: record.record_id.clone(),
-                revision: record.current_revision,
-                start_at: data.start_at.clone(),
-                offsets_ms: blocks.offsets_ms,
-                values: blocks.values,
-            })))
+            Ok(Some(Ok((
+                shapes::RecordingReadings {
+                    record_id: record.record_id.clone(),
+                    revision: record.current_revision,
+                    start_at: data.start_at.clone(),
+                    offsets_ms: blocks.offsets_ms,
+                    values: blocks.values,
+                },
+                categories,
+            ))))
         })
         .await?
         .ok_or_else(ApiError::not_found)?;
-    found.map(Json).map_err(|_| ApiError::permission_denied("A position recording needs read_gps_routes"))
+    let (readings, categories) = found
+        .map_err(|_| ApiError::permission_denied("Your access to this athlete does not include this recording"))?;
+    let athlete = state.directory.athlete(&id).await.map_err(directory_error)?.ok_or_else(ApiError::not_found)?;
+    log_reads(&state, &caller, &Relation::Coach(athlete, grant), &id, &categories).await?;
+    Ok(Json(readings))
 }
 
-/// Current records of some types, oldest first, filtered by `keep`.
-async fn records_of(
+/// Records of some types the coach may see, for the 3.0.0 list routes.
+async fn coach_list(
     state: &Shared,
+    caller: &Caller,
     id: &str,
+    categories: &[access_rules::Category],
     types: &'static [RecordType],
-    keep: fn(&RecordData) -> bool,
-) -> ApiResult<shapes::RecordList> {
-    state
-        .storage
-        .read(id, move |store| {
-            let mut records = Vec::new();
-            for record_type in types {
-                for record in store.list_records(&ListOptions {
-                    record_type: Some(*record_type),
-                    include_deleted: false,
-                    limit: 10_000,
-                })? {
-                    if keep(&record.data) {
-                        records.push(record);
-                    }
-                }
-            }
-            records
-                .sort_by(|left, right| (&left.created_at, &left.record_id).cmp(&(&right.created_at, &right.record_id)));
-            Ok(shapes::RecordList { records: records.iter().map(|record| record.to_value()).collect() })
-        })
-        .await
+    keep: fn(&Value) -> bool,
+) -> ApiResult<shapes::FilteredRecordList> {
+    let (grant, _) = coach_grant(state, caller, id).await?;
+    let description = coach_reads(caller, &grant, categories)?;
+    let (records, logged) = state.storage.read(id, move |store| shown_records(store, &description, types)).await?;
+    let records: Vec<Value> = records.into_iter().filter(keep).collect();
+    let athlete = state.directory.athlete(id).await.map_err(directory_error)?.ok_or_else(ApiError::not_found)?;
+    if !records.is_empty() {
+        log_reads(state, caller, &Relation::Coach(athlete, grant), id, &logged).await?;
+    }
+    Ok(shapes::FilteredRecordList { records })
 }
 
-/// Injury and illness reports under `read_injury_illness_reports` (D315).
+/// Injury and illness reports the coach may see (D315, D348).
 pub(crate) async fn problem_reports(
     State(state): State<Shared>,
     caller: Caller,
     Path(id): Path<String>,
-) -> ApiResult<Json<shapes::RecordList>> {
-    coach_grant(&state, &caller, &id, Permission::ReadInjuryIllnessReports).await?;
-    let keep = |data: &RecordData| matches!(data, RecordData::AthleteReport(report) if matches!(report.report_type.as_str(), "injury" | "illness"));
-    Ok(Json(records_of(&state, &id, &[RecordType::AthleteReport], keep).await?))
+) -> ApiResult<Json<shapes::FilteredRecordList>> {
+    let keep = |record: &Value| {
+        matches!(record.pointer("/data/report_type").and_then(Value::as_str), Some("injury" | "illness"))
+    };
+    Ok(Json(
+        coach_list(&state, &caller, &id, &[access_rules::Category::InjuryIllness], &[RecordType::AthleteReport], keep)
+            .await?,
+    ))
 }
 
-/// The training setup under `read_training_setup` (D315).
+/// The training setup the coach may see: goals, events, intensity references,
+/// plans, planned sessions, and saved calculations (D315, D348). A saved
+/// calculation shows only when the coach may see every input (D341).
 pub(crate) async fn training_setup(
     State(state): State<Shared>,
     caller: Caller,
     Path(id): Path<String>,
-) -> ApiResult<Json<shapes::RecordList>> {
-    coach_grant(&state, &caller, &id, Permission::ReadTrainingSetup).await?;
+) -> ApiResult<Json<shapes::FilteredRecordList>> {
     const TYPES: &[RecordType] = &[
         RecordType::Goal,
         RecordType::Event,
@@ -1747,12 +2104,48 @@ pub(crate) async fn training_setup(
         RecordType::PlannedSession,
         RecordType::CalculationResult,
     ];
-    Ok(Json(records_of(&state, &id, TYPES, |_| true).await?))
+    let categories = [
+        access_rules::Category::PlannedWorkouts,
+        access_rules::Category::GoalsAndEvents,
+        access_rules::Category::TrainingPerformance,
+    ];
+    Ok(Json(coach_list(&state, &caller, &id, &categories, TYPES, |_| true).await?))
+}
+
+/// The authorship the host writes for a coach (D255).
+pub(crate) fn coach_authorship(
+    caller: &Caller,
+    grant: &Grant,
+    evidence: Value,
+    content_version: u64,
+    status: &str,
+) -> Value {
+    j!({ "author": coach_author(caller, grant), "authored_at": now(), "evidence": evidence, "content_version": content_version, "status": status })
+}
+
+/// Check a coach's write against the grant (D347).
+fn check_coach_write(
+    caller: &Caller,
+    grant: &Grant,
+    operation: AccessOperation,
+    record: &RecordData,
+    existing: Option<&RecordData>,
+) -> ApiResult<()> {
+    let description = grant.description(Some(&caller.principal.coach_id));
+    access_rules::check_write(
+        &description,
+        operation,
+        record.record_type(),
+        &record.to_value(),
+        existing.map(RecordData::to_value).as_ref(),
+        &now(),
+    )
+    .map_err(ApiError::permission_denied)
 }
 
 /// An intensity reference, an event, or an approval of a plan or planned
-/// session, under `add_programming` (D315). The host writes the coach author. An
-/// approval may name only plans and planned sessions.
+/// session, under `add` on its category (D315, D347). The host writes the coach
+/// author. An approval may name only plans and planned sessions.
 pub(crate) async fn add_programming(
     State(state): State<Shared>,
     caller: Caller,
@@ -1760,13 +2153,8 @@ pub(crate) async fn add_programming(
     headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<(StatusCode, Json<WriteResult>)> {
-    let (grant, epoch) = coach_grant(&state, &caller, &id, Permission::AddProgramming).await?;
-    let athlete = state
-        .directory
-        .athlete(&id)
-        .await
-        .map_err(|e| ApiError::internal("directory", e))?
-        .ok_or_else(ApiError::not_found)?;
+    let (grant, epoch) = coach_grant(&state, &caller, &id).await?;
+    let athlete = state.directory.athlete(&id).await.map_err(directory_error)?.ok_or_else(ApiError::not_found)?;
     not_moving(&athlete)?;
     let request: shapes::ProgrammingRequest = body_json(&body)?;
     let record_type =
@@ -1785,11 +2173,9 @@ pub(crate) async fn add_programming(
     };
     let evidence =
         if record_type == RecordType::Approval { data.get("subjects").cloned().unwrap_or(j!([])) } else { j!([]) };
-    data.insert(
-        "authorship".into(),
-        j!({ "author": coach_author(&caller, &grant), "authored_at": now(), "evidence": evidence, "content_version": 1, "status": "active" }),
-    );
+    data.insert("authorship".into(), coach_authorship(&caller, &grant, evidence, 1, "active"));
     let record = decode(record_type, &Value::Object(data))?;
+    check_coach_write(&caller, &grant, AccessOperation::Add, &record, None)?;
     let actor = coach_actor(&caller, &grant)?;
     let receipt = receipt(&state, &caller, "add_programming", idempotency_key(&headers)?, &body);
     let result = write_with_receipt(&state, &id, Some(epoch), receipt, Vec::new(), move |store| {
@@ -1817,21 +2203,13 @@ pub(crate) async fn add_note(
     headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<(StatusCode, Json<WriteResult>)> {
-    let (grant, epoch) = coach_grant(&state, &caller, &id, Permission::AddCoachNotes).await?;
-    let athlete = state
-        .directory
-        .athlete(&id)
-        .await
-        .map_err(|e| ApiError::internal("directory", e))?
-        .ok_or_else(ApiError::not_found)?;
+    let (grant, epoch) = coach_grant(&state, &caller, &id).await?;
+    let athlete = state.directory.athlete(&id).await.map_err(directory_error)?.ok_or_else(ApiError::not_found)?;
     not_moving(&athlete)?;
     let request: shapes::NoteRequest = body_json(&body)?;
     let evidence = request.evidence.clone().unwrap_or_default();
-    if !evidence.is_empty() && !grant.allows(Permission::ReadWorkoutSummaries) {
-        return Err(ApiError::permission_denied("Evidence must be a workout you can read"));
-    }
     let mut data = j!({
-        "authorship": { "author": coach_author(&caller, &grant), "authored_at": now(), "evidence": evidence.iter().map(|e| j!({ "record_id": e.record_id, "revision": e.revision })).collect::<Vec<_>>(), "content_version": 1, "status": "active" },
+        "authorship": coach_authorship(&caller, &grant, Value::Array(evidence.iter().map(|e| j!({ "record_id": e.record_id, "revision": e.revision })).collect()), 1, "active"),
         "note": request.note,
     });
     for (field, value) in
@@ -1842,23 +2220,33 @@ pub(crate) async fn add_note(
         }
     }
     let record = decode(RecordType::CoachingNote, &data)?;
+    check_coach_write(&caller, &grant, AccessOperation::Add, &record, None)?;
     let actor = coach_actor(&caller, &grant)?;
+    let description = grant.description(Some(&caller.principal.coach_id));
     let receipt = receipt(&state, &caller, "add_note", idempotency_key(&headers)?, &body);
     let result = write_with_receipt(&state, &id, Some(epoch), receipt, Vec::new(), move |store| {
-        check_evidence(store, &evidence)?;
+        check_evidence(store, &description, &evidence)?;
         Ok(Changes { creates: vec![NewRecord::new(record.clone(), actor.clone())], ..Changes::default() })
     })
     .await?;
     Ok((StatusCode::CREATED, Json(result)))
 }
 
-/// Evidence must name the current revision of a workout the read grant shows.
-fn check_evidence(store: &Store, evidence: &[shapes::Evidence]) -> athleticstandard::Result<()> {
+/// Evidence must name the current revision of a workout the coach may see.
+fn check_evidence(
+    store: &Store,
+    description: &AccessDescription,
+    evidence: &[shapes::Evidence],
+) -> athleticstandard::Result<()> {
+    let now = now();
+    let lookup = StoreLookup(store);
+    let filter = Filter::new(description, &now, &lookup);
     for reference in evidence {
         let visible = store.get_record(&reference.record_id)?.is_some_and(|record| {
             !record.is_deleted
                 && record.record_type() == RecordType::WorkoutSession
                 && record.current_revision == reference.revision
+                && filter.sees(&record.record_id)
         });
         if !visible {
             return Err(athleticstandard::Error::refused(format!(
@@ -1879,16 +2267,11 @@ pub(crate) async fn add_program(
     headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<(StatusCode, Json<WriteResult>)> {
-    let (grant, epoch) = coach_grant(&state, &caller, &id, Permission::AddProgramming).await?;
-    let athlete = state
-        .directory
-        .athlete(&id)
-        .await
-        .map_err(|e| ApiError::internal("directory", e))?
-        .ok_or_else(ApiError::not_found)?;
+    let (grant, epoch) = coach_grant(&state, &caller, &id).await?;
+    let athlete = state.directory.athlete(&id).await.map_err(directory_error)?.ok_or_else(ApiError::not_found)?;
     not_moving(&athlete)?;
     let request: shapes::ProgramRequest = body_json(&body)?;
-    let authorship = j!({ "author": coach_author(&caller, &grant), "authored_at": now(), "evidence": [], "content_version": 1, "status": "active" });
+    let authorship = coach_authorship(&caller, &grant, j!([]), 1, "active");
     let mut plan = request.plan.as_object().cloned().ok_or_else(|| ApiError::invalid("plan must be an object"))?;
     if plan.contains_key("authorship") {
         return Err(ApiError::invalid("The host writes the authorship"));
@@ -1896,6 +2279,7 @@ pub(crate) async fn add_program(
     plan.insert("authorship".into(), authorship.clone());
     let plan_id = athleticstandard::ids::new_record_id();
     let plan_data = decode(RecordType::TrainingPlan, &Value::Object(plan))?;
+    check_coach_write(&caller, &grant, AccessOperation::Add, &plan_data, None)?;
     let mut sessions = Vec::new();
     for session in request.sessions.iter().flatten() {
         let mut session =
@@ -1964,5 +2348,7 @@ mod tests {
         assert_eq!(names::<Since>(), listed("/v1/athletes/{id}/changes"));
         assert_eq!(names::<ListQuery>(), listed("/v1/athletes/{id}/records"));
         assert_eq!(names::<WorkoutQuery>(), listed("/v1/athletes/{id}/workouts"));
+        assert_eq!(names::<crate::access_routes::SharedQuery>(), listed("/v1/athletes/{id}/shared/records"));
+        assert_eq!(names::<crate::access_routes::LogQuery>(), listed("/v1/athletes/{id}/access-log"));
     }
 }

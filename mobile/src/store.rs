@@ -122,7 +122,7 @@ pub struct DatabaseInfo {
     pub database_id: String,
     /// Advances once with every committed change.
     pub database_revision: u64,
-    /// The Athletic Standard version the database records, such as `3.1.0`.
+    /// The Athletic Standard version the database records, such as `3.2.0`.
     pub athleticstandard_version: String,
     /// The SQL schema version: the last migration step applied.
     pub sql_schema_version: u32,
