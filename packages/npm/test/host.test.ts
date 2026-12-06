@@ -120,7 +120,7 @@ describe.skipIf(!hostAvailable)(hostTitle, () => {
   it("lets an owner save a report with a photo, retry it, export it, and restore it", async () => {
     const owner = as("athlete-1", ATHLETE_APP);
     const capabilities = await owner.capabilities();
-    expect(capabilities).toMatchObject({ api_version: 1, athleticstandard_version: "3.1.0", storage: "directory" });
+    expect(capabilities).toMatchObject({ api_version: 1, athleticstandard_version: "3.2.0", storage: "directory" });
 
     const { athlete_id: id } = await owner.createAthlete({ display_name: "Test athlete" });
     expect((await owner.me()).athletes).toEqual([id]);
@@ -268,11 +268,17 @@ describe.skipIf(!hostAvailable)(hostTitle, () => {
     const phone = as("athlete-5", ATHLETE_APP);
     const watch = as("athlete-5", "training-app");
     const { athlete_id: id } = await phone.createAthlete();
+    // A second app reads only what the athlete approves until it is a main app (D343).
+    const limited = await failure(
+      watch.createRecord(id, { record_type: "athlete_report", data: report("From the watch.") }),
+    );
+    expect([limited.status, limited.code]).toEqual([403, "app_limited"]);
+    expect((await phone.makeMainApp(id, "training-app")).main).toBe(true);
     await watch.createRecord(id, { record_type: "athlete_report", data: report("From the watch.") });
     const { apps } = await phone.listApps(id);
-    expect(apps.map((app) => [app.client_id, app.state, app.this_app])).toEqual([
-      [ATHLETE_APP, "connected", true],
-      ["training-app", "connected", false],
+    expect(apps.map((app) => [app.client_id, app.state, app.this_app, app.main])).toEqual([
+      [ATHLETE_APP, "connected", true, true],
+      ["training-app", "connected", false, true],
     ]);
 
     const { app } = await phone.disconnectApp(id, "training-app");
@@ -280,11 +286,42 @@ describe.skipIf(!hostAvailable)(hostTitle, () => {
     const refused = await failure(watch.listRecords(id));
     expect([refused.status, refused.code]).toEqual([403, "app_disconnected"]);
     expect((await watch.listAthletes()).athletes).toEqual([]);
-    // The only connected app cannot be disconnected.
+    // The only connected main app cannot be disconnected.
     expect((await failure(phone.disconnectApp(id, ATHLETE_APP))).code).toBe("refused");
 
     await phone.connectApp(id, "training-app");
     expect((await watch.listRecords(id, { record_type: "athlete_report" })).records).toHaveLength(1);
+  });
+
+  it("lets an app read only the categories the athlete approved", async () => {
+    const phone = as("athlete-6", ATHLETE_APP);
+    const tracker = as("athlete-6", "tracker-app");
+    const { athlete_id: id } = await phone.createAthlete();
+    const source = await phone.createRecord(id, { record_type: "source", data: manualSource });
+    await phone.createRecord(id, {
+      record_type: "workout_session",
+      data: workout(source.records[0]!.record_id, new Date().toISOString().slice(0, 10)),
+    });
+    await phone.createRecord(id, { record_type: "athlete_report", data: report("Private words.") });
+    expect((await tracker.sharedRecords(id)).records).toEqual([]);
+    const asked = await tracker.requestAppAccess(id, [
+      { category: "completed_workouts", detail: "summary", operations: ["read"] },
+      { category: "daily_heart", detail: "summary", operations: ["read"] },
+    ]);
+    expect(asked.requested).toHaveLength(2);
+    // The athlete trims the request to workouts.
+    await phone.approveApp(id, "tracker-app", {
+      access: [{ category: "completed_workouts", detail: "summary", operations: ["read"] }],
+    });
+    const shown = await tracker.sharedRecords(id);
+    expect(shown.records.map((record) => record["record_type"])).toEqual(["workout_session"]);
+    expect((await tracker.myAccess(id)).full).toBe(false);
+    const fresh = await tracker.freshness(id);
+    expect(fresh.categories.map((entry) => entry.category)).toEqual(["completed_workouts"]);
+    const log = await phone.accessLog(id);
+    expect(log.entries.map((entry) => [entry.client_id, entry.category])).toEqual([
+      ["tracker-app", "completed_workouts"],
+    ]);
   });
 
   it("lets a coach see and add only what the athlete granted, until it is revoked", async () => {

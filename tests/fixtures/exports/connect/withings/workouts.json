@@ -1,0 +1,17 @@
+{
+  "provider": "withings",
+  "kind": "workouts",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "id": 9990001,
+      "category": 6,
+      "startdate": 1786291200,
+      "enddate": 1786294800,
+      "date": "2026-08-09",
+      "timezone": "Europe/Paris",
+      "data": { "calories": 540, "steps": 0, "distance": 24100, "elevation": 210, "hr_average": 137, "hr_min": 90, "hr_max": 172 }
+    },
+    { "id": 9990002, "category": 128, "startdate": 1786300000, "enddate": 1786300600, "timezone": "Europe/Paris" }
+  ]
+}

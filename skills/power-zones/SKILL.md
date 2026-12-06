@@ -2,9 +2,9 @@
 name: power-zones
 description: Splits one workout's power recording into seven zones by percentage of the athlete's threshold power in effect on that day for the workout's sport and machine. Use when someone asks how long a ride or row spent in each power zone, or how hard a session was by power. Needs a threshold_power intensity reference; never estimates one.
 license: MIT
-compatibility: Requires the ath CLI 3.1.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply power-zones --record <workout-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply power-zones --record <workout-session-id>.
 metadata:
-  version: "3.1.0"
+  version: "3.2.0"
   kind: calculation
 ---
 
@@ -14,16 +14,16 @@ Time in seven zones, split at 55, 75, 90, 105, 120, and 150 % of the threshold p
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.1.0 or later.
+This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
   `athleticstandard`. The npm package named `ath` is a different program. Install it
   with `npm install -g athleticstandard`, which needs Node.js 22 or later. Other ways
   to install it are at https://www.npmjs.com/package/athleticstandard.
-- If the version is older than 3.1.0, update it with `ath --update`.
+- If the version is older than 3.2.0, update it with `ath --update`.
 - Install or update only after the person agrees. Then run `ath --version` again. If
-  it is still older than 3.1.0, say so and stop.
+  it is still older than 3.2.0, say so and stop.
 
 If the answer needs the athlete's records or a calculation and `ath` cannot run, stop.
 Tell the person what is missing and how to fix it. Do not read the database another

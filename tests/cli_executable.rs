@@ -44,9 +44,21 @@ fn with_3_0_0_commands(text: &str) -> String {
     const EXPORT: &str =
         "  export [options] <directory>                write a complete deterministic Athletic Standard JSON package\n";
     const HOST: &str = "  host                                        keep a local copy of a record on a host, and work on it offline\n";
-    text.replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
+    let text = text
+        .replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
         .replace(RECORDS, &format!("{RECORDS}{LOOKUP}"))
-        .replace(EXPORT, &format!("{EXPORT}{HOST}"))
+        .replace(EXPORT, &format!("{EXPORT}{HOST}"));
+    with_3_2_0_commands(&text)
+}
+
+/// 3.2.0 adds `ath connect` and `ath disconnect` before `ath pull`, and
+/// `ath sync` after it, and `ath pull` reads every connected provider
+/// (`build-history/v3.2.0/appendix/cli-changes.md`, change 5).
+fn with_3_2_0_commands(text: &str) -> String {
+    const PULL_2_1_0: &str =
+        "  pull [options] <source>                     read one day from Garmin's personal connection\n";
+    const CONNECTIONS: &str = "  connect                                     sign in to a provider with your own developer app or key, or list who syncs\n  disconnect [options] <provider>             cancel a provider login at the provider, then delete it here; your records stay\n  pull [options] [provider]                   read new data from a connected provider; preview first, write with --yes\n  sync                                        pull a provider on a schedule with this computer's scheduler; off until you switch it on\n";
+    text.replace(PULL_2_1_0, CONNECTIONS)
 }
 
 fn inventory() -> serde_json::Value {
@@ -72,6 +84,14 @@ fn probes_match_through_the_executable() {
                 .unwrap()
                 .replace("2.1.0", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION),
         };
+        if argv == ["pull", "garmin"] {
+            // 3.2.0 change 5: `--date` is optional, so the pull looks for the
+            // database instead of refusing the missing option.
+            let output = ath(folder.path(), &argv, b"");
+            assert_eq!(output.status, 1, "{argv:?}");
+            assert!(output.stderr.contains("no athlete.ath.sqlite in"), "{argv:?}: {}", output.stderr);
+            continue;
+        }
         assert_eq!(ath(folder.path(), &argv, b""), expected, "{argv:?}");
     }
 }
@@ -93,11 +113,25 @@ fn help_through_the_executable_matches_the_inventory() {
             assert!(output.stdout.contains("hyrox"), "{argv:?}: {}", output.stdout);
             continue;
         }
+        if argv[0] == "pull" {
+            // 3.2.0 reads every connected provider (v3.2.0 cli-changes.md,
+            // change 5); tests/cli_inventory.rs checks the new words.
+            assert_eq!(output.status, 0, "{argv:?}");
+            assert!(output.stdout.contains("--from <day>"), "{argv:?}: {}", output.stdout);
+            continue;
+        }
         if argv[0] == "apply" {
             // 3.0.0 adds --set and --save (v3.0.0 cli-changes.md, change 7);
             // tests/cli_inventory.rs checks the new words.
             assert_eq!(output.status, 0, "{argv:?}");
             assert!(output.stdout.contains("--set <name>=<value>"), "{argv:?}: {}", output.stdout);
+            continue;
+        }
+        if argv[0] == "export" {
+            // 3.2.0 adds --share (v3.2.0 cli-changes.md, change 1);
+            // tests/cli_inventory.rs checks the new words.
+            assert_eq!(output.status, 0, "{argv:?}");
+            assert!(output.stdout.contains("--share <access file>"), "{argv:?}: {}", output.stdout);
             continue;
         }
         if argv[0] == "log" {
@@ -211,12 +245,22 @@ fn an_apple_zip_with_a_route_file_imports_through_the_executable() {
         |record| record["record_type"] == "point_measurement" && record["data"]["quantity"] == "resting_heart_rate"
     ));
     let workout = records.iter().find(|record| record["record_type"] == "workout_session").unwrap();
-    let route = workout["data"]["route"].as_array().unwrap();
-    assert_eq!(route.len(), 2);
-    assert_eq!(route[0]["recorded_at"], "2026-06-14T13:01:00.000Z");
-    assert_eq!(route[0]["latitude_deg"], 13.5);
-    assert_eq!(route[1]["longitude_deg"], 57.75);
-    assert!(route.iter().all(|point| point["input_timestamp"]["utc_offset_text"] == "-05:00"));
+    // The route is a position recording linked to the workout (D349).
+    assert!(workout["data"].get("route").is_none());
+    let route = records
+        .iter()
+        .find(|record| record["record_type"] == "device_recording" && record["data"]["quantity"] == "position")
+        .unwrap();
+    assert_eq!(route["data"]["workout_session_id"], workout["record_id"]);
+    assert_eq!(route["data"]["input_start_timestamp"]["utc_offset_text"], "-05:00");
+    let read = ath(folder.path(), &["recordings", route["record_id"].as_str().unwrap(), "--json"], b"");
+    assert_eq!(read.status, 0, "{read:?}");
+    let view: serde_json::Value = serde_json::from_str(&read.stdout).unwrap();
+    let readings = view["recordings"][0]["readings"].as_array().unwrap();
+    assert_eq!(readings.len(), 2);
+    assert_eq!(readings[0]["at"], "2026-06-14T13:01:00.000Z");
+    assert_eq!(readings[0]["value"], serde_json::json!([13.5, 57.5]));
+    assert_eq!(readings[1]["value"], serde_json::json!([13.75, 57.75]));
     let supplied = &workout["data"]["supplied_fields"]["WorkoutRoute"][0];
     assert_eq!(supplied["FileReference"], "/workout-routes/route_2026-06-14.gpx");
     assert_eq!(supplied["MetadataEntry"][0]["key"], "HKMetadataKeySyncVersion");

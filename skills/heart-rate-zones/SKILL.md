@@ -2,9 +2,9 @@
 name: heart-rate-zones
 description: Splits one workout's heart rate into five zones by percentage of the athlete's maximum heart rate in effect that day, crediting only time the readings cover. Use when someone asks how long a run, ride, row, or conditioning session spent in each zone, or how hard a session was by heart rate. Needs a maximum_heart_rate intensity reference; never estimates it from age. Not for training load (use training-load-heart-rate).
 license: MIT
-compatibility: Requires the ath CLI 3.1.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply heart-rate-zones --record <workout-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply heart-rate-zones --record <workout-session-id>.
 metadata:
-  version: "3.1.0"
+  version: "3.2.0"
   kind: calculation
 ---
 
@@ -14,16 +14,16 @@ Time in five zones, split at 60, 70, 80, and 90 % of the athlete's maximum heart
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.1.0 or later.
+This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
   `athleticstandard`. The npm package named `ath` is a different program. Install it
   with `npm install -g athleticstandard`, which needs Node.js 22 or later. Other ways
   to install it are at https://www.npmjs.com/package/athleticstandard.
-- If the version is older than 3.1.0, update it with `ath --update`.
+- If the version is older than 3.2.0, update it with `ath --update`.
 - Install or update only after the person agrees. Then run `ath --version` again. If
-  it is still older than 3.1.0, say so and stop.
+  it is still older than 3.2.0, say so and stop.
 
 If the answer needs the athlete's records or a calculation and `ath` cannot run, stop.
 Tell the person what is missing and how to fix it. Do not read the database another

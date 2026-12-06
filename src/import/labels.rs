@@ -117,6 +117,113 @@ pub fn strava(activity_type: &str) -> Option<(Sport, Machine)> {
     })
 }
 
+/// A Polar AccessLink `detailed_sport_info`, else its `sport`. The field
+/// table follows Polar's list of detailed sport values, as Open Wearables
+/// (MIT) adapted it.
+pub fn polar(label: &str) -> Option<(Sport, Machine)> {
+    let label = label.trim();
+    if label.is_empty() {
+        return None;
+    }
+    Some(match label {
+        "TREADMILL_RUNNING" => (Sport::Running, M::Treadmill),
+        "RUNNING" | "JOGGING" | "CROSS_COUNTRY_RUNNING" | "TRACK_AND_FIELD_RUNNING" | "ULTRARUNNING_RUNNING" => {
+            (Sport::Running, M::Unknown)
+        }
+        "ROAD_RUNNING" | "TRAIL_RUNNING" | "TRIATHLON_RUNNING" | "DUATHLON_RUNNING" => (Sport::Running, M::None),
+        "INDOOR_CYCLING" | "SPINNING" | "LES_MILLS_RPM" | "LES_MILLS_SPRINT" | "LES_MILLS_TRIP" => {
+            (Sport::Cycling, M::StationaryBike)
+        }
+        "CYCLING" => (Sport::Cycling, M::Unknown),
+        "ROAD_BIKING" | "GRAVEL" | "MOUNTAIN_BIKING" | "TRIATHLON_CYCLING" | "DUATHLON_CYCLING" => {
+            (Sport::Cycling, M::None)
+        }
+        "SWIMMING" | "POOL_SWIMMING" | "OPEN_WATER_SWIMMING" | "TRIATHLON_SWIMMING" => (Sport::Swimming, M::None),
+        "WALKING" | "NORDIC_WALKING" | "RUCKING" | "HIKING" => (Sport::Walking, M::None),
+        "INDOOR_ROWING" => (Sport::Rowing, M::RowingMachine),
+        "ROWING" => (Sport::Rowing, M::None),
+        "SKIERG" => (Sport::CrossCountrySkiing, M::SkiErg),
+        "CROSS-COUNTRY_SKIING" | "XC_SKIING_CLASSIC" | "XC_SKIING_FREESTYLE" => (Sport::CrossCountrySkiing, M::None),
+        "STRENGTH_TRAINING" | "CORE" | "KETTLEBELL" | "CALISTHENICS" => (Sport::Strength, M::None),
+        "FUNCTIONAL_TRAINING" | "CIRCUIT_TRAINING" | "BOOTCAMP" | "HIIT" | "FITNESS_RACING" => {
+            (Sport::FunctionalFitness, M::None)
+        }
+        "CROSS_TRAINER" | "STAIR_WORKOUT" => (Sport::Other, M::Other),
+        _ => (Sport::Other, M::Unknown),
+    })
+}
+
+/// A Withings workout `category` number. The numbers follow Withings'
+/// published list, as Open Wearables (MIT) adapted it.
+pub fn withings(category: i64) -> Option<(Sport, Machine)> {
+    Some(match category {
+        1 => (Sport::Walking, M::Unknown),
+        2 => (Sport::Running, M::Unknown),
+        3 => (Sport::Walking, M::None),
+        5 | 6 => (Sport::Cycling, M::Unknown),
+        7 => (Sport::Swimming, M::None),
+        16 => (Sport::Strength, M::None),
+        17 => (Sport::FunctionalFitness, M::None),
+        18 => (Sport::Other, M::Other),
+        187 => (Sport::Rowing, M::Unknown),
+        128 => return None,
+        _ => (Sport::Other, M::Unknown),
+    })
+}
+
+/// An activity name Ultrahuman writes, lowercased. Ultrahuman's API gives
+/// no workouts today; this table is for the activity names in its daily
+/// data, so a later workout keeps the same sport and machine.
+pub fn ultrahuman(activity: &str) -> Option<(Sport, Machine)> {
+    let activity = activity.trim().to_lowercase();
+    if activity.is_empty() {
+        return None;
+    }
+    Some(match activity.as_str() {
+        "running" | "run" => (Sport::Running, M::Unknown),
+        "walking" | "walk" | "hiking" => (Sport::Walking, M::Unknown),
+        "cycling" | "ride" => (Sport::Cycling, M::Unknown),
+        "swimming" | "swim" => (Sport::Swimming, M::None),
+        "strength training" | "weightlifting" => (Sport::Strength, M::None),
+        "hiit" | "functional training" => (Sport::FunctionalFitness, M::None),
+        _ => (Sport::Other, M::Unknown),
+    })
+}
+
+/// A Google Health `exerciseType`. The names follow Google's list, as Open
+/// Wearables (MIT) adapted it.
+pub fn google(exercise_type: &str) -> Option<(Sport, Machine)> {
+    let label = exercise_type.trim();
+    if label.is_empty() {
+        return None;
+    }
+    Some(match label {
+        "RUNNING" | "INCLINE_RUN" => (Sport::Running, M::Unknown),
+        "TRAIL_RUN" => (Sport::Running, M::None),
+        "TREADMILL" => (Sport::Running, M::Treadmill),
+        "WALKING" | "INCLINE_WALK" | "NORDIC_WALKING" | "POWER_WALKING" => (Sport::Walking, M::Unknown),
+        "TREADMILL_WALK" => (Sport::Walking, M::Treadmill),
+        "HIKING" | "RUCKING" | "BACKPACKING" => (Sport::Walking, M::None),
+        "BIKING" => (Sport::Cycling, M::Unknown),
+        "OUTDOOR_BIKE" | "MOUNTAIN_BIKE" => (Sport::Cycling, M::None),
+        "STATIONARY_BIKE" | "SPINNING" | "ASSAULT_BIKE" => (Sport::Cycling, M::StationaryBike),
+        "SWIMMING" | "SWIMMING_POOL" | "SWIMMING_OPEN_WATER" => (Sport::Swimming, M::None),
+        "ROWING" => (Sport::Rowing, M::None),
+        "ROWING_MACHINE" => (Sport::Rowing, M::RowingMachine),
+        "STRENGTH_TRAINING"
+        | "FUNCTIONAL_STRENGTH_TRAINING"
+        | "CORE_TRAINING"
+        | "BODY_WEIGHT"
+        | "CALISTHENICS"
+        | "POWERLIFTING"
+        | "WEIGHTLIFTING" => (Sport::Strength, M::None),
+        "HIIT" | "CROSSFIT" | "CIRCUIT_TRAINING" | "BOOT_CAMP" => (Sport::FunctionalFitness, M::None),
+        "ELLIPTICAL" | "STAIR_CLIMBING" | "STAIR_CLIMBING_MACHINE" => (Sport::Other, M::Other),
+        "CROSS_COUNTRY_SKIING" => (Sport::CrossCountrySkiing, M::None),
+        _ => (Sport::Other, M::Unknown),
+    })
+}
+
 /// Put a label's sport and machine into a workout's data, with
 /// `field_basis.machine: source`.
 pub fn fill(data: &mut crate::json::Map<String, Value>, labels: Option<(Sport, Machine)>) {
@@ -148,5 +255,13 @@ mod tests {
         assert_eq!(strava("Virtual Ride"), Some((Sport::Cycling, M::StationaryBike)));
         assert_eq!(strava("Rowing"), Some((Sport::Rowing, M::Unknown)));
         assert_eq!(strava(""), None);
+        assert_eq!(polar("TREADMILL_RUNNING"), Some((Sport::Running, M::Treadmill)));
+        assert_eq!(polar("RUNNING"), Some((Sport::Running, M::Unknown)));
+        assert_eq!(polar("INDOOR_ROWING"), Some((Sport::Rowing, M::RowingMachine)));
+        assert_eq!(withings(6), Some((Sport::Cycling, M::Unknown)));
+        assert_eq!(withings(128), None);
+        assert_eq!(ultrahuman("Running"), Some((Sport::Running, M::Unknown)));
+        assert_eq!(google("STATIONARY_BIKE"), Some((Sport::Cycling, M::StationaryBike)));
+        assert_eq!(google(""), None);
     }
 }

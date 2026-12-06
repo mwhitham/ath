@@ -1,0 +1,22 @@
+{
+  "provider": "garmin",
+  "kind": "hrv",
+  "window": ["2026-08-09", "2026-08-09"],
+  "items": [
+    {
+      "requestedDate": "2026-08-09",
+      "hrvSummary": {
+        "calendarDate": "2026-08-09",
+        "weeklyAvg": 52,
+        "lastNightAvg": 49,
+        "lastNight5MinHigh": 71,
+        "status": "BALANCED",
+        "baseline": { "lowUpper": 41, "balancedLow": 45, "balancedUpper": 60 }
+      },
+      "hrvReadings": [
+        { "hrvValue": 47, "readingTimeGMT": "2026-08-09T07:05:00.0" },
+        { "hrvValue": 52, "readingTimeGMT": "2026-08-09T07:10:00.0" }
+      ]
+    }
+  ]
+}

@@ -37,6 +37,28 @@ impl ApiError {
         )
     }
 
+    /// The owner's app reads only what the athlete approved, so it cannot use a
+    /// route that needs the whole record (D343).
+    pub fn app_limited() -> ApiError {
+        ApiError::new(
+            StatusCode::FORBIDDEN,
+            "app_limited",
+            "This app reads only what the athlete approved for it. The athlete can make it a main app from a main app",
+        )
+    }
+
+    /// A guardian decides who can see this record until the athlete reaches the
+    /// host's age of control (D346).
+    pub fn guardian_control(control_passes_on: &str) -> ApiError {
+        ApiError::new(
+            StatusCode::FORBIDDEN,
+            "guardian_control",
+            format!(
+                "A guardian decides who can see this record until {control_passes_on}. Ask your guardian to make this change"
+            ),
+        )
+    }
+
     pub fn not_found() -> ApiError {
         ApiError::new(StatusCode::NOT_FOUND, "not_found", "There is no such resource, or it is not shared with you")
     }

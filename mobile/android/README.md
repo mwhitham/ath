@@ -15,7 +15,7 @@ Add Maven Central to the app's repositories, and the library to its dependencies
 <!-- names the version -->
 ```kotlin
 dependencies {
-    implementation("ai.athleticstandard:athleticstandard:3.1.0")
+    implementation("ai.athleticstandard:athleticstandard:3.2.0")
 }
 ```
 

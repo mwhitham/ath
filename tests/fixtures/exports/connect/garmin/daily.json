@@ -1,0 +1,37 @@
+{
+  "provider": "garmin",
+  "kind": "daily",
+  "window": ["2026-08-09", "2026-08-10"],
+  "items": [
+    {
+      "calendarDate": "2026-08-09",
+      "wellnessStartTimeGmt": "2026-08-09T06:00:00.0",
+      "wellnessStartTimeLocal": "2026-08-09T00:00:00.0",
+      "totalSteps": 9120,
+      "totalDistanceMeters": 7034,
+      "activeKilocalories": 512,
+      "totalKilocalories": 2290,
+      "bmrKilocalories": 1778,
+      "floorsAscended": 11,
+      "restingHeartRate": 48,
+      "minHeartRate": 44,
+      "maxHeartRate": 162,
+      "averageStressLevel": 27,
+      "maxStressLevel": 88,
+      "bodyBatteryChargedValue": 61,
+      "bodyBatteryDrainedValue": 55,
+      "bodyBatteryHighestValue": 90,
+      "moderateIntensityMinutes": 24,
+      "vigorousIntensityMinutes": 31,
+      "averageSpo2": 96,
+      "avgWakingRespirationValue": 14
+    },
+    {
+      "calendarDate": "2026-08-10",
+      "wellnessStartTimeGmt": "2026-08-10T06:00:00.0",
+      "totalSteps": 4410,
+      "restingHeartRate": 50,
+      "averageStressLevel": -1
+    }
+  ]
+}
