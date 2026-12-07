@@ -640,3 +640,37 @@ Rejected alternatives:
 - Write a filtered package. Rejected because a filtered record can lack required
   fields, and a package that restores as an incomplete record would be mistaken for the
   athlete's whole record.
+
+## D363. The phone host clients cover app access and shared records
+
+The Swift and Kotlin host clients (D330) gain what an app needs when it is not a main
+app (D343):
+
+- The app routes: `requestAppAccess`, `approveApp`, `makeMainApp`, and
+  `removeMainApp`. An app in `apps` also carries `main`, `access`, `requested`,
+  `requested_at`, and `approved_at`.
+- The recipient routes: `myAccess`, `freshness`, the shared record and recording
+  reads, and prepared shared writes for a new record, a correction, a deletion, and a
+  coach's withdrawal.
+
+Under D343 an app that did not create a record sees only what the athlete approved.
+Without these routes a phone app that is not the first app could not ask for access or
+read what was approved. The athlete also could not approve it, or make it a main app,
+from another phone app.
+
+Permissions use the generated core types `CategoryPermission`, `Category`,
+`DetailLevel`, and `AccessOperation`, as records do (D329). The phone library gains
+`dataCategories`, `categoryName`, `categoryFromName`, `categoryPermissionsFromJson`,
+`categoryPermissionsToJson`, `checkAppPermissions`, and `restrictedCategories`. An app
+shows the published category list and asks the athlete to confirm a restricted
+category with the core's rules, and the host checks the request again. Shared reads
+return the host's JSON, because a filtered record can lack fields a full record
+requires.
+
+Rejected alternatives:
+
+- Permissions as string types written for the host client, as its `Permission` is.
+  Rejected because the core already generates these types, and a second category list
+  in Swift and Kotlin could drift from the core's.
+- Shared reads as the generated record types. Rejected because decoding a filtered
+  record as a full record fails when a required field was left out.

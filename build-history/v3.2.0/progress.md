@@ -179,6 +179,23 @@ changed for D343; the phone tests had not. The quick check in `ci.yml` does not 
 the phone tests, so the failure first showed in the release run. Both phone tests
 now expect `app` before the app is disconnected and after it is connected again.
 
+## Phone host clients: app access and shared records (D363)
+
+- The Swift and Kotlin host clients ask for app access, approve an app, mark and
+  unmark a main app, and read and write shared records. `ConnectedApp` carries the
+  main-app mark, the request, and the approval. `HostError.Code.appLimited` names the
+  refusal an app that is not a main app gets.
+- The phone library exports the category list, category names, permission JSON in
+  both directions, the app permission check, and the restricted categories, all from
+  the core (`mobile/src/access.rs`).
+- Tests: 5 Rust tests in `mobile/tests/access.rs`. One host test on each platform,
+  `anAppSeesAndAddsOnlyWhatTheAthleteApproved`, runs the whole path against a real
+  `ath-host`: no access before approval, a request, a refused approval without the
+  restricted confirmation, an approval, filtered reads, an added and a deleted
+  workout, a refused write outside the categories, and the main-app mark.
+- The Swift and Android guides, `mobile/README.md` step 5, and `docs/hosting.md`
+  section 7 describe an app that is not a main app.
+
 ## Maintainer checks
 
 These need real accounts or devices. Code alone cannot finish them.

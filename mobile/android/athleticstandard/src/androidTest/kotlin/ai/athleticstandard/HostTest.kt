@@ -1,5 +1,9 @@
 package ai.athleticstandard
 
+import ai.athleticstandard.core.AccessOperation
+import ai.athleticstandard.core.Category
+import ai.athleticstandard.core.CategoryPermission
+import ai.athleticstandard.core.DetailLevel
 import ai.athleticstandard.core.RecordData
 import ai.athleticstandard.core.RecordType
 import ai.athleticstandard.core.SourceData
@@ -27,6 +31,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 /**
@@ -70,6 +78,28 @@ class HostTest {
         null
     } catch (error: HostException) {
         error.code
+    }
+
+    /** A rowing workout from [sourceId] yesterday, inside the 90 days an approval shares by default. */
+    private fun workout(sourceId: String): ByteArray {
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val day = format.format(Date(System.currentTimeMillis() - 86_400_000L))
+        fun stamp(time: String) = """{"timestamp_text":"${day}T${time}Z","utc_offset_text":"Z",""" +
+            """"utc_offset_meaning":"meaning_not_documented","timestamp_basis":"source_offset_timestamp"}"""
+        return ("""{"source_id":"$sourceId","received_at":"${day}T08:00:00.000Z","received_at_basis":"local_write_time",""" +
+            """"start_at":"${day}T07:00:00.000Z","end_at":"${day}T07:45:00.000Z",""" +
+            """"input_start_timestamp":${stamp("07:00:00")},"input_end_timestamp":${stamp("07:45:00")},""" +
+            """"activity_type":"rowing","source_reported_summaries":[]}""").toByteArray()
+    }
+
+    private val report = """{"report_type":"note","reported_at":"2026-11-21T08:00:00.000Z",""" +
+        """"input_reported_at":{"timestamp_missing_reason":"not_applicable","utc_offset_missing_reason":"not_applicable"},""" +
+        """"reported_via":"text","note":"Private words."}"""
+
+    /** The record types of the current records [client] may see. */
+    private fun sharedRecordTypes(client: HostClient, athleteId: String): List<String> {
+        val records = JSONObject(client.sharedRecordsJson(athleteId).decodeToString()).getJSONArray("records")
+        return List(records.length()) { records.getJSONObject(it).getString("record_type") }
     }
 
     @Test
@@ -198,6 +228,66 @@ class HostTest {
         assertEquals("app_disconnected", code { second.athlete(athlete.athleteId) })
         owner.connectApp(athlete.athleteId, "athlete-app-2")
         assertEquals("app", second.athlete(athlete.athleteId).role)
+    }
+
+    @Test
+    fun anAppSeesAndAddsOnlyWhatTheAthleteApproved() {
+        val person = "approver-${UUID.randomUUID()}"
+        val owner = signIn("athlete-app", person).client()
+        val id = owner.createAthlete("Synthetic athlete").athleteId
+        val sourceId = owner.send(owner.prepareRecordCreation(id, "source", source.toByteArray())).records[0].recordId
+        owner.send(owner.prepareRecordCreation(id, "workout_session", workout(sourceId)))
+        owner.send(owner.prepareRecordCreation(id, "athlete_report", report.toByteArray()))
+
+        // An app that is not a main app sees nothing until the athlete approves it (D343).
+        val tracker = signIn("tracker-app", person).client()
+        assertEquals("app", tracker.athlete(id).role)
+        assertEquals(emptyList<String>(), sharedRecordTypes(tracker, id))
+        assertEquals("app_limited", code { tracker.recordsJson(id) })
+
+        val workouts = CategoryPermission(Category.COMPLETED_WORKOUTS, DetailLevel.SUMMARY,
+            listOf(AccessOperation.READ, AccessOperation.ADD, AccessOperation.DELETE))
+        val recovery = CategoryPermission(Category.DAILY_RECOVERY, DetailLevel.DETAIL, listOf(AccessOperation.READ))
+        val cardiac = CategoryPermission(Category.CARDIAC_MEDICAL, DetailLevel.SUMMARY, listOf(AccessOperation.READ))
+        try {
+            checkAppPermissions(listOf(cardiac))
+            fail("an app was offered a private category")
+        } catch (expected: AthleticStandardException.Refused) {
+        }
+        val asked = tracker.requestAppAccess(id, listOf(workouts, recovery))
+        assertEquals(listOf(workouts, recovery), asked.requested)
+        assertEquals(false, asked.main)
+        assertEquals(listOf(workouts, recovery), owner.apps(id).first { it.clientId == "tracker-app" }.requested)
+
+        // Recovery readings are restricted: the athlete confirms them first.
+        assertEquals(listOf(Category.DAILY_RECOVERY), restrictedCategories(listOf(workouts, recovery)))
+        assertEquals("refused", code { owner.approveApp(id, "tracker-app", listOf(workouts, recovery)) })
+        val approved = owner.approveApp(id, "tracker-app", listOf(workouts, recovery), listOf(Category.DAILY_RECOVERY))
+        assertEquals(listOf(Category.COMPLETED_WORKOUTS, Category.DAILY_RECOVERY), approved.access?.map { it.category })
+
+        val access = tracker.myAccess(id)
+        assertEquals("app", access.role)
+        assertFalse(access.full)
+        assertEquals(listOf(workouts.operations, recovery.operations), access.permissions.map { it.operations })
+        assertEquals(listOf("workout_session"), sharedRecordTypes(tracker, id))
+        assertTrue(tracker.freshness(id).categories.any { it.category == Category.COMPLETED_WORKOUTS })
+
+        // It adds and deletes workouts, and nothing outside its categories.
+        val addedId = tracker.send(tracker.prepareSharedRecordCreation(id, "workout_session", workout(sourceId)))
+            .records[0].recordId
+        assertEquals(listOf("workout_session", "workout_session"), sharedRecordTypes(tracker, id))
+        val note = recordDataFromJson(RecordType.ATHLETE_REPORT, report.toByteArray())
+        assertEquals("permission_denied", code { tracker.send(tracker.prepareSharedRecordCreation(id, note)) })
+        tracker.send(tracker.prepareSharedDeletion(id, addedId, 1))
+        assertEquals(listOf("workout_session"), sharedRecordTypes(tracker, id))
+
+        // A main app has the whole record. The last main app keeps its mark.
+        assertEquals(true, owner.makeMainApp(id, "tracker-app").main)
+        assertEquals("owner", tracker.athlete(id).role)
+        assertTrue(tracker.myAccess(id).full)
+        assertEquals(false, owner.removeMainApp(id, "tracker-app").main)
+        assertEquals("app", tracker.athlete(id).role)
+        assertEquals("refused", code { owner.removeMainApp(id, "athlete-app") })
     }
 
     @Test

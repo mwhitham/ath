@@ -2,6 +2,7 @@
 // Every type names its wire fields in `CodingKeys`, so a reader can match them to the
 // host without knowing a key strategy.
 
+import AthleticStandard
 import Foundation
 
 /// One of the three things an athlete can grant a coach (D262). It is a string
@@ -303,11 +304,12 @@ public struct OwnedAthlete: Decodable, Sendable, Equatable {
 /// `GET /v1/athletes/{id}`.
 public struct AthleteInfo: Decodable, Sendable {
     public let athleteID: String
-    /// `owner` or `coach`.
+    /// `owner` through a main app, `app` through any other app the owner uses,
+    /// `coach`, `service`, or `guardian` (D343).
     public let role: String
     public let state: String
     public let operatorDisclosure: String
-    /// For the owner only.
+    /// For the owner through a main app only.
     public let databaseRevision: Int?
 
     enum CodingKeys: String, CodingKey {
@@ -342,16 +344,155 @@ public struct ChangesPage: Decodable, Sendable {
     public let changes: [Change]
 }
 
-/// An app the owner used with a record (D270).
+/// An app the owner used with a record (D270, D343).
 public struct ConnectedApp: Decodable, Sendable, Equatable {
     public let clientID: String
     /// `connected` or `disconnected`.
     public let state: String
+    /// True for the app that made the request.
     public let thisApp: Bool
+    public let connectedAt: String
+    /// The host updates it at most once an hour.
+    public let lastUsedAt: String
+    public let disconnectedAt: String?
+    /// True for a main app, which has the whole record (D343). Nil from a host
+    /// older than 3.2.0, where every connected app has the whole record.
+    public let main: Bool?
+    /// What the athlete approved for an app that is not a main app.
+    public let access: [CategoryPermission]?
+    /// What the app asked for.
+    public let requested: [CategoryPermission]?
+    public let requestedAt: String?
+    public let approvedAt: String?
 
     enum CodingKeys: String, CodingKey {
         case clientID = "client_id"
         case state
         case thisApp = "this_app"
+        case connectedAt = "connected_at"
+        case lastUsedAt = "last_used_at"
+        case disconnectedAt = "disconnected_at"
+        case main
+        case access
+        case requested
+        case requestedAt = "requested_at"
+        case approvedAt = "approved_at"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        clientID = try container.decode(String.self, forKey: .clientID)
+        state = try container.decode(String.self, forKey: .state)
+        thisApp = try container.decode(Bool.self, forKey: .thisApp)
+        connectedAt = try container.decode(String.self, forKey: .connectedAt)
+        lastUsedAt = try container.decode(String.self, forKey: .lastUsedAt)
+        disconnectedAt = try container.decodeIfPresent(String.self, forKey: .disconnectedAt)
+        main = try container.decodeIfPresent(Bool.self, forKey: .main)
+        access = try container.decodePermissions(forKey: .access)
+        requested = try container.decodePermissions(forKey: .requested)
+        requestedAt = try container.decodeIfPresent(String.self, forKey: .requestedAt)
+        approvedAt = try container.decodeIfPresent(String.self, forKey: .approvedAt)
+    }
+}
+
+/// `GET /v1/athletes/{id}/access`: what the caller may see and do with one record.
+public struct MyAccess: Decodable, Sendable, Equatable {
+    /// `owner`, `app`, `coach`, `service`, or `guardian`, as `AthleteInfo` has it.
+    public let role: String
+    /// `person`, `app`, or `service`.
+    public let recipientKind: String?
+    /// True for the owner through a main app: the whole record, with nothing left out.
+    public let full: Bool
+    /// The categories the caller may see and what it may do with each.
+    public let permissions: [CategoryPermission]
+    /// When the whole permission ends.
+    public let endsAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case role
+        case recipientKind = "recipient_kind"
+        case full
+        case permissions
+        case endsAt = "ends_at"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        role = try container.decode(String.self, forKey: .role)
+        recipientKind = try container.decodeIfPresent(String.self, forKey: .recipientKind)
+        full = try container.decode(Bool.self, forKey: .full)
+        permissions = try container.decodePermissions(forKey: .permissions) ?? []
+        endsAt = try container.decodeIfPresent(String.self, forKey: .endsAt)
+    }
+}
+
+/// `GET /v1/athletes/{id}/freshness`: when each category the caller may see last
+/// arrived, and how each provider connection stands. It names no devices (D339).
+public struct Freshness: Decodable, Sendable, Equatable {
+    public struct CategoryArrival: Decodable, Sendable, Equatable {
+        public let category: AthleticStandard.Category
+        /// Nil when no record of the category has arrived.
+        public let lastArrivedAt: String?
+
+        enum CodingKeys: String, CodingKey {
+            case category
+            case lastArrivedAt = "last_arrived_at"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let name = try container.decode(String.self, forKey: .category)
+            guard let category = categoryFromName(name: name) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .category, in: container, debugDescription: "\(name) is not a data category")
+            }
+            self.category = category
+            lastArrivedAt = try container.decodeIfPresent(String.self, forKey: .lastArrivedAt)
+        }
+    }
+
+    public struct Connection: Decodable, Sendable, Equatable {
+        public let provider: String
+        /// `working`, `needs_reconnecting`, or `failing`.
+        public let state: String
+        public let reason: String?
+        public let updatedAt: String
+
+        enum CodingKeys: String, CodingKey {
+            case provider
+            case state
+            case reason
+            case updatedAt = "updated_at"
+        }
+    }
+
+    public let categories: [CategoryArrival]
+    public let connections: [Connection]
+}
+
+/// A category permission as the host's JSON has it. The client reads it into the
+/// generated `CategoryPermission` through the core, which checks it.
+struct WirePermission: Codable {
+    let category: String
+    let detail: String
+    let operations: [String]
+    let windowStart: String?
+    let windowEnd: String?
+    let endsAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case category
+        case detail
+        case operations
+        case windowStart = "window_start"
+        case windowEnd = "window_end"
+        case endsAt = "ends_at"
+    }
+}
+
+extension KeyedDecodingContainer {
+    func decodePermissions(forKey key: Key) throws -> [CategoryPermission]? {
+        guard let wire = try decodeIfPresent([WirePermission].self, forKey: key) else { return nil }
+        return try categoryPermissionsFromJson(json: HostClient.json(wire))
     }
 }

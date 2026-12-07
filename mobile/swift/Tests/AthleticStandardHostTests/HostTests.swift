@@ -77,6 +77,33 @@ func code(_ body: () async throws -> some Any) async -> String? {
 
 let sourceData = Data(#"{"source_type":"wearable","data_writer":"Example Band","data_route":"provider_export"}"#.utf8)
 
+/// A rowing workout from `sourceID` yesterday, inside the 90 days an approval
+/// shares by default.
+func workoutData(sourceID: String) -> Data {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(identifier: "UTC")
+    formatter.dateFormat = "yyyy-MM-dd"
+    let day = formatter.string(from: Date().addingTimeInterval(-86_400))
+    func stamp(_ time: String) -> String {
+        #"{"timestamp_text":"\#(day)T\#(time)Z","utc_offset_text":"Z","utc_offset_meaning":"meaning_not_documented","timestamp_basis":"source_offset_timestamp"}"#
+    }
+    return Data(
+        #"{"source_id":"\#(sourceID)","received_at":"\#(day)T08:00:00.000Z","received_at_basis":"local_write_time","start_at":"\#(day)T07:00:00.000Z","end_at":"\#(day)T07:45:00.000Z","input_start_timestamp":\#(stamp("07:00:00")),"input_end_timestamp":\#(stamp("07:45:00")),"activity_type":"rowing","source_reported_summaries":[]}"#
+            .utf8)
+}
+
+let reportData = Data(
+    #"{"report_type":"note","reported_at":"2026-11-21T08:00:00.000Z","input_reported_at":{"timestamp_missing_reason":"not_applicable","utc_offset_missing_reason":"not_applicable"},"reported_via":"text","note":"Private words."}"#
+        .utf8)
+
+/// The record types of the current records `client` may see.
+func sharedRecordTypes(_ client: HostClient, _ athleteID: String) async throws -> [String] {
+    let reply = try JSONSerialization.jsonObject(with: try await client.sharedRecordsJSON(athleteID: athleteID))
+    let records = (reply as? [String: Any])?["records"] as? [[String: Any]] ?? []
+    return records.compactMap { $0["record_type"] as? String }
+}
+
 @Suite(.serialized)
 struct HostTests {
     @Test func signInWriteRetryAndStaleCorrection() async throws {
@@ -215,6 +242,73 @@ struct HostTests {
         #expect(await code { try await second.athlete(athlete.athleteID) } == "app_disconnected")
         _ = try await owner.connectApp(athleteID: athlete.athleteID, clientID: "athlete-app-2")
         #expect(try await second.athlete(athlete.athleteID).role == "app")
+    }
+
+    @Test func anAppSeesAndAddsOnlyWhatTheAthleteApproved() async throws {
+        let environment = try TestEnvironment.load()
+        let person = "approver-\(UUID().uuidString)"
+        let owner = try await AthleticStandardHostTests.signIn(environment, client: "athlete-app", person: person).client()
+        let id = try await owner.createAthlete(displayName: "Synthetic athlete").athleteID
+        let source = try await owner.send(
+            try owner.prepareRecordCreation(athleteID: id, recordType: "source", data: sourceData))
+        let sourceID = try #require(source.records.first?.recordID)
+        _ = try await owner.send(
+            try owner.prepareRecordCreation(athleteID: id, recordType: "workout_session", data: workoutData(sourceID: sourceID)))
+        _ = try await owner.send(try owner.prepareRecordCreation(athleteID: id, recordType: "athlete_report", data: reportData))
+
+        // An app that is not a main app sees nothing until the athlete approves it (D343).
+        let tracker = try await AthleticStandardHostTests.signIn(environment, client: "tracker-app", person: person).client()
+        #expect(try await tracker.athlete(id).role == "app")
+        #expect(try await sharedRecordTypes(tracker, id).isEmpty)
+        #expect(await code { try await tracker.recordsJSON(athleteID: id) } == "app_limited")
+
+        let workouts = CategoryPermission(category: .completedWorkouts, detail: .summary, operations: [.read, .add, .delete])
+        let recovery = CategoryPermission(category: .dailyRecovery, detail: .detail, operations: [.read])
+        let cardiac = CategoryPermission(category: .cardiacMedical, detail: .summary, operations: [.read])
+        #expect(throws: AthleticStandardError.self) { try checkAppPermissions(permissions: [cardiac]) }
+        let asked = try await tracker.requestAppAccess(athleteID: id, access: [workouts, recovery])
+        #expect(asked.requested == [workouts, recovery])
+        #expect(asked.main == false)
+        let pending = try await owner.apps(athleteID: id).first { $0.clientID == "tracker-app" }
+        #expect(pending?.requested == [workouts, recovery])
+
+        // Recovery readings are restricted: the athlete confirms them first.
+        #expect(restrictedCategories(permissions: [workouts, recovery]) == [.dailyRecovery])
+        #expect(
+            await code {
+                try await owner.approveApp(athleteID: id, clientID: "tracker-app", access: [workouts, recovery])
+            } == "refused")
+        let approved = try await owner.approveApp(
+            athleteID: id, clientID: "tracker-app", access: [workouts, recovery], confirmedRestricted: [.dailyRecovery])
+        #expect(approved.access?.map(\.category) == [.completedWorkouts, .dailyRecovery])
+
+        let access = try await tracker.myAccess(athleteID: id)
+        #expect(access.role == "app")
+        #expect(!access.full)
+        #expect(access.permissions.map(\.operations) == [[.read, .add, .delete], [.read]])
+        #expect(try await sharedRecordTypes(tracker, id) == ["workout_session"])
+        #expect(try await tracker.freshness(athleteID: id).categories.map(\.category).contains(.completedWorkouts))
+
+        // It adds and deletes workouts, and nothing outside its categories.
+        let added = try await tracker.send(
+            try tracker.prepareSharedRecordCreation(
+                athleteID: id, recordType: "workout_session", data: workoutData(sourceID: sourceID)))
+        let addedID = try #require(added.records.first?.recordID)
+        #expect(try await sharedRecordTypes(tracker, id) == ["workout_session", "workout_session"])
+        let note = try recordDataFromJson(recordType: .athleteReport, json: reportData)
+        #expect(
+            await code { try await tracker.send(try tracker.prepareSharedRecordCreation(athleteID: id, data: note)) }
+                == "permission_denied")
+        _ = try await tracker.send(try tracker.prepareSharedDeletion(athleteID: id, recordID: addedID, expectedRevision: 1))
+        #expect(try await sharedRecordTypes(tracker, id) == ["workout_session"])
+
+        // A main app has the whole record. The last main app keeps its mark.
+        #expect(try await owner.makeMainApp(athleteID: id, clientID: "tracker-app").main == true)
+        #expect(try await tracker.athlete(id).role == "owner")
+        #expect(try await tracker.myAccess(athleteID: id).full)
+        #expect(try await owner.removeMainApp(athleteID: id, clientID: "tracker-app").main == false)
+        #expect(try await tracker.athlete(id).role == "app")
+        #expect(await code { try await owner.removeMainApp(athleteID: id, clientID: "athlete-app") } == "refused")
     }
 
     @Test func anAppWithItsOwnSessionSuppliesTheToken() async throws {

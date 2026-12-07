@@ -428,6 +428,30 @@ static func addSource(_ host: HostClient) async throws -> String {
 - [docs/hosting.md](../../docs/hosting.md) covers running a host and setting up
   sign-in.
 
+### An app that is not a main app
+
+The app that creates a record is its first main app and has the whole record. Any
+other app the athlete signs in with has the role `app` and sees only what the athlete
+approved for it
+([D343](../../build-history/v3.2.0/decisions.md#d343-apps-ask-for-categories-and-a-main-app-has-the-whole-record)).
+Until then, `records(athleteID:)` and the other owner calls fail with `appLimited`.
+
+- `requestAppAccess(athleteID:access:)` asks for categories. `dataCategories()` lists
+  every category with what it covers. `checkAppPermissions(permissions:)` finds a
+  request the host would refuse, such as one that names a private category.
+- In a main app, `apps(athleteID:)` shows what each app asked for, as `requested`.
+  `approveApp(athleteID:clientID:access:confirmedRestricted:)` approves it, trimmed if
+  the athlete chooses. `restrictedCategories(permissions:)` names the categories the
+  athlete must confirm first; show each one's `reveals` line before they do.
+- `makeMainApp(athleteID:clientID:)` gives an app the whole record.
+  `removeMainApp(athleteID:clientID:)` takes it away again.
+- An approved app reads with `sharedRecordsJSON(athleteID:)`, `sharedRecordJSON`,
+  `sharedRecordingJSON`, `myAccess(athleteID:)`, and `freshness(athleteID:)`. It
+  writes with `prepareSharedRecordCreation`, `prepareSharedCorrection`, and
+  `prepareSharedDeletion`. A shared record leaves out every part the app may not see,
+  so it can lack fields the full record requires. The reads return the host's JSON
+  for that reason.
+
 ## Errors
 
 Every library call throws `AthleticStandardError`. Its `code` matches the desktop's

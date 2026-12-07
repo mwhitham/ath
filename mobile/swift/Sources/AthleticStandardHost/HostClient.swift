@@ -1,3 +1,4 @@
+import AthleticStandard
 import Foundation
 
 /// A client for version 1 of the `ath-host` API (spec 2.1.3 section 6.5, D330).
@@ -183,6 +184,47 @@ public struct HostClient: Sendable {
         return reply.app
     }
 
+    // MARK: - Apps that are not main apps (D343)
+
+    /// The calling app asks the athlete for categories. Until the athlete approves
+    /// the request from a main app, an app that is not a main app reads only
+    /// `data_freshness`. A private category is never offered to an app;
+    /// `checkAppPermissions` finds such a problem before the request is sent.
+    public func requestAppAccess(athleteID: String, access: [CategoryPermission]) async throws -> ConnectedApp {
+        let body = Self.object([("access", categoryPermissionsToJson(permissions: access))])
+        return try await send("PUT", ["v1", "athletes", athleteID, "app-request"], body: body)
+    }
+
+    /// Approve what an app may see and do, from a main app. The approval may trim
+    /// what the app asked for, which `apps(athleteID:)` lists as `requested`.
+    /// `restrictedCategories(permissions:)` names the categories the athlete must
+    /// confirm first; pass them as `confirmedRestricted` once the athlete has
+    /// confirmed each one. The host refuses an approval without them.
+    public func approveApp(
+        athleteID: String, clientID: String, access: [CategoryPermission],
+        confirmedRestricted: [AthleticStandard.Category] = []
+    ) async throws -> ConnectedApp {
+        var fields = [("access", categoryPermissionsToJson(permissions: access))]
+        if !confirmedRestricted.isEmpty {
+            let names = confirmedRestricted.map { categoryName(category: $0) }
+            fields.append(("confirm_restricted", try Self.json(names)))
+        }
+        return try await send(
+            "PUT", ["v1", "athletes", athleteID, "apps", clientID, "access"], body: Self.object(fields))
+    }
+
+    /// Make an app a main app, from a main app. A main app has the whole record.
+    public func makeMainApp(athleteID: String, clientID: String) async throws -> ConnectedApp {
+        try await send("PUT", ["v1", "athletes", athleteID, "apps", clientID, "main"])
+    }
+
+    /// Remove the main-app mark from an app, from a main app. The app keeps only
+    /// what the athlete approved for it. The last connected main app keeps its
+    /// mark: the host answers `refused`.
+    public func removeMainApp(athleteID: String, clientID: String) async throws -> ConnectedApp {
+        try await send("DELETE", ["v1", "athletes", athleteID, "apps", clientID, "main"])
+    }
+
     // MARK: - Owner writes
 
     /// A new record. `data` is the record's data as UTF-8 JSON, kept byte for byte.
@@ -230,6 +272,99 @@ public struct HostClient: Sendable {
         try await send(
             write.method, write.path, body: write.body, contentType: write.contentType,
             idempotencyKey: write.idempotencyKey)
+    }
+
+    // MARK: - Shared records (D340)
+
+    // An app that is not a main app reads and writes here, within the categories
+    // the athlete approved, as a coach does within a grant. Each record leaves out
+    // every part the caller may not see, so it can lack fields the full record
+    // requires; the reads return the host's JSON for that reason.
+
+    /// What the caller may see and do with a record.
+    public func myAccess(athleteID: String) async throws -> MyAccess {
+        try await send("GET", ["v1", "athletes", athleteID, "access"])
+    }
+
+    /// When each category the caller may see last arrived, and how each provider
+    /// connection stands.
+    public func freshness(athleteID: String) async throws -> Freshness {
+        try await send("GET", ["v1", "athletes", athleteID, "freshness"])
+    }
+
+    /// Current records the caller may see, oldest first, as the host's UTF-8 JSON
+    /// reply: `{"records": [...], "next": ...}`. Pass `next` as `after` for the
+    /// following page; it is null on the last page. The host caps `limit` at its
+    /// page size.
+    public func sharedRecordsJSON(
+        athleteID: String, recordType: String? = nil, limit: Int? = nil, after: String? = nil
+    ) async throws -> Data {
+        var query: [URLQueryItem] = []
+        if let recordType { query.append(URLQueryItem(name: "record_type", value: recordType)) }
+        if let limit { query.append(URLQueryItem(name: "limit", value: String(limit))) }
+        if let after { query.append(URLQueryItem(name: "after", value: after)) }
+        return try await sendRaw("GET", ["v1", "athletes", athleteID, "shared", "records"], query: query)
+    }
+
+    /// One record the caller may see and its revisions, as the host's UTF-8 JSON
+    /// reply: `{"record": {...}, "revisions": [...]}`.
+    public func sharedRecordJSON(athleteID: String, recordID: String) async throws -> Data {
+        try await sendRaw("GET", ["v1", "athletes", athleteID, "shared", "records", recordID])
+    }
+
+    /// A recording's current readings, when the caller may see the recording, as
+    /// the host's UTF-8 JSON reply.
+    public func sharedRecordingJSON(athleteID: String, recordID: String) async throws -> Data {
+        try await sendRaw("GET", ["v1", "athletes", athleteID, "shared", "recordings", recordID])
+    }
+
+    /// A new record within the caller's categories. `data` is the record's data as
+    /// UTF-8 JSON, kept byte for byte. Keep the returned write until the host
+    /// answers, and send it again unchanged after a lost reply (D261).
+    public func prepareSharedRecordCreation(
+        athleteID: String, recordType: String, data: Data, recordID: String? = nil,
+        idempotencyKey: String = UUID().uuidString
+    ) throws -> PreparedWrite {
+        var fields = [("record_type", try Self.json(recordType)), ("data", try Self.jsonObject(data))]
+        if let recordID { fields.append(("record_id", try Self.json(recordID))) }
+        return PreparedWrite(
+            method: "POST", path: ["v1", "athletes", athleteID, "shared", "records"], body: Self.object(fields),
+            idempotencyKey: idempotencyKey)
+    }
+
+    /// A change to a record the caller may change: an app within its categories,
+    /// a coach only what they wrote (D347). `data` is the complete new data. If the
+    /// record changed since `expectedRevision`, the host answers `stale`.
+    public func prepareSharedCorrection(
+        athleteID: String, recordID: String, expectedRevision: Int, data: Data,
+        idempotencyKey: String = UUID().uuidString
+    ) throws -> PreparedWrite {
+        let fields = [("data", try Self.jsonObject(data)), ("expected_revision", try Self.json(expectedRevision))]
+        return PreparedWrite(
+            method: "POST", path: ["v1", "athletes", athleteID, "shared", "records", recordID, "corrections"],
+            body: Self.object(fields), idempotencyKey: idempotencyKey)
+    }
+
+    /// A deletion of a record the caller may delete: an app within its categories.
+    /// The record's history is kept. A coach withdraws instead.
+    public func prepareSharedDeletion(
+        athleteID: String, recordID: String, expectedRevision: Int, idempotencyKey: String = UUID().uuidString
+    ) throws -> PreparedWrite {
+        PreparedWrite(
+            method: "POST", path: ["v1", "athletes", athleteID, "shared", "records", recordID, "deletion"],
+            body: Self.object([("expected_revision", try Self.json(expectedRevision))]),
+            idempotencyKey: idempotencyKey)
+    }
+
+    /// A coach withdraws a record they wrote: a new revision with status
+    /// `cancelled`. Every version is kept, and the athlete is told (D347).
+    public func prepareSharedWithdrawal(
+        athleteID: String, recordID: String, expectedRevision: Int, idempotencyKey: String = UUID().uuidString
+    ) throws -> PreparedWrite {
+        PreparedWrite(
+            method: "POST", path: ["v1", "athletes", athleteID, "shared", "records", recordID, "withdrawal"],
+            body: Self.object([("expected_revision", try Self.json(expectedRevision))]),
+            idempotencyKey: idempotencyKey)
     }
 
     // MARK: - Coach
