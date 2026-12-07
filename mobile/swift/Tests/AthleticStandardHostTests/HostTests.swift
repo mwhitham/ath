@@ -206,14 +206,15 @@ struct HostTests {
         _ = try await owner.revokeGrant(athleteID: athlete.athleteID, grantID: grant.grantID)
         #expect(await code { try await coach.workoutSummaries(athleteID: athlete.athleteID) } == "not_found")
 
-        // The owner uses a second app, then disconnects it from the first app.
+        // The owner uses a second app, then disconnects it from the first app. The
+        // second app is not a main app, so its role is "app" (D343).
         let second = try await AthleticStandardHostTests.signIn(environment, client: "athlete-app-2", person: ownerName).client()
-        #expect(try await second.athlete(athlete.athleteID).role == "owner")
+        #expect(try await second.athlete(athlete.athleteID).role == "app")
         let disconnected = try await owner.disconnectApp(athleteID: athlete.athleteID, clientID: "athlete-app-2")
         #expect(disconnected.state == "disconnected")
         #expect(await code { try await second.athlete(athlete.athleteID) } == "app_disconnected")
         _ = try await owner.connectApp(athleteID: athlete.athleteID, clientID: "athlete-app-2")
-        #expect(try await second.athlete(athlete.athleteID).role == "owner")
+        #expect(try await second.athlete(athlete.athleteID).role == "app")
     }
 
     @Test func anAppWithItsOwnSessionSuppliesTheToken() async throws {

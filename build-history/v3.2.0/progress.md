@@ -168,6 +168,17 @@ Checks on the rebased branch: `cargo fmt --check` and `cargo clippy --all-target
 -- -D warnings` pass; `cargo test` 1,074 passed, 0 failed, 18 ignored; the npm
 typecheck passes, and the npm tests 105 passed and 2 skipped.
 
+## The first release run
+
+The first release run stopped in the full check. Nothing was tagged or staged. The
+iPhone package and the Android library each failed one host test,
+`aRevokedCoachAndADisconnectedAppAreRefused`. The test signs in to a record with a
+second app and still expected the role `owner`. Under D343 an app that is not a main
+app has the role `app`, and the host returned `app`. The npm client test had been
+changed for D343; the phone tests had not. The quick check in `ci.yml` does not run
+the phone tests, so the failure first showed in the release run. Both phone tests
+now expect `app` before the app is disconnected and after it is connected again.
+
 ## Maintainer checks
 
 These need real accounts or devices. Code alone cannot finish them.

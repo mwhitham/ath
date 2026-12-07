@@ -191,12 +191,13 @@ class HostTest {
         owner.revokeGrant(athlete.athleteId, grant.grantId)
         assertEquals("not_found", code { coach.workoutSummaries(athlete.athleteId) })
 
+        // The second app is not a main app, so its role is "app" (D343).
         val second = signIn("athlete-app-2", ownerName).client()
-        assertEquals("owner", second.athlete(athlete.athleteId).role)
+        assertEquals("app", second.athlete(athlete.athleteId).role)
         assertEquals("disconnected", owner.disconnectApp(athlete.athleteId, "athlete-app-2").state)
         assertEquals("app_disconnected", code { second.athlete(athlete.athleteId) })
         owner.connectApp(athlete.athleteId, "athlete-app-2")
-        assertEquals("owner", second.athlete(athlete.athleteId).role)
+        assertEquals("app", second.athlete(athlete.athleteId).role)
     }
 
     @Test
