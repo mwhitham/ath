@@ -1,5 +1,9 @@
 package ai.athleticstandard
 
+import ai.athleticstandard.core.AccessOperation
+import ai.athleticstandard.core.Category
+import ai.athleticstandard.core.CategoryPermission
+import ai.athleticstandard.core.DetailLevel
 import ai.athleticstandard.core.RecordData
 import ai.athleticstandard.core.RecordType
 import ai.athleticstandard.core.SourceData
@@ -27,6 +31,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 /**
@@ -70,6 +78,33 @@ class HostTest {
         null
     } catch (error: HostException) {
         error.code
+    }
+
+    /** The UTC day [days] days ago, `YYYY-MM-DD`. */
+    private fun utcDay(days: Int): String {
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        return format.format(Date(System.currentTimeMillis() - 86_400_000L * days))
+    }
+
+    /** A rowing workout from [sourceId] yesterday, inside the 90 days an approval shares by default. */
+    private fun workout(sourceId: String): ByteArray {
+        val day = utcDay(1)
+        fun stamp(time: String) = """{"timestamp_text":"${day}T${time}Z","utc_offset_text":"Z",""" +
+            """"utc_offset_meaning":"meaning_not_documented","timestamp_basis":"source_offset_timestamp"}"""
+        return ("""{"source_id":"$sourceId","received_at":"${day}T08:00:00.000Z","received_at_basis":"local_write_time",""" +
+            """"start_at":"${day}T07:00:00.000Z","end_at":"${day}T07:45:00.000Z",""" +
+            """"input_start_timestamp":${stamp("07:00:00")},"input_end_timestamp":${stamp("07:45:00")},""" +
+            """"activity_type":"rowing","source_reported_summaries":[]}""").toByteArray()
+    }
+
+    private val report = """{"report_type":"note","reported_at":"2026-11-21T08:00:00.000Z",""" +
+        """"input_reported_at":{"timestamp_missing_reason":"not_applicable","utc_offset_missing_reason":"not_applicable"},""" +
+        """"reported_via":"text","note":"Private words."}"""
+
+    /** The record types of the current records [client] may see. */
+    private fun sharedRecordTypes(client: HostClient, athleteId: String): List<String> {
+        val records = JSONObject(client.sharedRecordsJson(athleteId).decodeToString()).getJSONArray("records")
+        return List(records.length()) { records.getJSONObject(it).getString("record_type") }
     }
 
     @Test
@@ -191,12 +226,153 @@ class HostTest {
         owner.revokeGrant(athlete.athleteId, grant.grantId)
         assertEquals("not_found", code { coach.workoutSummaries(athlete.athleteId) })
 
+        // The second app is not a main app, so its role is "app" (D343).
         val second = signIn("athlete-app-2", ownerName).client()
-        assertEquals("owner", second.athlete(athlete.athleteId).role)
+        assertEquals("app", second.athlete(athlete.athleteId).role)
         assertEquals("disconnected", owner.disconnectApp(athlete.athleteId, "athlete-app-2").state)
         assertEquals("app_disconnected", code { second.athlete(athlete.athleteId) })
         owner.connectApp(athlete.athleteId, "athlete-app-2")
-        assertEquals("owner", second.athlete(athlete.athleteId).role)
+        assertEquals("app", second.athlete(athlete.athleteId).role)
+    }
+
+    @Test
+    fun anAppSeesAndAddsOnlyWhatTheAthleteApproved() {
+        val person = "approver-${UUID.randomUUID()}"
+        val owner = signIn("athlete-app", person).client()
+        val id = owner.createAthlete("Synthetic athlete").athleteId
+        val sourceId = owner.send(owner.prepareRecordCreation(id, "source", source.toByteArray())).records[0].recordId
+        owner.send(owner.prepareRecordCreation(id, "workout_session", workout(sourceId)))
+        owner.send(owner.prepareRecordCreation(id, "athlete_report", report.toByteArray()))
+
+        // An app that is not a main app sees nothing until the athlete approves it (D343).
+        val tracker = signIn("tracker-app", person).client()
+        assertEquals("app", tracker.athlete(id).role)
+        assertEquals(emptyList<String>(), sharedRecordTypes(tracker, id))
+        assertEquals("app_limited", code { tracker.recordsJson(id) })
+
+        val workouts = CategoryPermission(Category.COMPLETED_WORKOUTS, DetailLevel.SUMMARY,
+            listOf(AccessOperation.READ, AccessOperation.ADD, AccessOperation.DELETE))
+        val recovery = CategoryPermission(Category.DAILY_RECOVERY, DetailLevel.DETAIL, listOf(AccessOperation.READ))
+        val cardiac = CategoryPermission(Category.CARDIAC_MEDICAL, DetailLevel.SUMMARY, listOf(AccessOperation.READ))
+        try {
+            checkAppPermissions(listOf(cardiac))
+            fail("an app was offered a private category")
+        } catch (expected: AthleticStandardException.Refused) {
+        }
+        val asked = tracker.requestAppAccess(id, listOf(workouts, recovery))
+        assertEquals(listOf(workouts, recovery), asked.requested)
+        assertEquals(false, asked.main)
+        assertEquals(listOf(workouts, recovery), owner.apps(id).first { it.clientId == "tracker-app" }.requested)
+
+        // Recovery readings are restricted: the athlete confirms them first.
+        assertEquals(listOf(Category.DAILY_RECOVERY), restrictedCategories(listOf(workouts, recovery)))
+        assertEquals("refused", code { owner.approveApp(id, "tracker-app", listOf(workouts, recovery)) })
+        val approved = owner.approveApp(id, "tracker-app", listOf(workouts, recovery), listOf(Category.DAILY_RECOVERY))
+        assertEquals(listOf(Category.COMPLETED_WORKOUTS, Category.DAILY_RECOVERY), approved.access?.map { it.category })
+
+        val access = tracker.myAccess(id)
+        assertEquals("app", access.role)
+        assertFalse(access.full)
+        assertEquals(listOf(workouts.operations, recovery.operations), access.permissions.map { it.operations })
+        assertEquals(listOf("workout_session"), sharedRecordTypes(tracker, id))
+        assertTrue(tracker.freshness(id).categories.any { it.category == Category.COMPLETED_WORKOUTS })
+
+        // It adds and deletes workouts, and nothing outside its categories.
+        val addedId = tracker.send(tracker.prepareSharedRecordCreation(id, "workout_session", workout(sourceId)))
+            .records[0].recordId
+        assertEquals(listOf("workout_session", "workout_session"), sharedRecordTypes(tracker, id))
+        val note = recordDataFromJson(RecordType.ATHLETE_REPORT, report.toByteArray())
+        assertEquals("permission_denied", code { tracker.send(tracker.prepareSharedRecordCreation(id, note)) })
+        tracker.send(tracker.prepareSharedDeletion(id, addedId, 1))
+        assertEquals(listOf("workout_session"), sharedRecordTypes(tracker, id))
+
+        // A main app has the whole record. The last main app keeps its mark.
+        assertEquals(true, owner.makeMainApp(id, "tracker-app").main)
+        assertEquals("owner", tracker.athlete(id).role)
+        assertTrue(tracker.myAccess(id).full)
+        assertEquals(false, owner.removeMainApp(id, "tracker-app").main)
+        assertEquals("app", tracker.athlete(id).role)
+        assertEquals("refused", code { owner.removeMainApp(id, "athlete-app") })
+    }
+
+    @Test
+    fun anAthleteSharesByCategoryAndReviewsWhoCanSee() {
+        val capabilities = HostClient(hostUrl) { "" }.capabilities()
+        assertEquals(dataCategories().size, capabilities.categories?.size)
+        assertNotNull(capabilities.guardianAge)
+
+        val owner = signIn("athlete-app", "sharer-${UUID.randomUUID()}").client()
+        val id = owner.createAthlete("Synthetic athlete").athleteId
+        val sourceId = owner.send(owner.prepareRecordCreation(id, "source", source.toByteArray())).records[0].recordId
+        owner.send(owner.prepareRecordCreation(id, "workout_session", workout(sourceId)))
+
+        // The athlete shares workouts and coaching notes with a coach, by category (D339).
+        val workouts = CategoryPermission(Category.COMPLETED_WORKOUTS, DetailLevel.SUMMARY, listOf(AccessOperation.READ))
+        val notes = CategoryPermission(Category.COACHING_NOTES, DetailLevel.SUMMARY,
+            listOf(AccessOperation.READ, AccessOperation.ADD, AccessOperation.CHANGE))
+        val offer = owner.createGrantOffer(id, listOf(workouts, notes), "coach-app", coachLabel = "Coach")
+        assertEquals(setOf(Category.COMPLETED_WORKOUTS, Category.COACHING_NOTES), offer.access?.map { it.category }?.toSet())
+        val coach = signIn("coach-app", "coach-${UUID.randomUUID()}").client()
+        val grant = coach.acceptGrantOffer(offer.code)
+        assertEquals("person", grant.recipientKind)
+        val entry = coach.roster().first { it.athleteId == id }
+        assertEquals(setOf(Category.COMPLETED_WORKOUTS, Category.COACHING_NOTES), entry.access?.map { it.category }?.toSet())
+        assertEquals(listOf("workout_session"), sharedRecordTypes(coach, id))
+
+        // The coach adds a note and withdraws it. The athlete is told (D347).
+        val noteId = coach.send(coach.prepareSharedRecordCreation(id, "coaching_note", """{"note":"Easy week."}""".toByteArray()))
+            .records[0].recordId
+        coach.send(coach.prepareSharedWithdrawal(id, noteId, 1))
+        assertEquals(listOf("coach_withdrew"), owner.notices(id).map { it.kind })
+
+        // Each read is counted in the access log, which only the athlete sees (D345).
+        assertTrue(owner.accessLog(id).any {
+            it.clientId == "coach-app" && it.category == Category.COMPLETED_WORKOUTS && it.reads >= 1
+        })
+        assertEquals("permission_denied", code { coach.accessLog(id) })
+
+        // The athlete narrows the grant to whether workouts exist (D348).
+        val status = grant.access!!.first { it.category == Category.COMPLETED_WORKOUTS }.copy(detail = DetailLevel.STATUS)
+        val narrowed = owner.setGrantAccess(id, grant.grantId, listOf(status))
+        assertEquals(listOf(DetailLevel.STATUS), narrowed.grant.access?.map { it.detail })
+        assertEquals(listOf(Category.COMPLETED_WORKOUTS), coach.myAccess(id).permissions.map { it.category })
+
+        // A service adds measured data in its categories and reads nothing else (D344).
+        val heart = CategoryPermission(Category.DAILY_HEART, DetailLevel.SUMMARY, listOf(AccessOperation.ADD))
+        val service = owner.createServiceGrant(id, "sync-service", listOf(heart), listOf("polar"))
+        assertEquals("service", service.recipientKind)
+        assertEquals(listOf("polar"), service.providers)
+        assertEquals(listOf(service.grantId), owner.serviceGrants(id).map { it.grantId })
+
+        // The yearly review lists who can see the record, and removes the coach.
+        val review = owner.accessReview(id)
+        assertEquals(null, review.reviewedAt)
+        assertEquals(review.dueAt, owner.athlete(id).accessReviewDueAt)
+        assertEquals(setOf(grant.grantId, service.grantId), review.grants.map { it.grantId }.toSet())
+        assertEquals(listOf("athlete-app"), review.apps.map { it.clientId })
+        val done = owner.completeAccessReview(id, revokeGrants = listOf(grant.grantId))
+        assertEquals(listOf(service.grantId), done.grants.map { it.grantId })
+        assertTrue(done.dueAt > review.dueAt)
+        assertEquals("not_found", code { coach.myAccess(id) })
+    }
+
+    @Test
+    fun aGuardianDecidesWhoCanSeeAYoungAthletesRecord() {
+        val owner = signIn("athlete-app", "young-${UUID.randomUUID()}").client()
+        val id = owner.createAthlete("Synthetic athlete").athleteId
+        val invitation = owner.createGuardianInvitation(id, utcDay(15 * 365))
+        val guardian = signIn("athlete-app", "parent-${UUID.randomUUID()}").client()
+        val accepted = guardian.acceptGuardianInvitation(invitation.code)
+        assertEquals(id, accepted.athleteId)
+        assertEquals(invitation.controlPassesOn, accepted.controlPassesOn)
+        assertEquals("guardian", guardian.athlete(id).role)
+        assertEquals(listOf(accepted.guardianPrincipalId), guardian.guardians(id).map { it.guardianPrincipalId })
+
+        // Until control passes, the guardian decides who can see the record, and reads none of it (D346).
+        val workouts = CategoryPermission(Category.COMPLETED_WORKOUTS, DetailLevel.SUMMARY, listOf(AccessOperation.READ))
+        assertEquals("guardian_control", code { owner.createGrantOffer(id, listOf(workouts), "coach-app") })
+        guardian.createGrantOffer(id, listOf(workouts), "coach-app")
+        assertEquals(emptyList<String>(), sharedRecordTypes(guardian, id))
     }
 
     @Test

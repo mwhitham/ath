@@ -40,4 +40,26 @@ extension HostClient {
             athleteID: athleteID, recordID: record.recordId, expectedRevision: Int(record.currentRevision),
             data: recordDataToJson(data: data), idempotencyKey: idempotencyKey)
     }
+
+    /// A new record within the caller's categories, from the generated types. The
+    /// case of `data` names the record type.
+    public func prepareSharedRecordCreation(
+        athleteID: String, data: RecordData, recordID: String? = nil, idempotencyKey: String = UUID().uuidString
+    ) throws -> PreparedWrite {
+        try prepareSharedRecordCreation(
+            athleteID: athleteID, recordType: recordTypeName(recordType: recordTypeOf(data: data)),
+            data: recordDataToJson(data: data), recordID: recordID, idempotencyKey: idempotencyKey)
+    }
+
+    /// A change to a record the caller may change, with the complete new data from
+    /// the generated types. A shared record can lack fields the full record
+    /// requires, so the caller names its ID and revision.
+    public func prepareSharedCorrection(
+        athleteID: String, recordID: String, expectedRevision: Int, data: RecordData,
+        idempotencyKey: String = UUID().uuidString
+    ) throws -> PreparedWrite {
+        try prepareSharedCorrection(
+            athleteID: athleteID, recordID: recordID, expectedRevision: expectedRevision,
+            data: recordDataToJson(data: data), idempotencyKey: idempotencyKey)
+    }
 }

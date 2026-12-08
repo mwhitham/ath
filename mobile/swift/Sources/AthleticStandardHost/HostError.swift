@@ -22,6 +22,13 @@ public struct HostError: Error, Sendable, CustomStringConvertible {
         /// The athlete disconnected this app from the record. Connect it again from
         /// another app the athlete uses.
         public static let appDisconnected = Code(rawValue: "app_disconnected")
+        /// This app is not a main app, so it reads and writes only the categories
+        /// the athlete approved, through the shared routes (D343). The athlete can
+        /// make it a main app from a main app.
+        public static let appLimited = Code(rawValue: "app_limited")
+        /// A guardian decides who can see this record until control passes to the
+        /// athlete. Ask the guardian to make the change (D346).
+        public static let guardianControl = Code(rawValue: "guardian_control")
         /// No such athlete or record, or it is not shared with the caller. The host
         /// gives the same answer for both, so a caller cannot learn that it exists.
         public static let notFound = Code(rawValue: "not_found")
