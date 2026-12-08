@@ -21,6 +21,7 @@
 
 uniffi::setup_scaffolding!();
 
+mod access;
 mod calculate;
 mod error;
 mod records;
@@ -28,6 +29,10 @@ mod records;
 mod store;
 mod validate;
 
+pub use access::{
+    category_from_name, category_name, category_permissions_from_json, category_permissions_to_json,
+    check_app_permissions, data_categories, restricted_categories, CategoryDescription,
+};
 pub use calculate::{
     shipped_calculation_names, shipped_skill_text, CalculationSkill, RecordSnapshot, RecordSnapshotBuilder,
 };
