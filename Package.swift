@@ -17,7 +17,7 @@ let package = Package(
         .library(name: "AthleticStandardHost", targets: ["AthleticStandardHost"]),
     ],
     targets: [
-        .binaryTarget(name: "AthleticStandardFFI", path: "mobile/swift/build/AthleticStandardFFI.xcframework"),
+        .binaryTarget(name: "AthleticStandardFFI", url: "https://github.com/mwhitham/ath/releases/download/v3.2.0/AthleticStandardFFI-3.2.0.xcframework.zip", checksum: "d32bcf6f0d2850e1a78321884ef239251615f42b7c5d02236c2a9808fa3ee17f"),
         .target(
             name: "AthleticStandard",
             dependencies: ["AthleticStandardFFI"],
