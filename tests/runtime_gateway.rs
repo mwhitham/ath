@@ -10,7 +10,7 @@ use athleticstandard::runtime::gateway::{
 };
 use athleticstandard::runtime::keyring::{Gateway, Keyring, MemorySecretStore, SecretStore};
 use athleticstandard::runtime::model_client::{no_key_message, ModelClient, ModelError, ModelReply, PromptRequest};
-use support::{closed_port_url, Reply, Server};
+use support::{closed_port, Reply, Server};
 
 fn value(text: &str) -> json::Value {
     json::parse(text).unwrap()
@@ -184,7 +184,8 @@ fn gateway_refusals_name_the_status_and_remedy() {
 
 #[test]
 fn a_network_failure_is_a_transport_error() {
-    let client = GatewayClient::new(Gateway::Vercel, "k", closed_port_url());
+    let port = closed_port();
+    let client = GatewayClient::new(Gateway::Vercel, "k", port.url.clone());
     assert!(matches!(client.list_reasoning_models().unwrap_err(), ModelError::Transport(_)));
 }
 

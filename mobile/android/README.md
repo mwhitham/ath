@@ -488,6 +488,52 @@ fun addSource(host: HostClient): String {
 - [docs/hosting.md](../../docs/hosting.md) covers running a host and setting up
   sign-in.
 
+### An app that is not a main app
+
+The app that creates a record is its first main app and has the whole record. Any
+other app the athlete signs in with has the role `app` and sees only what the athlete
+approved for it
+([D343](../../build-history/v3.2.0/decisions.md#d343-apps-ask-for-categories-and-a-main-app-has-the-whole-record)).
+Until then, `records(athleteId)` and the other owner calls fail with the host code
+`app_limited`.
+
+- `requestAppAccess(athleteId, access)` asks for categories. `dataCategories()` lists
+  every category with what it covers. `checkAppPermissions(permissions)` finds a
+  request the host would refuse, such as one that names a private category.
+- In a main app, `apps(athleteId)` shows what each app asked for, as `requested`.
+  `approveApp(athleteId, clientId, access, confirmedRestricted)` approves it, trimmed
+  if the athlete chooses. `restrictedCategories(permissions)` names the categories the
+  athlete must confirm first; show each one's `reveals` line before they do.
+- `makeMainApp(athleteId, clientId)` gives an app the whole record.
+  `removeMainApp(athleteId, clientId)` takes it away again.
+- An approved app reads with `sharedRecordsJson(athleteId)`, `sharedRecordJson`,
+  `sharedRecordingJson`, `myAccess(athleteId)`, and `freshness(athleteId)`. It writes
+  with `prepareSharedRecordCreation`, `prepareSharedCorrection`, and
+  `prepareSharedDeletion`. A shared record leaves out every part the app may not see,
+  so it can lack fields the full record requires. The reads return the host's JSON
+  for that reason.
+
+### Sharing, the yearly review, and guardians
+
+A main app can manage everything the athlete shares
+([D339](../../build-history/v3.2.0/decisions.md#d339-data-categories-replace-the-seven-coach-permissions)
+to [D346](../../build-history/v3.2.0/decisions.md#d346-guardians)).
+
+- `createGrantOffer(athleteId, access, coachClientId, ...)` offers a coach access by
+  data category. `setGrantAccess(athleteId, grantId, access, endsAt)` narrows a grant.
+- `createServiceGrant(athleteId, clientId, access, providers, ...)` lets a sync service
+  add measured data. `serviceGrants(athleteId)` lists those grants.
+- `accessReview(athleteId)` shows who can see the record and when the yearly review is
+  due. `completeAccessReview(athleteId, revokeGrants, disconnectApps)` marks it done
+  and removes anyone in the same call.
+- `accessLog(athleteId, from, to)` shows who read which category, and
+  `notices(athleteId)` shows what the athlete is told, such as a coach withdrawing a
+  note.
+- `createGuardianInvitation(athleteId, birthDate)`, `acceptGuardianInvitation(code)`,
+  and `guardians(athleteId)` set up a guardian for a young athlete. Until control
+  passes, the guardian makes the sharing calls, and the athlete's own call fails with
+  the host code `guardian_control`.
+
 ## Errors
 
 Every library call throws `AthleticStandardException`. Its `code` matches the
