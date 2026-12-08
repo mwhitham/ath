@@ -452,6 +452,26 @@ Until then, `records(athleteID:)` and the other owner calls fail with `appLimite
   so it can lack fields the full record requires. The reads return the host's JSON
   for that reason.
 
+### Sharing, the yearly review, and guardians
+
+A main app can manage everything the athlete shares
+([D339](../../build-history/v3.2.0/decisions.md#d339-data-categories-replace-the-seven-coach-permissions)
+to [D346](../../build-history/v3.2.0/decisions.md#d346-guardians)).
+
+- `createGrantOffer(athleteID:access:coachClientID:...)` offers a coach access by data
+  category. `setGrantAccess(athleteID:grantID:access:endsAt:)` narrows a grant.
+- `createServiceGrant(athleteID:clientID:access:providers:...)` lets a sync service add
+  measured data. `serviceGrants(athleteID:)` lists those grants.
+- `accessReview(athleteID:)` shows who can see the record and when the yearly review is
+  due. `completeAccessReview(athleteID:revokeGrants:disconnectApps:)` marks it done and
+  removes anyone in the same call.
+- `accessLog(athleteID:from:to:)` shows who read which category, and `notices(athleteID:)`
+  shows what the athlete is told, such as a coach withdrawing a note.
+- `createGuardianInvitation(athleteID:birthDate:)`, `acceptGuardianInvitation(code:)`,
+  and `guardians(athleteID:)` set up a guardian for a young athlete. Until control
+  passes, the guardian makes the sharing calls, and the athlete's own call fails with
+  `guardianControl`.
+
 ## Errors
 
 Every library call throws `AthleticStandardError`. Its `code` matches the desktop's

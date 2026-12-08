@@ -43,6 +43,10 @@ public struct Capabilities: Decodable, Sendable {
     /// Who runs the host and its storage. Show it to an athlete before they connect.
     public let operatorDisclosure: String
     public let openEnrollment: Bool
+    /// Every data category, from a host of 3.2.0 or later (D339).
+    public let categories: [AthleticStandard.Category]?
+    /// The age at which a guardian's control passes to the athlete (D346).
+    public let guardianAge: Int?
 
     enum CodingKeys: String, CodingKey {
         case apiVersion = "api_version"
@@ -51,6 +55,22 @@ public struct Capabilities: Decodable, Sendable {
         case permissions
         case operatorDisclosure = "operator_disclosure"
         case openEnrollment = "open_enrollment"
+        case categories
+        case guardianAge = "guardian_age"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        apiVersion = try container.decode(Int.self, forKey: .apiVersion)
+        athleticStandardVersion = try container.decode(String.self, forKey: .athleticStandardVersion)
+        storage = try container.decode(String.self, forKey: .storage)
+        permissions = try container.decode([Permission].self, forKey: .permissions)
+        operatorDisclosure = try container.decode(String.self, forKey: .operatorDisclosure)
+        openEnrollment = try container.decode(Bool.self, forKey: .openEnrollment)
+        categories = try container.decodeIfPresent([String].self, forKey: .categories).map { names in
+            try names.map { try container.category(named: $0, forKey: .categories) }
+        }
+        guardianAge = try container.decodeIfPresent(Int.self, forKey: .guardianAge)
     }
 }
 
@@ -102,28 +122,57 @@ public struct CreatedAthlete: Decodable, Sendable {
 public struct GrantOffer: Decodable, Sendable {
     public let code: String
     public let expiresAt: String
+    /// The 3.0.0 names whose reach the offer fully holds (D348).
     public let permissions: [Permission]
     /// The coach app that can accept the offer.
     public let clientID: String
+    /// What the coach may see and do, by data category (D339).
+    public let access: [CategoryPermission]?
+    /// When the grant ends.
+    public let endsAt: String?
 
     enum CodingKeys: String, CodingKey {
         case code
         case expiresAt = "expires_at"
         case permissions
         case clientID = "client_id"
+        case access
+        case endsAt = "ends_at"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        code = try container.decode(String.self, forKey: .code)
+        expiresAt = try container.decode(String.self, forKey: .expiresAt)
+        permissions = try container.decode([Permission].self, forKey: .permissions)
+        clientID = try container.decode(String.self, forKey: .clientID)
+        access = try container.decodePermissions(forKey: .access)
+        endsAt = try container.decodeIfPresent(String.self, forKey: .endsAt)
     }
 }
 
-/// A grant: one coach, through one app, for one athlete.
+/// A grant: one coach, through one app, for one athlete, or one service (D344).
 public struct Grant: Decodable, Sendable {
     public let grantID: String
     public let athleteID: String
+    /// The recipient: the coach, or for a service grant, the service.
     public let coachPrincipalID: String
     public let clientID: String
+    /// The 3.0.0 names whose reach the grant fully holds (D348).
     public let permissions: [Permission]
     public let coachLabel: String?
     public let createdAt: String
     public let revokedAt: String?
+    /// `person` for a coach, or `service`.
+    public let recipientKind: String?
+    /// What the recipient may see and do, by data category (D339).
+    public let access: [CategoryPermission]?
+    /// When the grant ends.
+    public let endsAt: String?
+    /// For a service grant: the providers the service fetches.
+    public let providers: [String]?
+    /// For a service grant: it serves this athlete only (D354).
+    public let singleAthlete: Bool?
 
     enum CodingKeys: String, CodingKey {
         case grantID = "grant_id"
@@ -134,6 +183,40 @@ public struct Grant: Decodable, Sendable {
         case coachLabel = "coach_label"
         case createdAt = "created_at"
         case revokedAt = "revoked_at"
+        case recipientKind = "recipient_kind"
+        case access
+        case endsAt = "ends_at"
+        case providers
+        case singleAthlete = "single_athlete"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        grantID = try container.decode(String.self, forKey: .grantID)
+        athleteID = try container.decode(String.self, forKey: .athleteID)
+        coachPrincipalID = try container.decode(String.self, forKey: .coachPrincipalID)
+        clientID = try container.decode(String.self, forKey: .clientID)
+        permissions = try container.decode([Permission].self, forKey: .permissions)
+        coachLabel = try container.decodeIfPresent(String.self, forKey: .coachLabel)
+        createdAt = try container.decode(String.self, forKey: .createdAt)
+        revokedAt = try container.decodeIfPresent(String.self, forKey: .revokedAt)
+        recipientKind = try container.decodeIfPresent(String.self, forKey: .recipientKind)
+        access = try container.decodePermissions(forKey: .access)
+        endsAt = try container.decodeIfPresent(String.self, forKey: .endsAt)
+        providers = try container.decodeIfPresent([String].self, forKey: .providers)
+        singleAthlete = try container.decodeIfPresent(Bool.self, forKey: .singleAthlete)
+    }
+}
+
+/// `PUT /v1/athletes/{id}/grants/{grant_id}/access`: the narrowed grant.
+public struct ChangedGrant: Decodable, Sendable {
+    public let grant: Grant
+    /// The athlete's new access epoch. A recipient write that checked an older one fails.
+    public let accessEpoch: Int
+
+    enum CodingKeys: String, CodingKey {
+        case grant
+        case accessEpoch = "access_epoch"
     }
 }
 
@@ -153,14 +236,31 @@ public struct Revocation: Decodable, Sendable {
 public struct RosterEntry: Decodable, Sendable {
     public let athleteID: String
     public let displayName: String?
+    /// The 3.0.0 names whose reach the grant fully holds (D348).
     public let permissions: [Permission]
     public let grantID: String
+    /// What the coach may see and do, by data category (D339).
+    public let access: [CategoryPermission]?
+    /// When the grant ends.
+    public let endsAt: String?
 
     enum CodingKeys: String, CodingKey {
         case athleteID = "athlete_id"
         case displayName = "display_name"
         case permissions
         case grantID = "grant_id"
+        case access
+        case endsAt = "ends_at"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        athleteID = try container.decode(String.self, forKey: .athleteID)
+        displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
+        permissions = try container.decode([Permission].self, forKey: .permissions)
+        grantID = try container.decode(String.self, forKey: .grantID)
+        access = try container.decodePermissions(forKey: .access)
+        endsAt = try container.decodeIfPresent(String.self, forKey: .endsAt)
     }
 }
 
@@ -311,6 +411,8 @@ public struct AthleteInfo: Decodable, Sendable {
     public let operatorDisclosure: String
     /// For the owner through a main app only.
     public let databaseRevision: Int?
+    /// For the owner: when the yearly access review is due (D345).
+    public let accessReviewDueAt: String?
 
     enum CodingKeys: String, CodingKey {
         case athleteID = "athlete_id"
@@ -318,6 +420,7 @@ public struct AthleteInfo: Decodable, Sendable {
         case state
         case operatorDisclosure = "operator_disclosure"
         case databaseRevision = "database_revision"
+        case accessReviewDueAt = "access_review_due_at"
     }
 }
 
@@ -441,12 +544,8 @@ public struct Freshness: Decodable, Sendable, Equatable {
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            let name = try container.decode(String.self, forKey: .category)
-            guard let category = categoryFromName(name: name) else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .category, in: container, debugDescription: "\(name) is not a data category")
-            }
-            self.category = category
+            category = try container.category(
+                named: try container.decode(String.self, forKey: .category), forKey: .category)
             lastArrivedAt = try container.decodeIfPresent(String.self, forKey: .lastArrivedAt)
         }
     }
@@ -470,6 +569,116 @@ public struct Freshness: Decodable, Sendable, Equatable {
     public let connections: [Connection]
 }
 
+/// The yearly review: who can see what (D345).
+public struct AccessReview: Decodable, Sendable {
+    public let dueAt: String
+    /// Nil until the athlete first marks a review done.
+    public let reviewedAt: String?
+    /// The grants in force, to coaches and to services.
+    public let grants: [Grant]
+    public let apps: [ConnectedApp]
+
+    enum CodingKeys: String, CodingKey {
+        case dueAt = "due_at"
+        case reviewedAt = "reviewed_at"
+        case grants
+        case apps
+    }
+}
+
+/// Who read a category, through which app, on one day, and how often (D345).
+public struct AccessLogEntry: Decodable, Sendable, Equatable {
+    /// `person`, `app`, or `service`.
+    public let recipientKind: String
+    public let recipientID: String
+    public let clientID: String
+    public let category: AthleticStandard.Category
+    /// A UTC calendar day, `YYYY-MM-DD`.
+    public let day: String
+    public let reads: Int
+    public let lastReadAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case recipientKind = "recipient_kind"
+        case recipientID = "recipient_id"
+        case clientID = "client_id"
+        case category
+        case day
+        case reads
+        case lastReadAt = "last_read_at"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        recipientKind = try container.decode(String.self, forKey: .recipientKind)
+        recipientID = try container.decode(String.self, forKey: .recipientID)
+        clientID = try container.decode(String.self, forKey: .clientID)
+        category = try container.category(named: try container.decode(String.self, forKey: .category), forKey: .category)
+        day = try container.decode(String.self, forKey: .day)
+        reads = try container.decode(Int.self, forKey: .reads)
+        lastReadAt = try container.decode(String.self, forKey: .lastReadAt)
+    }
+}
+
+/// Something the athlete is told: a coach changed or withdrew a record (D347), or a
+/// guardian's control passed to the athlete (D346).
+public struct Notice: Decodable, Sendable, Equatable {
+    public let noticeID: String
+    /// Such as `coach_changed`, `coach_withdrew`, or `guardian_control_passed`.
+    public let kind: String
+    /// Who caused it.
+    public let actor: String
+    public let recordID: String?
+    public let revision: Int?
+    /// What happened, in one sentence.
+    public let detail: String
+    public let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case noticeID = "notice_id"
+        case kind
+        case actor
+        case recordID = "record_id"
+        case revision
+        case detail
+        case createdAt = "created_at"
+    }
+}
+
+/// `POST /v1/athletes/{id}/guardian-invitations`: a one-time code the athlete gives a
+/// guardian (D346).
+public struct GuardianInvitation: Decodable, Sendable {
+    /// Give this code to the guardian. It works once.
+    public let code: String
+    public let expiresAt: String
+    /// The day control passes to the athlete, `YYYY-MM-DD`.
+    public let controlPassesOn: String
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case expiresAt = "expires_at"
+        case controlPassesOn = "control_passes_on"
+    }
+}
+
+/// A guardian of one record. Until `controlPassesOn` the guardian, not the athlete,
+/// decides who can see the record, and reads no records (D346).
+public struct Guardian: Decodable, Sendable, Equatable {
+    public let athleteID: String
+    public let guardianPrincipalID: String
+    public let controlPassesOn: String
+    public let createdAt: String
+    public let endedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case athleteID = "athlete_id"
+        case guardianPrincipalID = "guardian_principal_id"
+        case controlPassesOn = "control_passes_on"
+        case createdAt = "created_at"
+        case endedAt = "ended_at"
+    }
+}
+
 /// A category permission as the host's JSON has it. The client reads it into the
 /// generated `CategoryPermission` through the core, which checks it.
 struct WirePermission: Codable {
@@ -491,6 +700,15 @@ struct WirePermission: Codable {
 }
 
 extension KeyedDecodingContainer {
+    /// The generated category a stored name names, or a decoding error.
+    func category(named name: String, forKey key: Key) throws -> AthleticStandard.Category {
+        guard let category = categoryFromName(name: name) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: key, in: self, debugDescription: "\(name) is not a data category")
+        }
+        return category
+    }
+
     func decodePermissions(forKey key: Key) throws -> [CategoryPermission]? {
         guard let wire = try decodeIfPresent([WirePermission].self, forKey: key) else { return nil }
         return try categoryPermissionsFromJson(json: HostClient.json(wire))

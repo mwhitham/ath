@@ -84,6 +84,10 @@ data class Capabilities(
     /** Who runs the host and where it keeps records. Show it before the person signs in. */
     val operatorDisclosure: String,
     val openEnrollment: Boolean,
+    /** Every data category, from a host of 3.2.0 or later (D339). */
+    val categories: List<Category>?,
+    /** The age at which a guardian's control passes to the athlete (D346). */
+    val guardianAge: Int?,
 )
 data class Me(val principalId: String, val clientId: String, val coachId: String, val athletes: List<String>)
 data class CreatedAthlete(val athleteId: String, val databaseRevision: Long, val operatorDisclosure: String)
@@ -99,6 +103,8 @@ data class AthleteInfo(
     val operatorDisclosure: String,
     /** For the owner through a main app only. */
     val databaseRevision: Long?,
+    /** For the owner: when the yearly access review is due (D345). */
+    val accessReviewDueAt: String?,
 )
 data class Change(val databaseRevision: Long, val recordId: String, val recordRevision: Long, val kind: String)
 data class ChangesPage(val from: Long, val to: Long, val complete: Boolean, val changes: List<Change>)
@@ -153,9 +159,111 @@ data class Freshness(val categories: List<Freshness.CategoryArrival>, val connec
     data class Connection(val provider: String, val state: String, val reason: String?, val updatedAt: String)
 }
 
-data class GrantOffer(val code: String, val expiresAt: String, val permissions: List<String>, val clientId: String)
-data class Grant(val grantId: String, val resourceId: String, val clientId: String, val permissions: List<String>)
-data class RosterEntry(val athleteId: String, val displayName: String?, val permissions: List<String>, val grantId: String)
+/** A one-time code the athlete gives a coach. */
+data class GrantOffer(
+    val code: String,
+    val expiresAt: String,
+    /** The 3.0.0 names whose reach the offer fully holds (D348). */
+    val permissions: List<String>,
+    /** The coach app that can accept the offer. */
+    val clientId: String,
+    /** What the coach may see and do, by data category (D339). */
+    val access: List<CategoryPermission>?,
+    /** When the grant ends. */
+    val endsAt: String?,
+)
+
+/** A grant: one coach, through one app, for one athlete, or one service (D344). */
+data class Grant(
+    val grantId: String,
+    val resourceId: String,
+    val clientId: String,
+    /** The 3.0.0 names whose reach the grant fully holds (D348). */
+    val permissions: List<String>,
+    /** The recipient: the coach, or for a service grant, the service. */
+    val coachPrincipalId: String,
+    val coachLabel: String?,
+    val createdAt: String,
+    val revokedAt: String?,
+    /** `person` for a coach, or `service`. */
+    val recipientKind: String?,
+    /** What the recipient may see and do, by data category (D339). */
+    val access: List<CategoryPermission>?,
+    /** When the grant ends. */
+    val endsAt: String?,
+    /** For a service grant: the providers the service fetches. */
+    val providers: List<String>?,
+    /** For a service grant: it serves this athlete only (D354). */
+    val singleAthlete: Boolean?,
+)
+
+/** A narrowed grant, and the athlete's new access epoch. A recipient write that checked an older one fails. */
+data class ChangedGrant(val grant: Grant, val accessEpoch: Long)
+
+data class RosterEntry(
+    val athleteId: String,
+    val displayName: String?,
+    /** The 3.0.0 names whose reach the grant fully holds (D348). */
+    val permissions: List<String>,
+    val grantId: String,
+    /** What the coach may see and do, by data category (D339). */
+    val access: List<CategoryPermission>?,
+    /** When the grant ends. */
+    val endsAt: String?,
+)
+
+/** The yearly review: who can see what (D345). [reviewedAt] is null until the first review is done. */
+data class AccessReview(
+    val dueAt: String,
+    val reviewedAt: String?,
+    /** The grants in force, to coaches and to services. */
+    val grants: List<Grant>,
+    val apps: List<ConnectedApp>,
+)
+
+/** Who read a category, through which app, on one UTC day, and how often (D345). */
+data class AccessLogEntry(
+    /** `person`, `app`, or `service`. */
+    val recipientKind: String,
+    val recipientId: String,
+    val clientId: String,
+    val category: Category,
+    val day: String,
+    val reads: Long,
+    val lastReadAt: String,
+)
+
+/**
+ * Something the athlete is told: a coach changed or withdrew a record (D347), or a
+ * guardian's control passed to the athlete (D346). [kind] is such as `coach_changed`,
+ * `coach_withdrew`, or `guardian_control_passed`.
+ */
+data class Notice(
+    val noticeId: String,
+    val kind: String,
+    /** Who caused it. */
+    val actor: String,
+    val recordId: String?,
+    val revision: Long?,
+    /** What happened, in one sentence. */
+    val detail: String,
+    val createdAt: String,
+)
+
+/** A one-time code the athlete gives a guardian, and the day control passes to the athlete (D346). */
+data class GuardianInvitation(val code: String, val expiresAt: String, val controlPassesOn: String)
+
+/**
+ * A guardian of one record. Until [controlPassesOn] the guardian, not the athlete, decides who
+ * can see the record, and reads no records (D346).
+ */
+data class Guardian(
+    val athleteId: String,
+    val guardianPrincipalId: String,
+    val controlPassesOn: String,
+    val createdAt: String,
+    val endedAt: String?,
+)
 data class WorkoutSummary(
     val recordId: String,
     val revision: Long,
@@ -189,7 +297,9 @@ class HostClient(
     fun capabilities(): Capabilities {
         val json = JSONObject(send("GET", listOf("v1", "capabilities"), signedIn = false).text())
         return Capabilities(json.getInt("api_version"), json.getString("athleticstandard_version"),
-            json.getString("storage"), json.getString("operator_disclosure"), json.getBoolean("open_enrollment"))
+            json.getString("storage"), json.getString("operator_disclosure"), json.getBoolean("open_enrollment"),
+            json.optJSONArray("categories")?.let { names -> names.strings().map { category(it) } },
+            if (json.isNull("guardian_age")) null else json.getInt("guardian_age"))
     }
 
     fun me(): Me {
@@ -219,7 +329,8 @@ class HostClient(
         val json = JSONObject(send("GET", listOf("v1", "athletes", athleteId)).text())
         return AthleteInfo(json.getString("athlete_id"), json.getString("role"), json.getString("state"),
             json.getString("operator_disclosure"),
-            if (json.isNull("database_revision")) null else json.optLong("database_revision"))
+            if (json.isNull("database_revision")) null else json.optLong("database_revision"),
+            json.optStringOrNull("access_review_due_at"))
     }
 
     /**
@@ -418,9 +529,7 @@ class HostClient(
         return Freshness(
             List(categories.length()) {
                 val item = categories.getJSONObject(it)
-                val name = item.getString("category")
-                val category = categoryFromName(name) ?: throw JSONException("$name is not a data category")
-                Freshness.CategoryArrival(category, item.optStringOrNull("last_arrived_at"))
+                Freshness.CategoryArrival(category(item.getString("category")), item.optStringOrNull("last_arrived_at"))
             },
             List(connections.length()) {
                 val item = connections.getJSONObject(it)
@@ -544,20 +653,184 @@ class HostClient(
         val json = JSONObject(
             send("POST", listOf("v1", "athletes", athleteId, "grant-offers"), body = body.toString().toByteArray()).text(),
         )
-        return GrantOffer(json.getString("code"), json.getString("expires_at"), json.getJSONArray("permissions").strings(),
-            json.getString("client_id"))
+        return offer(json)
+    }
+
+    /**
+     * Offer a coach access by data category (D339). The host adds a window of the 90 days
+     * before the offer to each category that names none (D345). `restrictedCategories`
+     * names the categories the athlete must confirm; pass them as [confirmedRestricted] once
+     * the athlete has confirmed each one. A private category needs its own [endsAt].
+     * [copyFromGrant] starts from another coach's grant, and [access] is added to it.
+     */
+    fun createGrantOffer(
+        athleteId: String,
+        access: List<CategoryPermission>,
+        coachClientId: String,
+        endsAt: String? = null,
+        confirmedRestricted: List<Category> = emptyList(),
+        copyFromGrant: String? = null,
+        coachLabel: String? = null,
+        validSeconds: Long? = null,
+    ): GrantOffer {
+        val fields = mutableListOf("access" to permissionsJson(access), "client_id" to JSONObject.quote(coachClientId))
+        endsAt?.let { fields += "ends_at" to JSONObject.quote(it) }
+        if (confirmedRestricted.isNotEmpty()) {
+            fields += "confirm_restricted" to JSONArray(confirmedRestricted.map { categoryName(it) }).toString()
+        }
+        copyFromGrant?.let { fields += "copy_from_grant" to JSONObject.quote(it) }
+        coachLabel?.let { fields += "coach_label" to JSONObject.quote(it) }
+        validSeconds?.let { fields += "valid_seconds" to it.toString() }
+        val path = listOf("v1", "athletes", athleteId, "grant-offers")
+        return offer(JSONObject(send("POST", path, body = joined(fields)).text()))
+    }
+
+    /** Every grant on the owner's record, to coaches and to services, revoked ones included. */
+    fun grants(athleteId: String): List<Grant> {
+        val list = JSONObject(send("GET", listOf("v1", "athletes", athleteId, "grants")).text()).getJSONArray("grants")
+        return List(list.length()) { grant(list.getJSONObject(it)) }
     }
 
     fun revokeGrant(athleteId: String, grantId: String) {
         send("DELETE", listOf("v1", "athletes", athleteId, "grants", grantId))
     }
 
+    // Sharing by category, the review, and guardians (D339–D346). While a guardian has
+    // control of a record, the guardian makes these calls and the athlete's own call gets
+    // `guardian_control`.
+
+    /**
+     * Narrow a grant: the categories it keeps, each at the same or a lower level, the same
+     * or fewer operations, and the same or a shorter window, and an end date. Nothing may
+     * widen; a wider grant needs a new offer (D348).
+     */
+    fun setGrantAccess(
+        athleteId: String,
+        grantId: String,
+        access: List<CategoryPermission>,
+        endsAt: String? = null,
+    ): ChangedGrant {
+        val fields = mutableListOf("access" to permissionsJson(access))
+        endsAt?.let { fields += "ends_at" to JSONObject.quote(it) }
+        val path = listOf("v1", "athletes", athleteId, "grants", grantId, "access")
+        val json = JSONObject(send("PUT", path, body = joined(fields)).text())
+        return ChangedGrant(grant(json.getJSONObject("grant")), json.getLong("access_epoch"))
+    }
+
+    /**
+     * Let a service add measured data in some categories, for the providers it fetches
+     * (D344). [clientId] must be a service the host names. A service reads nothing but
+     * `data_freshness`. Garmin needs [singleAthlete] (D354).
+     */
+    fun createServiceGrant(
+        athleteId: String,
+        clientId: String,
+        access: List<CategoryPermission>,
+        providers: List<String>,
+        singleAthlete: Boolean? = null,
+        label: String? = null,
+    ): Grant {
+        val fields = mutableListOf(
+            "access" to permissionsJson(access),
+            "client_id" to JSONObject.quote(clientId),
+            "providers" to JSONArray(providers).toString(),
+        )
+        singleAthlete?.let { fields += "single_athlete" to it.toString() }
+        label?.let { fields += "label" to JSONObject.quote(it) }
+        val path = listOf("v1", "athletes", athleteId, "service-grants")
+        return grant(JSONObject(send("POST", path, body = joined(fields)).text()))
+    }
+
+    /** The record's service grants, revoked ones included. */
+    fun serviceGrants(athleteId: String): List<Grant> {
+        val list = JSONObject(send("GET", listOf("v1", "athletes", athleteId, "service-grants")).text())
+            .getJSONArray("grants")
+        return List(list.length()) { grant(list.getJSONObject(it)) }
+    }
+
+    /** The yearly review: when it is due, and every grant and app that can see the record (D345). */
+    fun accessReview(athleteId: String): AccessReview =
+        review(JSONObject(send("GET", listOf("v1", "athletes", athleteId, "access-review")).text()))
+
+    /**
+     * Mark the yearly review done. Grants named in [revokeGrants] are revoked and apps named
+     * in [disconnectApps] are disconnected in the same request.
+     */
+    fun completeAccessReview(
+        athleteId: String,
+        revokeGrants: List<String> = emptyList(),
+        disconnectApps: List<String> = emptyList(),
+    ): AccessReview {
+        val fields = mutableListOf<Pair<String, String>>()
+        if (revokeGrants.isNotEmpty()) fields += "revoke_grants" to JSONArray(revokeGrants).toString()
+        if (disconnectApps.isNotEmpty()) fields += "disconnect_apps" to JSONArray(disconnectApps).toString()
+        val path = listOf("v1", "athletes", athleteId, "access-review")
+        return review(JSONObject(send("POST", path, body = joined(fields)).text()))
+    }
+
+    /**
+     * Who read which category, through which app, on each day (D345). [from] and [to] are
+     * days, `YYYY-MM-DD`; the host's defaults are 90 days ago and today.
+     */
+    fun accessLog(athleteId: String, from: String? = null, to: String? = null): List<AccessLogEntry> {
+        val query = mutableListOf<Pair<String, String>>()
+        from?.let { query += "from" to it }
+        to?.let { query += "to" to it }
+        val list = JSONObject(send("GET", listOf("v1", "athletes", athleteId, "access-log"), query = query).text())
+            .getJSONArray("entries")
+        return List(list.length()) {
+            val item = list.getJSONObject(it)
+            AccessLogEntry(item.getString("recipient_kind"), item.getString("recipient_id"),
+                item.getString("client_id"), category(item.getString("category")), item.getString("day"),
+                item.getLong("reads"), item.getString("last_read_at"))
+        }
+    }
+
+    /**
+     * What the athlete is told, newest first: a coach changed or withdrew a record, or a
+     * guardian's control passed to the athlete.
+     */
+    fun notices(athleteId: String): List<Notice> {
+        val list = JSONObject(send("GET", listOf("v1", "athletes", athleteId, "notices")).text())
+            .getJSONArray("notices")
+        return List(list.length()) {
+            val item = list.getJSONObject(it)
+            Notice(item.getString("notice_id"), item.getString("kind"), item.getString("actor"),
+                item.optStringOrNull("record_id"), if (item.isNull("revision")) null else item.getLong("revision"),
+                item.getString("detail"), item.getString("created_at"))
+        }
+    }
+
+    /**
+     * Invite a guardian for an athlete younger than the host's `guardianAge` (D346). The
+     * host uses [birthDate], `YYYY-MM-DD`, once to work out the day control passes, and does
+     * not keep it. The guardian accepts the code with [acceptGuardianInvitation].
+     */
+    fun createGuardianInvitation(athleteId: String, birthDate: String, validSeconds: Long? = null): GuardianInvitation {
+        val body = JSONObject().put("birth_date", birthDate)
+        validSeconds?.let { body.put("valid_seconds", it) }
+        val path = listOf("v1", "athletes", athleteId, "guardian-invitations")
+        val json = JSONObject(send("POST", path, body = body.toString().toByteArray()).text())
+        return GuardianInvitation(json.getString("code"), json.getString("expires_at"), json.getString("control_passes_on"))
+    }
+
+    /** Accept a guardian invitation as the signed-in person. A code works once. */
+    fun acceptGuardianInvitation(code: String): Guardian {
+        val body = JSONObject().put("code", code).toString().toByteArray()
+        return guardian(JSONObject(send("POST", listOf("v1", "guardian-invitations", "accept"), body = body).text()))
+    }
+
+    /** The record's guardians, ended ones included. */
+    fun guardians(athleteId: String): List<Guardian> {
+        val list = JSONObject(send("GET", listOf("v1", "athletes", athleteId, "guardians")).text())
+            .getJSONArray("guardians")
+        return List(list.length()) { guardian(list.getJSONObject(it)) }
+    }
+
     fun acceptGrantOffer(code: String): Grant {
         val body = JSONObject().put("code", code).toString().toByteArray()
-        val grant = JSONObject(send("POST", listOf("v1", "grant-offers", "accept"), body = body).text())
-            .getJSONObject("grant")
-        return Grant(grant.getString("grant_id"), grant.getString("resource_id"), grant.getString("client_id"),
-            grant.getJSONArray("permissions").strings())
+        val json = JSONObject(send("POST", listOf("v1", "grant-offers", "accept"), body = body).text())
+        return grant(json.getJSONObject("grant"))
     }
 
     fun roster(): List<RosterEntry> {
@@ -565,7 +838,8 @@ class HostClient(
         return List(list.length()) {
             val item = list.getJSONObject(it)
             RosterEntry(item.getString("athlete_id"), item.optStringOrNull("display_name"),
-                item.getJSONArray("permissions").strings(), item.getString("grant_id"))
+                item.getJSONArray("permissions").strings(), item.getString("grant_id"),
+                item.optJSONArray("access")?.let { permissions(it) }, item.optStringOrNull("ends_at"))
         }
     }
 
@@ -595,6 +869,50 @@ class HostClient(
         json.optStringOrNull("requested_at"),
         json.optStringOrNull("approved_at"),
     )
+
+    private fun offer(json: JSONObject) = GrantOffer(
+        json.getString("code"),
+        json.getString("expires_at"),
+        json.getJSONArray("permissions").strings(),
+        json.getString("client_id"),
+        json.optJSONArray("access")?.let { permissions(it) },
+        json.optStringOrNull("ends_at"),
+    )
+
+    private fun grant(json: JSONObject) = Grant(
+        json.getString("grant_id"),
+        json.getString("resource_id"),
+        json.getString("client_id"),
+        json.getJSONArray("permissions").strings(),
+        json.getString("coach_principal_id"),
+        json.optStringOrNull("coach_label"),
+        json.getString("created_at"),
+        json.optStringOrNull("revoked_at"),
+        json.optStringOrNull("recipient_kind"),
+        json.optJSONArray("access")?.let { permissions(it) },
+        json.optStringOrNull("ends_at"),
+        json.optJSONArray("providers")?.strings(),
+        if (json.isNull("single_athlete")) null else json.getBoolean("single_athlete"),
+    )
+
+    private fun review(json: JSONObject): AccessReview {
+        val grants = json.getJSONArray("grants")
+        val apps = json.getJSONArray("apps")
+        return AccessReview(json.getString("due_at"), json.optStringOrNull("reviewed_at"),
+            List(grants.length()) { grant(grants.getJSONObject(it)) }, List(apps.length()) { app(apps.getJSONObject(it)) })
+    }
+
+    private fun guardian(json: JSONObject) = Guardian(
+        json.getString("athlete_id"),
+        json.getString("guardian_principal_id"),
+        json.getString("control_passes_on"),
+        json.getString("created_at"),
+        json.optStringOrNull("ended_at"),
+    )
+
+    /** The generated category a stored name names. */
+    private fun category(name: String): Category =
+        categoryFromName(name) ?: throw JSONException("$name is not a data category")
 
     /** Permissions from the host's JSON, read and checked by the core. */
     private fun permissions(array: JSONArray): List<CategoryPermission> =

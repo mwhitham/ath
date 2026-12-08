@@ -59,7 +59,10 @@ case "$COMMAND" in
   "public_url": "$host_url",
   "data_directory": "$FOLDER/data",
   "storage": { "kind": "directory" },
-  "sign_in": { "issuer": "$issuer", "audience": "$host_url", "jwks_uri": "$issuer/oauth2/jwks" },
+  "sign_in": {
+    "issuer": "$issuer", "audience": "$host_url", "jwks_uri": "$issuer/oauth2/jwks",
+    "service_clients": ["sync-service"]
+  },
   "operator_disclosure": "Test host for the phone host client tests, storing synthetic records on this machine.",
   "open_enrollment": true
 }

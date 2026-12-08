@@ -121,6 +121,140 @@ public struct HostClient: Sendable {
         try await send("DELETE", ["v1", "athletes", athleteID, "grants", grantID])
     }
 
+    // MARK: - Sharing by category, the review, and guardians (D339–D346)
+
+    // While a guardian has control of a record, the guardian makes these calls and
+    // the athlete's own call gets `guardianControl` (D346).
+
+    /// Offer a coach access by data category (D339). The host adds a window of the
+    /// 90 days before the offer to each category that names none (D345).
+    /// `restrictedCategories(permissions:)` names the categories the athlete must
+    /// confirm; pass them as `confirmedRestricted` once the athlete has confirmed
+    /// each one. A private category needs its own `endsAt`. `copyFromGrant` starts
+    /// from another coach's grant, and `access` is added to it.
+    public func createGrantOffer(
+        athleteID: String, access: [CategoryPermission], coachClientID: String, endsAt: String? = nil,
+        confirmedRestricted: [AthleticStandard.Category] = [], copyFromGrant: String? = nil,
+        coachLabel: String? = nil, validSeconds: Int? = nil
+    ) async throws -> GrantOffer {
+        var fields = [
+            ("access", categoryPermissionsToJson(permissions: access)), ("client_id", try Self.json(coachClientID)),
+        ]
+        if let endsAt { fields.append(("ends_at", try Self.json(endsAt))) }
+        if !confirmedRestricted.isEmpty {
+            fields.append(("confirm_restricted", try Self.json(confirmedRestricted.map { categoryName(category: $0) })))
+        }
+        if let copyFromGrant { fields.append(("copy_from_grant", try Self.json(copyFromGrant))) }
+        if let coachLabel { fields.append(("coach_label", try Self.json(coachLabel))) }
+        if let validSeconds { fields.append(("valid_seconds", try Self.json(validSeconds))) }
+        return try await send(
+            "POST", ["v1", "athletes", athleteID, "grant-offers"], body: Self.object(fields))
+    }
+
+    /// Narrow a grant: the categories it keeps, each at the same or a lower level, the
+    /// same or fewer operations, and the same or a shorter window, and an end date.
+    /// Nothing may widen; a wider grant needs a new offer (D348).
+    public func setGrantAccess(
+        athleteID: String, grantID: String, access: [CategoryPermission], endsAt: String? = nil
+    ) async throws -> ChangedGrant {
+        var fields = [("access", categoryPermissionsToJson(permissions: access))]
+        if let endsAt { fields.append(("ends_at", try Self.json(endsAt))) }
+        return try await send(
+            "PUT", ["v1", "athletes", athleteID, "grants", grantID, "access"], body: Self.object(fields))
+    }
+
+    /// Let a service add measured data in some categories, for the providers it
+    /// fetches (D344). `clientID` must be a service the host names. A service reads
+    /// nothing but `data_freshness`. Garmin needs `singleAthlete` (D354).
+    public func createServiceGrant(
+        athleteID: String, clientID: String, access: [CategoryPermission], providers: [String],
+        singleAthlete: Bool? = nil, label: String? = nil
+    ) async throws -> Grant {
+        var fields = [
+            ("access", categoryPermissionsToJson(permissions: access)), ("client_id", try Self.json(clientID)),
+            ("providers", try Self.json(providers)),
+        ]
+        if let singleAthlete { fields.append(("single_athlete", try Self.json(singleAthlete))) }
+        if let label { fields.append(("label", try Self.json(label))) }
+        return try await send("POST", ["v1", "athletes", athleteID, "service-grants"], body: Self.object(fields))
+    }
+
+    /// The record's service grants, revoked ones included.
+    public func serviceGrants(athleteID: String) async throws -> [Grant] {
+        struct Reply: Decodable { let grants: [Grant] }
+        let reply: Reply = try await send("GET", ["v1", "athletes", athleteID, "service-grants"])
+        return reply.grants
+    }
+
+    /// The yearly review: when it is due, and every grant and app that can see the
+    /// record (D345).
+    public func accessReview(athleteID: String) async throws -> AccessReview {
+        try await send("GET", ["v1", "athletes", athleteID, "access-review"])
+    }
+
+    /// Mark the yearly review done. Grants named in `revokeGrants` are revoked and apps
+    /// named in `disconnectApps` are disconnected in the same request.
+    public func completeAccessReview(
+        athleteID: String, revokeGrants: [String] = [], disconnectApps: [String] = []
+    ) async throws -> AccessReview {
+        var fields: [(String, Data)] = []
+        if !revokeGrants.isEmpty { fields.append(("revoke_grants", try Self.json(revokeGrants))) }
+        if !disconnectApps.isEmpty { fields.append(("disconnect_apps", try Self.json(disconnectApps))) }
+        return try await send("POST", ["v1", "athletes", athleteID, "access-review"], body: Self.object(fields))
+    }
+
+    /// Who read which category, through which app, on each day (D345). `from` and
+    /// `to` are days, `YYYY-MM-DD`; the host's defaults are 90 days ago and today.
+    public func accessLog(athleteID: String, from: String? = nil, to: String? = nil) async throws -> [AccessLogEntry] {
+        struct Reply: Decodable { let entries: [AccessLogEntry] }
+        var query: [URLQueryItem] = []
+        if let from { query.append(URLQueryItem(name: "from", value: from)) }
+        if let to { query.append(URLQueryItem(name: "to", value: to)) }
+        let reply: Reply = try await send("GET", ["v1", "athletes", athleteID, "access-log"], query: query)
+        return reply.entries
+    }
+
+    /// What the athlete is told, newest first: a coach changed or withdrew a record,
+    /// or a guardian's control passed to the athlete.
+    public func notices(athleteID: String) async throws -> [Notice] {
+        struct Reply: Decodable { let notices: [Notice] }
+        let reply: Reply = try await send("GET", ["v1", "athletes", athleteID, "notices"])
+        return reply.notices
+    }
+
+    /// Invite a guardian for an athlete younger than the host's `guardianAge`
+    /// (D346). The host uses `birthDate`, `YYYY-MM-DD`, once to work out the day
+    /// control passes, and does not keep it. The guardian accepts the code with
+    /// `acceptGuardianInvitation(code:)`.
+    public func createGuardianInvitation(athleteID: String, birthDate: String, validSeconds: Int? = nil)
+        async throws -> GuardianInvitation
+    {
+        struct Body: Encodable {
+            let birthDate: String
+            let validSeconds: Int?
+            enum CodingKeys: String, CodingKey {
+                case birthDate = "birth_date"
+                case validSeconds = "valid_seconds"
+            }
+        }
+        return try await send(
+            "POST", ["v1", "athletes", athleteID, "guardian-invitations"],
+            body: Self.json(Body(birthDate: birthDate, validSeconds: validSeconds)))
+    }
+
+    /// Accept a guardian invitation as the signed-in person. A code works once.
+    public func acceptGuardianInvitation(code: String) async throws -> Guardian {
+        struct Body: Encodable { let code: String }
+        return try await send("POST", ["v1", "guardian-invitations", "accept"], body: Self.json(Body(code: code)))
+    }
+
+    /// The record's guardians, ended ones included.
+    public func guardians(athleteID: String) async throws -> [Guardian] {
+        struct Reply: Decodable { let guardians: [Guardian] }
+        let reply: Reply = try await send("GET", ["v1", "athletes", athleteID, "guardians"])
+        return reply.guardians
+    }
+
     /// The records the signed-in person owns, through this app.
     public func athletes() async throws -> [OwnedAthlete] {
         struct Reply: Decodable { let athletes: [OwnedAthlete] }

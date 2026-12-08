@@ -77,14 +77,19 @@ func code(_ body: () async throws -> some Any) async -> String? {
 
 let sourceData = Data(#"{"source_type":"wearable","data_writer":"Example Band","data_route":"provider_export"}"#.utf8)
 
-/// A rowing workout from `sourceID` yesterday, inside the 90 days an approval
-/// shares by default.
-func workoutData(sourceID: String) -> Data {
+/// The UTC day `days` days ago, `YYYY-MM-DD`.
+func utcDay(daysAgo days: Int) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = TimeZone(identifier: "UTC")
     formatter.dateFormat = "yyyy-MM-dd"
-    let day = formatter.string(from: Date().addingTimeInterval(-86_400))
+    return formatter.string(from: Date().addingTimeInterval(-86_400 * Double(days)))
+}
+
+/// A rowing workout from `sourceID` yesterday, inside the 90 days an approval
+/// shares by default.
+func workoutData(sourceID: String) -> Data {
+    let day = utcDay(daysAgo: 1)
     func stamp(_ time: String) -> String {
         #"{"timestamp_text":"\#(day)T\#(time)Z","utc_offset_text":"Z","utc_offset_meaning":"meaning_not_documented","timestamp_basis":"source_offset_timestamp"}"#
     }
@@ -309,6 +314,102 @@ struct HostTests {
         #expect(try await owner.removeMainApp(athleteID: id, clientID: "tracker-app").main == false)
         #expect(try await tracker.athlete(id).role == "app")
         #expect(await code { try await owner.removeMainApp(athleteID: id, clientID: "athlete-app") } == "refused")
+    }
+
+    @Test func anAthleteSharesByCategoryAndReviewsWhoCanSee() async throws {
+        let environment = try TestEnvironment.load()
+        let capabilities = try await HostClient(baseURL: environment.hostURL, token: "").capabilities()
+        #expect(capabilities.categories?.count == dataCategories().count)
+        #expect(capabilities.guardianAge != nil)
+
+        let owner = try await AthleticStandardHostTests.signIn(
+            environment, client: "athlete-app", person: "sharer-\(UUID().uuidString)"
+        ).client()
+        let id = try await owner.createAthlete(displayName: "Synthetic athlete").athleteID
+        let source = try await owner.send(
+            try owner.prepareRecordCreation(athleteID: id, recordType: "source", data: sourceData))
+        let sourceID = try #require(source.records.first?.recordID)
+        _ = try await owner.send(
+            try owner.prepareRecordCreation(athleteID: id, recordType: "workout_session", data: workoutData(sourceID: sourceID)))
+
+        // The athlete shares workouts and coaching notes with a coach, by category (D339).
+        let workouts = CategoryPermission(category: .completedWorkouts, detail: .summary, operations: [.read])
+        let notes = CategoryPermission(category: .coachingNotes, detail: .summary, operations: [.read, .add, .change])
+        let offer = try await owner.createGrantOffer(
+            athleteID: id, access: [workouts, notes], coachClientID: "coach-app", coachLabel: "Coach")
+        #expect(Set(offer.access?.map(\.category) ?? []) == [.completedWorkouts, .coachingNotes])
+        let coach = try await AthleticStandardHostTests.signIn(
+            environment, client: "coach-app", person: "coach-\(UUID().uuidString)"
+        ).client()
+        let grant = try await coach.acceptGrantOffer(code: offer.code)
+        #expect(grant.recipientKind == "person")
+        let entry = try #require(try await coach.roster().first { $0.athleteID == id })
+        #expect(Set(entry.access?.map(\.category) ?? []) == [.completedWorkouts, .coachingNotes])
+        #expect(try await sharedRecordTypes(coach, id) == ["workout_session"])
+
+        // The coach adds a note and withdraws it. The athlete is told (D347).
+        let note = try await coach.send(
+            try coach.prepareSharedRecordCreation(
+                athleteID: id, recordType: "coaching_note", data: Data(#"{"note":"Easy week."}"#.utf8)))
+        let noteID = try #require(note.records.first?.recordID)
+        _ = try await coach.send(try coach.prepareSharedWithdrawal(athleteID: id, recordID: noteID, expectedRevision: 1))
+        #expect(try await owner.notices(athleteID: id).map(\.kind) == ["coach_withdrew"])
+
+        // Each read is counted in the access log, which only the athlete sees (D345).
+        let log = try await owner.accessLog(athleteID: id)
+        #expect(log.contains { $0.clientID == "coach-app" && $0.category == .completedWorkouts && $0.reads >= 1 })
+        #expect(await code { try await coach.accessLog(athleteID: id) } == "permission_denied")
+
+        // The athlete narrows the grant to whether workouts exist (D348).
+        var status = try #require(grant.access?.first { $0.category == .completedWorkouts })
+        status.detail = .status
+        let narrowed = try await owner.setGrantAccess(athleteID: id, grantID: grant.grantID, access: [status])
+        #expect(narrowed.grant.access?.map(\.detail) == [.status])
+        #expect(try await coach.myAccess(athleteID: id).permissions.map(\.category) == [.completedWorkouts])
+
+        // A service adds measured data in its categories and reads nothing else (D344).
+        let heart = CategoryPermission(category: .dailyHeart, detail: .summary, operations: [.add])
+        let service = try await owner.createServiceGrant(
+            athleteID: id, clientID: "sync-service", access: [heart], providers: ["polar"])
+        #expect(service.recipientKind == "service")
+        #expect(service.providers == ["polar"])
+        #expect(try await owner.serviceGrants(athleteID: id).map(\.grantID) == [service.grantID])
+
+        // The yearly review lists who can see the record, and removes the coach.
+        let review = try await owner.accessReview(athleteID: id)
+        #expect(review.reviewedAt == nil)
+        #expect(try await owner.athlete(id).accessReviewDueAt == review.dueAt)
+        #expect(Set(review.grants.map(\.grantID)) == [grant.grantID, service.grantID])
+        #expect(review.apps.map(\.clientID) == ["athlete-app"])
+        let done = try await owner.completeAccessReview(athleteID: id, revokeGrants: [grant.grantID])
+        #expect(done.grants.map(\.grantID) == [service.grantID])
+        #expect(done.dueAt > review.dueAt)
+        #expect(await code { try await coach.myAccess(athleteID: id) } == "not_found")
+    }
+
+    @Test func aGuardianDecidesWhoCanSeeAYoungAthletesRecord() async throws {
+        let environment = try TestEnvironment.load()
+        let owner = try await AthleticStandardHostTests.signIn(
+            environment, client: "athlete-app", person: "young-\(UUID().uuidString)"
+        ).client()
+        let id = try await owner.createAthlete(displayName: "Synthetic athlete").athleteID
+        let invitation = try await owner.createGuardianInvitation(athleteID: id, birthDate: utcDay(daysAgo: 15 * 365))
+        let guardian = try await AthleticStandardHostTests.signIn(
+            environment, client: "athlete-app", person: "parent-\(UUID().uuidString)"
+        ).client()
+        let accepted = try await guardian.acceptGuardianInvitation(code: invitation.code)
+        #expect(accepted.athleteID == id)
+        #expect(accepted.controlPassesOn == invitation.controlPassesOn)
+        #expect(try await guardian.athlete(id).role == "guardian")
+        #expect(try await guardian.guardians(athleteID: id).map(\.guardianPrincipalID) == [accepted.guardianPrincipalID])
+
+        // Until control passes, the guardian decides who can see the record, and reads none of it (D346).
+        let workouts = CategoryPermission(category: .completedWorkouts, detail: .summary, operations: [.read])
+        #expect(
+            await code { try await owner.createGrantOffer(athleteID: id, access: [workouts], coachClientID: "coach-app") }
+                == "guardian_control")
+        _ = try await guardian.createGrantOffer(athleteID: id, access: [workouts], coachClientID: "coach-app")
+        #expect(try await sharedRecordTypes(guardian, id).isEmpty)
     }
 
     @Test func anAppWithItsOwnSessionSuppliesTheToken() async throws {

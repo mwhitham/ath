@@ -119,8 +119,9 @@ them away from the main thread. A `Database` runs one call at a time. A finished
    app with the whole record. Any other app asks the athlete for data categories and
    sees only what the athlete approves, until the athlete makes it a main app
    ([D343](../build-history/v3.2.0/decisions.md#d343-apps-ask-for-categories-and-a-main-app-has-the-whole-record)).
-   The host client has a call for each step
-   ([D363](../build-history/v3.2.0/decisions.md#d363-the-phone-host-clients-cover-app-access-and-shared-records)).
+   The host client has a call for each step, and for sharing by category, the yearly
+   review, the access log, notices, and guardians
+   ([D363](../build-history/v3.2.0/decisions.md#d363-the-phone-host-clients-cover-the-320-access-routes)).
 
 ## 6. Ship the app
 
