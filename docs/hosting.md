@@ -790,7 +790,8 @@ runs a coach's steps with it, and [`examples/host-mcp/`](../examples/host-mcp/) 
 MCP server built on it. [`examples/host-swift/`](../examples/host-swift/) is a Swift
 client for macOS and iOS apps that runs the same coach steps. The iPhone and Android
 packages in [`mobile/`](../mobile/README.md#5-if-you-chose-a-host) include a client
-with browser sign-in for owners and coaches (D330).
+with browser sign-in for owners and coaches (D330). It also has every 3.2.0 access
+route except `setConnectionStatus`, which only a service calls (D363).
 
 ### 7.1 Conventions
 

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 /// One request the server received.
@@ -43,6 +43,16 @@ impl Reply {
     }
 }
 
+/// Held while a server binds its port, and while a test uses a port it closed. The
+/// system can give a closed port to the next socket that binds, so without this a
+/// server in another test could take the port, and the request meant to fail would
+/// reach that server instead.
+static PORTS: Mutex<()> = Mutex::new(());
+
+fn ports() -> MutexGuard<'static, ()> {
+    PORTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A server that answers the given replies in order, one per connection.
 pub struct Server {
     pub base_url: String,
@@ -52,7 +62,10 @@ pub struct Server {
 
 impl Server {
     pub fn start(replies: Vec<Reply>) -> Server {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let listener = {
+            let _ports = ports();
+            TcpListener::bind("127.0.0.1:0").unwrap()
+        };
         let port = listener.local_addr().unwrap().port();
         let received = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&received);
@@ -110,10 +123,17 @@ impl Server {
     }
 }
 
-/// A port nothing listens on.
-pub fn closed_port_url() -> String {
+/// A port nothing listens on. Keep it until the request that should fail has run:
+/// while it lives, no server in this test program can bind, so none takes the port.
+pub struct ClosedPort {
+    pub url: String,
+    _ports: MutexGuard<'static, ()>,
+}
+
+pub fn closed_port() -> ClosedPort {
+    let ports = ports();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     drop(listener);
-    format!("http://127.0.0.1:{port}/v1")
+    ClosedPort { url: format!("http://127.0.0.1:{port}/v1"), _ports: ports }
 }

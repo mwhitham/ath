@@ -168,6 +168,45 @@ Checks on the rebased branch: `cargo fmt --check` and `cargo clippy --all-target
 -- -D warnings` pass; `cargo test` 1,074 passed, 0 failed, 18 ignored; the npm
 typecheck passes, and the npm tests 105 passed and 2 skipped.
 
+## The first release run
+
+The first release run stopped in the full check. Nothing was tagged or staged. The
+iPhone package and the Android library each failed one host test,
+`aRevokedCoachAndADisconnectedAppAreRefused`. The test signs in to a record with a
+second app and still expected the role `owner`. Under D343 an app that is not a main
+app has the role `app`, and the host returned `app`. The npm client test had been
+changed for D343; the phone tests had not. The quick check in `ci.yml` does not run
+the phone tests, so the failure first showed in the release run. Both phone tests
+now expect `app` before the app is disconnected and after it is connected again.
+
+## Phone host clients: the 3.2.0 access routes (D363)
+
+- The Swift and Kotlin host clients ask for app access, approve an app, mark and
+  unmark a main app, and read and write shared records. They also offer access by
+  category, narrow a grant, create and list service grants, show and complete the
+  yearly review, read the access log and notices, and invite, accept, and list
+  guardians. Kotlin gains `grants`, which Swift already had. Grants, offers, roster
+  entries, apps, capabilities, and the athlete summary carry their 3.2.0 fields.
+  Swift names the `app_limited` and `guardian_control` codes.
+- The phone library exports the category list, category names, permission JSON in
+  both directions, the app permission check, and the restricted categories, all from
+  the core (`mobile/src/access.rs`).
+- The phone test host names a test service client, `sync-service`
+  (`mobile/scripts/host-test-env.sh`).
+- Tests: 5 Rust tests in `mobile/tests/access.rs`. Three host tests on each platform
+  run against a real `ath-host`:
+  - `anAppSeesAndAddsOnlyWhatTheAthleteApproved`: no access before approval, a
+    request, a refused approval without the restricted confirmation, an approval,
+    filtered reads, an added and a deleted workout, a refused write outside the
+    categories, and the main-app mark.
+  - `anAthleteSharesByCategoryAndReviewsWhoCanSee`: an offer by category, a coach's
+    note and its withdrawal with the notice, the access log, a narrowed grant, a
+    service grant, and the yearly review that revokes the coach.
+  - `aGuardianDecidesWhoCanSeeAYoungAthletesRecord`: an invitation, its acceptance,
+    the athlete's refused offer, and the guardian's accepted one.
+- The Swift and Android guides, `mobile/README.md` step 5, and `docs/hosting.md`
+  section 7 describe these calls.
+
 ## Maintainer checks
 
 These need real accounts or devices. Code alone cannot finish them.
