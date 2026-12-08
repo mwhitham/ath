@@ -162,16 +162,26 @@ fn key_refusals_become_library_refusals() {
 mod system_stores {
     use super::*;
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::Write;
     use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
 
     const SERVICE: &str = "athleticstandard-test";
 
+    /// Write a fake program through a separate `sh`. A write handle opened in this
+    /// process could be copied into a program that another test starts at the same
+    /// moment, and Linux then refuses to run the script with "Text file busy".
     fn fake_tool(directory: &Path, name: &str, body: &str) -> PathBuf {
         let path = directory.join(name);
         let script = format!("#!/bin/sh\nstore='{}'\n{body}", directory.display());
-        fs::write(&path, script).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut writer = Command::new("/bin/sh")
+            .args(["-c", r#"cat > "$1" && chmod 700 "$1""#, "sh"])
+            .arg(&path)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writer.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+        assert!(writer.wait().unwrap().success(), "could not write {}", path.display());
         path
     }
 
