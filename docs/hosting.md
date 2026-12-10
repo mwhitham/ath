@@ -5,12 +5,12 @@ athlete can let a coach, an app, or a service see chosen data categories, and le
 coach add notes and programming. Apps reach the records through a versioned API. This
 guide is for people who run a host and for people who write apps that call one.
 
-The guide describes the code in [`host/`](../host/) as it is in version 3.2.0.
+The guide describes the code in [`host/`](https://github.com/mwhitham/ath/tree/main/host) as it is in version 3.2.0.
 Where a plan asks for something the code does not do yet, the guide says so. The
-host was planned in [2.1.3](../build-history/v2.1.3/spec.md) (D254–D271); version
-[3.0.0](../build-history/v3.0.0/spec.md) adds the seven coach permissions (D315),
+host was planned in [2.1.3](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.3/spec.md) (D254–D271); version
+[3.0.0](https://github.com/mwhitham/ath/blob/main/build-history/v3.0.0/spec.md) adds the seven coach permissions (D315),
 large writes in pieces, `ath-host migrate`, the sync routes `ath` uses (D313), and
-the test kit (D314). Version [3.2.0](../build-history/v3.2.0/spec.md) replaces the
+the test kit (D314). Version [3.2.0](https://github.com/mwhitham/ath/blob/main/build-history/v3.2.0/spec.md) replaces the
 seven permissions with data categories, one access filter for every recipient, app
 approvals, service grants, data windows, end dates, a yearly review, an access log,
 and guardians (D339–D348). The categories are listed in
@@ -59,7 +59,7 @@ The host keeps records in one of two ways, called backends:
   working copies, so several copies of the host can serve the same athletes.
 
 Answer these questions in order. Section 6 of the
-[storage study](../build-history/v2.1.3/appendix/hosted-storage-options.md) gives
+[storage study](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.3/appendix/hosted-storage-options.md) gives
 the facts behind each one.
 
 1. **Does anyone but the athlete need to reach the record?** If not, use `ath` with a
@@ -359,7 +359,7 @@ stores only a hash of the code.
 
 ### 4.7 Running in a container
 
-[`host/Dockerfile`](../host/Dockerfile) builds `ath-host` with the Rust toolchain
+[`host/Dockerfile`](https://github.com/mwhitham/ath/blob/main/host/Dockerfile) builds `ath-host` with the Rust toolchain
 named in `rust-toolchain.toml`. The image runs the host as user ID 10001, without
 administrator rights. This container definition has not been built or run yet.
 
@@ -496,7 +496,7 @@ host runs.
 
 Turso's database limits, restore windows, and encryption options are summarized in
 section 3.2 of the
-[storage study](../build-history/v2.1.3/appendix/hosted-storage-options.md). Turso
+[storage study](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.3/appendix/hosted-storage-options.md). Turso
 Cloud makes `application_id` and `user_version` read-only. The host reads them and
 never writes them; the metadata table in the record is authoritative (D93, D258).
 
@@ -701,7 +701,7 @@ WWW-Authenticate: Bearer resource_metadata="https://records.example.org/.well-kn
 The address is built from `public_url`, so set `public_url` to the address clients
 really use.
 
-[`examples/host-mcp/`](../examples/host-mcp/) is a small MCP server for coaches that
+[`examples/host-mcp/`](https://github.com/mwhitham/ath/tree/main/examples/host-mcp) is a small MCP server for coaches that
 works through the host API. It runs over standard input and output, and takes the
 coach's access token from its environment, as the MCP rules ask of servers on that
 transport. It never receives a database credential.
@@ -776,20 +776,20 @@ for the `basic` scope.
 ## 7. API version 1
 
 The routes are described in OpenAPI 3.1 in
-[`schema/3.2.0/host-api.json`](../schema/3.2.0/host-api.json), beside the record
+[`schema/3.2.0/host-api.json`](https://github.com/mwhitham/ath/blob/main/schema/3.2.0/host-api.json), beside the record
 schemas of the same version (D324). The copies released with 2.1.3 and 3.0.0 stay in
-[`schema/host-api/1/openapi.json`](../schema/host-api/1/openapi.json) and
-[`schema/3.0.0/host-api.json`](../schema/3.0.0/host-api.json). The description
+[`schema/host-api/1/openapi.json`](https://github.com/mwhitham/ath/blob/main/schema/host-api/1/openapi.json) and
+[`schema/3.0.0/host-api.json`](https://github.com/mwhitham/ath/blob/main/schema/3.0.0/host-api.json). The description
 is generated from the same Rust table the host builds its routes from, so it lists
 exactly the routes the host serves (D266, D271). Records and revisions in it point to
 the published package schemas in `schema/<version>/`.
 
 JavaScript and TypeScript programs can call these routes through `connectHost` in the
-npm package `athleticstandard`. [`examples/host-starter/`](../examples/host-starter/)
-runs a coach's steps with it, and [`examples/host-mcp/`](../examples/host-mcp/) is an
-MCP server built on it. [`examples/host-swift/`](../examples/host-swift/) is a Swift
+npm package `athleticstandard`. [`examples/host-starter/`](https://github.com/mwhitham/ath/tree/main/examples/host-starter)
+runs a coach's steps with it, and [`examples/host-mcp/`](https://github.com/mwhitham/ath/tree/main/examples/host-mcp) is an
+MCP server built on it. [`examples/host-swift/`](https://github.com/mwhitham/ath/tree/main/examples/host-swift) is a Swift
 client for macOS and iOS apps that runs the same coach steps. The iPhone and Android
-packages in [`mobile/`](../mobile/README.md#5-if-you-chose-a-host) include a client
+packages in [`mobile/`](https://github.com/mwhitham/ath/blob/main/mobile/README.md#5-if-you-chose-a-host) include a client
 with browser sign-in for owners and coaches (D330). It also has every 3.2.0 access
 route except `setConnectionStatus`, which only a service calls (D363).
 

@@ -1,7 +1,7 @@
 # Athletic Standard skills
 
 The `ath` executable carries 27 [Agent Skills](https://agentskills.io). Each is a
-folder under [`skills/`](../skills/) with a `SKILL.md`. Agents such as Claude Code,
+folder under [`skills/`](https://github.com/mwhitham/ath/tree/main/skills) with a `SKILL.md`. Agents such as Claude Code,
 Cursor, Codex, and Gemini CLI read them from `.agents/skills/`.
 
 There are three kinds (decision D228):
@@ -45,7 +45,7 @@ that telemetry.
 
 The skills CLI copies only the skill text. Every skill runs `ath`, so install `ath`
 as well: `npm install -g athleticstandard`, or another way in the
-[README](../README.md#install). The npm package named `ath` is a different program.
+[README](https://github.com/mwhitham/ath/blob/main/README.md#install). The npm package named `ath` is a different program.
 Each skill starts with a "Before the first ath command" section. It tells the agent
 to check `ath --version`, to ask before installing or updating `ath`, and to stop
 rather than work around a missing `ath` (D250). That section is generated from one
@@ -129,8 +129,8 @@ calculation files where `ath apply` reads them.
 | Skill text matches the program | `tests/skill_examples.rs` runs every worked example and checks every skill's shape, links, and version. |
 | Coaching record templates | `tests/skill_examples.rs` validates every `ath-record-example` against the record model. |
 | Installation | `tests/skill_install.rs` and `tests/assets_skill.rs`. |
-| Agent behaviour | Fresh-session runs are recorded in the [2.1.2 agent evaluation](../build-history/v2.1.2/appendix/agent-evaluation.md). |
-| Coaching quality | Independent review by qualified CrossFit and HYROX coaches is required before release and is listed as outstanding in the [2.1.2 progress](../build-history/v2.1.2/progress.md) until it is done. |
+| Agent behaviour | Fresh-session runs are recorded in the [2.1.2 agent evaluation](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/appendix/agent-evaluation.md). |
+| Coaching quality | Independent review by qualified CrossFit and HYROX coaches is required before release and is listed as outstanding in the [2.1.2 progress](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/progress.md) until it is done. |
 
 ## Publishing
 

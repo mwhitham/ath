@@ -3,7 +3,7 @@
 A coaching skill gives training advice for one sport. It must meet this standard
 before it ships in `skills/`. The `crossfit` and `hyrox` skills are the reference
 examples. A starting file is in
-[`docs/templates/coaching-skill/SKILL.template.md`](templates/coaching-skill/SKILL.template.md).
+[`docs/templates/coaching-skill/SKILL.template.md`](https://github.com/mwhitham/ath/blob/main/docs/templates/coaching-skill/SKILL.template.md).
 
 ## 1. Role and boundary
 
@@ -77,6 +77,6 @@ A pull request that adds a coaching skill includes:
 | Evidence | Requirement |
 |---|---|
 | Tests | `cargo test` passes, including `skill_examples.rs`. |
-| Agent behaviour | At least six fresh-session cases: a full plan, an adaptation, an analysis, a review, a request outside the skill's scope, and a safety referral. Record the commands the agent ran, the records it proposed, and the claims it made, as in the [2.1.2 evaluation](../build-history/v2.1.2/appendix/agent-evaluation.md). |
+| Agent behaviour | At least six fresh-session cases: a full plan, an adaptation, an analysis, a review, a request outside the skill's scope, and a safety referral. Record the commands the agent ran, the records it proposed, and the claims it made, as in the [2.1.2 evaluation](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/appendix/agent-evaluation.md). |
 | Expert review | Review by at least one independent, qualified coach in the sport, with their findings and how each was resolved. An AI review does not count. |
 | Decisions | A D-number in the current version's `decisions.md` for any new extension or rule. |
