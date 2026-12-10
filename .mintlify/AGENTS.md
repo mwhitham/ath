@@ -8,6 +8,8 @@ Write for someone building a custom fitness app with Athletic Standard. Give eac
 - Check the release that a reader can install. Match the example code, package version and demo file to the same release. If a feature is only on the development branch, label it as unreleased.
 - Trace each public API to its implementation and a working example or test. The Node examples are in `packages/npm/examples/`, native examples in `mobile/`, and the hosted app example in `examples/host-starter/`. Use the synthetic record in `examples/demo-athlete/` for reproducible output.
 
+The live website and its Markdown index are built in [athleticstandard/website](https://github.com/athleticstandard/website). When a guide gets a published URL or a release changes the supported features, check the entry in `ath.fit/llms.txt`. Update the shared page data or `renderDocsIndex` in `src/lib/docsMarkdown.ts` there. If the website repository is unavailable, include the intended index change in the docs PR so its maintainer can apply it.
+
 ## Explain how a feature works
 
 - For the first pass, map the released functionality to the things a builder wants to do in an app. Compare that map with the existing guides. Use public issues and discussions, when available, to find questions developers actually asked. Put the coverage gaps and the source paths you checked in the PR description.
