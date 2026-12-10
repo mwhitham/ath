@@ -2,7 +2,7 @@
 name: heart-rate-recovery
 description: Measures how far heart rate falls in the 60 seconds after an effort ends, from one workout's heart-rate samples. Use when someone asks how fast their heart rate came down after an interval, a workout, or a test, or whether their one-minute recovery is improving. Needs samples recorded after the effort ends, such as a lap marked recovery. Not for resting heart rate (use resting-heart-rate) or a device's own recovery number (read the hr_recovery measurement).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply heart-rate-recovery --record <workout-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply heart-rate-recovery --record <workout-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -16,7 +16,7 @@ recovery.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

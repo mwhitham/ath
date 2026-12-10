@@ -1,6 +1,6 @@
 # Architecture
 
-Athletic Standard is one Rust core (`core/`), one Rust library and the `ath`
+ATH is one Rust core (`core/`), one Rust library and the `ath`
 executable built on it, a WebAssembly build of the core (`wasm/`), and the
 optional `ath-host` program. This document names who owns each job and follows two ordinary operations from input to the
 database file. It describes the current code. Read `build-history/` for why a

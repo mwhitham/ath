@@ -75,7 +75,7 @@ across builders, clear tier rules, and a separately approved format change
 **Proposed:** independent tools and file formats count as evidence of settled
 meaning. If Garmin's FIT format, Apple's workout format, and other training
 platforms already store an idea the same way, its meaning is settled even before
-several Athletic Standard builders use it. An idea only one product or method
+several ATH builders use it. An idea only one product or method
 uses stays an extension until others adopt it.
 
 ## 5. Can it extend a record that already exists?

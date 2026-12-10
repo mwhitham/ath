@@ -2,7 +2,7 @@
 name: sleep-duration
 description: Reads how long the athlete slept on one sleep session, as the device estimated it. Use when someone asks how much they slept last night or on a given night. Reads asleep_seconds; awake time in bed is not sleep. Not for comparison with their usual sleep (use sleep-change), sleep against time in bed (use sleep-efficiency), or consistency (use sleep-regularity).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply sleep-duration --record <sleep-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply sleep-duration --record <sleep-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -14,7 +14,7 @@ Time asleep on one sleep session, in seconds, exactly as the source recorded it.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

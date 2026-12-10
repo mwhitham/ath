@@ -2,7 +2,7 @@
 name: hyrox
 description: Coaches one athlete for HYROX racing under the 2026/27 Singles, Doubles, Relay, and Adaptive rulebooks, and saves the advice as authored records. Use when someone asks for a HYROX race plan or training block, how to train a station or running after stations, a pacing plan or finish-time budget, Doubles or Relay tactics, Adaptive race rules, or what a race result means and what to change. Not for splitting one result into parts alone (use hyrox-race-splits), CrossFit (use crossfit), medical questions, or deciding Adaptive eligibility.
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Install with ath skill install hyrox.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Install with ath skill install hyrox.
 metadata:
   version: "3.2.0"
   kind: coaching
@@ -13,7 +13,7 @@ metadata:
 This skill helps an agent assess, plan, adapt, and review training for one HYROX
 athlete. A HYROX race is eight runs of about 1 km, each followed by one of eight
 stations. The rules come from the official 2026/27 rulebooks. The athlete's data
-comes from their Athletic Standard database through `ath`.
+comes from their ATH database through `ath`.
 
 The record and the `athletic-standard` tool skill report data and give no training
 advice. This skill gives the advice. Advice is saved as an authored record that names
@@ -78,7 +78,7 @@ say so when asked what science says is best. Details are in
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

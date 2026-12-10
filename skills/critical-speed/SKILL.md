@@ -2,7 +2,7 @@
 name: critical-speed
 description: Estimates threshold speed and the distance that can be covered above it from the athlete's own best efforts: four published critical speed fits, the 3-minute all-out running test, critical swim speed from 400 m and 200 m, and the 30-minute running time trial, which also gives threshold heart rate. Use when someone asks for their threshold pace or speed from their runs or swims. Results are shown first and saved only when a person asks.
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply critical-speed --set sport=<sport> --set machine=<machine>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply critical-speed --set sport=<sport> --set machine=<machine>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -14,7 +14,7 @@ Threshold speed (critical speed) and the distance above it, from the athlete's o
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

@@ -2,7 +2,7 @@
 name: resting-heart-rate-change
 description: Compares one day's resting heart rate with the athlete's own earlier days from the same device. Use when someone asks whether their resting heart rate is up, whether a raised resting pulse after hard training, travel, illness, or poor sleep is unusual for them, or how this morning compares with normal. Reads resting_heart_rate readings. Not for estimating resting heart rate from raw samples (use resting-heart-rate).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply resting-heart-rate-change --record <record-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply resting-heart-rate-change --record <record-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -15,7 +15,7 @@ recent normal, as the same device measures it?
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

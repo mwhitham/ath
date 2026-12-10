@@ -10,7 +10,7 @@ Examples:
   Delete it:
     $ ath key clear
 
-There is no Athletic Standard subscription. A key is only for calling a
+ath needs no subscription. A key is only for calling a
 model from a bare terminal. Inside a harness you do not need one.
 
 The key never goes in the athlete file. Agents read that file. If the

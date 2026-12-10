@@ -1,4 +1,4 @@
-# Athletic Standard skills
+# ATH skills
 
 The `ath` executable carries 27 [Agent Skills](https://agentskills.io). Each is a
 folder under [`skills/`](https://github.com/mwhitham/ath/tree/main/skills) with a `SKILL.md`. Agents such as Claude Code,

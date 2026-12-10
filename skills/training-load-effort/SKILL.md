@@ -2,7 +2,7 @@
 name: training-load-effort
 description: Computes session-RPE training load, the athlete's rating of a whole session times the minutes it covers, from a session_effort athlete report. Use when someone rates how hard a session felt and asks for its training load, or wants weekly load from their own effort ratings, including for lifting, CrossFit, or HYROX work where heart rate misleads. Refuses soreness, mood, or any other rating. Not for heart-rate load (use training-load-heart-rate).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply training-load-effort --record <athlete-report-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply training-load-effort --record <athlete-report-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -16,7 +16,7 @@ measurement, and it stays on the athlete side of the two-tier wall.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

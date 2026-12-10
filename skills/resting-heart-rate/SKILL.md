@@ -2,7 +2,7 @@
 name: resting-heart-rate
 description: Finds the lowest sustained heart rate, the lowest 5-minute mean, during a sleep session from that device's heart-rate samples, or during a workout from its own samples. Use when someone asks for their overnight or sleeping resting heart rate from raw samples, or how low their heart rate settled during a night. Not for a device's own resting heart rate value (read the resting_heart_rate measurement) or day-to-day change (use resting-heart-rate-change).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply resting-heart-rate --record <sleep-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply resting-heart-rate --record <sleep-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -16,7 +16,7 @@ lowest sustained rate during that workout.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

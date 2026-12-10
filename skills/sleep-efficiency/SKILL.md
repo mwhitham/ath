@@ -2,7 +2,7 @@
 name: sleep-efficiency
 description: Divides time asleep by time in bed for one sleep session and checks that the two agree. Use when someone asks what share of their time in bed they actually slept, or whether they lie awake a lot. Needs asleep_seconds and in_bed_seconds. Not for total sleep (use sleep-duration) or interruptions (use sleep-interruptions).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply sleep-efficiency --record <sleep-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply sleep-efficiency --record <sleep-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -14,7 +14,7 @@ Sleep efficiency is total sleep time divided by time in bed.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

@@ -2,7 +2,7 @@
 name: correlation
 description: Measures how two measurements move together day by day, such as HRV and resting heart rate or HRV and respiratory rate, using each calendar day's mean and needing at least three paired days. Use when someone asks whether two of their readings are related, or whether one tends to be low when the other is high. Reports association only; never shows cause. Not for one quantity over time (use trend).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath calculate correlation <quantity> --other-quantity <quantity> --timezone <zone>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath calculate correlation <quantity> --other-quantity <quantity> --timezone <zone>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -15,7 +15,7 @@ both have a reading.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

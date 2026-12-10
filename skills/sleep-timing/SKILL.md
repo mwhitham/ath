@@ -2,7 +2,7 @@
 name: sleep-timing
 description: Gives when one sleep session started, its midpoint, and when it ended, in the athlete's own time zone. Use when someone asks what time they fell asleep or woke up, how late they went to bed, or the clock time of their sleep midpoint. Not for how regular sleep is across nights (use sleep-regularity) or how long it was (use sleep-duration).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply sleep-timing --record <sleep-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply sleep-timing --record <sleep-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -15,7 +15,7 @@ local clock.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

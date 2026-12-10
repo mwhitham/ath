@@ -52,7 +52,7 @@ no remote reads, so it refuses at open.
 
 No remote handle can be made, so these exports never see one. An object that
 the library did not return, including one written by hand with `isLocal: false`,
-is refused with `Athletic Standard database is closed`, as in 2.1.0. A handle
+is refused with `ATH database is closed`, as in 2.1.0. A handle
 holds no connection in either case.
 
 The exceptions are the exports whose 2.1.0 code checked for a local file

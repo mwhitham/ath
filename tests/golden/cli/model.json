@@ -27,7 +27,7 @@
           ],
           "status": 1,
           "stdout": "",
-          "stderr": "ath: A prediction needs a model, and this terminal has no gateway key.\n\nSave one:  ath key set vercel\n       or  ath key set openrouter\n\nOr set AI_GATEWAY_API_KEY or OPENROUTER_API_KEY in the environment.\n\nIn Claude Code, Cursor, or Codex the model is already there. Run\n`ath predict <benchmark> --json` for the evidence, then write the\nprediction with `ath log`. You do not need a key, and there is no\nAthletic Standard subscription.\n"
+          "stderr": "ath: A prediction needs a model, and this terminal has no gateway key.\n\nSave one:  ath key set vercel\n       or  ath key set openrouter\n\nOr set AI_GATEWAY_API_KEY or OPENROUTER_API_KEY in the environment.\n\nIn Claude Code, Cursor, or Codex the model is already there. Run\n`ath predict <benchmark> --json` for the evidence, then write the\nprediction with `ath log`. You do not need a key, and ath needs no\nsubscription.\n"
         },
         {
           "argv": [
@@ -146,7 +146,7 @@
           ],
           "status": 1,
           "stdout": "",
-          "stderr": "ath: A prediction needs a model, and this terminal has no gateway key.\n\nSave one:  ath key set vercel\n       or  ath key set openrouter\n\nOr set AI_GATEWAY_API_KEY or OPENROUTER_API_KEY in the environment.\n\nIn Claude Code, Cursor, or Codex the model is already there. Run\n`ath predict <benchmark> --json` for the evidence, then write the\nprediction with `ath log`. You do not need a key, and there is no\nAthletic Standard subscription.\n"
+          "stderr": "ath: A prediction needs a model, and this terminal has no gateway key.\n\nSave one:  ath key set vercel\n       or  ath key set openrouter\n\nOr set AI_GATEWAY_API_KEY or OPENROUTER_API_KEY in the environment.\n\nIn Claude Code, Cursor, or Codex the model is already there. Run\n`ath predict <benchmark> --json` for the evidence, then write the\nprediction with `ath log`. You do not need a key, and ath needs no\nsubscription.\n"
         },
         {
           "argv": [
@@ -259,7 +259,7 @@
           ],
           "status": 1,
           "stdout": "",
-          "stderr": "ath: A prediction needs a model, and this terminal has no gateway key.\n\nSave one:  ath key set vercel\n       or  ath key set openrouter\n\nOr set AI_GATEWAY_API_KEY or OPENROUTER_API_KEY in the environment.\n\nIn Claude Code, Cursor, or Codex the model is already there. Run\n`ath predict <benchmark> --json` for the evidence, then write the\nprediction with `ath log`. You do not need a key, and there is no\nAthletic Standard subscription.\n"
+          "stderr": "ath: A prediction needs a model, and this terminal has no gateway key.\n\nSave one:  ath key set vercel\n       or  ath key set openrouter\n\nOr set AI_GATEWAY_API_KEY or OPENROUTER_API_KEY in the environment.\n\nIn Claude Code, Cursor, or Codex the model is already there. Run\n`ath predict <benchmark> --json` for the evidence, then write the\nprediction with `ath log`. You do not need a key, and ath needs no\nsubscription.\n"
         },
         {
           "argv": [

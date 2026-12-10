@@ -1,6 +1,6 @@
 # Build an iPhone or Android app
 
-The Athletic Standard library runs inside iPhone and Android apps. It is the same Rust
+The ATH library runs inside iPhone and Android apps. It is the same Rust
 library as the desktop `ath` program, so an app gets the same record checks, messages,
 calculations, and file handling
 ([D325](../build-history/v3.1.0/decisions.md#d325-phones-get-the-library-through-uniffi-in-version-310)).

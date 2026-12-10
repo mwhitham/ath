@@ -2,7 +2,7 @@
 name: summary
 description: Counts and summarises one measurement over a period, separately for each device, with optional day, week, or month groups. Use when someone asks for their average, minimum, maximum, or number of readings of one quantity, such as RMSSD, SDNN, resting heart rate, heart rate, or body weight, over a period, or per week. Not for a change on one day (use hrv-change), a trend (use trend), or missing days (use coverage).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath calculate summary <quantity>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath calculate summary <quantity>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -15,7 +15,7 @@ quantity, for each source separately.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

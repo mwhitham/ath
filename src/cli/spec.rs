@@ -226,7 +226,7 @@ const fn optional_variadic(name: &'static str, description: &'static str) -> Arg
 /// The root command, `ath`.
 pub static ROOT: CommandSpec = CommandSpec {
     name: "ath",
-    description: "Athletic Standard — an open, local-first format for training and recovery data that keeps measured signals apart from self-reported ones.",
+    description: "ATH.FIT — an open, local-first format for training and recovery data that keeps measured signals apart from self-reported ones.",
     group: None,
     arguments: &[],
     options: &[
@@ -549,7 +549,7 @@ pub const HOST_DISCONNECT: CommandSpec = CommandSpec {
 
 pub const EXPORT: CommandSpec = CommandSpec {
     name: "export",
-    description: "write a complete deterministic Athletic Standard JSON package",
+    description: "write a complete deterministic ATH JSON package",
     group: Some(GROUP_GET_IN),
     arguments: &[required("directory", "new directory to create for the package")],
     options: &[

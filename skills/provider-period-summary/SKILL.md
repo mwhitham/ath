@@ -2,7 +2,7 @@
 name: provider-period-summary
 description: Summarises one measurement, provider score, or provider summary by the provider's own period stored on each record, such as an Oura sleep day, a WHOOP physiological cycle, or an Apple activity-summary day, without turning it into a calendar day. Use when someone asks for values per Oura day or per WHOOP cycle, or when a value has only a provider date and no exact time. Not for calendar-day summaries (use summary).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath calculate provider-period-summary <quantity> --period-type <provider-period-type>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath calculate provider-period-summary <quantity> --period-type <provider-period-type>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -15,7 +15,7 @@ as the provider defined the period.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

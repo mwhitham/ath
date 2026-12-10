@@ -1,4 +1,4 @@
-# Athletic Standard v1 format
+# ATH v1 format
 
 The live record is `athlete.ath.sqlite`. SQLite holds dense samples, current
 records, complete revision history, normal deletions, value-free erasure markers,

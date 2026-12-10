@@ -115,8 +115,8 @@ pub fn no_key_message() -> String {
         "",
         "In Claude Code, Cursor, or Codex the model is already there. Run",
         "`ath predict <benchmark> --json` for the evidence, then write the",
-        "prediction with `ath log`. You do not need a key, and there is no",
-        "Athletic Standard subscription.",
+        "prediction with `ath log`. You do not need a key, and ath needs no",
+        "subscription.",
     ]
     .join("\n")
 }

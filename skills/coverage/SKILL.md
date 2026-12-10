@@ -2,7 +2,7 @@
 name: coverage
 description: Lists which calendar days have at least one reading of a measurement and which are missing, separately for each device, with the share of days covered. Use before describing a week or month of HRV, resting heart rate, sleep-related readings, or any other quantity, or when someone asks how consistently they wore their device or why a summary looks odd. Not for the values themselves (use summary or baseline).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath calculate coverage <quantity>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath calculate coverage <quantity>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -15,7 +15,7 @@ for each source.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

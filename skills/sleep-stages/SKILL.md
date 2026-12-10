@@ -2,7 +2,7 @@
 name: sleep-stages
 description: Splits one night's sleep into the stages the source supplied, such as deep, light, and REM, keeps awake minutes apart, and gives each stage's share of sleep. Use when someone asks how much deep or REM sleep they got, or how their sleep was made up. Reads stage_minutes. Not for total sleep (use sleep-duration); never invents a stage the record lacks.
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply sleep-stages --record <sleep-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply sleep-stages --record <sleep-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -15,7 +15,7 @@ time counted apart.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

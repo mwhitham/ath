@@ -1,6 +1,6 @@
 ---
 name: athletic-standard
-description: Reads and writes an athlete's Athletic Standard SQLite database (.ath.sqlite) with the ath CLI. Applies when someone logs a workout, lift, named benchmark such as Fran, HRV as RMSSD or SDNN, resting heart rate, sleep, soreness, nutrition, or another athlete report; asks what training or recovery data shows; asks for a benchmark prediction or backtest; reports a result to grade; imports Apple Health, WHOOP, Oura, Garmin, or Strava, or an Athletic Standard 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, 3.0.0, 3.1.0, or 3.2.0 package; reads an Open Wearables or Junction JSON file through a mapping file; exports a complete package; runs ath apply on one record; or asks about Athletic Standard records, revisions, calculations, deletion, or privacy erasure.
+description: Reads and writes an athlete's ATH SQLite database (.ath.sqlite) with the ath CLI. Applies when someone logs a workout, lift, named benchmark such as Fran, HRV as RMSSD or SDNN, resting heart rate, sleep, soreness, nutrition, or another athlete report; asks what training or recovery data shows; asks for a benchmark prediction or backtest; reports a result to grade; imports Apple Health, WHOOP, Oura, Garmin, or Strava, or an ATH 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, 3.0.0, 3.1.0, or 3.2.0 package; reads an Open Wearables or Junction JSON file through a mapping file; exports a complete package; runs ath apply on one record; or asks about ATH records, revisions, calculations, deletion, or privacy erasure.
 license: MIT
 compatibility: Requires the ath CLI 3.2.0 or later on PATH, from the athleticstandard npm package or a native release archive. Local database use needs no network. Optional terminal model calls need a configured gateway.
 metadata:
@@ -8,13 +8,13 @@ metadata:
   kind: tool
 ---
 
-# Athletic Standard
+# ATH
 
 The live local record is one SQLite database named `athlete.ath.sqlite`. `ath` reads
 and writes it. A JSON package is an explicit complete snapshot. It is not a second
 live copy.
 
-This skill expects Athletic Standard **3.2.0**. A version 1.0.0, 2.0.0, 2.1.0, 2.1.1,
+This skill expects ATH **3.2.0**. A version 1.0.0, 2.0.0, 2.1.0, 2.1.1,
 2.1.2, 2.1.3, 3.0.0, or 3.1.0 database upgrades with `ath migrate`. A 2.0.0, 2.1.0,
 2.1.1, 2.1.2, 2.1.3, 3.0.0, or 3.1.0 package still imports.
 Prerelease `0.x` JSON documents are not imported.
@@ -33,7 +33,7 @@ authored record.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

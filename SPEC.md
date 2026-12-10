@@ -1,4 +1,4 @@
-# Athletic Standard Format Specification v3.2.0
+# ATH Format Specification v3.2.0
 
 **Status:** current format
 **Live local file:** `athlete.ath.sqlite`
@@ -58,7 +58,7 @@ routes stored inside workouts into recordings. The plan is in
 [`build-history/v3.2.0/spec.md`](build-history/v3.2.0/spec.md), and
 [`docs/upgrading-to-3-2-0.md`](docs/upgrading-to-3-2-0.md) explains the upgrade.
 
-Athletic Standard is an open, local-first record for one athlete's training and
+ATH is an open, local-first record for one athlete's training and
 recovery data. SQLite is the sole live local record. JSON is an explicit, complete
 package for export, import, inspection, and backup.
 
@@ -140,7 +140,7 @@ Every current record has these fields:
 |---|---|---|
 | `record_id` | lowercase UUIDv7 | Stable logical record ID |
 | `record_type` | one of 29 values | Selects the typed `data` object |
-| `created_at` | UTC timestamp | Time the Athletic Standard record was created |
+| `created_at` | UTC timestamp | Time the ATH record was created |
 | `current_revision` | positive integer | Latest retained revision |
 | `is_deleted` | boolean | Whether normal deletion hides the record from current views |
 | `data` | typed object | Complete current logical state |
@@ -250,7 +250,7 @@ Provider imports match future rows through:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `record_id` | UUIDv7 | Existing Athletic Standard record |
+| `record_id` | UUIDv7 | Existing ATH record |
 | `match_key_method` | nonempty string | Versioned route recipe |
 | `match_key` | nonempty string | Stable route-specific key |
 | `imported_at` | UTC timestamp | Time the key was recorded |
@@ -1537,7 +1537,7 @@ A v1 package import:
 - accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, `3.1.0`, or `3.2.0` package;
 - moves the `route` of each current workout into recordings after the restore or
   merge, in the same transaction (D350);
-- refuses prerelease Athletic Standard versions below `1.0.0`.
+- refuses prerelease ATH versions below `1.0.0`.
 
 A FIT activity file (3.0.0) becomes one workout per session. The workout gets
 `sport` and `machine` from the session's sport and sub-sport, the device's totals
@@ -1593,7 +1593,7 @@ SQLite journal, or storage-device history.
 ## 12. Security and integrity
 
 The SQLite database and attachments contain sensitive health and training data.
-Athletic Standard does not provide application-level encryption. Use
+ATH does not provide application-level encryption. Use
 operating-system disk encryption. Anyone who can read the files can read the
 athlete record.
 
@@ -1660,4 +1660,4 @@ software before 3.1.0 refuses one at step 9, and software before 3.2.0 refuses o
 step 10.
 
 Normative package and record data objects are strict. Unknown fields are rejected.
-The v1 importer refuses Athletic Standard `0.x` documents without modifying them.
+The v1 importer refuses ATH `0.x` documents without modifying them.

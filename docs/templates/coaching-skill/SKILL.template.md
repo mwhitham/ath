@@ -2,7 +2,7 @@
 name: <sport>
 description: <What the skill does for this sport.> Use when <the athlete asks for a plan, an adaptation, a result analysis, race or competition preparation, or a review for this sport; name concrete triggers>. Not for <near misses, and which skill to use instead>.
 license: MIT
-compatibility: Requires the ath CLI <version> or later (npm package athleticstandard) and an Athletic Standard database. Install with ath skill install <sport>.
+compatibility: Requires the ath CLI <version> or later (npm package athleticstandard) and an ATH database. Install with ath skill install <sport>.
 metadata:
   version: "<version>"
   kind: coaching
@@ -35,7 +35,7 @@ saved as authored records; not medical advice.>
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version <version> or later.
+This skill runs `ath`, the ATH program, version <version> or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

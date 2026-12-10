@@ -1,6 +1,6 @@
-# Athletic Standard
+# ATH.FIT
 
-Athletic Standard is an open, local-first record for training and recovery data.
+ATH.FIT is an open, local-first record for training and recovery data. ATH, its short name, comes from Athletic Standard.
 The live record is one SQLite database:
 
 ```text
@@ -10,7 +10,7 @@ athlete.ath.sqlite
 The `ath` command reads and writes that database. Local use needs no account,
 network connection, subscription, or hosted service.
 
-Athletic Standard keeps measured records separate from athlete reports. A measured
+ATH keeps measured records separate from athlete reports. A measured
 record must name its source. An athlete report cannot name one. Sources also remain
 separate when two devices measure the same quantity.
 
@@ -38,7 +38,7 @@ check for `ath`, and to ask before installing it.
 
 ## Security
 
-The database contains sensitive health and training data. Athletic Standard creates
+The database contains sensitive health and training data. ATH creates
 local files with owner-only permissions where the operating system supports them,
 but it does not encrypt the database itself. Use operating-system disk encryption.
 Anyone who can read the database file can read the athlete record.
@@ -139,13 +139,13 @@ ath import ./saved-package
 ath import ./saved-package --yes
 ```
 
-Athletic Standard v1 does not import prerelease `0.x` Athletic Standard documents.
+ATH v1 does not import prerelease `0.x` ATH documents.
 The old npm package remains available for reading those files.
 
 ## Import provider data
 
 `ath import` reads Apple Health, WHOOP, Oura, Garmin, and Strava exports, GPX and FIT
-files, and complete Athletic Standard v1 packages. A FIT file keeps every reading
+files, and complete ATH v1 packages. A FIT file keeps every reading
 the device took, as device recordings beside the workout. The first run is always a preview:
 
 ```sh
@@ -473,4 +473,4 @@ in [`skills/`](skills/).
 
 ## License
 
-MIT License. See [LICENSE](LICENSE). Copyright 2026 Athletic Standard contributors.
+MIT License. See [LICENSE](LICENSE). Copyright 2026 ATH.FIT contributors.
