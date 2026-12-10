@@ -8,6 +8,13 @@ Write for someone building a custom fitness app with Athletic Standard. Give eac
 - Check the release that a reader can install. Match the example code, package version and demo file to the same release. If a feature is only on the development branch, label it as unreleased.
 - Trace each public API to its implementation and a working example or test. The Node examples are in `packages/npm/examples/`, native examples in `mobile/`, and the hosted app example in `examples/host-starter/`. Use the synthetic record in `examples/demo-athlete/` for reproducible output.
 
+## Explain how a feature works
+
+- For the first pass, map the released functionality to the things a builder wants to do in an app. Compare that map with the existing guides. Use public issues and discussions, when available, to find questions developers actually asked. Put the coverage gaps and the source paths you checked in the PR description.
+- Follow one example from input to screen. Introduce each ATH term when the reader first needs it. Show what the call takes, the returned fields the app uses, what ATH stores or changes, and what the app must calculate or render itself.
+- Explain choices using a case where choosing differently would change the app. For example, use the demo record to show why a workout card can say 23 minutes while the Fran benchmark within that session says 5:00. Identify the record and fields behind each number.
+- Start from the same prerequisites as a new developer, run the published example in order, and compare the output with the guide. Where a reader is likely to get stuck, show a real empty result or error and the next step that resolves it. Keep exhaustive field lists in the reference.
+
 ## Guides and updates
 
 Start the builder quickstart with a small app that reads a workout and displays its duration. Show the install command, code and expected output. Introduce mobile bindings or a hosted connection where the reader needs that choice. State which calls run on the device or server and whose permission they require.
