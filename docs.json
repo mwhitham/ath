@@ -9,11 +9,11 @@
     "groups": [
       {
         "group": "Guides",
-        "pages": ["skills", "sync", "connections", "hosting"]
+        "pages": ["docs/skills", "docs/sync", "docs/connections", "docs/hosting"]
       },
       {
         "group": "Reference",
-        "pages": ["what-goes-in-the-record", "data-categories", "architecture"]
+        "pages": ["docs/what-goes-in-the-record", "docs/data-categories", "docs/architecture"]
       }
     ]
   }
