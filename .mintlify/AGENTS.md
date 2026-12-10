@@ -1,6 +1,6 @@
 # Writing for fitness app developers
 
-Write for someone building a custom fitness app with Athletic Standard. Give each guide a concrete result the reader can see in their own app, such as the last workout's duration or a benchmark result compared with its prediction.
+Write for someone building a custom fitness app with ATH. Give each guide a concrete result the reader can see in their own app, such as the last workout's duration or a benchmark result compared with its prediction.
 
 ## Before drafting a page
 

@@ -2,7 +2,7 @@
 name: work-capacity-balance
 description: Tracks how much of the athlete's work capacity above threshold power is left through one workout, with the published exponential model, from the power recording and the threshold power and work capacity in effect. Use when someone asks how deep an interval session went, when they ran out, or for work_capacity_used targets. Needs both intensity references.
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply work-capacity-balance --record <workout-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply work-capacity-balance --record <workout-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -14,7 +14,7 @@ How much of the work capacity above threshold power (W′) is left at each momen
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

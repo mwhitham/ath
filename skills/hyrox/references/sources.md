@@ -5,7 +5,7 @@ names one of these sources or says that it is coaching practice or a hypothesis.
 
 ## Research notes behind this skill
 
-The Athletic Standard repository keeps the research this skill was written from, in
+The ATH repository keeps the research this skill was written from, in
 the 2.1.2 build history. Paths are relative to the repository root.
 
 | Notes | Path | Used for |

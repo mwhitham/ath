@@ -2,7 +2,7 @@
 name: best-efforts
 description: Finds one workout's best mean power and best mean speed over 5 seconds, 1, 5, 20, and 60 minutes from its device recordings, counting only fully covered efforts. Use when someone asks for a ride's or run's best efforts, peak power, or best 20 minutes. Not a threshold: critical-power and critical-speed fit thresholds from many workouts.
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply best-efforts --record <workout-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply best-efforts --record <workout-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -14,7 +14,7 @@ The best mean power and speed a workout held over fixed durations, read from its
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

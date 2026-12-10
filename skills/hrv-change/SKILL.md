@@ -2,7 +2,7 @@
 name: hrv-change
 description: Compares one day's heart-rate variability with the athlete's own earlier days, keeping RMSSD and SDNN apart. Use when someone asks whether their HRV is up or down, how today's or last night's HRV compares with normal, or whether HRV has dropped after hard training, travel, illness, or poor sleep. Works for nightly RMSSD (WHOOP, Oura) and intraday SDNN samples (Apple Watch). Not for a long-run HRV trend (use trend) or a plain average (use baseline).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply hrv-change --record <record-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply hrv-change --record <record-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -15,7 +15,7 @@ recent normal, measured the same way by the same device?
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package
@@ -91,7 +91,7 @@ How to describe it:
   and hard training. The data cannot say which one caused a change. Name the
   candidates the records support and say which are unknown.
 - Read it beside `resting-heart-rate-change` and `sleep-change`. Report them as
-  three separate results. There is no Athletic Standard recovery score (D159).
+  three separate results. There is no ATH recovery score (D159).
 
 ## Limits
 

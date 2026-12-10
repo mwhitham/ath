@@ -19,7 +19,7 @@ below. The adapted parts are:
   RMSSD; Google distance arrives in millimetres, and Google's windowed roll-ups are
   not used; a downloaded Garmin file comes only from Garmin's own hosts.
 
-The Rust is written for Athletic Standard. Nothing is copied from the Open Wearables
+The Rust is written for ATH. Nothing is copied from the Open Wearables
 Android SDK repository, which has no licence (D358).
 
 ```text

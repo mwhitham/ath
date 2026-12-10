@@ -1,8 +1,8 @@
 ---
 name: crossfit
-description: Coaches one CrossFit athlete from their Athletic Standard record. Assesses goals, training age, and movement competence; plans weeks and blocks across strength, gymnastics, and conditioning; scales workouts to keep the intended stimulus; fits extra work around gym classes; compares benchmark attempts only when the versions match; prepares for the CrossFit Open under the named season's rules; and reviews a training week. Use when someone asks for a CrossFit plan, scaling advice, a benchmark comparison such as Fran or Helen, Open preparation, or a weekly review. Not for HYROX (use hyrox), one calculation (use the calculation skills), or medical questions.
+description: Coaches one CrossFit athlete from their ATH record. Assesses goals, training age, and movement competence; plans weeks and blocks across strength, gymnastics, and conditioning; scales workouts to keep the intended stimulus; fits extra work around gym classes; compares benchmark attempts only when the versions match; prepares for the CrossFit Open under the named season's rules; and reviews a training week. Use when someone asks for a CrossFit plan, scaling advice, a benchmark comparison such as Fran or Helen, Open preparation, or a weekly review. Not for HYROX (use hyrox), one calculation (use the calculation skills), or medical questions.
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Install with ath skill install crossfit.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Install with ath skill install crossfit.
 metadata:
   version: "3.2.0"
   kind: coaching
@@ -77,7 +77,7 @@ What research supports, and what it does not, is in
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

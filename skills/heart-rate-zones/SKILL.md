@@ -2,7 +2,7 @@
 name: heart-rate-zones
 description: Splits one workout's heart rate into five zones by percentage of the athlete's maximum heart rate in effect that day, crediting only time the readings cover. Use when someone asks how long a run, ride, row, or conditioning session spent in each zone, or how hard a session was by heart rate. Needs a maximum_heart_rate intensity reference; never estimates it from age. Not for training load (use training-load-heart-rate).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply heart-rate-zones --record <workout-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply heart-rate-zones --record <workout-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -14,7 +14,7 @@ Time in five zones, split at 60, 70, 80, and 90 % of the athlete's maximum heart
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

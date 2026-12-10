@@ -2,7 +2,7 @@
 name: strength-volume
 description: Adds up volume load, repetitions times load in kilograms, for every strength set on one workout, converting pounds, counting per-implement loads such as two dumbbells, and splitting by movement. Use when someone asks how much total weight they lifted, the volume of a strength session, or volume per lift. Needs sets with reps, weight, and weight_unit. Not for heart-rate or effort load (use training-load-heart-rate or training-load-effort).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply strength-volume --record <workout-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply strength-volume --record <workout-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -14,7 +14,7 @@ Volume load: for every set, repetitions × load, added together, in kilograms.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

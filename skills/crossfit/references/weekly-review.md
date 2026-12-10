@@ -121,7 +121,7 @@ ath calculate baseline <hrv_rmssd or hrv_sdnn> --from <start> --to <end> --timez
 where one day can have many samples.
 
 Report three separate results: HRV, resting heart rate, and sleep. There is no
-Athletic Standard recovery score (D159). Never combine RMSSD and SDNN.
+ATH recovery score (D159). Never combine RMSSD and SDNN.
 
 ### Step 8. Performance markers
 

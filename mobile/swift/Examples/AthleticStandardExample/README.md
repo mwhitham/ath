@@ -1,6 +1,6 @@
 # Swift example
 
-A small SwiftUI app that uses the Athletic Standard library. It is a starting point:
+A small SwiftUI app that uses the ATH library. It is a starting point:
 copy its files into a new app and change them. The [Swift guide](../../README.md)
 explains each part, with the same code.
 

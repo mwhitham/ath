@@ -2,7 +2,7 @@
 name: sleep-regularity
 description: Scores how regular sleep timing has been over the last 14 days with the Sleep Regularity Index, from -100 to 100, using the sleep sessions from one device. Use when someone asks whether they keep a consistent sleep schedule, how irregular their bedtimes are, or whether shifting sleep around weekends or shifts is showing. Needs at least 7 consecutive recorded days. Not for one night's times (use sleep-timing) or amount (use sleep-duration).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply sleep-regularity --record <sleep-session-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply sleep-regularity --record <sleep-session-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -17,7 +17,7 @@ opposite pattern.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

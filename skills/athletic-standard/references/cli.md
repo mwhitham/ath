@@ -21,7 +21,7 @@ is offered, it shows the write and writes nothing.
 - [ath conflicts](#ath-conflicts) — review and resolve the temporary conflicts from a package import
 - [ath conflicts show](#ath-conflicts-show) — show complete local and imported values from the current conflict preview
 - [ath conflicts resolve](#ath-conflicts-resolve) — choose the local, imported, or a corrected value for one conflict
-- [ath export](#ath-export) — write a complete deterministic Athletic Standard JSON package
+- [ath export](#ath-export) — write a complete deterministic ATH JSON package
 - [ath host](#ath-host) — keep a local copy of a record on a host, and work on it offline
 - [ath host connect](#ath-host-connect) — sign in through the browser and download your record into a new local database
 - [ath host sign-in](#ath-host-sign-in) — sign in to the host again through the browser
@@ -74,7 +74,7 @@ is offered, it shows the write and writes nothing.
 ```
 Usage: ath [options] [command]
 
-Athletic Standard — an open, local-first format for training and recovery data
+ATH.FIT — an open, local-first format for training and recovery data
 that keeps measured signals apart from self-reported ones.
 
 Options:
@@ -93,7 +93,7 @@ Set up:
 Get your data in:
   import [options] <path>                     preview and import a package or an Apple Health, WHOOP, Oura, Garmin, or Strava export
   conflicts                                   review and resolve the temporary conflicts from a package import
-  export [options] <directory>                write a complete deterministic Athletic Standard JSON package
+  export [options] <directory>                write a complete deterministic ATH JSON package
   host                                        keep a local copy of a record on a host, and work on it offline
   log [options] [entry...]                    write one plain-text record or one validated structured batch
   link [options] <result-id> <session-id>     attach a benchmark result to the workout session it happened in
@@ -355,7 +355,7 @@ records and later revisions. Import never deletes a local record merely
 because a package omits it. A different database ID is refused because
 it may belong to another athlete. Unknown fields and records that v1 cannot
 represent are listed in the preview and block the write. No flag discards them.
-Athletic Standard 0.x JSON files are
+ATH 0.x JSON files are
 prerelease formats and are not imported by v1.
 ```
 
@@ -436,7 +436,7 @@ Options:
 ```
 Usage: ath export [options] <directory>
 
-write a complete deterministic Athletic Standard JSON package
+write a complete deterministic ATH JSON package
 
 Arguments:
   directory                  new directory to create for the package
@@ -908,7 +908,7 @@ Examples:
   Delete it:
     $ ath key clear
 
-There is no Athletic Standard subscription. A key is only for calling a
+ath needs no subscription. A key is only for calling a
 model from a bare terminal. Inside a harness you do not need one.
 
 The key never goes in the athlete file. Agents read that file. If the

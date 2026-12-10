@@ -23,7 +23,7 @@ and guardians (D339–D348). The categories are listed in
 - **It keeps one database per athlete** (D256). Each one is an ordinary Athletic
   Standard database, the same as a local `athlete.ath.sqlite`. A separate directory
   database holds the people, records, invitations, and grants the host knows about.
-- **It calls the Athletic Standard library for every record operation.** It has no
+- **It calls the ATH library for every record operation.** It has no
   record rules of its own. The two-tier wall, revisions, deletion, and erasure work
   as they do in `ath`.
 - **It trusts one sign-in provider that the operator chooses** (D260). It has no
@@ -1438,12 +1438,12 @@ unchanged. These run with every `cargo test`.
 
 ## 13. Building another host
 
-This section is for builders of their own host or app that stores Athletic Standard
+This section is for builders of their own host or app that stores ATH
 records.
 
 ### 13.1 The owner can always take the record away
 
-Any host that says it stores Athletic Standard records must let the owner download
+Any host that says it stores ATH records must let the owner download
 the complete record, in the standard export format, at any time (D314). Check a host
 with the test kit:
 

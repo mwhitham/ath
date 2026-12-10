@@ -1,6 +1,6 @@
 # Swift guide
 
-This guide shows how an iPhone app uses the Athletic Standard library. Read
+This guide shows how an iPhone app uses the ATH library. Read
 [Build an iPhone or Android app](../README.md) first: it covers the choices this guide
 assumes. The code below comes from the [example app](Examples/AthleticStandardExample/README.md),
 which is built and tested with the library; `mobile/tests/guides.rs` checks that the

@@ -1,6 +1,6 @@
-# Athletic Standard SQL contract
+# ATH SQL contract
 
-Language-neutral SQLite schema for Athletic Standard. The ordered SQL files in
+Language-neutral SQLite schema for ATH. The ordered SQL files in
 `migrations/` are the executable migrations. The ath program embeds them unchanged,
 and a new database runs the same chain as an upgrade. `contract.json` declares what
 direct SQL clients may rely on. The native store checks a live database against it
@@ -41,7 +41,7 @@ PRAGMA application_id = 0x41544831;
 PRAGMA user_version = <sql_schema_version>;
 ```
 
-`application_id` marks the file as Athletic Standard (`ATH1`). `user_version` must
+`application_id` marks the file as ATH (`ATH1`). `user_version` must
 match `database_metadata.sql_schema_version`. See `contract.json` for the current
 version number.
 

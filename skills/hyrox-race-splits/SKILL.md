@@ -2,7 +2,7 @@
 name: hyrox-race-splits
 description: Divides one HYROX race or simulation result into its eight runs, eight stations, Roxzone, and penalties, refusing any layout that would count time twice, and summarises run pacing and each station's share of the finish time. Use when someone asks where their HYROX time went, how their runs held up after stations, which station cost the most, or how much time Roxzone took. Needs a benchmark result with labelled segments. Not for training plans or race strategy (use the hyrox coaching skill).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath apply hyrox-race-splits --record <benchmark-result-id>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath apply hyrox-race-splits --record <benchmark-result-id>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -16,7 +16,7 @@ finish time.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

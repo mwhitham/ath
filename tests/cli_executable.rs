@@ -42,7 +42,7 @@ fn with_3_0_0_commands(text: &str) -> String {
     const RECORDS: &str = "  records                                     find stable record IDs, inspect one record, and read its revision history\n";
     const LOOKUP: &str = "  lookup [options] <reference>                look up a reference to a record: available, changed since, deleted, erased, not found, or another database\n";
     const EXPORT: &str =
-        "  export [options] <directory>                write a complete deterministic Athletic Standard JSON package\n";
+        "  export [options] <directory>                write a complete deterministic ATH JSON package\n";
     const HOST: &str = "  host                                        keep a local copy of a record on a host, and work on it offline\n";
     let text = text
         .replace(SERIES, &format!("{SERIES}{RECORDINGS}"))

@@ -2,7 +2,7 @@
 name: baseline
 description: Gives an athlete's normal value and spread for one measurement over a period, separately for each device, with a fair daily-mean version when the time zone is known. Use when someone asks what their normal or baseline HRV (RMSSD or SDNN), resting heart rate, or other reading is, or what range counts as normal for them. Not for whether one day differs from normal (use hrv-change or resting-heart-rate-change) or direction over time (use trend).
 license: MIT
-compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an Athletic Standard database. Runs with ath calculate baseline <quantity>.
+compatibility: Requires the ath CLI 3.2.0 or later (npm package athleticstandard) and an ATH database. Runs with ath calculate baseline <quantity>.
 metadata:
   version: "3.2.0"
   kind: calculation
@@ -15,7 +15,7 @@ when the day is known, the same for calendar-day means.
 
 ## Before the first ath command
 
-This skill runs `ath`, the Athletic Standard program, version 3.2.0 or later.
+This skill runs `ath`, the ATH program, version 3.2.0 or later.
 Check it once with `ath --version`.
 
 - If `ath` is not found, it is not installed. It comes from the npm package

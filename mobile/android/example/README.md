@@ -1,6 +1,6 @@
 # Android example
 
-A small Android app that uses the Athletic Standard library. It is a starting point:
+A small Android app that uses the ATH library. It is a starting point:
 copy it and change it. The [Android guide](../README.md) explains each part, with the
 same code.
 
