@@ -5,6 +5,11 @@
   "colors": {
     "primary": "#C42B28"
   },
+  "navbar": {
+    "links": [
+      { "label": "ATH CLI guides", "href": "https://ath.fit/docs" }
+    ]
+  },
   "navigation": {
     "groups": [
       {
