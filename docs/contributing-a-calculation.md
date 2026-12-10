@@ -123,7 +123,7 @@ must confirm first.
 
 ## 7. Checks
 
-The four checks in [AGENTS.md](../AGENTS.md) must pass. Run
+The four checks in [AGENTS.md](https://github.com/mwhitham/ath/blob/main/AGENTS.md) must pass. Run
 `ATH_WRITE_GENERATED=1 cargo test --test generated` when a command changes. Use
 invented data only.
 

@@ -1,6 +1,6 @@
 # Getting Data Into Athletic Standard: The Connections Study
 
-**Researched August 2026.** Provider behavior changes; each section notes its sources. This is the living reference for what every connection path yields per provider and how Athletic Standard handles it. The governing decisions are D17–D22 in [`build-history/v0.1.0/decisions.md`](../build-history/v0.1.0/decisions.md). The frozen study those decisions rest on is [`build-history/v0.1.0/appendix/connections.md`](../build-history/v0.1.0/appendix/connections.md).
+**Researched August 2026.** Provider behavior changes; each section notes its sources. This is the living reference for what every connection path yields per provider and how Athletic Standard handles it. The governing decisions are D17–D22 in [`build-history/v0.1.0/decisions.md`](https://github.com/mwhitham/ath/blob/main/build-history/v0.1.0/decisions.md). The frozen study those decisions rest on is [`build-history/v0.1.0/appendix/connections.md`](https://github.com/mwhitham/ath/blob/main/build-history/v0.1.0/appendix/connections.md).
 
 ## The principle
 
@@ -98,7 +98,7 @@ Sources: openwearables.io provider quirks; sensai.fit Apple Health sync comparis
 
 The field comparison with Junction and Athletic Standard, and the mapping-file
 rule, are in
-[build-history/v2.0.0/appendix/source-formats.md](../build-history/v2.0.0/appendix/source-formats.md)
+[build-history/v2.0.0/appendix/source-formats.md](https://github.com/mwhitham/ath/blob/main/build-history/v2.0.0/appendix/source-formats.md)
 (D161). Their summary names do not map one-to-one onto our fields. A generic
 HRV name is not stored as RMSSD.
 
