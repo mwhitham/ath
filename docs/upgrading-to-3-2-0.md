@@ -3,7 +3,7 @@
 Version 3.2.0 keeps every GPS route as a position recording, moves the routes a
 database already holds into recordings, and adds data categories and access
 permissions. The plan and its decisions are in
-[build-history/v3.2.0](../build-history/v3.2.0/spec.md).
+[build-history/v3.2.0](https://github.com/mwhitham/ath/blob/main/build-history/v3.2.0/spec.md).
 
 3.2.0 is a minor version (D290, D337). It removes and refuses nothing: every 3.1.0
 record, package, and database stays valid, and `workout_session.route` stays in the
@@ -83,7 +83,7 @@ way.
   `field_basis.route_summaries` is then `calculated_on_import`.
 - `route_points_stored` in a preview counts the route's position readings.
 
-[cli-changes](../build-history/v3.2.0/appendix/cli-changes.md), change 3, lists
+[cli-changes](https://github.com/mwhitham/ath/blob/main/build-history/v3.2.0/appendix/cli-changes.md), change 3, lists
 every difference in the import output.
 
 ### Routes you already have
