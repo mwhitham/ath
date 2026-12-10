@@ -1,0 +1,25 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Athletic Standard",
+  "colors": {
+    "primary": "#C42B28"
+  },
+  "navbar": {
+    "links": [
+      { "label": "ATH CLI guides", "href": "https://ath.fit/docs" }
+    ]
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Guides",
+        "pages": ["docs/skills", "docs/sync", "docs/connections", "docs/hosting"]
+      },
+      {
+        "group": "Reference",
+        "pages": ["docs/what-goes-in-the-record", "docs/data-categories", "docs/architecture"]
+      }
+    ]
+  }
+}

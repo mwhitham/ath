@@ -1,0 +1,6 @@
+# Publish the Markdown guides from docs/.
+/*
+!/docs.json
+!/docs/
+/docs/*
+!/docs/*.md
