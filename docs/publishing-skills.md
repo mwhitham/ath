@@ -17,7 +17,7 @@ that report when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set
 1. The release checks pass: `cargo fmt --check`, `cargo clippy --all-targets -- -D
    warnings`, `cargo test`, and the npm checks.
 2. The independent coaching reviews listed in
-   [`build-history/v2.1.2/progress.md`](../build-history/v2.1.2/progress.md) are
+   [`build-history/v2.1.2/progress.md`](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/progress.md) are
    done and their findings resolved.
 3. `skills.sh.json` at the repository root lists every skill once
    (`tests/skill_examples.rs` checks this).
@@ -73,4 +73,4 @@ DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx skills add ./skills --list
 ```
 
 The 2.1.2 local installation test is recorded in the
-[agent evaluation](../build-history/v2.1.2/appendix/agent-evaluation.md).
+[agent evaluation](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/appendix/agent-evaluation.md).

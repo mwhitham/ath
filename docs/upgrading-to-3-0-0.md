@@ -5,7 +5,7 @@ second-by-second device recordings to the record. It adds threshold methods from
 rides and runs, a reference to a record that any program can look up, one Rust core
 with a WebAssembly build, and a way for `ath` to keep a local copy of a record on a
 host. The plan and its decisions are in
-[build-history/v3.0.0](../build-history/v3.0.0/spec.md).
+[build-history/v3.0.0](https://github.com/mwhitham/ath/blob/main/build-history/v3.0.0/spec.md).
 
 3.0.0 is a major version because two workout fields that existing records hold are
 now refused in new writes (D290, D301). Everything else is added.
@@ -85,7 +85,7 @@ New fields include an athlete's preferences, injury and illness reports with the
 body region, side, onset, and status, benchmark scores in power, distance, or
 energy, a workout's `sport`, `machine`, and environment, groups and targets in
 planned blocks, and the original file a workout came from.
-[SPEC.md](../SPEC.md) lists every field.
+[SPEC.md](https://github.com/mwhitham/ath/blob/main/SPEC.md) lists every field.
 
 ### The two retired workout fields
 
@@ -110,7 +110,7 @@ new writes (D301). A maximum belongs to the athlete, not to one workout.
 
 - A FIT file brings every reading as device recordings, with the device's own
   threshold settings as intensity references
-  ([cli-changes](../build-history/v3.0.0/appendix/cli-changes.md), change 5).
+  ([cli-changes](https://github.com/mwhitham/ath/blob/main/build-history/v3.0.0/appendix/cli-changes.md), change 5).
 - Every import fills `sport` and `machine`. The Apple, WHOOP, and Strava importers
   read more: cycling recordings, FTP, environment, illness, injury, and the original
   FIT files in a Strava export (change 6).
@@ -134,7 +134,7 @@ edited. A copy you edited is kept and still runs its old method.
 A record can be named anywhere as
 `athleticstandard:<database_id>/<record_id>@<revision>`. `ath lookup <reference>`
 says whether it is available, changed since, deleted, erased, not found, or in
-another database ([SPEC.md](../SPEC.md) section 9a).
+another database ([SPEC.md](https://github.com/mwhitham/ath/blob/main/SPEC.md) section 9a).
 
 ## Working with a host
 
@@ -158,4 +158,4 @@ record changed on both sides waits until you choose with `ath host resolve`.
 ## The full list
 
 Every deliberate command-line change is in
-[cli-changes.md](../build-history/v3.0.0/appendix/cli-changes.md).
+[cli-changes.md](https://github.com/mwhitham/ath/blob/main/build-history/v3.0.0/appendix/cli-changes.md).

@@ -40,7 +40,7 @@ Paths below are relative to the repository root.
 | The npm loader for the WebAssembly core (`athleticstandard/core`) | `packages/npm/src/core.ts` | the WebAssembly core |
 | Hosting many athletes' records: sign-in checks, grants, the HTTPS API, write receipts, working copies, attachment buckets | `host/` (`ath-host`) | the library with its `changesets` feature |
 | The npm host connection (`connectHost`) | `packages/npm/src/host.ts` | the host API |
-| iPhone and Android bindings: the UniFFI crate, the Swift package (manifest: root `Package.swift`), the Android library, the example apps, their build and test scripts | `mobile/` ([app guide](../mobile/README.md), [contributing](../mobile/CONTRIBUTING.md)) | the core, with its `uniffi` feature |
+| iPhone and Android bindings: the UniFFI crate, the Swift package (manifest: root `Package.swift`), the Android library, the example apps, their build and test scripts | `mobile/` ([app guide](https://github.com/mwhitham/ath/blob/main/mobile/README.md), [contributing](https://github.com/mwhitham/ath/blob/main/mobile/CONTRIBUTING.md)) | the core, with its `uniffi` feature |
 
 Rules that keep this table true:
 
