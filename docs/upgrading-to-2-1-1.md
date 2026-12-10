@@ -5,8 +5,8 @@ Version 2.1.1 replaces the program, not the record. No record field changes. The
 lists what changes for a database, the command line, an npm installation, and
 JavaScript callers. Every deliberate behavior difference from 2.1.0 is listed, with
 the test that proves it, in
-[deliberate changes](../build-history/v2.1.1/appendix/deliberate-changes.md) and
-[command-line changes](../build-history/v2.1.1/appendix/cli-changes.md).
+[deliberate changes](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.1/appendix/deliberate-changes.md) and
+[command-line changes](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.1/appendix/cli-changes.md).
 
 ## Database
 
@@ -81,7 +81,7 @@ and `/skill` exports keep every 2.1.0 name and signature.
   SQL export.
 - A remote libSQL target, such as `libsql://…`, is still parsed as remote and is
   refused as 2.1.0 refused it. 2.1.1 opens no network connection.
-  [Remote targets](../packages/npm/REMOTE-TARGETS.md) lists each export's result.
+  [Remote targets](https://github.com/mwhitham/ath/blob/main/packages/npm/REMOTE-TARGETS.md) lists each export's result.
 - Validation errors are still `ZodError` objects with the 2.1.0 paths and messages.
 
 The npm-client items in the deliberate changes list (62 onward) describe the smaller

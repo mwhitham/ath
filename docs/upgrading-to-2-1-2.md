@@ -2,7 +2,7 @@
 
 Version 2.1.2 repairs the calculation skills, adds session effort and strength-set
 fields to the record, and adds the CrossFit and HYROX coaching skills. The plan and
-its decisions are in [build-history/v2.1.2](../build-history/v2.1.2/spec.md).
+its decisions are in [build-history/v2.1.2](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/spec.md).
 
 ## From the version you have installed
 
@@ -91,4 +91,4 @@ is typed as `"ath-runtime-v1" | "ath-runtime-v2"`. No export was added or remove
 ## The full list
 
 Every deliberate command-line change is in
-[cli-changes.md](../build-history/v2.1.2/appendix/cli-changes.md).
+[cli-changes.md](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/appendix/cli-changes.md).
