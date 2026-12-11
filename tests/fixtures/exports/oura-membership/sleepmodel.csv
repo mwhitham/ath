@@ -1,0 +1,3 @@
+id;average_breath;average_heart_rate;average_hrv;awake_time;bedtime_end;bedtime_start;day;deep_sleep_duration;efficiency;latency;light_sleep_duration;lowest_heart_rate;period;rem_sleep_duration;restless_periods;time_in_bed;total_sleep_duration;type
+m-invented-1;14.25;52.1;48;2400;2026-09-01T06:40:00.000+02:00;2026-08-31T23:10:00.000+02:00;2026-09-01;5100;89;600;13500;47;0;5400;210;27000;24000;long_sleep
+m-invented-2;14.5;54.0;44;2100;2026-09-02T06:55:00.000+02:00;2026-09-01T23:30:00.000+02:00;2026-09-02;4800;90;540;14100;49;0;5600;190;26700;24500;long_sleep

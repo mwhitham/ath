@@ -1,0 +1,371 @@
+# The full check (D225; build-history/v2.1.1/spec.md sections 13.2 and 15), as
+# one reusable workflow. release-cross-platform.yml runs it for every version
+# tag before it publishes anything, and on any branch by hand. Pull requests
+# and main run the quick check in ci.yml instead. No job here holds a
+# publication credential.
+#
+# Each release executable is built once, in native-release. Every later job
+# uses those exact files: the archives and the npm tarball hold them, and the
+# smoke tests run them. Release builds and smoke tests run on the oldest
+# supported runner images: Ubuntu 22.04 (glibc 2.35), macOS 15 on arm64, and
+# Windows Server 2022.
+name: Validate
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # Formatting, Clippy, and every Rust test, including the public-data check
+  # (tests/public_data.rs) and the generated-file check (tests/generated.rs).
+  native:
+    name: native (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      # rust-toolchain.toml pins the compiler; rustup installs it on first use.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      # Report every failing test program, not only the first.
+      - run: cargo test --locked --no-fail-fast
+      # The real Credential Manager, under a test service name. The test is
+      # ignored elsewhere because it writes to the password store of whoever
+      # runs it; this runner is discarded after the job.
+      - name: Credential Manager on the Windows runner
+        if: runner.os == 'Windows'
+        run: cargo test --locked --test runtime_keyring -- --ignored credential_manager_saves_reads_and_clears_a_key_on_windows
+
+  native-release:
+    name: release build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux-x64
+            triple: x86_64-unknown-linux-gnu
+            executable: ath
+          - os: macos-15
+            target: darwin-arm64
+            triple: aarch64-apple-darwin
+            executable: ath
+          - os: windows-2022
+            target: win32-x64
+            triple: x86_64-pc-windows-msvc
+            executable: ath.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo build --release --locked
+      - name: Check the executable reports the Cargo and npm version
+        shell: bash
+        run: |
+          cargo_version="$(cargo metadata --no-deps --format-version 1 | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0, 'utf8')).packages[0].version)")"
+          npm_version="$(node -p "require('./packages/npm/package.json').version")"
+          actual="$(target/release/${{ matrix.executable }} --version)"
+          if [ "$actual" != "$cargo_version" ] || [ "$actual" != "$npm_version" ]; then
+            echo "ath --version printed '$actual'; Cargo.toml has '$cargo_version'; package.json has '$npm_version'"
+            exit 1
+          fi
+          echo "version=$actual" >> "$GITHUB_ENV"
+      - name: Stage the executable and its release archive
+        shell: bash
+        run: |
+          mkdir -p native-artifact/${{ matrix.target }} archive-artifact
+          cp target/release/${{ matrix.executable }} native-artifact/${{ matrix.target }}/
+          name="ath-${version}-${{ matrix.triple }}"
+          mkdir -p "archive-work/$name"
+          cp target/release/${{ matrix.executable }} LICENSE README.md "archive-work/$name/"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            (cd archive-work && 7z a -tzip "../archive-artifact/$name.zip" "$name" > /dev/null)
+          else
+            tar -C archive-work -czf "archive-artifact/$name.tar.gz" "$name"
+          fi
+          node -e "const fs = require('fs'); const crypto = require('crypto'); for (const file of process.argv.slice(1)) console.log(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') + '  ' + file)" \
+            native-artifact/${{ matrix.target }}/${{ matrix.executable }} archive-artifact/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.target }}
+          path: native-artifact
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.target }}
+          path: archive-artifact
+          if-no-files-found: error
+
+  # Each archive is unpacked on its own system and used with no Node.js, Rust
+  # toolchain, sqlite3 program, or source tree on PATH. Only the smoke script
+  # and the synthetic fixtures are checked out.
+  archive-smoke:
+    name: archive smoke (${{ matrix.target }})
+    needs: native-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: macos-15
+            target: darwin-arm64
+          - os: windows-2022
+            target: win32-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            tools/archive-smoke.sh
+            tests/fixtures
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: archive-${{ matrix.target }}
+          path: archive
+      - name: Unpack the archive and use it
+        shell: bash
+        run: |
+          mkdir unpacked
+          for file in archive/*; do
+            case "$file" in
+              *.zip) (cd unpacked && 7z x "../$file" > /dev/null) ;;
+              *.tar.gz) tar -C unpacked -xzf "$file" ;;
+            esac
+          done
+          executable="$(find unpacked -type f \( -name ath -o -name ath.exe \) | head -n 1)"
+          chmod 755 "$executable"
+          mkdir smoke && cd smoke
+          bash ../tools/archive-smoke.sh "../$executable" ../tests/fixtures
+
+  # The type check and the client and launcher tests, against the Linux
+  # executable from native-release.
+  npm-client:
+    name: npm client (Node ${{ matrix.node-version }})
+    needs: native-release
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/npm
+    env:
+      ATH_NATIVE_EXECUTABLE: ${{ github.workspace }}/native-artifacts/linux-x64/ath
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: packages/npm/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: native-artifacts
+      - run: chmod 755 "$ATH_NATIVE_EXECUTABLE"
+      - run: npm run typecheck
+      - run: npm test
+
+  # The launcher tests on Windows: package-manager lookup with PATHEXT, a real
+  # batch file run through cmd.exe, and the Windows executable through the launcher.
+  npm-launcher-windows:
+    needs: native-release
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: packages/npm
+    env:
+      ATH_NATIVE_EXECUTABLE: ${{ github.workspace }}\native-artifacts\win32-x64\ath.exe
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/npm/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-win32-x64
+          path: native-artifacts
+      - run: npx vitest run test/launcher.test.ts
+
+  # Packs the three executables above without building one. The download
+  # gives pack.mjs its required layout: native-artifacts/linux-x64/ath,
+  # native-artifacts/darwin-arm64/ath, and native-artifacts/win32-x64/ath.exe.
+  # It builds the WebAssembly core (D312), checks it with gate 5, and packs
+  # that same module, so the package never ships a core that was not checked.
+  npm-pack:
+    needs: native-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: packages/npm/package-lock.json
+      - run: npm ci
+        working-directory: packages/npm
+      # rust-toolchain.toml pins the compiler; rustup installs it on first use.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the WebAssembly core
+        run: cargo build -p athleticstandard-wasm --target wasm32-unknown-unknown --release --locked
+      - name: Gate 5, the WebAssembly core answers as the native program does
+        run: cargo test --locked --test wasm_gate -- --ignored
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: native-artifacts
+          merge-multiple: true
+      - run: >-
+          node packages/npm/scripts/pack.mjs --native-dir native-artifacts
+          --core target/wasm32-unknown-unknown/release/athleticstandard_wasm.wasm --out npm-tarball
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-tarball
+          path: npm-tarball
+          if-no-files-found: error
+
+  # The release stages this tarball with `npm stage publish` (D251). This job
+  # runs the same command with `--dry-run`, with the same Node and npm, so a
+  # command that cannot read the file fails here, before a release tags anything.
+  # Keep the command the same as the staging step in release-cross-platform.yml.
+  # This job holds no npm credential and sends nothing to npm.
+  npm-stage-dry-run:
+    name: npm stage (dry run)
+    needs: npm-pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Use the npm the release uses
+        run: npm install -g npm@12 && npm --version
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: npm-tarball
+      - name: Stage the checked tarball without sending it
+        run: npm stage publish --dry-run "./npm-tarball/$(node -p "require('./npm-tarball/pack-summary.json').tarball")"
+
+  # Each system installs the same packed tarball into an empty folder. Only the
+  # smoke scripts are checked out; the source tree and build tools stay out of reach.
+  npm-smoke:
+    name: npm smoke (${{ matrix.os }})
+    needs: npm-pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: packages/npm/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: npm-tarball
+      - name: Install and use the packed tarball
+        shell: bash
+        run: node packages/npm/scripts/smoke.mjs npm-tarball/athleticstandard-*.tgz
+
+  # The iPhone package (D331, D332). Builds the XCFramework, writes the files of
+  # the Swift package release commit, stages that commit in a tagged clone of this
+  # repository, installs it by version in a consumer package, and runs the package
+  # tests on this Mac and on an iPhone simulator, with the desktop round trip and a
+  # real ath-host with the test sign-in provider. Nothing is published.
+  mobile-apple:
+    name: iPhone package
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-darwin x86_64-apple-darwin
+      - name: Stage the Swift package and test the installed copy
+        run: mobile/scripts/stage-apple.sh mobile-release/apple
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-apple
+          path: |
+            mobile-release/apple/AthleticStandardFFI-*.xcframework.zip
+            mobile-release/apple/swift-package
+            mobile-release/apple/apple-report.json
+          if-no-files-found: error
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-apple-logs
+          path: mobile-release/apple/*.log
+          if-no-files-found: ignore
+
+  # The Android library (D331, D332). Publishes it to a local Maven repository,
+  # builds the example app that resolves it by coordinate, checks 16 KB alignment
+  # of every native library in the shrunk release APK, and runs the library's
+  # tests through the installed copy on an emulator, in a debug and a shrunk
+  # release build. GitHub's Linux runners have no 16 KB x86_64 emulator image,
+  # so the 16 KB check here is the alignment check. Nothing is published.
+  mobile-android:
+    name: Android library
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install the pinned NDK, platform, and an emulator image
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.14206865" "platforms;android-36" \
+            "build-tools;36.1.0" "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64" > /dev/null
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the emulator
+        run: mobile/scripts/start-emulator.sh "system-images;android-36;google_apis;x86_64"
+      - name: Stage the Android library and test the installed copy
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" mobile/scripts/stage-android.sh mobile-release/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-android
+          path: |
+            mobile-release/android/maven
+            mobile-release/android/android-report.json
+          if-no-files-found: error
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-android-logs
+          path: |
+            ${{ runner.temp }}/emulator-*.log
+            mobile/android/athleticstandard/build/reports
+            mobile/android/example/app/build/reports
+            mobile/android/example/app/build/outputs/androidTest-results
+          if-no-files-found: ignore

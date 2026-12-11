@@ -1,0 +1,38 @@
+{
+  "provider": "withings",
+  "kind": "sleep",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "id": 7770001,
+      "startdate": 1786224600,
+      "enddate": 1786252800,
+      "date": "2026-08-09",
+      "timezone": "Europe/Paris",
+      "model": "Invented Sleep Mat",
+      "data": {
+        "total_timeinbed": 28200,
+        "total_sleep_time": 25800,
+        "deepsleepduration": 5400,
+        "lightsleepduration": 14400,
+        "remsleepduration": 6000,
+        "wakeupduration": 2400,
+        "wakeupcount": 3,
+        "sleep_efficiency": 0.91,
+        "sleep_score": 83,
+        "hr_average": 56,
+        "hr_min": 48,
+        "rr_average": 14,
+        "sleep_latency": 600
+      }
+    },
+    {
+      "id": 7770002,
+      "startdate": 1786311000,
+      "enddate": 1786338000,
+      "date": "2026-08-10",
+      "timezone": "Europe/Paris",
+      "data": { "total_timeinbed": 27000, "asleepduration": 24000, "deepsleepduration": null }
+    }
+  ]
+}

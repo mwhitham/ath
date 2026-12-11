@@ -1,0 +1,16 @@
+Examples:
+
+  Pull Polar into this folder's database every 6 hours, after you confirm:
+    $ ath sync on polar
+
+  See every scheduled pull on this computer, each with its off switch:
+    $ ath sync status
+
+  Switch Polar's scheduled pulls off:
+    $ ath sync off polar
+
+Scheduled pulls are off until you switch them on, one provider at a time.
+Nothing else switches them on: not ath connect, not ath pull, not an import.
+They run through this computer's own scheduler (launchd, a systemd user
+timer, or Task Scheduler), where you can also see and remove them. They are
+refused while a sync service fetches the same provider for this record.

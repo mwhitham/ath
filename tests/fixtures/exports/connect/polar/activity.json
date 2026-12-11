@@ -1,0 +1,16 @@
+{
+  "provider": "polar",
+  "kind": "activity",
+  "window": ["2026-08-01", "2026-08-28"],
+  "items": [
+    {
+      "start_time": "2026-08-09T00:00:00",
+      "end_time": "2026-08-09T23:59:59",
+      "active_duration": "PT2H13M",
+      "calories": 2410,
+      "active_calories": 620,
+      "steps": 11234,
+      "distance_from_steps": 8650
+    }
+  ]
+}

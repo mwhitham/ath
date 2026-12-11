@@ -19,7 +19,7 @@ Maps today’s TypeScript code to planned `ath-core` modules and thin hosts.
 | v1 records | `src/v1/schema.ts`, `schema/1.0.0/` | `model`, `validate` | Zod normative until npm 2.0.0; then generated from Rust |
 | Legacy 0.x | `src/schema.ts` | none | Remove from import paths |
 | SQLite open, migrate | `src/db/migrate.ts`, `src/db/client.ts` (D93) | `storage` | Embed SQL; packaging must ship bytes (see plan §5) |
-| Writes, revisions | `src/db/records.ts`, `revision-encoding.ts` | `records` | Official write path (D132) |
+| Writes, revisions | `src/db/records.ts`, `revision-encoding.ts` | `records` | Official write path (D154) |
 | Queries | `src/db/query.ts`, views | `query` | |
 | Conflicts, transactions | `src/db/conflicts.ts`, `transaction.ts` | `storage` | |
 | Deletion, erasure | `src/db/erase.ts` | `lifecycle` | |
@@ -54,7 +54,7 @@ Maps today’s TypeScript code to planned `ath-core` modules and thin hosts.
 
 | PR | Role |
 |---|---|
-| [#20](https://github.com/mwhitham/ath/pull/20) | This plan + D130–D132 |
+| [#20](https://github.com/mwhitham/ath/pull/20) | This plan + D152–D154 |
 | [#25](https://github.com/mwhitham/ath/pull/25) | Land before Rust build; npm 1.1.0 |
 | [#15](https://github.com/mwhitham/ath/pull/15) | Small README link updates only |
 

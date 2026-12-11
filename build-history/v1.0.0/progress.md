@@ -57,26 +57,40 @@ in [`appendix/contribution-readiness.md`](appendix/contribution-readiness.md).
 | CR1 | Add the v1 extension envelope and its generated schemas and fixture | ✅ done — D129; implementation started before #15 merged with owner approval |
 | CR2 | Enforce the two-tier wall, revisions, deletion, erasure, JSON shape, and protected links with SQLite constraints and triggers | ✅ done — D116; direct-SQL tests in `tests/v1-direct-sql.test.ts` |
 | CR3 | Publish plain SQL migrations, stable read views, and the stable writable-table contract | ✅ done |
-| CR4 | Add `ath migrate` preview, verified backup, explicit confirmation, and interactive prompt-on-open | pending |
+| CR4 | Add `ath migrate` preview, verified backup, explicit confirmation, and interactive prompt-on-open | ✅ done |
 | CR5 | Add direct-SQL and language-neutral conformance vectors | pending |
 | CR6 | Publish machine-readable contract metadata, update `AGENTS.md`, and add the build-on-ATH Skill | pending |
 | CR7 | Add contribution governance, community manifests, isolated checks, catalog generation, and explicit named Skill installation | pending |
 | CR8 | Add internal workspace boundaries, `CORE_API_VERSION` 1.0.0, explicit public exports, and API deprecation checks | pending |
 | CR9 | Verify the packed v1 tarball contains every promised schema, SQL, conformance, community, and Skill file | pending |
 
-CR1–CR3 landed before athleticstandard@1.0.0 shipped. CR4–CR9 remain open. Step 10’s
+npm `athleticstandard@1.0.0` is published on the registry. `main` carries npm
+`1.1.0` code (D130) for the next publish while `athleticstandard_version` stays
+`1.0.0`. That work includes SQL schema 2 migrate and repair, provider-encoding
+repair, durable export, Oura member-portal CSV, `ath repair`, default model path
+beside the database, structured log envelope, and docs.
+
+Release step 10 cross-platform CI is wired to `v*` tags and `workflow_dispatch`
+(D141). D146 records that the pre-1.0.0 workflow trigger never ran before npm
+`1.0.0` shipped. Step 12 (npm publish of `1.1.0`) stays open until review
+finishes. PR #33 adds read-only CLI opens without WAL, `ath repair --from-revision`,
+safe export staging cleanup, and migrate-only `user_version` recovery.
+
+CR1–CR3 landed before athleticstandard@1.0.0 shipped. CR5–CR9 remain open. Step 10’s
 cross-platform workflow is still pending.
+
+Remaining contribution-readiness steps continue on later package versions of the same
+format.
 
 ## Rust adoption (proposed)
 
 Tracked in [`appendix/rust-adoption.md`](appendix/rust-adoption.md). Draft decisions
-D130–D132. `athleticstandard@1.0.0` is already on npm; this work targets a later npm
-major (**2.0.0**) for dropping Zod-based exports while the record format can stay
-1.0.0. Land [#25](https://github.com/mwhitham/ath/pull/25) (npm 1.1.0) before the
-Rust build PR.
+D152–D154 (renumbered per D147; D130–D151 on `main` are npm 1.1.0 work). Targets npm
+**2.0.0** for dropping Zod-based normative exports while the record format can stay
+1.0.0. Publish npm 1.1.0 before the Rust build PR.
 
 | Step | Deliverable | Status |
 |---|---|---|
 | R0 | Plan, inventory, coverage, decisions, `AGENTS.md` | in review — PR #20 |
-| R1 | Approved plan → one build PR on `main` (SQL packaging, conformance, Rust workspace, dead-code milestones) | pending approval |
+| R1 | Approved plan → one build PR on `main` | pending approval |
 | R2 | iPhone simulator CLI ↔ app round trip | **BLOCKED** — requires Xcode and iOS Simulator on macOS |

@@ -1,0 +1,12 @@
+Examples:
+
+  The reference to a record's current revision, and whether it is available:
+    $ ath lookup 01890f3e-e7d3-7cc0-88c8-000000000024
+
+  A reference someone else wrote, such as one in a coach's note:
+    $ ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000024@1
+
+A reference names a database, a record, and a revision. The answer is
+available, changed since, deleted, erased, not found, or another database.
+Nothing checks a reference that crosses databases, so look it up before you
+rely on it.

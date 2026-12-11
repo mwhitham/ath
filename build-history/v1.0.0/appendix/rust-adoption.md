@@ -1,6 +1,6 @@
 # Rust adoption plan (proposed)
 
-**Status:** proposed. Draft decisions D130–D132 live in
+**Status:** proposed. Draft decisions D152–D154 live in
 `build-history/v1.0.0/decisions.md`. Tables:
 [`rust-capability-inventory.md`](rust-capability-inventory.md),
 [`rust-calculation-coverage.md`](rust-calculation-coverage.md).
@@ -33,7 +33,7 @@ parsers that still touch the legacy 0.x shape in places, and calculations in
 
 **Pull requests to coordinate with:**
 
-- [#20](https://github.com/mwhitham/ath/pull/20) — this plan and D130–D132 only.
+- [#20](https://github.com/mwhitham/ath/pull/20) — this plan and D152–D154 only.
 - [#25](https://github.com/mwhitham/ath/pull/25) — migrate, import checks, structured
   logging, docs. **Land #25 before the Rust build PR.** It targets npm **1.1.0**.
 - [#15](https://github.com/mwhitham/ath/pull/15) — about seven README link lines only;
@@ -104,7 +104,7 @@ Node, Swift, and portable packages.
 
 **npm 1.1.0** ([#25](https://github.com/mwhitham/ath/pull/25)) still uses Zod. A later
 **1.x** release deprecates the Zod-based normative exports with a warning and names the
-generated replacement (D126). **npm 2.0.0** removes them (D131). **athleticstandard_version**
+generated replacement (D126). **npm 2.0.0** removes them (D153). **athleticstandard_version**
 stays **1.0.0** for the record format unless a separate format change is approved.
 **sql_schema_version** stays **1** unless a new SQL migration is added. Those numbers are
 independent of the npm major version.
@@ -129,10 +129,10 @@ inventory).
 Keep foreign keys, constraints, and triggers unless a concrete change improves
 correctness.
 
-**Writes (D132):** official products use core operations. SQLite stays readable. Triggers
+**Writes (D154):** official products use core operations. SQLite stays readable. Triggers
 still enforce the two-tier wall. Third parties may still open the file with SQLite (D116),
 but the project no longer promises that someone can recreate the **full revision protocol**
-using only the old direct-write recipes in `spec/sql/README.md` (**D132** narrows **D125**).
+using only the old direct-write recipes in `spec/sql/README.md` (**D154** narrows **D125**).
 
 No opaque `execute(JSON)` API.
 
@@ -185,7 +185,7 @@ for synthetic regressions in the build.
 | Item | Notes |
 |---|---|
 | Inventory and coverage tables | This appendix |
-| D130–D132 and guidance | `decisions.md`, `AGENTS.md`, `progress.md` |
+| D152–D154 and guidance | `decisions.md`, `AGENTS.md`, `progress.md` |
 | SQL canonical path + packaging | Ship or embed SQL; align with §5 |
 | Behavior fixtures | `spec/conformance/` (CR5) |
 | Rust workspace | `ath-core`, `ath-node`, `ath-uniffi`, CI |
@@ -270,7 +270,7 @@ Remove only after the step above passes:
 
 ## Next task
 
-Get this plan and D130–D132 approved. Land **#25**. Then open **one build PR** that
+Get this plan and D152–D154 approved. Land **#25**. Then open **one build PR** that
 starts `ath-core` (open database, embed SQL, first binding surface) and the prerequisite
 items in §9. Public cutover waits on the iPhone simulator proof on macOS.
 
