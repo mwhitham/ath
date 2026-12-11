@@ -6,7 +6,7 @@ of the plan in [spec.md](spec.md).
 
 | Step | Deliverable | Status |
 |---|---|---|
-| 1 | Record D130–D136 and this spec | ✅ done (retroactive build-history in follow-up PR) |
+| 1 | Retrospective spec and progress (decisions stay in v1.0.0 per D144–D145) | ✅ done (follow-up PR) |
 | 2 | `ath migrate` with preview, verified backup, `--confirm-migration`, interactive open | ✅ done — implements v1.0.0 CR4 / D124 |
 | 3 | sqlite3 backup path escaping and previewed `planned_backup_path` handoff | ✅ done — D135 |
 | 4 | Interactive migrate/open confirm before backup; no backup on decline | ✅ done — D136 |

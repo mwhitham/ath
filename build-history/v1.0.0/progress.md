@@ -64,9 +64,20 @@ The long-form sequence is in
 | CR8 | Add internal workspace boundaries, `CORE_API_VERSION` 1.0.0, explicit public exports, and API deprecation checks | pending |
 | CR9 | Verify the packed v1 tarball contains every promised schema, SQL, conformance, community, and Skill file | pending |
 
-CR1 and CR2 change the unreleased v1 schema. They must finish before v1.0.0 is
-published to npm. Release steps 11 and 12 remain blocked until CR1–CR9 and the
-cross-platform part of step 10 pass.
+npm `athleticstandard@1.0.0` is published on the registry. `main` carries npm
+`1.1.0` code (D130) for the next publish while `athleticstandard_version` stays
+`1.0.0`. That work includes SQL schema 2 migrate and repair, provider-encoding
+repair, durable export, Oura member-portal CSV, `ath repair`, default model path
+beside the database, structured log envelope, and docs. D144–D145 place continuous
+decisions for that npm track in this folder's `decisions.md` (D130 onward). A
+supplementary retrospective spec for merged pull request #25 is in
+[v1.1.0/spec.md](../v1.1.0/spec.md) and [v1.1.0/progress.md](../v1.1.0/progress.md).
 
-npm `athleticstandard@1.0.0` is published. The 1.1.0 package release on the same
-format is tracked in [v1.1.0/progress.md](../v1.1.0/progress.md).
+Release step 10 cross-platform CI is wired to `v*` tags and `workflow_dispatch`
+(D141). D146 records that the pre-1.0.0 workflow trigger never ran before npm
+`1.0.0` shipped. Step 12 (npm publish of `1.1.0`) stays open until review
+finishes. PR #33 adds read-only CLI opens without WAL, `ath repair --from-revision`,
+safe export staging cleanup, and migrate-only `user_version` recovery.
+
+Remaining contribution-readiness steps continue on later package versions of the same
+format.

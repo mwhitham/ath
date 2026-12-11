@@ -1,15 +1,17 @@
 # Athletic Standard v1.1.0 — Package Release Specification
 
-Status: shipped in [pull request #25](https://github.com/mwhitham/ath/pull/25) (npm
-`athleticstandard@1.1.0`, merged 2026-10-23).
+Status: retrospective record for [pull request #25](https://github.com/mwhitham/ath/pull/25)
+(merged 2026-10-23). Normative decisions and later 1.1.0 npm work live under
+[v1.0.0](../v1.0.0/decisions.md) (D130 onward; folder naming in D144–D145). This
+file describes what #25 shipped at merge time; `main` may have added schema 2,
+`ath repair`, and Oura fixes afterward.
 
-This plan does not change `athleticstandard_version`, `sql_schema_version`, or the
-generated JSON Schema under `schema/1.0.0/`. It ships tooling and documentation fixes
-on top of the approved [v1.0.0 SQLite build plan](../v1.0.0/spec.md).
+This plan does not change `athleticstandard_version` or the public v1 record schema.
+It documents tooling and documentation fixes on top of the approved
+[v1.0.0 SQLite build plan](../v1.0.0/spec.md).
 
-Decisions for this release are D130 onward in [decisions.md](decisions.md). D124 in
-v1.0.0 already required preview, backup, and confirmation for SQL migrations; this
-release implements contribution-readiness step CR4.
+D124 in v1.0.0 already required preview, backup, and confirmation for SQL migrations;
+#25 implemented contribution-readiness step CR4 for that baseline.
 
 ## 0. Why this version exists
 
