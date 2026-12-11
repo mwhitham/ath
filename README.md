@@ -14,7 +14,27 @@ Athletic Standard keeps measured records separate from athlete reports. A measur
 record must name its source. An athlete report cannot name one. Sources also remain
 separate when two devices measure the same quantity.
 
-Not an app, not a coach, not medical advice.
+Not an app, not a coach, not medical advice. The record and its tool skill describe
+what the data shows. Training advice comes only from an optional coaching skill that
+the athlete installs, and it is saved as an authored record.
+
+## Agent skills
+
+The `ath` executable carries three kinds of [Agent Skills](https://agentskills.io):
+
+| Kind | Skills | What it does |
+|---|---|---|
+| Tool | `athletic-standard` | Finds, reads, logs, imports, and exports records. |
+| Calculation | 24 skills, such as `hrv-change`, `sleep-regularity`, `training-load-effort`, and `hyrox-race-splits` | Runs one reproducible calculation and states its method and limits. |
+| Coaching | `crossfit`, `hyrox` | Assesses, plans, adapts, and reviews training for one sport. |
+
+`ath init` installs the tool and calculation skills into `.agents/skills/`.
+Coaching skills are installed only when named: `ath skill install hyrox`.
+[`docs/skills.md`](docs/skills.md) lists every skill and what was verified.
+
+Every skill runs `ath`. A skill installed another way, such as with the skills CLI,
+needs `ath` installed too (see [Install](#install)). Each skill tells the agent how to
+check for `ath`, and to ask before installing it.
 
 ## Security
 
@@ -25,17 +45,33 @@ Anyone who can read the database file can read the athlete record.
 
 ## Install
 
-Athletic Standard needs Node.js 20 or newer.
+`ath` is one native executable. It runs on Linux x64, macOS arm64, and Windows x64.
+Local use needs no Node.js, compiler, `sqlite3` program, service, or account.
+
+With Node.js 22 or newer, install it from npm:
 
 ```sh
 npm install -g athleticstandard
 ```
 
-This installs the `ath` command. `npx athleticstandard` can be used instead of a
+The package holds the prebuilt executable for each supported system. Installing it
+downloads and compiles nothing. `npx athleticstandard` can be used instead of a
 global install.
 
-Run `ath --update` to update the package. Run `ath skill install` to refresh the
-local agent skill without updating the package.
+Without Node.js, download the archive for your system from the
+[releases page](https://github.com/mwhitham/ath/releases), and put the `ath`
+executable on your `PATH`. The executable carries the agent skills and mapping files.
+
+Run `ath --update` to update. An npm, pnpm, or bun global install updates through the
+same package manager. An archive install prints the steps to replace the executable.
+Versions before 0.4.3 have no `--update`; run `npm install -g athleticstandard@latest`.
+After updating from 0.x or 1.x, run `ath skill install` in each folder with agent
+skills ([upgrading to 2.1.2](docs/upgrading-to-2-1-2.md)).
+Run `ath skill install` to refresh the local agent skills without updating `ath`. It
+updates a calculation skill you never edited and keeps one you edited.
+
+To build from source, install the Rust toolchain named in `rust-toolchain.toml` and
+run `cargo build --release`. The executable is `target/release/ath`.
 
 TypeScript and JavaScript callers can import the public parts directly:
 
@@ -50,6 +86,35 @@ The JSON schemas are exported as `athleticstandard/json-schema`,
 `athleticstandard/skill`. The retired prerelease JSON runtime is not part of the v1
 package API.
 
+A program that works with a record on an `ath-host` server uses `connectHost` from
+`athleticstandard`. It takes the host's address and the signed-in person's access
+token. The host checks that person's grants on every request. The program never
+receives a database credential, and `openDatabase` still refuses database URLs.
+[`examples/host-starter/`](examples/host-starter/) runs a coach's steps with it.
+[`examples/host-mcp/`](examples/host-mcp/) is a small MCP server that reads workout
+summaries and adds coaching notes with it.
+
+## Upgrade a database
+
+A database from version 1.0.0, 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, or 3.0.0 upgrades with
+`ath migrate`. The command shows a preview first. It makes a verified backup with SQLite's own backup
+interface before the first schema write. Opening a database never migrates it without
+confirmation. To go back, restore the backup; it does not contain work recorded after
+it was made. [`docs/upgrading-to-2-1-2.md`](docs/upgrading-to-2-1-2.md) lists what
+2.1.2 changes, including the repaired calculation methods.
+[`docs/upgrading-to-2-1-1.md`](docs/upgrading-to-2-1-1.md) covers the 2.1.1 rebuild.
+[`docs/upgrading-to-3-0-0.md`](docs/upgrading-to-3-0-0.md) covers 3.0.0. A 3.0.0
+database moves to 3.1.0 with one step that records the version and changes no table.
+A 3.1.0 database moves to 3.2.0 with step 10, which also moves the routes stored
+inside workouts into position recordings;
+[`docs/upgrading-to-3-2-0.md`](docs/upgrading-to-3-2-0.md) covers 3.2.0.
+
+When typed-table columns disagree with the current revision in meaning (for example
+after direct SQL edits), run `ath repair -y --from-revision
+--confirm-revision-align <database-id>` after reviewing the preview. Each attempt
+writes a new `.repair-backup.*.sqlite` file beside the database; failed attempts
+leave that file in place for restore.
+
 ## Create a database
 
 ```sh
@@ -63,8 +128,8 @@ ath init
 definitions. Pass `--timezone America/Chicago` to set the default IANA timezone for
 calendar calculations.
 
-The command installs the agent skill into `.agents/skills/` and supported agent
-folders already present. Pass `--no-skill` to skip that step.
+The command installs the tool and calculation skills into `.agents/skills/` and
+supported agent folders already present. Pass `--no-skill` to skip that step.
 
 Use an empty database only as the destination for a complete v1 restore:
 
@@ -79,8 +144,9 @@ The old npm package remains available for reading those files.
 
 ## Import provider data
 
-`ath import` reads Apple Health, WHOOP, Oura, and complete Athletic Standard v1
-packages. The first run is always a preview:
+`ath import` reads Apple Health, WHOOP, Oura, Garmin, and Strava exports, GPX and FIT
+files, and complete Athletic Standard v1 packages. A FIT file keeps every reading
+the device took, as device recordings beside the workout. The first run is always a preview:
 
 ```sh
 ath import ~/Downloads/apple_health_export.zip
@@ -98,6 +164,18 @@ ath import ~/Downloads/apple_health_export.zip --yes
 Provider rows use route-specific import keys. Importing unchanged data reports a
 match. Changed data with the same key creates a new revision of the existing
 record. It does not create a second record.
+
+A JSON file from Open Wearables or Junction is read through a mapping file:
+
+```sh
+ath import ~/Downloads/open-wearables.json --mapping open-wearables
+ath import ~/Downloads/open-wearables.json --mapping open-wearables --yes
+```
+
+The mapping file lists their field and our field. A mapped field becomes the typed
+value. Every other field stays under the name it arrived with. The result lists
+each object that was left out and why. The shipped files are in
+[`mappings/`](mappings/). A person can add one in `.agents/mappings/`.
 
 When a v1 package conflicts with local history, the preview creates a temporary
 conflict set:
@@ -262,7 +340,13 @@ WHOOP cycle, or Apple activity-summary day stored on each record. It never relab
 that period as a midnight-to-midnight calendar day.
 
 Results name their method, sources, input revisions, exclusions, range, and timezone
-or provider period when one was used. A receipt lists at most 1,000 input revisions
+or provider period when one was used. Receipts are `ath-runtime-v2`: a baseline adds
+a daily-mean summary when a time zone is known, a trend adds its standard error, and a
+correlation needs at least three paired days.
+
+`ath apply <calculation> --record <id>` runs one calculation skill on one record,
+such as `hrv-change` or `sleep-regularity`. Each skill's `SKILL.md` states its
+method and holds a worked example that the test suite runs. A receipt lists at most 1,000 input revisions
 and says when that list was shortened. Arithmetic refuses more than 100,000 inputs
 until the request is narrowed. It never calculates from a silently shortened input
 set. Sources are not pooled. Manual sources are excluded.
@@ -282,7 +366,7 @@ An exported directory contains:
 athlete-backup/
   athlete.ath.json
   series/
-    <source-id>-<quantity>.ath-series.json
+    <source-id>-<quantity>-000001.ath-series.json
   attachments/
     <stored attachment files>
   export-manifest.json
@@ -291,8 +375,10 @@ athlete-backup/
 `athlete.ath.json` contains every current non-sample record, every retained
 non-sample revision, normal deletions, erasure markers, provider import keys, and
 references to generated sample files. Each generated sample file contains current
-sample records and their history. The manifest lists file hashes, byte counts,
-record counts, the source database ID, and the database revision.
+sample records and their history. A large source-and-quantity group is split
+across numbered files. The main document lists them in `measurement_series_files`.
+The manifest lists file hashes, byte counts, record counts, the source database
+ID, and the database revision.
 
 The export time is absent by default. Two exports from the same database revision
 with the same options are byte-identical. Pass a fixed `--exported-at` value only
@@ -300,6 +386,32 @@ when the manifest needs one.
 
 Importing an exported package is explicit and uses the same preview-then-`--yes`
 workflow as a provider import.
+
+## Share a record through a host
+
+Local use needs no host. A host lets a coach read workout summaries and add notes
+and programming while the athlete's device is off. `ath-host` is a separate, optional
+program that serves many athletes' records over HTTPS. The athlete grants each coach,
+through a named app, only the permissions the athlete chooses, and can revoke them.
+The athlete can export the complete record at any time, and it opens in ordinary
+`ath`.
+
+[`docs/hosting.md`](docs/hosting.md) explains how to run a host and how apps call it.
+`ath-host` is not in the release archives or the npm package. Build it from source.
+
+## Build an app
+
+iPhone and Android apps use the same Rust library as `ath`, so they get the same
+record checks, messages, calculations, and file handling. Every record type and every
+calculation answer is a Swift and a Kotlin type.
+
+- **iPhone:** add the Swift package `https://github.com/mwhitham/ath` by version.
+- **Android:** add `ai.athleticstandard:athleticstandard` from Maven Central.
+
+[`mobile/README.md`](mobile/README.md) walks through building an app, from choosing
+where the athlete's data lives to shipping it. The [Swift guide](mobile/swift/README.md)
+and the [Android guide](mobile/android/README.md) show the calls, with code from
+tested example apps that are starting points for your own.
 
 ## Predict and grade
 
@@ -343,14 +455,21 @@ It does not change athlete data.
 Every logical record has a stable UUIDv7 ID and numbered revisions. A correction
 keeps the ID. Evidence names both the record ID and revision.
 
-The format defines 23 record types for profile data, sources, measurements,
+The format defines 29 record types for profile data, sources, measurements,
 sessions, athlete reports, nutrition, attachments, benchmarks, predictions, plans,
-goals, and saved authored work. [`SPEC.md`](SPEC.md) is the public field reference.
-The generated v1 JSON Schemas are in [`schema/1.0.0/`](schema/1.0.0/).
+goals, intensity references, events, approvals, and saved authored work and calculation results. [`SPEC.md`](SPEC.md) is the public field reference.
+The generated JSON Schemas are in [`schema/3.2.0/`](schema/3.2.0/). The published
+2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, and 3.0.0 schemas stay in
+[`schema/2.0.0/`](schema/2.0.0/), [`schema/2.1.0/`](schema/2.1.0/),
+[`schema/2.1.1/`](schema/2.1.1/), [`schema/2.1.2/`](schema/2.1.2/),
+[`schema/2.1.3/`](schema/2.1.3/), and [`schema/3.0.0/`](schema/3.0.0/).
+
+How the code is organized, and the path of one import and one correction to disk, is
+in [`docs/architecture.md`](docs/architecture.md).
 
 Provider data research is in
 [`docs/connections.md`](docs/connections.md). The installed agent instructions are
-in [`skill/`](skill/).
+in [`skills/`](skills/).
 
 ## License
 

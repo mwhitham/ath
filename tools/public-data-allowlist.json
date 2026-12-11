@@ -1,0 +1,417 @@
+{
+  "description": "Health-shaped files that may be tracked in Git. Each entry is invented test data whose exact contents were reviewed. A changed hash is a prompt for another review, not proof of origin. tests/public_data.rs enforces this list.",
+  "fixtures": [
+    {
+      "path": "examples/demo-athlete/athlete.ath.sqlite",
+      "sha256": "a9dc71b95593eaed37557a6d5ae93793d6a523a3a21b3fe2e577696833fdb476"
+    },
+    {
+      "path": "examples/demo-athlete/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png",
+      "sha256": "d3fe8e599fb1deea9821063c744434802875c26cceeb9f2d55e8566b15a012f4"
+    },
+    {
+      "path": "tests/fixtures/version-0-4-3/athlete.ath.json",
+      "sha256": "7a77fce18b600950cae51e745141f79d1aa14e5f6864847b99c560265a78fb27"
+    },
+    {
+      "path": "tests/fixtures/version-2-1-0/athlete.ath.sqlite",
+      "sha256": "5e8aff5b38ceb31db1457e0f8085bd8b8f1b675838e10bfd28af9769ca6eaef0"
+    },
+    {
+      "path": "tests/fixtures/version-2-1-0/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png",
+      "sha256": "d3fe8e599fb1deea9821063c744434802875c26cceeb9f2d55e8566b15a012f4"
+    },
+    {
+      "path": "tests/fixtures/exports/apple/export.xml",
+      "sha256": "fbb3b4f8ee38f575f32387dc48b5d695caaf76f7de16d920659a1617efae7fcf"
+    },
+    {
+      "path": "tests/fixtures/exports/apple/electrocardiograms/ecg_2026-08-07.csv",
+      "sha256": "f87620e6816813d01e743c5476d823373556ea3c58523161cb4ebceb0a05e409"
+    },
+    {
+      "path": "tests/fixtures/exports/apple/electrocardiograms/ecg_2026-08-09.csv",
+      "sha256": "32768721c3d8a1433f598b36370e9670ce6119fb3a53ee63c8cf73c7182e95a9"
+    },
+    {
+      "path": "tests/fixtures/exports/apple/workout-routes/route_2026-08-09_7.00pm.gpx",
+      "sha256": "8033b604f2bdb46358a7541ad462c9b9d851f315df6f1d1024698800b53e3f52"
+    },
+    {
+      "path": "tests/fixtures/exports/apple-inline-route/export.xml",
+      "sha256": "71cede6f4c1d0cfc6ba6679dd13ecec0836bd0adc8987034081464bf225c8694"
+    },
+    {
+      "path": "tests/fixtures/exports/apple-file-reference/export.xml",
+      "sha256": "0c70458d07b4e4488150cc21938dbc78aaef4e8750a39358970d429c8209bc4e"
+    },
+    {
+      "path": "tests/fixtures/exports/apple-file-reference/workout-routes/route_2026-06-14.gpx",
+      "sha256": "4949d8e93334168e338c047326c5a92b306b91bfba0c9470ed9abbc112ed1783"
+    },
+    {
+      "path": "tests/fixtures/exports/apple-route-mismatch/export.xml",
+      "sha256": "b0ac36381caf3d3800e0df5da83329461a09ae5ff906de0e8d97cf9940371566"
+    },
+    {
+      "path": "tests/fixtures/exports/apple-route-mismatch/workout-routes/route_2026-07-01.gpx",
+      "sha256": "43a93e08ab27c5c9af042792222645bad71b51dd2d2c626a2865a46ae0e71e51"
+    },
+    {
+      "path": "tests/fixtures/exports/apple-route-mismatch/workout-routes/route_2026-08-02.gpx",
+      "sha256": "ac808246bf3e6535f1aef14fe091b514948a0bfaa642b1b9cfa00b13cb1af2a7"
+    },
+    {
+      "path": "tests/fixtures/exports/oura/oura_daily_readiness.csv",
+      "sha256": "f096e2cf7bd4cbea7fb9b9e181c8f55540632f7e0299501ed380e150fb6fbe42"
+    },
+    {
+      "path": "tests/fixtures/exports/oura/oura_sleep.csv",
+      "sha256": "ed59f11d1bb995278882238e26eea72830a114be67d74b2d223f96c8bfe6fb1b"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-member-portal/member-portal-dailyreadiness.csv",
+      "sha256": "1bf215c48dd4b8fc433d6e63dd067c1d905e373a4ce5f1a02c5ed990daaed0e8"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-member-portal/member-portal-dailysleep.csv",
+      "sha256": "b9ba34447d2aeb8fb9bd66a3dd90fdf9346aab4c516182578e4ebbad8ae105d0"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-spo2/oura_sleep_spo2_flat.csv",
+      "sha256": "3e7aaefc6b60bca8f9120bb60020aa61f15c3b989c80848935d6bac0e4429ce7"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-spo2/oura_sleep_spo2_json.csv",
+      "sha256": "949053c0c1503dbabd6773acd2813888c9d9ff360588fca2e253443476632902"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-offset/sleep.csv",
+      "sha256": "da6d0e3e3a6a36759c652fa9bda6e8e93f8673e2a3777cc2f96f70f7f17bdd23"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-portal/dailyreadiness.csv",
+      "sha256": "1bf215c48dd4b8fc433d6e63dd067c1d905e373a4ce5f1a02c5ed990daaed0e8"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-portal/dailysleep.csv",
+      "sha256": "b9ba34447d2aeb8fb9bd66a3dd90fdf9346aab4c516182578e4ebbad8ae105d0"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-portal/dailyactivity.csv",
+      "sha256": "d6ba261d94ccc36bce98d959ea17339b39f2642e241f584d0fdb8be18a6abc62"
+    },
+    {
+      "path": "tests/fixtures/npm-100-encoding/athlete.ath.sqlite",
+      "sha256": "8469f3dfe29768f78b86c4d23e641b5070fd78683b77a7d342925ddc1b81a075"
+    },
+    {
+      "path": "tests/fixtures/exports/whoop/journal_entries.csv",
+      "sha256": "db60258f8c69f115afe427fdc442e6c97c85b9cc96b3d086e5aabc52157701d9"
+    },
+    {
+      "path": "tests/fixtures/exports/whoop/physiological_cycles.csv",
+      "sha256": "e5d0ea4de8c24ac4c9b7fd9795be62c038170f37f6b0c6be51b1ba367b8fb356"
+    },
+    {
+      "path": "tests/fixtures/exports/whoop/sleeps.csv",
+      "sha256": "eb5825dea3f3c26bffb84281f4bac52daa410dd6dcba08cbd9a92442f531229c"
+    },
+    {
+      "path": "tests/fixtures/exports/garmin/park-loop.json",
+      "sha256": "1a9a4204bfa965710d21f9bf96649e7817f0b71c56f1aa781a82d861d4a96c66"
+    },
+    {
+      "path": "tests/fixtures/exports/garmin/namespaced-hr.gpx",
+      "sha256": "28d5cc560941591c25d7f35ef5324d6f53ced34b5ac8342fbe4a9c935dbd86d2"
+    },
+    {
+      "path": "tests/fixtures/exports/garmin/synthetic-position.fit",
+      "sha256": "7f30c8def4390278e9aebe8cf387e5e14b41a8c3d8d50f932b09e742f22c6851"
+    },
+    {
+      "path": "tests/fixtures/exports/strava/activities.csv",
+      "sha256": "9e23b604846202e075658f771bbef4fe433c694cf660d177f286b05e2acb44a7"
+    },
+    {
+      "path": "tests/fixtures/exports/strava/activities/river.gpx",
+      "sha256": "b9708c7f22afda4fa8b18247a27459722e87a0e731f01c171960058c83cc2fdd"
+    },
+    {
+      "path": "tests/fixtures/exports/whoop/workouts.csv",
+      "sha256": "4cb6248df5443456996386a02325e0d21532d4251bfa5649c02ea0ca0d4c4ce1"
+    },
+    {
+      "path": "tests/fixtures/exports/open-wearables/summaries.json",
+      "sha256": "2fa1da0408d0235421e34d12cd2f97abff73db6c94e8df7397d91c2c40b0cb0f"
+    },
+    {
+      "path": "tests/fixtures/exports/open-wearables/page-raw.json",
+      "sha256": "f2d1b386326ecb23ae9fc1728bd0ae743408526feb5b7b55df83739e201dde63"
+    },
+    {
+      "path": "tests/fixtures/exports/open-wearables/page-workouts.json",
+      "sha256": "1e6a6789b40772efffc4d451ba90a940e215589bd4699e4197e9b8666eaf5a35"
+    },
+    {
+      "path": "tests/fixtures/exports/open-wearables/page-sleep.json",
+      "sha256": "af309b90d8b7bb11220f5e53fe17db387fa35b841f36f0303a310547f8360d6a"
+    },
+    {
+      "path": "tests/fixtures/exports/open-wearables/page-null-resolution.json",
+      "sha256": "56ece15dfd869094cc8139f57402d545900e716b8a6e155dec90e663dd7e70df"
+    },
+    {
+      "path": "tests/fixtures/exports/open-wearables/page-5min.json",
+      "sha256": "4e18d5e11e87d11f47fb52fee1ed7830ce64230c832598da853d3d69d2f523cb"
+    },
+    {
+      "path": "tests/fixtures/exports/open-wearables/page-empty.json",
+      "sha256": "bd7cdc097685a02928d8634934476d250b1a8d8f188a7448fdedb831db8e64af"
+    },
+    {
+      "path": "tests/fixtures/exports/junction/summaries.json",
+      "sha256": "4c358aa546987cd2b019bec7d9bf5759a159c10f1ab3d39f27b0b2ca2a0a2b76"
+    },
+    {
+      "path": "tests/fixtures/version-2-0-0/database.ath.sqlite",
+      "sha256": "442e9a966711660c2a03d701b5de2c55479a78330702083a3a67a182992a7856"
+    },
+    {
+      "path": "tests/fixtures/version-2-0-0/package/athlete.ath.json",
+      "sha256": "bc7ffe0c63d2d74be15beb6aba2d51b7d386965003884b7740f0f0a06b7a374f"
+    },
+    {
+      "path": "tests/fixtures/version-2-0-0/package/export-manifest.json",
+      "sha256": "7166e5e381d4b269297afe4301e4a9571d3cffbcd022b21bfb2fa682e3aa69db"
+    },
+    {
+      "path": "tests/fixtures/version-2-0-0/package/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png",
+      "sha256": "d3fe8e599fb1deea9821063c744434802875c26cceeb9f2d55e8566b15a012f4"
+    },
+    {
+      "path": "tests/fixtures/version-2-0-0/package/series/01890f3e-e7d3-7cc0-88c8-000000000003-heart_rate-000001.ath-series.json",
+      "sha256": "2099f0bf78f680ddd168b2bd1a5a30e1fea3758e6699a12075c1ef712b985924"
+    },
+    {
+      "path": "tests/vectors/model/AthleteActor.json",
+      "sha256": "bfaba24cedbcefaf8c476d94a1d0ebb75062ccb96f8218d64ff8053a61aa7442"
+    },
+    {
+      "path": "tests/vectors/model/AthleteProfileData.json",
+      "sha256": "2ae57b2317f83a027faff5801a41cc24a33b5810266c9085ec28487bf846be72"
+    },
+    {
+      "path": "tests/vectors/model/AthleteProfileRecord.json",
+      "sha256": "1758ddfbab762d99196deb8c3361fff24114c193e5690a1fd6bb9a023c14bdfd"
+    },
+    {
+      "path": "tests/vectors/model/AthleteProfileRevision.json",
+      "sha256": "f726414d7a6d07f3648c6b8d87be2062cd56f4296c545e5cb41b239a8380f430"
+    },
+    {
+      "path": "tests/vectors/model/AthleteReportData.json",
+      "sha256": "7f65e729742c6740ae9a73ffdce20d3fa65de070b66088c01d05f3010d8b9033"
+    },
+    {
+      "path": "tests/vectors/model/AthleteReportRecord.json",
+      "sha256": "8077b5ae17a5e7265d64fe734a1f5f999886444435ab738a172c46e11060fb80"
+    },
+    {
+      "path": "tests/vectors/model/AthleteReportRevision.json",
+      "sha256": "ed864b537f3dba20013a774667ad83d127542f5abd761e163a7fa5c1503a78d6"
+    },
+    {
+      "path": "tests/vectors/model/AthleteReportType.json",
+      "sha256": "c1ccdeed66434b92a74e86841891d92074f061b842d2887d516e6501b21859e5"
+    },
+    {
+      "path": "tests/vectors/model/ExportManifest.json",
+      "sha256": "b5924cfb50f77300ba95b55712973ad115957885462e6f70dd5f82ad6551c598"
+    },
+    {
+      "path": "tests/golden/routes/invented-refusal-athlete-maximum.json",
+      "sha256": "e1d945a461f9520d19c1fd68b3dd95f7b8c7ef041b6a2e0ced2f19df7533f67f"
+    },
+    {
+      "path": "mobile/android/athleticstandard/src/androidTest/AndroidManifest.xml",
+      "sha256": "1759f077b1ba559d4d0d88e126c334d50feaac8876184ffae9189116e55592e0"
+    },
+    {
+      "path": "mobile/android/athleticstandard/src/main/AndroidManifest.xml",
+      "sha256": "c8fe08b06e479efc7e3d00476fffe693a3e943e2b874b3c6a1ba5156fc180751"
+    },
+    {
+      "path": "mobile/android/example/app/src/main/AndroidManifest.xml",
+      "sha256": "7dbe9a251f12b91cb83281eb0dbaf6156a9306af57c6b120213b735a3b8f39e1"
+    },
+    {
+      "path": "mobile/android/example/app/src/main/res/values/strings.xml",
+      "sha256": "253b00c595747bc93f8de98e9b618bcc36a67742c368129523a22c71f5b41cae"
+    },
+    {
+      "path": "mobile/android/example/app/src/main/res/xml/network_security_config.xml",
+      "sha256": "6046c8e28ecf4a1ec69097368769600506b61ff0cdf2005f0c907dc244ce49a8"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/garmin/activities.json",
+      "sha256": "c808ff60f622db69a8c0a24380a045d3375c43286815f6a3c23603e464cc0928"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/garmin/daily.json",
+      "sha256": "e34192815d5e23f089c87152f086e0dad1d1f5be834b22223496a10f31d77bbe"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/garmin/hrv.json",
+      "sha256": "ffdd10fc5755c36bfeed4e597da3d51f1ecb180db7812e10111be7f9fbe19aad"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/garmin/sleep.json",
+      "sha256": "da074bd0cae8bc1b11b7fdb7112776a2cf546a4fbd978296d9dc0716083c39cc"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/garmin/stress.json",
+      "sha256": "02132753c7798ca4fa2dc13bde0e89a1361c3a0355f9ed43bfab811cc3172e52"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/google/body.json",
+      "sha256": "184a665a342a800a685a57d67d1091bd967aa23ac1cbe14befba9d67a42688ba"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/google/daily_activity.json",
+      "sha256": "e74dc4b2d1904fa86d6e14fcb4c757676cdb371af617b1aea4ffc505d85971b9"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/google/daily_heart.json",
+      "sha256": "8d998799ccd20adabb3c45cc8011f39f32147fb061427a0299aa24fd86ea9eb7"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/google/exercise.json",
+      "sha256": "11309f9d8133e419805200b4b2141f4f15708589c313072f1a20e15e3315d7a0"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/google/hrv.json",
+      "sha256": "d1e116f98235b0c1ba419f10ce4bcc94d45fffaa84ba3b2dfe63403fe4d6cdbe"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/google/sleep.json",
+      "sha256": "897d24dac363514e232d1f581d62e0e393804abeed7afd69f43ba230cf4a5c95"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/google/vitals.json",
+      "sha256": "f030cae290444ba4fca94bd3c8b7ab9f3a07541325453ec2668e15e3f016ee5c"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/polar/activity.json",
+      "sha256": "ae52be181dad85adf55bf951d451a34019ac5e1802ea2c3aa0e451bf2560d996"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/polar/cardio_load.json",
+      "sha256": "d58399cd895b57f4bccb49ed142a7cc5ff467cc3c5af47c5baebe2f0cea681f8"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/polar/exercises.json",
+      "sha256": "5cdfbda9186acb87e835a30ab5a1b65ac3698616ceb0b5ef86ac9fe664c61ba2"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/polar/nightly_recharge.json",
+      "sha256": "b437227be29b17724fb9a9c34511262db3e5d991e1dd3356ed77fe79c75ccf0a"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/polar/physical_info.json",
+      "sha256": "5d5f07b5aa356607a47f7fbe0cd8ac2e695baafdd0559ca957ec6a0f8c986894"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/polar/sleep.json",
+      "sha256": "b0b7462fc977fe889206ae9c36805cdcd919e847b6bb95d7700900db641c5292"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/ultrahuman/metrics.json",
+      "sha256": "a0b921445ee81de1f4b9d3648249486a0268d6e803991510a9402e186ede94c2"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/whoop/body.json",
+      "sha256": "dcdf3499bca930b0a5d33b4eaa27b14b7d5dcb0f9c7e3597993249eaf016475b"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/whoop/cycles.json",
+      "sha256": "ba25ac8c8be134456528bc5069e788db3519e5728c29947ef3de900761e9a4d2"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/whoop/recovery.json",
+      "sha256": "a21446d2e3ec11cc2ec9471533367c3c638795f3bbb6a23dd9743604399ead15"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/whoop/sleep.json",
+      "sha256": "f0f9726b11aa9fced60b46649ba232f97340dcf89dce0890eae11a1c1ac19b4a"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/whoop/workouts.json",
+      "sha256": "556c500e5bd0c5bf00daecb09cb992c59ebe28877c2a87d4898bc62a5932fe5f"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/withings/activity.json",
+      "sha256": "8e797ebd53cc76b89169d06ec11e57242840eca300a2e115a7d49a7c57a00c3b"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/withings/measures.json",
+      "sha256": "b2fca76f7c3d186702f1213bbd8bdcb4fe9f4fa4fdd8682215ad36e5ae0177ce"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/withings/sleep.json",
+      "sha256": "acec8f13574c90f8a3b46656d3ec394defe264c7075702b898460ceae753da93"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/withings/sleep_hrv.json",
+      "sha256": "420ae09ca5c053212a5cebe7d7e6d6d4ac25589f9800cafe84ed72aa40ac287a"
+    },
+    {
+      "path": "tests/fixtures/exports/connect/withings/workouts.json",
+      "sha256": "9e8a948430593972b6701b66caf7d8ae331821c5c002ff42c86119146ac362ad"
+    },
+    {
+      "path": "tests/golden/connect/garmin-route.json",
+      "sha256": "1893ca25fa8c1253f7a651dca26629efb199db32ea3a804d7cfe6892495d3430"
+    },
+    {
+      "path": "tests/golden/connect/polar-route.json",
+      "sha256": "4302e2f131b39183aeede5255d6a068f0cfe7af62f7bc931e3a06ca3fd506b9e"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailycardiovascularage.csv",
+      "sha256": "05dca27f8d01a2ab8a08e5b615e2c0edddcbe3f81b69f0b41e31fd4167e03532"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailyreadiness.csv",
+      "sha256": "623f152ce0ba50a1f403da226ed90d28334cb4b17a572cbd70acaa579410533c"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailyresilience.csv",
+      "sha256": "6846beb65dafeb003bdf62c7f804b2fd1ad4d9731a665744c73dead9c20a7e40"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailysleep.csv",
+      "sha256": "63f4a5c4d546cef99c2e848778450cd8a84625ae306177406216273efa657ddb"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/dailyspo2.csv",
+      "sha256": "b81055586724eb10596ec03761cee04b162436e070ddba2e535764d3902c8eba"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/heartrate.csv",
+      "sha256": "160a144fcd1547d99d3a95ddf4bf871dab293bb65196e47ca349c4fbaa9f129b"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/sleepmodel.csv",
+      "sha256": "8caef716bf93d5e7a9c1bf4b21bbd83cfaeff227856dd49b38bdf4b943fd673d"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/temperature.csv",
+      "sha256": "ceac3b2ca0206240a1fe251912228a56c4011e52d8c53aed79d6bac3193d65f5"
+    },
+    {
+      "path": "tests/fixtures/exports/oura-membership/vo2max.csv",
+      "sha256": "8c59b2094addec15a0d96fa0d9e6c475c0a3783bb47fb300dcfa4033e2025701"
+    }
+  ]
+}

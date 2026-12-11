@@ -1,0 +1,6 @@
+{
+  "provider": "whoop",
+  "kind": "body",
+  "window": ["2026-08-09", "2026-08-09"],
+  "items": [{ "height_meter": 1.8, "weight_kilogram": 74.2, "max_heart_rate": 193 }]
+}

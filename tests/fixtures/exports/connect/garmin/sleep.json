@@ -1,0 +1,41 @@
+{
+  "provider": "garmin",
+  "kind": "sleep",
+  "window": ["2026-08-09", "2026-08-09"],
+  "items": [
+    {
+      "dailySleepDTO": {
+        "id": 1786240800000,
+        "calendarDate": "2026-08-09",
+        "sleepStartTimestampGMT": 1786240800000,
+        "sleepEndTimestampGMT": 1786269600000,
+        "sleepTimeSeconds": 26100,
+        "deepSleepSeconds": 5400,
+        "lightSleepSeconds": 14400,
+        "remSleepSeconds": 6300,
+        "awakeSleepSeconds": 2700,
+        "awakeCount": 2,
+        "averageRespirationValue": 13.5,
+        "avgSleepStress": 18,
+        "sleepScores": { "overall": { "value": 81, "qualifierKey": "GOOD" } }
+      },
+      "dailyNapDTOS": [
+        {
+          "napTimeSec": 1500,
+          "napStartTimestampGMT": "2026-08-09T20:10:00.0",
+          "napEndTimestampGMT": "2026-08-09T20:35:00.0",
+          "calendarDate": "2026-08-09"
+        }
+      ]
+    },
+    {
+      "dailySleepDTO": {
+        "id": 1786327200000,
+        "calendarDate": "2026-08-10",
+        "sleepStartTimestampGMT": 1786327200000,
+        "sleepEndTimestampGMT": 1786353300000,
+        "sleepTimeSeconds": 26100
+      }
+    }
+  ]
+}

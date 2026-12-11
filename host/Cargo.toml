@@ -1,0 +1,44 @@
+[package]
+name = "athleticstandard-host"
+version = "3.2.0"
+edition = "2021"
+rust-version = "1.95"
+description = "ath-host: an optional program that serves many athletes' Athletic Standard records over HTTPS"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "ath-host"
+path = "src/main.rs"
+
+[lib]
+name = "ath_host"
+path = "src/lib.rs"
+
+[dependencies]
+athleticstandard = { path = "..", features = ["changesets"] }
+axum = "0.8.9"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+libsql = { version = "0.10.0", default-features = false, features = ["remote", "tls"] }
+rusqlite = { version = "0.42", features = ["bundled"] }
+rusty-s3 = "0.12.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs"] }
+ureq = { version = "2.12", features = ["json"] }
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["v4", "v7"] }
+zip = "9"
+
+[dev-dependencies]
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+rusqlite = { version = "0.42", features = ["bundled"] }
+ureq = { version = "2.12", features = ["json"] }
+
+[lints.rust]
+# The core's model macros mark a type for the phone bindings only when the core
+# itself is built with its `uniffi` feature. Here the condition is checked in
+# this crate, which has no such feature, so the host's types are never marked.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("uniffi"))'] }

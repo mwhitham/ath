@@ -1,0 +1,28 @@
+{
+  "provider": "google",
+  "kind": "vitals",
+  "window": ["2026-08-01", "2026-08-30"],
+  "items": [
+    {
+      "dataType": "daily-respiratory-rate",
+      "dailyRespiratoryRate": { "date": { "year": 2026, "month": 8, "day": 9 }, "breathsPerMinute": 14.6 }
+    },
+    {
+      "dataType": "daily-oxygen-saturation",
+      "dailyOxygenSaturation": { "date": { "year": 2026, "month": 8, "day": 9 }, "averagePercentage": 96.2 }
+    },
+    {
+      "dataType": "daily-sleep-temperature-derivations",
+      "dailySleepTemperatureDerivations": {
+        "date": { "year": 2026, "month": 8, "day": 9 },
+        "nightlyTemperatureCelsius": 34.1,
+        "baselineTemperatureCelsius": 34.3
+      }
+    },
+    {
+      "dataType": "vo2-max",
+      "name": "users/me/dataTypes/vo2-max/dataPoints/invented-5",
+      "vo2Max": { "sampleTime": { "physicalTime": "2026-08-09T15:00:00Z", "utcOffset": "-25200s" }, "vo2Max": 46.5 }
+    }
+  ]
+}
