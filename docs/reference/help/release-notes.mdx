@@ -22,11 +22,12 @@ Most releases also ask you to upgrade your record with one command, [`ath migrat
 
 ### 3.2.1
 
-Released in December 2026. A packaging fix.
+Released in December 2026. A packaging fix, and a fix for the prompt that asks you to paste a key.
 
 - **New:** The Android library for app developers is published for the first time, at 3.2.1. Every program and package now reports version 3.2.1.
-- **Why it matters:** Android apps can add the library from Maven Central, the main store for Android libraries. The 3.2.0 Android library was never published. When it was uploaded later, Maven Central refused it, because its description file named no developers.
-- **What you need to do:** Nothing for your record. It stays at format 3.2.0 and needs no upgrade. Run `ath --update` when it suits you. App developers use 3.2.1 or later on iPhone and Android.
+- **Fixed:** On macOS and Linux, the prompt that asks you to paste a key no longer freezes. In 3.2.0 it froze in [`ath key set`](/cli/key). It also froze in [`ath connect`](/cli/connect) when it asked for a Garmin key or for your developer app's client secret, the private password of that app. What you typed did not show, Ctrl-C did nothing, and you had to close the window.
+- **Why it matters:** Android apps can add the library from Maven Central, the main store for Android libraries. The 3.2.0 Android library was never published. When it was uploaded later, Maven Central refused it, because its description file named no developers. On your own computer, you can now save a key and connect a provider from the terminal. What you paste stays hidden, and Ctrl-C cancels without saving anything.
+- **What you need to do:** Nothing for your record. It stays at format 3.2.0 and needs no upgrade. Run `ath --update` when it suits you, or now if a key prompt froze for you. App developers use 3.2.1 or later on iPhone and Android.
 
 ### 3.2.0
 

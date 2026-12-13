@@ -9,7 +9,8 @@ decisions are D364–D367 in [decisions.md](decisions.md).
 | 1 | Two version constants: the software version and the record format version (D366) | done |
 | 2 | Software version 3.2.1 in every crate, the npm package, and the Gradle files, with the install lines in the guides; record format 3.2.0 (D366) | done |
 | 3 | The developers in the Android POM, and the POM check in `stage-android.sh` (D367) | done; Gradle not run here |
-| 4 | Release from `main`, publish the Maven deployment, and run `release-mobile-packages.yml` | not started |
+| 4 | The hidden key prompt reads the standard input the command holds; Ctrl-C ends it, and the terminal settings come back | done; Linux and Windows not run here |
+| 5 | Release from `main`, publish the Maven deployment, and run `release-mobile-packages.yml` | not started |
 
 ## Step 1: two version constants
 
@@ -47,6 +48,24 @@ decisions are D364–D367 in [decisions.md](decisions.md).
 - The machine that made these changes has no Android SDK and no Java, so Gradle did
   not write the real POM here. The next branch run of Release cross-platform writes
   it and runs the check.
+
+## Step 4: the hidden key prompt
+
+- `prompt_secret` in `src/runtime/keyring.rs` takes the standard input that the
+  command holds. `Context::ask_secret` in `src/cli/runtime.rs` passes it. `ath key set`
+  and `ath connect` call `ask_secret`. The test seam `Services::prompt_secret` takes
+  the input too.
+- On macOS and Linux the prompt turns off echo and line editing with `tcsetattr`,
+  keeps the terminal's Ctrl-C signal, and catches Ctrl-C, Ctrl-Backslash, a closed
+  window, and a request to stop. The settings and the signal handlers come back when the
+  prompt ends. `libc` is a new dependency of the command line on macOS and Linux.
+- Two new tests in `tests/cli_terminal.rs` answer the prompt of `ath connect garmin`
+  and press Ctrl-C at the prompt of `ath key set vercel`. Both pass on macOS. Both
+  time out when the second lock of standard input is put back. A unit test checks
+  that an interrupted read refuses once a signal is recorded.
+- This machine runs macOS only, so the Linux build and tests did not run here. Each
+  `libc` name the prompt uses exists for Linux in libc 0.2.191, and CI tests on Linux.
+  The Windows path did not change.
 
 ## Maintainer checks
 

@@ -5,7 +5,7 @@
 //! as S14 refer to `build-history/v2.1.1/appendix/command-behavior.md`.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
@@ -79,8 +79,10 @@ pub struct Services {
     /// The gateway API roots. `None` means the published roots, or the
     /// loopback root named by [`GATEWAY_BASE_URL_VARIABLE`].
     pub gateway_endpoints: Option<GatewayEndpoints>,
-    /// Hidden input for `ath key set`.
-    pub prompt_secret: fn(&str) -> Result<String, KeyRefusal>,
+    /// Hidden input for `ath key set` and `ath connect`: the prompt, and the
+    /// standard input the command already holds. The real one reads that
+    /// input, because Rust's standard input lock cannot be taken twice.
+    pub prompt_secret: fn(&str, &mut dyn Read) -> Result<String, KeyRefusal>,
     /// The latest published version, for `ath --update`.
     pub latest_version: fn() -> Result<String, String>,
     /// Open an address in the system browser, for `ath host` sign-in.
@@ -376,6 +378,13 @@ impl Context<'_> {
             read_line(&mut *terminal)
         };
         line.map(|line| js_trim(&line).to_string())
+    }
+
+    /// Hidden input: the question on stdout, then a key typed with echo off.
+    /// It reads the standard input this command holds, never a second lock
+    /// of it.
+    pub fn ask_secret(&mut self, question: &str) -> Result<String, KeyRefusal> {
+        (self.services.prompt_secret)(question, &mut *self.io.stdin)
     }
 
     /// One line from standard input, for a question that standard input
