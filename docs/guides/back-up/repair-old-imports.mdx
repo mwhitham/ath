@@ -1,0 +1,132 @@
+---
+title: "Repair records from ATH 1.0.0 imports"
+sidebarTitle: "Repair old imports"
+description: "Fix the mismatch that ath check reports in records imported with ATH 1.0.0, using ath repair. Most records never need this."
+keywords: ["ath repair", "repair", "npm 1.0.0", "data_json does not match", "typed table", "fix record", "check errors"]
+---
+
+You need this guide only if you imported Apple Health, WHOOP, or Oura files with version 1.0.0 of ATH.FIT. The sign is that [`ath check`](/cli/check) reports `data_json does not match the current revision`. Records made only with other versions of ATH do not have this problem.
+
+ATH keeps each record twice: once in the record's history, and once in tables that make searches fast. Version 1.0.0 wrote some imported records into those tables with their fields in a different order. The values are the same, but `ath check` compares the two copies character by character, so it reports a mismatch.
+
+[`ath repair`](/cli/repair) copies the history's version into the tables.
+
+If your record still uses the 1.0.0 layout, [`ath migrate`](/cli/migrate) makes the same repair while it upgrades. [Upgrade your record](/guides/back-up/upgrade-your-record) is then the only guide you need. Use `ath repair` to fix the record without upgrading it, or when `ath check` still reports the mismatch after an upgrade.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You know how to open a terminal in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
+
+## Steps
+
+<Steps>
+  <Step title="See what ath check reports">
+    In your training folder, run:
+
+    ```bash
+    ath check
+    ```
+
+    A record from the 1.0.0 importers ends like this:
+
+    ```text
+    error  typed_table 01a1672e-2768-7dc0-8c1b-36f15fb83cae: athlete_reports.data_json does not match the current revision
+    error  typed_table 01a1672e-2768-75d2-aa1a-df8449cf73c5: nutrition_entries.data_json does not match the current revision
+    error  typed_table 01a1672e-2768-7f56-b713-98fd5754dee5: nutrition_entries.data_json does not match the current revision
+
+    /Users/you/my-training/athlete.ath.sqlite: INVALID — 133 error(s)
+    ```
+
+    Each line names one record. The record IDs and the count will be different for you.
+  </Step>
+  <Step title="Preview the repair">
+    ```bash
+    ath repair
+    ```
+
+    ATH counts what it would fix and changes nothing:
+
+    ```text
+    {
+      "file": "/Users/you/my-training/athlete.ath.sqlite",
+      "repair_candidates": 110,
+      "revision_align_candidates": 0,
+      "revision_align_record_ids": [],
+      "write_confirmed": false
+    }
+    nothing repaired; pass --yes after reviewing this preview
+    ```
+
+    `repair_candidates` counts the records whose fields are only in a different order. `revision_align_candidates` counts records whose two copies differ in meaning. It should be 0 here.
+  </Step>
+  <Step title="Apply the repair">
+    ```bash
+    ath repair --yes
+    ```
+
+    ATH makes a checked backup of the whole record first, then repairs it:
+
+    ```text
+    repaired 110 record(s); database revision 5 with verified backup at /Users/you/my-training/athlete.ath.sqlite.repair-backup.20261213T202919.605Z-1.sqlite
+    ```
+
+    The repair adds no new version to any record, so it never looks like a correction you made. To undo it, put the backup file in place of `athlete.ath.sqlite`.
+  </Step>
+  <Step title="Upgrade the record">
+    A 1.0.0 record also needs the newer layout before ATH can write to it. Follow [Upgrade your record](/guides/back-up/upgrade-your-record).
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath repair` again. It now ends with:
+
+```text
+no provider-encoding repair is required
+```
+
+After the upgrade, `ath check` ends with `valid Athletic Standard 3.2.0 database`.
+
+## When the copies differ in meaning
+
+Sometimes the two copies hold different values, not the same values in another order. This can happen after a program other than ATH edits the file. The preview then lists those records:
+
+```text
+{
+  "file": "/Users/you/my-training/athlete.ath.sqlite",
+  "repair_candidates": 0,
+  "revision_align_candidates": 1,
+  "revision_align_record_ids": [
+    "01890f3e-e7d3-7cc0-88c8-000000000018"
+  ],
+  "write_confirmed": false
+}
+nothing repaired; pass --yes after reviewing this preview
+```
+
+ATH treats the record's history as the true version. Look at each listed record with `ath records show <record-id> --history` first.
+
+If the history holds the values you want, rebuild the tables from it. `ath repair --yes` stops and names your database ID. Repeat the ID to confirm:
+
+```bash
+ath repair --yes --from-revision --confirm-revision-align 01890f3e-e7d3-7cc0-88c8-000000000001
+```
+
+```text
+repaired 0 record(s); database revision 5; aligned 1 record(s) from revision with verified backup at /Users/you/my-training/athlete.ath.sqlite.repair-backup.20261213T203856.916Z-1.sqlite
+```
+
+## What can go wrong
+
+**`ath: 1 record(s) need --from-revision and --confirm-revision-align …`.** Some records differ in meaning, not only in order. Read [When the copies differ in meaning](#when-the-copies-differ-in-meaning).
+
+**`ath: pass --confirm-revision-align … to align typed tables from the current revision`.** You used `--from-revision` without the database ID. Add `--confirm-revision-align` with the ID the message names.
+
+**`ath: Database SQL schema 1 must be upgraded to 10 before other commands can run. Run ath migrate.`** The repair worked, but the record still uses the 1.0.0 layout. Follow [Upgrade your record](/guides/back-up/upgrade-your-record).
+
+## Next steps
+
+- [Upgrade your record](/guides/back-up/upgrade-your-record)
+- [Check your record](/guides/look/check-your-record)
+- [Back up your record](/guides/back-up/back-up-your-record)

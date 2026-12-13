@@ -1,0 +1,165 @@
+---
+title: "Upgrade your record after you update ATH"
+sidebarTitle: "Upgrade your record"
+description: "Upgrade a record made by an older ATH with ath migrate: preview the plan, let ATH make a checked backup, confirm, and go back if you need to."
+keywords: ["ath migrate", "upgrade", "migration", "schema", "older version", "update ATH", "must be upgraded", "roll back"]
+---
+
+This guide upgrades a record that an older version of ATH.FIT made, so the version you have now can write to it. You need it when ATH says your record "must be upgraded".
+
+Each version of ATH stores the record in a numbered layout. When a new version changes the layout, it asks you to upgrade before it writes anything.
+
+The upgrade shows its plan first, makes a checked backup, and asks you to confirm. It takes a few seconds for most records.
+
+## Before you start
+
+- You have updated ATH. See [Keep ATH up to date](/guides/basics/keep-ath-up-to-date).
+- You know the version of ATH you used before. You need it only if you want to go back.
+- ATH makes its own backup before it changes anything. For a second backup, run [`ath export`](/cli/export) with your old version of ATH, before you update. The new version cannot export the record until it is upgraded.
+
+## Steps
+
+<Steps>
+  <Step title="See the message">
+    After an update, most commands stop with a message like this one:
+
+    ```text
+    ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.
+    ```
+
+    "SQL schema" is the layout number. This record uses layout 4, from ATH 2.1.0. ATH 3.2.1 uses layout 10.
+  </Step>
+  <Step title="Preview the upgrade">
+    In your training folder, run:
+
+    ```bash
+    ath migrate
+    ```
+
+    ATH prints the plan and changes nothing:
+
+    ```text
+    {
+      "file": "/Users/you/my-training/athlete.ath.sqlite",
+      "migration_needed": true,
+      "source_sql_schema_version": 4,
+      "target_sql_schema_version": 10,
+      "database_id": "01890f3e-e7d3-7cc0-88c8-000000000001",
+      "planned_steps": [
+        {
+          "target_sql_schema_version": 5,
+          "migration_file": "migrations/005-version-2-1-1.sql",
+          "description": "Upgrade the database to software version 2.1.1. No athlete-owned column changes. Adds internal recovery state for attachment file changes."
+        },
+        {
+          "target_sql_schema_version": 6,
+          "migration_file": "migrations/006-version-2-1-2.sql",
+          "description": "Upgrade the database to software version 2.1.2. Adds the nullable athlete_reports.workout_session_id link to a workout session. No existing row changes."
+        },
+        {
+          "target_sql_schema_version": 7,
+          "migration_file": "migrations/007-version-2-1-3.sql",
+          "description": "Upgrade the database to software version 2.1.3. No athlete-owned table or column changes. Adds internal tables for the change log, host write receipts, and the access epoch."
+        },
+        {
+          "target_sql_schema_version": 8,
+          "migration_file": "migrations/008-version-3-0-0.sql",
+          "description": "Upgrade the database to software version 3.0.0. Rebuilds the records table once so record types are rows in the new record_types table. Every record, revision, and typed row stays as it is."
+        },
+        {
+          "target_sql_schema_version": 9,
+          "migration_file": "migrations/009-version-3-1-0.sql",
+          "description": "Upgrade the database to software version 3.1.0. No table, column, or row changes. The step records the version, as step 4 did for 2.1.0."
+        },
+        {
+          "target_sql_schema_version": 10,
+          "migration_file": "migrations/010-version-3-2-0.sql",
+          "description": "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route."
+        }
+      ],
+      "planned_backup_path": "/Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T202826.592Z-1.sqlite",
+      "compatibility_effect": "The database will be upgraded in place after a verified SQLite backup. Older direct-SQL clients may need the sql_vN_* views documented for the new schema version.",
+      "write_confirmed": false
+    }
+    nothing migrated; pass --yes after reviewing this preview
+    ```
+
+    Read these lines:
+
+    - **`planned_steps`** lists each layout change, one for each version of ATH that changed the layout. The last step moves the GPS route of each workout into its own recordings, and keeps the old version of the workout in its history.
+    - **`planned_backup_path`** is where ATH will put a copy of your record before it changes anything. The name holds the date and time.
+    - **`database_id`** is the name ATH gave your record when it created it. You type it in the next step.
+  </Step>
+  <Step title="Apply the upgrade">
+    Run `ath migrate` again with `--yes`, and give it your database ID from the preview:
+
+    ```bash
+    ath migrate --yes --confirm-migration 01890f3e-e7d3-7cc0-88c8-000000000001
+    ```
+
+    You can also run `ath migrate --yes` alone. In a terminal, ATH then asks you to type the database ID.
+
+    ATH prints the plan again, makes the backup, checks it, and upgrades the record in one go. The last line says where the backup is:
+
+    ```text
+    migrated SQL schema 4 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T202837.007Z-1.sqlite
+    ```
+
+    The upgrade asks for the database ID on purpose. An older ATH cannot open an upgraded record, so ATH makes sure you meant it.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run [`ath check`](/cli/check):
+
+```bash
+ath check
+```
+
+```text
+/Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (25 records)
+```
+
+The record now uses the 3.2.0 format. Run `ath migrate` once more, and it ends with `no migration is required`. ATH 3.2.1 writes the same 3.2.0 format as ATH 3.2.0, so a 3.2.0 record never needs this step.
+
+## Go back to the older version
+
+The backup is your record exactly as it was before the upgrade. It does not hold anything you added after the upgrade.
+
+1. Install the version of ATH you used before, for example `npm install -g athleticstandard@3.0.0`. Use your own old version number.
+2. In your training folder, make a folder for the upgraded copy, so you keep it:
+
+   ```bash
+   mkdir upgraded-copy
+   ```
+
+3. Move the upgraded record into it. If files called `athlete.ath.sqlite-wal` and `athlete.ath.sqlite-shm` are there, move them too. They belong to the upgraded record.
+
+   ```bash
+   mv athlete.ath.sqlite athlete.ath.sqlite-wal athlete.ath.sqlite-shm upgraded-copy/
+   ```
+
+4. Copy the backup into place under the usual name. Use the backup name from your own output:
+
+   ```bash
+   cp athlete.ath.sqlite.migration-backup.20261213T202837.007Z-1.sqlite athlete.ath.sqlite
+   ```
+
+Your older ATH now opens the record as it was.
+
+## What can go wrong
+
+**`ath: second confirmation is required in non-interactive use; pass --confirm-migration …`.** ATH could not ask you to type the database ID, for example because an agent ran the command. Add `--confirm-migration` with the ID the message names.
+
+**`ath: second confirmation did not exactly match the database ID; nothing was migrated`.** The ID you typed is not your record's ID. Copy it from the `database_id` line of the preview, and try again.
+
+**`ath: database metadata is invalid during export`.** You tried to back up a record that is not upgraded yet. Upgrade it first, or export it with the older ATH.
+
+**`… has a typed-table mismatch that is not key-order only; run ath repair --from-revision …`.** Part of the record does not agree with its own history, so ATH stopped before it changed the record. See [Repair old imports](/guides/back-up/repair-old-imports).
+
+## Next steps
+
+- [Back up your record](/guides/back-up/back-up-your-record)
+- [Check your record](/guides/look/check-your-record)
+- [Upgrade to 3.2.0](/reference/upgrades/upgrade-to-3-2-0), which lists what changed in 3.2.0

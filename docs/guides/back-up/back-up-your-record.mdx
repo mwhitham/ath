@@ -1,0 +1,175 @@
+---
+title: "Back up your record"
+description: "Make a complete backup of your ATH record with ath export, check it, and restore it into a new, empty record when you need it."
+keywords: ["backup", "back up", "restore", "export", "ath export", "ath import", "copy my training data", "athlete.ath.json"]
+---
+
+This guide makes a complete backup of your ATH.FIT record, then shows how to restore it. A backup is a folder that holds every record, every earlier version of each record, and every attached file.
+
+Making a backup changes nothing in your record, and it takes about a minute. Keep the backup somewhere other than your computer, such as a USB drive. Then one lost or broken computer cannot take both copies.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in your training folder. See [Create your record](/guides/basics/create-your-record).
+- You can open a terminal, the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+
+## Make a backup
+
+<Steps>
+  <Step title="Open a terminal in your training folder">
+    If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Export the record to a new folder">
+    Type `ath export`, then a name for a new folder. A date in the name helps you find the newest backup later:
+
+    ```bash
+    ath export ~/ath-backup-2026-12-08
+    ```
+
+    ATH writes the folder and prints:
+
+    ```text
+    exported database revision 4 to /Users/you/ath-backup-2026-12-08
+      athlete.ath.json
+      export-manifest.json
+    ```
+
+    The first line shows the full path of the new folder, so yours names your own home folder. The database revision is a counter that goes up by one each time your record changes. This backup holds the record as it was at revision 4.
+  </Step>
+  <Step title="Copy the folder somewhere safe">
+    Copy the whole folder to a USB drive, an external disk, or a private cloud folder. Keep the files inside it as they are. Do not rename or edit them.
+
+    <Warning>
+      The backup holds all of your health data, and ATH does not encrypt it. Keep it where only you can open it.
+    </Warning>
+  </Step>
+</Steps>
+
+### What the backup holds
+
+| File or folder | What it holds |
+| --- | --- |
+| `athlete.ath.json` | Every record, with its earlier versions and the records you deleted. |
+| `series/` | Readings that arrive many times a minute, such as heart rate from a watch. |
+| `recordings/` | Device recordings, such as the power readings from a ride. |
+| `attachments/` | Photos and PDF files attached to your reports. |
+| `export-manifest.json` | A list of every file with a fingerprint, so ATH can tell if a file changed later. |
+
+A folder appears only when your record has something to put in it. A record you erased stays erased: the backup keeps only a note that it was erased, not its data.
+
+Some things stay on the computer and are not in a backup: your keys, your provider sign-ins, your scheduled pulls, and your host connection. [Move to a new computer](/guides/back-up/move-to-a-new-computer) says how to set them up again.
+
+## Check that it worked
+
+Preview an import of the backup into the record you backed up. The preview reads every file in the backup, checks each one against its fingerprint, and writes nothing:
+
+```bash
+ath import ~/ath-backup-2026-12-08
+```
+
+```text
+merge preview
+  source database:      01890f3e-e7d3-7cc0-88c8-000000000001 revision 4
+  destination database: 01890f3e-e7d3-7cc0-88c8-000000000001 revision 4
+  new records:          0
+  matching records:     30
+  changed records:      0
+  conflicts:            0
+  unrepresentable:       0
+  unknown fields:        0
+nothing written; pass --yes after reviewing this preview
+```
+
+Every record shows as matching, and none as new or changed, so the backup holds the same records as your record. The long code is the database ID, the name ATH gives your record when it creates it. Yours will be different.
+
+## Restore a backup
+
+Restore a backup into a new, empty record. An import into the record you already have adds what is missing, but it does not undo changes made after the backup.
+
+<Steps>
+  <Step title="Make a new folder and move into it">
+    ```bash
+    mkdir ~/my-training-restored
+    cd ~/my-training-restored
+    ```
+  </Step>
+  <Step title="Create an empty record">
+    `--empty` makes a record with nothing in it, not even the benchmark workouts that [`ath init`](/cli/init) usually adds. `--yes` skips the setup questions.
+
+    ```bash
+    ath init --yes --empty
+    ```
+
+    The output starts like this:
+
+    ```text
+    created /Users/you/my-training-restored/athlete.ath.sqlite
+      empty database, ready for a v1 package restore
+    ```
+
+    ATH then lists the agent skills it added to the folder. The last line suggests an import, which is the next step.
+  </Step>
+  <Step title="Preview the restore">
+    ```bash
+    ath import ~/ath-backup-2026-12-08
+    ```
+
+    ```text
+    restore preview
+      source database:      01890f3e-e7d3-7cc0-88c8-000000000001 revision 4
+      destination database: 01a27118-9fda-7609-a933-4c87564219ea revision 0
+      new records:          30
+      matching records:     0
+      changed records:      0
+      conflicts:            0
+      unrepresentable:       0
+      unknown fields:        0
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    Every record in the backup shows as new. Conflicts must be 0 before ATH writes anything.
+  </Step>
+  <Step title="Restore the records">
+    Run the same command with `--yes`. ATH prints the preview again, then:
+
+    ```text
+    restored package at database revision 4
+    ```
+
+    The restored record takes the database ID and the complete history of the record you backed up. To ATH it is the same record, not a copy with a new name.
+  </Step>
+</Steps>
+
+Run [`ath check`](/cli/check) to confirm the restored record is whole:
+
+```text
+/Users/you/my-training-restored/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (30 records)
+```
+
+## What can go wrong
+
+**`ath: export directory already exists: …`.** ATH never writes over a folder that already exists. Choose a new name, such as one with today's date.
+
+**`ath: No such file or directory (os error 2)`.** The new folder sits inside a folder that does not exist yet. Create that folder first, for example with `mkdir ~/ath-backups`.
+
+**`ath: attachment file is missing: …`.** A file attached to one of your records is gone from the `attachments` folder beside your record. Put the file back, from an older backup if you have one, then export again.
+
+**`ath: package file does not match its manifest: …`.** A file in the backup changed after ATH wrote it. Use another backup, or make a new one.
+
+**`… differs from package …; live databases are not merged`.** You are restoring into a record that is not empty. Restore into a new folder after `ath init --yes --empty`.
+
+**`… already exists, and overwriting it would lose whatever is in it`.** The folder already holds a record. Make a new, empty folder for the restore.
+
+**`ath: ath-backup.zip is a zip, but not one we recognize`.** ATH reads a backup folder, not a zip file. Unzip it first, then import the folder.
+
+## Next steps
+
+- [Move to a new computer](/guides/back-up/move-to-a-new-computer)
+- [Upgrade your record](/guides/back-up/upgrade-your-record)
+- [Share part of your record](/guides/share/share-part-of-your-record)
+- The command pages: [`ath export`](/cli/export) and [`ath import`](/cli/import)

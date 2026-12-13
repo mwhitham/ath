@@ -1,0 +1,172 @@
+---
+title: "Work with a coach through a host"
+sidebarTitle: "Work with a coach"
+description: "Keep your ATH record on a host so a coach can see the data you choose and add notes and plans, while you keep working on your own computer."
+keywords: ["coach", "ath host", "ath-host", "share with coach", "sync", "host connect", "coaching notes", "training plan"]
+---
+
+This guide connects your ATH.FIT record to a host, so a coach can read the data you choose and add notes and plans. A host is a server that runs the `ath-host` program and keeps a copy of your record. You keep a copy on your own computer, and [`ath host sync`](/cli/host) keeps the two the same.
+
+Someone you trust runs the host, such as your gym or your coach. The ATH project does not run one. Once the host is ready, connecting takes about 10 minutes.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have the host's address, such as `https://records.example.org`, and the app ID it gives `ath` for sign-in. The person who runs the host gives you both.
+- Your record is on the host. An app that works with the host creates it there. That app can also load a backup you made with [`ath export`](/guides/back-up/back-up-your-record) into the new, empty record.
+
+`ath` keeps your copy in step with the host. It does not create records on a host, and it does not give anyone access. You do both in an app that works with your host.
+
+## Steps
+
+<Steps>
+  <Step title="Make a new folder for the copy">
+    `ath host connect` writes a new record file, and it never replaces one. Start in an empty folder:
+
+    ```bash
+    mkdir ~/my-training-hosted
+    cd ~/my-training-hosted
+    ```
+  </Step>
+  <Step title="Connect to the host">
+    Type `ath host connect`, the host's address, and the app ID:
+
+    ```bash
+    ath host connect https://records.example.org --client-id <app ID>
+    ```
+
+    ATH opens your browser at the host's sign-in page. After you sign in, the page says `You are signed in. You can close this window and go back to the terminal.` ATH then downloads your whole record and prints:
+
+    ```text
+    connected /Users/you/my-training-hosted/athlete.ath.sqlite to record ath_fb2a183f17a446d1a9ee39c810236f1f on https://records.example.org
+    30 records at database revision 4. Every ath command now works on this copy, offline too; run ath host sync to send and receive changes.
+    ```
+
+    The code that starts with `ath_` names your record on the host. Yours will be different. ATH keeps your sign-in in the computer's password store, such as Keychain on a Mac, so later syncs do not open the browser.
+  </Step>
+  <Step title="Work on your copy as usual">
+    Every `ath` command works on the copy, with or without an internet connection. For example, log a result for Fran, a CrossFit benchmark workout, done as written (Rx) in 4:41:
+
+    ```bash
+    ath log Fran in 4:41 rx --yes
+    ```
+
+    Then see what is waiting to go to the host:
+
+    ```bash
+    ath host status
+    ```
+
+    ```text
+    record ath_fb2a183f17a446d1a9ee39c810236f1f on https://records.example.org
+    received up to host database revision 4
+    changed here and not sent yet: 1 records
+    ```
+  </Step>
+  <Step title="Sync with the host">
+    ```bash
+    ath host sync
+    ```
+
+    ATH first receives what changed on the host, such as a new note from your coach. Then it sends what changed on your computer:
+
+    ```text
+    received 0 changed records; sent 1
+    ```
+
+    Sync whenever you want your coach to see new data, and before you read what your coach wrote.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath host status` again:
+
+```text
+record ath_fb2a183f17a446d1a9ee39c810236f1f on https://records.example.org
+received up to host database revision 5
+changed here and not sent yet: 0 records
+```
+
+Nothing waits to be sent, and the host revision went up by one for the record you sent.
+
+## What your coach can see and write
+
+You choose what your coach sees in an app that works with your host. The app makes an offer that lists data categories, the kinds of data in your record. Each category has a detail level and an optional end date.
+
+The app gives you a one-time code, which you pass to your coach. [What a coach or app sees](/guides/share/what-a-coach-or-app-sees) explains the categories and levels.
+
+An offer covers the 90 days before it, plus everything new, unless you choose other days. You can narrow it or end it later. Each change to who can see what reaches the host at once, so you do not need to sync for it.
+
+Your coach can add these records, in each category where you gave them permission to add:
+
+- coaching notes
+- training plans and planned sessions, and approvals of plans
+- events, such as a race
+- intensity references, such as a threshold power for the bike
+
+Your coach can change or withdraw only what they wrote, and every version stays in your record. Your coach cannot write measured data, write or change your own reports, or delete anything.
+
+A withdrawn note stays in the history, marked as cancelled. Notes and plans keep the coach as their author after access ends.
+
+Your coach's records reach your computer on your next sync:
+
+```text
+received 3 changed records; sent 0
+```
+
+Here the coach added one note and a plan with one session. [`ath records show`](/cli/records) on the note shows who wrote it. This is the main part of its output:
+
+```text
+{
+  "authorship": {
+    "author": {
+      "author_type": "coach",
+      "coach": "Coach Rivera",
+      "coach_id": "78ce4420-3aac-4920-b54c-ebf530d35967"
+    },
+    "authored_at": "2026-12-13T20:32:47.972Z",
+    "evidence": [],
+    "content_version": 1,
+    "status": "active"
+  },
+  "title": "Fran pacing",
+  "note": "Break the thrusters 11-10 next time, and keep the pull-ups unbroken.",
+  "applies_from": "2026-12-09"
+}
+```
+
+## What can go wrong
+
+**`record … changed here and on the host. It stays as it is here and is not sent.`** You changed one record on your computer, and someone changed it on the host before you synced. ATH holds that record until you choose, and syncs everything else.
+
+`ath host status` lists the record under `waiting for your choice`. Choose which version to keep:
+
+```bash
+ath host resolve 01a2711b-7dd1-708c-8d46-f4178392afbc --keep mine
+```
+
+```text
+record 01a2711b-7dd1-708c-8d46-f4178392afbc holds the host's history with your version on top; the next ath host sync sends it
+```
+
+`--keep mine` adds your version on top of the host's history, so both versions stay in the record. `--keep host` keeps the host's history as it is, and drops the change you made on this computer. After `--keep mine`, run `ath host sync` to send your version.
+
+**`ath: Name the app ID the host's sign-in provider gave ath with --client-id`.** Add `--client-id` with the app ID the person who runs the host gave you.
+
+**`ath: … already exists. Connect to a new file, so no local record is replaced`.** The folder already holds a record. Make a new, empty folder.
+
+**`ath: A host address must start with https://, or name this computer for a test host`.** Check the address. A real host always starts with `https://`.
+
+**`ath: You own no record on this host`.** Your record is not on the host yet, or you signed in with another account. Ask the person who runs the host.
+
+**`No saved sign-in for this host. Sign in again with ath host sign-in`.** Your sign-in ended or is not on this computer. Run `ath host sign-in`, then sync again.
+
+**`the host changed again while this copy was sending; sync again to receive it`.** Someone changed the record during your sync. Run `ath host sync` again.
+
+## Next steps
+
+- [What a coach or app sees](/guides/share/what-a-coach-or-app-sees)
+- [What leaves your computer](/guides/privacy/what-leaves-your-computer)
+- [Share part of your record](/guides/share/share-part-of-your-record), to send a single file instead
+- [The `ath host` command](/cli/host)
