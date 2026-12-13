@@ -1,0 +1,21 @@
+## What it does
+
+`ath correct` saves a new version of one record with the data you give. The record keeps its ID, so every record that points to it still does. Use it to fix a wrong value, such as a mistyped time, a wrong weight, or a missing field in your profile.
+
+Start from the record's current data, which [`ath records show`](/cli/records) prints with `--json`, and change only what is wrong. A device reading must keep its `source_id`, the ID of the device it came from.
+
+**A correction can be undone.** Every earlier version stays in the record's history. To go back, print the earlier version with `ath records show <record-id> --revision 1 --json`, then correct the record again with that data.
+
+[Correct a record](/guides/fix/correct-a-record) walks through a correction.
+
+## What can go wrong
+
+**`ath: Record … is at revision 2, not expected revision 1`.** The record changed after you read it. This check stops an old preview from overwriting a newer change. Read the record again, and use its current revision.
+
+**`ath: data.source_id: Invalid input: expected string, received undefined`.** You passed only part of the data. The message names the first field that is missing. Copy the whole data part again, and change only the wrong values.
+
+**`ath: --data is not valid JSON: …`.** The data has a typing mistake, such as a missing quotation mark or comma. Compare it with the output of `ath records show --json`.
+
+**`ath: current record not found: …`.** The record was hidden or erased, so there is nothing current to correct. Check the ID with `ath records list --include-deleted`.
+
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** An AI agent or a script ran the command, and nobody could answer its question. Read the preview, then run the command again with `--yes`.

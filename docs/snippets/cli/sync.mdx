@@ -1,0 +1,21 @@
+## What it does
+
+`ath sync on` adds one entry to your computer's scheduler, the part of the system that runs programs at set times. Every 6 hours, that entry runs `ath pull` with `--yes` for one provider and one record. Each scheduled pull writes what it finds without a preview, because nobody is there to confirm it.
+
+The entry names your record by its full path, and it runs only while the computer is on. On a Mac, each run writes what it printed to a log file in `~/Library/Logs/athleticstandard`.
+
+Set up a schedule once a provider works with a pull by hand. [Pull new data on a schedule](/guides/connect/pull-on-a-schedule) walks through it.
+
+## What can go wrong
+
+**`ath: Polar is not connected. Run ath connect polar first`.** Connect the provider with [`ath connect`](/cli/connect) before you put it on a schedule.
+
+**`scheduled pulls of Polar are already on for …. Switch them off with ath sync off polar`.** That schedule is already on, so ATH changed nothing.
+
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** An AI agent or a script ran `ath sync on`, and nobody could answer its question. Run it yourself in a terminal.
+
+**`ath: a sync service already fetches Polar for this record, so scheduled pulls on this computer stay off`.** You share this record through a [host](/reference/help/glossary), and a service on the host already reads that provider. Two programs using one login would get in each other's way, so ATH leaves the schedule off.
+
+**Scheduled pulls stop after you move or rename your training folder.** The entry still points at the old path. Run `ath sync off` for the provider, then `ath sync on` from the new folder.
+
+**Scheduled pulls stop, and `ath connect status` shows `sign in again: run ath connect google`.** The provider ended your sign-in. Google does this every 7 days for an app in testing mode. Run the command it shows, and the schedule works again.

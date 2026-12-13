@@ -1,0 +1,21 @@
+## What it does
+
+You need `ath conflicts` only after `ath import` of a package reports a conflict. `ath conflicts show` prints both versions of each conflicting record. `ath conflicts resolve` saves your choice for one record in a file next to your record, called `athlete.ath.sqlite.import-conflicts.json`.
+
+Your training data does not change until you run the same `ath import` again with `--yes`. Each choice then becomes a new version of the record, except `local`, which leaves your version as it is.
+
+Each new preview of the import starts the list again, with no choices. So choose for every conflict, then run the import with `--yes` straight away. [Settle import conflicts](/guides/fix/settle-import-conflicts) walks through it.
+
+## What can go wrong
+
+**``ath: no temporary import conflicts; run ath import <package> to create a preview``.** There is no list of conflicts yet. Preview the package import first, without `--yes`.
+
+**`ath: record is not in the temporary conflict set: …`.** That record is not one of the conflicts. Copy the ID from `ath conflicts show`.
+
+**`ath: --choice must be local, imported, or corrected`.** Use one of the three choices. `local` keeps yours, and `imported` takes the package's.
+
+**`ath: --data is required when --choice is corrected`.** Add `--data` with all of the record's corrected data, as JSON.
+
+**`ath: the package or database changed after the conflict preview; run ath import again`.** Your record or the package changed after the preview, so your choices are out of date. Preview the import again, and choose again.
+
+**`ath: import has 1 unresolved conflict; use ath conflicts show and ath conflicts resolve`.** A conflict still has no choice. This also happens when you previewed the import again after you chose. Choose again, then import with `--yes`.

@@ -1,0 +1,25 @@
+## What it does
+
+`ath connect` signs you in to a provider once, so ATH can read your data from it with no export file. After that, [`ath pull`](/cli/pull) reads new data when you ask, and [`ath sync`](/cli/sync) can do it on a schedule.
+
+For every provider except Garmin, ATH opens your browser at the provider's own sign-in page. You sign in there and allow access, and ATH waits up to 5 minutes for the browser to come back. For Withings, you paste back the address the browser ends on instead.
+
+Garmin uses a key instead: you paste your Garmin Personal API key, and ATH checks it with Garmin before it saves it.
+
+The sign-in is saved on this computer only, so connect each provider again on a new computer. Start with [How provider connections work](/guides/connect/how-connections-work), then follow the guide for your provider, such as [Connect Polar](/guides/connect/polar).
+
+## What can go wrong
+
+**`ath: name your own Polar app's client ID with --client-id`.** Add `--client-id` with the client ID from your developer app. The message names the provider you chose.
+
+**`ath: there is no terminal to paste a key into. …`.** An AI agent or a script ran `ath connect`, and there is nowhere for you to paste the secret. Run the command yourself in a terminal window.
+
+**`ath: the sign-in was not finished in the browser in time. Nothing was saved`.** You did not finish signing in within 5 minutes. Run the same command again, and finish in the browser.
+
+**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program uses the port that ATH listens on. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
+
+**`ath: Polar refused the sign-in code (status 401). Check the client ID, the secret, and the redirect address, then try again`.** The provider did not accept your app's details. Check that the secret belongs to this client ID. Check that the redirect address in your app matches the one in your provider's guide.
+
+**`ath: the redirect address must start with https://`.** Withings needs an HTTPS address that you control. Register one with your Withings app, and pass it with `--redirect-uri`. See [Connect Withings](/guides/connect/withings).
+
+**`error: unknown command 'strava'`.** ATH does not connect to Strava or Oura, because their terms forbid using their data with AI models. Import their export files instead: see [Import a Strava export](/guides/add-data/import-strava) and [Import an Oura export](/guides/add-data/import-oura). `ath connect list` gives the reason for each provider.

@@ -1,0 +1,15 @@
+## What it does
+
+`ath disconnect` ends a connection you made with [`ath connect`](/cli/connect). Use it when you stop using a device, before you give a computer away, or when you no longer want ATH to read a provider. To pause scheduled pulls but keep the sign-in, use [`ath sync off`](/cli/sync) instead.
+
+Withings and Garmin give an app no way to cancel a login. For those two, ATH says so, and you remove the access in the provider's account settings. For Garmin, delete your key on the Personal API Key page.
+
+The records you already pulled stay in your record. [Disconnect a provider](/guides/connect/disconnect) walks through it.
+
+## What can go wrong
+
+**`the login was not cancelled at Polar (…). Remove it in your Polar account settings.`** ATH could not reach the provider, for example because the computer was offline. It still deleted the sign-in from this computer. Remove your app's access in the provider's account settings.
+
+**`ath: strava is not a provider ath connects to. Name one of garmin, polar, whoop, withings, ultrahuman, or google, or see ath connect list`.** ATH never connects to that provider, so there is nothing to disconnect. Files you imported from it stay in your record.
+
+**You want the pulled records gone too.** Disconnecting keeps them. To remove records for good, see [Erase a record](/guides/fix/erase-a-record). Read it first, because erasing cannot be undone.

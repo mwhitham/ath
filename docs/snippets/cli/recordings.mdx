@@ -1,0 +1,19 @@
+## What it does
+
+`ath recordings` reads device recordings: the readings a device stored through one workout, such as power every second of a ride. It prints each reading with its exact time, and changes nothing.
+
+The positions a GPS watch stores are a recording too, so you read a route here. Recordings stay apart from the daily series that [`ath series`](/cli/series) reads. [Read recordings and routes](/guides/look/recordings-and-routes) walks through both.
+
+## What can go wrong
+
+**`ath: name a recording ID, or pass --quantity with --from and --to`.** ATH needs to know which readings to show. Give a recording ID, or give `--quantity` with both dates. Without both dates, the message is `ath: reading a quantity across recordings needs --from and --to`.
+
+**``ath: no heart_rate readings in that range. `ath records list --type device_recording` lists the recordings.``** No recording of that kind covers those days. Check the dates, and the list of recordings.
+
+**``ath: … is not a device_recording. `ath records list --type device_recording` lists them.``** The ID belongs to another kind of record, such as a workout. Use the ID of the recording, not the workout.
+
+**`ath: … has no revision 2`.** The recording has no version with that number. `ath records show` with the recording's ID and `--history` lists its versions.
+
+**`ath: unknown quantity 'watts'. Use heart_rate, power, cadence, speed, distance, altitude, temperature, position`.** Use one of the names in the message, such as `power`.
+
+**`Stopped at 100000 readings. Pass a larger --limit or a shorter range.`** ATH stopped at the limit. Choose a shorter range with `--from` and `--to`, or raise `--limit`.
