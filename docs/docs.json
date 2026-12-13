@@ -192,10 +192,6 @@
             ]
           },
           {
-            "group": "Host API",
-            "openapi": "api/host-api.json"
-          },
-          {
             "group": "Upgrade guides",
             "pages": [
               "upgrading-to-3-2-0",
