@@ -1,0 +1,135 @@
+---
+title: "Read records"
+description: "List records by type, find measurements and sessions in a time range, and read one record with its history, from Node.js."
+keywords: ["listRecords", "readRecord", "queryMeasurements", "querySessions", "readRecordRevisions", "read ATH records", "query training data"]
+---
+
+This page shows a Node.js script that reads an ATH.FIT record in four ways. It lists every record of one type, finds measurements and sessions in a time range, and reads one record with its history.
+
+It takes about 10 minutes. Every function on this page only reads, so the record does not change.
+
+## Before you start
+
+- The `athleticstandard` package installed. See [Install the JavaScript package](/developers/javascript/install).
+- A copy of the demo record. The demo record is an invented athlete that comes with the ATH source code. These commands download it into a folder called `demo`:
+
+```bash
+mkdir -p demo/attachments
+curl -L -o demo/athlete.ath.sqlite https://raw.githubusercontent.com/mwhitham/ath/main/examples/demo-athlete/athlete.ath.sqlite
+curl -L -o demo/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png https://raw.githubusercontent.com/mwhitham/ath/main/examples/demo-athlete/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png
+chmod 700 demo
+chmod 600 demo/athlete.ath.sqlite
+```
+
+The two `chmod` lines make the folder and file private to you, so the package does not warn that other users can read them. On Windows, leave them out.
+
+## Steps
+
+<Steps>
+  <Step title="Write the script">
+    Save this as `read-records.mjs`, beside the `demo` folder:
+
+    ```javascript read-records.mjs
+    import {
+      listRecords,
+      openDatabase,
+      queryMeasurements,
+      querySessions,
+      readRecord,
+      readRecordRevisions,
+      releaseLocalDatabase,
+    } from "athleticstandard/database";
+
+    const database = await openDatabase("demo/athlete.ath.sqlite");
+    try {
+      // 1. List every record of one type.
+      const sources = await listRecords(database, { record_type: "source" });
+      for (const source of sources) {
+        console.log("source:", source.record_id, source.data.data_writer, source.data.source_type);
+      }
+
+      // 2. Find the measurements of one quantity in a time range.
+      const hrv = await queryMeasurements(database, {
+        quantity: "hrv_rmssd",
+        from: "2026-08-01T00:00:00.000Z",
+        to: "2026-08-31T23:59:59.999Z",
+      });
+      for (const measurement of hrv) {
+        const { recorded_at, value } = measurement.data;
+        console.log("hrv_rmssd:", recorded_at, value.standard_value, value.standard_unit);
+      }
+
+      // 3. Find sleep and workout sessions, sorted by start time.
+      const sessions = await querySessions(database);
+      for (const session of sessions) {
+        console.log(`${session.record_type}:`, session.data.start_at, "to", session.data.end_at);
+      }
+
+      // 4. Read one record by its ID, with every saved revision.
+      const workoutId = sessions.find((session) => session.record_type === "workout_session").record_id;
+      const workout = await readRecord(database, workoutId);
+      const revisions = await readRecordRevisions(database, workoutId);
+      console.log("workout:", workout.data.activity_type, "revision", workout.current_revision, "of", revisions.length);
+    } finally {
+      await releaseLocalDatabase(database);
+    }
+    ```
+  </Step>
+  <Step title="Run it">
+    ```bash
+    node read-records.mjs
+    ```
+
+    The demo record always prints the same output, because its IDs and times are fixed:
+
+    ```text
+    source: 01890f3e-e7d3-7cc0-88c8-000000000003 WHOOP wearable
+    source: 01890f3e-e7d3-7cc0-88c8-000000000004 ath manual
+    hrv_rmssd: 2026-08-09T11:12:00.000Z 64 ms
+    sleep_session: 2026-08-09T03:30:00.000Z to 2026-08-09T11:00:00.000Z
+    workout_session: 2026-08-10T17:25:00.000Z to 2026-08-10T17:48:00.000Z
+    workout: crossfit revision 1 of 1
+    ```
+  </Step>
+</Steps>
+
+## What each function returns
+
+Every record has the same outer fields: `record_id`, `record_type`, `created_at`, `current_revision`, `is_deleted`, and `data`. The fields inside `data` depend on the record type. [Record types](/reference/format/record-types/index) lists them all.
+
+| Function | Returns | Leaves out |
+| --- | --- | --- |
+| `listRecords` | Records of any type, or of one `record_type`, oldest first | Deleted records, unless you pass `include_deleted: true` |
+| `queryMeasurements` | Point measurements, such as resting heart rate, sorted by `recorded_at` | Deleted records, and readings typed in by hand, unless you pass `include_manual: true` |
+| `querySeries` | Measurement samples of one quantity, such as heart rate during a workout | The same as `queryMeasurements` |
+| `querySessions` | Sleep and workout sessions, sorted by start time | The same as `queryMeasurements` |
+| `readRecord` | One record, or `null` when no record has the ID | Nothing. A deleted record comes back with `is_deleted: true` |
+| `readRecordRevisions` | Every saved version of one record, oldest first | Nothing |
+
+A measured record, such as a heart rate variability (HRV) reading, names the device or app that measured it in `data.source_id`. HRV is the small change in time between heartbeats. In the output, the reading of 64 ms came from the WHOOP source ending in `03`.
+
+The quantity `hrv_rmssd` is RMSSD, one of two common ways to measure HRV. ATH never mixes it with the other, `hrv_sdnn`. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains why every reading names its source.
+
+Each call starts the `ath` program once, so one call that returns many records is faster than many calls that return one each. Use the `limit` option to cap a long list.
+
+To read records as the file knew them at a past time, use `queryRecordsAsOf`. It leaves out corrections the record learned later. See [Query measurements, series, and sessions](/developers/api/javascript/database/query).
+
+## What can go wrong
+
+**`ZodError` with `"message": "Invalid ISO datetime"`.** A `from` or `to` value is a calendar day, such as `2026-08-01`. The query functions take exact UTC times, such as `2026-08-01T00:00:00.000Z`, with three digits after the seconds and a final `Z`.
+
+**`ZodError` with `"message": "Invalid option: expected one of \"hrv_rmssd\"|…`.** `queryMeasurements` was given a quantity it does not hold, such as `heart_rate`. Heart rate during a workout is a measurement sample, so read it with `querySeries`.
+
+**`ZodError` with `"message": "lowercase UUIDv7"`.** The ID passed to `readRecord` is not a record ID. Record IDs are lowercase, such as `01890f3e-e7d3-7cc0-88c8-00000000000a`.
+
+**`readRecord` returns `null`.** No record in this file has that ID. IDs from another athlete's record do not match.
+
+## Next steps
+
+- [Write records](/developers/javascript/write-records)
+- [Run calculations](/developers/javascript/run-calculations)
+- [Read records](/developers/api/javascript/database/read-records) and [Query measurements, series, and sessions](/developers/api/javascript/database/query) in the API reference list every option.
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+</Note>

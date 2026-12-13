@@ -1,0 +1,143 @@
+---
+title: "Install the JavaScript package"
+sidebarTitle: "Install"
+description: "Add the athleticstandard npm package to a Node.js project, and check that it can run the ath program it carries."
+keywords: ["athleticstandard", "npm install athleticstandard", "Node.js library", "JavaScript", "TypeScript", "ATH npm package"]
+---
+
+This page adds `athleticstandard`, the JavaScript package for ATH.FIT, to a Node.js project. When you finish, a short script prints the package version and a new record ID, which shows that the package works on your computer.
+
+It takes about 5 minutes. You need Node.js 22 or later and a terminal, the text window where you type commands.
+
+## Before you start
+
+- [Node.js](/reference/help/glossary) 22 or later. Run `node --version` to see which one you have.
+- A computer the package carries a program for: Linux on x64, macOS on Apple silicon (arm64), or Windows on x64.
+
+The package holds the `ath` program, already built for each of those systems. Every function that opens a record runs that program in a new process, and the program does the reading, writing, and checking. Installing the package downloads and compiles nothing else.
+
+## Steps
+
+<Steps>
+  <Step title="Make a project folder">
+    Make a folder, create a `package.json` file in it, and mark the project as an ES module:
+
+    ```bash
+    mkdir my-app
+    cd my-app
+    npm init -y
+    npm pkg set type=module
+    ```
+
+    The package is published as ES modules only, so your code loads it with `import`. Setting `"type": "module"` lets your `.js` files use `import`, or you can name your files `.mjs` instead.
+  </Step>
+  <Step title="Install the package">
+    ```bash
+    npm install athleticstandard
+    ```
+
+    npm prints a short report. Your time and counts can differ:
+
+    ```text
+    added 2 packages, and audited 3 packages in 676ms
+
+    1 package is looking for funding
+      run `npm fund` for details
+
+    found 0 vulnerabilities
+    ```
+
+    The two packages are `athleticstandard` and `zod`, the library its schemas are built with.
+  </Step>
+  <Step title="Write a check script">
+    Save this as `check-install.mjs` in the project folder:
+
+    ```javascript check-install.mjs
+    import { ATH_PACKAGE_VERSION, ATHLETIC_STANDARD_VERSION } from "athleticstandard";
+    import { SQL_SCHEMA_VERSION, createUuidV7 } from "athleticstandard/database";
+
+    console.log("package version:", ATH_PACKAGE_VERSION);
+    console.log("record format version:", ATHLETIC_STANDARD_VERSION);
+    console.log("database schema step:", SQL_SCHEMA_VERSION);
+    console.log("a new record ID:", createUuidV7());
+    ```
+  </Step>
+  <Step title="Run it">
+    ```bash
+    node check-install.mjs
+    ```
+
+    The output looks like this. The record ID is new each time:
+
+    ```text
+    package version: 3.2.1
+    record format version: 3.2.0
+    database schema step: 10
+    a new record ID: 01a27138-8be7-715b-856a-08a36f337180
+    ```
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Each line of the output tells you something:
+
+- **Package version** is the version of the software, 3.2.1.
+- **Record format version** is the version of the data format the package reads and writes, 3.2.0. A software fix can leave it unchanged. [Versions and compatibility](/developers/concepts/versions-and-compatibility) explains the two numbers.
+- **Database schema step** is the version of the table layout inside the record's SQLite file. A record file with a lower step needs an upgrade before you can use it.
+- **A new record ID** comes from the `ath` program inside the package. If this line prints, the package can run that program on your computer.
+
+## Use it from TypeScript
+
+The package includes its own type declarations, so you need no extra `@types` package for it. Its declarations use Node.js types, so install those, and the TypeScript compiler if you do not have it:
+
+```bash
+npm install --save-dev typescript @types/node
+```
+
+Set `"module"` to `"nodenext"` in `tsconfig.json`, so TypeScript reads the package's import paths the way Node.js does:
+
+```json tsconfig.json
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "es2022",
+    "strict": true,
+    "types": ["node"]
+  }
+}
+```
+
+Each record type has a type you can import, such as `CurrentRecordT` for any current record. Checking `record_type` narrows a record to one type.
+
+This example reads a copy of the demo record, which [Read records](/developers/javascript/read-records) shows you how to get. `npx tsc --noEmit` checks it with no errors:
+
+```typescript check-types.ts
+import type { CurrentRecordT } from "athleticstandard/schema";
+import { listRecords, openDatabase, releaseLocalDatabase } from "athleticstandard/database";
+
+const database = await openDatabase("demo/athlete.ath.sqlite");
+const records: CurrentRecordT[] = await listRecords(database, { record_type: "workout_session" });
+for (const record of records) {
+  if (record.record_type === "workout_session") {
+    console.log(record.data.activity_type);
+  }
+}
+await releaseLocalDatabase(database);
+```
+
+## What can go wrong
+
+**`Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './database' is not defined by "exports"`.** You loaded the package with `require()` from a CommonJS file. The package has ES modules only. Use `import` in an ES module, or `await import("athleticstandard/database")` inside an `async` function in a CommonJS file.
+
+**`AthInstallationError: athleticstandard has no native ath for darwin-x64. Supported systems: linux-x64, darwin-arm64, win32-x64. Nothing was downloaded or compiled.`** The package has no `ath` program for your computer. This example is a Mac with an Intel processor. The schemas in `athleticstandard/schema` and the WebAssembly core in `athleticstandard/core` still work there, because they do not run the program.
+
+**`Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'athleticstandard'`.** Node.js cannot find the package from the folder your script is in. Run `npm install athleticstandard` in the project folder, and run your script from that folder.
+
+## Next steps
+
+- [Open or create a record](/developers/javascript/open-or-create-a-record)
+- [Read records](/developers/javascript/read-records)
+- [Load the WebAssembly core](/developers/javascript/load-the-webassembly-core), for browsers and edge functions, where the `ath` program cannot run
+
+The [JavaScript API reference](/developers/api/javascript/index) lists every import path and every function the package exports.

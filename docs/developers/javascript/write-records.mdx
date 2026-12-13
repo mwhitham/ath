@@ -1,0 +1,190 @@
+---
+title: "Write records"
+description: "Save a device reading with its source, save what an athlete reports, and correct a record from Node.js, with ATH checking every record."
+keywords: ["writeRecords", "writeRecord", "correctRecord", "deleteRecord", "add records", "save measurement", "athlete report", "two-tier wall"]
+---
+
+This page shows a Node.js script that writes three kinds of change to an ATH.FIT record. It saves a resting heart rate reading with the source that measured it, saves a soreness report from the athlete, and then corrects that report.
+
+It takes about 10 minutes. The script changes the record, so run it on a record made for practice.
+
+## Before you start
+
+- A record at `my-training/athlete.ath.sqlite`. [Open or create a record](/developers/javascript/open-or-create-a-record) makes one.
+
+ATH keeps two kinds of data apart. This rule is called the two-tier wall:
+
+- A **measured record**, such as a heart rate reading, must name its **source**, the device or app that measured it, in `data.source_id`.
+- An **athlete report**, such as how sore the athlete feels, cannot name a source.
+
+The package refuses a record that breaks this rule. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains why.
+
+## Steps
+
+<Steps>
+  <Step title="Write the script">
+    Save this as `write-records.mjs`:
+
+    ```javascript write-records.mjs
+    import {
+      correctRecord,
+      createUuidV7,
+      openDatabase,
+      releaseLocalDatabase,
+      writeRecord,
+      writeRecords,
+    } from "athleticstandard/database";
+
+    const database = await openDatabase("my-training/athlete.ath.sqlite");
+    const athlete = { author_type: "athlete" };
+
+    try {
+      // 1. A source and the measurement it took, saved together.
+      const sourceId = createUuidV7();
+      const saved = await writeRecords(database, [
+        {
+          record_type: "source",
+          record_id: sourceId,
+          data: { source_type: "wearable", data_writer: "Example Strap", data_route: "my_app" },
+          changed_by: athlete,
+        },
+        {
+          record_type: "point_measurement",
+          data: {
+            source_id: sourceId,
+            received_at: "2026-12-08T06:31:00.000Z",
+            received_at_basis: "local_write_time",
+            quantity: "resting_heart_rate",
+            recorded_at: "2026-12-08T06:30:00.000Z",
+            input_timestamp: {
+              timestamp_text: "2026-12-08T06:30:00Z",
+              timestamp_basis: "source_instant",
+              utc_offset_missing_reason: "not_provided_by_source",
+            },
+            value: {
+              standard_value: 52,
+              standard_unit: "bpm",
+              input_value: 52,
+              input_unit: "bpm",
+            },
+          },
+          changed_by: athlete,
+        },
+      ]);
+      console.log("database revision:", saved.database_revision);
+      for (const record of saved.records) {
+        console.log("saved", record.record_type, record.record_id, "revision", record.current_revision);
+      }
+
+      // 2. An athlete report. It names no source.
+      const report = await writeRecord(database, {
+        record_type: "athlete_report",
+        data: {
+          report_type: "soreness",
+          reported_at: "2026-12-08T07:00:00.000Z",
+          input_reported_at: {
+            timestamp_missing_reason: "not_provided_by_source",
+            utc_offset_missing_reason: "not_provided_by_source",
+          },
+          reported_via: "text",
+          rating: 3,
+          rating_scale: "1-5",
+          body_region: "quadriceps",
+          note: "Sore after Saturday's back squats.",
+        },
+        changed_by: athlete,
+      });
+      console.log("saved", report.record.record_type, "at database revision", report.database_revision);
+
+      // 3. Correct the report. The record keeps its ID and gains a revision.
+      const corrected = await correctRecord(database, {
+        record_id: report.record.record_id,
+        expected_revision: report.record.current_revision,
+        data: { ...report.record.data, rating: 2 },
+        changed_by: athlete,
+      });
+      console.log("corrected rating:", corrected.record.data.rating, "revision", corrected.record.current_revision);
+    } finally {
+      await releaseLocalDatabase(database);
+    }
+    ```
+  </Step>
+  <Step title="Run it">
+    ```bash
+    node write-records.mjs
+    ```
+
+    On a new, empty record it prints this. Your record IDs will be different, and the database revision depends on what your record already holds:
+
+    ```text
+    database revision: 1
+    saved source 01a27138-e369-72ad-9c9e-5864ee712ca7 revision 1
+    saved point_measurement 01a27138-e36d-765d-b2f4-0835b445b350 revision 1
+    saved athlete_report at database revision 2
+    corrected rating: 2 revision 2
+    ```
+  </Step>
+</Steps>
+
+## What the script does
+
+**One call saves all its records, or none.** `writeRecords` checks every record first, then saves them together as one change. So the database revision, the counter for the whole record, goes up by one for the call.
+
+Here the source and the measurement share database revision 1. The script makes the source's ID with `createUuidV7`, so the measurement in the same call can name it.
+
+**Times keep what the source gave.** `recorded_at` is the reading's time in UTC. `input_timestamp` says how the source wrote that time: here, as an exact instant with no local time zone.
+
+When a source gives no time text, say why with a missing reason, as the athlete report does in `input_reported_at`. The `value` keeps the number in its standard unit, `bpm` for heart rate, and the number and unit the source sent.
+
+**`changed_by` says who made the change.** It is the athlete here. An app can name itself as a tool, with `tool` and `tool_version`, and an AI agent as an agent. [Actors and authors](/developers/api/javascript/schema/actors-and-authors) lists the fields.
+
+**A correction keeps the history.** `correctRecord` saves a new revision of the record with new `data`. The record keeps its ID, and revision 1 stays in its history.
+
+`expected_revision` is the revision you read. If another program changed the record since then, the correction is refused, so you never overwrite a change you have not seen.
+
+**To delete a record, call `deleteRecord`.** It hides the record from lists and queries and keeps its history. To remove a record for good, see [Erase records](/developers/api/javascript/database/erase).
+
+## Check that it worked
+
+Read the report's history back. Save this as `check-write.mjs`:
+
+```javascript check-write.mjs
+import { listRecords, openDatabase, readRecordRevisions, releaseLocalDatabase } from "athleticstandard/database";
+
+const database = await openDatabase("my-training/athlete.ath.sqlite");
+try {
+  const [report] = await listRecords(database, { record_type: "athlete_report" });
+  for (const revision of await readRecordRevisions(database, report.record_id)) {
+    console.log("revision", revision.revision, "rating", revision.data.rating);
+  }
+} finally {
+  await releaseLocalDatabase(database);
+}
+```
+
+Run `node check-write.mjs`. Both versions of the report are there:
+
+```text
+revision 1 rating 3
+revision 2 rating 2
+```
+
+## What can go wrong
+
+Each of these messages comes from a real run against a practice record.
+
+**`ZodError` with `"path": ["data", "source_id"]` and `"message": "Invalid input: expected string, received undefined"`.** A measured record has no `source_id`. Save its source first, or in the same call, and name it.
+
+**`ZodError` with `"path": ["data"]` and `"message": "Unrecognized key: \"source_id\""`.** An athlete report names a source. Remove `source_id`. What the athlete says is never stored as if a device measured it.
+
+**`ZodError` with `"message": "resting_heart_rate uses bpm"`.** `standard_unit` is not the standard unit for the quantity. Convert the value first, and keep what the source sent in `input_value` and `input_unit`.
+
+**`Error: FOREIGN KEY constraint failed`, with `code` `ATH_DATABASE`.** `source_id` names a record that does not exist in this file.
+
+**`Error: Record 01a27132-c640-76e0-97fa-f5971b2ff359 is at revision 2, not expected revision 1`, with `code` `ATH_STALE`.** The record changed after you read it. Read it again, check the change, and correct the new revision. [Handle errors](/developers/javascript/handle-errors) shows how to catch this.
+
+## Next steps
+
+- [Import provider files](/developers/javascript/import-provider-files)
+- [Check data with schemas](/developers/javascript/check-data-with-schemas), to find problems before you write
+- [Write and change records](/developers/api/javascript/database/write-records) in the API reference lists every option, including `expected_current_revisions`.

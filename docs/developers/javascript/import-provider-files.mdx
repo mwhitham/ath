@@ -1,0 +1,168 @@
+---
+title: "Import provider files"
+description: "Preview and import an Apple Health, WHOOP, or Oura export into an ATH record from Node.js, with a preview before anything is written."
+keywords: ["previewProviderImport", "importProviderRecords", "WHOOP export", "Apple Health export", "Oura export", "import wearable data", "provider import"]
+---
+
+This page shows a Node.js script that reads a WHOOP export, previews what it would add to an ATH.FIT record, and then imports it. The same two functions read Apple Health and Oura exports.
+
+It takes about 10 minutes. The preview writes nothing. Only the import changes the record.
+
+## Before you start
+
+- A record at `my-training/athlete.ath.sqlite`. [Open or create a record](/developers/javascript/open-or-create-a-record) makes one.
+- An export from a provider, the company whose device measured the data:
+  - **Apple Health**: the `export.zip` file, the unzipped `apple_health_export` folder, or its `export.xml` file.
+  - **WHOOP**: the folder of CSV files from a WHOOP data export. A CSV file is a text file that holds a table.
+  - **Oura**: the folder of CSV files from an Oura export.
+
+To try the script without your own data, use the invented WHOOP export in the ATH source code, at [`tests/fixtures/exports/whoop`](https://github.com/mwhitham/ath/tree/main/tests/fixtures/exports/whoop). Put its four CSV files in a folder called `exports/whoop`.
+
+<Warning>
+  A real export holds all of an athlete's health data. Keep it private, and never commit it to a code repository.
+</Warning>
+
+## Steps
+
+<Steps>
+  <Step title="Write the script">
+    Save this as `import-provider.mjs`:
+
+    ```javascript import-provider.mjs
+    import {
+      importProviderRecords,
+      openDatabase,
+      previewProviderImport,
+      releaseLocalDatabase,
+    } from "athleticstandard/database";
+
+    const database = await openDatabase("my-training/athlete.ath.sqlite");
+    try {
+      // 1. Preview. This reads the export and writes nothing.
+      const preview = await previewProviderImport(database, "exports/whoop");
+      console.log(preview.label, "preview");
+      console.log("  new:", preview.new_records.length);
+      console.log("  matching:", preview.matching_records.length);
+      console.log("  changed:", preview.changed_records.length);
+      console.log("  conflicts:", preview.conflicts.length);
+      for (const [type, records] of Object.entries(Object.groupBy(preview.new_records, (r) => r.record_type))) {
+        console.log(`  new ${type}: ${records.length}`);
+      }
+      for (const [reason, skipped] of Object.entries(preview.skipped)) {
+        console.log(`  skipped ${skipped.count}: ${reason}`);
+      }
+
+      // 2. Import. The import is refused while the preview has conflicts.
+      if (preview.conflicts.length > 0) {
+        throw new Error("the export conflicts with saved records; nothing was imported");
+      }
+      const result = await importProviderRecords(database, preview);
+      console.log("imported:", result);
+    } finally {
+      await releaseLocalDatabase(database);
+    }
+    ```
+
+    In a real app, show the preview to the athlete and import only after they agree.
+  </Step>
+  <Step title="Run it">
+    ```bash
+    node import-provider.mjs
+    ```
+
+    With the invented WHOOP export, it prints this. The database revision depends on what your record already holds:
+
+    ```text
+    WHOOP export preview
+      new: 26
+      matching: 0
+      changed: 0
+      conflicts: 0
+      new source: 1
+      new point_measurement: 10
+      new provider_score: 6
+      new sleep_session: 2
+      new workout_session: 2
+      new nutrition_entry: 2
+      new athlete_report: 3
+    imported: {
+      database_revision: 4,
+      new_record_count: 26,
+      changed_record_count: 0,
+      matching_record_count: 0
+    }
+    ```
+  </Step>
+  <Step title="Run it again">
+    Run the same script a second time. Every record from the export is already saved, so nothing new is written:
+
+    ```text
+    WHOOP export preview
+      new: 0
+      matching: 26
+      changed: 0
+      conflicts: 0
+    imported: {
+      database_revision: 4,
+      new_record_count: 0,
+      changed_record_count: 0,
+      matching_record_count: 26
+    }
+    ```
+
+    The database revision stays at 4, which shows that the record did not change. So you can import a newer export of the same account at any time.
+  </Step>
+</Steps>
+
+## Read the preview
+
+Each record from the export falls into one group:
+
+- **New** records are not in the athlete's record yet.
+- **Matching** records are already saved with the same values, so they are not stored twice.
+- **Changed** records are saved, but the export now has a different value. The import saves a new revision, and the old value stays in the record's history.
+- **Conflicts** block the import until they are settled.
+- **Skipped** counts the data ATH does not keep, by reason, with an example. The invented WHOOP export skips nothing. An Apple Health export usually skips some rows, such as kinds of data ATH has no place for.
+
+The import keeps measured data and athlete reports apart. WHOOP's heart rate and sleep become measured records that name the new WHOOP source. Answers from the WHOOP journal, such as whether the athlete stretched or drank alcohol, become athlete reports and nutrition entries, which name no source.
+
+`importProviderRecords` reads the export and the record again before it writes. Pass it the same preview object that `previewProviderImport` returned. A copy of the object is refused.
+
+## What can go wrong
+
+**`exports/strava does not look like an Apple Health, WHOOP, or Oura export. Expected export.xml, physiological_cycles.csv, or Oura CSVs.`** The error `code` is `ATH_REFUSED`. The JavaScript functions read only Apple Health, WHOOP, and Oura exports. For Garmin, Strava, GPX and FIT files, and other apps' files, run the [`ath import`](/cli/import) command.
+
+The package installs that command too, so this works in your project folder:
+
+```bash
+npx ath import exports/strava --file my-training/athlete.ath.sqlite
+```
+
+With the invented Strava export from the ATH source code, it prints a preview and writes nothing:
+
+```text
+strava import
+understood: activity_type, end_at, heart_rate_samples, name, route, start_at
+kept under original names: Gear
+nothing written; pass --yes after reviewing this preview
+```
+
+Run it again with `--yes` to write the records.
+
+**`activities.csv is a CSV we cannot place. Oura exports carry columns like average_hrv or bedtime_start; WHOOP exports carry "Cycle start time".`** The file is a CSV, but not one from WHOOP or Oura. Check that you passed the right file or folder.
+
+**`no such file or directory: nope/x.zip`.** The error `code` is `ATH_NOT_FOUND`. The path is wrong. A relative path starts from the folder you run `node` in.
+
+**`provider import preview was not made by previewProviderImport; preview it again`.** You passed a copy of the preview, such as one saved as JSON and read back. Make a new preview, then import with it.
+
+**An error with `code` `ATH_STALE`.** The export or the record changed after the preview. Preview again, then import.
+
+## Next steps
+
+- [Run calculations](/developers/javascript/run-calculations) over the imported readings.
+- [What each provider gives you](/reference/providers/what-each-provider-gives-you) lists the data each export holds.
+- [Import provider exports](/developers/api/javascript/database/provider-imports) in the API reference lists every field of the preview.
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+</Note>

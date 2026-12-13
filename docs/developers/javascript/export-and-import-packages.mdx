@@ -1,0 +1,149 @@
+---
+title: "Export and import packages"
+description: "Export a complete ATH record as a JSON package from Node.js, then preview and import that package into a new record."
+keywords: ["exportRecords", "importRecords", "loadAthleticStandardPackage", "previewPackageImport", "athlete.ath.json", "backup", "restore", "JSON export"]
+---
+
+This page shows a Node.js script that exports an ATH.FIT record as a package, then restores the package into a new, empty record. A package is the complete copy of a record as a folder of JSON files, with its history and attached files. Use it for backups, for moving a record, and for reading a record without SQLite.
+
+It takes about 10 minutes. The export only reads the record it copies. The import writes to the new record.
+
+## Before you start
+
+- A copy of the demo record, with its `attachments` folder, in a folder called `demo`. [Read records](/developers/javascript/read-records) shows how to download it.
+- No folders called `demo-package` or `restored` yet. The script makes both.
+
+## Steps
+
+<Steps>
+  <Step title="Write the script">
+    Save this as `export-and-import.mjs`:
+
+    ```javascript export-and-import.mjs
+    import {
+      createDatabase,
+      exportRecords,
+      importRecords,
+      loadAthleticStandardPackage,
+      openDatabase,
+      previewPackageImport,
+      releaseLocalDatabase,
+    } from "athleticstandard/database";
+
+    // 1. Export the demo record to a new folder.
+    const source = await openDatabase("demo/athlete.ath.sqlite");
+    try {
+      const exported = await exportRecords(source, "demo-package");
+      console.log("exported database", exported.database_id, "at revision", exported.database_revision);
+      console.log("files in the package:", exported.manifest.files.map((entry) => entry.file));
+    } finally {
+      await releaseLocalDatabase(source);
+    }
+
+    // 2. Load the package and preview the import into a new, empty record.
+    const target = await createDatabase("restored/athlete.ath.sqlite");
+    try {
+      const loaded = await loadAthleticStandardPackage("demo-package");
+      const preview = await previewPackageImport(target, loaded);
+      console.log("restore into an empty record:", preview.restore);
+      console.log("new records:", preview.new_record_count, "conflicts:", preview.conflicts.length);
+
+      // 3. Import. A restore needs no conflict choices.
+      const result = await importRecords(target, preview);
+      console.log("imported:", result);
+    } finally {
+      await releaseLocalDatabase(target);
+    }
+    ```
+  </Step>
+  <Step title="Run it">
+    ```bash
+    node export-and-import.mjs
+    ```
+
+    With the demo record, it prints this:
+
+    ```text
+    exported database 01890f3e-e7d3-7cc0-88c8-000000000001 at revision 4
+    files in the package: [
+      'athlete.ath.json',
+      'attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png',
+      'recordings/01890f3e-e7d3-7cc0-88c8-000000000024.ath-recording.json',
+      'series/01890f3e-e7d3-7cc0-88c8-000000000003-heart_rate-000001.ath-series.json'
+    ]
+    restore into an empty record: true
+    new records: 30 conflicts: 0
+    imported: { database_revision: 4, restored: true }
+    ```
+  </Step>
+</Steps>
+
+## What the script does
+
+**The export writes a complete package.** `exportRecords` writes the folder in a private place first, then moves it into place in one step, so a half-written package never appears. The folder holds these files:
+
+- `athlete.ath.json`, the main file, with every record and every revision.
+- `export-manifest.json`, the list of files, with the size and SHA-256 fingerprint of each, and the record counts.
+- `series/`, the dense readings, such as heart rate samples.
+- `recordings/`, the second-by-second device recordings.
+- `attachments/`, the attached files, such as photos.
+
+**An import into an empty record is a restore.** The new record takes the package's database ID and its complete history. That is why the restored record reports database revision 4, the same as the demo record.
+
+**An import into the same record is a merge.** When the package and the record have the same database ID, the import adds what is new and saves changed records as new revisions. In a test run, a newer export of the demo record, with one corrected record, previewed as 0 new, 29 matching, and 1 changed.
+
+**A package from a different record is a conflict.** ATH does not merge two different athletes' records, so the preview reports a conflict and the import is refused. [Settle import conflicts](/developers/api/javascript/database/import-conflicts) in the API reference shows how to choose a version for each conflicting record.
+
+The preview counts 30 new records. The demo record holds a deleted athlete report, which the package keeps with its history, so the restored record shows 29 current records.
+
+## Check that it worked
+
+Compare the two records. Save this as `check-restore.mjs`:
+
+```javascript check-restore.mjs
+import { checkDatabase, databaseStats, openDatabase, releaseLocalDatabase } from "athleticstandard/database";
+
+for (const path of ["demo/athlete.ath.sqlite", "restored/athlete.ath.sqlite"]) {
+  const database = await openDatabase(path);
+  try {
+    const stats = await databaseStats(database);
+    const check = await checkDatabase(database);
+    console.log(path);
+    console.log("  database ID:", stats.database_id, "revision:", stats.database_revision);
+    console.log("  current records:", stats.current_records.total, "valid:", check.valid);
+  } finally {
+    await releaseLocalDatabase(database);
+  }
+}
+```
+
+Run `node check-restore.mjs`. Both records have the same ID, revision, and number of records, and both pass every check:
+
+```text
+demo/athlete.ath.sqlite
+  database ID: 01890f3e-e7d3-7cc0-88c8-000000000001 revision: 4
+  current records: 29 valid: true
+restored/athlete.ath.sqlite
+  database ID: 01890f3e-e7d3-7cc0-88c8-000000000001 revision: 4
+  current records: 29 valid: true
+```
+
+`checkDatabase` runs the same checks as the [`ath check`](/cli/check) command.
+
+## What can go wrong
+
+**`attachment file is missing: …/demo/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png`.** The record names an attached file that is not in its `attachments` folder. Copy the `attachments` folder with the record file. A record file is not complete without it.
+
+**`export directory already exists: …/demo-package`.** The error `code` is `ATH_REFUSED`. The export never writes into an existing folder. Choose a new folder name, or remove the old package.
+
+**`import has unresolved conflicts or unsupported records`.** The error `code` is `ATH_REFUSED`. The preview found conflicts, such as `destination database 01a27138-e20b-75af-a452-9b51e34a319f differs from package 01890f3e-e7d3-7cc0-88c8-000000000001; live databases are not merged`. Import a package into an empty record, or into the record it came from.
+
+**`package has unknown fields or records that v1 cannot represent: records.21.data.favourite_colour`.** The error is a `PackageRepresentationError`, and nothing was imported. The package holds a field this version does not know, often because a newer version or another program wrote it. [Handle errors](/developers/javascript/handle-errors) shows how to read its lists.
+
+**An error with `code` `ATH_STALE`.** The package files or the record changed between the preview and the import. Load and preview again.
+
+## Next steps
+
+- [Check data with schemas](/developers/javascript/check-data-with-schemas), to check `athlete.ath.json` in your own code.
+- [Export and import packages](/developers/api/javascript/database/export-and-import) in the API reference lists every field of the preview.
+- [Back up your record](/guides/back-up/back-up-your-record) shows the same task with the `ath` command.
