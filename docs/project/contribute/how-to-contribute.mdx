@@ -6,7 +6,9 @@ keywords: ["contributing", "pull request", "build from source", "cargo test", "d
 
 This guide takes you from a copy of the repository to a pull request that GitHub's checks accept. It covers the build, the four checks, the generated files, and the rules that keep real health data out of the project.
 
-ATH.FIT is open source under the MIT licence. The code is in one repository, [`mwhitham/ath`](https://github.com/mwhitham/ath). A first build takes several minutes. Later builds take seconds.
+ATH.FIT is open source under the MIT licence. The code is in one repository, [`mwhitham/ath`](https://github.com/mwhitham/ath).
+
+A first build takes several minutes. Later builds take seconds.
 
 ## Before you start
 
@@ -19,7 +21,7 @@ ATH.FIT is open source under the MIT licence. The code is in one repository, [`m
 
 <Steps>
   <Step title="Make a branch">
-    Fork the repository on GitHub, clone your fork, and make a branch for your change. The `main` branch accepts changes only through pull requests.
+    Fork the repository on GitHub, which makes your own copy there. Clone your fork to your computer, and make a branch for your change. The `main` branch accepts changes only through pull requests.
 
     ```bash
     git clone https://github.com/<your-account>/ath.git
@@ -83,7 +85,9 @@ ATH.FIT is open source under the MIT licence. The code is in one repository, [`m
     npm test
     ```
 
-    `cargo fmt` checks the layout of the Rust code, and Clippy checks it for common mistakes. `cargo test` runs every Rust test, including the checks for public data and for generated files. The npm tests run the `ath` program at `target/debug/ath`, or the one named by the `ATH_NATIVE_EXECUTABLE` setting.
+    `cargo fmt` checks the layout of the Rust code. Clippy, Rust's checker for common mistakes, checks the code itself. `cargo test` runs every Rust test, including the checks for public data and for generated files.
+
+    The npm tests run the `ath` program at `target/debug/ath`, or the one named by the `ATH_NATIVE_EXECUTABLE` setting.
   </Step>
   <Step title="Open a pull request">
     Push your branch and open a pull request against `main`. Say what the change does and why, in plain words.
@@ -107,7 +111,12 @@ Never commit a real health export or a real athlete's record. This rule holds in
 - In a public bug report, test, or decision, leave out exact workout dates, routes, places, birth dates, travel clues, device lists, and sample values. State the rule and a rounded result instead.
 - Never upload a real export to GitHub's checks. Run private checks on your own computer, and publish only a cleaned-up conclusion.
 
-The files in `tests/fixtures/` and `examples/demo-athlete/` are invented. A new file shaped like health data needs two things. It needs an entry with its exact path and SHA-256 fingerprint in `tools/public-data-allowlist.json`, and an exception line in `.gitignore`. `tests/public_data.rs` checks both on every run of `cargo test`.
+The files in `tests/fixtures/` and `examples/demo-athlete/` are invented. A new file shaped like health data needs two things:
+
+- An entry in `tools/public-data-allowlist.json` with its exact path and SHA-256 fingerprint, a code worked out from the file's bytes.
+- An exception line in `.gitignore`.
+
+`tests/public_data.rs` checks both on every run of `cargo test`.
 
 ## Check that it worked
 
@@ -120,7 +129,7 @@ GitHub runs a quick check on every push to a pull request, and on every push to 
 | Windows | Clippy and every Rust test, plus a test of the Windows password store |
 | Docs, when the pull request changes the docs or their sources | Vale and Mintlify's checks. See [Write the docs](/project/contribute/writing-docs). |
 
-The `checks passed` job must pass before a merge. A new push cancels the run for the push before it.
+The `checks passed` job must pass before a merge. On a pull request, a new push cancels the run for the push before it.
 
 You can run one test file on its own while you work. This runs the checks on every skill file:
 

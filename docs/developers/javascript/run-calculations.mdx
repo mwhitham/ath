@@ -155,11 +155,11 @@ saved 8 records at database revision 1
 - **`result`** holds one entry for each source. In the summary, the mean resting heart rate is 52.4286 bpm. The standard deviation, 1.5908 bpm, says how spread out the readings are.
 - In the trend's `result`, **`slope_per_day`** is the change per day along the straight line that fits the readings best. Here it is a fall of about 0.64 bpm a day.
 - **`method`** names the arithmetic in words, so a reader knows what was done.
-- **`range`** gives the exact window read, in UTC.
+- **`range`** gives the exact window read, in Coordinated Universal Time (UTC).
 - **`input`** counts the records read, and `input.record_references` names the exact revision of each one, up to 1,000.
 - **`exclusions`** says what was left out. Readings from manual sources, typed in by hand, never enter a device calculation.
 
-Two rules hold for every calculation. Readings from different sources are never combined, so two devices give two entries. One request reads one quantity, and readings in mixed units are refused.
+Two rules hold for every calculation. ATH never combines readings from different sources, so two devices give two entries. One request reads one quantity, and ATH refuses readings in mixed units.
 
 ## Other calculations
 
@@ -176,17 +176,19 @@ Two rules hold for every calculation. Readings from different sources are never 
 | `workout-drift` | The change in mean from the first half of one workout to the second | `workout_session_id` |
 | `provider-period-summary` | A summary for each period a provider reports by, such as an Oura sleep day | `provider_period_type` |
 
-`summary` and `baseline` can also give one result per day, week, or month, with `group`. The calculation skills, such as heart rate zones or critical power from a record, run with the [`ath apply`](/cli/apply) command. The arithmetic for thresholds on numbers you pass in runs in the [WebAssembly core](/developers/javascript/what-the-core-can-do).
+`summary` and `baseline` can also give one result per day, week, or month, with `group`.
+
+Calculation skills are files that each work out one result, such as heart rate zones or critical power from a record. They run with the [`ath apply`](/cli/apply) command. The arithmetic for thresholds on numbers you pass in runs in the [WebAssembly core](/developers/javascript/what-the-core-can-do).
 
 ## What can go wrong
 
-**`a calendar-day series view needs --timezone <IANA name> or a default timezone in the athlete profile`.** `from` or `to` is a calendar day, and no time zone is known. Pass `time_zone`, such as `"Europe/London"`, or pass exact UTC times.
+**`a calendar-day series view needs --timezone <IANA name> or a default timezone in the athlete profile`.** `from` or `to` is a calendar day, and no time zone is known. Pass `time_zone`, a time zone name such as `"Europe/London"`, or pass exact UTC times.
 
 **`Unknown quantity 'resting_hr'. Known quantities: hrv_rmssd, hrv_sdnn, resting_heart_rate, …`.** The quantity name is wrong. The message lists every name.
 
 **`compare-sources needs --source and --compare-source`.** The operation needs its extra options. Pass `source_id` and `compare_source_id`, the record IDs of the two sources.
 
-**`No current measurement hrv_rmssd records with an instant matched.`** The record holds no readings of that quantity in the window. Check the quantity, the window, and the source.
+**`No current measurement hrv_rmssd records with an instant matched. Date-only records require provider-period-summary.`** The record holds no readings of that quantity with an exact time in the window. Check the quantity, the window, and the source.
 
 These errors have the `code` `ATH_ERROR`. Their messages name the options of the `ath calculate` command, which runs the same calculations.
 

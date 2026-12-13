@@ -5,9 +5,9 @@ description: "Add the ATH.FIT Swift package to an iPhone app with Xcode or Packa
 keywords: ["Swift Package Manager", "SPM", "Xcode", "iOS", "AthleticStandard", "install Swift package", "Package.swift", "iPhone SDK"]
 ---
 
-This guide adds the ATH.FIT Swift package to your iPhone app. When you finish, your app creates the athlete's record file, `athlete.ath.sqlite`, in its own storage. The record file is a SQLite database that holds one athlete's training and recovery data.
+This guide adds the ATH.FIT Swift package to your iPhone app. When you finish, your app creates the athlete's record file, `athlete.ath.sqlite`, in its own storage. The record file holds one athlete's training and recovery data in a SQLite database, a database kept in one file.
 
-It takes about 10 minutes. Swift Package Manager downloads a library that is already built, so you do not need Rust or any other tool.
+It takes about 10 minutes. Swift Package Manager, the tool Xcode uses to add packages, downloads a library that is already built. You do not need Rust or any other tool.
 
 ## Before you start
 
@@ -33,7 +33,7 @@ It takes about 10 minutes. Swift Package Manager downloads a library that is alr
     ],
     ```
 
-    Swift Package Manager downloads the repository and the release's built library. It checks the library against the checksum in the release's `Package.swift`, so your app gets the same file that was tested.
+    Swift Package Manager downloads the repository and the release's built library. It checks the library against the checksum, a fingerprint of the file, in the release's `Package.swift`. So your app gets the same file the project tested.
   </Step>
   <Step title="Import the module">
     Add `import AthleticStandard` at the top of each Swift file that uses the package. The record types and the library's calls are all in this one module.
@@ -77,7 +77,9 @@ Call `close()` when your app is done with the file. Each change is already in th
 
 Each release raises the version of the Swift package, the Android library, and the desktop `ath` together. To update, change the version in your project's **Package Dependencies** in Xcode. Read the [release notes](/reference/help/release-notes) first.
 
-A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#m) upgrades an older file to the new layout. The newer library refuses to open an older file until it is migrated, and throws `AthleticStandardError.MigrationRequired`. This function, from the example app, handles that:
+A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#m) upgrades an older file to the new layout.
+
+The newer library refuses to open an older file until your app migrates it, and throws `AthleticStandardError.MigrationRequired`. This function, from the example app, handles that:
 
 {/* example: mobile/swift/Examples/AthleticStandardExample/Records.swift#open-outdated */}
 ```swift Records.swift

@@ -4,7 +4,7 @@ description: "Set up WorkOS AuthKit so people sign in to ath-host through it, an
 keywords: ["WorkOS", "AuthKit", "WorkOS Connect", "OAuth application", "Resource Indicator", "sign_in", "ath-host sign-in"]
 ---
 
-This guide sets up WorkOS AuthKit as the sign-in provider for `ath-host`. When you finish, people sign in with an AuthKit account, and the host accepts the access tokens WorkOS gives their apps.
+This guide sets up WorkOS AuthKit, a sign-in service that WorkOS runs, as the sign-in provider for `ath-host`, the ATH.FIT host program. When you finish, people sign in with an AuthKit account. The host then accepts the access tokens WorkOS gives their apps.
 
 <Note>
   These settings come from WorkOS's documentation. They have not been run against a live WorkOS account. Check each one in your dashboard, and test with a real sign-in before you invite athletes.
@@ -32,20 +32,22 @@ WorkOS can also issue tokens for AI agents from the same issuer, marked with `su
 
 <Steps>
   <Step title="Add the host as a Resource Indicator">
-    A Resource Indicator tells WorkOS which server a token is for. In the WorkOS dashboard, add your `public_url` as a Resource Indicator. Then open the menu next to it and choose **Set as default**. A token that an app asks for without naming the host then still names it.
+    A Resource Indicator tells WorkOS which server a token is for. In the WorkOS dashboard, add your `public_url` as a Resource Indicator.
+
+    Then open the menu next to it and choose **Set as default**. Tokens then name the host even when an app does not ask for it.
 
     Without a Resource Indicator, `aud` holds your environment's client ID, and the host refuses the token.
   </Step>
   <Step title="Register each app">
-    Register each app that signs people in to the host as an OAuth application in WorkOS. WorkOS gives each one a client ID.
+    Register each app that signs people in to the host as an [OAuth](/reference/help/glossary#o) application in WorkOS. WorkOS gives each one a client ID, the app's public name.
 
-    - Mark apps that run on a person's device as **Public** when you create them: phone apps, desktop apps, and command-line tools such as `ath`. A public app keeps no client secret, and WorkOS requires it to use PKCE, a one-time secret that protects the sign-in.
+    - Mark apps that run on a person's device as **Public** when you create them: phone apps, desktop apps, and command-line tools such as `ath`. A public app keeps no client secret. WorkOS requires it to use Proof Key for Code Exchange (PKCE), a one-time secret that protects the sign-in.
     - Apps send people to `https://<AuthKit domain>/oauth2/authorize` to sign in.
 
     [Invite people and apps](/developers/host/invite-people-and-apps) says what each kind of app needs, including the `ath` command.
   </Step>
   <Step title="Let AI tools register themselves">
-    AI tools that follow the Model Context Protocol (MCP) can register themselves as apps when they first connect. To allow this, turn on Client ID Metadata Documents in the WorkOS dashboard, under **Connect**, then **Configuration**. For older tools, also turn on Dynamic Client Registration.
+    AI tools that follow the Model Context Protocol (MCP) can register themselves as apps when they first connect. To allow this, turn on Client ID Metadata Documents in the WorkOS dashboard, under **Connect**, then **Configuration**. For older tools, also turn on Dynamic Client Registration, the older way for tools to register.
 
     These tools arrive with client IDs you did not register. Add them to `allowed_clients`, or leave the list empty. Skip this step if no AI tool will connect.
   </Step>

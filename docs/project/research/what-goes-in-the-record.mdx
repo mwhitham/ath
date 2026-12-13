@@ -4,9 +4,11 @@ description: "The ordered questions this project asks before it adds a new kind 
 keywords: ["record format design", "new field", "new record type", "extension", "format proposal", "data model", "two-tier wall", "naming rules"]
 ---
 
-Ask these questions, in this order, when someone wants ATH.FIT to hold a new kind of data. The answers say whether the data belongs in the record format, in an extension, or in a skill. In short, the record holds facts that athletes in many sports need to read the same way. Methods, coaching judgment, and one sport's details go in skills and extensions.
+Ask these questions, in this order, when someone wants ATH.FIT to hold a new kind of data. The answers say whether the data belongs in the record format, in an extension, or in a skill.
 
-Each rule names the decision it comes from, such as D291. The decisions in [`build-history/`](https://github.com/mwhitham/ath/tree/main/build-history) stay the source of truth. This page puts them in the order you ask them. D291 adopted every rule on this page. [Change the format](/project/contribute/change-the-format) says how to propose and check a change once you have the answers.
+In short, the record holds facts that athletes in many sports need to read the same way. Methods, coaching judgment, and one sport's details go in skills and extensions.
+
+Each rule names the decision it comes from, such as D291, which adopted every rule on this page. The decisions in [`build-history/`](https://github.com/mwhitham/ath/tree/main/build-history) stay the source of truth, and this page puts them in the order you ask them. [Change the format](/project/contribute/change-the-format) says how to propose and check a change once you have the answers.
 
 Four words come up on every line below:
 
@@ -31,7 +33,9 @@ This rule is called the two-tier wall: measured records and athlete reports neve
 
 **It holds across sports.** The record serves athletes in functional fitness, CrossFit, HYROX, running, cycling, rowing, swimming, and strength. A field belongs in the record only when its meaning holds in all of them. Sport is a field on a record, never a record type of its own.
 
-When an idea is general but some of its details are not, split it. The general part goes in the record, and the sport's details go in an extension (D245). "A value that training intensity is set against" is general. It is threshold power for a cyclist, threshold pace for a runner, and a one-rep max for a lifter. One model's name for a point on a cyclist's power curve is not general.
+When an idea is general but some of its details are not, split it. The general part goes in the record, and the sport's details go in an extension (D245).
+
+"A value that training intensity is set against" is general. It is threshold power for a cyclist, threshold pace for a runner, and a one-rep max, the heaviest load lifted once, for a lifter. One model's name for a point on a cyclist's power curve is not general.
 
 **It is a fact, not a method.** The record stores facts and the names of methods. Arithmetic lives in calculation skills, and coaching judgment lives in coaching skills (D228). So the record never requires one method: no single training load model, threshold test, or zone system.
 
@@ -43,7 +47,7 @@ Here is a quick test. If two good coaches would work the number out differently,
 
 **Accuracy comes before convenience.** A calculation reads every record it needs, not only the record it runs on (D302, which amends D158). Heart rate zones, for example, need the workout and the athlete's maximum heart rate on that day. The result lists each record and revision it read, so anyone can check it and repeat it.
 
-Put a value where it belongs, not where one calculation can reach it most easily. That shortcut is how the athlete's maximum heart rate once ended up as a field on each workout (D172). Version 3.0.0 retired that field (D301).
+Put a value where it belongs, not where one calculation can reach it with the least work. That shortcut is how the athlete's maximum heart rate once ended up as a field on each workout (D172). Version 3.0.0 retired that field (D301).
 
 **Its meaning is settled.** An extension becomes an official field only after four things (D118):
 
@@ -67,7 +71,7 @@ Until then, a builder writes the data as an extension, with no release to wait f
 
 **Extend a record type that exists.** Add optional fields to an existing record type when the meaning fits. Add a new record type only when the thing has its own identity and history. That means it is created, corrected, withdrawn, or erased on its own (D291).
 
-A new record type costs more than a field. It needs its own table in the database, and a migration step that adds it to the `record_types` table (D292). Every one of its fields also needs a data category (D340).
+A new record type costs more than a field. It needs its own table in the database, and a migration step (a numbered database upgrade) that adds it to the `record_types` table (D292). Every one of its fields also needs a [data category](/reference/format/data-categories/index), the group that sharing uses (D340).
 
 **Point at other records. Do not copy them.** A record that depends on another names the exact revision it used: a `record_id` and a `revision`. A copied value goes stale and hides where it came from. Erasure follows these references, so erasing a record also erases what was built from it (D107).
 
@@ -75,13 +79,13 @@ Copy a value only when the copy is itself the fact. The number of watts a device
 
 **Use one unit for each quantity.** Each quantity has one standard unit: watts, beats per minute, metres per second, kilograms, or metres. How to display a value is the app's choice. Pace, for example, is a way to display speed.
 
-Different statistics stay separate, even when they share a name. Heart rate variability (HRV) is the small change in the time between heartbeats. SDNN and RMSSD are two different ways to measure it, and they never share a baseline (D22).
+Different statistics stay separate, even when they share a name. Heart rate variability (HRV), the small change in the time between heartbeats, has two such statistics: SDNN and RMSSD. They never share a baseline, the usual value a new reading is compared with (D22).
 
 ## 4. What does it cost, and which version does it need?
 
 Every new piece of data has three costs:
 
-- **Size.** Second-by-second recordings are kept, not dropped or averaged away (D25). Choose a storage form that fits their size. One database record for each reading costs about 1.9 KB, so device recordings store their readings in blocks instead (D305). Original files are attachments named by their SHA-256 fingerprint, never values in the database (D259).
+- **Size.** Second-by-second recordings are kept, not dropped or averaged away (D25). Choose a storage form that fits their size. One database record for each reading costs about 1.9 KB, so device recordings store their readings in blocks instead (D305). Original files are attachments named by their SHA-256 fingerprint, a code worked out from the file's bytes. They are never values in the database (D259).
 - **Privacy.** Location, health conditions, and device details are sensitive. Every new field must work with export and erasure (D107). It also needs a data category, so that sharing shows it only to people the athlete allows (D340).
 - **Every copy of the program.** A new field is checked in Rust, written to JSON Schema, and mirrored in the JavaScript compatibility schemas (D209, D219).
 
@@ -101,7 +105,9 @@ A record is only as good as its inputs. For every field, decide where the value 
 - **The athlete's saved preferences answer it.** Use the default they chose, such as "when I row, it's on a rowing machine". Label the value as coming from that default.
 - **Nothing in the record shows it.** Ask the athlete, one question at a time, in plain words. A maximum heart rate is never guessed from age (D172).
 
-Never guess without saying so. If the athlete chose not to be asked, an agent may assume from context and label the value as assumed. Anyone reading the record can then tell an assumption from a fact. `unknown` is the last resort, used only when nothing else applies.
+Never guess without saying so. If the athlete chose not to be asked, an agent may assume from context and label the value as assumed. Anyone reading the record can then tell an assumption from a fact.
+
+`unknown` is the last resort, used only when nothing else applies.
 
 Keep the questions few. Ask only for answers that change what gets saved:
 
@@ -109,7 +115,9 @@ Keep the questions few. Ask only for answers that change what gets saved:
 - Let the athlete skip any question, or all of them. A skipped answer leaves the field empty. It is never filled with a guess.
 - A preference learned in conversation, such as "don't ask me about equipment", can turn a question off later.
 
-The athlete sees a preview before anything is saved. `ath log --json` shows the preview, and `ath log --yes` saves it. Each new record type lists its follow-up questions in the tool skill, `skills/athletic-standard/` (D298). For example, "I hit a 405 lb back squat one-rep max today" needs two answers that no measurement shows. Was it one full repetition? Should it become the value that training percentages are planned from?
+The athlete sees a preview before anything is saved. `ath log --json` shows the preview, and `ath log --yes` saves it. Each new record type lists its follow-up questions in the tool skill, `skills/athletic-standard/` (D298).
+
+For example, "I hit a 405 lb back squat one-rep max today" needs two answers that no measurement shows. Was it one full repetition? Should it become the value that training percentages are planned from?
 
 ## 6. What is it called?
 

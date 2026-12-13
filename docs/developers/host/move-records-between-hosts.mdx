@@ -4,9 +4,9 @@ description: "Move an athlete's record from one ath-host server to another, with
 keywords: ["move record", "transfer", "migrate between hosts", "change host", "freeze", "retire", "activate", "recovery copy", "data portability"]
 ---
 
-This guide moves an athlete's record from one `ath-host` server, the source, to another, the destination. When you finish, the destination holds the same record with the same history, and the source has retired its copy.
+This guide moves an athlete's record from one server that runs `ath-host`, the ATH.FIT host program, to another. The first server is the source, and the second is the destination. When you finish, the destination holds the same record with the same history, and the source has retired its copy.
 
-Exactly one host takes writes at every step, so no change is lost or made twice. The athlete's main app drives the move, with a token for each host. It takes a few minutes for most records.
+Exactly one host takes writes at every step, so no change is lost or made twice. The athlete's main app, an app that can reach the whole record, drives the move with a token for each host. It takes a few minutes for most records.
 
 ## Before you start
 
@@ -33,7 +33,7 @@ async function move(hostUrl, token, path, body) {
 }
 ```
 
-`source` and `destination` below are `connectHost` clients for the two hosts. The outputs come from a move between two test hosts on one computer.
+`source` and `destination` below are `connectHost` clients for the two hosts, from [How apps use a host](/developers/host/how-apps-use-a-host). `sourceUrl` and `destinationUrl` are the hosts' public addresses, and `sourceToken` and `destinationToken` are the athlete's access tokens for each. The outputs come from a move between two test hosts on one computer.
 
 ## Steps
 
@@ -57,7 +57,7 @@ async function move(hostUrl, token, path, body) {
 
     The source stops taking writes. A write now gets `409 host_moving`. Reads still work, so coaches can still read.
 
-    `manifest_digest` is the fingerprint of the final package. A repeat returns the same transfer.
+    `manifest_digest` is the fingerprint of the final package. Sending `freeze` again returns the same transfer.
   </Step>
   <Step title="Copy the package to the destination">
     Download the package from the source, create an incoming record on the destination, and send the package to it:
@@ -136,7 +136,12 @@ Before step 3, the athlete can stop the move with [`POST /v1/athletes/{id}/move/
 
 ## What the source keeps
 
-The source keeps the retired record. The owner can download it as a package with [`GET /v1/athletes/{id}/move/recovery-copy`](/api-reference/moves/get-recovery-copy). The host has no command to remove a retired record yet. After the athlete confirms the move, the operator can remove the record's folder, `athletes/<athlete id>/`, in folder mode, or its database with libSQL storage.
+The source keeps the retired record. The owner can download it as a package with [`GET /v1/athletes/{id}/move/recovery-copy`](/api-reference/moves/get-recovery-copy).
+
+The host has no command to remove a retired record yet. After the athlete confirms the move, the operator can remove it by hand:
+
+- With folder storage, remove the record's folder, `athletes/<athlete id>/`.
+- With libSQL storage, remove the record's database.
 
 ## When the source cannot be reached
 

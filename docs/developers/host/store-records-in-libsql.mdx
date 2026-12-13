@@ -4,7 +4,7 @@ description: "Keep each athlete's ATH record in its own libSQL database on Turso
 keywords: ["remote mode", "libSQL", "Turso", "Turso Cloud", "sqld", "libsql-server", "url_template", "provision", "several hosts", "horizontal scaling"]
 ---
 
-libSQL storage keeps each athlete's record in its own database on a server that speaks libSQL, such as Turso Cloud. [libSQL](/reference/help/glossary#l) is a database related to SQLite that can run on a server. The host keeps only short-lived copies on its own disk, so several copies of the host can serve the same athletes.
+libSQL storage keeps each athlete's ATH.FIT record in its own database on a server that speaks libSQL, such as Turso Cloud. [libSQL](/reference/help/glossary#l) is a database related to SQLite that can run on a server. The host keeps only short-lived copies on its own disk, so several copies of the host can serve the same athletes.
 
 This guide sets up the databases, the access tokens, and the host's settings. Attachment files go in a separate bucket, which [Store attachments in S3](/developers/host/store-attachments-in-s3) sets up.
 
@@ -14,11 +14,12 @@ This guide sets up the databases, the access tokens, and the host's settings. At
 
 ## How libSQL storage works
 
-- **Working copies.** For each athlete in use, the host builds a copy of the database in `<data folder>/working/<record ID>/`. It reads every table from the server, then keeps the copy up to date. A copy that is not used for `limits.working_copy_idle_seconds`, 900 seconds by default, is deleted. `serve` deletes every copy when it starts.
-- **Writes.** The host runs each change on the working copy, with the same ATH library as the `ath` command. It then sends the changed rows to the server in one transaction. The transaction first checks that nobody else changed the record or its access in the meantime. If another copy of the host wrote first, the host refreshes its copy and tries again, up to three times.
+- **Working copies.** For each athlete in use, the host builds a working copy of the database in `<data folder>/working/<athlete ID>/`. It reads every table from the server, then keeps the copy up to date. The host deletes a copy that is not used for `limits.working_copy_idle_seconds`, 900 seconds by default, and deletes every copy when `serve` starts.
+- **Writes.** The host runs each change on the working copy, with the same ATH library as the `ath` command. It then sends the changed rows to the server in one transaction: the server applies them all together, or none. The transaction first checks that nobody else changed the record or its access in the meantime.
+- **Retries.** If another copy of the host wrote first, the host refreshes its working copy and tries again. It tries at most three times in all.
 - **Several copies of the host.** They share the athletes' databases, the directory database, and the bucket. Each copy needs its own data folder, and enough disk for the working copies of the athletes it serves.
-- **Uploads stay with one copy.** An uploaded file waits on the disk of the copy that received it, for up to one hour. The pieces of a large write wait there for up to 24 hours. Send each person's requests to the same copy of the host, so the upload and the request that uses it meet. Sticky sessions on your load balancer do this.
-- **Database names.** The database for the record `ath_<32 characters>` is named `ath-<the same 32 characters>`. The host fills that name into the address you give.
+- **Uploads stay with one copy.** An uploaded file waits up to one hour on the disk of the copy that received it. The pieces of a large write wait there up to 24 hours. Send each person's requests to the same copy, with the sticky sessions setting of your load balancer, which spreads requests over the copies.
+- **Database names.** The athlete ID is the host's name for one athlete's whole record, such as `ath_<32 characters>`. That athlete's database is named `ath-<the same 32 characters>`, and the host fills that name into the address you give.
 
 ## Before you start
 
@@ -78,7 +79,7 @@ This guide sets up the databases, the access tokens, and the host's settings. At
         Use that address as `directory_url`. Then replace `ath-host-directory` in it with `{database}` to get `url_template`. Copy the rest exactly as Turso prints it, including any region part.
       </Tab>
       <Tab title="Your own libSQL server">
-        The server picks the namespace from the first part of the host name in each request. Point a wildcard DNS name, such as `*.db.internal`, at the server. Then set:
+        The server picks the namespace from the first part of the host name in each request. Point a wildcard name in the Domain Name System (DNS), such as `*.db.internal`, at the server. Then set:
 
         - `url_template` to `http://{database}.db.internal:8080`;
         - `directory_url` to `http://ath-host-directory.db.internal:8080`.
@@ -112,7 +113,7 @@ This guide sets up the databases, the access tokens, and the host's settings. At
         Set `provision` to `{ "kind": "sqld_admin", "admin_url": "http://db-admin.internal:9090" }`. For each new record, the host sends `POST <admin_url>/v1/namespaces/<name>/create`.
       </Tab>
       <Tab title="Databases you create">
-        Use `{ "kind": "existing" }` only with a server that creates a database the first time something addresses it. The host makes the record ID when the record is created, so you cannot create its database ahead of time. When the database is missing, creating the record fails with the error `internal`.
+        Use `{ "kind": "existing" }` only with a server that creates a database the first time something addresses it. The host makes the athlete ID when the record is created, so you cannot create its database ahead of time. When the database is missing, creating the record fails with the error `internal`.
       </Tab>
     </Tabs>
   </Step>
@@ -182,7 +183,7 @@ This guide sets up the databases, the access tokens, and the host's settings. At
     | `attachments` | The bucket for attachment files. See [Store attachments in S3](/developers/host/store-attachments-in-s3). |
   </Step>
   <Step title="Give the host its secrets">
-    The Turso file above names four environment variables. Put their values in a file that only root can read, such as `/etc/ath-host/ath-host.env`:
+    The Turso file above names four environment variables. Put their values in a file that only root, the administrator account, can read, such as `/etc/ath-host/ath-host.env`:
 
     ```text ath-host.env
     ATH_HOST_DATABASE_TOKEN=<group token>
@@ -191,7 +192,7 @@ This guide sets up the databases, the access tokens, and the host's settings. At
     ATH_HOST_BUCKET_SECRET_KEY=<bucket secret key>
     ```
 
-    The names are your choice. The configuration file only has to name them. With systemd, add `EnvironmentFile=/etc/ath-host/ath-host.env` to the host's service, as in [Install and start ath-host](/developers/host/install-and-start).
+    The names are your choice. The configuration file only has to name them. With systemd, the program that starts services on Linux, add `EnvironmentFile=/etc/ath-host/ath-host.env` to the host's service, as in [Install and start ath-host](/developers/host/install-and-start).
   </Step>
   <Step title="Start the host">
     Create the first owner, then start the host, as in [Install and start ath-host](/developers/host/install-and-start). `setup` creates the first athlete's database on the server.
@@ -210,7 +211,14 @@ curl -s http://127.0.0.1:8080/v1/capabilities
 
 The answer says `"storage": "libsql"`.
 
-Before you store athletes' records, run the project's server test against your server. It runs the host's main tasks on a real libSQL server. These include a report with a photo, a coach with access, and training plans. They also include access taken away during a waiting write, and two copies of the host sharing one record. It then times twenty saves and one restore. It uses a test sign-in key and a stand-in bucket, so it tests your database server, not your bucket or sign-in provider.
+Before you store athletes' records, run the project's server test against your server. It runs the host's main tasks on a real libSQL server:
+
+- a report with a photo;
+- a coach with access, and training plans;
+- access taken away during a waiting write, and an app disconnected;
+- two copies of the host sharing one record.
+
+It then times twenty saves and one restore. It uses a test sign-in key and a stand-in bucket, so it tests your database server, not your bucket or sign-in provider.
 
 Set these variables, then run the test from the source folder:
 
@@ -236,7 +244,7 @@ Each run creates new athlete databases on the server and does not delete them. U
 
 **The log says `the libSQL server did not create the namespace`.** The host could not reach `admin_url`, or the server refused. Check that the server runs with `--enable-namespaces` and that the host can reach the admin address.
 
-**The log says the server does not enforce foreign keys on this connection.** The host refuses to write to a database server that does not check the links between tables. Use a server that turns foreign key checks on when asked.
+**The log says the server does not enforce foreign keys on this connection.** A foreign key is a link from a row in one table to a row in another. The host refuses to write to a server that does not check these links. Use a server that turns foreign key checks on when asked.
 
 **The log names a record and says to run `ath-host migrate`.** The record was written by an older host. See [Upgrade a host](/developers/host/upgrade-a-host).
 

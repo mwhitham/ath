@@ -47,9 +47,11 @@ The `version` request names the record format, the database schema step, and the
 
 ## Load it from bytes
 
-A bundled or edge function often cannot find the module file on disk. Pass the module's bytes to `loadCore` instead.
+A bundled function or an edge function often cannot find the module file on disk. An edge function is a small program that a hosting platform runs close to its users. Pass the module's bytes to `loadCore` instead.
 
-The package exports the file as `athleticstandard/core/wasm`, so a bundler or your deploy step can copy it. This script reads the file's bytes itself, as a bundled function would. Save it as `load-core-bytes.mjs`:
+The package exports the file as `athleticstandard/core/wasm`, so your bundler or deploy step can copy it. A bundler is the tool that packs your code and its files for deploy.
+
+This script reads the file's bytes itself, as a bundled function would. Save it as `load-core-bytes.mjs`:
 
 ```javascript load-core-bytes.mjs
 import { readFile } from "node:fs/promises";

@@ -132,7 +132,7 @@ The package refuses a record that breaks this rule. [Measured data and athlete r
 
 Here the source and the measurement share database revision 1. The script makes the source's ID with `createUuidV7`, so the measurement in the same call can name it.
 
-**Times keep what the source gave.** `recorded_at` is the reading's time in UTC. `input_timestamp` says how the source wrote that time: here, as an exact instant with no local time zone.
+**Times keep what the source gave.** `recorded_at` is the reading's time in Coordinated Universal Time (UTC). `input_timestamp` says how the source wrote that time: here, as an exact instant with no local time zone.
 
 When a source gives no time text, say why with a missing reason, as the athlete report does in `input_reported_at`. The `value` keeps the number in its standard unit, `bpm` for heart rate, and the number and unit the source sent.
 
@@ -188,3 +188,7 @@ Each of these messages comes from a real run against a practice record.
 - [Import provider files](/developers/javascript/import-provider-files)
 - [Check data with schemas](/developers/javascript/check-data-with-schemas), to find problems before you write
 - [Write and change records](/developers/api/javascript/database/write-records) in the API reference lists every option, including `expected_current_revisions`.
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+</Note>

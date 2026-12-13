@@ -4,7 +4,7 @@ description: "Check an ath-host server before athletes use it: the network, the 
 keywords: ["ath-host security", "hardening", "TLS", "HTTPS", "secrets", "file permissions", "operator disclosure", "privacy", "health data security"]
 ---
 
-Go through this list before athletes put their records on your `ath-host` server, and again after each change to it. Each item says what to do, then why. A host holds health records, so a mistake here exposes real people's data.
+Go through this list before athletes put their records on your server that runs `ath-host`, the ATH.FIT host program. Go through it again after each change to the server. Each item says what to do, then why, because a mistake here exposes real people's health records.
 
 Whoever runs the host and its storage can read every record on it. The host does not hide records from its own operator. Say so plainly to athletes, as the first item asks.
 
@@ -14,36 +14,38 @@ Whoever runs the host and its storage can read every record on it. The host does
 - **Keep `open_enrollment` off on a host the public can reach.** The host has no limit yet on how many records one person can create. With invitations, you decide who joins.
 - **Set `guardian_age` by the law that applies to you.** Follow that law on children's data, including the age of consent and whether a guardian is required. See [Review access](/developers/host/review-access).
 
-## The network
+## Secure the network
 
 - **Put HTTPS in front of the host.** `ath-host` speaks plain HTTP. Use a proxy such as Caddy or nginx, or a platform's HTTPS front end, because access tokens and health records cross this connection.
 - **Listen on `127.0.0.1` or a private network.** Then nothing reaches the host without passing the HTTPS proxy. Inside a container, `0.0.0.0` is right only when the proxy alone can reach the container's port.
 - **Set `public_url` to the address clients really use.** The host builds its sign-in metadata and the `WWW-Authenticate` header from it. A wrong value sends apps to the wrong place.
-- **With libSQL storage, use TLS to the database server and the bucket** whenever the connection leaves a private network. Keep a self-run libSQL server's admin address on a network only the host can reach, because its admin API has no sign-in of its own.
+- **With libSQL storage, use encrypted connections to the database server and the bucket** whenever the connection leaves a private network. Use Transport Layer Security (TLS), the same encryption that HTTPS uses. Keep a self-run libSQL server's admin address on a network only the host can reach, because its admin API has no sign-in of its own.
 
-## The machine
+## Secure the machine
 
 - **Run the host as its own system user.** The host keeps its data folder readable by its owner only, and each database file too. No other account on the machine can then read the records.
-- **Give the data folder a real path.** The library refuses a path that passes through a symbolic link, and a database in a folder that other users can write. On macOS, write `/private/tmp` rather than `/tmp`, for example.
+- **Give the data folder a real path.** The ATH library refuses a path that passes through a symbolic link. It also refuses a database in a folder that other users can write. On macOS, for example, write `/private/tmp` rather than `/tmp`.
 - **Run one host per data folder.** A second one refuses to start with `another ath-host is using this data folder`. SQLite allows one writer per file.
-- **Size the machine for the largest record.** The host holds an uploaded package, and a package it exports, in memory. The largest request is `limits.body_bytes`, 64 MiB by default.
+- **Size the machine for the largest record.** The host holds an uploaded package, and a package it exports, in memory. The largest request is `limits.body_bytes`, 64 mebibytes (MiB) by default.
 
-## Sign-in and secrets
+## Protect sign-in and secrets
 
-- **Keep every secret out of the configuration file.** A field whose name ends in `_env` names an environment variable, and the host reads the secret from it when it starts. Keep the file of environment variables readable by the host's user only.
-- **Let the host check tokens with public keys only.** The host accepts only tokens signed with a public key, such as RS256, ES256, or EdDSA. It refuses a token signed with a shared secret. It checks the issuer, the audience, the expiry, and the app on every request, and never stores a token.
+- **Keep every secret out of the configuration file.** A field whose name ends in `_env` names an environment variable, a named value the system gives the host when it starts. The host reads the secret from that variable. Keep the file of environment variables readable by the host's user only.
+- **Let the host check tokens with public keys only.** The host accepts only tokens signed with a public key, by a method such as RS256, ES256, or EdDSA. It refuses a token signed with a shared secret. On every request it checks the token's issuer, audience, expiry, and app, and it never stores a token.
 - **Limit the apps.** List the apps you accept in `allowed_clients`, and the services in `service_clients`. With an empty `allowed_clients`, any app the provider issued a token to can sign in. See [Invite people and apps](/developers/host/invite-people-and-apps).
 - **Keep the provider and the issuer.** The host knows each person by issuer and subject, never by email address. If you change either, every person arrives as someone new, and the host has no command to give them their old records.
-- **Keep storage keys narrow.** Give the host a bucket key that reaches its one bucket only, where the service allows it. A Turso group token reads and writes every athlete's database, and a Platform API token can create and delete databases. Keep both only where the host runs.
+- **Keep storage keys narrow.** Give the host a bucket key that reaches its one bucket only, where the service allows it. On Turso, a libSQL hosting service, a group token reads and writes every athlete's database. A Platform API token there can create and delete databases, so keep both only where the host runs.
 
-## Data, backups, and logs
+## Protect data, backups, and logs
 
-- **Back up the records and the directory, and test a restore.** See [Back up and restore](/developers/host/back-up-and-restore). Backup files are readable by their owner only. Keep the folder that way, and store copies where the host's own credentials cannot change them.
+- **Back up the records and the directory, and test a restore.** See [Back up and restore](/developers/host/back-up-and-restore). The host makes backup files readable by their owner only. Keep the folder that way, and store copies where the host's own passwords and keys cannot change them.
 - **Remember that old backups hold erased records.** An erasure cannot reach a backup made before it. A restore applies the erasure again, as long as the directory still holds its note. So keep the directory with the backups.
 - **Treat the log as sensitive.** The host writes to standard error. It logs the address it listens on, and one line for each internal failure, with the step that failed and the error text. It does not log requests, tokens, or request bodies, but an error text can include a file path.
 - **Check that owners can take their records away.** Run [`ath host test-kit`](/cli/host) as an athlete. It checks that the complete record downloads, restores, and passes `ath check`.
 
-The host also keeps these safe by itself: it stores invitation, offer, guardian, and move codes only as SHA-256 fingerprints. It keeps each athlete in a separate database, and checks a caller's role before it opens one. A caller with no role gets the same `404 not_found` as for a record that does not exist.
+The host also protects these by itself. It stores invitation, offer, guardian, and move codes only as SHA-256 fingerprints, which cannot be turned back into the codes. It keeps each athlete in a separate database, and checks a caller's role before it opens one.
+
+A caller with no role gets the same `404 not_found` as for a record that does not exist.
 
 ## What the host does not protect yet
 

@@ -11,7 +11,7 @@ It takes about 10 minutes. You need no account. The only network use is the two 
 
 ## What you need
 
-- Node.js 22 or newer. Run `node --version` to check.
+- Node.js 22 or later. Run `node --version` to check.
 - A computer the package carries the `ath` program for: macOS on Apple silicon, Linux on x64, or Windows on x64.
 - A terminal and a text editor.
 
@@ -42,7 +42,7 @@ added 2 packages in 352ms
   run `npm fund` for details
 ```
 
-The two packages are `athleticstandard` and `zod`, which its schemas use. `athleticstandard` holds the native `ath` program for your system, so nothing is compiled.
+The two packages are `athleticstandard` and `zod`, which its schemas use. `athleticstandard` holds the `ath` program, already built for your system, so nothing is compiled.
 
 Now download the demo record, an invented athlete's record that the ATH project keeps for testing:
 
@@ -57,7 +57,7 @@ curl.exe -fsSL -o demo.ath.sqlite https://raw.githubusercontent.com/mwhitham/ath
 ```
 </CodeGroup>
 
-The commands print nothing when they work. The file belongs to "Demo Athlete" and holds 29 invented records, including one CrossFit workout on 10 August 2026. You work on your own copy, because opening a record can change how the file is stored on disk.
+The commands print nothing when they work. The file belongs to "Demo Athlete" and holds 29 current records, all invented, including one CrossFit workout on 10 August 2026. You work on your own copy, because opening a record can change how the file is stored on disk.
 
 ## 2. Print the last workout's duration
 
@@ -97,15 +97,17 @@ crossfit workout at 2026-08-10T17:25:00.000Z: 23 minutes
 
 Here is what each call does:
 
-- `openDatabase` checks the file: its header, its format version, and who can read it. It returns a handle, not an open connection. Each later call opens the file again, through the `ath` program the package carries.
-- `querySessions` returns workout records, sorted by start time, so the last one has the latest start. It returns at most 10,000 by default, so for a long history, pass `from` with a recent UTC time.
+- `openDatabase` checks the file: its header, its format version, and who can read it. It returns a handle, a small object that names the file, not an open connection. Each later call opens the file again, through the `ath` program the package carries.
+- `querySessions` returns workout records, sorted by start time, so the last one has the latest start. It returns at most 10,000 by default. For a long history, pass `from` with a recent time in Coordinated Universal Time (UTC).
 - `include_manual: true` adds workouts someone typed in by hand. Without it, you get only workouts a device or provider recorded.
 - A workout record stores `start_at` and `end_at` as UTC times. It stores no duration field, so the script works out the minutes from the two times.
-- `releaseLocalDatabase` closes the handle and moves recent changes from SQLite's side file back into the main file. Call it when you finish with a record.
+- `releaseLocalDatabase` closes the handle. It also moves recent changes from the write-ahead log, a side file SQLite keeps, back into the main file. Call it when you finish with a record.
 
 ## 3. Find the Fran result inside the workout
 
-A benchmark result can name the workout it happened in. The demo has one: a Fran result. Fran is a CrossFit benchmark workout of 21, 15, then 9 repetitions of thrusters and pull-ups, for time.
+A benchmark is a named workout that an athlete repeats to measure progress. A benchmark result is one score on it, and it can name the workout it happened in. The demo has one: a Fran result.
+
+Fran is a CrossFit benchmark of 21, 15, then 9 repetitions of thrusters and pull-ups. It is scored for time, so the score is how fast the athlete finished.
 
 Replace `last-workout.mjs` with this version. The new part finds every record that points at the workout, and prints the benchmark results among them:
 
@@ -169,7 +171,7 @@ The workout covers the whole session the band recorded. The result covers only t
 
 The result's `workout_session_id` field names the workout, and that link is what `readRecordLinks` found. The name `fran` comes from a third record, the `benchmark_definition` that `benchmark_definition_id` names.
 
-The workout also holds the band's own view of the Fran. Its first segment, labeled `Fran`, carries a `duration` summary of 300 seconds that the band reported. That number lives in `segments[0].source_reported_summaries`, and it belongs to the band, not to the athlete's result.
+The workout also holds the band's own view of the Fran. Its first segment, the part of the workout labeled `Fran`, carries a `duration` summary of 300 seconds that the band reported. That number lives in `segments[0].source_reported_summaries`, and it belongs to the band, not to the athlete's result.
 
 So a card should show 23 minutes from the workout and 5:00 from the result, side by side. Do not subtract one from the other, or copy one into the other's record. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains why ATH keeps each source apart.
 

@@ -6,7 +6,7 @@ keywords: ["ATH data model", "record structure", "athlete.ath.sqlite", "SQLite",
 
 An ATH.FIT record holds one athlete's training and recovery data in one SQLite file, `athlete.ath.sqlite`. SQLite is a database that keeps all of its tables in a single file.
 
-Inside it, every fact is a record: a JSON object with a stable ID, a revision number, and a record type. The type sets the shape of the record's `data` object.
+Inside it, every fact is a record: a JSON object with an ID that never changes, a revision number, and a [record type](/reference/help/glossary#r). A revision is one saved version of the record. The type sets the shape of the record's `data` object.
 
 Records point at each other by ID. A workout names the source that recorded it, and a benchmark result names the workout it happened in. The examples use the invented demo record from the [quickstart](/developers/start/quickstart).
 
@@ -14,7 +14,7 @@ Records point at each other by ID. A workout names the source that recorded it, 
 
 - **The live record** is `athlete.ath.sqlite`. Attached files, such as photos, sit in an `attachments/` folder beside it.
 - **One athlete per file.** The file's `database_metadata` table holds its database ID and its record format version. It also holds its SQL schema step, the number of the table layout. The demo's database ID is `01890f3e-e7d3-7cc0-88c8-000000000001`.
-- **A JSON package is a snapshot.** `exportRecords`, or [`ath export`](/cli/export), writes the complete record as `athlete.ath.json` plus files for dense readings, device recordings, and attachments. The package does not change when the database changes. It changes a database only through an import that you confirm.
+- **A JSON package is a snapshot.** `exportRecords`, or [`ath export`](/cli/export), writes the complete record as `athlete.ath.json`. Beside it go files for long runs of readings, device recordings, and attachments. The package does not change when the database changes. It changes a database only through an import that you confirm.
 
 Work with the file through the library. The library maps each record onto its tables in one place, and runs every check before it saves.
 
@@ -47,7 +47,7 @@ There are 29 record types. `record_type` says which one, and the type fixes the 
 
 ATH refuses a field the type does not list, so a value the format has no field for goes in the record's `extensions` instead. [Fields every record has](/reference/format/record-types/fields-every-record-has) lists the fields around `data`, and [Record types](/reference/format/record-types/index) lists each type's fields.
 
-All times are UTC, written with milliseconds, such as `2026-08-10T17:25:00.000Z`. A record also keeps the time text its source sent, such as `2026-08-10T12:25:00-05:00`, in a separate field.
+All times are in Coordinated Universal Time (UTC), written with milliseconds, such as `2026-08-10T17:25:00.000Z`. A record also keeps the time text its source sent, such as `2026-08-10T12:25:00-05:00`, in a separate field.
 
 ## Four classes of record
 
@@ -60,7 +60,7 @@ Every record type belongs to one of four classes. The class says who can stand b
 | Authored work | Someone wrote it, such as a plan, a goal, or a saved calculation. It names its author and the exact records it used. | A `goal`, "Fran under 4:30", written by an agent |
 | Reference records | It describes the athlete, or where measured data came from. | The `athlete_profile`, and two `source` records |
 
-Keeping the first two apart is the two-tier wall: a measured record needs a source, and an athlete report cannot have one. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains it.
+Keeping the first two apart is the two-tier wall. A measured record needs a source, and an athlete report cannot have one. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains it.
 
 ## Sources
 

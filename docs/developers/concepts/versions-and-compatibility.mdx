@@ -4,9 +4,9 @@ description: "What ATH.FIT software 3.2.1 and record format 3.2.0 mean, what eac
 keywords: ["versions", "compatibility", "semantic versioning", "record format version", "software version", "SQL schema version", "migration", "ath migrate", "MigrationRequiredError", "upgrade"]
 ---
 
-ATH.FIT has two version numbers. The software version, 3.2.1, names the program and its packages. The record format version, 3.2.0, names the data, and a patch release leaves it unchanged.
+ATH.FIT uses three version numbers. The software version, 3.2.1, names the program and its packages. The record format version, 3.2.0, names the data, and a patch release leaves it unchanged.
 
-The database also has a step number, the SQL schema step, which names the layout of its tables. It is 10 in this release. A database with a lower step must be migrated, which means upgraded in place, before ATH writes to it.
+The third number is the SQL schema step, which names the layout of the database's tables. It is 10 in this release. A database with a lower step must be migrated, which means upgraded in place, before ATH writes to it.
 
 ## Three numbers, and where you see them
 
@@ -16,7 +16,7 @@ The database also has a step number, the SQL schema step, which names the layout
 | Record format version | 3.2.0 | The data | `athleticstandard_version` in a database, a package, and a shared copy; `ATHLETIC_STANDARD_VERSION` in npm; the JSON Schema folder `schema/3.2.0/`; the version of each skill |
 | SQL schema step | 10 | The table layout | `sql_schema_version` in a database's metadata; `SQL_SCHEMA_VERSION` in npm |
 
-The npm, Maven, and Swift package versions use the software version too. So does `tool_version` in each record the `ath` program writes.
+The npm package, the Android library in Maven (the package store Android apps use), and the Swift package use the software version too. So does `tool_version` in each record the `ath` program writes.
 
 In Node.js:
 
@@ -61,7 +61,7 @@ The version number says what kind of change a release makes:
 
 | Release | What changes | Example |
 | --- | --- | --- |
-| Patch, such as 3.2.1 | Fixes only. The record format and the table layout stay the same. Only the software version goes up. | 3.2.1 fixed how the Android library is packaged. The Android library was first published at 3.2.1. |
+| Patch, such as 3.2.1 | Fixes only. The record format and the table layout stay the same. Only the software version goes up. | 3.2.1 fixed the Android library's packaging and the prompt that asks for a key. It also rewrote the command help. |
 | Minor, such as 3.2.0 | Additions only, so all existing data stays valid. Examples are new optional fields, new record types, new values in a list, and new tables. | 3.2.0 removed and refused nothing, so all 3.1.0 data is valid 3.2.0 data. |
 | Major, such as 3.0.0 | Something that existing data or programs relied on changes or goes away. Examples are a removed or renamed field, or a changed unit or meaning. | 3.0.0 is major because new writes refuse two workout fields. |
 
@@ -72,7 +72,7 @@ After a minor or a major release, the software, the record format, and the datab
 - **A database at step 10,** written by 3.2.0 or 3.2.1, opens with no upgrade. A database that 3.2.1 creates also opens in 3.2.0.
 - **An older database,** from version 1.0.0 through 3.1.0, must be migrated first. Until then, the library refuses to work on it.
 - **A newer database,** at a step above 10, was written by a newer version of ATH. The library refuses to open it, so update your app.
-- **A JSON package** from version 2.0.0 through 3.2.0 imports. A document from a 0.x version is refused and left unchanged.
+- **A JSON package** from version 2.0.0 through 3.2.0 imports. ATH refuses a document from a 0.x version, and leaves it unchanged.
 
 In JavaScript, `openDatabase` throws a `MigrationRequiredError` for an older database. This is the 2.1.0 test record that the ATH repository keeps:
 
@@ -100,10 +100,10 @@ The error carries the plan, `preview`, with each step the migration would run. T
 A migration always shows its plan first, makes a checked backup, and runs only after a person confirms it:
 
 - **With the `ath` command,** [`ath migrate`](/cli/migrate) shows the plan. Running it with `--yes --confirm-migration <database-id>` applies it.
-- **From JavaScript,** open the file with `allowOutdatedSchema: true`, show the plan, and call `executeConfirmedDatabaseMigration`. It makes the backup, then runs every step in one transaction.
+- **From JavaScript,** open the file with `allowOutdatedSchema: true`, show the plan, and call `executeConfirmedDatabaseMigration`. It makes the backup, then runs every step in one transaction, a group of changes that saves together or not at all.
 - **On a phone,** `migrationPreview` gives the plan. `migrate` takes a path for the backup, makes a checked backup there, and then runs every step in one transaction.
 
-If anything fails, the whole migration is undone, and the error names the backup. Step 10 also moves the GPS route stored inside each current workout into a position recording, and saves a new revision of that workout.
+If anything fails, the whole migration is undone, and the error names the backup. Step 10 also moves the GPS route stored inside each current workout into a position recording, a device recording of positions and their times. It then saves a new revision of that workout.
 
 Older software refuses a migrated file. For example, software before 3.2.0 refuses a database at step 10. Before you migrate an athlete's file, check that every app that opens it has been updated.
 

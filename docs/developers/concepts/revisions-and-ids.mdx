@@ -8,13 +8,13 @@ Every ATH.FIT record has an ID that never changes, and a revision number that go
 
 ## Record IDs
 
-A record ID is a lowercase UUIDv7, such as `01890f3e-e7d3-7cc0-88c8-00000000000a`. A UUIDv7 is a UUID that begins with the time it was made, so newer IDs sort after older ones.
+A record ID is a lowercase UUIDv7, such as `01890f3e-e7d3-7cc0-88c8-00000000000a`. A universally unique identifier (UUID) is a 128-bit code that no other record will share. A UUIDv7 is a UUID that begins with the time it was made, so newer IDs sort after older ones.
 
 That time says when the ID was made. It is not when the workout or reading happened, so read event times from the record's own fields.
 
 - The library makes an ID when you leave `record_id` out of a write.
 - `createUuidV7()` makes one yourself, when you need to know the ID before you write.
-- Each database has a database ID of the same kind, in its metadata. The demo's is `01890f3e-e7d3-7cc0-88c8-000000000001`.
+- Each database has a database ID of the same kind, in its `database_metadata` table. The demo's is `01890f3e-e7d3-7cc0-88c8-000000000001`.
 
 A reference from outside the record names all three parts: database, record, and revision. Its text form is `athleticstandard:<database_id>/<record_id>@<revision>`. [`ath lookup`](/cli/lookup) says whether a reference still points at the current version.
 
@@ -24,7 +24,7 @@ A correction keeps the record's ID and adds a revision. Revision 1 has no previo
 
 Deleting a record hides it and keeps its history. Erasing a record removes its values and history for good, and leaves only a marker with no values in it.
 
-`became_known_at` lets you ask what the database knew at a past time, with `queryRecordsAsOf`. A backtest uses it, so a correction learned later cannot leak into a past prediction.
+`became_known_at` lets you ask what the database knew at a past time, with `queryRecordsAsOf`. A backtest, a replay of past training to test predictions, uses it. So a correction learned later cannot leak into a past prediction.
 
 ## Evidence names a revision
 
@@ -64,7 +64,7 @@ changed since: revision 1 is kept, and revision 2 is current since 2026-08-10T12
 
 A correction or a deletion names the revision you edited, in `expected_revision`. If the record changed since you read it, the library refuses the write and changes nothing. So an edit made on an old copy can never overwrite a newer one.
 
-This script changes the demo athlete's time zone, then tries a second edit from the copy it read before the first one. Here `changed_by` is `{ author_type: "athlete" }`:
+This script changes the demo athlete's time zone, then tries a second edit from the copy it read before the first one. Here `profileId` is the ID of the demo's `athlete_profile`, and `changed_by` is `{ author_type: "athlete" }`:
 
 ```javascript
 const profile = await readRecord(database, profileId);
@@ -77,12 +77,16 @@ const { record, database_revision } = await correctRecord(database, {
 console.log(`profile at revision ${record.current_revision}, database at revision ${database_revision}`);
 
 // A second edit made from the copy read before the first one.
-await correctRecord(database, {
-  record_id: profileId,
-  expected_revision: profile.current_revision,
-  data: { ...profile.data, display_units: "imperial" },
-  changed_by,
-});
+try {
+  await correctRecord(database, {
+    record_id: profileId,
+    expected_revision: profile.current_revision,
+    data: { ...profile.data, display_units: "imperial" },
+    changed_by,
+  });
+} catch (error) {
+  console.log(`${error.code}: ${error.message}`);
+}
 ```
 
 ```text

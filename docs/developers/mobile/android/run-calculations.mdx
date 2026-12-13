@@ -11,7 +11,9 @@ You need records to calculate on. See [Read and write records](/developers/mobil
 
 ## Run a calculation on one record
 
-`apply` runs one [calculation skill](/reference/skills/index) on one record. A calculation skill is a short text file that names one of the library's methods and its settings. The example runs the shipped `hrv-change` skill. It compares one heart rate variability (HRV) reading with the athlete's readings from the 28 days before it.
+`apply` runs one [calculation skill](/reference/skills/index) on one record. A calculation skill is a short text file that names one of the library's methods and its settings.
+
+The example runs the shipped `hrv-change` skill. It compares one heart rate variability (HRV) reading with the athlete's readings from the 28 days before it.
 
 {/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Calculations.kt#apply */}
 ```kotlin Calculations.kt
@@ -25,7 +27,7 @@ fun hrvChange(database: Database, readingId: String): Double? {
 }
 ```
 
-The answer is an `ApplyResult`. `applyResultToJson` turns it into the JSON that [`ath apply --json`](/cli/apply) prints. On the demo record, which holds one HRV reading, the answer looks like this:
+The answer is an `ApplyResult`. `applyResultToJson` turns it into the JSON that [`ath apply --json`](/cli/apply) prints. On the demo record, an invented record that holds one HRV reading, the answer looks like this:
 
 ```json
 {
@@ -58,11 +60,13 @@ The answer is an `ApplyResult`. `applyResultToJson` turns it into the JSON that 
 }
 ```
 
-The `result` is empty because the method needs readings on at least 7 earlier days. In Kotlin, `result` is `null`, and `missing` says what was not found. Show `missing` to the person, so they know why there is no number. With enough readings, `result` holds the change.
+The `result` is empty because the method needs readings on at least 7 earlier days. In Kotlin, `result` is `null`, and `missing` says what was not found.
+
+Show `missing` to the person, so they know why there is no number. With enough readings, `result` holds the change.
 
 ## Run a range calculation
 
-`calculate` runs one of the eight range calculations over many records: `SUMMARY`, `BASELINE`, `TREND`, `COVERAGE`, `COMPARE_SOURCES`, `CORRELATION`, `WORKOUT_DRIFT`, and `PROVIDER_PERIOD_SUMMARY`. `RangeRequest` takes the same options as [`ath calculate`](/cli/calculate). Each source keeps its own answer, because calculations never pool two sources.
+`calculate` runs one of the eight range calculations over many records: `SUMMARY`, `BASELINE`, `TREND`, `COVERAGE`, `COMPARE_SOURCES`, `CORRELATION`, `WORKOUT_DRIFT`, and `PROVIDER_PERIOD_SUMMARY`. `RangeRequest` takes the same options as [`ath calculate`](/cli/calculate). Each source keeps its own answer, because calculations never combine two sources.
 
 {/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Calculations.kt#range */}
 ```kotlin Calculations.kt
@@ -85,11 +89,13 @@ fun weeklyMeans(database: Database, timeZone: String): List<Pair<String, Double>
 }
 ```
 
-Pass the athlete's time zone by its IANA name, such as `Europe/London`. The calculation never reads the phone's own time zone setting, so the same request gives the same answer on every device.
+Pass the athlete's time zone by its name in the IANA time zone list, the standard list of time zone names, such as `Europe/London`. The calculation never reads the phone's own time zone setting. So the same request gives the same answer on every device.
 
 ## Calculate on records in memory
 
-The same calculations run on records your app holds in memory, such as records it read from a host. A `RecordSnapshotBuilder` collects them, and `finish()` gives a `RecordSnapshot`. A snapshot cannot change, so several threads can calculate on it at once. Both are native objects, so `use { }` frees them when the block ends.
+The same calculations run on records your app holds in memory, such as records it read from a host. A `RecordSnapshotBuilder` collects them, and `finish()` gives a `RecordSnapshot`. A snapshot cannot change, so several threads can calculate on it at once.
+
+Both are native objects, which hold memory outside Kotlin's own memory. `use { }` frees them when the block ends.
 
 {/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Calculations.kt#memory */}
 ```kotlin Calculations.kt
@@ -118,14 +124,14 @@ Add the source records and the athlete profile along with the readings. Some met
 
 - `shippedCalculationNames()` lists the shipped calculation skills. `shippedSkillText(name)` returns one skill's text.
 - To run a method with other settings, edit a copy of the text and pass it as `CalculationSkill.Text(text)`. For example, change `window_days: 28` to `window_days: 14` in the `hrv-change` text.
-- `applyWith(recordId, skill, parameters)` takes the options of `ath apply --set`, such as a threshold method's `operation` and `end_date`.
+- `applyWith(recordId, skill, parameters)` takes the settings of `ath apply --set`. Threshold methods, such as `critical-power`, use them, for example `operation` and `end_date`.
 - `calculationReceiptToJson` turns a range answer into the JSON that `ath calculate --json` prints.
 
 A new method is new code in the library itself. [Add a calculation skill](/project/contribute/add-a-calculation-skill) explains how.
 
 ## What can go wrong
 
-**"reads device recordings and intensity references, which a record snapshot does not hold; run it on a database".** A snapshot holds no device recordings, such as second-by-second heart rate. So it refuses the methods that read them: `heart-rate-zones`, `power-zones`, `best-efforts`, `training-load-heart-rate`, `work-capacity-balance`, `plan-against-result`, and the threshold methods, such as `critical-power`. Run these on a `Database` instead.
+**"reads device recordings and intensity references, which a record snapshot does not hold; run it on a database".** A snapshot holds no device recordings, such as second-by-second heart rate. So it refuses the methods that read recordings or intensity references, the dated values such as a threshold power: `heart-rate-zones`, `power-zones`, `best-efforts`, `training-load-heart-rate`, `work-capacity-balance`, `plan-against-result`, and the threshold methods, such as `critical-power`. Run these on a `Database` instead.
 
 **`result` is `null`.** The method did not find what it needs. `missing` says what it looked for, such as too few earlier readings.
 

@@ -4,7 +4,9 @@ description: "The parts of the ATH.FIT code, which folder owns each job, the rul
 keywords: ["architecture", "code structure", "Rust crates", "athleticstandard-core", "WebAssembly", "ath-host", "contributor guide", "where to change"]
 ---
 
-ATH.FIT is one Rust core, one Rust library with the `ath` program built on it, and a few programs and packages around them. This page names the folder that owns each job, and follows a correction and an import from the command to the database file. Read it to find where to change something. Read the decisions in [`build-history/`](https://github.com/mwhitham/ath/tree/main/build-history) to learn why it is built this way.
+ATH.FIT is one Rust core, one Rust library with the `ath` program built on it, and a few programs and packages around them. This page names the folder that owns each job, and follows a correction and an import from the command to the database file.
+
+Read this page to find where to change something. Read the decisions in [`build-history/`](https://github.com/mwhitham/ath/tree/main/build-history) to learn why it is built this way.
 
 Paths are from the top folder of the [repository](https://github.com/mwhitham/ath). A crate is one Rust package; the repository holds several. An athlete's record is a SQLite database, a small database kept in one file.
 
@@ -16,8 +18,8 @@ Paths are from the top folder of the [repository](https://github.com/mwhitham/at
 | The library and `ath` | `src/` (`athleticstandard`) | The SQLite store, imports, packages, and the `ath` command. |
 | The WebAssembly build | `wasm/` (`athleticstandard-wasm`) | The core, built to run in a web browser or other JavaScript engine. It has no logic of its own. |
 | Provider connections | `connect/` (`athleticstandard-connect`) | The provider table, sign-in, token and HTTP rules, pacing, and data windows for live connections (D357). It holds no file or database code. |
-| The host | `host/` (`ath-host`) | An optional server that keeps many athletes' records, so coaches and apps can reach the parts each athlete allows. |
-| The phone libraries | `mobile/` | The Swift package and the Android library, made with UniFFI, a tool that makes Swift and Kotlin bindings for Rust code. |
+| The host | `host/` (`athleticstandard-host`) | `ath-host`, an optional server that keeps many athletes' records, so coaches and apps can reach the parts each athlete allows. |
+| The phone libraries | `mobile/` (`athleticstandard-mobile`) | The Swift package and the Android library, made with UniFFI, a tool that writes the Swift and Kotlin code that calls Rust code. |
 | The npm package | `packages/npm/` | The launcher that runs `ath`, the JavaScript client, and the loader for the WebAssembly core. It holds no second copy of the logic. |
 
 ## Who owns each job
@@ -40,7 +42,7 @@ Paths are from the top folder of the [repository](https://github.com/mwhitham/at
 | Series and record views | `src/view/` |
 | Prediction evidence, grading, and backtests | `src/prediction/` |
 | Planning for `ath log` | `src/log.rs` |
-| The password store, model gateways, updates, and a local copy of a hosted record | `src/runtime/` |
+| The password store, model gateways (services that pass a request to an AI model), updates, and a local copy of a hosted record | `src/runtime/` |
 | The protocol operations that the npm client and the phone libraries call | `src/protocol/` |
 | Installed skill copies and shipped mapping files | `src/assets/` |
 | Limits on input that cannot be trusted | `src/input_policy.rs` |
@@ -77,7 +79,7 @@ A record's current state lives in three places that must agree:
 
 Here is one correction, `ath correct <record-id> --revision 3 --data '{...}' --yes`, from the command to the file:
 
-1. `src/cli/parse.rs` reads the arguments, using the command table in `src/cli/spec.rs`. `src/cli/commands/edit.rs` finds the record file and opens it for writing, through `Context` in `src/cli/runtime.rs`. An outdated database is refused, or `ath migrate` is offered in a terminal.
+1. `src/cli/parse.rs` reads the arguments, using the command table in `src/cli/spec.rs`. `src/cli/commands/edit.rs` finds the record file and opens it for writing, through `Context` in `src/cli/runtime.rs`. The command refuses an outdated database, or offers `ath migrate` in a terminal.
 2. The command reads the current record and checks `--data` against the record type's shape, with `RecordData::decode` in `core/src/model/record.rs`. A bad field stops here, with a message such as `data.end_at: Workout session end cannot precede its start`.
 3. The command shows the preview and asks for confirmation, unless `--yes` was given. With `--json`, it prints the preview and writes nothing.
 4. `package::apply_with_attachments` writes any attachment files first, then calls `Store::apply` in `src/store/write.rs`. In one SQLite transaction, the store checks that the record is still at revision 3, and checks the complete new record. It stores revision 4, writes the typed and child rows, checks links to other records, and raises the database revision once.
@@ -89,9 +91,9 @@ Here is one import, `ath import ./whoop-export --yes`:
 
 1. `src/cli/commands/write.rs` opens the record and calls `import::preview` in `src/import/provider.rs`. No write lock is held while the export is read.
 2. `src/import/detect.rs` decides what the input is: a package, a provider's export, or a single file. `src/import/input.rs` reads folders and zip files within the limits in `src/input_policy.rs`.
-3. The provider's reader, here `src/import/whoop.rs`, reads the rows and sends one typed candidate for each record. Each candidate carries its complete data, a key to find it again, and the source that measured it. Each skipped row is reported with a reason and an example.
-4. Each candidate is checked as a complete record and kept in a private temporary SQLite file, `src/import/staging.rs`, so a large export never sits in memory.
-5. Each candidate is compared with the record by its key: new, matching, changed, or a conflict. Two devices that describe one workout stay two records, from two sources.
+3. The provider's reader, here `src/import/whoop.rs`, reads the rows and sends one typed candidate for each record. Each candidate carries its complete data, a key to find it again, and the source that measured it. The reader reports each skipped row with a reason and an example.
+4. The import checks each candidate as a complete record. It keeps the candidates in a private temporary SQLite file, `src/import/staging.rs`, so a large export never sits in memory.
+5. The import compares each candidate with the record by its key: new, matching, changed, or a conflict. Two devices that describe one workout stay two records, from two sources.
 6. The preview names the database revision it was made from. With confirmation, one write transaction refuses the plan if that revision moved, writes in batches, and raises the database revision once. A plan with nothing to write changes nothing.
 
 Packages work the same way. `src/package/` exports one consistent snapshot to a private folder, writes the manifest last, and publishes the folder by renaming it. A restore writes through the same mapping in `save.rs`.

@@ -4,23 +4,29 @@ description: "Keep a local copy of a record on ath-host in step with the host: r
 keywords: ["sync", "offline copy", "local copy", "ath host sync", "changes", "partial package", "merge", "conflict", "export"]
 ---
 
-This guide keeps a copy of an athlete's record on their own computer in step with the copy on an `ath-host` server. Both copies take changes, even offline. A sync then sends each side's changes to the other, so both end with the same records and history.
+This guide keeps a copy of an athlete's record on their own computer in step with the copy on `ath-host`, the ATH.FIT host program. Both copies take changes, even offline. A sync then sends each side's changes to the other, so both end with the same records and history.
 
-The athlete's `ath` command does all of this with [`ath host`](/cli/host). The second half of the page explains the routes underneath, for an app that keeps its own copy. You need a host and an athlete's record on it. See [How apps use a host](/developers/host/how-apps-use-a-host).
+The athlete's `ath` command does all of this with [`ath host`](/cli/host). The second half of the page explains the routes underneath, the addresses of the host's web API, for an app that keeps its own copy. You need a host and an athlete's record on it, as [How apps use a host](/developers/host/how-apps-use-a-host) explains.
 
 ## How a sync works
 
+A sync moves records as packages. A package is the portable copy of a record that `ath export` writes. A partial package holds only the records that changed, each with its complete history.
+
 A sync has two halves:
 
-1. **Receive.** Ask the host what changed since the last sync. If something did, download those records as a partial package and merge them into the local copy. A package is the portable copy of a record that `ath export` writes. A partial package holds only the records that changed, each with its complete history.
+1. **Receive.** Ask the host what changed since the last sync. If something did, download those records as a partial package and merge them into the local copy.
 2. **Send.** Find the local records that changed since the last sync, export them as a partial package, and send it to the host to merge.
 
-A merge adds new records, and adds the later revisions of a record whose history the other side already has. It deletes and erases as the other copy did. A record that changed on both copies is a conflict. The host refuses it, and the local copy keeps the record until the person chooses which version to keep.
+A merge adds new records, and adds the later revisions of a record whose history the other side already has. It also deletes and erases records as the other copy did.
+
+A record that changed on both copies is a conflict. The host refuses it, and the local copy keeps the record until the person chooses which version to keep.
 
 ## Keep a copy with ath
 
 <Steps>
   <Step title="Connect a new local copy">
+    `ath` must be a main app for the record, an app that can reach the whole record. If the athlete created the record in another app, they first make `ath` a main app there, as [Share with coaches and apps](/developers/host/share-with-coaches-and-apps#approve-apps-and-choose-main-apps) shows.
+
     In an empty folder, run [`ath host connect`](/cli/host) with the host's address and the client ID the host's sign-in provider gave `ath`:
 
     ```bash
@@ -34,7 +40,7 @@ A merge adds new records, and adds the later revisions of a record whose history
     32 records at database revision 6. Every ath command now works on this copy, offline too; run ath host sync to send and receive changes.
     ```
 
-    `ath` keeps the sign-in in the computer's [password store](/reference/help/glossary#p). A script can set an access token in `ATH_HOST_TOKEN` instead, and `ath` then skips the browser. The operator registers `ath` with the provider as a public client with the redirect `http://127.0.0.1/callback`, on any port.
+    `ath` keeps the sign-in in the computer's [password store](/reference/help/glossary#p). A script can set an access token in `ATH_HOST_TOKEN` instead, and `ath` then skips the browser. The operator registers `ath` with the provider first, as [Invite people and apps](/developers/host/invite-people-and-apps#register-the-ath-command) shows.
   </Step>
   <Step title="Work on the copy">
     Every `ath` command works on the local copy. Here the athlete logs a soreness rating, while a coach adds a note on the host:
@@ -100,7 +106,7 @@ received 0 changed records; sent 1
 
 ## Keep a copy from your own app
 
-These routes need the owner through a main app. The JavaScript client calls them as shown.
+These routes need the owner, signed in through a main app. The examples use `host`, a JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host).
 
 **Find what changed.** [`GET /v1/athletes/{id}/changes?since=<revision>`](/api-reference/records/list-changes) lists each change after a database revision, in order. The database revision is a counter that goes up by one each time the record changes:
 
@@ -138,9 +144,11 @@ console.log(await host.changes(athleteId, 23));
 
 `kind` is `revision`, `deletion`, or `erasure`. An erasure has `record_revision` 0.
 
-Use `to` as the next `since`. When `complete` is `false`, the list no longer reaches back that far, so download the complete package instead. A `since` beyond the current revision gets `409 stale`.
+Use `to` as the next `since`. When `complete` is `false`, the list no longer reaches back that far, so download the complete package instead.
 
-**Receive.** [`GET /v1/athletes/{id}/export`](/api-reference/records/export-package) returns the complete package as a zip. With `since`, it returns the partial package of what changed after that revision. The `x-manifest-digest` header holds the SHA-256 fingerprint of the package's manifest file, so you can check the download:
+A `since` beyond the current revision gets `409 stale`.
+
+**Receive.** [`GET /v1/athletes/{id}/export`](/api-reference/records/export-package) returns the complete package as a zip. With `since`, it returns the partial package of what changed after that revision. The `x-manifest-digest` header holds a SHA-256 fingerprint of the package's manifest file, the list of its files, so you can check the download:
 
 ```js
 const partial = await host.exportChanges(athleteId, 23);
@@ -152,25 +160,33 @@ console.log(partial.bytes.length, partial.manifestDigest);
 2139 c7918c52a58dda95111209541e1569bff6898991d6717b81dfdae35dec459e81
 ```
 
-`bytes` is the zip, here 2,139 bytes.
+`bytes` is the zip, here 2,139 bytes. Your size and fingerprint will be different.
 
 **Send.** [`POST /v1/athletes/{id}/merge`](/api-reference/records/merge-changes) takes a zip of a partial package of the owner's changes. When `from_revision` in the answer equals the revision you last received, nothing else changed in between. The answer's `database_revision` is then your next `since`.
 
 A record that changed on the host too gets `409 stale`, and nothing changes. The same package sent again changes nothing.
 
-In this version, only `ath` merges a partial package into a local record. The npm package downloads and sends packages, but it cannot merge one into a local record yet. A JavaScript app can run `ath host sync` with the person's token in `ATH_HOST_TOKEN`, or keep no local copy and read through the host.
+In version 3.2.1, only `ath` merges a partial package into a local record. The npm package downloads and sends packages, but it cannot merge one into a local record yet.
+
+A JavaScript app can run `ath host sync` with the person's token in `ATH_HOST_TOKEN`. It can also keep no local copy and read through the host.
 
 ## Put an existing record on a host
 
-An athlete who already keeps a record on their computer can move it to a host. Create an empty record with [`POST /v1/athletes`](/api-reference/athletes/create-athlete), then send the complete package to [`PUT /v1/athletes/{id}/package`](/api-reference/records/restore-package):
+An athlete who already keeps a record on their computer can move it to a host. Create an empty record with [`POST /v1/athletes`](/api-reference/athletes/create-athlete), then send the complete package to [`PUT /v1/athletes/{id}/package`](/api-reference/records/restore-package).
+
+Export the record and zip the package:
 
 ```bash
 ath export ./my-package
 (cd my-package && zip -qr ../my-package.zip .)
 ```
 
+Then create the record and send the zip. `invitation` holds a code from the operator; a host with open enrollment needs none:
+
 ```js
-const created = await host.createAthlete({ display_name: "Demo athlete" });
+import { readFileSync } from "node:fs";
+
+const created = await host.createAthlete({ invitation, display_name: "Demo athlete" });
 const zip = new Uint8Array(readFileSync("my-package.zip"));
 console.log(await host.putPackage(created.athlete_id, zip));
 ```
@@ -182,6 +198,8 @@ console.log(await host.putPackage(created.athlete_id, zip));
 The package files must sit at the root of the zip. Only an empty record takes a package. A record that holds anything gets `422 refused`.
 
 ## What can go wrong
+
+**`ath: The host refused downloading the record (403): This app reads only what the athlete approved for it.`** `ath` is not a main app for this record. The athlete makes it one from a main app, then runs `ath host connect` again.
 
 **`409 stale` from the merge.** A record you send changed on the host too. Receive first, settle the conflict, then send again. `ath host sync` does this for you.
 

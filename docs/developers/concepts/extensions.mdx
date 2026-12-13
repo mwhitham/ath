@@ -5,15 +5,15 @@ description: "Keep your app's own values on an ATH.FIT record under a key that n
 keywords: ["extensions", "custom fields", "app data", "namespaced keys", "reverse domain name", "metadata", "record extensions", "custom metadata"]
 ---
 
-An extension is a value your app keeps on a record, under a key that names your app, such as `com.example.boxlog/template`. Use one for data the format does not define and other apps do not need. The library checks the key and the size, and keeps the value through every save, export, and import.
+An extension is a value your app keeps on an ATH.FIT record, under a key that names your app, such as `com.example.boxlog/template`. Use one for data the format does not define and other apps do not need. The ATH library checks the key and the size, and keeps the value through every save, export, and import.
 
-Extensions stay with the athlete and the apps that see the whole record. The access filter never gives them to a coach, a service, or an app that reads only approved categories.
+Extensions stay with the athlete and the apps that see the whole record. The access filter is the code that decides what each recipient of shared data sees. It never gives extensions to a coach, a service, or an app that reads only the [data categories](/reference/help/glossary#d) the athlete approved.
 
 ## When to use an extension
 
 - **Use one for your app's own data about a record,** such as the workout template the athlete picked, or a color they gave a workout.
 - **Do not use one for a value every app would want.** Propose it as a field of the format instead. [What goes in the record](/project/research/what-goes-in-the-record) explains how the project decides.
-- **Do not use one for something a device measured.** That is a measured record, with its own source.
+- **Do not use one for something a device measured.** That is a [measured record](/reference/help/glossary#m), which names the device or provider it came from.
 
 ATH publishes two extensions of its own, for benchmark results: `org.athleticstandard/crossfit-score` and `org.athleticstandard/hyrox-race`. They hold details such as a CrossFit time cap or HYROX race splits. Because ATH publishes them, the access filter treats them as part of their record and shares them with it.
 
@@ -53,15 +53,19 @@ A value is a string, a number, `true` or `false`, `null`, a list, or an object o
 | One list | 256 items |
 | One object | 64 keys |
 
-An extension takes the class of its record. So on an athlete report, a nutrition entry, an attachment, or the athlete profile, no extension can hold a `source_id` key, at any depth. That keeps the two-tier wall, the rule that an athlete's own report can never claim a device measured it.
+An extension follows the rules of its record. So on an athlete report, a nutrition entry, an attachment, or the athlete profile, no extension can hold a `source_id` key, at any depth. That keeps the two-tier wall, the rule that an athlete's own report can never claim a device measured it.
 
 See [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports).
 
 ## Write and read an extension
 
-Pass `extensions` when you write or correct a record. This script, run on a copy of the demo record, adds a value to the demo workout. It then tries a key with no domain:
+Pass `extensions` when you write or correct a record. This script adds a value to the workout in a copy of the demo record, `demo.ath.sqlite`. It then tries a key with no domain:
 
-```javascript
+```javascript extension.mjs
+import { openDatabase, listRecords, readRecord, correctRecord } from "athleticstandard/database";
+
+const database = await openDatabase("demo.ath.sqlite");
+const [{ record_id: workoutId }] = await listRecords(database, { record_type: "workout_session" });
 const workout = await readRecord(database, workoutId);
 const { record } = await correctRecord(database, {
   record_id: workoutId,
@@ -76,13 +80,17 @@ const { record } = await correctRecord(database, {
 console.log(`revision ${record.current_revision}:`, record.extensions);
 
 // A key without a domain is refused.
-await correctRecord(database, {
-  record_id: workoutId,
-  expected_revision: record.current_revision,
-  data: record.data,
-  extensions: { "boxlog/template": { color: "blue" } },
-  changed_by: { author_type: "tool", tool: "boxlog", tool_version: "1.4.0" },
-});
+try {
+  await correctRecord(database, {
+    record_id: workoutId,
+    expected_revision: record.current_revision,
+    data: record.data,
+    extensions: { "boxlog/template": { color: "blue" } },
+    changed_by: { author_type: "tool", tool: "boxlog", tool_version: "1.4.0" },
+  });
+} catch (error) {
+  console.log("refused", error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`));
+}
 ```
 
 ```text
@@ -94,7 +102,7 @@ refused [
 ]
 ```
 
-The script prints the issues of the error the second call throws. Adding an extension makes a new revision, like any other change.
+The second call throws an error, and the script prints each problem the error lists. Adding an extension makes a new revision, a new saved version of the record, like any other change.
 
 Some rules about keeping values:
 

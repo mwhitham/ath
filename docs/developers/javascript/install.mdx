@@ -20,7 +20,7 @@ The package holds the `ath` program, already built for each of those systems. Ev
 
 <Steps>
   <Step title="Make a project folder">
-    Make a folder, create a `package.json` file in it, and mark the project as an ES module:
+    Make a folder, create a `package.json` file in it, and mark the project as an ES module. An ES module is a JavaScript file that loads code with `import`:
 
     ```bash
     mkdir my-app
@@ -29,7 +29,7 @@ The package holds the `ath` program, already built for each of those systems. Ev
     npm pkg set type=module
     ```
 
-    The package is published as ES modules only, so your code loads it with `import`. Setting `"type": "module"` lets your `.js` files use `import`, or you can name your files `.mjs` instead.
+    The package is published as ES modules only, so your code loads it with `import`. Setting `"type": "module"` lets your `.js` files use `import`. You can also name your files `.mjs` instead.
   </Step>
   <Step title="Install the package">
     ```bash
@@ -108,7 +108,7 @@ Set `"module"` to `"nodenext"` in `tsconfig.json`, so TypeScript reads the packa
 }
 ```
 
-Each record type has a type you can import, such as `CurrentRecordT` for any current record. Checking `record_type` narrows a record to one type.
+Each record type has a type you can import, such as `CurrentRecordT` for any current record. When your code checks `record_type`, TypeScript knows which fields that record has.
 
 This example reads a copy of the demo record, which [Read records](/developers/javascript/read-records) shows you how to get. `npx tsc --noEmit` checks it with no errors:
 
@@ -128,7 +128,7 @@ await releaseLocalDatabase(database);
 
 ## What can go wrong
 
-**`Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './database' is not defined by "exports"`.** You loaded the package with `require()` from a CommonJS file. The package has ES modules only. Use `import` in an ES module, or `await import("athleticstandard/database")` inside an `async` function in a CommonJS file.
+**`Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './database' is not defined by "exports"`.** You loaded the package with `require()` from a CommonJS file, the older Node.js module format. The package has ES modules only. Use `import` in an ES module, or `await import("athleticstandard/database")` inside an `async` function in a CommonJS file.
 
 **`AthInstallationError: athleticstandard has no native ath for darwin-x64. Supported systems: linux-x64, darwin-arm64, win32-x64. Nothing was downloaded or compiled.`** The package has no `ath` program for your computer. This example is a Mac with an Intel processor. The schemas in `athleticstandard/schema` and the WebAssembly core in `athleticstandard/core` still work there, because they do not run the program.
 

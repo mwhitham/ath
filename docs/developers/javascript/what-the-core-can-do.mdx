@@ -4,7 +4,9 @@ description: "The requests the ATH WebAssembly core answers in a browser or edge
 keywords: ["athleticstandard/core", "WebAssembly core", "model.validate", "save.statements", "thresholds", "critical power", "browser validation"]
 ---
 
-The ATH.FIT WebAssembly core answers four kinds of request. It reports its version, checks JSON data against the format, lists the database statements that store a record, and does threshold arithmetic such as critical power.
+The ATH.FIT WebAssembly core is the part of ATH built to run in browsers and edge functions. WebAssembly is a compiled program format that browsers can load. An edge function is a small program that a hosting platform runs close to its users.
+
+The core answers four kinds of request. It reports its version, and checks JSON data against the format. It also lists the database statements that store a record, and does threshold arithmetic such as critical power.
 
 It holds the same Rust code as the `ath` program for that work, so it gives the same answers. It has no file, database, or network access, so it cannot open a record, import a provider export, or run calculations over a record.
 
@@ -23,7 +25,7 @@ Each request is an object with `op` and that request's inputs. Each answer is `{
 
 ## Check data against the format
 
-`model.validate` checks JSON text against a published shape, by name. It runs the same checks as the `ath` program, so it is the final word on whether data is valid. Save this as `core-validate.mjs`:
+`model.validate` checks JSON text against a published shape, by name. It runs the same checks as the `ath` program, so its answer decides whether data is valid. Save this as `core-validate.mjs`:
 
 ```javascript core-validate.mjs
 import { loadCore } from "athleticstandard/core";
@@ -143,9 +145,9 @@ Run `node core-thresholds.mjs`:
 }
 ```
 
-The first answer gives critical power, 249.3354 W, and the work the rider can do above it before stopping, 20.2487 kJ. `fit_acceptable` is `true` because both standard errors are small: at most 5% of critical power and 10% of that work. The second answer is a refusal.
+The first answer gives critical power, 249.3354 W. It also gives the work the rider can do above critical power before stopping, 20.2487 kJ. `fit_acceptable` is `true` because both standard errors are small: at most 5% of critical power and 10% of that work.
 
-Most refusals have a text `error`, but this one explains itself with an object.
+The second answer is a refusal. Most refusals have a text `error`, but this one explains itself with an object.
 
 The core answers these operations. Each skill page explains the method, its inputs, and its limits.
 

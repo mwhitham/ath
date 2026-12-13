@@ -5,7 +5,9 @@ description: "Connect ath-host to any OpenID Connect sign-in provider, and learn
 keywords: ["OpenID Connect", "OIDC", "OAuth", "access token", "JWT", "JWKS", "issuer", "audience", "azp", "client_id", "Auth0", "Okta", "Authentik", "Zitadel", "sign_in"]
 ---
 
-`ath-host` works with any sign-in provider that follows OpenID Connect, the common standard for signing in with an outside account. The host has no passwords of its own. It trusts one provider that you choose, and checks the access token that comes with each request. This page lists those checks in plain words, and shows how to fill in the `sign_in` settings for your provider.
+`ath-host`, the ATH.FIT host program, works with any sign-in provider that follows OpenID Connect, a common standard for signing in with an outside account. The host has no passwords of its own. It trusts one provider that you choose.
+
+Each request carries an access token, a short signed text from the provider that says who signed in. This page lists the checks the host makes on each token. It also shows how to fill in the `sign_in` settings for your provider.
 
 For WorkOS and Keycloak, follow [Sign in with WorkOS](/developers/host/sign-in-with-workos) or [Sign in with Keycloak](/developers/host/sign-in-with-keycloak) instead. They apply these rules to each one.
 
@@ -24,7 +26,7 @@ The host makes these checks on every token. If any check fails, the request gets
 | Check | What the host does |
 | --- | --- |
 | How it was signed | Accepts only key-pair signatures: RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, and EdDSA. It refuses a token signed with a shared secret, such as HS256. |
-| The signing key | Reads the provider's public keys from `jwks_uri`, and picks the one the token names in its `kid` field. A token with no `kid` is accepted only when the provider publishes exactly one key. |
+| The signing key | Reads the provider's public keys from `jwks_uri`, and picks the one the token names in its `kid` field, the key ID. A token with no `kid` is accepted only when the provider publishes exactly one key. |
 | Who issued it | The token's `iss` must equal `sign_in.issuer`, character for character. |
 | Who it is for | The token's `aud` must contain `sign_in.audience`. `aud` can be one value or a list. |
 | When it ends | The token's `exp` must be in the future. The host allows 30 seconds for clocks that differ. |
@@ -34,13 +36,15 @@ The host makes these checks on every token. If any check fails, the request gets
 
 The host trusts the keys it read for 10 minutes. A token with a key ID it does not know makes it read the keys again, at most once every 30 seconds. So a new key from your provider works within 30 seconds.
 
-The host knows a person by the issuer and `sub` together, never by email address. The first time someone signs in, the host adds them as a new person. If the token has a `name`, it becomes their display name. If you change provider or issuer later, everyone arrives as a new person, and the host has no command to give them their old records.
+The host knows a person by the issuer and `sub` together, never by email address. The first time someone signs in, the host adds them as a new person. If the token has a `name`, it becomes their display name.
+
+If you change provider or issuer later, everyone arrives as a new person. The host has no command to give them their old records.
 
 ## Steps
 
 <Steps>
   <Step title="Find the issuer">
-    Sign in through your provider and look at an access token's `iss` value. You can paste a test token into a JWT decoder that runs on your own computer. Copy `iss` exactly. A `/` at the end counts: `https://sign-in.example.org/` and `https://sign-in.example.org` are different issuers.
+    Sign in through your provider and look at an access token's `iss` value. You can paste a test token into a JWT decoder that runs on your own computer. Copy `iss` exactly, because a `/` at the end counts: `https://sign-in.example.org/` and `https://sign-in.example.org` are different issuers.
   </Step>
   <Step title="Find the signing keys">
     Most providers publish a discovery document at `<issuer>/.well-known/openid-configuration`, with a `jwks_uri` field. If yours does, leave `jwks_uri` out of the host's settings. The host reads it from that document.
@@ -48,9 +52,11 @@ The host knows a person by the issuer and `sub` together, never by email address
     If your provider has no such document at that address, set `jwks_uri` to the address of its public keys.
   </Step>
   <Step title="Make tokens name the host">
-    Set `audience` to your `public_url`. Then set up the provider so that tokens for the host carry that value in `aud`.
+    The audience is the server a token is meant for. Set `audience` to your `public_url`. Then set up the provider so that tokens for the host carry that value in `aud`.
 
-    Apps ask for such a token by sending `resource=<public_url>` when they sign a person in. This is the standard way to name the server a token is for. If your provider ignores `resource`, set a default audience for the apps instead. Most providers call this an API, a resource, or an audience.
+    Apps ask for such a token by sending `resource=<public_url>` when they sign a person in. This is the standard way to name the server a token is for.
+
+    If your provider ignores `resource`, set a default audience for the apps instead. Most providers call this setting an API, a resource, or an audience.
   </Step>
   <Step title="Make tokens name the app">
     Check that your provider's access tokens have `azp` or `client_id`, set to the app's client ID. The host refuses a token that names no app. Each app's client ID matters: athletes share data with a coach through one named app.
@@ -151,7 +157,7 @@ Each message below comes back in the `message` field of a `401 sign_in_required`
 
 **`The access token was refused: InvalidAudience`.** The token's `aud` does not contain `audience`. The app did not ask for a token for the host, or the provider ignored the request. Set a default audience at the provider.
 
-**`The access token does not name the app it was issued to`.** The token has neither `azp` nor `client_id`. Add one at the provider, often with a claim mapper.
+**`The access token does not name the app it was issued to`.** The token has neither `azp` nor `client_id`. Add one at the provider, often with a claim mapper, a provider setting that adds a field to tokens.
 
 **``The access token was refused: JSON error: missing field `sub` …``.** The token has no `sub`. Some providers leave it out of small access tokens. Turn that option off.
 

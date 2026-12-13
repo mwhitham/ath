@@ -4,7 +4,9 @@ description: "Set up a Keycloak realm so people sign in to ath-host through it, 
 keywords: ["Keycloak", "realm", "audience mapper", "client scope", "PKCE", "sign_in", "self-hosted sign-in", "ath-host sign-in"]
 ---
 
-This guide sets up Keycloak as the sign-in provider for `ath-host`. Keycloak is a sign-in server you run yourself. When you finish, people sign in with an account in one Keycloak realm, and the host accepts the access tokens Keycloak gives their apps.
+This guide sets up Keycloak as the sign-in provider for `ath-host`, the ATH.FIT host program. Keycloak is a sign-in server you run yourself.
+
+When you finish, people sign in with an account in one Keycloak realm, a separate set of accounts and settings. The host then accepts the access tokens Keycloak gives their apps.
 
 <Note>
   These settings come from Keycloak's documentation. They have not been run against a live Keycloak server. Test with a real sign-in before you invite athletes.
@@ -36,15 +38,15 @@ This guide sets up Keycloak as the sign-in provider for `ath-host`. Keycloak is 
 
     1. Turn **Client authentication** off. The app keeps no secret.
     2. Turn **Standard flow** on.
-    3. On the client's **Advanced** tab, set **Proof Key for Code Exchange Code Challenge Method** to `S256`. PKCE is a one-time secret that protects the sign-in.
-    4. Add the app's redirect address. For a loopback address, write `127.0.0.1` rather than `localhost`.
+    3. On the client's **Advanced** tab, set **Proof Key for Code Exchange Code Challenge Method** to `S256`. Proof Key for Code Exchange (PKCE) is a one-time secret that protects the sign-in.
+    4. Add the app's redirect address, where the browser returns after sign-in. For an address on the person's own computer, write `127.0.0.1` rather than `localhost`.
 
     An app that runs on its own server can keep **Client authentication** on and use its client secret.
 
     [Invite people and apps](/developers/host/invite-people-and-apps) says what each kind of app needs, including the `ath` command.
   </Step>
   <Step title="Add the host to every token">
-    Create a client scope that adds your `public_url` to `aud`:
+    Create a client scope, a set of token settings that clients share, that adds your `public_url` to `aud`:
 
     1. In the realm, open **Client scopes** and create a scope, such as `ath-host`.
     2. Add a mapper to it **By configuration**, of type **Audience**.
@@ -63,7 +65,7 @@ This guide sets up Keycloak as the sign-in provider for `ath-host`. Keycloak is 
 
     - To let tools name the host with `resource`, start Keycloak with `--features=resource-indicators`. Without it, Keycloak ignores `resource`, and the audience mapper still puts the host in `aud`.
     - To let tools register with a Client ID Metadata Document, start Keycloak with `--features=cimd`.
-    - Dynamic Client Registration works without a feature switch.
+    - Dynamic Client Registration, the older way for tools to register, works without a feature switch.
 
     These tools arrive with client IDs you did not choose. Add them to `allowed_clients`, or leave the list empty.
   </Step>

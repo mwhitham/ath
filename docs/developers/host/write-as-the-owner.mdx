@@ -4,9 +4,11 @@ description: "Add, correct, delete, and erase records in an athlete's own record
 keywords: ["owner writes", "create record", "correct record", "delete record", "erase record", "upload attachment", "staged write", "large write", "device recording upload"]
 ---
 
-This guide writes to an athlete's own record on an `ath-host` server, from the athlete's main app. It adds a report with a photo, corrects it, deletes it, and erases it. It then sends a device recording in pieces and writes it in one change.
+This guide writes to an athlete's own record on `ath-host`, the ATH.FIT host program, from the athlete's main app. It adds a report with a photo, corrects it, deletes it, and erases it. It then sends a device recording in pieces and writes it in one change.
 
-The owner routes need the whole record, so call them through a main app. That is the app that created the record, or one the athlete made a main app. Another app of the athlete's gets `403 app_limited`. See [How apps use a host](/developers/host/how-apps-use-a-host) for the roles, and [Sign in from an app](/developers/host/sign-in-from-an-app) for the token.
+The routes on this page, the host addresses your app calls, need the whole record. So call them through a main app: the first app the athlete used with the record, or another the athlete made a main app. Any other app of the athlete's gets `403 app_limited`.
+
+See [How apps use a host](/developers/host/how-apps-use-a-host) for the roles, and [Sign in from an app](/developers/host/sign-in-from-an-app) for the token.
 
 ## Before you start
 
@@ -14,7 +16,9 @@ The owner routes need the whole record, so call them through a main app. That is
 - The athlete ID from `host.me()`.
 - Record data in the shape the record format gives for each type. See [Record types](/reference/format/record-types/index).
 
-The host runs every write through the ATH.FIT library, with the same checks as `ath`. That includes the [two-tier wall](/reference/help/glossary#t): a measured record must name its source, and an athlete report cannot claim one. Every write that changes a record needs an `Idempotency-Key`. The JavaScript client makes one for you, or takes yours.
+The host runs every write through the ATH library, with the same checks as `ath`. That includes the [two-tier wall](/reference/help/glossary#t): a measured record must name its source, and an athlete report cannot claim one.
+
+Every write that changes a record needs an `Idempotency-Key`, a request key that lets you retry without writing twice. The JavaScript client makes one for you, or takes yours.
 
 ## Steps
 
@@ -39,7 +43,7 @@ The host runs every write through the ATH.FIT library, with the same checks as `
     }
     ```
 
-    The host takes PNG, JPEG, WebP, and PDF files, up to 25 MiB. Use the `upload_id` within one hour. After that, the host removes the upload.
+    The host takes PNG, JPEG, WebP, and PDF files, up to 25 mebibytes (MiB). Use the `upload_id` within one hour. After that, the host removes the upload.
   </Step>
   <Step title="Add a record with the photo">
     Create the record with [`POST /v1/athletes/{id}/records`](/api-reference/records/create-record), and name the upload in `attachments`:
@@ -136,7 +140,7 @@ Your IDs and revision numbers will be different.
 
 ## Send a long recording in pieces
 
-A device recording holds every reading of one quantity, such as power through a 3-hour ride. It can be too large for one request. A staged write sends it in pieces, and writes nothing until the commit. Then every record and every reading arrive in one change.
+A device recording holds every reading of one quantity, such as power through a 3-hour ride, and can be too large for one request. A staged write sends it in pieces, and writes nothing until the commit. Then every record and every reading arrive in one change.
 
 <Steps>
   <Step title="Start the staged write">
@@ -180,7 +184,9 @@ A device recording holds every reading of one quantity, such as power through a 
     }
     ```
 
-    The host checks each record now. A staged write that is not committed within 24 hours is removed.
+    The host checks each record now. It removes a staged write that is not committed within 24 hours.
+
+    `window_ms` sets how the host groups the stored readings: one block for each window of that many milliseconds. Here one 50-minute window holds the whole 40-second recording.
   </Step>
   <Step title="Send each piece">
     Send the readings with [`PUT /v1/athletes/{id}/staged-writes/{write_id}/pieces/{record_index}/{piece}`](/api-reference/records/put-readings-piece). `record_index` is the record's place in the list, from 0. Pieces are numbered from 0, and join in number order:
@@ -224,7 +230,7 @@ A device recording holds every reading of one quantity, such as power through a 
   </Step>
 </Steps>
 
-On a host that keeps records in libSQL, the pieces wait on the disk of the copy of the host that received them. Send every piece and the commit to the same copy. Ask your operator whether the host runs as more than one copy.
+On a host that keeps records in libSQL, the pieces wait on the disk of the copy of the host that received them. Send every piece and the commit to the same copy. Ask the person who runs the host whether it runs as more than one copy.
 
 ## Read the whole record
 

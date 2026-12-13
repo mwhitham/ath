@@ -5,9 +5,11 @@ description: "Every call in the ATH.FIT iPhone and Android libraries: the databa
 keywords: ["Swift API", "Kotlin API", "iOS library", "Android library", "Database", "RecordSnapshot", "PickedDocument", "AthleticStandardError", "AthleticStandardException", "phone API reference"]
 ---
 
-This page lists the calls of the ATH.FIT libraries for iPhone and Android apps: opening a record file, writing and reading records, calculations, checks, data categories, picked files, app values, and errors. Most names come from code that UniFFI, a code generator, makes from ATH's Rust library. The rest come from a few Swift and Kotlin files that are written by hand.
+This page lists the calls of the ATH.FIT libraries for iPhone and Android apps. They cover opening a record file, writing and reading records, calculations, checks, data categories, picked files, app values, and errors.
 
-The libraries are version 3.2.1. They read and write records in the record format 3.2.0. Each row gives the Swift name, the Kotlin name, and one line on what it does. A dash (—) in a column means that platform has no such name.
+Most names come from code that UniFFI, a code generator, makes from ATH's Rust library. The rest come from a few Swift and Kotlin files written by hand. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0.
+
+Each row gives the Swift name, the Kotlin name, and one line on what it does. A dash (—) in a column means that platform has no such name.
 
 The [host client reference](/developers/api/phone/host-client) lists the calls for `ath-host`. [Record and result types](/developers/api/phone/record-types) lists the record types the calls take and return. To learn by doing, start with [Add the package](/developers/mobile/iphone/add-the-package) for iPhone or [Add the library](/developers/mobile/android/add-the-library) for Android.
 
@@ -36,12 +38,14 @@ Every record type, every part of a record, every list of allowed values, and eve
 - A field that holds any JSON, such as `extensions` or `suppliedFields`, is `JsonObject`: JSON text in a `String`. JSON bytes passed to or from a converter are `Data` in Swift and `ByteArray` in Kotlin.
 - Field names follow each language's style: the stored field `end_at` is `endAt`. The [record type pages](/reference/format/record-types/index) describe every field.
 - `currentRecordToJson` and `currentRecordFromJson` turn a record into its stored JSON and back.
-- In Kotlin, native objects such as `Database` and `RecordSnapshot` hold memory outside the Java heap. They are `AutoCloseable`: `close()` frees one, and `use { }` frees it at the end of a block. `Database.closeDatabase()` closes the file itself.
+- In Kotlin, native objects such as `Database` and `RecordSnapshot` hold memory outside the memory Kotlin manages. They are `AutoCloseable`: `close()` frees one, and `use { }` frees it at the end of a block. `Database.closeDatabase()` closes the file itself.
 - In Swift, `Database.close()` closes the file. Swift frees the object when nothing refers to it.
 
 ### Threads
 
-`Database` calls do file and SQLite work on the calling thread, so call them away from the main thread. A `Database` runs one call at a time. A finished `RecordSnapshot` cannot change, so several threads can calculate on it at once. The Kotlin host client also works on the calling thread. The Swift host client's calls are `async`.
+`Database` calls do file and SQLite work on the calling thread, so call them away from the main thread. A `Database` runs one call at a time. A finished `RecordSnapshot` cannot change, so several threads can calculate on it at once.
+
+The Kotlin host client also works on the calling thread. The Swift host client's calls are `async`.
 
 ## Database
 
@@ -77,7 +81,9 @@ A `Database` is one open `athlete.ath.sqlite` file.
 
 ## Writes and their results
 
-Every write gets the same checks and messages as the `ath` command. A write names the revision the person edited, so an edit made on an old copy is refused and nothing is lost. [Read and write records on iPhone](/developers/mobile/iphone/read-and-write-records) and [on Android](/developers/mobile/android/read-and-write-records) show each call in use.
+Every write gets the same checks and messages as the `ath` command. A write names the revision the person edited. So the library refuses an edit made on an old copy, and nothing is lost.
+
+[Read and write records on iPhone](/developers/mobile/iphone/read-and-write-records) and [on Android](/developers/mobile/android/read-and-write-records) show each call in use.
 
 | Swift | Kotlin | What it does |
 | --- | --- | --- |
@@ -122,7 +128,7 @@ Calculations run on an open `Database`, or on records the app holds in memory th
 | `applyResultToJson(result:)` | `applyResultToJson(result)` | An `ApplyResult` as the `ath apply --json` object. |
 | `calculationReceiptToJson(receipt:)` | `calculationReceiptToJson(receipt)` | A `CalculationReceipt` as the `ath calculate --json` object. |
 
-The request, receipt, and result types are listed under [Calculation inputs and receipts](/developers/api/phone/record-types#calculation-inputs-and-receipts).
+[Calculation inputs and receipts](/developers/api/phone/record-types#calculation-inputs-and-receipts) lists the request, receipt, and result types.
 
 ## Checks and JSON conversion
 
@@ -152,11 +158,13 @@ These calls check records without writing them, and turn records into JSON and b
 
 ## Data categories
 
-A data category is a named part of the record, such as `daily_heart`. A coach, app, or service that is not a main app sees only the categories the athlete approved. These calls give an app the published list and check a request before it goes to a host. The category types themselves are under [Access types](/developers/api/phone/record-types#access-types). The full list is on the [data categories page](/reference/format/data-categories/index).
+A data category is a named part of the record, such as `daily_heart`. A coach, a service, or an app that is not a main app sees only the categories the athlete approved. A main app is one that has the whole record.
+
+These calls give an app the published list, and check a request before it goes to a host. The category types themselves are under [Access types](/developers/api/phone/record-types#access-types). The full list is on the [data categories page](/reference/format/data-categories/index).
 
 | Swift | Kotlin | What it does |
 | --- | --- | --- |
-| `dataCategories()` | `dataCategories()` | Every data category, in published order. A category whose summary or detail is private is never offered to an app. |
+| `dataCategories()` | `dataCategories()` | Every data category, in published order. The host never offers an app a category whose summary or detail is private. |
 | `CategoryDescription` | `CategoryDescription` | One category as the list describes it: its `group`, what it `covers`, what it `reveals`, and its default `summary` and `detail` levels. |
 | `categoryName(category:)` | `categoryName(category)` | The stored name of a category, such as `daily_heart`. |
 | `categoryFromName(name:)` | `categoryFromName(name)` | The category a stored name names, or nothing for an unknown name. |
@@ -167,7 +175,9 @@ A data category is a named part of the record, such as `daily_heart`. A coach, a
 
 ## Picked documents
 
-A file the person picks from another location, such as iCloud Drive or Google Drive, opens through `PickedDocument`. The library edits a private copy and saves it back only if nobody changed the file meanwhile. A file in the app's own storage needs none of this: open it with `Database.open`. See [Open a file the person picks on iPhone](/developers/mobile/iphone/open-a-file-the-person-picks) or [on Android](/developers/mobile/android/open-a-file-the-person-picks).
+A file the person picks from another location, such as iCloud Drive or Google Drive, opens through `PickedDocument`. The library edits a private copy and saves it back only if nobody changed the file meanwhile.
+
+A file in the app's own storage needs none of this: open it with `Database.open`. See [Open a file the person picks on iPhone](/developers/mobile/iphone/open-a-file-the-person-picks) or [on Android](/developers/mobile/android/open-a-file-the-person-picks).
 
 | Swift | Kotlin | What it does |
 | --- | --- | --- |
@@ -193,7 +203,9 @@ A file the person picks from another location, such as iCloud Drive or Google Dr
 
 ## App values
 
-An app keeps values the format does not define in a record's extensions. Each value sits under a key the app owns: its domain name written backwards, then a name, such as `com.example.myapp/notes`. The library checks the key and the size limits. See [Extensions](/developers/concepts/extensions).
+An app keeps values the format does not define in a record's extensions. Each value sits under a key the app owns: its domain name written backwards, then a name, such as `com.example.myapp/notes`. The library checks the key and the size limits.
+
+See [Extensions](/developers/concepts/extensions).
 
 | Swift | Kotlin | What it does |
 | --- | --- | --- |
@@ -212,7 +224,9 @@ An app keeps values the format does not define in a record's extensions. Each va
 
 ## Errors
 
-Every library call throws one error type: `AthleticStandardError` in Swift and `AthleticStandardException` in Kotlin. Its `code` matches the code the `ath` command gives, and `detail` holds the same message. `issues` lists every problem of an `invalid` error. In Kotlin, each code is its own subclass, so a `catch` can name one, such as `AthleticStandardException.Stale`.
+Every library call throws one error type: `AthleticStandardError` in Swift and `AthleticStandardException` in Kotlin. Its `code` matches the code the `ath` command gives, and `detail` holds the same message. `issues` lists every problem of an `invalid` error.
+
+In Kotlin, each code is its own subclass, so a `catch` can name one, such as `AthleticStandardException.Stale`.
 
 | `code` | Swift | Kotlin | Meaning |
 | --- | --- | --- | --- |

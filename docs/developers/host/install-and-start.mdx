@@ -5,15 +5,20 @@ description: "Build ath-host from source or as a container, write its configurat
 keywords: ["install ath-host", "build ath-host", "ath-host setup", "ath-host serve", "Docker", "container", "systemd", "first owner", "configuration file"]
 ---
 
-This guide builds `ath-host`, writes its configuration file, creates the first athlete's record, and starts the host. When you finish, the host answers on your server, behind an HTTPS address.
+This guide sets up `ath-host`, the ATH.FIT host program. A [host](/reference/help/glossary#h) is a server that keeps athletes' records, so coaches and apps can reach the parts each athlete allows. You build the program, write its configuration file, create the first athlete's record, and start it.
 
-The steps keep records in a folder on the server's disk, which is the simplest setup. To keep records in libSQL databases instead, follow these steps, then change the storage settings as [Store records in libSQL](/developers/host/store-records-in-libsql) shows. The first build takes several minutes.
+When you finish, the host answers on your server at an HTTPS address, a web address with an encrypted connection. The first build takes several minutes.
+
+These steps keep records in a folder on the server's disk, which is the simplest setup. You can also keep records in [libSQL](/reference/help/glossary#l), a database related to SQLite that can run on its own server.
+
+To use libSQL, follow these steps first. Then change the storage settings as [Store records in libSQL](/developers/host/store-records-in-libsql) shows.
 
 ## Before you start
 
 - A Linux or macOS server that you control, with a web address such as `records.example.org`.
-- A sign-in provider set up for the host. See [Sign in with WorkOS](/developers/host/sign-in-with-workos), [Sign in with Keycloak](/developers/host/sign-in-with-keycloak), or [Sign in with another provider](/developers/host/sign-in-with-another-provider). You need its issuer, the exact address it writes into its tokens.
-- Either the Rust toolchain, to build from source, or Docker, to build a container image. To use Docker, read the steps below, then [Run it in a container](#run-it-in-a-container).
+- A sign-in provider set up for the host. A sign-in provider is a service that signs people in and gives their apps an access token, a short code that proves who they are. See [Sign in with WorkOS](/developers/host/sign-in-with-workos), [Sign in with Keycloak](/developers/host/sign-in-with-keycloak), or [Sign in with another provider](/developers/host/sign-in-with-another-provider).
+- The provider's issuer, the exact address it writes into its tokens.
+- Either Rust, to build the program from its source code, or Docker, to build a container image. A container image is a sealed package that holds a program and everything it needs. To use Docker, read the steps below, then [Run it in a container](#run-it-in-a-container).
 
 ## Steps
 
@@ -27,7 +32,7 @@ The steps keep records in a folder on the server's disk, which is the simplest s
     cargo build --release -p athleticstandard-host
     ```
 
-    rustup reads the file `rust-toolchain.toml` and installs the Rust version it names. The program is `target/release/ath-host`. Copy it to a folder on the server's path, then check it:
+    rustup, the Rust installer, reads the file `rust-toolchain.toml` and installs the Rust version it names. The build writes the program to `target/release/ath-host`. Copy it to a folder where the server looks for programs, then check it:
 
     ```bash
     sudo cp target/release/ath-host /usr/local/bin/
@@ -64,7 +69,7 @@ The steps keep records in a folder on the server's disk, which is the simplest s
     sudo chown ath-host:ath-host /var/lib/ath-host
     ```
 
-    The host makes its data folder readable by its own user only. It also limits the directory database, `host.sqlite`, to that user.
+    The host makes its data folder readable by its own user only. It does the same for the directory database, `host.sqlite`. The directory database is the host's list of people, records, apps, and access.
   </Step>
   <Step title="Write the configuration file">
     The host reads one JSON file. Save this as `/etc/ath-host/ath-host.json`, with your own addresses:
@@ -83,7 +88,7 @@ The steps keep records in a folder on the server's disk, which is the simplest s
     }
     ```
 
-    These are the fields the file can hold. The host refuses a field it does not know, so a misspelled field stops it from starting.
+    The table lists the fields the file can hold. The host refuses a field it does not know, so a misspelled field stops it from starting.
 
     | Field | Required | What it means |
     | --- | --- | --- |
@@ -95,16 +100,16 @@ The steps keep records in a folder on the server's disk, which is the simplest s
     | `operator_disclosure` | Yes | Text apps show to an athlete when they connect: who runs this host and who runs its storage. |
     | `open_enrollment` | No, default `false` | When `true`, anyone who can sign in can create a record. When `false`, a person needs an invitation. See [Invite people and apps](/developers/host/invite-people-and-apps). |
     | `guardian_age` | No, default `18` | The age at which a guardian's control of a young athlete's sharing passes to the athlete. Set it by the law that applies to you. |
-    | `limits.body_bytes` | No, default `67108864` | The largest request the host accepts, in bytes: 64 MiB. It limits uploaded backups and attachments. |
+    | `limits.body_bytes` | No, default `67108864` | The largest request the host accepts, in bytes. The default is 64 mebibytes (MiB). It limits uploaded backups and attachments. |
     | `limits.page_size` | No, default `200` | The most records in one list answer. Keep it at 10,000 or less. |
-    | `limits.working_copy_idle_seconds` | No, default `900` | libSQL storage only: how long the host keeps an unused local copy of a record. |
+    | `limits.working_copy_idle_seconds` | No, default `900` | libSQL storage only: how long, in seconds, the host keeps an unused working copy of a record. |
 
-    The file never holds a password or token. A field whose name ends in `_env`, such as `token_env`, names an environment variable instead. The host reads the secret from that variable when it starts.
+    The file never holds a password or token. A field whose name ends in `_env`, such as `token_env`, names an environment variable instead. An environment variable is a named value the system gives a program when it starts, and the host reads the secret from it.
   </Step>
   <Step title="Create the first owner">
     The first owner is the first athlete, with one record. You create them once, on the server. Later athletes join with an invitation.
 
-    1. Sign in through your provider as that person. Find their subject, the provider's ID for them. It is the `sub` value in their access token, or the user ID the provider shows on its admin page.
+    1. Sign in through your provider as that person. Find their subject, the provider's ID for them. It is the `sub` value in their access token, or the user ID that the provider's admin page shows.
     2. Run `setup` as the host's user. Give the issuer exactly as it is in `sign_in.issuer`:
 
     ```bash
@@ -120,7 +125,7 @@ The steps keep records in a folder on the server's disk, which is the simplest s
     ath_7622212c3b0c465da70e48686eddb03e
     ```
 
-    Your ID will be different. `--name` becomes the display name of the person and of the record. The first app the owner uses with this record becomes its main app, with access to the whole record.
+    Your ID will be different. `--name` becomes the display name of the person and of the record. The first app the owner uses with this record becomes its main app, which can reach the whole record.
 
     <Warning>
       `setup` does not compare `--issuer` with the configuration file. A different issuer, even one with an extra `/` at the end, creates an owner who can never sign in.
@@ -140,7 +145,7 @@ The steps keep records in a folder on the server's disk, which is the simplest s
     The host runs until it gets an interrupt signal (SIGINT), such as Ctrl-C. It then stops taking new connections and finishes the requests it has. A terminate signal (SIGTERM) ends it at once, without finishing them.
   </Step>
   <Step title="Keep it running">
-    Use a service manager so the host starts with the server. Tell it to stop the host with SIGINT. With systemd, save this as `/etc/systemd/system/ath-host.service`:
+    Use a service manager, the system program that starts and stops services, so the host starts with the server. Tell it to stop the host with SIGINT. With systemd, the service manager on most Linux servers, save this as `/etc/systemd/system/ath-host.service`:
 
     ```ini
     [Unit]
@@ -167,7 +172,7 @@ The steps keep records in a folder on the server's disk, which is the simplest s
     With libSQL storage, put the secrets in a file that only root can read, and add `EnvironmentFile=/etc/ath-host/ath-host.env` under `[Service]`.
   </Step>
   <Step title="Put HTTPS in front">
-    Access tokens and health records cross the connection to the host, so it must be encrypted. Put the host behind a web server that adds HTTPS, such as Caddy or nginx, or behind your platform's HTTPS front end. With Caddy, this `Caddyfile` gets a certificate and passes requests on:
+    Access tokens and health records cross the connection to the host, so you must encrypt it. Put the host behind a web server that adds HTTPS, such as Caddy or nginx, or behind your platform's HTTPS front end. With Caddy, this `Caddyfile` gets a certificate, the file that lets apps trust the address, and passes requests on:
 
     ```text
     records.example.org {
@@ -200,7 +205,7 @@ The answer, shortened:
 }
 ```
 
-`athleticstandard_version` is the version of the record format, 3.2.0. The full answer also lists every data category.
+`athleticstandard_version` is the version of the record format, 3.2.0. The full answer also lists every [data category](/reference/help/glossary#d), a named group of data that an athlete can share.
 
 Then check the address apps use. Run the same command with `https://records.example.org/v1/capabilities`. You should get the same answer.
 
@@ -266,9 +271,9 @@ The image stops the host with SIGINT, so `docker stop` lets open requests finish
 
 **`ath-host: cannot listen on 127.0.0.1:8080: Address already in use (os error 48)`.** Another program uses that port. Choose another port in `listen`, and in your HTTPS server. The error number differs between systems.
 
-**`ath-host: refused (422): Refusing to use path through a symbolic link: /tmp`.** `data_directory` passes through a symbolic link, a file that points to another folder. Give the real path. On a Mac, `/tmp` is a link to `/private/tmp`.
+**`ath-host: refused (422): Refusing to use path through a symbolic link: /tmp`.** `data_directory` passes through a symbolic link, a file that points to another folder. The host starts, but `setup` and every request that opens a record stop with this message. Give the real path, such as `/private/tmp` on a Mac instead of the link `/tmp`.
 
-**`ath-host: this host already has its first owner; use ath-host invite for more athletes`.** `setup` works once. Invite other athletes instead. If the first `setup` stopped with an error, it may still have used up the first owner. On a new host with no other records, delete the data folder, fix the cause, and run `setup` again.
+**`ath-host: this host already has its first owner; use ath-host invite for more athletes`.** `setup` works once, so invite other athletes instead. If the first `setup` stopped with an error, it may still have used up the first owner. On a new host with no other records, delete the data folder, fix the cause, and run `setup` again.
 
 **Files in the data folder belong to root.** You ran `setup` or `invite` with `sudo` alone, so the host's user cannot open what it made. Run each command as the host's user, with `sudo -u ath-host`, or give the folder back with `sudo chown -R ath-host:ath-host /var/lib/ath-host`.
 

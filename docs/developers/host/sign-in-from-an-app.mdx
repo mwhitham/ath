@@ -4,28 +4,29 @@ description: "Sign a person in to an ath-host server through the system browser,
 keywords: ["sign in", "OAuth", "PKCE", "authorization code flow", "access token", "refresh token", "native app sign-in", "loopback redirect", "RFC 8252"]
 ---
 
-This guide signs a person in to an `ath-host` server from a native, desktop, or command-line app. When you finish, your app holds an access token for the host, and a refresh token to get a new one when it runs out.
+This guide signs a person in to `ath-host`, the ATH.FIT host program, from a native, desktop, or command-line app. When you finish, your app holds an access token, a short-lived code it sends to the host to show who signed in. It also holds a refresh token, which gets a new access token when the old one runs out.
 
 The person signs in on the sign-in provider's own page, in their browser. Your app never sees their password. The steps use plain `fetch` in Node.js, so you can follow them in any language.
 
 ## How browser sign-in works
 
-The host does not sign people in itself. It trusts one sign-in provider, such as WorkOS or Keycloak, and checks the tokens that provider issues. Your app uses the authorization code flow with PKCE, the standard sign-in for apps that cannot keep a secret:
+The host does not sign people in itself. It trusts one sign-in provider, such as WorkOS or Keycloak, and checks the tokens that provider issues. Your app uses the authorization code flow with Proof Key for Code Exchange (PKCE), the standard sign-in for apps that cannot keep a secret:
 
 1. Your app makes a one-time secret, called the verifier. It keeps the verifier and sends only a scrambled copy of it, called the challenge.
 2. The browser opens the provider's sign-in page. The person signs in there.
 3. The provider sends the browser back to your app with a one-time code.
 4. Your app sends the code and the verifier to the provider, and gets the tokens back.
 
-PKCE, short for Proof Key for Code Exchange, is the verifier and challenge in steps 1 and 4. Someone who steals the code in step 3 cannot use it, because they do not have the verifier. [OAuth](/reference/help/glossary#o) is the standard this flow belongs to.
+PKCE is the verifier and challenge in steps 1 and 4. Someone who steals the code in step 3 cannot use it, because they do not have the verifier. [OAuth](/reference/help/glossary#o) is the standard this flow belongs to.
 
 On a phone, the iPhone and Android libraries do these steps for you. See [Sign in to a host on iPhone](/developers/mobile/iphone/sign-in-to-a-host) and [Sign in to a host on Android](/developers/mobile/android/sign-in-to-a-host). On the command line, [`ath host connect`](/cli/host) does them for the athlete's own copy.
 
 ## Before you start
 
 - The host's address, such as `https://records.example.org`.
-- Your app registered with the host's sign-in provider as a public client, one with no client secret, with PKCE required. Give it the redirect address `http://127.0.0.1/callback` on any port, or a private-use scheme that belongs to your app, such as `org.example.coach:/callback`. The provider gives you a client ID. The sign-in pages for [WorkOS](/developers/host/sign-in-with-workos), [Keycloak](/developers/host/sign-in-with-keycloak), and [other providers](/developers/host/sign-in-with-another-provider) show where to do this.
-- If the operator limits which apps the host accepts, your client ID on that list. See [Invite people and apps](/developers/host/invite-people-and-apps).
+- Your app registered with the host's sign-in provider as a public client, one with no client secret, with PKCE required. The provider gives you a client ID, the public name of your app.
+- A redirect address registered for your app, where the provider sends the browser back. Use `http://127.0.0.1/callback` on any port, or an address with your app's own scheme, such as `org.example.coach:/callback`. The sign-in pages for [WorkOS](/developers/host/sign-in-with-workos), [Keycloak](/developers/host/sign-in-with-keycloak), and [other providers](/developers/host/sign-in-with-another-provider) show where to register it.
+- If the operator, the person who runs the host, limits which apps it accepts, your client ID on that list. See [Invite people and apps](/developers/host/invite-people-and-apps).
 - Node.js 22 or later for the examples.
 
 ## Steps
@@ -54,7 +55,7 @@ On a phone, the iPhone and Android libraries do these steps for you. See [Sign i
 
     `resource` is the host's own address, and `authorization_servers` names the provider. See [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource).
 
-    Then ask the provider for its sign-in address and token address. Most providers publish them as OpenID Connect discovery. If that address answers 404, try `/.well-known/oauth-authorization-server` instead.
+    Then ask the provider for its sign-in address and token address. Most providers publish them at a fixed address set by OpenID Connect, the sign-in standard built on OAuth. If that address answers 404 (not found), try `/.well-known/oauth-authorization-server` instead.
 
     ```js
     const resource = metadata.resource;
@@ -191,7 +192,7 @@ The host answers every refused token with `401 sign_in_required`. The message sa
 
 **`The access token was refused: ExpiredSignature`.** The token ran out. Renew it with the refresh token. The host allows 30 seconds for clocks that differ.
 
-**`The access token does not name the app it was issued to`.** The token has neither an `azp` nor a `client_id` claim, the fields that name the app. The host needs one of them, because grants name an app as well as a person. Check the provider's token settings.
+**`The access token does not name the app it was issued to`.** The token has neither an `azp` nor a `client_id` claim, the fields that name the app. The host needs one of them, because a grant, an athlete's permission to see data, names an app as well as a person. Check the provider's token settings.
 
 **`This host does not accept tokens issued to this app`.** The operator limits the apps the host accepts, and your client ID is not on the list. Ask the operator to add it.
 

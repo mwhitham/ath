@@ -4,7 +4,7 @@ description: "Upgrade ath-host to version 3.2.1: back up, run ath-host migrate o
 keywords: ["upgrade ath-host", "ath-host migrate", "SQL step", "migration", "3.2.1", "3.1.0", "permission names", "grant conversion"]
 ---
 
-This guide upgrades an `ath-host` server to version 3.2.1. When you finish, every athlete's database is at the current SQL step, and the host serves them again. The SQL step is the version of the tables inside each database.
+This guide upgrades `ath-host`, the ATH.FIT host program, to version 3.2.1. When you finish, every athlete's database is at the current SQL step, and the host serves them again. The SQL step is the version of the tables inside each database.
 
 Plan for a short stop: the host must not serve while you migrate. The migration keeps a restore copy of each record before it changes anything.
 
@@ -27,7 +27,9 @@ ath-host: library: Database SQL schema 9 must be upgraded to 10 before other com
 
 On a host, the command to run is `ath-host migrate`, as below.
 
-The host's directory, the database of people, records, and grants, upgrades by itself the first time the new host opens it. Grants and offers from before 3.2.0 convert to data categories with the same reach. The section "What 3.0.0 permission names become", below, lists how.
+The host's directory, the database of people, records, and grants, upgrades by itself the first time the new host opens it. A grant is an athlete's permission for a coach or an app, and an offer is a grant not yet accepted.
+
+Grants and offers from before 3.2.0 convert to [data categories](/reference/help/glossary#d) with the same reach. The section "What 3.0.0 permission names become", below, lists how.
 
 ## Before you start
 
@@ -97,15 +99,17 @@ Then ask the host for a record through an app. An athlete's request that answere
 Before it changes a record, `migrate` saves a copy in `<backup folder>/<athlete id>/`:
 
 - **Folder mode.** `athlete-step-9.ath.sqlite`, the library's checked backup of the record, named for the step it came from.
-- **libSQL.** `server-step-9.ath.sqlite`, a copy of every table, checked row by row against the server. The host then migrates a second copy, checks it, and exports the complete package with every attachment from the bucket, as `athlete-step-10.zip`. If any of this fails, the server is not changed. The server then migrates in one transaction, and the host compares it row by row with the migrated copy.
+- **libSQL.** `server-step-9.ath.sqlite`, a copy of every table, checked row by row against the server. The host then migrates a second copy, checks it, and exports the complete package with every attachment from the bucket, as `athlete-step-10.zip`. If any of this fails, the host leaves the server unchanged. The server then migrates in one transaction, and the host compares it row by row with the migrated copy.
 
-Step 10 moves GPS routes stored inside workouts into position recordings, recordings of positions over time. With libSQL, this runs as one ordinary write after the migration, and the printed line counts the routes that moved. The package keeps routes inside their workouts. Importing it moves them.
+Step 10 moves GPS routes stored inside workouts into position recordings, recordings of positions over time. With libSQL, this runs as one ordinary write after the migration, and the printed line counts the routes that moved.
+
+The saved package keeps routes inside their workouts. Importing the package moves them.
 
 To undo in folder mode, put `athlete-step-9.ath.sqlite` back as the record's `athlete.ath.sqlite`, put back the copy of `host.sqlite`, and run the old version. With libSQL, use the provider's restore to the time you noted, or load `server-step-9.ath.sqlite` with the server's own tools.
 
 ## What 3.0.0 permission names become
 
-Hosts before 3.2.0 shared with seven permission names. The new host converts each grant and each open offer to data categories with the same reach. The converted permissions have no data window, so the coach keeps all the history they had:
+Hosts before 3.2.0 shared with seven permission names. The new host converts each grant and each open offer to data categories with the same reach. The converted permissions have no data window, the date limit on what a coach sees, so the coach keeps all the history they had:
 
 | 3.0.0 permission | Categories |
 | --- | --- |
@@ -132,7 +136,9 @@ Hosts before 3.2.0 shared with seven permission names. The new host converts eac
 }
 ```
 
-This is part of the answer from [`GET /v1/athletes/{id}/grants`](/api-reference/grants/list-grants). `permissions` still lists the old names the grant fully holds, so older coach apps keep working. New offers can still use the names too. One change: free text, such as workout names and notes, was part of 3.0.0 workout details, and now needs the private `personal_notes` category.
+This is part of the answer from [`GET /v1/athletes/{id}/grants`](/api-reference/grants/list-grants). `permissions` still lists the old names the grant fully holds, so older coach apps keep working. New offers can still use the names too.
+
+One change: free text, such as workout names and notes, was part of 3.0.0 workout details. It now needs the private `personal_notes` category.
 
 Every app connected to a record before the upgrade becomes a main app, with the whole record. Athletes can narrow this later. See [Share with coaches and apps](/developers/host/share-with-coaches-and-apps).
 

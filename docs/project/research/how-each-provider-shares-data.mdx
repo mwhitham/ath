@@ -28,7 +28,9 @@ Every major wearable that writes to Apple Health leaves its HRV out. Most also l
 - **Oura** lists the data it writes to Apple Health: heart rate, breathing rate, sleep, steps, weight, workouts, and a few more. HRV, resting heart rate, and readiness are not on the list (Oura support).
 - **Garmin** writes no HRV to Apple Health, which the same report puts down to the same difference (Maslakovic, 2023). Workouts cross without their GPS routes.
 
-**Apple Watch is the exception.** For the watch's own data, Apple Health is the direct path, and nothing is held back. Apple has no cloud API: the data lives only on the iPhone. So the export file from the Health app is how ATH reads it.
+**Apple Watch is the exception.** For the watch's own data, Apple Health is the direct path, and Apple holds nothing back.
+
+Apple has no cloud API: the data lives only on the iPhone. So the export file from the Health app is how ATH reads it.
 
 Because each device is its own source in ATH, several paths can feed one record without counting anything twice. An athlete can bring workouts from Apple Health and recovery data from a WHOOP export. Each reading keeps the name of the device that measured it.
 
@@ -38,9 +40,13 @@ Because each device is its own source in ATH, several paths can feed one record 
 
 In 2026, HealthKit also added an RMSSD type, and newer Apple Watch models show a reading called Recovery HRV. Apple has not said whether Recovery HRV is RMSSD, or whether the watch writes the new type. ATH 3.2.1 does not read that type, and its import preview lists it as skipped.
 
-Apple's export does hold the beat-to-beat times under each SDNN reading. ATH works out RMSSD from those beats and marks it as calculated on import. So an Apple Watch wearer gets an RMSSD that can be followed over time. WHOOP, Oura, and Garmin wearers get no HRV at all through Apple Health.
+Apple's export does hold the beat-to-beat times under each SDNN reading. ATH works out RMSSD from those beats and marks it as calculated on import. So an Apple Watch wearer gets an RMSSD that they can follow over time.
 
-**Garmin does not name its statistic.** Garmin's pages describe an overnight HRV average but do not say whether it is RMSSD. One study states that Garmin reports RMSSD (Dial and colleagues, 2025), but Garmin itself does not. ATH keeps Garmin's HRV under Garmin's own names, and never stores it as RMSSD or SDNN.
+WHOOP, Oura, and Garmin wearers get no HRV at all through Apple Health.
+
+**Garmin does not name its statistic.** Garmin's pages describe an overnight HRV average but do not say whether it is RMSSD. One study states that Garmin reports RMSSD (Dial and colleagues, 2025), but Garmin itself does not.
+
+So ATH keeps Garmin's HRV under Garmin's own names, and never stores it as RMSSD or SDNN.
 
 **Accuracy is a separate question.** A better statistic from the same sensor is still that sensor's data.
 
@@ -70,7 +76,7 @@ These tables record what each path offered at the time of the first study. "Yes"
 | Heart rate through the day | No | No, only during workouts | No | No |
 | Blood oxygen and skin temperature | Yes | Yes | Yes | Blood oxygen only |
 
-WHOOP measures HRV during sleep, weighted toward the last stretch of deep sleep (Bellenger and colleagues, 2021). Any WHOOP member can register a developer app themselves, with no approval step (WHOOP developer platform).
+WHOOP measures HRV during sleep, weighted toward the last stretch of deep sleep (Bellenger and colleagues, 2021). Any WHOOP member can register a developer app themselves, with no approval step (WHOOP developer platform). A developer app is an entry the provider keeps for a program, so that the program can sign in to an account.
 
 ### Oura
 
@@ -82,9 +88,9 @@ WHOOP measures HRV during sleep, weighted toward the last stretch of deep sleep 
 | Sleep stages and efficiency | Yes | Yes, with time to fall asleep and breathing rate | Yes | Stages only |
 | Workouts | Yes | Yes, without heart rate | Yes | Yes |
 | Temperature change from normal | Yes | Yes | Yes | No |
-| VO2max estimate | No | Yes | Yes | No |
+| VO2 max estimate | No | Yes | Yes | No |
 
-VO2max is the most oxygen the body can use during hard exercise, in millilitres per kilogram per minute.
+VO2 max is the most oxygen the body can use during hard exercise, in millilitres per kilogram per minute.
 
 ### Garmin
 
@@ -108,20 +114,22 @@ In August 2026, Garmin's API was open only to approved companies. Later in 2026,
 | Resting heart rate | Yes |
 | Sleep stages | Yes |
 | Workouts with laps, routes, and running form | Yes |
-| VO2max, heart rate recovery, and wrist temperature | Yes |
+| VO2 max, heart rate recovery, and wrist temperature | Yes |
 
 ## What live connections return
 
-ATH 3.2.0 added live connections for six providers. Each athlete signs in with their own developer app or key. A live connection stores each value under the same name that a file import uses. So one value means the same thing, whichever path brought it.
+ATH 3.2.0 added live connections for six providers. Each athlete signs in with their own developer app or key.
+
+A live connection stores each value under the same name that a file import uses. So one value means the same thing, whichever path brought it.
 
 | Provider | What the connection returns | How ATH stores it |
 | --- | --- | --- |
 | Garmin (Personal API) | Daily summaries; sleep with naps and the sleep score; stress and Body Battery; the overnight HRV summary; activities with their FIT files | Daily totals under Garmin's names, such as `steps`, `average_stress_level`, and `body_battery_highest`. HRV under Garmin's names, such as `last_night_hrv_average`. Sleep sessions, with naps as their own sessions. The `sleep_score`. Workouts read from the FIT file, with every reading, lap, total, and zone setting. |
-| Polar (AccessLink) | Exercises with readings, zones, and routes; sleep; Nightly Recharge; daily activity; cardio load; physical settings | Workouts with second-by-second heart rate, speed, cadence, altitude, power, temperature, and distance, plus the route. Sleep sessions with the `sleep_score` and `sleep_charge`. HRV as RMSSD and breathing rate from Nightly Recharge. The maximum heart rate setting. VO2max. |
+| Polar (AccessLink) | Exercises with readings, zones, and routes; sleep; Nightly Recharge, Polar's overnight recovery measure; daily activity; cardio load; physical settings | Workouts with second-by-second heart rate, speed, step or pedal rate, altitude, power, temperature, and distance, plus the route. Sleep sessions with the `sleep_score` and `sleep_charge`. HRV as RMSSD and breathing rate from Nightly Recharge. The maximum heart rate setting. VO2 max. |
 | WHOOP (API version 2) | Cycles, recovery, sleep, workouts, and body measurements | The names the WHOOP export uses: `recovery`, `strain`, and `activity_strain`, plus the `sleep_performance`, `sleep_consistency`, and `sleep_efficiency` scores. HRV as RMSSD, resting heart rate, blood oxygen, and skin temperature. Sleep sessions with stages. Workouts. The maximum heart rate setting. |
-| Withings (Public API) | Body measures, daily activity, sleep, overnight HRV, and workouts | Weight, height, lean mass, body fat, blood pressure, blood oxygen, temperature, and VO2max. Daily totals. Sleep sessions with the `sleep_score`. HRV as RMSSD from `rmssd` and as SDNN from `sdnn_1`. Workouts. |
-| Ultrahuman (Partner API) | Daily ring data | Sleep sessions. HRV as RMSSD. Heart rate and steps through the day. Skin temperature, resting heart rate, VO2max, and temperature change from normal. The `recovery_index`, `movement_index`, and `metabolic_score` scores. |
-| Google Health (API version 4) | Daily steps and distance; resting heart rate and HRV; breathing, blood oxygen, sleep temperature, VO2max, weight, and body fat; sleep; exercise | Daily totals. Single readings, with HRV as RMSSD or SDNN from the field that names each. Sleep sessions with stages. Workouts. |
+| Withings (Public API) | Body measures, daily activity, sleep, overnight HRV, and workouts | Weight, height, lean mass, body fat, blood pressure, blood oxygen, temperature, and VO2 max. Daily totals. Sleep sessions with the `sleep_score`. HRV as RMSSD from `rmssd` and as SDNN from `sdnn_1`. Workouts. |
+| Ultrahuman (Partner API) | Daily ring data | Sleep sessions. HRV as RMSSD. Heart rate and steps through the day. Skin temperature, resting heart rate, VO2 max, and temperature change from normal. The `recovery_index`, `movement_index`, and `metabolic_score` scores. |
+| Google Health (API version 4) | Daily steps and distance; resting heart rate and HRV; breathing, blood oxygen, sleep temperature, VO2 max, weight, and body fat; sleep; exercise | Daily totals. Single readings, with HRV as RMSSD or SDNN from the field that names each. Sleep sessions with stages. Workouts. |
 
 A value a person typed into the provider's app, such as a weight, goes under ATH's manual source, not under the device. A maximum heart rate setting becomes an intensity reference, a value that training is measured against.
 
@@ -144,14 +152,16 @@ Polar's aerobic and anaerobic threshold settings name no sport. ATH keeps a thre
 
 **Open Wearables** is an open-source server, under the MIT licence, that a person runs themselves. It signs in to many providers, collects their data in one place, and removes duplicates. It needs a computer that stays on, and a developer app registered with each provider.
 
-ATH imports Open Wearables files through a mapping file, a short file that says where each field goes. An earlier plan was for ATH to pull from an Open Wearables server. ATH now reads each provider itself, so no extra server holds every sign-in. Open Wearables remains the source of many field tables and bug-fix rules that ATH's readers adapt, as `NOTICE.md` records.
+ATH imports Open Wearables files through a mapping file, a short file that says where each field goes. An earlier plan was for ATH to pull from an Open Wearables server. ATH now reads each provider itself, so no extra server holds every sign-in.
+
+Open Wearables remains the source of many field tables and bug-fix rules that ATH's readers adapt, as `NOTICE.md` records.
 
 Some providers give ATH no live connection, for these reasons:
 
 | Provider | Reason |
 | --- | --- |
 | Strava | Its API agreement, in effect from 1 June 2026, restricts the use of API data with AI. This project reads it as banning that use even with the athlete's consent, and as banning aggregators. |
-| Oura | Its API and MCP Agreement, in effect from 8 June 2026, lets a large language model reach Oura data only through Oura's own MCP server, not its API. It says a user's consent does not lift the uses it bans. |
+| Oura | Its API and MCP Agreement, in effect from 8 June 2026, lets a large language model, the kind of AI model behind chat assistants, reach Oura data only through Oura's own MCP server, not its API. It says a user's consent does not lift the uses it bans. |
 | Suunto | It gives API access only to approved companies. |
 | COROS | No API for individuals was found. |
 | Apple Health, Health Connect, and Samsung Health | The data lives only on the phone. There is no cloud API. |

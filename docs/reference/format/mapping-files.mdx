@@ -4,7 +4,9 @@ description: "The format of a mapping file, how ath import --mapping finds one, 
 keywords: ["mapping file", "ath-mapping", "ath import --mapping", "Open Wearables", "Junction", "JSON import", "custom import", ".agents/mappings"]
 ---
 
-A mapping file tells [`ath import --mapping`](/cli/import) how to read a JSON file from another app. JSON is a plain-text format that programs use to pass data to each other. It names where each field in the other app's file goes in an ATH.FIT record, and in which unit. This page lists every setting and rule. To import a file step by step, see [Import data from other apps](/guides/add-data/import-other-apps).
+A mapping file tells [`ath import --mapping`](/cli/import) how to read a JSON file from another app. It names where each field in the other app's file goes in an ATH.FIT record, and in which unit. JSON is a plain-text format that programs use to pass data to each other.
+
+This page lists every setting and rule. To import a file step by step, see [Import data from other apps](/guides/add-data/import-other-apps).
 
 A mapping file is data. Nothing in it runs as code. `ath` reads and checks the whole file before it reads the JSON file or writes anything.
 
@@ -17,7 +19,7 @@ The value after `--mapping` is either a path or a name.
 - **A path** contains `/` or `\`, or starts with a drive letter such as `C:`. `ath` reads that file, from the folder you run the command in. Example: `--mapping ./my-app.md`.
 - **A name** has none of those. `ath` reads `.agents/mappings/<name>.md` in the folder you run the command in. If that file does not exist, it reads the copy built into `ath`. Example: `--mapping open-wearables`.
 
-[`ath init`](/cli/init) and [`ath skill install`](/cli/skill) copy the shipped mapping files into `.agents/mappings/` when a copy is missing. They never replace a copy that is already there. So an edited copy in that folder changes what an import does, until you delete it.
+[`ath skill install`](/cli/skill) copies the shipped mapping files into `.agents/mappings/` when a copy is missing. [`ath init`](/cli/init) does the same when it installs the agent skill, and skips it with `--no-skill`. Neither replaces a copy that is already there, so an edited copy in that folder changes what an import does until you delete it.
 
 | You pass | `ath` reads | If it is missing |
 | --- | --- | --- |
@@ -26,9 +28,11 @@ The value after `--mapping` is either a path or a name.
 
 ## The shape of a mapping file
 
-A mapping file is a Markdown file, plain text with simple formatting. `ath` reads only its first fenced block tagged `ath-mapping`, so you can explain the file in the text around the block.
+A mapping file is a Markdown file, which is plain text with a few marks for headings and code. `ath` reads only its first code block tagged `ath-mapping`. So you can explain the file in the text around the block.
 
-Inside the block, each line is `key: value`. Blank lines, and lines that start with `#`, are ignored. A file saved with Windows line endings reads the same. Settings for the whole file come first. Then come sections, each started by a name in square brackets, such as `[sleep]`.
+Inside the block, each line is `key: value`. `ath` skips blank lines and lines that start with `#`. A file saved with Windows line endings reads the same.
+
+Settings for the whole file come first. Then come sections, each started by a name in square brackets, such as `[sleep]`.
 
 This invented file, `my-app.md`, reads nights of sleep and overnight readings from an app whose rows name their maker in `device.maker`:
 
@@ -105,7 +109,7 @@ outcome: 6 new, 0 changed, 0 unchanged
 nothing written; pass --yes after reviewing this preview
 ```
 
-`mood` has no line, so `ath` keeps it under its own name. The skin temperature reading has no line for its type, so it is left out. The six new records are the sleep session, the resting heart rate, the sleep score, the two readings, and a record for the ring itself.
+`mood` has no line, so `ath` keeps it under its own name. The skin temperature reading has no line for its type, so `ath` leaves it out. The six new records are the sleep session, the resting heart rate, the sleep score, the two readings, and a record for the ring itself.
 
 ## File settings
 
@@ -114,7 +118,7 @@ nothing written; pass --yes after reviewing this preview
 | `name` | Yes | The import's name, shown in the preview, such as `my-app import`. |
 | `route` | Yes | The name of this path into the record, stored on each source, such as `my_app`. It cannot be the name of a built-in import, such as `whoop_csv` or `apple_health`. |
 | `writer_field` | Yes | The field in each row that names the provider or device maker. Each writer becomes its own source. A row without it is left out. |
-| `value_basis` | Yes | How the values were found, stored on each value: `provider` when the provider measured or worked them out, or `provider_or_aggregator` when the file does not say whether the provider or the app in between did. |
+| `value_basis` | Yes | How the values were found, stored on each value. Use `provider` when the provider measured or worked them out. Use `provider_or_aggregator` when the file does not say whether the provider or an aggregator did. An aggregator is an app in between that collects data from many providers. |
 | `sensor` | No | Fields, separated by commas, that name the device. Two devices from one writer become two sources. |
 | `device_name`, `device_model`, `device_hardware` | No | Fields, separated by commas, for the device's name, model, and hardware. The first field present is used. With any of them, the import adds a record for the device. |
 | `personal_when` | No | A field and a value, such as `entry_source manual`. A row whose field has that value is a person's own entry, so it is left out. |
@@ -131,7 +135,7 @@ A file has up to three sections. Each names the fields that hold its rows:
 | --- | --- | --- |
 | `[sleep]` | A sleep session | `id_field`, `start_field`, and `end_field` |
 | `[workout]` | A workout | `id_field`, `start_field`, and `end_field` |
-| `[timeseries]` | One reading, such as one HRV value | `time_field`, `type_field`, `value_field`, and `unit_field`. Optional: `aggregate_field` and `window_field`. |
+| `[timeseries]` | One reading, such as one heart rate variability (HRV) value: the small change in the time between heartbeats | `time_field`, `type_field`, `value_field`, and `unit_field`. Optional: `aggregate_field` and `window_field`. |
 
 Every other line in a section is a mapping line:
 
@@ -193,7 +197,7 @@ For each of their fields, the first line that writes our field wins, and `when-a
 `ath` refuses a mapping file that breaks one of these rules, and writes nothing:
 
 1. **A person's own report never becomes a measurement.** A file cannot have an `athlete_report` or `nutrition_entry` section, or write `source_id`, `report_type`, `reported_via`, or `rating`. A JSON file whose rows carry `report_type` or `reported_via` is refused too. This keeps the two-tier wall: what a device measured and what a person reports never mix.
-2. **HRV is RMSSD or SDNN only when the field says so.** A line writes `hrv_rmssd` or `hrv_sdnn` only when their field's own name names that statistic. For RMSSD, a `when-writer` line with the basis `hrv_mean_rmssd` or `provider_documented_rmssd` is also allowed. Heart rate variability (HRV), the small change in the time between heartbeats, has two common measures. RMSSD and SDNN give different numbers, so ATH never guesses which one a field holds.
+2. **HRV is RMSSD or SDNN only when the field says so.** RMSSD and SDNN are two different ways to measure HRV, and they give different numbers. So ATH never guesses which one a field holds. A line writes `hrv_rmssd` or `hrv_sdnn` only when their field's own name names that statistic. For RMSSD, a `when-writer` line with the basis `hrv_mean_rmssd` or `provider_documented_rmssd` is also allowed.
 3. **Sleep efficiency is worked out, never mapped.** ATH calculates it from time asleep and time in bed.
 4. **A provider's highest heart rate never becomes the athlete's maximum.** A line cannot write `maximum_heart_rate_bpm`.
 
@@ -218,7 +222,7 @@ Each message names the field from the line it refuses, such as `hrv`, `eff`, or 
 
 ## What the import does with each row
 
-- **A session row** needs its ID, its writer, and a start and an end with a time zone offset, such as `+00:00`. A row without them, or one that ends before it starts, is left out with the reason.
+- **A session row** needs its ID, its writer, and a start and an end with a time zone offset, such as `+00:00`. `ath` leaves out a row without them, or one that ends before it starts, and gives the reason.
 - **A timeseries row** is left out when it has `aggregate_field`, which marks an average over a period. It is also left out when it has `window_field` on a page that does not name its resolution. ATH cannot then confirm that it is a single reading.
 - **A reading** must be above zero, except `temperature_deviation`, which can be negative.
 - **Fields no line uses** stay on the record in `supplied_fields`, under the names they arrived with. The preview lists them as `kept under original names`.

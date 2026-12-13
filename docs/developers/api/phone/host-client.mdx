@@ -5,13 +5,19 @@ description: "Every type and call of the ATH.FIT host client for iPhone and Andr
 keywords: ["AthleticStandardHost", "ai.athleticstandard.host", "HostClient", "HostSignIn", "ath-host", "OAuth", "Keychain", "Android Keystore", "HostError", "HostException"]
 ---
 
-This page lists every type and call of the ATH.FIT host client for iPhone and Android apps. It is `AthleticStandardHost` in Swift and the package `ai.athleticstandard.host` in Kotlin. The libraries are version 3.2.1. They read and write records in the record format 3.2.0. Each row gives the Swift name, the Kotlin name, and one line on what it does. A dash (—) in a column means that platform has no such name.
+This page lists every type and call of the ATH.FIT host client for iPhone and Android apps. It is `AthleticStandardHost` in Swift and the package `ai.athleticstandard.host` in Kotlin. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0.
 
-The host client works with a record on `ath-host`, the optional server that shares a record with coaches and apps. It signs a person in through the system browser and keeps the token in the Keychain on iPhone, or in a file encrypted with an Android Keystore key on Android. Connecting never uploads a local file. See [Sign in to a host on iPhone](/developers/mobile/iphone/sign-in-to-a-host) or [on Android](/developers/mobile/android/sign-in-to-a-host).
+Each row gives the Swift name, the Kotlin name, and one line on what it does. A dash (—) in a column means that platform has no such name.
+
+The host client works with a record on `ath-host`, the optional server that shares a record with coaches and apps. It signs a person in through the system browser. Connecting never uploads a local file.
+
+The client keeps the token, the code that proves the person signed in, on the device. On iPhone it is in the Keychain, Apple's password store. On Android it is in a file encrypted with a key from the Android Keystore, Android's store for secret keys.
+
+See [Sign in to a host on iPhone](/developers/mobile/iphone/sign-in-to-a-host) or [on Android](/developers/mobile/android/sign-in-to-a-host).
 
 ## Sign-in
 
-OAuth is the standard way an app gets permission to call a server for a person. The client signs in with the OAuth authorization code flow and PKCE, an extra check that stops another app from using the sign-in code.
+OAuth is the standard way an app gets permission to call a server for a person. The client signs in with the OAuth authorization code flow. It adds PKCE (Proof Key for Code Exchange), an extra check that stops another app from using the sign-in code.
 
 | Swift | Kotlin | What it does |
 | --- | --- | --- |
@@ -21,7 +27,7 @@ OAuth is the standard way an app gets permission to call a server for a person. 
 | `isSignedIn()` | `isSignedIn()` | True when tokens are stored. |
 | `accessToken()` | `accessToken()` | A current access token, refreshed when needed. Throws `signInRequired` when nobody is signed in. |
 | `client()` | `client()` | A `HostClient` that signs each request with a current token. |
-| `signOut()` | `signOut()` | Forgets the stored tokens. Local files are not touched. |
+| `signOut()` | `signOut()` | Forgets the stored tokens. It leaves local files alone. |
 | `HostTokens` | `HostTokens` | The tokens of one signed-in person. Keep them out of athlete files and exports. |
 | `HostTokenStore` | `HostTokenStore` | Where `HostSignIn` keeps tokens: `load`, `save`, and `clear`. |
 | `KeychainTokenStore` | — | Tokens in the iPhone or Mac Keychain, readable only on this device after it was first unlocked. |
@@ -38,7 +44,7 @@ OAuth is the standard way an app gets permission to call a server for a person. 
 
 | Swift | Kotlin | What it does |
 | --- | --- | --- |
-| `HostClient` | `HostClient` | A client for version 1 of the `ath-host` API. The host checks the token, then applies the athlete's grants. |
+| `HostClient` | `HostClient` | A client for version 1 of the `ath-host` API (application programming interface). The host checks the token, then applies the athlete's grants. |
 | `HostClient(baseURL:session:accessToken:)` | `HostClient(baseUrl, accessToken)` | A client that asks a function for a current token before each request. |
 | `HostClient(baseURL:token:session:)` | — | A client with one fixed access token. |
 | `protectedResource()` | `protectedResource()` | The host's resource identifier and its sign-in provider. It needs no token. |
@@ -59,7 +65,7 @@ OAuth is the standard way an app gets permission to call a server for a person. 
 | `prepareCorrection(athleteID:record:data:idempotencyKey:)` | `prepareCorrection(athleteId, record, data, idempotencyKey)` | Builds a correction at the revision the person edited. A changed record gets `stale`. |
 | `prepareCorrection(athleteID:recordID:expectedRevision:data:idempotencyKey:)` | `prepareCorrection(athleteId, recordId, expectedRevision, data, idempotencyKey)` | The same, with the data as JSON bytes. |
 | `prepareDeletion(athleteID:recordID:expectedRevision:idempotencyKey:)` | `prepareDeletion(athleteId, recordId, expectedRevision, idempotencyKey)` | Builds a deletion that keeps the record's history. |
-| `send(_:)` | `send(write)` | Sends a prepared write. Sending the same write again gets the first answer, and nothing new is written. |
+| `send(_:)` | `send(write)` | Sends a prepared write. Sending the same write again gets the first answer, and the host writes nothing new. |
 | `PreparedWrite` | `PreparedWrite` | A write the host has not answered yet. Keep it with the unsent edit, and send it again unchanged after a lost reply. |
 | `PreparedWrite` is `Codable` | `PreparedWrite.toJson()`, `PreparedWrite.fromJson(text)` | Keeps an unsent write across a restart. |
 | `WriteResult` | `WriteResult` | The answer to a write: the new database revision and each record written. |
@@ -151,7 +157,7 @@ The host client throws `HostError` in Swift and `HostException` in Kotlin. Each 
 | `guardian_control` | `HostError.Code.guardianControl` | A guardian decides who can see this record until control passes to the athlete. |
 | `not_found` | `HostError.Code.notFound` | No such athlete or record, or it is not shared with the caller. |
 | `stale` | `HostError.Code.stale` | The record changed since the caller read it, or access changed while the write waited. |
-| `request_conflict` | `HostError.Code.requestConflict` | The same idempotency key, the key that lets a write be sent twice safely, was used for a different request. |
+| `request_conflict` | `HostError.Code.requestConflict` | The same `idempotencyKey`, the key that lets a write be sent twice safely, was used for a different request. |
 | `host_moving` | `HostError.Code.hostMoving` | The record is moving to another host and accepts no changes. |
 | `limit_reached` | `HostError.Code.limitReached` | The host reached one of its limits. |
 | `invalid` | `HostError.Code.invalid` | The request is malformed. |

@@ -4,9 +4,11 @@ description: "Check who can see an athlete's record on ath-host: the yearly acce
 keywords: ["access review", "access log", "audit", "who can see my data", "notices", "guardian", "parental control", "guardian_age"]
 ---
 
-An athlete on an `ath-host` server can check at any time who may see their record, and who read what. The host asks for a review once a year, keeps a count of every read, and tells the athlete when a coach changes what they wrote. A young athlete's record can also have a guardian, who decides who may see it until the athlete is old enough.
+An athlete on `ath-host`, the ATH.FIT host program, can check at any time who may see their record, and who read what. The host asks for a review once a year and keeps a count of every read. It also tells the athlete when a coach changes a record the coach wrote.
 
-The athlete does all of this in a main app, an app with their whole record, which calls the routes on this page. A guardian with control uses the same routes. As the operator, you set `guardian_age`, the age at which a guardian's control ends. To share data in the first place, see [Share with coaches and apps](/developers/host/share-with-coaches-and-apps).
+A young athlete's record can also have a guardian, who decides who may see it until the athlete is old enough. The athlete does all of this in a main app, an app that can reach their whole record. That app calls the routes on this page, and a guardian with control uses the same routes.
+
+As the operator, the person who runs the host, you set `guardian_age`, the age at which a guardian's control ends. To share data in the first place, see [Share with coaches and apps](/developers/host/share-with-coaches-and-apps).
 
 The examples use the JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host), signed in as the athlete through a main app, against a test host.
 
@@ -14,7 +16,7 @@ The examples use the JavaScript client from [How apps use a host](/developers/ho
 
 A review is due one year after the last one, or after the oldest access still in force. [`GET /v1/athletes/{id}`](/api-reference/athletes/get-athlete) gives the owner the date as `access_review_due_at`.
 
-[`GET /v1/athletes/{id}/access-review`](/api-reference/grants/get-access-review) shows the active grants and connected apps. [`POST /v1/athletes/{id}/access-review`](/api-reference/grants/complete-access-review) marks the review done, and can revoke grants and disconnect apps in the same request:
+[`GET /v1/athletes/{id}/access-review`](/api-reference/grants/get-access-review) shows the active grants and connected apps. A grant is the access one coach or service has to the record. [`POST /v1/athletes/{id}/access-review`](/api-reference/grants/complete-access-review) marks the review done, and can revoke grants and disconnect apps in the same request:
 
 ```js
 const review = await host.completeAccessReview(athleteId, { disconnect_apps: ["sleep-app"] });
@@ -31,7 +33,9 @@ The review lists grants by [data category](/reference/help/glossary#d). [Data ca
 
 [`GET /v1/athletes/{id}/access-log`](/api-reference/grants/get-access-log) shows who read what.
 
-It counts reads by recipient, app, category, and day, for the last 90 days unless `from` and `to` say otherwise. It keeps counts only, never what was read. The owner's own reads through a main app are not counted. One entry from a test host:
+It counts reads by recipient, app, category, and day, for the last 90 days unless `from` and `to` say otherwise. It keeps counts only, never what was read.
+
+The host does not count the owner's own reads through a main app. One entry from a test host, where your IDs and times will be different:
 
 ```json
 {

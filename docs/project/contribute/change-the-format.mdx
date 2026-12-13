@@ -4,9 +4,9 @@ description: "Propose a change to the ATH record format, choose its version, rec
 keywords: ["format change", "record format", "new field", "new record type", "Rust model", "JSON Schema", "migration", "decision record", "build-history"]
 ---
 
-This guide takes a change to the ATH.FIT record format from an idea to a pull request. A format change adds or changes a record type, a field, a value in a list, or a database table. When you finish, the Rust model, the JSON Schema files, the database steps, and every generated page agree, and the tests prove it.
+This guide takes a change to the ATH.FIT record format from an idea to a pull request. A format change adds or changes a record type, a field, a value in a list, or a database table. When you finish, the Rust model, the JSON Schema files, the database steps, and every generated page agree, and the tests check it.
 
-Most new data does not need a format change. A skill or an extension often fits better, and needs no release. The first step tells you which one you need.
+Most new data does not need a format change. A skill or an [extension](/developers/concepts/extensions), your app's own value under a key that names it, often fits better and needs no release. The first step tells you which one you need.
 
 ## Before you start
 
@@ -36,20 +36,22 @@ Most new data does not need a format change. A skill or an extension often fits 
     A format change is never a patch. [Version rules](/reference/format/version-rules) lists the releases so far.
   </Step>
   <Step title="Write the decision">
-    Add a decision to the `decisions.md` of the version folder in `build-history/` that the change ships in. Give it the next D-number; numbers run on across folders. State the rule, then the reason, then each alternative you rejected and why.
+    Add a decision to the `decisions.md` of the version folder in `build-history/` that the change ships in. Give it the next D-number. The numbers run on across folders.
+
+    State the rule, then the reason, then each alternative you rejected and why.
 
     - Put a long study in the same folder's `appendix/`, and link it from the decision.
     - Name any new migration step in the decision, so people who run their own databases know to upgrade.
     - Never rewrite an earlier decision. If yours replaces one, say so in yours.
     - A new version gets a new folder, named for the record format version it produces, such as `v3.3.0/`, with its plan in `spec.md`.
 
-    The maintainer approves each format change. One builder's proposal is not enough on its own (D118).
+    The maintainer approves each format change separately. An extension becomes a field of the format only after repeated use and the same meaning across builders (D118).
   </Step>
   <Step title="Change the Rust model">
     The Rust model in `core/src/model/` is the source of truth. JSON Schema and the npm protocol declarations are generated from it.
 
-    - **A new optional field.** Declare it in `core/src/model/data.rs`, with any rule that checks it. Map it to its own column in `core/src/save.rs` only if direct SQL readers need one. Otherwise it lives in the record's JSON. `save.rs` is the only code that maps a record onto database rows.
-    - **A data category.** Give every new field a rule in `core/src/access/classify.rs`, so that sharing knows who may see it (D340). A test fails for any field without one.
+    - **A new optional field.** Declare it in `core/src/model/data.rs`, with any rule that checks it. Map it to its own column in `core/src/save.rs` only if programs that read the tables with SQL need one. Otherwise it lives in the record's JSON. `save.rs` is the only code that maps a record onto database rows.
+    - **A data category.** Give every new field a rule in `core/src/access/classify.rs`, which puts it in one of the [data categories](/reference/format/data-categories/index) that sharing uses (D340). A test fails for any field without one.
     - **A new record type.** Add its table and a row in `record_types` in a new migration file in `spec/sql/migrations/` (D292). A migration file is one numbered step of SQL that `ath migrate` runs to upgrade a database. Never change a published migration file. Update `spec/sql/contract.json` to match. Add an example of the type to `tests/demo_support/history.json`, because the demo record must hold every record type.
     - **The JavaScript compatibility schemas.** Mirror the change in `packages/npm/src/schema.ts`. `test/zod-native-vectors.test.ts` in the npm package checks that they give the same answers as the Rust model.
     - **The written specification.** Update the field reference in `SPEC.md`, and its section 13 on versions.

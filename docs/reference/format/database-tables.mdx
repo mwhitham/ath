@@ -15,10 +15,10 @@ Most programs do not need SQL. `ath`, the npm package, and the phone libraries c
 | Item | Value | What it means |
 | --- | --- | --- |
 | Minimum SQLite | 3.45.0 | Use this version or newer, with support for `STRICT` tables. |
-| `PRAGMA foreign_keys` | `ON` | Turn this on for every connection, so links between tables are checked. |
+| `PRAGMA foreign_keys` | `ON` | Turn this on for every connection, so SQLite checks foreign keys, the links between tables. |
 | `PRAGMA busy_timeout` | `5000` | Wait up to 5,000 ms when another program is writing, instead of failing at once. |
 | `PRAGMA application_id` | `0x41544831`, which is 1096042545 | Marks the file as an ATH record. The four bytes spell `ATH1`. |
-| `PRAGMA user_version` | The SQL schema step, now 10 | A copy of `sql_schema_version` in the file header. |
+| `PRAGMA user_version` | The SQL schema step, now 10 | SQLite keeps this copy of `sql_schema_version` in the file's header. |
 
 The record format version and the SQL schema step are separate numbers. [Version rules](/reference/format/version-rules) explains both.
 
@@ -37,12 +37,12 @@ A command that only reads, such as [`ath check`](/cli/check) or [`ath stats`](/c
 
 ## Migration steps
 
-The files in [`spec/sql/migrations/`](https://github.com/mwhitham/ath/tree/main/spec/sql/migrations) are the steps that build and upgrade a database. `ath` runs them unchanged, and a new database runs the same steps as an upgrade. A published step never changes; a new change adds a new file.
+The files in [`spec/sql/migrations/`](https://github.com/mwhitham/ath/tree/main/spec/sql/migrations) are the steps that build and upgrade a database. `ath` runs them unchanged, for a new database and for an upgrade alike. A published step never changes, so each new change adds a new file.
 
 | Step | File | What it does |
 | --- | --- | --- |
 | 1 | `001-initial.sql` | Creates the tables, the checks that SQLite runs itself, and the read views. |
-| 2 | `002-provider-encoding-repair.sql` | Repairs how npm 1.0.0 stored some provider imports. No record's content changes. |
+| 2 | `002-provider-encoding-repair.sql` | Repairs how version 1.0.0 of the npm package stored some provider imports. No record's content changes. |
 | 3 | `003-version-2.sql` | Version 2.0.0: adds workout names, text, and route points. |
 | 4 | `004-version-2-1.sql` | Version 2.1.0: records the version. No column is added. |
 | 5 | `005-version-2-1-1.sql` | Version 2.1.1: adds an internal table for attachment file work. |
@@ -86,7 +86,7 @@ sleep_session    01890f3e-e7d3-7cc0-88c8-000000000009  1
 workout_session  01890f3e-e7d3-7cc0-88c8-00000000000a  1
 ```
 
-A later SQL schema step may add new views beside these, with a new number in their prefix, such as `sql_v8_`. Removing a view name needs a recorded change to this policy.
+A later SQL schema step may add new views beside these, with a new number in their prefix, such as `sql_v8_`. The project removes a view name only through a recorded decision.
 
 ## Tables you may write
 

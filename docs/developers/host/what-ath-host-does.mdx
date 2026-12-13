@@ -4,15 +4,15 @@ description: "ath-host is an optional server that keeps many athletes' ATH recor
 keywords: ["ath-host", "host", "server", "self-host", "share records", "coach access", "record server", "ATH host"]
 ---
 
-`ath-host` is an optional program that keeps many athletes' ATH.FIT records on a server and serves them over the web. Each athlete chooses what a coach, an app, or a service may see. A coach can also add notes and training plans. You need a host only when someone other than the athlete must reach a record over the network.
+`ath-host` is an optional program that keeps many athletes' ATH.FIT records on a server and serves them over the web. Each athlete chooses what a coach, an app, or a service may see. A coach can also add notes and training plans.
 
-This page explains what the host keeps, who uses it, and what it does not do. To set one up, start with [Install and start ath-host](/developers/host/install-and-start).
+You need a host only when someone other than the athlete must reach a record over the network. This page explains what the host keeps, who uses it, and what it does not do. To set one up, start with [Install and start ath-host](/developers/host/install-and-start).
 
 ## What the host keeps
 
 The host keeps one database for each athlete. Each one is an ordinary ATH record, the same kind of file as an `athlete.ath.sqlite` on an athlete's own computer.
 
-A separate database, called the directory, lists everything the host knows about: the people who sign in, the records, the invitations, and who may see what. The host never stores passwords. People sign in through a sign-in provider that you choose, such as WorkOS or Keycloak.
+A separate database, called the directory, lists the people who sign in, the records, the invitations, and who may see what. The host never stores passwords. People sign in through a sign-in provider that you choose, an outside service such as WorkOS or Keycloak that checks who each person is.
 
 You choose where the records live:
 
@@ -24,10 +24,10 @@ You choose where the records live:
 | Who | What they do on the host |
 | --- | --- |
 | The athlete, called the owner | Owns their record and sees all of it. Decides who else may see each kind of data, and for how long. |
-| A coach | Sees only the data categories the athlete allowed. Adds coaching notes and training plans when the athlete allows it. Never changes measured data or the athlete's own reports. |
-| An app | Reads and writes for the athlete. A main app sees the whole record; the app that created the record is the first one. Any other app sees only what the athlete approved for it. |
+| A coach | Sees only the [data categories](/reference/help/glossary#d) the athlete allowed. Adds coaching notes and training plans when the athlete allows it. Never changes measured data or the athlete's own reports. |
+| An app | Reads and writes for the athlete. A main app sees the whole record. The first app the athlete uses with a record becomes a main app. Any other app sees only what the athlete approved for it. |
 | A service | A program that signs in as itself, such as a sync service that fetches data from providers. It adds measured data in the categories the athlete granted. It never owns a record. |
-| You, the operator | Run the program and its storage. You make invitations with the `ath-host` command on the server. The host's API has no administrator role. |
+| You, the operator | Run the program and its storage. You make invitations with the `ath-host` command on the server. The host's application programming interface (API), the web addresses that apps call, has no administrator role. |
 
 A data category is a named kind of data, such as `completed_workouts` or `daily_sleep`. ATH has 43. [Data categories and permissions](/developers/concepts/data-categories-and-permissions) explains how sharing by category works.
 
@@ -36,18 +36,18 @@ A data category is a named kind of data, such as `completed_workouts` or `daily_
 The host calls the ATH library for every change to a record. It has no record rules of its own. So the rules work exactly as they do in the [`ath` command](/cli):
 
 - **The two-tier wall.** Measured records, such as a heart rate reading, must name the device or provider that measured them. Athlete reports, such as how a session felt, cannot claim a device. The two never mix.
-- **History.** A change saves a new revision and keeps the old one.
+- **History.** A change saves a new [revision](/reference/help/glossary#r), a saved version of the record, and keeps the old one.
 - **Deletion and erasure.** A deleted record keeps its history. An erased record is gone for good.
 
-The owner can always download the complete record in the standard export format. An athlete who keeps a copy on their own computer uses [`ath host`](/cli/host) to keep it in step with the host.
+The owner can always download the complete record as a package, the same complete copy that [`ath export`](/cli/export) writes. An athlete who keeps a copy on their own computer uses [`ath host`](/cli/host) to keep it in step with the host.
 
 ## What the host does not do
 
 - **It is not part of the `ath` command.** Athletes who keep their record on their own computer need no host, no account, and no network.
-- **It is not in the release downloads or the npm package.** You build it from the source code, or build its container image. See [Install and start ath-host](/developers/host/install-and-start).
+- **It is not in the release downloads or the npm package.** You build it from the source code, or build its container image, a packaged copy of the program that runs in Docker. See [Install and start ath-host](/developers/host/install-and-start).
 - **The ATH project does not run a host.** It publishes the program and these pages. Whoever runs a host is responsible for it and for the records on it.
-- **It does not lock each athlete's database with its own key.** Whoever runs the host and its storage can read every record. You state who that is in the host's settings, and apps show it to athletes.
-- **It does not end TLS.** TLS is the encryption behind `https://` addresses. The host speaks plain HTTP, so you put it behind a web server or platform that adds HTTPS.
+- **It does not encrypt each athlete's database with its own key.** Whoever runs the host and its storage can read every record. You state who that is in the `operator_disclosure` setting, and apps show it to athletes.
+- **It does not encrypt connections.** The host speaks plain HTTP, the web's protocol without encryption. Put it behind a web server or platform that adds HTTPS, the encrypted form behind `https://` addresses.
 
 ## What has been tested
 

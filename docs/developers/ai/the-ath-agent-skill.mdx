@@ -12,9 +12,9 @@ Give it to a coding agent that writes code for ATH, so the agent knows the rules
 
 | File | What it teaches |
 | --- | --- |
-| `SKILL.md` | The rules and the command list. It tells the agent to check `ath --version` first. Before any write, the agent shows a preview and waits for approval, and it asks twice before an erasure. It covers the two-tier wall, the rule that keeps device measurements and the athlete's own reports apart. It also covers stable IDs and revisions, and when to run a calculation skill instead of doing arithmetic. |
+| `SKILL.md` | The rules and the command list. It tells the agent to check `ath --version` first. Before any write, the agent shows a preview and waits for approval, and it asks twice before an erasure. It covers the two-tier wall, the rule that keeps device measurements and the athlete's own reports apart. It also covers stable IDs and revisions, the saved versions of a record, and when to run a calculation skill instead of doing arithmetic. |
 | `references/cli.md` | The help text of every `ath` command, about 2,000 lines, generated from the command table. The agent reads the whole command set without running `--help`. |
-| `references/format.md` | The fields every record has, the classes of record, sources, and the basis values that say how a stored value was found. |
+| `references/format.md` | The fields every record has, the classes of record, such as measured records and athlete reports, sources, and the basis values that say how a stored value was found. |
 | `references/logging.md` | How to write records with `ath log`, as plain text or as JSON. It has examples of measured records, strength sets, session effort, authored records, and benchmark results. |
 | `references/questions.md` | The follow-up questions `ath log` asks, and how to ask them one at a time. |
 | `references/predicting.md` | How to make a benchmark prediction from the evidence `ath predict` returns. |
@@ -22,10 +22,10 @@ Give it to a coding agent that writes code for ATH, so the agent knows the rules
 
 Some of the rules matter to every app, whatever language it is written in:
 
-- A measured record must name its source. An athlete report, such as a soreness rating, never names one.
+- A measured record, data a device or provider measured, must name its source. An athlete report, such as a soreness rating, never names one.
 - RMSSD and SDNN are two different measures of heart rate variability (HRV), the small changes in the time between heartbeats. Never compare or average them together.
 - A record links to another by its ID, never by a matching time.
-- Evidence names the exact revision it used.
+- A result, such as a calculation, names the exact revision of each record it used.
 
 ## When to use it
 

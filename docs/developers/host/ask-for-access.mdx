@@ -4,9 +4,9 @@ description: "Ask an athlete for the data categories your app needs on an ath-ho
 keywords: ["app access request", "data categories", "permissions", "approve app", "grant offer", "accept offer", "coach access", "consent"]
 ---
 
-This guide gets your app the data it needs from an athlete's record on an `ath-host` server. When you finish, the athlete has approved a list of data categories for your app, and your app can read them.
+This guide gets your app the data it needs from an athlete's record on `ath-host`, the ATH.FIT host program. When you finish, the athlete has approved a list of data categories for your app, and your app can read them. Nothing is shared until the athlete says yes.
 
-Nothing is shared until the athlete says yes. You need a signed-in access token from [Sign in from an app](/developers/host/sign-in-from-an-app). Read [How apps use a host](/developers/host/how-apps-use-a-host) first if the roles of owner, app, and coach are new to you.
+You need an access token, the short code that proves who signed in, from [Sign in from an app](/developers/host/sign-in-from-an-app). The examples use `host`, a `connectHost` client signed in through your app. Read [How apps use a host](/developers/host/how-apps-use-a-host) first if the client or the roles of owner, app, and coach are new to you.
 
 ## Two ways in
 
@@ -17,7 +17,7 @@ Which path you take depends on whose app it is:
 
 ## Choose what to ask for
 
-Ask for the fewest [data categories](/reference/help/glossary#d) your app needs, at the lowest level that works. Each item in the list names a category, a level, and what the app may do:
+Ask for the fewest [data categories](/reference/help/glossary#d) your app needs, at the lowest level of detail that works. A data category is a named group of data, such as `daily_sleep`. Each item in the list names a category, a level of detail, and what the app may do:
 
 ```json
 { "category": "daily_sleep", "detail": "summary", "operations": ["read"], "window_start": "2026-01-01" }
@@ -27,12 +27,14 @@ Ask for the fewest [data categories](/reference/help/glossary#d) your app needs,
 - **`operations`** are `read`, `add`, `change`, and `delete`. An app with `add` writes records for the athlete in that category.
 - **`window_start`** and **`window_end`** are the first and last days the app may see. Without either, the host sets the start to 90 days before the approval, and the window takes in everything new.
 
-The athlete sees each category's sharing level. A restricted category, such as `sleep_timeline` or `location`, needs the athlete's extra confirmation. A private category, such as `menstrual_cycle`, is never offered to an app. [Data categories](/reference/format/data-categories) lists every category and its levels.
+Each category also has a sharing level, which the athlete sees. A restricted category, such as `sleep_timeline` or `location`, needs the athlete's extra confirmation. A private category, such as `menstrual_cycle`, is never offered to an app.
+
+[Data categories](/reference/format/data-categories) lists every category and its levels.
 
 ## Steps
 
 <Steps>
-  <Step title="Check what your app may see now">
+  <Step title="Check what your app may see">
     Call [`GET /v1/athletes/{id}/access`](/api-reference/shared/get-my-access) with `myAccess`. Use the athlete ID from `host.me()`:
 
     ```js
@@ -66,8 +68,10 @@ The athlete sees each category's sharing level. A restricted category, such as `
 
     Nothing changes yet. The request waits for the athlete. Tell the person to open their main app to approve it.
   </Step>
-  <Step title="The athlete approves in a main app">
-    The athlete's main app lists waiting requests with `listApps`, which calls [`GET /v1/athletes/{id}/apps`](/api-reference/apps/list-apps). Each app shows `requested` beside what it has. The athlete then approves the list, or a shorter one, with `approveApp`, which calls [`PUT /v1/athletes/{id}/apps/{client_id}/access`](/api-reference/apps/approve-app).
+  <Step title="Approve the request in a main app">
+    The athlete does this step in their main app. The main app lists waiting requests with `listApps`, which calls [`GET /v1/athletes/{id}/apps`](/api-reference/apps/list-apps). Each app shows `requested` beside what it has.
+
+    The athlete then approves the list, or a shorter one, with `approveApp`, which calls [`PUT /v1/athletes/{id}/apps/{client_id}/access`](/api-reference/apps/approve-app). Here `mainApp` is a client signed in as the athlete through their main app.
 
     Here the athlete keeps the two daily categories and leaves out the minute-by-minute sleep timeline:
 
@@ -83,7 +87,7 @@ The athlete sees each category's sharing level. A restricted category, such as `
 
     To approve a restricted category, the main app must also list it in `confirm_restricted`, after it shows the athlete what the category reveals.
   </Step>
-  <Step title="Check what your app may see now">
+  <Step title="Check the new access">
     Call `myAccess` again:
 
     ```js
@@ -100,7 +104,9 @@ The athlete sees each category's sharing level. A restricted category, such as `
 
 ## Accept a coach's offer
 
-A coach gets access through an offer. The athlete's main app makes it for one app, and the athlete gives the coach the code outside the host, for example in a message. The coach signs in to that app and accepts the code with `acceptGrantOffer`, which calls [`POST /v1/grant-offers/accept`](/api-reference/grants/accept-grant-offer):
+A coach gets access through an offer. The athlete's main app makes the offer for one app. The athlete then gives the coach its code outside the host, for example in a message.
+
+The coach signs in to that app and accepts the code with `acceptGrantOffer`, which calls [`POST /v1/grant-offers/accept`](/api-reference/grants/accept-grant-offer). Here `coachHost` is a client signed in as the coach:
 
 ```js
 const { grant } = await coachHost.acceptGrantOffer(code);
@@ -120,7 +126,7 @@ Your IDs and times will be different.
 
 The code works once. The coach must sign in through the app the offer names. The same coach through another app gets `404 not_found`, the same answer as for a wrong code.
 
-After that, the athlete appears in the coach's roster for that app. See [Read shared data](/developers/host/read-shared-data).
+After that, the athlete appears in the coach's roster, the list of athletes the coach can see through that app. See [Read shared data](/developers/host/read-shared-data).
 
 ## See when data last arrived
 
@@ -146,17 +152,17 @@ console.log(await host.freshness(athleteId));
 }
 ```
 
-`connections` lists how each provider connection of a sync service stands, when the record has one.
+`connections` lists how each provider connection of a sync service stands, when the record has one. A sync service is a program that fetches the athlete's data from a provider, such as Polar. Your times will be different, and a category with no data yet shows `null`.
 
 ## What can go wrong
 
-**`422 refused`: `menstrual_cycle is private and is never offered to an app or a service`.** Private categories are shared only with one named person, with an end date. An app cannot ask for them.
+**`422 refused`: `menstrual_cycle is private and is never offered to an app or a service`.** An athlete can share a private category only with one named person, with an end date. An app cannot ask for one.
 
 **`422 refused`: `sleep_timeline is restricted: … Confirm it by listing it in confirm_restricted`.** The main app approved a restricted category without the athlete's confirmation. Show the athlete what the category reveals, then send it in `confirm_restricted`.
 
 **`403 app_limited` on an owner route.** Your app is not a main app, so it reads only what the athlete approved. Read through the shared routes, or ask the athlete to make your app a main app, as [Share with coaches and apps](/developers/host/share-with-coaches-and-apps) shows.
 
-**`403 permission_denied`: `Only the athlete's own app can ask for access`.** A coach or a service cannot ask this way. A coach needs an offer, and a service needs a service grant.
+**`403 permission_denied`: `Only the athlete's own app can ask for access`.** A coach or a service cannot ask this way. A coach needs an offer. A service needs a service grant, which the athlete makes as [Share with coaches and apps](/developers/host/share-with-coaches-and-apps#let-a-service-add-data) shows.
 
 **`404 not_found` when accepting an offer.** The code is wrong, used, cancelled, or expired, or the coach signed in through another app. Codes last 7 days unless the athlete chose another time.
 

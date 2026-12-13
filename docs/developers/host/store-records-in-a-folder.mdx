@@ -4,7 +4,7 @@ description: "Keep every athlete's ATH record and attachments in one folder on t
 keywords: ["directory mode", "data folder", "data_directory", "local storage", "ath-host storage", "host.sqlite", "SQLite files"]
 ---
 
-Folder storage keeps every athlete's record in a folder on the host's own disk. Each athlete gets an ordinary `athlete.ath.sqlite` file, with an `attachments` folder beside it for photos and PDF files. It is the simplest way to run a host: one machine, one folder, and no outside services.
+Folder storage keeps every athlete's ATH.FIT record in a folder on the disk of `ath-host`, the ATH.FIT host program. Each athlete gets an ordinary `athlete.ath.sqlite` file, with an `attachments` folder beside it for photos and PDF files. It is the way to run a host with the fewest parts: one machine, one folder, and no outside services.
 
 This page sets up folder storage and explains what the folder holds. You need `ath-host` built and a configuration file, as [Install and start ath-host](/developers/host/install-and-start) shows.
 
@@ -78,28 +78,28 @@ sudo -u ath-host find /var/lib/ath-host
 
 ```text
 /var/lib/ath-host
-/var/lib/ath-host/.ath-host.lock
 /var/lib/ath-host/athletes
+/var/lib/ath-host/staging
+/var/lib/ath-host/host.sqlite
 /var/lib/ath-host/athletes/ath_7622212c3b0c465da70e48686eddb03e
 /var/lib/ath-host/athletes/ath_7622212c3b0c465da70e48686eddb03e/athlete.ath.sqlite
-/var/lib/ath-host/host.sqlite
-/var/lib/ath-host/staging
 ```
 
-Your record ID will be different. As the host runs, more appears:
+Your athlete ID will be different, and the lines may come in another order. As the host runs, more appears:
 
 | Path | What it is |
 | --- | --- |
-| `.ath-host.lock` | The lock the running host holds, so a second host cannot use the folder. |
+| `.ath-host.lock` | The lock the running host holds, so a second host cannot use the folder. `serve` creates it. |
 | `host.sqlite` | The directory: the people who sign in, the records, invitations, grants, remembered answers to repeated requests, and notes of erasures. It also holds the host's own key for receipts. |
-| `athletes/<record ID>/athlete.ath.sqlite` | One athlete's record. |
-| `athletes/<record ID>/attachments/` | That athlete's photos and PDF files. |
-| `athletes/<record ID>.replaced-<time>/` | A record that `ath-host restore` replaced. The host keeps it until you delete it. |
+| `host.sqlite-wal`, `host.sqlite-shm` | SQLite's working files for the directory. SQLite creates and removes them itself. |
+| `athletes/<athlete ID>/athlete.ath.sqlite` | One athlete's record. |
+| `athletes/<athlete ID>/attachments/` | That athlete's photos and PDF files. |
+| `athletes/<athlete ID>.replaced-<time>/` | A record that `ath-host restore` replaced. The host keeps it until you delete it. |
 | `staging/uploads/` | Uploaded files waiting for the record that names them. Each is removed after one hour. |
 | `staging/writes/` | Large writes sent in pieces, waiting to be committed. Each is removed after 24 hours. |
 | `staging/exports/`, `packages/`, `verify/`, `restore/` | Temporary folders for downloads, uploaded backups, backup checks, and restores. |
 
-A record ID on the host is `ath_` followed by 32 characters, each a digit or a letter from `a` to `f`. The host makes it when it creates the record. It is not the database ID inside the record.
+The athlete ID is the host's name for one athlete's whole record: `ath_` followed by 32 characters, each a digit or a letter from `a` to `f`. The host makes it when it creates the record. It is not the [database ID](/reference/help/glossary#d) inside the record.
 
 When `serve` starts, it deletes the temporary folders and uploads that the last run left. Staged writes stay until they are 24 hours old, so an interrupted upload can go on.
 

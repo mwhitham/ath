@@ -5,9 +5,11 @@ description: "The JSON Schema files in the schema folder, what each one checks i
 keywords: ["JSON Schema", "schema", "athleticstandard.schema.json", "export-manifest.schema.json", "measurement-series.schema.json", "validate JSON", "athleticstandard/json-schema", "$id"]
 ---
 
-The `schema/` folder of the repository holds JSON Schema files for the parts of an exported ATH.FIT package. JSON is a plain-text format for structured data. JSON Schema is a standard way to describe the shape of a JSON file, so that any program can check a file against it. ATH writes these files from its Rust record model, so they always match what `ath` writes.
+The `schema/` folder of the repository holds JSON Schema files for the parts of an exported ATH.FIT package. JSON Schema is a standard way to describe the shape of a JSON file, so that any program can check a file against it. ATH writes these files from its Rust record model, so they always match what `ath` writes.
 
-A schema checks shape: which fields exist, their types, and their allowed values. It does not check every rule. `ath` also checks rules that span several fields or records, such as a workout that ends before it starts. [What the schemas do not check](#what-the-schemas-do-not-check) shows an example.
+A schema checks shape: which fields exist, their types, and their allowed values. It does not check every rule. `ath` also checks rules that span several fields or records, such as a workout that ends before it starts.
+
+[What the schemas do not check](#what-the-schemas-do-not-check) shows an example.
 
 ## The files
 
@@ -17,7 +19,7 @@ An exported package is the folder that [`ath export`](/cli/export) writes. Three
 | --- | --- | --- |
 | `schema/3.2.0/athleticstandard.schema.json` | `athlete.ath.json`, the main document of a package, with every record, revision, deletion, and import key | `https://athleticstandard.ai/schema/3.2.0/athleticstandard.schema.json` |
 | `schema/3.2.0/measurement-series.schema.json` | One file in `series/`, which holds the samples of one source and quantity, such as heart rate | `https://athleticstandard.ai/schema/3.2.0/measurement-series.schema.json` |
-| `schema/3.2.0/export-manifest.schema.json` | `export-manifest.json`, the list of every file in the package with its size and SHA-256 fingerprint | `https://athleticstandard.ai/schema/3.2.0/export-manifest.schema.json` |
+| `schema/3.2.0/export-manifest.schema.json` | `export-manifest.json`, the list of every file in the package with its size and SHA-256 fingerprint, a code worked out from the file's bytes that changes when any byte changes | `https://athleticstandard.ai/schema/3.2.0/export-manifest.schema.json` |
 | `schema/athleticstandard.schema.json` | The same as the first file. This copy keeps one path that always holds the current version. | The same as the first file |
 
 The folder holds other files too:
@@ -39,7 +41,7 @@ Use the `$id` to name a schema in your own files. To read a schema's content, ta
 
 ## Check a file against a schema
 
-Any JSON Schema program that supports the 2020-12 draft can check a package. This example uses Python and the `jsonschema` library, which you install with `pip install jsonschema`. It checks the package that `ath export my-export` wrote from the demo record.
+Any JSON Schema program that supports the 2020-12 version of JSON Schema can check a package. This example uses Python and the `jsonschema` library, which you install with `pip install jsonschema`. It checks the package that `ath export my-export` wrote from the demo record.
 
 Save this as `check.py`:
 
@@ -79,7 +81,7 @@ python3 check.py athleticstandard.schema.json edited/athlete.ath.json
 records/7: does not match the schema
 ```
 
-`records/7` is the eighth record in the `records` list, counted from 0. Record data is strict: a field the schema does not list is an error. Values kept under a provider's own names go in `supplied_fields`, and extra values a builder defines go in `extensions`.
+`records/7` is the eighth record in the `records` list, counted from 0. Record data is strict: a field the schema does not list is an error. Values kept under a provider's own names go in `supplied_fields`, and your app's own values go in [extensions](/developers/concepts/extensions).
 
 ## What the schemas do not check
 
@@ -93,7 +95,7 @@ python3 check.py athleticstandard.schema.json ends-early-export/athlete.ath.json
 valid
 ```
 
-`ath` refuses it. Here it is imported into a new, empty record in the folder beside it, with `--json` to show the reason:
+`ath` refuses it. Here, `ath import` runs in a new folder beside the package, in an empty record made with `ath init --empty`. `--json` shows the reason:
 
 ```bash
 ath import ../ends-early-export --json

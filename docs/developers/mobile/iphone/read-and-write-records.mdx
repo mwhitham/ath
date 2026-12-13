@@ -5,15 +5,17 @@ description: "Add, read, correct, and delete records in an ATH.FIT record file f
 keywords: ["Swift", "iOS", "write records", "read records", "correct a record", "delete a record", "form validation", "extensions", "CurrentRecord", "RecordData"]
 ---
 
-This guide shows how an iPhone app adds records to the athlete's file, reads them, and changes them. A record is one entry in the file, such as one workout or one heart rate reading. Every sample comes from the example app, which is built and tested with the package.
+This guide shows how an iPhone app adds records to the athlete's ATH.FIT record file, reads them, and changes them. A record is one entry in the file, such as one workout or one heart rate reading. Every sample comes from the example app, which is built and tested with the package.
 
 You need the package added and the athlete's file open. See [Add the package](/developers/mobile/iphone/add-the-package).
 
 ## How records look in Swift
 
-Each record type is a Swift struct, such as `WorkoutSessionData` or `PointMeasurementData`. `RecordData` is an enum with one case for each record type, and `CurrentRecord` is one record as the file stores it. Fields are `var`, so you change one field of a copy and write the copy. Field names follow Swift style: the stored field `end_at` is `endAt`.
+Each record type is a Swift struct, such as `WorkoutSessionData` or `PointMeasurementData`. `RecordData` is an enum with one case for each record type. `CurrentRecord` is one record as the file stores it.
 
-Times are text in the stored UTC form, such as `2026-11-28T16:05:07.123Z`. The [record type pages](/reference/format/record-types/index) describe every field. [How records look in Swift and Kotlin](/developers/api/phone/library-calls#how-records-look-in-swift-and-kotlin) has the rest of the rules.
+Fields are `var`, so you change one field of a copy and write the copy. Field names follow Swift style: the stored field `end_at` is `endAt`.
+
+Times are text in UTC, the world time standard, such as `2026-11-28T16:05:07.123Z`. The [record type pages](/reference/format/record-types/index) describe every field. [How records look in Swift and Kotlin](/developers/api/phone/library-calls#how-records-look-in-swift-and-kotlin) has the rest of the rules.
 
 Run every `Database` call away from the main thread. A `Database` runs one call at a time.
 
@@ -44,7 +46,14 @@ static func sourceID(_ database: Database, for source: SourceData) throws -> Str
 
 Use one source for each device, export, or form your app writes from. Change `dataWriter` to your app's name.
 
-A reading has three times and a value. `receivedAt` is when your app received it. `recordedAt` is when it was measured. `inputTimestamp` keeps the time text the source itself gave, and this strap gives none. The value is in its stored unit, here milliseconds for heart rate variability (HRV), the small changes in time between heartbeats. `hrvRmssd` names RMSSD, one of two common ways to measure HRV.
+A reading has three times and a value:
+
+- `receivedAt` is when your app received it.
+- `recordedAt` is when it was measured.
+- `inputTimestamp` keeps the time text the source itself gave. This strap gives none.
+- `value` is in the stored unit, here milliseconds.
+
+This reading is heart rate variability (HRV), the small changes in time between heartbeats. `hrvRmssd` names RMSSD, one of two common ways to measure HRV.
 
 {/* example: mobile/swift/Examples/AthleticStandardExample/Records.swift#add-reading */}
 ```swift Records.swift
@@ -105,7 +114,9 @@ static func readings(_ database: Database) throws -> [(id: String, milliseconds:
 
 ## Change and delete records
 
-A correction holds the record's complete new data and the revision the person edited. A revision is one saved version of a record. If the record changed after the person opened it, such as on another device, the library refuses the correction with `AthleticStandardError.Stale` and changes nothing. No edit is lost without the person knowing.
+A correction holds the record's complete new data and the revision the person edited. A revision is one saved version of a record.
+
+If the record changed after the person opened it, such as on another device, the library refuses the correction with `AthleticStandardError.Stale`. It changes nothing, so no edit is lost without the person knowing.
 
 {/* example: mobile/swift/Examples/AthleticStandardExample/Records.swift#correct-record */}
 ```swift Records.swift
@@ -174,7 +185,9 @@ static func problems(with data: RecordData) -> [String] {
 
 ## Keep the app's own values
 
-Data the format does not define goes in the record's extensions, under a key your app owns. The key is your app's domain name written backwards, then a name, such as `com.example.myapp/feeling`. You write your own `Codable` type for the value. `setExtension` and `extensionValue` turn it into JSON and back, and the library checks the key and the size limits.
+Data the format does not define goes in the record's extensions: extra values stored under a key your app owns. The key is your app's domain name written backwards, then a name, such as `com.example.myapp/feeling`.
+
+You write your own `Codable` type for the value. `setExtension` and `extensionValue` turn it into JSON and back. The library checks the key and the size limits.
 
 {/* example: mobile/swift/Examples/AthleticStandardExample/AppValues.swift#app-values */}
 ```swift AppValues.swift
@@ -214,7 +227,7 @@ Every call throws `AthleticStandardError`. Its `code` matches the desktop's erro
 
 **`AthleticStandardError.Stale`.** The record changed after the person opened it. Nothing changed. Read the record again, show the person both versions, and let them choose.
 
-**`AthleticStandardError.Refused` with "this database was opened read-only".** The file was opened with `readOnly` set. Open it again without it to make changes.
+**`AthleticStandardError.Refused` with "This database was opened read-only".** The file was opened with `readOnly` set. Open it again without it to make changes.
 
 **`AthleticStandardError.Closed`.** The call came after `close()`. Open the file again.
 

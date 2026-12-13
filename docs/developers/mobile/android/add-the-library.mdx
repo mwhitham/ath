@@ -5,14 +5,14 @@ description: "Add the ATH.FIT Android library to an app with Gradle, keep its tw
 keywords: ["Android", "Gradle", "Maven Central", "Kotlin", "ai.athleticstandard", "install Android library", "abiFilters", "arm64-v8a", "Android SDK"]
 ---
 
-This guide adds the ATH.FIT library to your Android app. When you finish, your app creates the athlete's record file, `athlete.ath.sqlite`, in its own storage. The record file is a SQLite database that holds one athlete's training and recovery data.
+This guide adds the ATH.FIT library to your Android app. When you finish, your app creates the athlete's record file, `athlete.ath.sqlite`, in its own storage. The record file holds one athlete's training and recovery data in a SQLite database, a database kept in one file.
 
-It takes about 10 minutes. Gradle downloads the library from Maven Central already built, so you do not need Rust or the Android NDK.
+It takes about 10 minutes. Gradle, Android's build tool, downloads the library already built from Maven Central, the main public store for Java and Android libraries. You do not need Rust or the Android NDK (Native Development Kit).
 
 ## Before you start
 
-- Android Studio, and JDK 17 or later for the build.
-- An app with `minSdk` 24 or higher. The library runs on Android 7.0 (API level 24) and later.
+- Android Studio, and JDK (Java Development Kit) 17 or later for the build.
+- An app with `minSdk`, the oldest Android version it supports, set to 24 or higher. The library runs on Android 7.0 (API level 24) and later.
 - `mavenCentral()` in the `repositories` block of your project's `settings.gradle.kts`. New Android Studio projects have it.
 - An idea of what the library does and leaves out. See [What the phone library includes](/developers/mobile/what-the-phone-library-includes).
 
@@ -31,10 +31,10 @@ It takes about 10 minutes. Gradle downloads the library from Maven Central alrea
 
     Use version 3.2.1 or later. The Android library was first published at 3.2.1, so no version 3.2.0 exists to download.
 
-    The library brings JNA (Java Native Access), which the library's Kotlin code uses to call its native code. It also carries its own shrinker rules, so a release build with R8 needs no extra rule for it.
+    The library brings JNA (Java Native Access), which its Kotlin code uses to call its native code, the part built for the phone's processor. It also carries its own rules for R8, the tool that shrinks a release build. So your release build needs no extra rule for it.
   </Step>
   <Step title="Keep only the library's two ABIs">
-    The library has native code for two ABIs, the processor types an Android app is built for: `arm64-v8a` and `x86_64`. JNA carries native code for more. In the same file, inside `android { defaultConfig { … } }`, keep only the library's two:
+    The library has native code for two ABIs (application binary interfaces), the processor types an Android app is built for: `arm64-v8a` and `x86_64`. JNA carries native code for more. In the same file, inside `android { defaultConfig { … } }`, keep only the library's two:
 
     {/* example: mobile/android/example/app/build.gradle.kts#abi-filters */}
     ```kotlin build.gradle.kts
@@ -42,7 +42,9 @@ It takes about 10 minutes. Gradle downloads the library from Maven Central alrea
     ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
     ```
 
-    `arm64-v8a` runs on current Android phones and on emulators on Apple silicon Macs. `x86_64` runs on emulators on Intel and AMD computers. With this filter, your app is not offered to 32-bit phones, where the library cannot load.
+    `arm64-v8a` runs on current Android phones, and on emulators on Apple silicon Macs. An emulator is a program that acts as a phone on a computer. `x86_64` runs on emulators on Intel and AMD computers.
+
+    With this filter, Google Play does not offer your app to 32-bit phones, where the library cannot load.
 
     Sync the project with Gradle.
   </Step>
@@ -83,7 +85,9 @@ When your app is done with the file, call `closeDatabase()` to close the file, t
 
 Each release raises the version of the Android library, the Swift package, and the desktop `ath` together. To update, change the version in the `implementation` line. Read the [release notes](/reference/help/release-notes) first.
 
-A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#m) upgrades an older file to the new layout. The newer library refuses to open an older file until it is migrated, and throws `AthleticStandardException.MigrationRequired`. This function, from the example app, handles that:
+A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#m) upgrades an older file to the new layout.
+
+The newer library refuses to open an older file until your app migrates it, and throws `AthleticStandardException.MigrationRequired`. This function, from the example app, handles that:
 
 {/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#open-outdated */}
 ```kotlin Records.kt

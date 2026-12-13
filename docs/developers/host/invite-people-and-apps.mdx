@@ -4,7 +4,9 @@ description: "Let athletes create records on ath-host with invitation codes or o
 keywords: ["ath-host invite", "invitation code", "open_enrollment", "allowed_clients", "service_clients", "register app", "ath host connect", "client ID", "sync service"]
 ---
 
-This guide decides who can use your host. Athletes need a record, which they create with an invitation code from you, or freely if you turn on open enrollment. Apps and services need a client ID from your sign-in provider, and you choose which ones the host accepts.
+This guide sets who can use your `ath-host`, the ATH.FIT host program. Athletes need a record, which they create with an invitation code from you. If you turn on open enrollment, they can create one without a code.
+
+Apps and services need a client ID, the name your sign-in provider gives each app. You choose which client IDs the host accepts.
 
 Coaches need neither. A coach signs in through an app, and an athlete gives them a one-time code for access to chosen data. [Share with coaches and apps](/developers/host/share-with-coaches-and-apps) covers that part.
 
@@ -23,20 +25,24 @@ Coaches need neither. A coach signs in through an app, and an athlete gives them
     sudo -u ath-host ath-host invite --config /etc/ath-host/ath-host.json --days 14
     ```
 
-    The command prints the code and when it expires, in UTC:
+    The command prints the code and when it expires, in Coordinated Universal Time (UTC):
 
     ```text
     c01bf5769e584cf4a0bb119a517589e4a862e6c553c34f8d928d35d95b7e3d84
     expires 2026-12-27T21:09:41.796Z
     ```
 
-    Your code will be different. A code lasts 7 days unless `--days` says otherwise, from 1 to 90. A larger number counts as 90. A code works once. The host keeps only a hash of it: a fingerprint it can check a code against. Nobody can read the code back from the host.
+    Your code and time will be different. A code lasts 7 days unless `--days` says otherwise. A number below 1 counts as 1, and a number above 90 counts as 90.
+
+    A code works once. The host keeps only a hash of it, a fingerprint it can check a code against. Nobody can read the code back from the host.
   </Step>
   <Step title="Give the code to the athlete">
     Send the code to the person privately, such as in a direct message. Anyone who has the code and can sign in through your provider can use it.
   </Step>
-  <Step title="The athlete creates their record">
-    The athlete signs in through an app that works with your host, and enters the code. The app creates the record by sending the code to the host. To test a code yourself, send the same request on the server with a person's access token:
+  <Step title="Create the record with the code">
+    The athlete signs in through an app that works with your host, and enters the code. The app creates the record by sending the code to the host.
+
+    To test a code yourself, send the same request on the server. `$TOKEN` holds a person's access token, the short code that proves who signed in:
 
     ```bash
     curl -s -X POST http://127.0.0.1:8080/v1/athletes \
@@ -55,21 +61,28 @@ Coaches need neither. A coach signs in through an app, and an athlete gives them
     }
     ```
 
-    The app that creates a record becomes its first main app, with access to the whole record. The athlete can then load a backup into the empty record, and connect their own computer with [`ath host connect`](/cli/host).
+    The app that created this record is the first app used with it. So it becomes the record's first main app, which can reach the whole record. The athlete can then load a backup into the empty record, and connect their own computer with [`ath host connect`](/cli/host).
   </Step>
 </Steps>
 
 ### Let anyone create a record
 
-To skip invitations, set `"open_enrollment": true` in the configuration file and restart the host. Anyone who can sign in through your provider can then create records. The host sets no limit on how many records one person creates. Turn this on only when your provider already limits who can sign in, such as the members of one club.
+To skip invitations, set `"open_enrollment": true` in the configuration file and restart the host. Anyone who can sign in through your provider can then create records, with no limit on how many.
+
+Turn this on only when your provider already limits who can sign in, such as the members of one club.
 
 ## Let apps sign in
 
-Every access token names the app it was issued to. The host uses that name in two ways. `allowed_clients` decides which apps may reach the host at all. And each athlete's sharing names one app, so a coach sees the athlete only through that app.
+Every access token names the app it was issued to, by its client ID. The host uses that name in two ways:
+
+- `allowed_clients` decides which apps may reach the host at all.
+- Each athlete's sharing names one app, so a coach sees the athlete only through that app.
 
 <Steps>
   <Step title="Register the app with your provider">
-    Register each app with your sign-in provider, and note its client ID. An app that runs on a person's device, such as a phone app, a desktop app, or a command-line tool, is a public client. It keeps no client secret, and signs people in through the browser with PKCE, a one-time secret that protects the sign-in.
+    Register each app with your sign-in provider, and note its client ID. An app that runs on a person's device, such as a phone app, a desktop app, or a command-line tool, is a public client. It keeps no client secret, the password a server app uses to prove which app it is.
+
+    A public client signs people in through the browser with Proof Key for Code Exchange (PKCE), a one-time secret that protects the sign-in.
   </Step>
   <Step title="Add it to the host">
     Add the client ID to `sign_in.allowed_clients`, then restart the host:
@@ -92,9 +105,9 @@ Every access token names the app it was issued to. The host uses that name in tw
 
 Athletes keep a copy of their record on their own computer with [`ath host connect`](/cli/host) and `ath host sync`. To allow that, register `ath` as a public client:
 
-- **Redirect address:** `http://127.0.0.1/callback`. Each time, `ath` waits on a free port that it picks, such as `http://127.0.0.1:52817/callback`. So your provider must accept any port on this address. Check how your provider allows that.
-- **Scopes:** `ath` asks for `openid` and `offline_access`. `offline_access` lets it stay signed in, so a later sync does not open the browser.
-- **Audience:** `ath` asks for a token for your `public_url` with `resource`. If your provider ignores `resource`, its default audience must still name the host.
+- **Redirect address:** `http://127.0.0.1/callback`, where the provider sends the browser after sign-in. Each time, `ath` waits on a free port that it picks, such as `http://127.0.0.1:52817/callback`. So your provider must accept any port on this address, which each provider allows in its own way.
+- **Scopes:** `ath` asks for the scopes, or kinds of access, `openid` and `offline_access`. `offline_access` lets it stay signed in, so a later sync does not open the browser.
+- **Audience:** `ath` asks for a token for your `public_url`, in the `resource` value of the sign-in request. If your provider ignores `resource`, its default audience, the address it writes into tokens, must still name the host.
 
 Add the client ID to `allowed_clients` if you use the list. Then give athletes your host's address and that client ID. They connect with:
 
@@ -106,9 +119,9 @@ ath host connect https://records.example.org --client-id ath-cli
 
 ## Add a service
 
-A service is a program that signs in as itself, not as a person, such as a sync service that fetches athletes' data from providers. An athlete grants it the right to add data in chosen categories.
+A service is a program that signs in as itself, not as a person, such as a sync service that fetches athletes' data from providers. An athlete grants it the right to add data in chosen [data categories](/reference/help/glossary#d), the named groups of data that athletes share.
 
-1. Register the service with your provider as a client that signs in with its own credentials, the client credentials flow.
+1. Register the service with your provider as a client that signs in with its own client ID and client secret. Providers call this the client credentials flow.
 2. Add its client ID to `sign_in.service_clients`, and to `allowed_clients` if you use that list:
 
    ```json Part of ath-host.json
@@ -138,7 +151,7 @@ A service never owns a record. If it tries to create one, the host answers:
 
 **`A service's token must name its client ID as the subject`.** A client in `service_clients` sent a token for a person. A person cannot sign in through a service's client. Use another client ID for apps that people use.
 
-**`ath host connect` fails at the provider's page with a redirect error.** The provider did not accept `ath`'s loopback address with its port. Allow any port on `http://127.0.0.1/callback`, and write `127.0.0.1`, not `localhost`.
+**`ath host connect` fails at the provider's page with a redirect error.** The provider did not accept `ath`'s redirect address on this computer, with its port. Allow any port on `http://127.0.0.1/callback`, and write `127.0.0.1`, not `localhost`.
 
 ## Next steps
 

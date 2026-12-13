@@ -4,7 +4,9 @@ description: "The standard a new coaching skill must meet before it ships with A
 keywords: ["coaching skill", "coaching skill standard", "new sport", "running skill", "cycling skill", "SKILL.md", "ath-record-example", "agent skill"]
 ---
 
-This guide adds a coaching skill for a new sport, such as running, cycling, or rowing. A coaching skill is a set of files that tells an AI agent how to give training advice for one sport. The agent bases its advice on the athlete's ATH.FIT record. When you finish, the skill installs with `ath skill install <sport>`, and the tests check every record template in it.
+This guide adds a coaching skill for a new sport, such as running, cycling, or rowing. A coaching skill is a set of files that tells an AI agent how to give training advice for one sport. The agent bases its advice on the athlete's ATH.FIT record.
+
+When you finish, the skill installs with `ath skill install <sport>`, and the tests check every record template in it.
 
 A new coaching skill must meet the standard on this page before it ships in `skills/`. The [`crossfit`](https://github.com/mwhitham/ath/tree/main/skills/crossfit) and [`hyrox`](https://github.com/mwhitham/ath/tree/main/skills/hyrox) skills are complete examples. The work includes a review by a qualified coach in the sport, so plan for weeks, not days.
 
@@ -21,8 +23,8 @@ These rules come first, because the rest of the skill depends on them.
 
 - **Only the coaching skill advises.** The record and the `athletic-standard` tool skill report data and give no advice (D228). The skill saves its advice as authored records: `training_plan`, `planned_session`, `coaching_note`, `saved_training_review`, and `goal`. Each names the agent as its author and the exact revisions of the records it used as evidence.
 - **Advice is never a measurement or an athlete report.** The skill never writes advice as either, and never gives an athlete report a source. This keeps the two-tier wall: what a device measured and what the athlete reports never mix.
-- **It is not medical advice.** Refer these to a qualified clinician: pain, injury, illness, pregnancy and the months after birth, eating concerns, and any medical condition. The skill may adapt training around a clinician's guidance. It never diagnoses or treats.
-- **It never decides a classification.** It never assigns an adaptive or para classification, or eligibility for one. It uses only a classification that the event's organiser confirmed.
+- **It is not medical advice.** The skill refers these to a qualified clinician: pain, injury, illness, and any medical condition. It also refers pregnancy, the months after birth, and eating concerns. The skill may adapt training around a clinician's guidance. It never diagnoses or treats.
+- **It never decides a classification.** An adaptive or para classification groups athletes with a disability for competition. The skill never assigns one, or decides eligibility for one. It uses only a classification that the event's organiser confirmed.
 
 ## Steps
 
@@ -47,7 +49,9 @@ These rules come first, because the rest of the skill depends on them.
     ```
   </Step>
   <Step title="Write the workflow and the references">
-    `SKILL.md` states the purpose, the workflow, safety, how to save work, and which reference file to open for what. The depth goes in `references/`, one topic per file. Link each file from `SKILL.md`, and say when to read it. Every relative link must lead to a file that exists.
+    `SKILL.md` states the purpose, the workflow, safety, how to save work, and which reference file to open for what. The detail goes in `references/`, one topic per file.
+
+    Link each file from `SKILL.md`, and say when to read it. Every relative link must lead to a file that exists.
 
     The skill supports a complete cycle. Write each part as a clear procedure:
 
@@ -63,7 +67,7 @@ These rules come first, because the rest of the skill depends on them.
   <Step title="Write the record templates">
     Write every record the skill saves as a fenced `json ath-record-example` block. Each block holds a JSON list of objects with `record_type` and `data`, and an optional `record_id` and `extensions`. `tests/skill_examples.rs` checks each one against the record model.
 
-    - Put the sport's own details in a namespaced extension on a `benchmark_result`, named `org.athleticstandard/<sport>-<name>`, not in new fields (D118). Describe the extension's shape in `references/records.md`.
+    - Put the sport's own details in an [extension](/developers/concepts/extensions) on a `benchmark_result`, not in new fields (D118). An extension is a value under a key that names its owner, here `org.athleticstandard/<sport>-<name>`. Describe the extension's shape in `references/records.md`.
     - Tell the agent to show the preview and wait for approval before every write. `ath log --json` shows the preview, and `--yes` writes.
     - Do not add an `ath-calculation` block. A calculation the sport needs is its own calculation skill, with a worked example, as `hyrox-race-splits` is. See [Add a calculation skill](/project/contribute/add-a-calculation-skill).
   </Step>
@@ -75,7 +79,9 @@ These rules come first, because the rest of the skill depends on them.
     - **Coaching practice.**
     - **The coach's hypothesis** for this athlete.
 
-    The skill keeps what the records show apart from what it infers. Write in plain English: short sentences, one idea each, the point before the reason. No slogans, no hype, and no real people's names. Cite each source by author and year, or by document name, and list the addresses in `references/sources.md`.
+    The skill keeps what the records show apart from what it infers. Write in plain English: short sentences, one idea each, the point before the reason. Use no slogans, no hype, and no real people's names.
+
+    Cite each source by author and year, or by document name. List the addresses in `references/sources.md`.
   </Step>
   <Step title="Add the skill to the list">
     Add the skill's name to the "Coaching" group in `skills.sh.json`. A test checks that every skill is in exactly one group.

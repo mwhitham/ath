@@ -4,13 +4,15 @@ description: "Read the records, workouts, and device recordings an athlete share
 keywords: ["read shared records", "coach roster", "workout summaries", "device recordings", "shared data", "filtered records", "paging"]
 ---
 
-This guide reads what an athlete shared with you on an `ath-host` server. A coach reads through the coach routes and the shared routes. An app the athlete approved reads through the shared routes. Either way, the host shows only the data categories, levels, and dates the athlete allowed.
+This guide reads what an athlete shared with you on `ath-host`, the ATH.FIT host program. A coach reads through the coach routes and the shared routes, two sets of addresses in the host's web API. An app the athlete approved reads through the shared routes only.
 
-You need an access token and some access already. See [Sign in from an app](/developers/host/sign-in-from-an-app) and [Ask for access](/developers/host/ask-for-access). The examples use the JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host). The outputs come from a test host that holds the invented demo record.
+Either way, the host shows only the data categories, levels of detail, and dates the athlete allowed. A data category is a named group of data, such as `completed_workouts`.
+
+You need an access token and some access already, from [Sign in from an app](/developers/host/sign-in-from-an-app) and [Ask for access](/developers/host/ask-for-access). The examples use the JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host). The outputs come from a test host that holds the invented demo record.
 
 ## What the filter does
 
-Every record, revision, and reading these routes return goes through one filter in the ATH.FIT core. It is the same filter that `ath export --share` uses. A part you may not see is left out:
+Every record, revision, and reading these routes return goes through one filter in the ATH core, the library at the center of ATH. It is the same filter that `ath export --share` uses. The filter leaves out each part you may not see:
 
 - A field in a category you were not given is missing from the record.
 - A record outside your data window, the dates you may see, is not listed.
@@ -18,13 +20,13 @@ Every record, revision, and reading these routes return goes through one filter 
 - A saved calculation shows only when you may see every input it used.
 - Free text, such as workout names and notes, is in `personal_notes`, which is private.
 
-So a shared record can lack a field that a complete record must have. Do not check shared records against the full record schema. Read only the fields you need, and treat a missing field as not shared.
+So a shared record can lack a field that a complete record must have. Do not check shared records against the full record schema, the rules a complete record must meet. Read only the fields you need, and treat a missing field as not shared.
 
-Each read is counted in the athlete's access log, by who read, through which app, which category, and which day. The log keeps counts only, never what was read.
+The host counts each read in the athlete's access log, by who read, through which app, which category, and which day. The log keeps counts only, never what was read.
 
 ## As a coach: find your athletes
 
-[`GET /v1/roster`](/api-reference/coaching/get-roster) lists each athlete who shared a record with you through this app:
+[`GET /v1/roster`](/api-reference/coaching/get-roster) lists each athlete who shared a record with you through this app. In these examples, `coach` is a client signed in as the coach. The coach's grant starts each data window on 1 January 2026:
 
 ```js
 const { athletes } = await coach.roster();
@@ -46,7 +48,9 @@ The roster depends on the app. The same coach signed in through another app sees
 
 ## As a coach: read workouts
 
-[`GET /v1/athletes/{id}/workouts`](/api-reference/coaching/list-workouts) lists workout summaries, newest start first. It needs `completed_workouts`. Each summary has exactly five fields. Read page after page until `next` is `null`:
+[`GET /v1/athletes/{id}/workouts`](/api-reference/coaching/list-workouts) lists workout summaries, newest start first. It needs `completed_workouts`, and each summary has exactly five fields.
+
+Read page after page until `next` is `null`:
 
 ```js
 let after;
@@ -67,7 +71,7 @@ do {
 }
 ```
 
-Treat `next` as an opaque value. A page holds at most the host's page size, 200 by default.
+Pass `next` back unchanged, and do not read meaning into it. A page holds at most the host's page size, 200 by default.
 
 [`GET /v1/athletes/{id}/workouts/{record_id}`](/api-reference/coaching/get-workout-detail) returns one workout, filtered, and the device recordings you may see. A device recording is every reading of one quantity, such as power, through the workout. [`GET /v1/athletes/{id}/recordings/{record_id}`](/api-reference/coaching/get-recording-readings) returns its readings:
 
@@ -113,14 +117,16 @@ console.log((await coach.trainingSetup(athleteId)).records.map((r) => r.record_t
 ```
 
 ```text
-[ 'calculation_result' ]
+[ 'training_plan', 'planned_session', 'calculation_result' ]
 ```
 
-Here the demo plan is older than the coach's data window, so only a saved calculation shows. An intensity reference is a value training is measured against, such as threshold power or a one-rep max.
+A record from before the coach's data window does not show. An intensity reference is a value training is measured against, such as threshold power or a one-rep max.
 
 ## As a coach or an app: read any shared record
 
-The shared routes serve coaches, approved apps, and the athlete's own apps. [`GET /v1/athletes/{id}/shared/records`](/api-reference/shared/list-shared-records) lists current records you may see, oldest first, each filtered. Narrow it with `record_type`, and page with `limit` and `after`:
+The shared routes serve coaches, approved apps, and the athlete's own apps. [`GET /v1/athletes/{id}/shared/records`](/api-reference/shared/list-shared-records) lists current records you may see, oldest first, each filtered.
+
+Narrow the list with `record_type`, and page with `limit` and `after`. Here `app` is a client signed in through an approved app:
 
 ```js
 let after;

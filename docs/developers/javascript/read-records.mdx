@@ -116,11 +116,11 @@ To read records as the file knew them at a past time, use `queryRecordsAsOf`. It
 
 ## What can go wrong
 
-**`ZodError` with `"message": "Invalid ISO datetime"`.** A `from` or `to` value is a calendar day, such as `2026-08-01`. The query functions take exact UTC times, such as `2026-08-01T00:00:00.000Z`, with three digits after the seconds and a final `Z`.
+**`ZodError` with `"message": "Invalid ISO datetime"`.** A `from` or `to` value is a calendar day, such as `2026-08-01`. The query functions take exact times in Coordinated Universal Time (UTC), such as `2026-08-01T00:00:00.000Z`, with three digits after the seconds and a final `Z`.
 
 **`ZodError` with `"message": "Invalid option: expected one of \"hrv_rmssd\"|…`.** `queryMeasurements` was given a quantity it does not hold, such as `heart_rate`. Heart rate during a workout is a measurement sample, so read it with `querySeries`.
 
-**`ZodError` with `"message": "lowercase UUIDv7"`.** The ID passed to `readRecord` is not a record ID. Record IDs are lowercase, such as `01890f3e-e7d3-7cc0-88c8-00000000000a`.
+**`ZodError` with `"message": "lowercase UUIDv7"`.** The ID passed to `readRecord` is not a record ID. A record ID is a UUIDv7, a standard kind of ID that starts with the time it was made. It is written in lowercase, such as `01890f3e-e7d3-7cc0-88c8-00000000000a`.
 
 **`readRecord` returns `null`.** No record in this file has that ID. IDs from another athlete's record do not match.
 

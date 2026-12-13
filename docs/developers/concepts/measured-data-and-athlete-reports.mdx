@@ -4,7 +4,9 @@ description: "The two-tier wall in plain words: a measured record must name its 
 keywords: ["two-tier wall", "measured data", "athlete reports", "source_id", "manual source", "data sources", "self-reported data", "device data", "data integrity"]
 ---
 
-ATH.FIT keeps two kinds of fact apart, a rule called the two-tier wall. A measured record, such as a heart rate reading or a workout, must name the source that produced it. An athlete report, such as a soreness rating or a meal in the athlete's own words, has no source field and can never claim one.
+ATH.FIT keeps two kinds of fact apart, a rule called the two-tier wall. A measured record, such as a heart rate reading or a workout, must name the source that produced it. A source is a record that names the device, export, or form the data came from.
+
+An athlete report, such as a soreness rating or a meal in the athlete's own words, has no source field and can never claim one.
 
 Your app cannot break this rule by accident. The library refuses the record, and the database refuses it again if code ever skips the library's check.
 
@@ -13,11 +15,11 @@ Your app cannot break this rule by accident. The library refuses the record, and
 | Side | Record types | The rule |
 | --- | --- | --- |
 | Measured data | `point_measurement`, `measurement_sample`, `sleep_session`, `workout_session`, `benchmark_result`, `provider_summary`, `provider_score`, `device_recording` | `data.source_id` is required. It names a `source` record. |
-| Athlete reports | `athlete_report`, `nutrition_entry`, `attachment` | `athlete_report` and `nutrition_entry` have no `source_id` field. None of the three can hold `source_id` in its extensions, at any depth. |
+| Athlete reports | `athlete_report`, `nutrition_entry`, `attachment` | None of the three has a `source_id` field. None can hold `source_id` in its extensions, at any depth. |
 
 Two other classes sit outside the wall. Authored work, such as a plan or a prediction, names its author and the exact records it used. Reference records describe the athlete or a source.
 
-The athlete's profile follows the athlete-report rule for extensions: they cannot hold `source_id` either.
+The athlete's profile follows the athlete-report rule for extensions. Its extensions cannot hold `source_id` either.
 
 A coach is an author too. A coach can write coaching notes, training plans, planned sessions, intensity references, events, and approvals, and nothing else. A coach never writes or changes measured data or an athlete report.
 
@@ -25,7 +27,9 @@ A coach is an author too. A coach can write coaching notes, training plans, plan
 
 A result the athlete times and types in, such as 5:00 for Fran, is measured data. It names the `manual` source, a source whose `source_type` is `manual`. Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups, for time.
 
-ATH never counts the manual source as a device. Device baselines leave it out, and the query functions leave it out unless you pass `include_manual: true`. So a typed number cannot shift the baseline of a watch or a band.
+ATH never counts the manual source as a device. A device baseline is the normal range worked out from one device's readings, and it leaves the manual source out.
+
+The query functions leave it out too, unless you pass `include_manual: true`. So a typed number cannot shift the baseline of a watch or a band.
 
 The same athlete saying "sore quads, 4 out of 5" is an athlete report. It is the athlete's own rating, with no instrument behind it.
 
@@ -35,7 +39,7 @@ Use the report type that fits, such as `soreness` or `session_effort`, and link 
 
 Three parts of ATH hold the rule in place:
 
-1. **The record model.** Each record type's shape lists its fields. A measured shape requires `source_id`. A report shape has no such field, so the check refuses it as an unknown field. The same Rust code runs in the `ath` program, the JavaScript client, the phone libraries, the host, and the WebAssembly core.
+1. **The record model.** Each record type's shape lists its fields. A measured shape requires `source_id`. A report shape has no such field, so the check refuses it as an unknown field. The same Rust code runs in the `ath` program, the JavaScript client, the phone libraries, and the host. It also runs in the WebAssembly core, the build of ATH that runs in a browser.
 2. **The database.** The tables for measured records declare `source_id` as `NOT NULL`. Triggers, rules inside SQLite that run on every write, refuse an athlete report whose saved JSON holds `source_id`. They stop it with the message `athlete-reported record data cannot contain source_id`.
 3. **The calculations.** A calculation reads one source at a time, unless its job is to compare sources. The manual source never enters a device baseline. RMSSD and SDNN, two different measures of heart rate variability, never share a calculation.
 
@@ -68,7 +72,7 @@ await tryWrite("resting heart rate without a source", {
 });
 ```
 
-In the full script, `whoop` holds the ID of the demo's WHOOP source. `at` holds a UTC time, and `time` holds the time text the record needs. `tryWrite` calls `writeRecord` and prints the issues of the error it throws:
+In the full script, `whoop` holds the ID of the demo's WHOOP source. `at` holds a time in Coordinated Universal Time (UTC), and `time` holds the time text the record needs. `tryWrite` calls `writeRecord` with the athlete as the author, and prints each problem in the error it throws:
 
 ```text
 soreness report with a source: refused [ 'data: Unrecognized key: "source_id"' ]
@@ -77,7 +81,7 @@ resting heart rate without a source: refused [
 ]
 ```
 
-The JavaScript client throws a failed check as a `ZodError`, with one issue for each problem and the path to the field. Nothing was written, so the database revision did not change.
+The JavaScript client throws a failed check as a `ZodError`, the error of Zod, the checking library it uses. The error holds one issue for each problem, with the path to the field. Nothing was written, so the database revision, the counter for the whole record, did not change.
 
 ## What this means for your app
 

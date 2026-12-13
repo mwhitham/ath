@@ -4,7 +4,9 @@ description: "How an app talks to ath-host: the web API, sign-in tokens, the rol
 keywords: ["ath-host API", "host API", "REST API", "connectHost", "access token", "Idempotency-Key", "error codes", "host client"]
 ---
 
-An app reaches records on an `ath-host` server through the host's web API, version 1. Each request carries the signed-in person's access token, and the host decides what that person may see and do through that app. This page explains the parts every app needs. The pages after it show each job step by step.
+An app reaches records on `ath-host`, the ATH.FIT host program, through the host's web API, version 1. A web API is a set of web addresses that programs call to read and change data. Each request carries the signed-in person's access token, and the host uses it to decide what that person may do through that app.
+
+This page explains the parts every app needs. The pages after it show each job step by step.
 
 You need a running host to try the code. [Install and start ath-host](/developers/host/install-and-start) sets one up.
 
@@ -47,13 +49,13 @@ The iPhone and Android libraries include a host client too. See [Sign in to a ho
 
 ## Who the caller is
 
-Every request except three needs an access token in the `Authorization: Bearer <token>` header. An access token is a short-lived key that the host's sign-in provider gives an app. The three open routes are [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource), [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities), and [`POST /v1/transfers/{transfer_id}/verify`](/api-reference/moves/verify-transfer), which one host calls on another during a move.
+Every request except three needs an access token in the `Authorization: Bearer <token>` header, a named line sent with the request. An access token is a short-lived key that the host's sign-in provider gives an app. The three open routes are [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource), [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities), and [`POST /v1/transfers/{transfer_id}/verify`](/api-reference/moves/verify-transfer), which one host calls on another during a move.
 
 The token names a person and the app it was issued to. [`GET /v1/me`](/api-reference/discovery/get-me) returns both, and the records the person owns. The host gives each caller one role for each record:
 
 | Role | Who | What they get |
 | --- | --- | --- |
-| Owner | The athlete, through a main app | The whole record. The app that creates a record is its first main app. |
+| Owner | The athlete, through a main app | The whole record. The first app the athlete uses with a record, usually the app that creates it, becomes its first main app. |
 | App | The athlete, through any other app | Only the data categories the athlete approved for that app. |
 | Coach | A person with a grant, through the app the grant names | Only the categories in the grant. |
 | Service | A program the host lists as a service, such as a sync service | Adds measured data in its categories, and reads nothing but data freshness. |
@@ -63,11 +65,15 @@ A data category is a group of data, such as `daily_sleep` or `location`. [Data c
 
 A caller with no role for a record gets `404 not_found`, the same answer as for a record that does not exist. So nobody can find out whether a record exists by guessing its ID.
 
-[`GET /v1/athletes`](/api-reference/athletes/list-athletes) lists the records a person owns. [`GET /v1/athletes/{id}`](/api-reference/athletes/get-athlete) gives the caller's role and the record's state. [`POST /v1/athletes`](/api-reference/athletes/create-athlete) creates an empty record, with an invitation unless the host lets anyone join. See [Invite people and apps](/developers/host/invite-people-and-apps).
+[`GET /v1/athletes`](/api-reference/athletes/list-athletes) lists the records a person owns. [`GET /v1/athletes/{id}`](/api-reference/athletes/get-athlete) gives the caller's role and the record's state.
+
+[`POST /v1/athletes`](/api-reference/athletes/create-athlete) creates an empty record. It needs an invitation unless the host lets anyone join, as [Invite people and apps](/developers/host/invite-people-and-apps) explains.
 
 ## Retry a write safely
 
-Send an `Idempotency-Key` header with every request that changes something. It is a key of 1 to 200 characters that you choose. If the answer is lost, send the same request with the same key. The host returns the first answer and changes nothing.
+Send an `Idempotency-Key` header with every request that changes something. It is a key of 1 to 200 characters that you choose.
+
+If the answer is lost, send the same request with the same key. The host returns the first answer and changes nothing.
 
 - Record writes refuse a request without a key, with `400 invalid`.
 - The same key with a different request gets `409 request_conflict`.
@@ -106,7 +112,7 @@ Every error answer is JSON with a code that keeps its meaning within API version
 | 422 | `refused` | The checks refused the change, such as a restricted category that was not confirmed. |
 | 500 | `internal` | The host could not finish. The details go to the host's log, never to the answer. |
 
-The JavaScript client rejects with a `HostError` that carries `status`, `code`, and, for a write, `idempotencyKey`. It adds two codes of its own: `unreachable`, when no answer arrived, and `unexpected_response`. [Handle errors](/developers/javascript/handle-errors) shows the pattern:
+The JavaScript client rejects with a `HostError` that carries `status`, `code`, and, for a write, `idempotencyKey`. It adds two codes of its own: `unreachable`, when no answer arrived, and `unexpected_response`, when the answer was not one the host API sends. [Handle errors](/developers/javascript/handle-errors) shows the pattern:
 
 ```js
 import { HostError } from "athleticstandard";
@@ -125,9 +131,11 @@ try {
 
 ## Call the host from a server or a native app
 
-The host sends no cross-origin headers (CORS), the headers a browser needs before a web page may read an answer from another address. So a web page on another address cannot call the host directly. Call it from your own server, from a native or command-line app, or put a proxy in front of the host that adds the headers.
+The host sends no cross-origin resource sharing (CORS) headers. A browser needs those headers before a web page may read an answer from another address. So a web page on another address cannot call the host directly.
 
-The host speaks plain HTTP behind an HTTPS proxy. Always use the `https://` address the operator publishes.
+Call the host from your own server, or from a native or command-line app. You can also put a proxy, a web server that passes requests on, in front of the host to add the headers.
+
+The host speaks plain HTTP behind an HTTPS proxy, which encrypts the connection. Always use the `https://` address that the operator, the person who runs the host, publishes.
 
 ## What each page covers
 

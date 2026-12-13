@@ -4,7 +4,7 @@ description: "Back up every athlete's record on ath-host with ath-host backup, b
 keywords: ["ath-host backup", "ath-host restore", "backups", "disaster recovery", "restore a record", "host.sqlite", "erasure", "cron"]
 ---
 
-This guide backs up every athlete's record on an `ath-host` server, and restores one athlete from a backup. When you finish, you have a checked copy of each record and of the host's directory, and you know how to put one back.
+This guide backs up every athlete's record on `ath-host`, the ATH.FIT host program, and restores one athlete from a backup. When you finish, you have a checked copy of each record and of the host's directory. You also know how to put one back.
 
 `ath-host backup` runs while the host serves. A restore needs a short stop. Each backup is a complete health record, so keep it as private as the host itself.
 
@@ -13,16 +13,16 @@ This guide backs up every athlete's record on an `ath-host` server, and restores
 A host has two kinds of data, and you need both:
 
 - **Each athlete's record.** `ath-host backup` saves each one as a package, the portable copy of a record that `ath export` writes.
-- **The directory.** The host's own database of people, records, invitations, grants, remembered answers, erasure notes, and the key for request receipts. `ath-host backup` does not save it. Without it, the host cannot tell who owns which record.
+- **The directory.** The host's own database of people, records, invitations, grants, remembered answers, erasure notes, and the receipt key. Without it, the host cannot tell who owns which record. `ath-host backup` does not save it, so you back it up in its own step.
 
 Where each one lives depends on the storage:
 
 | Storage | Records | Directory |
 | --- | --- | --- |
 | Folder | `<data folder>/athletes/` | `<data folder>/host.sqlite` |
-| libSQL | One database per athlete on the server, and attachment files in the bucket | The directory database on the server |
+| libSQL | One database per athlete on the server, and attachment files in the bucket, the storage area at a file storage service | The directory database on the server |
 
-Keep backups where the host's own credentials cannot change them. For example, copy the backup folder to storage that only the backup job can write. Then a fault or an attack on the host cannot remove its backups too.
+Keep backups where the host's own passwords and keys cannot change them. For example, copy the backup folder to storage that only the backup job can write. Then a fault or an attack on the host cannot remove its backups too.
 
 ## Back up every record
 
@@ -44,12 +44,12 @@ Keep backups where the host's own credentials cannot change them. For example, c
     ath_5295f09496a949b08d39c326f2adb678	8b70c77bebbe6f3de519cffb0745e4a4e9e930a288e198a1ca8637efc6973ff7	/srv/ath-host-backups/ath_5295f09496a949b08d39c326f2adb678/20261213T210142Z-8b70c77bebbe.zip
     ```
 
-    Before it keeps a file, the command restores the package into an empty database and runs the database check. Only a package that passes is kept. Each file is readable by its owner only. Records that are moving in or have moved away are skipped.
+    Before it keeps a file, the command restores the package into an empty database and runs the database check. It keeps only a package that passes, and makes each file readable by its owner only. It skips records that are moving in or have moved away.
 
     With libSQL storage, give the backup its own data folder. Copy the configuration file, and change `data_directory` in the copy. The backup builds a working copy of each record there, and two programs must not share one.
   </Step>
   <Step title="Back up the directory">
-    In folder mode, copy `host.sqlite` with SQLite's own backup command, which is safe while the host runs:
+    With folder storage, copy `host.sqlite` with SQLite's own backup command, which is safe while the host runs:
 
     ```bash
     sudo -u ath-host sqlite3 /var/lib/ath-host/host.sqlite ".backup /srv/ath-host-backups/host-$(date -u +%Y%m%dT%H%M%SZ).sqlite"
@@ -58,7 +58,7 @@ Keep backups where the host's own credentials cannot change them. For example, c
     With libSQL storage, use the provider's backup of the directory database.
   </Step>
   <Step title="Run it every day">
-    Run both commands on a schedule, such as a systemd timer or this line in the `ath-host` user's crontab:
+    Run both commands on a schedule, such as a systemd timer or a line in the `ath-host` user's crontab. A crontab is the list of commands the system runs for a user at set times. This line runs the backup at 03:15 every day:
 
     ```text
     15 3 * * * /usr/local/bin/ath-host backup --config /etc/ath-host/ath-host.json --output /srv/ath-host-backups
@@ -92,7 +92,7 @@ To check that a host lets each owner download the complete record, run [`ath hos
 
 ## Restore one athlete
 
-`ath-host restore` replaces one athlete's record with a backup. It works in folder mode only.
+`ath-host restore` replaces one athlete's record with a backup. It works with folder storage only.
 
 <Steps>
   <Step title="Stop the host">
@@ -113,7 +113,7 @@ To check that a host lets each owner download the complete record, run [`ath hos
     restored ath_5295f09496a949b08d39c326f2adb678 at database revision 11
     ```
 
-    The backup was at revision 10. One record was erased after the backup was made. The restore applied that erasure again, which made revision 11.
+    The backup was at revision 10. After the backup, the athlete erased one record. The restore applied that erasure again, which made revision 11.
   </Step>
   <Step title="Start the host">
     Start it as before. The athlete's apps and coaches see the restored record on their next request.
@@ -124,14 +124,14 @@ What a restore does:
 
 - It restores the package into a new folder, then swaps it in. The replaced record stays beside it as `athletes/<athlete id>.replaced-<time>/` until you remove it.
 - It applies again every erasure ever noted for that athlete, oldest first. The host notes each erasure in the directory before it applies it, so a record erased after the backup stays erased.
-- It raises the record's access counter, so a coach write that started before the restore cannot finish after it.
+- It raises the record's access counter, `access_epoch`, so a coach write that started before the restore cannot finish after it.
 - It changes no other athlete. Grants live in the directory, so a restore neither brings back a revoked grant nor removes a newer one.
 
 ## Restore with libSQL storage
 
-`ath-host restore` refuses in libSQL mode. Use the provider's restore of one database to an earlier moment instead.
+`ath-host restore` refuses with libSQL storage. Use the provider's restore of one database to an earlier moment instead.
 
-The host finds a record's database only by its name: `ath-` and 32 hexadecimal characters. So the restored database must keep that name. Check how your provider does this before you need it.
+The host finds a record's database only by its name: `ath-` and 32 characters from `0` to `9` and `a` to `f`. So the restored database must keep that name. Check how your provider does this before you need it.
 
 The host does not apply erasures again after a provider restore by itself. Stop every copy of the host. In the directory database, mark the athlete's erasure notes as unfinished:
 
@@ -142,11 +142,13 @@ WHERE resource_id = 'ath_0123456789abcdef0123456789abcdef';
 
 Then start one host, and wait for its log line `finished N erasure(s) that an earlier run did not complete`, before you start the others.
 
-This procedure follows from the code and has not been run against a real libSQL server. Copy the bucket with the provider's own tools. Some services keep no earlier versions of a file.
+This procedure follows from the code. The project has not run it against a real libSQL server.
+
+Copy the bucket with the provider's own tools. Some services keep no earlier versions of a file.
 
 ## What a backup does not cover
 
-- **A new directory.** If you lose the directory and start with an empty one, the host gets a new receipt key. A request that an app retries across that change gets `409 request_conflict` instead of its first answer.
+- **A new directory.** If you lose the directory and start with an empty one, the host gets a new receipt key. That key matches a retried request to its first answer. So a request that an app retries across that change gets `409 request_conflict` instead.
 - **Sign-in sessions.** The host has none of its own. They belong to the sign-in provider.
 - **Continuous copies.** A tool such as Litestream, which copies SQLite changes as they happen, is not supported with the host yet. Litestream needs to decide when SQLite tidies its change log, and the host does that itself each time it closes a record.
 

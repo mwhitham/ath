@@ -141,7 +141,7 @@ Athletic Standard portable package document
 
 ## What can go wrong
 
-**`ZodError` with `"message": "Invalid ISO datetime"`.** A time is not in the stored form. Every time in a record is UTC with exactly three digits after the seconds and a final `Z`, such as `2026-12-08T06:30:00.000Z`. `2026-12-08` and `2026-12-08T06:30:00+01:00` both fail.
+**`ZodError` with `"message": "Invalid ISO datetime"`.** Every time in a record must be in Coordinated Universal Time (UTC), such as `2026-12-08T06:30:00.000Z`. It needs exactly three digits after the seconds and a final `Z`, so `2026-12-08` and `2026-12-08T06:30:00+01:00` both fail.
 
 **`Unrecognized key: "…"`.** The data has a field the schema does not know. Check the spelling, and check that the field belongs to this record type. Put extra values your app needs in a record's `extensions`, under a name you own, as [Extensions](/developers/concepts/extensions) explains.
 

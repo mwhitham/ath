@@ -5,7 +5,9 @@ description: "Sign an athlete in to an ath-host server from an Android app throu
 keywords: ["ai.athleticstandard.host", "ath-host", "OAuth", "Custom Tabs", "Android Keystore", "sign in", "HostClient", "Android", "shared record", "coach"]
 ---
 
-This guide signs a person in to a host from your Android app, then reads and adds records there. A host is a server that runs `ath-host` and keeps a copy of an athlete's record. The athlete can share it with a coach and use it from several devices. Sign-in happens in a Custom Tab, the system browser shown inside your app, and the app never sees the password.
+This guide signs a person in to an ATH.FIT host from your Android app, then reads and adds records there. A host is a server that runs `ath-host` and keeps a copy of an athlete's record. The athlete can share it with a coach, and use it from several devices.
+
+Sign-in happens in a Custom Tab, the system browser shown inside your app. So your app never sees the password.
 
 The host client is optional. An app that only uses a file on the phone does not need it, and gets no network permission from the library. Signing in never uploads the phone's file, and the library does not keep a phone file and a host in step.
 
@@ -13,10 +15,12 @@ The host client is optional. An app that only uses a file on the phone does not 
 
 - The library added to your app. See [Add the library](/developers/mobile/android/add-the-library). The host client is in the same library, in the package `ai.athleticstandard.host`.
 - A host running `ath-host`. See [Install and start ath-host](/developers/host/install-and-start).
-- A sign-in provider set up for the host, such as WorkOS. See [Sign in with WorkOS](/developers/host/sign-in-with-workos).
-- Your app registered with the sign-in provider as a public application, with its exact callback address, such as `org.example.athlete:/oauth/callback`. The provider gives you a client ID. See [Sign in from an app](/developers/host/sign-in-from-an-app).
+- A sign-in provider set up for the host. A sign-in provider is the service that checks who a person is, such as WorkOS. See [Sign in with WorkOS](/developers/host/sign-in-with-workos).
+- Your app registered with the sign-in provider as a public application, one that keeps no secret. Register its exact callback address, where the provider sends the person back, such as `org.example.athlete:/oauth/callback`. The provider then gives you a client ID, your app's name there, as [Sign in from an app](/developers/host/sign-in-from-an-app) explains.
 
-The host tells apps apart by client ID. If your Android and iPhone apps have different client IDs, they are two apps to the host. A coach grant names one client ID, so a coach who uses both apps needs a grant for each.
+The host tells apps apart by client ID. If your Android and iPhone apps have different client IDs, they are two apps to the host.
+
+A coach grant, the athlete's permission for one coach, names one client ID. So a coach who uses both apps needs a grant for each.
 
 ## Steps
 
@@ -47,10 +51,12 @@ The host tells apps apart by client ID. If your Android and iPhone apps have dif
     </activity>
     ```
 
-    `${redirectScheme}` is a manifest placeholder. Set it in `defaultConfig` of your app's `build.gradle.kts`, such as `manifestPlaceholders["redirectScheme"] = "org.example.athlete"`. It must be the scheme of your registered callback address.
+    `${redirectScheme}` is a manifest placeholder. Set it in `defaultConfig` of your app's `build.gradle.kts`, such as `manifestPlaceholders["redirectScheme"] = "org.example.athlete"`. It must be the scheme, the part before the colon, of your registered callback address.
   </Step>
   <Step title="Sign the person in">
-    `HostSignIn` signs in through a Custom Tab, and keeps the tokens in a private file encrypted with an Android Keystore key. It needs the host's address, your app's client ID, and its callback address.
+    `HostSignIn` signs in through a Custom Tab. It keeps the tokens, the codes that prove the person signed in, in a private file. A key from the Android Keystore, Android's store for secret keys, encrypts the file.
+
+    `HostSignIn` needs the host's address, your app's client ID, and its callback address.
 
     {/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/HostConnection.kt#host-sign-in */}
     ```kotlin HostConnection.kt
@@ -89,28 +95,34 @@ The host tells apps apart by client ID. If your Android and iPhone apps have dif
     }
     ```
 
-    A prepared write carries a key that makes it safe to send twice. If the network drops before the host answers, send the same write again. The host returns its first answer and writes nothing new. `PreparedWrite.toJson()` and `PreparedWrite.fromJson` keep an unsent write across a restart.
+    A prepared write carries a key that makes it safe to send twice. If the network drops before the host answers, send the same write again. The host returns its first answer and writes nothing new.
+
+    `PreparedWrite.toJson()` and `PreparedWrite.fromJson` keep an unsent write across a restart.
   </Step>
 </Steps>
 
 ## Check that it worked
 
-After the steps, `addSource` returns one line of text. It gives the number of records the host held before the write, the new source's record ID, and the database revision after the write. The values depend on the host. Call `addSource` again, and the number of records goes up by one.
+After the steps, `addSource` returns one line of text. It gives the number of records the host held before the write, the new source's record ID, and the database revision after the write.
+
+The values depend on the host. Call `addSource` again, and the number of records goes up by one.
 
 ## Change records and sign out
 
 - `prepareCorrection(athleteId, record, data)` corrects a record at the revision the person edited. If the record changed since, the host answers with the code `stale` and writes nothing. Keep the person's edit and show them both versions.
-- `signOut()` forgets the stored tokens. Files on the phone are not touched.
+- `signOut()` forgets the stored tokens. It leaves files on the phone alone.
 - If your app already has its own session for this host, skip `HostSignIn`. Make a `HostClient` with a function that returns a current access token.
 
-## If your app is not a main app
+## Ask for access when your app is not a main app
 
-The app that creates a record is its first main app, and it has the whole record. Any other app the athlete signs in with sees only the [data categories](/reference/format/data-categories/index) the athlete approved for it. Until the athlete approves, `records(athleteId)` and the other owner calls fail with the host code `app_limited`.
+The first app the athlete uses with a record becomes its first main app, which has the whole record. Any other app the athlete signs in with sees only the [data categories](/reference/format/data-categories/index) the athlete approved for it. Until the athlete approves, `records(athleteId)` and the other owner calls fail with the host code `app_limited`.
 
 - `requestAppAccess(athleteId, access)` asks the athlete for categories. `checkAppPermissions(permissions)` finds a request the host would refuse before you send it.
 - An approved app reads with `sharedRecordsJson(athleteId)` and writes with `prepareSharedRecordCreation`. A shared record leaves out every part the app may not see, so it can lack fields a full record needs. For that reason, the shared reads return the host's JSON rather than record types.
 
-A main app can do more. It can approve other apps, share with a coach by category, and run the yearly access review. It can also set up a guardian for a young athlete. [Ask for access](/developers/host/ask-for-access) explains the flow, and the [host client reference](/developers/api/phone/host-client) lists every call.
+A main app can do more. It can approve other apps, share with a coach by category, and run the yearly access review. It can also set up a guardian for a young athlete.
+
+[Ask for access](/developers/host/ask-for-access) explains the flow, and the [host client reference](/developers/api/phone/host-client) lists every call.
 
 ## What can go wrong
 

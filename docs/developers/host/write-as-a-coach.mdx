@@ -4,9 +4,11 @@ description: "Add coaching notes, training plans, and intensity references to an
 keywords: ["coach notes", "training plan", "planned sessions", "programming", "intensity reference", "withdraw", "coach author", "coach writes"]
 ---
 
-This guide adds a coach's work to an athlete's record on an `ath-host` server. It adds a note, a training plan with its sessions, and an intensity reference. It then changes the note and withdraws it. The host writes you, the coach, as the author of each record.
+This guide adds a coach's work to an athlete's record on `ath-host`, the ATH.FIT host program. It adds a note, a training plan with its sessions, and an [intensity reference](/reference/help/glossary#i), a value that training is measured against. It then changes the note and withdraws it.
 
-You need a grant from the athlete that includes `add` on the categories you write in. See [Ask for access](/developers/host/ask-for-access). The examples use the JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host), against a test host with the invented demo record.
+The host names you, the coach, as the author of each record. You need a grant, the athlete's permission, that includes `add` on the [data categories](/reference/help/glossary#d) you write in. See [Ask for access](/developers/host/ask-for-access).
+
+The examples use the JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host), against a test host with the invented demo record.
 
 ## What a coach may write
 
@@ -20,7 +22,9 @@ A coach adds these record types, each in its data category:
 | Event, such as a race | `goals_and_events` | [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming) |
 | Approval of a plan or a planned session | `planned_workouts` | [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming) |
 
-[`POST /v1/athletes/{id}/shared/records`](/api-reference/shared/add-shared-record) adds any of these too, in the general shape. A coach never writes measured data or the athlete's own reports, and never deletes. A coach's records are authored records: each one names who wrote it and when. See [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports).
+[`POST /v1/athletes/{id}/shared/records`](/api-reference/shared/add-shared-record) adds any of these too, as a record type with its data.
+
+A coach never writes measured data or the athlete's own reports, and never deletes. A coach's records are authored records: each one names who wrote it and when. See [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports).
 
 The host writes the `authorship` of each record. Leave it out of your data. Only `authorship.evidence`, the records your advice is based on, is yours to give.
 
@@ -84,7 +88,7 @@ The large-write routes, which send a long recording in pieces, are for the athle
     The answer lists the plan first, then each session. The host links each session to the new plan and marks it `planned`, so leave out `training_plan_id`, `completion_status`, and `completed_workout_session_id`.
   </Step>
   <Step title="Set an intensity reference">
-    An intensity reference is a value training is measured against, with the day it takes effect. Here the coach sets threshold power on the rowing machine:
+    An intensity reference has a value and the day it takes effect. Here the coach sets threshold power on the rowing machine, the power the athlete can hold for about an hour:
 
     ```js
     const reference = await coach.addProgramming(athleteId, {

@@ -116,7 +116,7 @@ Treat any code or error you do not know as a failure, and show its message.
     bad ID: fix the input (value: lowercase UUIDv7)
     first correction: ok
     second correction: read the record again, then retry (Record 01890f3e-e7d3-7cc0-88c8-000000000018 is at revision 2, not expected revision 1)
-    create over a record: refused (Refusing to replace existing database: /private/tmp/claude-501/w-js/final/my-app/demo/athlete.ath.sqlite)
+    create over a record: refused (Refusing to replace existing database: /Users/you/my-app/demo/athlete.ath.sqlite)
     open a missing file: check the path (No such file or directory (os error 2))
     ```
 
@@ -157,7 +157,7 @@ try {
 await releaseLocalDatabase(database);
 ```
 
-With a copy of the version 2.1.0 record from the ATH source code, at [`tests/fixtures/version-2-1-0`](https://github.com/mwhitham/ath/tree/main/tests/fixtures/version-2-1-0), `node upgrade.mjs` prints this:
+The [ATH source code](https://github.com/mwhitham/ath) keeps a version 2.1.0 record in the folder `tests/fixtures/version-2-1-0`. With a copy of it in a folder called `old`, `node upgrade.mjs` prints this:
 
 ```text
 Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.
@@ -168,7 +168,7 @@ Database SQL schema 4 must be upgraded to 10 before other commands can run. Run 
   step 9: Upgrade the database to software version 3.1.0. No table, column, or row changes. The step records the version, as step 4 did for 2.1.0.
   step 10: Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route.
 migrated: true
-backup: /private/tmp/claude-501/w-js/final/my-app/old/athlete.ath.sqlite.migration-backup.20261213T211048.950Z-3.sqlite
+backup: /Users/you/my-app/old/athlete.ath.sqlite.migration-backup.20261213T211048.950Z-3.sqlite
 ```
 
 The backup sits beside the record, and its name holds the time of the upgrade. Run the script again and it prints nothing, because the record now opens without an error. The [`ath migrate`](/cli/migrate) command does the same upgrade from a terminal.

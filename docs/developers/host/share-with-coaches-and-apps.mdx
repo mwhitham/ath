@@ -4,7 +4,9 @@ description: "How athletes share data on ath-host: what a permission says, offer
 keywords: ["grants", "grant offer", "coach access", "revoke access", "main app", "approve app", "service grant", "data categories", "permissions", "sharing"]
 ---
 
-On an `ath-host` server, the athlete decides who sees what in their record. They make each choice in a main app, an app with their whole record, and the app calls the routes on this page. This page is for operators who need to know what the host enforces, and for developers who build those sharing screens.
+On `ath-host`, the ATH.FIT host program, the athlete decides who sees what in their record. They make each choice in a main app, an app that can reach their whole record. That app calls the routes on this page, the addresses of the host's web API that change sharing.
+
+This page is for operators, the people who run a host, who need to know what the host enforces. It is also for developers who build sharing screens.
 
 As the operator, you set one thing here: `service_clients`, the services the host knows. Everything else is the athlete's choice. To check and audit who can see a record, and to name a guardian, see [Review access](/developers/host/review-access).
 
@@ -42,7 +44,7 @@ Anything the category table does not name is never shared. [Data categories](/re
 
 ## Share with a coach
 
-A coach gets access in three moves. The athlete makes an offer and gives the coach the code. The coach accepts it in the named app.
+A coach gets access through a grant: the categories one coach may use in one record, through one app. The athlete makes an offer and gives the coach its code. The coach then accepts the code in the app the offer names, and the offer becomes a grant.
 
 **Make an offer.** [`POST /v1/athletes/{id}/grant-offers`](/api-reference/grants/create-grant-offer) takes the categories, the app the coach must use in `client_id`, and an optional `coach_label`, `ends_at`, and `valid_seconds`:
 
@@ -62,7 +64,9 @@ console.log(offer.code, offer.expires_at);
 2459254d644b4efbba5553857062514732d5596340844bb48a8a14d218027238 2026-12-20T21:19:13.722Z
 ```
 
-The host shows the code once and keeps only a hash of it. The code lasts 7 days, or what `valid_seconds` says, from 60 seconds to 30 days. A repeat makes a second offer.
+The host shows the code once. It keeps only a hash of it, a scrambled form that cannot be turned back into the code. The code lasts 7 days, or what `valid_seconds` says, from 60 seconds to 30 days.
+
+Sending the same request again makes a second offer.
 
 `copy_from_grant` starts from another coach's grant. Offers also take the seven permission names from version 3.0.0, which convert as the table on [Upgrade a host](/developers/host/upgrade-a-host) shows.
 
@@ -72,7 +76,7 @@ The host shows the code once and keeps only a hash of it. The code lasts 7 days,
 
 **List grants.** [`GET /v1/athletes/{id}/grants`](/api-reference/grants/list-grants) lists every grant, revoked ones and service grants too.
 
-**Narrow a grant.** [`PUT /v1/athletes/{id}/grants/{grant_id}/access`](/api-reference/grants/set-grant-access) sets a lower level, fewer operations, a shorter window, or an earlier end date. Nothing may widen. A wider grant needs a new offer:
+**Narrow a grant.** [`PUT /v1/athletes/{id}/grants/{grant_id}/access`](/api-reference/grants/set-grant-access) sets a lower level, fewer operations, a shorter window, or an earlier end date. Nothing may widen, so a wider grant needs a new offer. Here `grant` is one entry from `listGrants`, and `grantId` is its `grant_id`:
 
 ```js
 await host.setGrantAccess(athleteId, grantId, {
@@ -93,13 +97,15 @@ console.log(await host.revokeGrant(athleteId, grantId));
 { revoked: 'grant_2d9b861e0bff48709351fdb768c7f11d', access_epoch: 2 }
 ```
 
-The coach's next request gets `404 not_found`. A coach write that was already waiting gets `409 stale` and writes nothing. Narrowing a grant works the same way. Data the coach already read cannot be recalled.
+The coach's next request gets `404 not_found`. A coach write that was already waiting gets `409 stale` and writes nothing. Narrowing a grant works the same way.
+
+The host cannot take back data the coach already read.
 
 `access_epoch` is a counter in the athlete's database. Revoking, narrowing, and disconnecting raise it, and a waiting write checks it before it commits.
 
 ## Approve apps and choose main apps
 
-The app that creates a record is its first main app, with the whole record. Every other app the athlete signs in to reads only what the athlete approved for it:
+The first app the athlete uses with a record becomes its first main app, with the whole record. That is usually the app that creates the record. Every other app the athlete signs in to reads only what the athlete approved for it:
 
 1. The app asks with [`PUT /v1/athletes/{id}/app-request`](/api-reference/apps/request-app-access). [Ask for access](/developers/host/ask-for-access) shows this side.
 2. A main app lists the apps and their requests with [`GET /v1/athletes/{id}/apps`](/api-reference/apps/list-apps).
@@ -117,7 +123,9 @@ A disconnected app gets `403 app_disconnected` on its next request, and cannot c
 
 ## Let a service add data
 
-A service is a program that signs in as itself, such as a sync service that fetches data from a provider. List its client ID in `service_clients` in the host's sign-in settings. Its token's subject must be its client ID, as tokens for programs usually are. [Invite people and apps](/developers/host/invite-people-and-apps) shows how to add one.
+A service is a program that signs in as itself, such as a sync service that fetches data from a provider. List its client ID, the name the sign-in provider gives the program, in `service_clients` in the host's sign-in settings. [Invite people and apps](/developers/host/invite-people-and-apps) shows how to add one.
+
+The subject of the service's token, the ID the token gives the caller, must be its client ID. Tokens for programs usually work this way.
 
 The athlete then grants it categories with [`POST /v1/athletes/{id}/service-grants`](/api-reference/grants/create-service-grant):
 

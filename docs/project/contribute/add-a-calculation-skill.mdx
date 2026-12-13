@@ -71,9 +71,12 @@ Plan on a few days for a method with a published source. Most of the time goes i
     | --- | --- |
     | `core/src/thresholds.rs` | The operation's name as a constant, in `THRESHOLD_OPERATIONS`, in the sport check and the parameter checks, and its function. |
     | `core/src/engine.rs` | The request that the WebAssembly build answers for it, in `threshold`. |
-    | `src/calculate/window.rs` or `core/src/calculate/window.rs` | The list it belongs to, `FITS_POWER`, `FITS_SPEED`, or `TESTS`, and how its efforts or readings are read. |
+    | `src/calculate/window.rs` | For a method that fits a line to efforts, the list it belongs to, `FITS_POWER` or `FITS_SPEED`, and how its efforts are read. |
+    | `core/src/calculate/window.rs` | For a test on one workout, the list `TESTS`, and how its readings are read. |
 
-    Every calculation reads through one reader interface (D326). The SQLite reader is in `src/calculate/sqlite.rs`, and the reader for records an app supplies is in `core/src/calculate/memory.rs`. A new filter in one reader needs the same filter in the other, and a case in `tests/calculation_support/cases.rs`. `tests/calculate_readers.rs` runs every case on both readers and compares the results.
+    Every calculation reads through one reader interface (D326). The SQLite reader is in `src/calculate/sqlite.rs`, and the reader for records an app supplies is in `core/src/calculate/memory.rs`.
+
+    A new filter in one reader needs the same filter in the other, and a case in `tests/calculation_support/cases.rs`. `tests/calculate_readers.rs` runs every case on both readers and compares the results.
 
     `core/build.rs` builds every file in `skills/` into the program. Run `cargo build` before `ath apply` can see a new or changed skill.
   </Step>
@@ -117,15 +120,19 @@ Plan on a few days for a method with a published source. Most of the time goes i
     - Work the expected numbers out by hand, or from the study. Never copy them from the program's output.
   </Step>
   <Step title="Let a person save the result">
-    `ath apply --save` shows the `calculation_result` record a run would save, and `--save --yes` saves it. Every number in the result becomes a name, a value, and a unit. The unit comes from the number's name, in `unit_of` in `src/calculate/mod.rs`. Give a new result field a name whose unit that function knows, or add the name there.
+    `ath apply --save` shows the `calculation_result` record a run would save, and `--save --yes` saves it. Every number in the result becomes a name, a value, and a unit.
+
+    The unit comes from the number's name, in `unit_of` in `src/calculate/mod.rs`. Give a new result field a name whose unit that function knows, or add the name there.
 
     A method that offers intensity references to save lists them in `references_to_save`, with what a person must confirm first.
   </Step>
   <Step title="Record the decision">
-    Add a decision with the next D-number to the current version's `decisions.md`. State the method, its published sources, and the alternatives you rejected. Put a long study in that version's `appendix/` and link it from the decision. Never rewrite an earlier decision; add a new one that supersedes it.
+    Add a decision with the next D-number to the current version's `decisions.md`. State the method, its published sources, and the alternatives you rejected.
+
+    Put a long study in that version's `appendix/` and link it from the decision. Never rewrite an earlier decision. Add a new one that replaces it.
   </Step>
   <Step title="Update the other checks">
-    - Add the shipped file's previous SHA-256 fingerprint to `PREVIOUSLY_SHIPPED_CALCULATIONS` in `src/assets/skill.rs` when you change a calculation that a release shipped. `ath skill install` then replaces copies that nobody edited (D231).
+    - Add the shipped file's previous SHA-256 fingerprint to `PREVIOUSLY_SHIPPED_CALCULATIONS` in `src/assets/skill.rs` when you change a calculation that a release shipped. The fingerprint is a code worked out from the file's bytes. `ath skill install` then replaces copies that nobody edited (D231).
     - Add a new skill's name to `SKILLS_ADDED_AFTER_2_1_0` in `tests/cli_golden.rs`. `ath init` installs every calculation skill, and that test compares the output with version 2.1.0's.
     - Run `ATH_WRITE_GENERATED=1 cargo test --test generated`. It writes the skill's page in `docs/reference/skills/` and the text of its `## Before the first ath command` section.
   </Step>

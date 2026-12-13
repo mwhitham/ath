@@ -16,7 +16,7 @@ It takes about 10 minutes. The preview writes nothing. Only the import changes t
   - **WHOOP**: the folder of CSV files from a WHOOP data export. A CSV file is a text file that holds a table.
   - **Oura**: the folder of CSV files from an Oura export.
 
-To try the script without your own data, use the invented WHOOP export in the ATH source code, at [`tests/fixtures/exports/whoop`](https://github.com/mwhitham/ath/tree/main/tests/fixtures/exports/whoop). Put its four CSV files in a folder called `exports/whoop`.
+To try the script without your own data, use the invented WHOOP export in the [ATH source code](https://github.com/mwhitham/ath), in the folder `tests/fixtures/exports/whoop`. Put its four CSV files in a folder called `exports/whoop`.
 
 <Warning>
   A real export holds all of an athlete's health data. Keep it private, and never commit it to a code repository.
@@ -120,13 +120,13 @@ Each record from the export falls into one group:
 
 - **New** records are not in the athlete's record yet.
 - **Matching** records are already saved with the same values, so they are not stored twice.
-- **Changed** records are saved, but the export now has a different value. The import saves a new revision, and the old value stays in the record's history.
+- **Changed** records are saved, but the export now has a different value. The import saves a new revision, a new saved version of the record, and the old value stays in its history.
 - **Conflicts** block the import until they are settled.
 - **Skipped** counts the data ATH does not keep, by reason, with an example. The invented WHOOP export skips nothing. An Apple Health export usually skips some rows, such as kinds of data ATH has no place for.
 
-The import keeps measured data and athlete reports apart. WHOOP's heart rate and sleep become measured records that name the new WHOOP source. Answers from the WHOOP journal, such as whether the athlete stretched or drank alcohol, become athlete reports and nutrition entries, which name no source.
+The import keeps measured records, data the device measured, apart from athlete reports, what the athlete said. WHOOP's heart rate and sleep become measured records that name the new WHOOP source. Answers from the WHOOP journal, such as whether the athlete stretched or drank alcohol, become athlete reports and nutrition entries, which name no source.
 
-`importProviderRecords` reads the export and the record again before it writes. Pass it the same preview object that `previewProviderImport` returned. A copy of the object is refused.
+`importProviderRecords` reads the export and the record again before it writes. Pass it the same preview object that `previewProviderImport` returned. It refuses a copy of the object.
 
 ## What can go wrong
 
@@ -138,7 +138,7 @@ The package installs that command too, so this works in your project folder:
 npx ath import exports/strava --file my-training/athlete.ath.sqlite
 ```
 
-With the invented Strava export from the ATH source code, it prints a preview and writes nothing:
+The [ATH source code](https://github.com/mwhitham/ath) has an invented Strava export in `tests/fixtures/exports/strava`. Copied to `exports/strava`, it prints a preview and writes nothing:
 
 ```text
 strava import
