@@ -2,7 +2,9 @@
 
 `ath backtest` asks one or more AI models to predict results you already have, then compares each prediction with the real result. Use it to find the model that predicts you best before you rely on one.
 
-Each replay sends evidence from your record to your AI gateway, so your data leaves your computer. The evidence holds your earlier results, and your readings, reports, sleep, and workouts from the 90 days before. See [What leaves your computer](/guides/privacy/what-leaves-your-computer).
+Each replay is one prediction of one past result. It sends evidence from your record to your AI [gateway](/reference/help/glossary), a service that passes your request to a model. This means your data leaves your computer.
+
+The evidence holds your earlier results, and your readings, reports, sleep, and workouts from the 90 days before. [What leaves your computer](/guides/privacy/what-leaves-your-computer) says more.
 
 The report file is named `backtest-` with the date and time, such as `backtest-2026-12-13T211912227Z.json`. [Test predictions on your history](/guides/predict/test-predictions) walks through a first run.
 
@@ -14,6 +16,6 @@ The report file is named `backtest-` with the date and time, such as `backtest-2
 
 **`replayed 0 results with 1 model`.** Each benchmark in your record has only one result, so there is nothing to replay. Log more results first.
 
-**`openai/gpt-oss-120b: 0 completed, 2 failed`.** The model gave no prediction ATH could read, or the gateway refused the request. Open the report file: the `error` line of each replay gives the reason.
+**`openai/gpt-oss-120b: 0 completed, 2 failed`.** The model gave no prediction ATH.FIT could read, or the gateway refused the request. Open the report file: the `error` line of each replay gives the reason.
 
 **`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** You used `--all` from a script or an agent, and nobody could confirm the run. Check how many models `ath models` lists, then add `--yes`.

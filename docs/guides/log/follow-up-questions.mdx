@@ -12,7 +12,7 @@ ATH asks questions for three kinds of entry:
 | --- | --- |
 | A one-rep max lift, such as `140 kg back squat one-rep max`. A one-rep max is the most weight you can lift once. | `one_full_rep`: was it one full repetition, with no help? `plan_from_it`: should your training percentages be planned from it? |
 | An injury or an illness, such as `left knee pain since Tuesday` | `same_problem`: is it the same problem as an earlier report that is not yet resolved? ATH asks this only when there is one. `onset`: did it start suddenly or gradually? `onset_date`: what day did it start, when your words do not say? `training_impact`: over the past 7 days, did you train fully, train less, or not train? |
-| A workout written in the structured form, with a sport and no machine | `machine_0`: which machine was it on, such as a rowing machine or none? The number counts the workouts in the entry, from 0. |
+| A workout written as JSON, a text format that names every value, with a sport and no machine | `machine_0`: which machine was it on, such as a rowing machine or none? The number counts the workouts in the entry, from 0. |
 
 The examples use the demo record, an invented athlete that comes with the ATH source code.
 
@@ -54,7 +54,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     An intensity reference is a value your training is planned from. For example, a plan that says "80% of your back squat one-rep max" works out the weight from it.
   </Step>
   <Step title="Skip a question you cannot answer">
-    Press Enter without typing anything. Here the first question is skipped:
+    Press Enter without typing anything. Here you skip the first question:
 
     ```bash
     ath log left knee pain since Tuesday
@@ -94,13 +94,13 @@ The examples use the demo record, an invented athlete that comes with the ATH so
 
     ATH read the knee, the left side, and the day from your words. It worked out the date of "Tuesday" from today's date, so yours will differ.
 
-    The skipped question is listed again, and the report has no `onset` field. These are your own words, not a diagnosis.
+    ATH lists the skipped question again, and the report has no `onset` field. These are your own words, not a diagnosis.
   </Step>
 </Steps>
 
 ## Answer in one command
 
-An AI agent, or a script, cannot answer in the terminal. It passes each answer with `--answer`, the question's name, `=`, and the answer.
+An [AI agent](/reference/help/glossary), or a script, cannot answer in the terminal. It passes each answer with `--answer`, the question's name, `=`, and the answer.
 
 <Steps>
   <Step title="See the questions">
@@ -144,7 +144,7 @@ An AI agent, or a script, cannot answer in the terminal. It passes each answer w
 
 ## Choose how many questions ATH asks
 
-Your athlete profile can say how many questions you want. Your agent saves this setting only after you confirm it. To change it yourself, see [Correct a record](/guides/fix/correct-a-record).
+Your athlete profile, the record that holds your own details and settings, can say how many questions you want. Your agent saves this setting only after you confirm it. To change it yourself, see [Correct a record](/guides/fix/correct-a-record).
 
 | Setting | What ATH does |
 | --- | --- |

@@ -16,11 +16,13 @@ For most providers, you register your own developer app on the provider's develo
 - **A client ID**, the public name of your app.
 - **A client secret**, the password of your app. Keep it private, like any password.
 
-Garmin works differently. You make a Personal API key on the Garmin Connect website, and ATH uses that key. An API is the way one program asks another for data.
+Garmin works differently. Garmin gives you a Personal API key, where API means application programming interface: the way one program asks another for data. You make the key on the Garmin Connect website, and ATH uses it.
 
 There is no shared ATH app. Nobody registers an app for you, holds your login, or asks a provider to approve you. Your data goes from the provider to your computer, with details that only you hold.
 
-This is deliberate. A shared app would hold every athlete's login in one place, and it would depend on one operator keeping each provider's approval. With your own app, you read only your own data, under the provider's terms for its developers.
+This is deliberate. A shared app would hold every athlete's login in one place. It would also need one person or company to keep each provider's approval.
+
+With your own app, you read only your own data, under the provider's terms for its developers.
 
 Each provider's own limits on personal apps still apply. For example, Google signs out an app in testing mode every 7 days. Each provider's guide says what its limits mean for you.
 
@@ -34,25 +36,27 @@ ATH uses this redirect address:
 http://127.0.0.1:48120/callback
 ```
 
-`127.0.0.1` always means "this computer", and 48120 is the port ATH listens on. A port is a numbered channel that one program on a computer can listen on.
+`127.0.0.1` always means "this computer". 48120 is the port ATH listens on: a numbered channel that one program on a computer can listen on.
 
 So the sign-in code goes from your browser to ATH on your own computer, and nowhere else. You type this exact address when you register your app.
 
-Withings does not accept an address on your own computer. For Withings, you register a secure (HTTPS) address on a website you control. After you sign in, you copy the address the browser lands on and paste it into the terminal, as [Connect Withings](/guides/connect/withings) shows.
+Withings does not accept an address on your own computer. For Withings, you register a secure web address, one that starts with `https://`, on a website you control. After you sign in, you copy the address the browser lands on and paste it into the terminal, as [Connect Withings](/guides/connect/withings) shows.
 
 Garmin has no sign-in page and no redirect address. You paste your key into the terminal instead.
 
 ## Where your sign-in details are kept
 
-ATH keeps your client ID, client secret, Garmin key, and sign-in tokens in your computer's password store. A token is the pass a provider gives after you sign in, so ATH can read your data without your password. The password store is:
+ATH keeps your client ID, client secret, and Garmin key in your computer's password store. It also keeps your sign-in tokens there: the passes a provider gives after you sign in, so ATH never needs your password.
+
+The password store is:
 
 - Keychain on a Mac.
 - Credential Manager on Windows.
-- The secret service on Linux, which ATH reaches through the `secret-tool` program.
+- The Secret Service on Linux, which ATH reaches through the `secret-tool` program.
 
-None of these details goes into your record file, and ATH never prints them. If a Linux computer has no secret service, ATH refuses to save your details rather than write them to an unprotected file. [Where your data lives](/guides/privacy/where-your-data-lives) says more.
+None of these details goes into your record file, and ATH never prints them. If a Linux computer has no Secret Service, ATH refuses to save your details rather than write them to an unprotected file. [Where your data lives](/guides/privacy/where-your-data-lives) says more.
 
-To see which providers are connected, run `ath connect status`. It shows each connection, and no secret:
+To see which providers are connected, run `ath connect status`. It shows each connection, and no secret. With only Polar connected, it prints:
 
 ```text
 garmin      not connected
@@ -69,10 +73,10 @@ ATH keeps no copy of what a provider sends. It turns each answer into records in
 ## What each pull reads
 
 - **The first pull** reads the last 90 days, counting today. Where a provider keeps less, ATH reads what the provider keeps. Polar, for example, gives apps only 30 days of exercises and 28 days of sleep.
-- **Each later pull** starts 3 days before your newest record of that kind from that provider. Say your newest WHOOP sleep is from 10 December 2026. The next pull reads WHOOP sleep from 7 December 2026 to today. The 3 extra days catch a late night, or sleep that the provider scores again.
+- **Each later pull** starts 3 days before your newest record of that kind from that provider. For example, if your newest WHOOP sleep is from 10 December 2026, the next pull reads WHOOP sleep from 7 December 2026 to today. The 3 extra days catch a late night, or sleep that the provider scores again.
 - **A record read twice** is matched with the one you already have, so it is not stored twice.
 
-Every pulled record names its source: the provider and the route it came by. This follows the two-tier wall, the rule that keeps measured data and your own reports apart.
+Every pulled record names its source: the provider and the way the data came in. This follows the two-tier wall, the rule that keeps measured data and your own reports apart.
 
 Under that rule, a measured record must name its source, and a note you log yourself cannot claim one. [How your record works](/start/how-it-works) explains why.
 
@@ -87,12 +91,12 @@ Some providers cannot be connected. In each case the provider's rules or design 
 | Strava | Its terms for developers, from 1 June 2026, ban using its data with AI tools, even with your consent. | [Import your Strava export](/guides/add-data/import-strava) |
 | Oura | Its terms for developers, from 8 June 2026, ban giving its data to any AI tool, even with your consent. | [Import your Oura export](/guides/add-data/import-oura) |
 | Suunto | It gives access only to approved companies, not to individuals. | [Import FIT files](/guides/add-data/import-gpx-and-fit) from the Suunto app |
-| Coros | No access for individuals was found. | [Import FIT files](/guides/add-data/import-gpx-and-fit) from the Coros app |
+| COROS | ATH found no access for individuals. | [Import FIT files](/guides/add-data/import-gpx-and-fit) from the COROS app |
 | Apple Health | The data lives only on the iPhone. There is no online service to read. | [Import an Apple Health export](/guides/add-data/import-apple-health) |
 | Health Connect and Samsung Health | The data lives only on the phone. | No import yet |
 | Fitbit | Fitbit shut its service for developers on 2 November 2026. | [Connect Google Health](/guides/connect/google-health), which replaced it |
 
-ATH exists so that AI agents can read your record. So a provider that bans AI use, even with your consent, cannot be connected. `ath connect list` prints every provider in the terminal, with these reasons.
+ATH exists so that [AI agents](/reference/help/glossary), AI assistants that run commands on your computer, can read your record. So ATH cannot connect a provider that bans AI use, even with your consent. `ath connect list` prints every provider in the terminal, with these reasons.
 
 ## Related pages
 

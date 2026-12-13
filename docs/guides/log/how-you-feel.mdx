@@ -54,7 +54,7 @@ This guide records how you feel, such as soreness, energy, stress, or mood, in y
     Write these records? [y] yes  [n] no
     ```
 
-    The first line says what kind of report ATH made. Your exact words stay in `note`, and the rating is saved with its scale, here 1 to 5.
+    The first line says what kind of report ATH made. Your exact words stay in `note`, and ATH saves the rating with its scale, here 1 to 5.
   </Step>
   <Step title="Confirm">
     Type `y` and press Enter:
@@ -85,7 +85,7 @@ An injury or an illness, such as `left knee pain since Tuesday`, also becomes a 
 
 A number you measured yourself is different. `ath log resting heart rate 52 bpm`, in beats per minute, saves a measurement marked as entered by hand, not a report. ATH keeps it out of the normal values it works out for your devices.
 
-For heart rate variability, name the way it was measured: RMSSD or SDNN, the two common ways to measure it. For example, type `ath log RMSSD 61 ms`. ATH never mixes the two.
+Heart rate variability (HRV) is the small change in the time between heartbeats. To log it, name how it was measured: RMSSD or SDNN, the two common ways, which ATH never mixes. For example, type `ath log RMSSD 61 ms`.
 
 To log a feeling from earlier, add `--at` and the time in UTC (Coordinated Universal Time), such as `--at 2026-12-08T06:45:00.000Z`.
 
@@ -120,7 +120,7 @@ record ID                             revision  type                         sum
 
 **`ath: HRV is ambiguous. Say RMSSD or SDNN so the two statistics never share a baseline.`** You typed `HRV` with a number. Name the way your app measured it, such as `ath log RMSSD 61 ms`. If you are not sure, check the app's help pages.
 
-**`ath: body_weight must be logged in kg; 'lb' is not converted by plain-text log`.** Plain text takes each measurement in one unit only. Convert the number first, or ask your agent to log it in the structured form.
+**`ath: body_weight must be logged in kg; 'lb' is not converted by plain-text log`.** Plain text takes each measurement in one unit only, here kilograms. Convert the number first, or ask your agent to convert it and log it.
 
 **`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** The command ran where it cannot ask you, such as in a script. Check the preview, then run the command again with `--yes`.
 

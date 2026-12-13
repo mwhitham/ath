@@ -4,7 +4,7 @@ description: "Update the ath command with ath --update, refresh the agent skills
 keywords: ["update ATH", "ath --update", "upgrade ath", "ath skill install", "new version", "skills out of date", "ath version"]
 ---
 
-This guide updates the `ath` command to the newest version, and updates the skills your AI agent reads. When you finish, your agent follows the instructions that match your `ath`.
+This guide updates the `ath` command, the ATH.FIT program, to the newest version, and updates the skills your AI agent reads. When you finish, your agent follows the instructions that match your `ath`.
 
 It takes a few minutes. Updating changes the program and the skill files. It does not change your record.
 
@@ -47,7 +47,7 @@ It takes a few minutes. Updating changes the program and the skill files. It doe
     - Next, it updates the skills in this folder and prints `updated the skill in .agents/skills`.
     - If you already have the newest version, it prints `ath 3.2.1 is the current version.` and installs nothing.
 
-    An install with pnpm or bun updates through that tool in the same way.
+    An install with pnpm or bun, two other tools like npm, updates through that tool in the same way.
 
     **If you installed from a download**, ATH changes nothing and tells you what to do. On a Mac with Apple silicon it prints:
 
@@ -102,7 +102,7 @@ This is the start of the output. The skills that come with `ath` 3.2.1 are marke
 
 **`ath: the agent skill in .agents/skills is from 3.1.0, older than this ath (3.2.0); run ath skill install to update it`.** ATH prints this before other output when a folder still holds skills from an older version. Your agent would read old instructions. Run `ath skill install` in that folder.
 
-**`ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.`** Your record was made by an older version of ATH, and its layout needs an upgrade. The numbers depend on how old the record is. [Upgrade your record](/guides/back-up/upgrade-your-record) shows how. [`ath migrate`](/cli/migrate) shows a preview and makes a backup before it changes anything.
+**`ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.`** Your record was made by an older version of ATH, and its layout needs an upgrade. The numbers depend on how old the record is. [Upgrade your record](/guides/back-up/upgrade-your-record) shows how to run [`ath migrate`](/cli/migrate), which makes a backup before it changes anything.
 
 **A calculation skill shows `edited: kept, runs its own method`.** You or your agent changed that skill's file, so ATH does not replace it. The calculation keeps using your version. To go back to the version that comes with ATH, delete that skill's folder in `.agents/skills`, then run `ath skill install`.
 

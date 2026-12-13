@@ -5,22 +5,27 @@ description: "Move your ATH record to version 3.2.0 safely: back it up, update A
 keywords: ["upgrade", "update", "ath migrate", "3.2.0", "3.2.1", "migration", "GPS routes", "position recordings", "back up before upgrading"]
 ---
 
-This guide moves your ATH.FIT record to version 3.2.0. When you finish, the current `ath` program can write to your record again, and the GPS routes in your workouts are stored as position recordings.
+This guide moves your ATH.FIT record to version 3.2.0. When you finish, the current `ath` program can write to your record again. ATH also stores the GPS routes in your workouts as position recordings.
 
-Follow it when the first line of `ath stats` shows a version older than 3.2.0. It takes about 10 minutes. Nothing in your record changes until you type its database ID, and ATH makes a checked backup first.
+Follow it when the first line of `ath stats` shows a version older than 3.2.0. It takes about 10 minutes.
+
+Nothing in your record changes until you type its database ID, the long code that names your record. ATH makes a checked backup first.
 
 <Note>
-  The current program is ATH 3.2.1. Version 3.2.1 only fixes how the Android library is packaged, and it writes the same 3.2.0 record. A record that is already at 3.2.0 needs no upgrade.
+  The current program is ATH 3.2.1. It fixes the prompt that asks you to paste a key, and it rewrites the command help in plain English. It writes the same 3.2.0 record, so a record that is already at 3.2.0 needs no upgrade.
 </Note>
 
 ## What changes in 3.2.0
 
-- **Routes become recordings.** Before 3.2.0, a workout held its GPS route inside it. Now each route is a position recording: every position with its time, linked to the workout. Altitude and speed, when the route has them, become recordings of their own. The upgrade moves the routes you already have.
-- **ATH can connect to providers.** A provider is a company whose device or app measured your data. New commands read data straight from Garmin, Polar, WHOOP, Withings, Ultrahuman, and Google Health, with your own developer app or key: [`ath connect`](/cli/connect), [`ath pull`](/cli/pull), [`ath sync`](/cli/sync), and [`ath disconnect`](/cli/disconnect). Nothing connects until you run them.
+- **Routes become recordings.** Each GPS route is now a position recording, a list of positions and their times, linked to its workout. Altitude and speed, when the route has them, get recordings of their own.
+- **The upgrade moves your routes.** Before 3.2.0, a workout held its route inside it. The upgrade moves the routes you already have into position recordings.
+- **ATH can connect to providers.** A provider is a company whose device or app measured your data, such as Garmin, Polar, WHOOP, Withings, Ultrahuman, or Google Health. [`ath connect`](/cli/connect) and [`ath pull`](/cli/pull) read your data straight from them, with your own [developer app](/reference/help/glossary#d) or key.
+- **Nothing connects on its own.** A connection starts only when you run `ath connect`. [`ath sync`](/cli/sync) pulls on a schedule only after you switch it on, and [`ath disconnect`](/cli/disconnect) ends a connection.
 - **Sharing works by data category.** A [data category](/reference/help/glossary#d) is a group of data, such as `daily_sleep` or `location`. [`ath export --share`](/cli/export) writes a copy that holds only the categories you choose.
-- **Hosts use the same categories.** If you share through a host, the permissions you gave before keep the same reach. One thing changes: free text, such as workout names and notes, now needs the `personal_notes` category.
-- **Imports read more.** Workouts from Garmin, Strava, and FIT files, the workout files that watches save, now get kilometre splits and total climb from their routes. This happens only when the file does not state them. ATH also reads the current Oura membership export.
-- **Nothing is removed.** Every record, package, and database from 3.1.0 stays valid.
+- **Hosts use the same categories.** A [host](/reference/help/glossary#h) is a server that keeps a copy of your record to share with a coach or an app. The access you gave before covers the same data, except that free text, such as workout names and notes, now needs the `personal_notes` category.
+- **Imports read more.** Workouts from Garmin, Strava, and FIT files, the workout files that watches save, now get kilometre splits and total climb from their routes. ATH works these out only when the file does not state them.
+- **Oura imports stay current.** ATH reads the current Oura membership export.
+- **Nothing is removed.** Every record, package, and database from 3.1.0 stays valid. A package is the folder of files that [`ath export`](/cli/export) writes.
 
 ## Before you start
 
@@ -40,7 +45,7 @@ Follow it when the first line of `ath stats` shows a version older than 3.2.0. I
     ```
   </Step>
   <Step title="Back up your record with the ATH you have now">
-    Export a complete copy before you update the program. Do it now, because the new program cannot export a record until the record is upgraded.
+    Export a complete copy before you update the program. Do it now, because the new program cannot export a record until you upgrade it.
 
     ```bash
     ath export ~/ath-backup-before-3-2-0
@@ -61,7 +66,9 @@ Follow it when the first line of `ath stats` shows a version older than 3.2.0. I
     ath --update
     ```
 
-    This updates `ath` the same way you installed it. It also refreshes the agent skills in this folder that you never edited. Its messages depend on how you installed ATH. If you have a version older than 0.4.3, which has no `--update`, run `npm install -g athleticstandard@latest` instead.
+    This updates `ath` the same way you installed it. It also refreshes the agent skills in this folder that you never edited. An agent skill is a folder of instructions that your AI agent reads.
+
+    The messages depend on how you installed ATH. A version older than 0.4.3 has no `--update`, so run `npm install -g athleticstandard@latest` instead.
 
     Then check the version:
 
@@ -104,7 +111,7 @@ Follow it when the first line of `ath stats` shows a version older than 3.2.0. I
     Here is what to look at:
 
     - **`database_id`** is your record's ID. You type it to confirm the upgrade.
-    - **`planned_steps`** lists each step. The SQL schema number counts changes to how the file is laid out, and step 10 belongs to 3.2.0. A record older than 3.1.0 lists one step for each version it missed. They all run together.
+    - **`planned_steps`** lists each step. The SQL schema number counts changes to how the file is laid out, and step 10 belongs to 3.2.0. A record older than 3.1.0 lists one step for each version it missed, and they all run together.
     - **`planned_backup_path`** is where ATH saves its own backup, beside your record.
 
     Your ID, times, and folder will be different.
@@ -120,7 +127,9 @@ Follow it when the first line of `ath stats` shows a version older than 3.2.0. I
     Type the database ID 01a2711e-4c93-701f-939a-2e1e70b39137 to confirm migration:
     ```
 
-    Type or paste the ID from your preview, then press Enter. ATH makes its backup, checks it, and upgrades the record in one step. If anything fails, your record stays as it was. When it finishes, it prints:
+    Type or paste the ID from your preview, then press Enter. ATH makes its backup, checks it, and upgrades the record in one step. If anything fails, your record stays as it was.
+
+    When it finishes, it prints:
 
     ```text
     migrated SQL schema 9 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203614.825Z-1.sqlite
@@ -152,17 +161,17 @@ record ID                             revision  type                         sum
 01a2711e-d178-763b-9547-861342eaddc2         1  device_recording             altitude from 2026-06-14T13:01:00.000Z, 2 readings
 ```
 
-Each workout whose route moved has one more revision, written by ATH. Its earlier revision still holds the points, as history. [Recordings and routes](/guides/look/recordings-and-routes) shows how to read a route.
+ATH gives each workout whose route moved one more revision, a new saved version of the workout. Its earlier revision still holds the points, as history. [Recordings and routes](/guides/look/recordings-and-routes) shows how to read a route.
 
 Keep the backup file from `ath migrate` until you are sure everything works. It holds your health data, so delete it when you no longer need it.
 
 ## What can go wrong
 
-**`ath: Database SQL schema 9 must be upgraded to 10 before other commands can run. Run ath migrate.`** You updated ATH, but the record is not upgraded yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
+**`ath: Database SQL schema 9 must be upgraded to 10 before other commands can run. Run ath migrate.`** You updated ATH, but you have not upgraded the record yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
 
-**`ath: database metadata is invalid during export`.** The new ATH cannot export a record that is not upgraded yet. Upgrade the record first, then export. To back up before that, copy your training folder, with `athlete.ath.sqlite` and its `attachments` folder.
+**`ath: database metadata is invalid during export`.** The new ATH cannot export a record until you upgrade it. To back up before the upgrade, copy your training folder, with `athlete.ath.sqlite` and its `attachments` folder.
 
-**`ath: second confirmation is required in non-interactive use; pass --confirm-migration <database-id>`.** The command had no terminal to ask in, for example because an AI agent ran it. Run `ath migrate --yes` yourself in a terminal. Or, after you read the preview, add `--confirm-migration` and the ID.
+**`ath: second confirmation is required in non-interactive use; pass --confirm-migration …`**, followed by your database ID. The command had no terminal to ask in, for example because an AI agent ran it. Run `ath migrate --yes` yourself in a terminal, or add `--confirm-migration` and the ID after you read the preview.
 
 **`ath: second confirmation did not exactly match the database ID; nothing was migrated`.** The ID you typed is different from the one in the preview. Copy it from the `database_id` line and try again.
 

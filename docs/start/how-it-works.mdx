@@ -4,7 +4,9 @@ description: "How an ATH.FIT record keeps your training data: one file, a source
 keywords: ["how ATH works", "ATH record", "athlete.ath.sqlite", "two-tier wall", "data sources", "record history", "revisions", "data categories", "SQLite"]
 ---
 
-Your ATH.FIT record is one file that holds your training and recovery history. Every reading in it says which device or app it came from. What you report yourself is kept apart from what a device measured, and a change keeps the earlier value in the record's history.
+Your ATH.FIT record is one file that holds your training and recovery history. Every reading in it says which device or app it came from.
+
+ATH keeps what you report yourself apart from what a device measured. When a value changes, the earlier value stays in the record's history.
 
 This page uses the invented demo record that comes with the ATH source code. It belongs to "Demo Athlete", who did a CrossFit workout on 10 August 2026.
 
@@ -12,26 +14,26 @@ This page uses the invented demo record that comes with the ATH source code. It 
 
 Your record is a file called `athlete.ath.sqlite`, in a folder you choose, such as `my-training`. It is a [SQLite](/reference/help/glossary) database: a whole database stored in one file. The `ath` command reads and writes it, and nothing else needs to run.
 
-- **It stays on your computer.** ATH keeps no copy anywhere else. A copy leaves your computer only when you make one, share one, or let an AI agent read it.
-- **ATH does not encrypt it.** Anyone who can open the file can read your record. Turn on your computer's disk encryption, such as FileVault on a Mac or BitLocker on Windows.
+- **It stays on your computer.** ATH keeps no copy anywhere else. Data leaves only when you send a copy, share one, ask an AI model for a prediction, or let an AI agent read it.
+- **ATH does not encrypt it.** Anyone who can open the file can read your record. Turn on disk encryption, which locks your disk to your password: FileVault on a Mac, or BitLocker on Windows.
 - **You can move it.** [`ath export`](/cli/export) writes the whole record as JSON files, a plain text format other programs can read. Use it for a backup or to move to a new computer.
 
 ## Sources: every reading names its device
 
-A measured record always names its [source](/reference/help/glossary): the device or app that produced it, and the route it came by. ATH never mixes two sources into one number. Two devices that measure the same thing often give two different answers, and you need to know which answer is which.
+A measured record always names its [source](/reference/help/glossary): the device or app that produced it, and the way it reached ATH. ATH never mixes two sources into one number. Two devices that measure the same thing often give two different answers, and you need to know which answer is which.
 
 In the demo record, one workout and one result describe the same 23 minutes:
 
 | Record | Record type | What it holds | Source |
 | --- | --- | --- | --- |
-| The workout | `workout_session` | 10 August 2026, 23 minutes, average heart rate 168 bpm, and a part labeled "Fran" that lasted 300 seconds | A WHOOP 4.0 band, imported from a WHOOP export file |
+| The workout | `workout_session` | 10 August 2026, 23 minutes, average heart rate 168 beats per minute (bpm), and a part labeled "Fran" that lasted 300 seconds | A WHOOP 4.0 band, imported from a WHOOP export file |
 | The Fran result | `benchmark_result` | Fran in 5:00, Rx, linked to the workout above | Typed by hand, so it uses the manual source |
 
-Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups. Rx means the athlete did it as prescribed, with the standard weight.
+Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups. A thruster is a front squat that goes straight into pressing the bar overhead. Rx means the athlete did it as prescribed, with the standard weight.
 
 The workout and the result are separate records. A link from the result to the workout says the Fran happened inside that session.
 
-The same rule applies to everyday readings. An invented Apple Health export holds two resting heart rates for one morning. One is 51 bpm from an Apple Watch, and the other is 49 bpm from a WHOOP band.
+The same rule applies to everyday readings. An invented Apple Health export holds two resting heart rates, your heart rate at full rest, for one morning. One is 51 bpm from an Apple Watch, and the other is 49 bpm from a WHOOP band.
 
 ATH keeps both, each with its own source. It works out a separate baseline, the usual level, for each device.
 
@@ -61,7 +63,7 @@ Advice and calculations are a third kind of record. Each one names its author an
 
 Every record has an ID that never changes, and a [revision](/reference/help/glossary) number that goes up by one each time the record changes. The old value stays in the record's history.
 
-In the demo, WHOOP reported a [heart rate variability](/reference/help/glossary) (HRV) of 62 ms on 9 August 2026. HRV is the small change in time between heartbeats. WHOOP measures it as RMSSD, one of two common ways to measure HRV.
+In the demo, WHOOP reported a [heart rate variability](/reference/help/glossary) (HRV) of 62 milliseconds (ms) on 9 August 2026. HRV is the small change in time between heartbeats. WHOOP measures it as RMSSD, one of two common ways to measure HRV.
 
 A later import from WHOOP gave 64 ms for the same night. ATH kept both:
 
@@ -100,3 +102,7 @@ You always see your whole record. [Data categories](/reference/format/data-categ
 - [Share part of your record](/guides/share/share-part-of-your-record)
 - [Where your data lives](/guides/privacy/where-your-data-lives)
 - [Glossary](/reference/help/glossary)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

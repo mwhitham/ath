@@ -1,6 +1,6 @@
 ## What it does
 
-`ath key` keeps the keys that let ATH reach an AI gateway or Garmin. It reads and changes only your computer's password store, such as Keychain on a Mac, Credential Manager on Windows, or the secret service on Linux. It never reads or changes your record.
+`ath key` keeps the keys that let ATH.FIT reach Garmin or an AI [gateway](/reference/help/glossary), a service that passes requests to an AI model. It reads and changes only your computer's password store, such as Keychain on a Mac, Credential Manager on Windows, or the Secret Service on Linux. It never reads or changes your record.
 
 `ath key set` asks you to paste the key. Nothing shows on the screen while you paste, so nobody can read the key over your shoulder. Press Enter when you have pasted it.
 
@@ -14,4 +14,4 @@ Most people need no key, because an AI agent such as Claude Code brings its own 
 
 **`ath: no key was entered, so nothing was saved.`** You pressed Enter before you pasted. Run the command again, paste the key, then press Enter.
 
-**`ath: this computer has no password store we can use, so the key was not saved. …`.** This happens on Linux without the secret service. Install `secret-tool`, or set the key in `AI_GATEWAY_API_KEY` or `OPENROUTER_API_KEY`.
+**`ath: this computer has no password store we can use, so the key was not saved. …`.** This happens on Linux without the Secret Service. Install `secret-tool`, or set the key in `AI_GATEWAY_API_KEY` or `OPENROUTER_API_KEY`.

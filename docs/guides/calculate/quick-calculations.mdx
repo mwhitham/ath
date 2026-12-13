@@ -15,7 +15,7 @@ Each answer is worked out separately for each device. The command only reads you
 - Your record holds readings from a device over several days. See [Ways to add your data](/guides/add-data/ways-to-add-data).
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. It also holds invented readings from 25 November to 8 December 2026, from a WHOOP band and an Oura ring.
+The examples use a copy of the demo record, an invented athlete that comes with the ATH source code. The copy also holds invented readings from 25 November to 8 December 2026, from a WHOOP band and an Oura ring.
 
 In the commands, `01a27119-1197-…` is the WHOOP band and `01a27119-11df-…` is the Oura ring. Your IDs and numbers will be different.
 
@@ -23,7 +23,7 @@ In the commands, `01a27119-1197-…` is the WHOOP band and `01a27119-11df-…` i
 
 <Steps>
   <Step title="Choose what to calculate">
-    Type `ath calculate`, the calculation, then the quantity. A quantity is the thing measured, such as `hrv_rmssd` or `resting_heart_rate`. The six calculations are:
+    Type `ath calculate`, the calculation, then the quantity. A quantity is the thing measured, such as `hrv_rmssd` or `resting_heart_rate`. The six calculations over a range of days are:
 
     | Calculation | What it answers |
     | --- | --- |
@@ -33,6 +33,8 @@ In the commands, `01a27119-1197-…` is the WHOOP band and `01a27119-11df-…` i
     | `coverage` | Which days have a reading, and which are missing? |
     | `compare-sources` | How far apart are two devices that measure the same thing? |
     | `correlation` | Do two measurements move up and down together? |
+
+    `ath calculate` has two more: `workout-drift` for one workout, and `provider-period-summary` for a provider's own periods. Their [calculation skill pages](/reference/skills/index) explain them.
   </Step>
   <Step title="Run a baseline">
     A [baseline](/reference/help/glossary#b) is your normal value for one measurement. Add `--from` and `--to` to choose the days:
@@ -83,7 +85,7 @@ In the commands, `01a27119-1197-…` is the WHOOP band and `01a27119-11df-…` i
   <Step title="Read the result">
     The first lines say what ATH calculated, which method it used, how many readings it read, and from which sources. Then there is one block for each source.
 
-    `hrv_rmssd` is heart rate variability (HRV), the small changes in the time between heartbeats, measured as RMSSD. For the WHOOP band, the normal was 63.5 milliseconds (ms) over 14 days.
+    `hrv_rmssd` is heart rate variability (HRV), the small changes in the time between heartbeats, measured as RMSSD. RMSSD is one of two common ways to measure HRV. For the WHOOP band, the normal was 63.5 milliseconds (ms) over 14 days.
 
     The standard deviation, 4.4 ms, is how far a day usually sits from that normal. So you could say: "about 64 ms on the WHOOP band, usually within 4 ms."
 
@@ -117,7 +119,7 @@ sources: 01a27119-1197-7760-bfdd-ffd19c22e60f
 ]
 ```
 
-`--source` limits the calculation to one device. HRV on the WHOOP band rose by about 0.85 ms a day over 13 days.
+`--source` limits the calculation to one device. HRV on the WHOOP band rose by about 0.85 ms a day over 13 days. That change per day is the slope.
 
 The standard error, 0.20, says how unsure that slope is. A slope smaller than about twice its standard error is not clearly different from flat. Over a few days, a trend is mostly day-to-day noise.
 
@@ -232,13 +234,13 @@ That is why every result above has one block for each source.
 
 The same rule keeps other readings apart:
 
-- **RMSSD and SDNN.** These are two different ways to measure HRV. An Apple Watch reports SDNN, and WHOOP and Oura report RMSSD. ATH stores them as `hrv_sdnn` and `hrv_rmssd`, and a calculation reads only one of them. They never share an average.
+- **RMSSD and SDNN.** These are two different ways to measure HRV. An Apple Watch reports SDNN, and WHOOP and Oura report RMSSD. ATH stores them apart, as `hrv_sdnn` and `hrv_rmssd`, so a calculation reads only one and never averages them together.
 - **What you typed yourself.** A reading you logged by hand, such as `ath log RMSSD 61 ms`, is never mixed into these device calculations.
 - **Different kinds of temperature and distance.** Skin temperature and body temperature stay apart, and so do walking, cycling, and swimming distance.
 
 ## What can go wrong
 
-**`ath: Unknown quantity 'recovery'`.** Scores such as WHOOP recovery or Oura readiness are provider scores, not measurements. Add `--record-kind provider-score`, for example `ath calculate baseline recovery --record-kind provider-score`.
+**`ath: Unknown quantity 'recovery'. Known quantities: …`.** Scores such as WHOOP recovery or Oura readiness are provider scores, not measurements. A provider score is a number the company works out with its own formula. Add `--record-kind provider-score`, for example `ath calculate baseline recovery --record-kind provider-score`.
 
 **`ath: compare-sources needs --source and --compare-source`.** Give both source IDs. `ath stats` lists them.
 

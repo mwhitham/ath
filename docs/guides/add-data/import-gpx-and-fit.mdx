@@ -46,7 +46,7 @@ Choose the FIT file when an app offers both.
     ```
   </Step>
   <Step title="Preview the import">
-    Type `ath import`, then the path to the file:
+    Type `ath import`, then the path to the file. A path is the address of a file on your computer:
 
     ```bash
     ath import ~/Downloads/morning-run.gpx
@@ -63,7 +63,7 @@ Choose the FIT file when an app offers both.
 
     Here is what each line means:
 
-    - **understood** lists the parts of the file that ATH stored in its own named fields. Here that is the start and end, the name, heart rate, the route, and altitude.
+    - **understood** lists the parts of the file that ATH stored in its own fields. A field is one named value in a record. Here the fields are the start and end, the name, heart rate, the route, and altitude.
     - **kept under original names** lists fields ATH has no place for yet. It still keeps them, under the name the file used.
     - **left out** lines, when there are any, name what ATH did not store and why.
 
@@ -96,9 +96,11 @@ From a GPX file, ATH saves one workout. It keeps:
 - the heart rate, when the file has it;
 - the route, as a device recording of GPS positions. A device recording is a series of readings over time;
 - altitude and speed, each as its own device recording, when the file has them;
-- the kilometre splits and total climb, which ATH works out from the positions and altitude.
+- the kilometre splits and total climb, which ATH works out from the positions and altitude. A split is the time you took for one kilometre.
 
-A track point with no time is left out, and the preview counts it. From a FIT file, ATH keeps every reading, lap, and total, as described in [Import Garmin activity files](/guides/add-data/import-garmin).
+A track point is one position in the file. ATH leaves out a track point with no time, and the preview counts it in a **left out** line.
+
+From a FIT file, ATH keeps every reading, lap, and total, as described in [Import Garmin activity files](/guides/add-data/import-garmin).
 
 ATH reads every GPX and FIT file the way it reads Garmin's files. So the source in your record is named `garmin`, even for a file from another watch or app. Keep this in mind when you compare sources.
 

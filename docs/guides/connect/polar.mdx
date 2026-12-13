@@ -6,9 +6,9 @@ keywords: ["Polar", "Polar Flow", "Polar AccessLink", "AccessLink client", "Pola
 
 This guide connects Polar to your ATH.FIT record through Polar AccessLink, Polar's service for apps, using your own app. When you finish, [`ath pull polar`](/cli/pull) reads your exercises, sleep, Nightly Recharge, daily activity, cardio load, and the settings in your Polar account.
 
-Exercises come with heart rate samples, heart rate zones, and routes. The settings include your maximum heart rate, thresholds, weight, and VO2max, an estimate of the most oxygen your body can use.
+Exercises come with heart rate samples, heart rate zones, and routes. Heart rate zones are bands of heart rate, from a light effort to an all-out one. The settings include your maximum heart rate, your weight, and VO2 max, an estimate of the most oxygen your body can use.
 
-Nightly Recharge is Polar's overnight recovery check. It includes your heart rate variability (HRV), the small change in time from one heartbeat to the next.
+Nightly Recharge is Polar's overnight recovery check. It includes your heart rate variability (HRV), the small change in time from one heartbeat to the next. Cardio load is Polar's measure of how much strain your training put on your heart.
 
 Polar keeps only recent data for apps: 30 days of exercises and 28 days of sleep. Polar also gives an app only the exercises you upload after you connect it. So connect soon, then pull at least every few weeks.
 
@@ -131,7 +131,7 @@ google      not connected
 No key, token, or secret is printed.
 ```
 
-Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that end in `via polar_accesslink (connector)`, each with a count of records.
+Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that contain `via polar_accesslink (connector)`, each with a count of records.
 
 ## What can go wrong
 
@@ -143,7 +143,7 @@ Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that 
 
 **`ath: the sign-in was not finished in the browser in time. Nothing was saved`.** ATH waits 5 minutes for you to sign in. Run the same `ath connect` command again, and finish in the browser within 5 minutes.
 
-**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using the port ATH listens on. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
+**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using port 48120, the numbered channel ATH listens on for the browser. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
 
 **`ath: that address does not belong to this sign-in, so nothing was saved. Start again with ath connect`.** The browser came back from an older sign-in, such as a tab left open. Close the old tabs, and run the same `ath connect` command again.
 

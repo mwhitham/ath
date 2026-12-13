@@ -4,7 +4,7 @@ description: "What ATH.FIT does with your training data, who it is for, what is 
 keywords: ["ATH.FIT", "ATH", "Athletic Standard", "what is ATH", "training record", "open source fitness data", "local-first", "own your training data"]
 ---
 
-ATH.FIT keeps your training and recovery data in one file on your own computer. The file is your ATH record. A program called `ath` reads and writes it, and your AI agent can run `ath` for you.
+ATH.FIT keeps your training and recovery data in one file on your own computer, called your ATH record. A program called `ath` reads and writes it. Your AI agent, an AI assistant that can run commands on your computer, can run `ath` for you.
 
 ATH is short for Athletic Standard, the name of the open format the record follows. You see that name at the top of [`ath stats`](/cli/stats), next to the version of the format.
 
@@ -13,7 +13,7 @@ ATH is short for Athletic Standard, the name of the open format the record follo
 ATH has two parts: the record, a file called `athlete.ath.sqlite`, and the `ath` command. With them you can:
 
 - **Bring your data together.** Import files from Apple Health, WHOOP, Oura, Garmin, and Strava. Or connect Garmin, Polar, WHOOP, Withings, Ultrahuman, or Google Health and pull new data from them.
-- **Log what devices miss.** Type a result, such as `ath log Fran in 4:41 rx`, or how you feel, such as `ath log sore quads 4/5`.
+- **Log what devices miss.** Type a result, such as `ath log Fran in 4:41 rx` for the CrossFit benchmark workout Fran, done with the written weights (`rx`). Or type how you feel, such as `ath log sore quads 4/5`.
 - **Ask questions about it.** Your AI agent reads the record through `ath` and answers with the records it used.
 - **Run calculations you can check.** Each calculation states its method and the records it read. One example is the change in your heart rate variability ([HRV](/reference/help/glossary)), the small changes in the time between heartbeats.
 - **Share part of it.** A host, a server that keeps a copy, lets a coach read the parts you choose.
@@ -24,11 +24,15 @@ ATH has two parts: the record, a file called `athlete.ath.sqlite`, and the `ath`
 
 ### Not an app
 
-ATH has no screens, no account, and no server you must use. It is a file and a command that work without an internet connection. This keeps your record readable by any program, now and later, and other people can build apps on the same format.
+ATH has no screens, no account, and no server you must use. It is a file and a command that work without an internet connection.
+
+This keeps your record readable by any program, now and later. Other people can build apps on the same format.
 
 ### Not a coach
 
-The record and the `ath` command describe what your data shows. They never tell you how to train. Training advice comes only from a coaching skill you choose to install, such as the [CrossFit](/guides/ai/crossfit) or [HYROX](/guides/ai/hyrox) skill.
+The record and the `ath` command describe what your data shows. They never tell you how to train. Training advice comes only from a coaching skill you choose to install.
+
+A coaching skill is a folder of coaching instructions for your AI agent. ATH has two: [CrossFit](/guides/ai/crossfit), and [HYROX](/guides/ai/hyrox), an indoor fitness race of running and workout stations.
 
 When a coaching skill gives advice, ATH saves it as a record that names who wrote it and which of your records it used. You can always tell a device reading from an opinion about it.
 

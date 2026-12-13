@@ -2,7 +2,7 @@
 
 `ath erase` is for data you must not keep, such as private details you logged by mistake. It removes one record, every version of it, every record that depends on it, and their attached files. It leaves only a marker without values, so [`ath lookup`](/cli/lookup) can still answer `erased`.
 
-**Erasing cannot be undone.** No command brings an erased record back, and ATH keeps no copy of it.
+**Erasing cannot be undone.** No command brings an erased record back, and ATH.FIT keeps no copy of it.
 
 Copies made before you erase still hold the data. These include backups of your training folder, packages from [`ath export`](/cli/export), and copies on another computer or with a coach. Delete or replace those too.
 
@@ -10,7 +10,7 @@ For a mistake or a duplicate, [`ath delete`](/cli/delete) is safer: it hides the
 
 ## What can go wrong
 
-**`ath: second confirmation is required in non-interactive use; pass --confirm-erasure …`.** A script or an agent ran the command with `--yes` only. Add `--confirm-erasure` with the record ID. Nothing was erased.
+**`ath: second confirmation is required in non-interactive use; pass --confirm-erasure …`.** A script or an agent ran the command with `--yes` only. Add `--confirm-erasure` with the record ID. ATH erased nothing.
 
 **`ath: second confirmation did not exactly match the record ID; nothing was erased`.** The ID you typed or passed does not match. Copy it again, with every character.
 

@@ -10,7 +10,7 @@ Set up a schedule once a provider works with a pull by hand. [Pull new data on a
 
 **`ath: Polar is not connected. Run ath connect polar first`.** Connect the provider with [`ath connect`](/cli/connect) before you put it on a schedule.
 
-**`scheduled pulls of Polar are already on for …. Switch them off with ath sync off polar`.** That schedule is already on, so ATH changed nothing.
+**`scheduled pulls of Polar are already on for …. Switch them off with ath sync off polar`.** That schedule is already on, so ATH.FIT changed nothing.
 
 **`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** An AI agent or a script ran `ath sync on`, and nobody could answer its question. Run it yourself in a terminal.
 
@@ -18,4 +18,4 @@ Set up a schedule once a provider works with a pull by hand. [Pull new data on a
 
 **Scheduled pulls stop after you move or rename your training folder.** The entry still points at the old path. Run `ath sync off` for the provider, then `ath sync on` from the new folder.
 
-**Scheduled pulls stop, and `ath connect status` shows `sign in again: run ath connect google`.** The provider ended your sign-in. Google does this every 7 days for an app in testing mode. Run the command it shows, and the schedule works again.
+**Scheduled pulls stop, and `ath connect status` shows `sign in again: run ath connect google`.** The provider ended your sign-in. Google signs out every app it has not reviewed, such as your own, every 7 days. Run the command it shows, and the schedule works again.

@@ -9,7 +9,9 @@ This guide copies the data from your Oura export into your ATH.FIT record. When 
 
 ATH shows you what it will add before it writes anything. Nothing in your record changes until you confirm. The import takes a few minutes once you have the file, but Oura can take up to 10 days to prepare it.
 
-ATH cannot connect to Oura to get new data by itself. Oura's developer terms ban giving its data to an AI model, even when you agree, and ATH is built to be read by AI agents. [Ways to add your data](/guides/add-data/ways-to-add-data) explains more.
+ATH cannot connect to Oura to get new data by itself. Oura's developer terms ban giving its data to an AI model, even when you agree. ATH exists so that AI agents can read your record.
+
+[Ways to add your data](/guides/add-data/ways-to-add-data) explains more.
 
 ## Before you start
 
@@ -44,13 +46,15 @@ ATH cannot connect to Oura to get new data by itself. Oura's developer terms ban
     ```
   </Step>
   <Step title="Preview the import">
-    Type `ath import`, then the path to the file:
+    Type `ath import`, then the path to the file. A path is the address of a file on your computer:
 
     ```bash
     ath import ~/Downloads/oura-export.zip
     ```
 
-    You can also pass the unzipped folder, or one CSV file from it. ATH reads the export and prints a preview. With the invented export used for this guide, it prints:
+    You can also pass the unzipped folder, or one comma-separated values (CSV) file from it. A CSV file is a table saved as plain text.
+
+    ATH reads the export and prints a preview. With the invented export used for this guide, it prints:
 
     ```text
     Oura export preview
@@ -102,16 +106,23 @@ ATH cannot connect to Oura to get new data by itself. Oura's developer terms ban
 
 ## What ATH keeps and what it leaves out
 
-Oura's current export has one CSV file for each kind of data. A CSV file, short for comma-separated values, is a table saved as plain text. ATH also reads the CSV files from Oura's older exports.
+Oura's current export has one CSV file for each kind of data. ATH also reads the CSV files from Oura's older exports.
 
 ATH keeps:
 
-- **Each sleep**, with time asleep, time in bed, and deep, REM (rapid eye movement), light, and awake time.
+- **Each sleep**, with time asleep, time in bed, and deep, rapid eye movement (REM), light, and awake time.
 - **Overnight readings**: heart rate variability, breathing rate, and your lowest heart rate of the night, which ATH stores as resting heart rate. Heart rate variability (HRV) is the small change in time between heartbeats. Oura says it measures HRV as RMSSD, one common way to measure it, so ATH stores it as RMSSD.
 - **Other readings**: the night's average blood oxygen, VO2 max, and how far your body temperature was from your usual. VO2 max is an estimate of how much oxygen your body can use during hard exercise.
 - **Oura's scores**: readiness and sleep, with the parts Oura calls contributors. These are numbers Oura calculates its own way, so ATH keeps them as Oura's scores, apart from what the ring measured.
 
-ATH leaves out cardiovascular age, resilience, the breathing disturbance index, and activity totals such as steps and calories. The preview lists everything it leaves out, so nothing is dropped without a line.
+ATH leaves out:
+
+- cardiovascular age, Oura's estimate of how old your heart and blood vessels seem;
+- resilience, Oura's score for how well you recover from stress;
+- the breathing disturbance index, Oura's measure of how often your breathing was disturbed in sleep;
+- activity totals, such as steps and calories.
+
+The preview lists everything ATH leaves out, with one line for each reason.
 
 In the invented export, ATH also leaves out the rows of `heartrate.csv` and `temperature.csv`. Those rows have no day that ATH can place them on.
 
@@ -146,7 +157,7 @@ This is a shortened copy. The long codes are record IDs, and yours will be diffe
 
 ## What can go wrong
 
-**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
 
 **`ath: oura-export.zip is a zip, but not one we recognize`.** The zip file holds no CSV file that ATH knows as Oura's. Check that you downloaded the export from the Membership Hub, not another file.
 

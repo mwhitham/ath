@@ -1,14 +1,16 @@
 ## What it does
 
-`ath series` reads the frequent readings in your record, such as heart rate through the day. By default, it prints one row per day for each source, with the number of readings and their mean, lowest, and highest values. It changes nothing.
+`ath series` reads the frequent readings in your record, such as heart rate through the day. By default, it prints one row per day for each source, with the number of readings and their average (mean), lowest, and highest values. It changes nothing.
 
-The first line of the output names the unit and the time zone that set the days. Readings from two sources stay in separate rows, and ATH never combines them.
+The first line of the output names the unit and the time zone that set the days. Readings from two [sources](/reference/help/glossary) stay in separate rows, and ATH.FIT never combines them.
 
-Single readings, such as heart rate variability (HRV) each night or resting heart rate, are not series. Read those with [`ath calculate`](/cli/calculate). The guide [Read daily summaries and samples](/guides/look/daily-summaries) shows both.
+Single readings are not series. Examples are resting heart rate, and nightly heart rate variability (HRV), the small changes in the time between heartbeats. Read those with [`ath calculate`](/cli/calculate).
+
+The guide [Read daily summaries and samples](/guides/look/daily-summaries) shows both.
 
 ## What can go wrong
 
-**`ath: unknown quantity 'hrv_rmssd'. Known quantities: …`.** That reading is not a series. ATH stores HRV measured as RMSSD as single readings, so read it with [`ath calculate`](/cli/calculate). The message lists every series name.
+**`ath: unknown quantity 'hrv_rmssd'. Known quantities: …`.** That reading is not a series. ATH stores RMSSD, one of two common ways to measure HRV, as single readings, so read it with [`ath calculate`](/cli/calculate). The message lists every series name.
 
 **``ath: no heart_rate samples matched. Run `ath stats` to see the recorded series.``** Your record has no readings of that kind in the days you chose. Check the dates, or leave out `--from` and `--to`.
 
@@ -18,4 +20,4 @@ Single readings, such as heart rate variability (HRV) each night or resting hear
 
 **`ath: 'Mars/Olympus' is not an IANA timezone such as America/Chicago`.** Use a time zone name in the form Region/City, such as `Europe/London`.
 
-**`result reached --limit; narrow the time range or raise the limit`.** ATH stopped at the most readings it reads at once. Choose fewer days with `--from` and `--to`, or raise the limit, such as `--limit 50000`.
+**`result reached --limit; narrow the time range or raise the limit`.** ATH stopped at the limit, which is 10,000 readings unless you set `--limit`. Choose fewer days with `--from` and `--to`, or raise the limit, such as `--limit 50000`.

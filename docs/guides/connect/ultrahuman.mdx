@@ -6,7 +6,7 @@ keywords: ["Ultrahuman", "Ultrahuman Ring", "Ultrahuman Ring AIR", "Ultrahuman A
 
 This guide connects your Ultrahuman Ring to your ATH.FIT record with your own Ultrahuman developer app. When you finish, [`ath pull ultrahuman`](/cli/pull) reads your daily ring data: sleep, heart rate, heart rate variability, temperature, steps, and Ultrahuman's scores.
 
-Heart rate variability (HRV) is the small change in time from one heartbeat to the next. Ultrahuman's scores include its recovery index and movement index. ATH keeps each score under Ultrahuman's own name, because no other device works it out the same way.
+Heart rate variability (HRV) is the small change in time from one heartbeat to the next. Ultrahuman's scores include its recovery index and movement index, its own measures of how rested and how active you are. ATH keeps each score under Ultrahuman's own name, because no other device works it out the same way.
 
 Connecting reads no data, and the first pull shows a preview before it writes anything. Most people finish in about 15 minutes.
 
@@ -32,7 +32,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
        ```
 
        The redirect address is where Ultrahuman sends your browser after you sign in. This one points at ATH on your own computer. [How connections work](/guides/connect/how-connections-work) explains why.
-    4. Choose the scopes `ring_data` and `profile`. A scope is one kind of data your app may read.
+    4. Choose two scopes, the kinds of data your app may read: `ring_data` and `profile`.
     5. Create the app.
     6. Copy the client ID and the client secret. The client secret works like a password for your app, so keep it private.
   </Step>
@@ -127,7 +127,7 @@ google      not connected
 No key, token, or secret is printed.
 ```
 
-Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that end in `via ultrahuman_api (connector)`, each with a count of records.
+Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that contain `via ultrahuman_api (connector)`, each with a count of records.
 
 ## What can go wrong
 
@@ -139,7 +139,7 @@ Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that 
 
 **`ath: the sign-in was not finished in the browser in time. Nothing was saved`.** ATH waits 5 minutes for you to sign in. Run the same `ath connect` command again, and finish in the browser within 5 minutes.
 
-**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using the port ATH listens on. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
+**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using port 48120, the numbered channel ATH listens on for the browser. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
 
 ## Next steps
 

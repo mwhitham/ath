@@ -2,19 +2,19 @@
 
 `ath export` writes a complete copy of your record into a new folder, called a package, which [`ath import`](/cli/import) can restore. It reads your record and the `attachments` folder beside it, and changes neither. Use it before a big change, before you move to a new computer, and on a regular schedule as your backup.
 
-The package holds `athlete.ath.json`, `export-manifest.json`, and folders for frequent readings, device recordings, and attached files. These are plain JSON files, not locked with a password, so keep the package somewhere private.
+The package holds `athlete.ath.json`, `export-manifest.json`, and folders for frequent readings, device recordings, and attached files. These are plain [JSON](/reference/help/glossary) files, a text format that any program can read. They have no password, so keep the package somewhere private.
 
 [Back up your record](/guides/back-up/back-up-your-record) walks through a backup and a restore. [Share part of your record](/guides/share/share-part-of-your-record) walks through `--share`.
 
 ## What can go wrong
 
-**`ath: export directory already exists: …`.** ATH never writes into a folder that already exists. Choose a new name, such as one with today's date: `ath export ./backup-2026-12-08`.
+**`ath: export directory already exists: …`.** ATH.FIT never writes into a folder that already exists. Choose a new name, such as one with today's date: `ath export ./backup-2026-12-08`.
 
 **`ath: No such file or directory (os error 2)`.** The new folder would sit inside a folder that does not exist yet. Create that folder first, such as with `mkdir ~/ath-backups`.
 
 **`ath: attachment file is missing: …`.** A file attached to one of your records is gone from the `attachments` folder. Put it back, from an older backup if you have one, then export again. [`ath check`](/cli/check) lists every missing file.
 
-**`ath: record: Invalid ISO datetime`.** The time after `--exported-at` is not in the form ATH needs. Write the full UTC time with milliseconds and a `Z`, such as `2026-12-08T09:00:00.000Z`.
+**`ath: record: Invalid ISO datetime`.** The time after `--exported-at` is not in the form ATH needs. Write the full time in Coordinated Universal Time (UTC), with milliseconds and a `Z`, such as `2026-12-08T09:00:00.000Z`.
 
 **`ath: cannot read the access file …: No such file or directory (os error 2)`.** The path after `--share` is wrong. Check the name and the folder of your access file.
 

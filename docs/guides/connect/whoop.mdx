@@ -6,7 +6,9 @@ keywords: ["WHOOP", "WHOOP API", "WHOOP developer dashboard", "WHOOP sync", "ath
 
 This guide connects WHOOP to your ATH.FIT record with your own WHOOP developer app. When you finish, [`ath pull whoop`](/cli/pull) reads your recovery, sleep and naps, day strain, workouts, and body measurements.
 
-Recovery comes with its score, resting heart rate, heart rate variability (HRV), blood oxygen, and skin temperature. HRV is the small change in time from one heartbeat to the next. Strain is WHOOP's score for how hard a day or a workout was.
+Recovery is WHOOP's daily score for how ready your body is. It comes with your resting heart rate, heart rate variability (HRV), blood oxygen, and skin temperature.
+
+HRV is the small change in time from one heartbeat to the next. Strain is WHOOP's score for how hard a day or a workout was.
 
 Connecting reads no data, and the first pull shows a preview before it writes anything. Most people finish in about 15 minutes.
 
@@ -26,13 +28,13 @@ Connecting reads no data, and the first pull shows a preview before it writes an
     1. Go to [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com) and sign in with your WHOOP account.
     2. If WHOOP asks you to create a team first, select **Get Started**, type any name, and select **Create Team**.
     3. Start a new app. Any name works, such as `My ATH record`.
-    4. Under scopes, tick these five. A scope is one kind of data your app may read.
+    4. Under scopes, tick these five scopes, the kinds of data your app may read:
        - `read:recovery`
        - `read:cycles`
        - `read:workout`
        - `read:sleep`
        - `read:body_measurement`
-    5. Under redirect URIs, add this address, exactly as written:
+    5. Under redirect URIs, WHOOP's name for redirect addresses, add this address, exactly as written:
 
        ```text
        http://127.0.0.1:48120/callback
@@ -139,25 +141,25 @@ google      not connected
 No key, token, or secret is printed.
 ```
 
-Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that end in `via whoop_api (connector)`, each with a count of records.
+Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that contain `via whoop_api (connector)`, each with a count of records.
 
 ## What can go wrong
 
 **`ath: name your own WHOOP app's client ID with --client-id`.** You left out `--client-id`. Copy the client ID from your app on the WHOOP Developer Dashboard, and run the command again with it.
 
-**WHOOP's page says the redirect address is wrong.** The redirect URI in your app must match ATH's exactly. Open your app on the dashboard, and check that it reads `http://127.0.0.1:48120/callback`, with no space before or after it.
+**WHOOP's page says the redirect address is wrong.** The redirect address in your app must match ATH's exactly. Open your app on the dashboard, and check that it reads `http://127.0.0.1:48120/callback`, with no space before or after it.
 
 **`ath: the provider did not finish the sign-in (access_denied). Nothing was saved`.** You chose not to allow access on WHOOP's page. Run the same `ath connect` command again, and allow access.
 
 **`ath: the sign-in was not finished in the browser in time. Nothing was saved`.** ATH waits 5 minutes for you to sign in. Run the same `ath connect` command again, and finish in the browser within 5 minutes.
 
-**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using the port ATH listens on. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
+**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using port 48120, the numbered channel ATH listens on for the browser. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
 
 ## Next steps
 
 - [Pull new data](/guides/connect/pull-new-data) whenever you want what is new.
 - [Pull on a schedule](/guides/connect/pull-on-a-schedule), so your computer reads WHOOP every 6 hours.
-- For your journal answers, which WHOOP does not give to apps, [import your WHOOP export](/guides/add-data/import-whoop).
+- For your journal answers, the daily questions you answer in the WHOOP app, [import your WHOOP export](/guides/add-data/import-whoop). WHOOP does not give them to apps.
 
 <Note>
   ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.

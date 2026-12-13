@@ -1,7 +1,7 @@
 ---
 title: "What each provider gives you"
 sidebarTitle: "What each provider gives"
-description: "For each provider, the data that reaches your ATH record from its export file and from a live connection, and what stays out."
+description: "For each provider, the data that reaches your ATH.FIT record from its export file and from a live connection, and what stays out."
 keywords: ["providers", "export file", "live connection", "Apple Health", "Garmin", "WHOOP", "Oura", "Strava", "Polar", "Withings", "Ultrahuman", "Google Health", "Fitbit", "COROS", "Suunto"]
 ---
 
@@ -14,13 +14,13 @@ There are two ways to bring a provider's data in:
 
 A few words come up often below:
 
-- **Heart rate variability (HRV)** is the small change in the time between heartbeats. RMSSD and SDNN are two different ways to measure it. ATH stores each under its own name and never mixes them.
+- **Heart rate variability (HRV)** is the small change in the time between heartbeats. [RMSSD](/reference/help/glossary) and [SDNN](/reference/help/glossary) are two different ways to measure it. ATH stores each under its own name and never mixes them.
 - A **provider score** is a provider's own score, such as WHOOP's recovery or Oura's readiness. ATH keeps it under the provider's name.
 - A **device recording** is every reading of one thing, such as heart rate or power, second by second through a workout.
 - An **intensity reference** is a value that training is measured against, such as the maximum heart rate your watch uses for its zones.
-- **VO2max** is the most oxygen your body can use during hard exercise. Devices estimate it from your heart rate and pace.
+- **VO2 max** is the most oxygen your body can use during hard exercise. Devices estimate it from your heart rate and pace.
 
-Data you typed into a provider's app, such as your weight, is labeled as entered by hand, not as measured by the device.
+ATH labels data you typed into a provider's app, such as your weight, as entered by hand, not as measured by the device.
 
 ## Providers with a file and a connection
 
@@ -50,21 +50,21 @@ WHOOP's journal answers are your words, not measurements, so ATH stores them as 
 
 | Path | What arrives in your record |
 | --- | --- |
-| Export file: `export.zip` from the Health app | Workouts with laps, routes, kilometre splits, and climb. Heart rate, HRV as SDNN, breathing rate, blood oxygen, steps, energy, distances, and running form readings through the day. Resting heart rate, walking heart rate, heart rate recovery, weight, body fat, height, VO2max, and temperatures. Blood pressure. Sleep stages, joined into nights. Activity ring totals. |
+| Export file: `export.zip` from the Health app | Workouts with laps, routes, kilometre splits, and climb. Heart rate, HRV as SDNN, breathing rate, blood oxygen, steps, energy, distances, and running form readings through the day. Resting heart rate, walking heart rate, heart rate recovery, weight, body fat, height, VO2 max, and temperatures. Blood pressure. Sleep stages, joined into nights. Activity ring totals. |
 | Live connection | None. The data lives only on the iPhone. |
 
-ATH also works out HRV as RMSSD from the beat-to-beat times under each SDNN reading, and marks it as calculated on import. An ECG (electrocardiogram) recording in normal rhythm gives beat times and an RMSSD, under its own source.
+ATH also works out HRV as RMSSD from the beat-to-beat times under each SDNN reading, and marks it as calculated on import. An electrocardiogram (ECG) is a recording of the heart's electrical rhythm that some watches take. An ECG in normal rhythm gives beat times and an RMSSD, under its own source.
 
-Apple Health also holds data that other apps wrote into it, such as Oura or a Withings scale. Each one stays a separate source. Clinical records, and Apple data types ATH has no place for, are skipped and listed in the preview. See [Import Apple Health](/guides/add-data/import-apple-health).
+Apple Health also holds data that other apps wrote into it, such as Oura or a Withings scale, and each one stays a separate source. ATH skips clinical records, and Apple data types it has no place for, and lists them in the preview. See [Import Apple Health](/guides/add-data/import-apple-health).
 
 ### Oura
 
 | Path | What arrives in your record |
 | --- | --- |
-| Export file from the Membership Hub | Sleep with stage times, time in bed, and efficiency. HRV as RMSSD, resting heart rate, breathing rate, blood oxygen, VO2max, and temperature change from normal. The readiness, sleep, and activity scores, from 0 to 100, with the readiness and sleep contributors. |
+| Export file from the Membership Hub | Sleep with stage times, time in bed, and efficiency. HRV as RMSSD, resting heart rate, breathing rate, blood oxygen, VO2 max, and temperature change from normal. The readiness, sleep, and activity scores, from 0 to 100, with the readiness and sleep contributors. |
 | Live connection | None. Oura's developer terms do not allow it. |
 
-Oura's activity columns, breathing disturbance, cardiovascular age, and daily resilience are not stored. The preview counts each one, so nothing is left out without a note. See [Import Oura](/guides/add-data/import-oura).
+ATH does not store Oura's activity columns, breathing disturbance, cardiovascular age, or daily resilience. The preview counts each one, so nothing is left out without a note. See [Import Oura](/guides/add-data/import-oura).
 
 ### Strava
 
@@ -91,7 +91,7 @@ See [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit).
 | Export file: JSON, read with a mapping file | Open Wearables: sleep, workouts, and readings over time, such as HRV and resting heart rate. Junction: sleep only. |
 | Live connection | None. |
 
-A mapping file is a short text file that says where each field in another app's file goes in your record. See [Import other apps](/guides/add-data/import-other-apps).
+JSON is a common text format for data. A mapping file is a short text file that says where each field in another app's file goes in your record. See [Import other apps](/guides/add-data/import-other-apps).
 
 ## Providers with a connection only
 
@@ -101,7 +101,7 @@ ATH has no reader for these providers' own export files. If a provider's app let
 
 | Path | What arrives in your record |
 | --- | --- |
-| Live connection | Workouts with second-by-second heart rate, speed, cadence, altitude, power, temperature, distance, and the route. Sleep with its stages, the sleep score, and sleep charge. Nightly Recharge: HRV as RMSSD, breathing rate, and Polar's recharge scores. Daily activity and cardio load. The maximum heart rate setting, VO2max, and the weight and height you typed in. |
+| Live connection | Workouts with second-by-second heart rate, speed, cadence (steps or pedal turns per minute), altitude, power, temperature, distance, and the route. Sleep with its stages, the sleep score, and sleep charge. Nightly Recharge: HRV as RMSSD, breathing rate, and Polar's recharge scores. Daily activity and cardio load. The maximum heart rate setting, VO2 max, and the weight and height you typed in. |
 
 Polar keeps only the last 30 days of workouts and 28 days of sleep for a connection, so pull at least every few weeks. Polar's aerobic and anaerobic threshold settings name no sport, so ATH leaves them out and says so in the preview. See [Connect Polar](/guides/connect/polar).
 
@@ -109,7 +109,7 @@ Polar keeps only the last 30 days of workouts and 28 days of sleep for a connect
 
 | Path | What arrives in your record |
 | --- | --- |
-| Live connection | Weight, height, lean mass, body fat, blood pressure, blood oxygen, temperature, and VO2max. Daily activity. Sleep with its stages and the sleep score. Overnight HRV as both RMSSD and SDNN. Workouts, without routes. |
+| Live connection | Weight, height, lean mass, body fat, blood pressure, blood oxygen, temperature, and VO2 max. Daily activity. Sleep with its stages and the sleep score. Overnight HRV as both RMSSD and SDNN. Workouts, without routes. |
 
 See [Connect Withings](/guides/connect/withings).
 
@@ -117,7 +117,7 @@ See [Connect Withings](/guides/connect/withings).
 
 | Path | What arrives in your record |
 | --- | --- |
-| Live connection | Sleep with its stages and time in bed. HRV as RMSSD. Heart rate and steps through the day. Skin temperature, resting heart rate during sleep, VO2max, and temperature change from normal. Ultrahuman's recovery index, movement index, and metabolic score. Active minutes. |
+| Live connection | Sleep with its stages and time in bed. HRV as RMSSD. Heart rate and steps through the day. Skin temperature, resting heart rate during sleep, VO2 max, and temperature change from normal. Ultrahuman's recovery index, movement index, and metabolic score. Active minutes. |
 
 Ultrahuman gives no workouts. See [Connect Ultrahuman](/guides/connect/ultrahuman).
 
@@ -125,18 +125,18 @@ Ultrahuman gives no workouts. See [Connect Ultrahuman](/guides/connect/ultrahuma
 
 | Path | What arrives in your record |
 | --- | --- |
-| Live connection | Daily steps and distance. Daily resting heart rate and HRV. HRV readings as RMSSD or SDNN. Breathing rate, blood oxygen, temperature during sleep, VO2max, weight, and body fat. Sleep with its stages. Workouts, without routes. |
+| Live connection | Daily steps and distance. Daily resting heart rate and HRV. HRV readings as RMSSD or SDNN. Breathing rate, blood oxygen, temperature during sleep, VO2 max, weight, and body fat. Sleep with its stages. Workouts, without routes. |
 
-Google Health replaced the Fitbit Web API, which Google turned off on 2 November 2026. See [Connect Google Health](/guides/connect/google-health).
+Google Health replaced Fitbit's old service for apps, which Fitbit shut on 2 November 2026. See [Connect Google Health](/guides/connect/google-health).
 
 ## Providers ATH cannot read
 
 | Provider | Why |
 | --- | --- |
-| Health Connect, on Android | The data lives only on the phone. It has no cloud API and no export file ATH reads. |
+| Health Connect, on Android | The data lives only on the phone. It has no online service and no export file ATH reads. |
 | Samsung Health | The data lives only on the phone. |
 
-An API (application programming interface) is the way a program asks a provider for data over the internet. [Which providers sync](/reference/providers/sync) lists every provider's connection, and why some have none.
+[Which providers sync](/reference/providers/sync) lists every provider's connection, and why some have none.
 
 ## Related pages
 

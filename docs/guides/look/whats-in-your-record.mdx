@@ -110,9 +110,9 @@ ATH never averages two devices together. Two devices that measure the same thing
 
 **Sample series.** A sample series is a run of many readings, such as heart rate every few minutes. Read one back with [`ath series`](/cli/series). See [Read daily summaries and samples](/guides/look/daily-summaries).
 
-**Benchmarks and predictions.** A benchmark is a fixed workout you repeat to test your fitness. Fran is one: 21, 15, and 9 repetitions of thrusters and pull-ups, for time.
+**Benchmarks and predictions.** A benchmark is a fixed workout you repeat to test your fitness. Fran is one: 21, 15, and 9 repetitions of thrusters and pull-ups, done as fast as you can. A thruster is a front squat that flows into an overhead press.
 
-The last lines count benchmark results, predictions, and grades. Predictions are counted by the agent and model that made them, so you can see whose predictions you have.
+The last lines count benchmark results, predictions, and grades. ATH counts predictions by the agent and model that made them, so you can see whose predictions you have.
 
 ## Give the summary to your agent
 
@@ -142,7 +142,7 @@ This is a shortened copy. The rest holds the same counts, sources, baselines, an
 
 ## What can go wrong
 
-**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** The folder you are in has no record. Move into your training folder with `cd`. To read a record somewhere else, name it: `ath stats ~/training/athlete.ath.sqlite`.
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** The folder you are in has no record. Move into your training folder with `cd`. To read a record somewhere else, name it: `ath stats ~/training/athlete.ath.sqlite`.
 
 **`ath: warning: Sensitive athlete data path is readable by other local users`.** Other accounts on this computer can open your training folder. On a Mac or Linux, make the folder private to you with `chmod 700 ~/my-training`. The summary still prints.
 

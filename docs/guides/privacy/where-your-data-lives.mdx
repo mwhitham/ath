@@ -20,7 +20,7 @@ ATH keeps your record and a few working files in the folder where you ran [`ath 
 | `athlete.ath.sqlite.migration-backup.<time>.sqlite` | A full copy of your record from before an upgrade. | After [`ath migrate`](/cli/migrate) |
 | `athlete.ath.sqlite.repair-backup.<time>.sqlite` | A full copy of your record from before a repair. | After [`ath repair`](/cli/repair) |
 | `athlete.ath.sqlite.import-conflicts.json` | Records in a backup that disagree with your record, waiting for your choice. | When an import finds conflicts |
-| `athlete.ath.sqlite.host.json` | The host's address and how far the last sync got. It holds no password. | After [`ath host connect`](/cli/host) |
+| `athlete.ath.sqlite.host.json` | The address of your host, a server that shares your record, and how far the last sync got. It holds no password. | After [`ath host connect`](/cli/host) |
 | `held/` | Records changed both here and on the host, waiting for your choice. | When a sync finds one |
 | `athlete.ath.model` | The name of your usual model for predictions. It holds no key. | After [`ath models --default`](/cli/models) |
 | `backtest-<time>.json` | A report from a prediction test. | After [`ath backtest`](/cli/backtest) |
@@ -32,9 +32,11 @@ The backup files from an upgrade or a repair are complete copies of your health 
 
 A few things live elsewhere on your computer, because they belong to the computer, not to the record:
 
-- **Keys and sign-ins** go in the computer's password store: Keychain on a Mac, Credential Manager on Windows, and the Secret Service on Linux. This covers model gateway keys, provider sign-ins, your Garmin key, and your host sign-in. The operating system encrypts them. If there is no password store, ATH refuses to save a key rather than write it to a file.
+- **Keys and sign-ins** go in the computer's password store: Keychain on a Mac, Credential Manager on Windows, and the Secret Service on Linux. This covers keys for AI model gateways, sign-ins to providers such as Polar, your Garmin key, and your host sign-in. The operating system encrypts them.
 - **Scheduled pulls** are entries in the computer's own scheduler. On a Mac that is a file in `~/Library/LaunchAgents`, on Linux a timer in `~/.config/systemd/user`, and on Windows a Task Scheduler task. Each entry holds the provider name and the path to your record, not your data.
 - **A lock file** sits in the system's temporary folder while ATH refreshes a provider sign-in, so two pulls never refresh it at once. It holds no data.
+
+If a computer has no password store, ATH refuses to save a key rather than write it to a file.
 
 ## Copies you make
 
@@ -49,7 +51,7 @@ Your data is also wherever you put a copy:
 
 ATH does not encrypt your record, so anyone who can open the file can read your health data.
 
-Turn on your computer's disk encryption, such as FileVault on a Mac or BitLocker on Windows. Then a lost or stolen computer does not expose your record.
+Turn on disk encryption, which locks your disk to your password: FileVault on a Mac, or BitLocker on Windows. Then a lost or stolen computer does not expose your record.
 
 On a Mac or Linux, ATH makes its files readable only by you. If other accounts on the computer can open your record or its folder, ATH warns you each time it opens the record:
 

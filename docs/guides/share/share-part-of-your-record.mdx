@@ -62,7 +62,7 @@ You list what to share in an access file. It names data categories, the kinds of
       it holds only what the access file allows, and it cannot be imported as a record
     ```
 
-    This example used an invented record with 30 current records, so the copy holds 13 of them. One of the 30 is a soreness rating logged with `ath log sore quads after wall balls 4/5`. Your numbers will be different.
+    This example used the demo record, an invented athlete, plus a soreness rating logged with `ath log sore quads after wall balls 4/5`. That makes 30 current records, and the copy holds 13 of them. Your numbers will be different.
   </Step>
   <Step title="Send the file">
     The new folder holds one file, `shared-copy.json`. Send that file to your coach by email, a file-sharing link, or a USB drive.
@@ -134,11 +134,11 @@ The `access` part repeats your access file, so your coach can see what you chose
 
 **`ath: workout_streams has no summary level`.** That category has no level by that name. [Data categories](/reference/format/data-categories/index) shows the levels each category has.
 
-**`ath: the access file is not an access description: permissions.0.category: Invalid option: …`.** A category name is misspelled. The message lists every valid name. `permissions.0` means the first entry in the list.
+**`ath: the access file is not an access description: permissions.0.category: Invalid option: …`.** A category name has a spelling mistake. The message lists every valid name. `permissions.0` means the first entry in the list.
 
 **`ath: the access file is not JSON: …`.** A comma, quote mark, or bracket is missing or extra. Compare your file with the example, character by character.
 
-**`ath: this is a shared copy made with ath export --share …`.** You tried to import a shared copy. It cannot become a record. Import a backup instead.
+**``ath: this is a shared copy made with `ath export --share`. It holds only what one person may see, so it cannot be imported as a record``.** You tried to import a shared copy. It cannot become a record. Import a backup instead.
 
 ## Next steps
 

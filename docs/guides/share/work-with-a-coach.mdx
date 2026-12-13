@@ -103,7 +103,7 @@ Your coach can add these records, in each category where you gave them permissio
 - coaching notes
 - training plans and planned sessions, and approvals of plans
 - events, such as a race
-- intensity references, such as a threshold power for the bike
+- intensity references, the values your training is measured against, such as your threshold power on the bike
 
 Your coach can change or withdraw only what they wrote, and every version stays in your record. Your coach cannot write measured data, write or change your own reports, or delete anything.
 
@@ -138,7 +138,7 @@ Here the coach added one note and a plan with one session. [`ath records show`](
 
 ## What can go wrong
 
-**`record … changed here and on the host. It stays as it is here and is not sent.`** You changed one record on your computer, and someone changed it on the host before you synced. ATH holds that record until you choose, and syncs everything else.
+**`record … changed here and on the host. It stays as it is here and is not sent. Choose with ath host resolve … --keep host, or --keep mine`.** You changed one record on your computer, and someone changed it on the host before you synced. ATH holds that record until you choose, and syncs everything else.
 
 `ath host status` lists the record under `waiting for your choice`. Choose which version to keep:
 
@@ -160,7 +160,7 @@ record 01a2711b-7dd1-708c-8d46-f4178392afbc holds the host's history with your v
 
 **`ath: You own no record on this host`.** Your record is not on the host yet, or you signed in with another account. Ask the person who runs the host.
 
-**`No saved sign-in for this host. Sign in again with ath host sign-in`.** Your sign-in ended or is not on this computer. Run `ath host sign-in`, then sync again.
+**`ath: No saved sign-in for this host. Sign in again with ath host sign-in`.** Your sign-in ended or is not on this computer. Run `ath host sign-in`, then sync again.
 
 **`the host changed again while this copy was sending; sync again to receive it`.** Someone changed the record during your sync. Run `ath host sync` again.
 

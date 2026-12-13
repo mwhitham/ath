@@ -7,25 +7,26 @@ keywords: ["upgrade", "update", "ath migrate", "3.0.0", "version 3", "migration"
 
 This guide moves an ATH.FIT record from version 2, such as 2.1.3, to version 3. When you finish, the current `ath` program can write to your record again. Your heart-rate calculations also read your maximum heart rate from its new place.
 
-Today you install ATH 3.2.1, so the same upgrade also runs the steps for 3.1.0 and 3.2.0. Your record ends at version 3.2.0. It takes about 15 minutes, and nothing in your record changes until you type its database ID.
+Today you install ATH 3.2.1, so the same upgrade also runs the steps for 3.1.0 and 3.2.0. Your record ends at version 3.2.0. It takes about 15 minutes, and nothing changes until you type the record's database ID, the long code that names it.
 
 ## What changes in 3.0.0
 
-- **Your maximum heart rate gets its own record.** A workout no longer stores a maximum heart rate or a resting heart rate. Your maximum heart rate is now an intensity reference, a value with the date it takes effect. Workouts that already hold the two old fields keep them.
-- **Two calculations read the new record.** [Heart-rate zones](/reference/skills/heart-rate-zones) and [training load from heart rate](/reference/skills/training-load-heart-rate) need a saved maximum heart rate. They do not read the old workout field. The last step below saves one.
-- **New kinds of record.** Thresholds, events such as races, approvals of a plan, saved calculation results, and device recordings that keep every second-by-second reading.
+- **Your maximum heart rate gets its own record.** Your maximum heart rate, the highest rate your heart reaches in an all-out effort, is now an intensity reference. An intensity reference is a value with the date it takes effect.
+- **Workouts drop two fields.** A new workout no longer stores a maximum heart rate or a heart rate at rest. Older workouts keep the values they hold.
+- **Two calculations read the new record.** [Heart-rate zones](/reference/skills/heart-rate-zones), the bands of effort set by heart rate, and [training load from heart rate](/reference/skills/training-load-heart-rate) need a saved maximum heart rate. The last step below saves one.
+- **New kinds of record.** ATH now stores [thresholds](/reference/help/glossary#t), events such as races, approvals of a plan, saved calculation results, and device recordings. A device recording keeps every reading a device took, such as heart rate each second.
 - **Imports read more.** A FIT file, the workout file that most watches save, brings every reading and the device's own threshold settings. Every import fills in the sport and the machine, such as a treadmill.
-- **New calculation skills.** Best efforts, critical power, critical speed, maximum heart rate, power zones, work-capacity balance, and plan against result. See [Calculation skills](/reference/skills).
+- **New calculation skills.** A calculation skill is a file that describes one calculation. [Calculation skills](/reference/skills) lists the new ones: best efforts, critical power, critical speed, maximum heart rate, power zones, work-capacity balance, and plan against result.
 - **The file is rebuilt once.** The upgrade rebuilds one table inside the file. Every record and every earlier version of it stays as it was.
 
-Version 3.0.0 is a major version because new writes refuse the two old workout fields. Everything else was added.
+Version 3.0.0 is a major version, because ATH now refuses a new workout that holds either old heart-rate field. Every other change adds something.
 
 ## Before you start
 
 - ATH is installed, and you can run commands in a terminal. See [Use the terminal](/guides/basics/use-the-terminal).
 - You have about 15 minutes, and free disk space for two more copies of your record.
 - No AI agent or other `ath` command is using your record while you upgrade.
-- If your record lives on a host, the person who runs the host upgrades it with `ath-host migrate`. See [Upgrade a host](/developers/host/upgrade-a-host).
+- If your record lives on a host, the person who runs the host upgrades it with `ath-host migrate`. A host is a server that shares your record with a coach or an app. See [Upgrade a host](/developers/host/upgrade-a-host).
 
 ## Steps
 
@@ -38,7 +39,7 @@ Version 3.0.0 is a major version because new writes refuse the two old workout f
     ```
   </Step>
   <Step title="Back up your record with the ATH you have now">
-    Export a complete copy before you update the program. The new program cannot export a record until the record is upgraded.
+    Export a complete copy before you update the program. The new program cannot export a record until you upgrade it.
 
     ```bash
     ath export ~/ath-backup-before-3-0-0
@@ -59,7 +60,9 @@ Version 3.0.0 is a major version because new writes refuse the two old workout f
     ath --update
     ```
 
-    This updates `ath` the same way you installed it, and refreshes the agent skills you never edited. Its messages depend on how you installed ATH. A calculation skill you edited is kept, and it still runs its old method.
+    This updates `ath` the same way you installed it, and refreshes the agent skills you never edited. An agent skill is a folder of instructions that your AI agent reads.
+
+    ATH keeps a calculation skill you edited, and it still runs its old method. The messages depend on how you installed ATH.
 
     Check the version:
 
@@ -109,7 +112,9 @@ Version 3.0.0 is a major version because new writes refuse the two old workout f
     nothing migrated; pass --yes after reviewing this preview
     ```
 
-    The SQL schema number counts changes to how the file is laid out. Step 8 belongs to 3.0.0, step 9 to 3.1.0, and step 10 to 3.2.0. They all run together. `database_id` is the ID you type to confirm, and `planned_backup_path` is where ATH saves its own backup. Your ID, times, and folder will be different.
+    The SQL schema number counts changes to how the file is laid out. Step 8 belongs to 3.0.0, step 9 to 3.1.0, and step 10 to 3.2.0, and they all run together.
+
+    `database_id` is the ID you type to confirm, and `planned_backup_path` is where ATH saves its own backup. Your ID, times, and folder will be different.
   </Step>
   <Step title="Confirm the upgrade">
     ```bash
@@ -122,7 +127,9 @@ Version 3.0.0 is a major version because new writes refuse the two old workout f
     Type the database ID 01a2711f-2ade-7364-a0d8-a4cfae60a0bc to confirm migration:
     ```
 
-    Type or paste the ID from your preview, then press Enter. ATH makes its backup, checks it, and upgrades the record in one step. If anything fails, your record stays as it was. When it finishes, it prints:
+    Type or paste the ID from your preview, then press Enter. ATH makes its backup, checks it, and upgrades the record in one step. If anything fails, your record stays as it was.
+
+    When it finishes, it prints:
 
     ```text
     migrated SQL schema 7 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203642.553Z-1.sqlite
@@ -133,7 +140,7 @@ Version 3.0.0 is a major version because new writes refuse the two old workout f
 
     Ask your AI agent to save it, with the date from which it counts. For example: "Save my maximum heart rate as 186 beats per minute, from 1 January 2026." The agent writes an intensity reference and shows it to you before it saves.
 
-    A saved maximum counts only for workouts on or after its date, so choose a date early enough. If you do not know your maximum, the [maximum heart rate skill](/reference/skills/maximum-heart-rate) can estimate it from your recordings. Check the estimate before you save it.
+    A saved maximum heart rate counts only for workouts on or after its date, so choose a date early enough. If you do not know your maximum heart rate, the [maximum heart rate skill](/reference/skills/maximum-heart-rate) can estimate it from your recordings. Check the estimate before you save it.
 
     <Accordion title="Save it without an AI agent">
       Run `ath log --yes`, paste the record below, and press Ctrl-D. On Windows, press Ctrl-Z and then Enter. Change `186` to your maximum, and `2026-01-01` to the first day it counts.
@@ -164,7 +171,7 @@ ath check
 /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (174 records)
 ```
 
-Then run heart-rate zones on one workout. Find a workout ID with `ath records list --type workout_session`. With a saved maximum, the result names it:
+Then run heart-rate zones on one workout. Find a workout ID with `ath records list --type workout_session`. With a saved maximum heart rate, the result names it under `maximum`:
 
 ```bash
 ath apply heart-rate-zones --record 01a2711f-72c1-7280-8902-07b7c1a2c5de
@@ -182,13 +189,13 @@ Keep the backup file from `ath migrate` until you are sure everything works. It 
 
 **`missing: maximum_heart_rate: no maximum_heart_rate is in effect on 2026-08-09; the athlete or a coach can set one`.** No saved maximum heart rate counts on that workout's day. Save one, as in the last step, with a date on or before the workout.
 
-**`ath: Database SQL schema 7 must be upgraded to 10 before other commands can run. Run ath migrate.`** You updated ATH, but the record is not upgraded yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
+**`ath: Database SQL schema 7 must be upgraded to 10 before other commands can run. Run ath migrate.`** You updated ATH, but you have not upgraded the record yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
 
-**`ath: database metadata is invalid during export`.** The new ATH cannot export a record that is not upgraded yet. Upgrade first, then export. To back up before that, copy your training folder, with `athlete.ath.sqlite` and its `attachments` folder.
+**`ath: database metadata is invalid during export`.** The new ATH cannot export a record until you upgrade it. To back up before the upgrade, copy your training folder, with `athlete.ath.sqlite` and its `attachments` folder.
 
-**`ath: second confirmation is required in non-interactive use; pass --confirm-migration <database-id>`.** The command had no terminal to ask in, for example because an AI agent ran it. Run `ath migrate --yes` yourself in a terminal. Or, after you read the preview, add `--confirm-migration` and the ID.
+**`ath: second confirmation is required in non-interactive use; pass --confirm-migration …`**, followed by your database ID. The command had no terminal to ask in, for example because an AI agent ran it. Run `ath migrate --yes` yourself in a terminal, or add `--confirm-migration` and the ID after you read the preview.
 
-**`ath correct` drops a field from an old workout.** When you correct a workout that holds a maximum or resting heart rate, ATH drops both and lists them under `dropped_fields`. It shows the maximum under `offered_intensity_reference`, but it does not save it. Save it as an intensity reference if you want to keep it.
+**`ath correct` drops a field from an old workout.** When you correct a workout that holds a maximum heart rate or a heart rate at rest, ATH drops both and lists them under `dropped_fields`. It shows the maximum heart rate under `offered_intensity_reference`, for you to save as an intensity reference.
 
 **`ath: Unsupported Athletic Standard database version: 3.2.0`.** An older ATH opened the upgraded record, for example on another computer. Update that copy of ATH with `ath --update`.
 

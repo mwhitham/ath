@@ -9,7 +9,9 @@ This guide adds your Garmin workouts to your ATH.FIT record from the files Garmi
 
 ATH shows you what it will add before it writes anything. Nothing in your record changes until you confirm. Each file takes a minute or two.
 
-Activity files hold workouts only. To also get daily summaries, sleep, stress, overnight heart rate variability, and Body Battery, [connect Garmin](/guides/connect/garmin) with your own Garmin key. Body Battery is Garmin's estimate of your energy.
+Activity files hold workouts only. To also get daily summaries, sleep, stress, overnight heart rate variability, and Body Battery, [connect Garmin](/guides/connect/garmin) with your own Garmin key.
+
+Heart rate variability is the small change in the time between heartbeats. Body Battery is Garmin's estimate of your energy.
 
 ## Before you start
 
@@ -40,7 +42,7 @@ Activity files hold workouts only. To also get daily summaries, sleep, stress, o
     ```
   </Step>
   <Step title="Preview the import">
-    Type `ath import`, then the path to the zip file:
+    Type `ath import`, then the path to the zip file. A path is the address of a file on your computer:
 
     ```bash
     ath import ~/Downloads/1234567890.zip
@@ -57,7 +59,7 @@ Activity files hold workouts only. To also get daily summaries, sleep, stress, o
 
     Here is what each line means:
 
-    - **understood** lists the parts of the file that ATH stored in its own named fields.
+    - **understood** lists the parts of the file that ATH stored in its own fields. A field is one named value in a record, such as a workout's sport.
     - **kept under original names** lists fields ATH has no place for yet. It still keeps them, under the name the file used.
     - **left out** lines, when there are any, name what ATH did not store and why.
 
@@ -90,12 +92,12 @@ From each FIT file, ATH keeps:
 
 - **One workout for each session** in the file, with its sport, the watch's totals, and each lap. Where there is a machine, such as a treadmill, ATH keeps that too.
 - **One device recording for each kind of reading**: heart rate, GPS position, power, pedalling or step rate, speed, distance, altitude, and temperature. A device recording is a series of readings over time, such as one heart rate value each second.
-- **Kilometre splits and total climb**, worked out from the position and altitude readings. ATH uses them only where the watch did not record its own laps or climb.
-- **The heart rate and power zones the watch used**, saved again only when the watch's own values change.
+- **Kilometre splits and total climb**, worked out from the position and altitude readings. A split is the time you took for one kilometre. ATH uses them only where the watch did not record its own laps or climb.
+- **The heart rate and power zones the watch used**. Zones are the ranges of heart rate or power that the watch uses to sort how hard you worked. ATH saves them again only when the watch's own values change.
 
-ATH leaves out beat-to-beat heart timing, running and cycling form readings, and fields that an app added without saying what they are. Each one is named in a **left out** line in the preview.
+ATH leaves out beat-to-beat heart timing, running and cycling form readings, and fields that an app added without saying what they are. The preview names each one in a **left out** line.
 
-Every workout is labeled with its source, `garmin`. That way a reading always says where it came from.
+ATH labels every workout with its source, `garmin`. That way a reading always says where it came from.
 
 ## Check that it worked
 
@@ -136,17 +138,17 @@ record ID                             revision  type                         sum
 
 A real workout has thousands of readings. [Look at recordings and routes](/guides/look/recordings-and-routes) shows how to read them.
 
-Import the same file again and ATH finds the same records. It prints the same record IDs, and the database revision stays at 2, because nothing new was written.
+Import the same file again and ATH finds the same records. It prints the same record IDs. The database revision, the counter that goes up each time your record changes, stays at 2, because ATH wrote nothing new.
 
 ## What can go wrong
 
-**`ath: activity is missing startTimeGMT`.** You passed a folder or zip file that holds JSON files other than activities, such as the whole Garmin account export. Import the activity files instead: the zip from **Export File**, or the zip files in `DI-Connect-Uploaded-Files`.
+**`ath: activity is missing startTimeGMT`.** You passed a folder or zip file that holds JSON files other than activities, such as the whole Garmin account export. JSON is a text format that programs use to pass data. Import the activity files instead: the zip from **Export File**, or the zip files in `DI-Connect-Uploaded-Files`.
 
 **`ath: … does not look like an Apple Health, WHOOP, or Oura export`.** You passed a folder, and ATH found no FIT or GPX files directly inside it. ATH does not look in folders inside that folder. Move the files up one level, or put them in a zip file and import that.
 
 **`left out: 1234567890_ACTIVITY.fit: FIT header is not readable`.** The file is damaged or is not a FIT file. Download it again from Garmin Connect.
 
-**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
 
 ## Next steps
 

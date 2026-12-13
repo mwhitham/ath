@@ -1,6 +1,6 @@
 ## What it does
 
-You need `ath conflicts` only after `ath import` of a package reports a conflict. `ath conflicts show` prints both versions of each conflicting record. `ath conflicts resolve` saves your choice for one record in a file next to your record, called `athlete.ath.sqlite.import-conflicts.json`.
+You need `ath conflicts` only when you import a [package](/reference/help/glossary), the backup folder that `ath export` writes, and the import reports a conflict. `ath conflicts show` prints both versions of each conflicting record. `ath conflicts resolve` saves your choice for one record in a file next to your record, called `athlete.ath.sqlite.import-conflicts.json`.
 
 Your training data does not change until you run the same `ath import` again with `--yes`. Each choice then becomes a new version of the record, except `local`, which leaves your version as it is.
 

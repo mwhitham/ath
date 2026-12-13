@@ -4,9 +4,11 @@ description: "Use ath erase to remove a record for good, with its history, every
 keywords: ["ath erase", "erase data", "permanently delete", "remove for good", "privacy", "right to erasure", "delete my data"]
 ---
 
-The `ath erase` command removes one record from your ATH.FIT record for good. It also removes the record's whole history, every record that depends on it, and their attached files. Only a marker without values is left, saying which [record IDs](/reference/help/glossary#i) were erased.
+The `ath erase` command removes one record from your ATH.FIT record for good. It also removes the record's whole history, every record that depends on it, and their attached files. ATH leaves only a marker with no values, which says which [record IDs](/reference/help/glossary#i) it erased.
 
-**Erasing cannot be undone.** ATH cannot bring an erased record back. Use it for data you must not keep, such as private details you logged by mistake. For a mistake or a duplicate, [hide the record](/guides/fix/hide-a-record) instead, which keeps its history.
+**Erasing cannot be undone.** ATH cannot bring an erased record back.
+
+Use it for data you must not keep, such as private details you logged by mistake. For a mistake or a duplicate, [hide the record](/guides/fix/hide-a-record) instead, which keeps its history.
 
 ## Before you start
 
@@ -24,7 +26,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
 
 <Steps>
   <Step title="Preview what would be erased">
-    Run `ath erase` with the record's ID and current revision. Add `--dry-run`, so nothing is erased:
+    Run `ath erase` with the record's ID and current revision. Add `--dry-run`, so ATH erases nothing:
 
     ```bash
     ath erase 01890f3e-e7d3-7cc0-88c8-00000000000b --revision 1 --dry-run
@@ -100,7 +102,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
 
 ## Check that it worked
 
-Look up the erased record by its full reference, which starts with `athleticstandard:` and the database ID:
+Look up the erased record by its full reference. It starts with `athleticstandard:` and the [database ID](/reference/help/glossary#d), the code that names your record file:
 
 ```bash
 ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-00000000000b@1

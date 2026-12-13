@@ -1,6 +1,9 @@
 ## What it does
 
-`ath grade` compares a saved prediction with the result you got, and saves the comparison as a grade. The grade says `hit` or `miss`, gives the signed error, and gives the absolute error as a percentage of your result. The signed error shows how far off the prediction was, and in which direction.
+`ath grade` compares a saved prediction with the result you got, and saves the comparison as a grade. The grade says `hit` or `miss`, and gives two errors:
+
+- The signed error shows how far off the prediction was, and in which direction.
+- The absolute error shows the size of the miss, as a percentage of your result.
 
 Over time, your grades show how well each agent and model predicts you. [`ath stats`](/cli/stats) counts them. [Grade a prediction](/guides/predict/grade-a-prediction) walks through a first grade.
 
@@ -16,4 +19,4 @@ Over time, your grades show how well each agent and model predicts you. [`ath st
 
 **`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** An AI agent or a script ran the command, and nobody could answer its question. Read the preview, then run the command again with `--yes`.
 
-**You graded the same pair twice.** ATH does not stop you, and saves a second grade with the same numbers. Hide the extra grade with [`ath delete`](/cli/delete).
+**You graded the same pair twice.** ATH.FIT does not stop you, and saves a second grade with the same numbers. Hide the extra grade with [`ath delete`](/cli/delete).

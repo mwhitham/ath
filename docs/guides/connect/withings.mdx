@@ -6,7 +6,9 @@ keywords: ["Withings", "Withings scale", "Withings API", "Withings developer das
 
 This guide connects Withings to your ATH.FIT record with your own Withings developer app. When you finish, [`ath pull withings`](/cli/pull) reads your body measures, daily activity, sleep summaries, overnight heart rate variability, and workouts.
 
-Body measures include weight, body composition, blood pressure, blood oxygen, and temperature. Heart rate variability (HRV) is the small change in time from one heartbeat to the next. Withings gives it two ways, RMSSD and SDNN, and ATH keeps them apart because they are different measures.
+Body measures include weight, body composition, blood pressure, blood oxygen, and temperature. Heart rate variability (HRV) is the small change in time from one heartbeat to the next.
+
+Withings gives HRV in two ways: [RMSSD](/reference/help/glossary) and [SDNN](/reference/help/glossary). They are two different statistics worked out from the same heartbeats, so ATH keeps them apart.
 
 Withings needs one more thing than other providers: a secure web address on a website you control. Most people finish in about 20 minutes once they have that address.
 
@@ -31,7 +33,7 @@ The sign-in code travels to that website. So use a site you control, where nobod
 
     1. Go to [developer.withings.com/dashboard](https://developer.withings.com/dashboard/) and sign in with your Withings account.
     2. Create a new application, and fill in the details about your app. Any name works, such as `My ATH record`.
-    3. In the callback address field, also called the callback URL, enter your own secure address, such as `https://example.org/back`. Withings refuses `localhost`, numbers such as `127.0.0.1`, and port numbers other than the standard secure one.
+    3. In the callback address field, also called the callback URL, enter your own secure address, such as `https://example.org/back`. Withings refuses `localhost`, numbers such as `127.0.0.1`, and addresses that name a port other than 443, the usual port for secure addresses. A port is a numbered channel that a program on a computer listens on.
     4. Save the application.
     5. Copy the client ID and the client secret. The client secret works like a password for your app, so keep it private.
   </Step>
@@ -128,7 +130,7 @@ google      not connected
 No key, token, or secret is printed.
 ```
 
-Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that end in `via withings_api (connector)`, each with a count of records.
+Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that contain `via withings_api (connector)`, each with a count of records.
 
 ## What can go wrong
 

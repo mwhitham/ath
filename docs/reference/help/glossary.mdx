@@ -12,17 +12,17 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **AFib (atrial fibrillation).** An irregular heart rhythm. An Apple Watch heart-rhythm recording can label one, and ATH does not use such a recording for heart rate variability (HRV).
 
-**Agent (AI agent).** An AI assistant that can run commands on your computer, such as Claude Code, Codex, or Cursor. Your agent reads your record by running `ath` commands. See [Set up your agent](/guides/ai/set-up-your-agent).
+**Agent (AI agent).** An AI assistant that can run commands on your computer, such as Claude Code, Codex, or Cursor. Your agent reads your record by running `ath` commands, as [Set up your agent](/guides/ai/set-up-your-agent) shows.
 
-**AMRAP.** Short for "as many rounds (or reps) as possible". You repeat a set of movements for a fixed time, and your score is how much you finished. Example: 12 minutes of 5 pull-ups, 10 push-ups, and 15 air squats, scored as 9 rounds and 4 pull-ups.
+**AMRAP.** "As many rounds (or reps) as possible": you repeat a set of movements for a fixed time and score how much you finish. Example: 12 minutes of 5 pull-ups, 10 push-ups, and 15 air squats, scored as 9 rounds and 4 pull-ups.
 
-**API.** A way for one program to ask another for data over the internet. ATH uses each provider's API to pull your data, such as Garmin's Personal API.
+**API (application programming interface).** A way for one program to ask another for data over the internet. ATH uses each provider's API to pull your data, such as Garmin's Personal API.
 
 **Approval.** A record that says an athlete or a coach approved exact versions of other records, such as a training plan and its sessions.
 
-**ATH record (your record).** The file that holds all of your training and recovery data, `athlete.ath.sqlite`. It sits in the folder where you created it. Each entry inside it is also called a record.
+**ATH record (your record).** The file that holds all of your training and recovery data, `athlete.ath.sqlite`, in the folder where you created it. Each entry inside it is also called a record.
 
-**Athlete report.** Something you tell ATH about yourself, such as how you slept, how hard a session felt, or an injury. It can never claim to come from a device. See [two-tier wall](#t).
+**Athlete report.** Something you tell ATH about yourself, such as how you slept, how hard a session felt, or an injury. Under the [two-tier wall](#t), it can never claim to come from a device.
 
 **Attachment.** A photo or PDF linked to a record, such as a picture of a meal. ATH keeps it in the `attachments` folder beside your record.
 
@@ -32,9 +32,9 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Backtest.** A replay of your past training with one or more AI models, to see which one predicts your benchmark results best. [`ath backtest`](/cli/backtest) writes a report and does not change your record.
 
-**Backup.** A copy of your record that you can go back to. `ath migrate` makes one before every upgrade, and [`ath export`](/cli/export) writes a complete copy called a package. See [Back up your record](/guides/back-up/back-up-your-record).
+**Backup.** A copy of your record that you can go back to. `ath migrate` makes one before every upgrade, and [Back up your record](/guides/back-up/back-up-your-record) shows how to make your own with [`ath export`](/cli/export).
 
-**Baseline.** Your normal value for one reading over a period, with how much it usually varies. Example: an HRV baseline of 64 ms over 90 days.
+**Baseline.** Your normal value for one reading over a period, with how much it usually varies. Example: an HRV baseline of 64 milliseconds (ms) over 90 days.
 
 **Benchmark.** A named workout you repeat to measure progress, such as Fran, Helen, Murph, or a 5 km run. `ath init` adds seven to a new record.
 
@@ -50,29 +50,31 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 ## C
 
-**Calculation skill.** A skill file that tells `ath` how to work out one result from your record, the same way every time. Example: `sleep-efficiency`. See [Calculation skills](/reference/skills).
+**Calculation skill.** A skill file that tells `ath` how to work out one result from your record, the same way every time, such as `sleep-efficiency`. [Calculation skills](/reference/skills) lists them all.
 
-**Coaching skill.** A skill that helps an AI agent plan and review training for one sport. ATH has two, `crossfit` and `hyrox`. Each is installed only when you name it, and its advice is saved as authored records.
+**Coaching skill.** A skill that helps an AI agent plan and review training for one sport: `crossfit` or `hyrox`. ATH installs one only when you name it, and saves its advice as authored records.
 
 **Command.** An instruction you type in a terminal, such as `ath stats`.
 
 **Conflict.** A record that is different in a package you restore and in your record. [`ath conflicts`](/cli/conflicts) lets you choose which version to keep.
 
-**Correct (a record).** Replace a record's data with fixed data. ATH keeps the old version in the record's history. See [`ath correct`](/cli/correct).
+**Correct (a record).** Replace a record's data with fixed data, with [`ath correct`](/cli/correct). ATH keeps the old version in the record's history.
 
 **Coverage.** How many days in a period have at least one reading of something, such as heart rate.
 
-**Critical power.** The highest power you can keep up for a long time without tiring quickly, in watts. Above it, you use up a limited store of work, called W′, and must slow down. See the [critical power skill](/reference/skills/critical-power).
+**Critical power.** The highest power you can keep up for a long time without tiring quickly, in watts, as the [critical power skill](/reference/skills/critical-power) estimates it. Above it, you use up a limited store of work, called W′, and must slow down.
 
-**Critical speed.** The same idea as critical power, for running or swimming speed. Above it, you can cover only a limited extra distance before you slow down. See the [critical speed skill](/reference/skills/critical-speed).
+**Critical speed.** The same idea as critical power, for running or swimming speed, as the [critical speed skill](/reference/skills/critical-speed) estimates it. Above it, you can cover only a limited extra distance before you slow down.
+
+**CrossFit.** A training method that mixes weightlifting, gymnastics, and short, hard workouts. Its named benchmark workouts, such as Fran, measure progress.
 
 **CrossFit Open.** CrossFit's yearly online competition. Athletes do each workout at their gym or at home and submit their scores.
 
-**CSV file.** A text file that holds a table, with the values on each line separated by commas. WHOOP exports are CSV files.
+**CSV file (comma-separated values).** A text file that holds a table, with the values on each line separated by commas. WHOOP exports are CSV files.
 
 ## D
 
-**Data category.** A group of data, such as `daily_sleep`, `completed_workouts`, or `location`. When you share, a coach, app, or service sees only the categories you allow. ATH has 43. See [Data categories](/reference/format/data-categories).
+**Data category.** A group of data, such as `daily_sleep`, `completed_workouts`, or `location`. When you share, a coach, app, or service sees only the categories you allow, out of the [43 data categories](/reference/format/data-categories).
 
 **Data window.** The dates a coach or app may see when you share, such as the last 90 days.
 
@@ -82,7 +84,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Database revision.** A counter for your whole record. It goes up by one each time anything in the record changes.
 
-**Delete (a record).** Hide a record while keeping its history. See [`ath delete`](/cli/delete). Compare [erase](#e).
+**Delete (a record).** Hide a record while keeping its history, with [`ath delete`](/cli/delete). Compare [erase](#e).
 
 **Developer app.** An app you register with a provider, such as Polar or WHOOP, so that `ath` can sign in to your own account. The provider gives it a client ID and a client secret, which act as its name and password.
 
@@ -92,13 +94,13 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **ECG (electrocardiogram).** A recording of the heart's electrical signal. An Apple Watch can record one.
 
-**EMOM.** Short for "every minute on the minute". You start a set of work at the start of each minute, and rest for what is left of it. Example: EMOM 10 minutes, 3 power cleans.
+**EMOM.** "Every minute on the minute": at the start of each minute, you do a set of work, then rest for what is left of it. Example: EMOM 10 minutes, 10 wall balls.
 
-**Erase (a record).** Remove a record for good, with its history and every record that depends on it. This cannot be undone. See [`ath erase`](/cli/erase).
+**Erase (a record).** Remove a record for good, with its history and every record that depends on it. You cannot undo an erase made with [`ath erase`](/cli/erase).
 
 **Event.** A race or competition in your record, with its date. Example: a HYROX race on 7 March 2027.
 
-**Export.** This word has two meanings. A provider's export is a file with your data, such as Apple Health's `export.zip`. An ATH export is the complete copy of your record that `ath export` writes, called a package.
+**Export.** A provider's export is a file with your data, such as Apple Health's `export.zip`. An ATH export is the complete copy of your record that `ath export` writes, called a package.
 
 **Extension.** Extra values added to a record under a name that says who defined them. Example: `org.athleticstandard/crossfit-score`, which the CrossFit skill uses.
 
@@ -110,7 +112,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Field basis.** A note on a stored value that says how it was found. Example: measured by the provider, or worked out during the import.
 
-**FIT file.** A workout file that most sports watches and bike computers save, ending in `.fit`. It holds every reading, such as heart rate, power, speed, and position. See [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit).
+**FIT file.** A workout file that most sports watches and bike computers save, ending in `.fit`. It holds every reading, such as heart rate, power, speed, and position, and you can [import it](/guides/add-data/import-gpx-and-fit).
 
 **For time.** A workout scored by how fast you finish it. Fran is a for-time workout.
 
@@ -122,7 +124,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Gateway (model gateway).** A service that passes a request to an AI model, such as the Vercel AI Gateway or OpenRouter. `ath predict` uses one when you run it in a terminal.
 
-**GPS.** The satellite system a watch or phone uses to find where you are.
+**GPS (Global Positioning System).** The satellite system a watch or phone uses to find where you are.
 
 **GPX file.** A common file for a GPS route, ending in `.gpx`. It lists positions, each with its time, and sometimes heart rate.
 
@@ -142,15 +144,15 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Home folder.** Your own folder on the computer, written `~` in commands. Example: `~/Downloads` is the Downloads folder inside it.
 
-**Host.** A server that runs `ath-host` and keeps a copy of records, so a coach or app can reach the parts an athlete allows. You need one only to share that way. See [What ath-host does](/developers/host/what-ath-host-does).
+**Host.** A server that runs `ath-host` and keeps a copy of records, so a coach or app can reach the parts an athlete allows. You need one only to share that way, as [What ath-host does](/developers/host/what-ath-host-does) explains.
 
-**HRV (heart rate variability).** The small changes in the time between one heartbeat and the next, in milliseconds (ms). Devices often measure it during sleep. RMSSD and SDNN are two different ways to measure it, and ATH keeps them apart.
+**HRV (heart rate variability).** The small changes in the time between one heartbeat and the next, in milliseconds (ms), which devices often measure during sleep. RMSSD and SDNN are two different ways to measure it, and ATH keeps them apart.
 
-**HYROX.** An indoor fitness race of 8 runs of 1 km, each followed by a workout station. The stations, in order: SkiErg 1,000 m, sled push, sled pull, burpee broad jumps, rowing 1,000 m, farmers carry, sandbag lunges, and 100 wall balls.
+**HYROX.** An indoor fitness race of 8 runs of 1 km, each followed by a workout station. The stations, in order, are SkiErg 1,000 m, sled push, sled pull, burpee broad jumps, rowing 1,000 m, farmers carry, sandbag lunges, and wall balls.
 
 ## I
 
-**ID (record ID).** A long code that names one record for good. Example: `01890f3e-e7d3-7cc0-88c8-00000000000a`. [`ath records list`](/cli/records) shows the IDs.
+**ID (record ID).** A long code that names one record for good, such as `01890f3e-e7d3-7cc0-88c8-00000000000a`. [`ath records list`](/cli/records) shows the IDs.
 
 **Import.** Add data from a file to your record with [`ath import`](/cli/import). ATH shows a preview first, and writes only when you add `--yes`.
 
@@ -174,7 +176,7 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **MCP (Model Context Protocol).** A standard way for AI tools to connect to other services, such as a search of these docs.
 
-**Measured record.** Data a device or provider measured, such as a heart rate reading or a night of sleep. It must name its source. See [two-tier wall](#t).
+**Measured record.** Data a device or provider measured, such as a heart rate reading or a night of sleep. Under the [two-tier wall](#t), it must name its source.
 
 **Migration.** An upgrade of your record's file to a newer version, with [`ath migrate`](/cli/migrate). ATH shows a preview and makes a checked backup first.
 
@@ -192,19 +194,19 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 ## O
 
-**OAuth.** A standard way to sign in to a provider in your browser, so that a program can read your data without knowing your password. Polar and WHOOP use it.
+**OAuth.** A standard way to sign in to a provider in your browser, so that a program can read your data without knowing your password. Providers such as Polar and WHOOP use it.
 
 **One-rep max.** The heaviest load you can lift once with a full movement. Example: a 100 kg back squat.
 
 ## P
 
-**Package.** The complete copy of your record that `ath export` writes. It is a folder with `athlete.ath.json`, a list of its files, and your attachments. You can restore it into a new record.
+**Package.** The complete copy of your record that `ath export` writes: a folder with `athlete.ath.json`, a list of its files, and your attachments. You can restore it into a new record.
 
-**Password store.** The place your computer keeps passwords safely: Keychain on a Mac, Credential Manager on Windows, and the secret service on Linux. ATH keeps provider keys and sign-ins there.
+**Password store.** The place your computer keeps passwords safely: Keychain on a Mac, Credential Manager on Windows, and the Secret Service on Linux. ATH keeps provider keys and sign-ins there.
 
 **Path.** The address of a file or folder on your computer. Example: `~/Downloads/export.zip`.
 
-**Position recording.** A GPS route stored as a device recording, with each position and its time. Since version 3.2.0, every route is stored this way. See [Recordings and routes](/guides/look/recordings-and-routes).
+**Position recording.** A GPS route stored as a device recording, with each position and its time. Since version 3.2.0, ATH stores every route this way, as [Recordings and routes](/guides/look/recordings-and-routes) explains.
 
 **Power zones.** Ranges of power, each a share of your threshold power. ATH's skill uses seven zones.
 
@@ -224,17 +226,17 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Record.** One entry in your ATH record, such as one workout, one night of sleep, one reading, or one note. Each record has an ID and a history of revisions.
 
-**Record reference.** A link to one exact version of a record that any program can look up. Example: `athleticstandard:<database ID>/<record ID>@2`. See [`ath lookup`](/cli/lookup).
+**Record reference.** A link to one exact version of a record that any program can look up, such as `athleticstandard:<database ID>/<record ID>@2`. [`ath lookup`](/cli/lookup) checks where one leads.
 
 **Record type.** The kind of record, such as `workout_session`, `sleep_session`, or `athlete_report`. See [Record types](/reference/format/record-types).
 
 **REM sleep.** Rapid eye movement sleep, the stage of sleep in which most dreaming happens.
 
-**Resting heart rate.** Your heart rate when you are fully at rest, in bpm. Devices usually measure it during sleep. ATH's skill takes the lowest 5-minute average during a night's sleep.
+**Resting heart rate.** Your heart rate when you are fully at rest, in bpm, which devices usually measure during sleep. ATH's skill takes the lowest 5-minute average during a night's sleep.
 
 **Revision.** One saved version of a record. When a record changes, ATH saves a new revision and keeps the earlier ones as history.
 
-**RMSSD.** One of two common ways to measure HRV. It looks at how much the time between beats changes from one beat to the next. WHOOP and Oura report HRV as RMSSD. The name stands for "root mean square of successive differences".
+**RMSSD (root mean square of successive differences).** One of two common ways to measure HRV, from how much the time between beats changes from one beat to the next. WHOOP and Oura report HRV as RMSSD.
 
 **Roxzone.** In HYROX, the area between the running track and the stations. Time you spend there counts toward your finish time.
 
@@ -248,25 +250,25 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Sandbag lunges.** A HYROX station: 100 m of walking lunges with a sandbag on your shoulders.
 
-**Scaled.** A workout changed to fit you, such as a lighter weight or an easier movement. A scaled score is not compared with an Rx score.
+**Scaled.** A workout changed to fit you, such as a lighter weight or an easier movement. ATH does not compare a scaled score with an Rx score.
 
 **Scheduler.** Your computer's own tool for running tasks at set times. [`ath sync`](/cli/sync) uses it to pull new data on a schedule.
 
-**SDNN.** The other common way to measure HRV. It looks at how spread out the times between beats are over a period. Apple Watch reports HRV as SDNN. ATH never averages SDNN and RMSSD together. The name stands for "standard deviation of normal-to-normal intervals".
+**SDNN (standard deviation of normal-to-normal intervals).** The other common way to measure HRV, from how spread out the times between beats are over a period. Apple Watch reports HRV as SDNN, which ATH never averages with RMSSD.
 
 **Service.** A program that signs in to a host on its own behalf, to add data that it fetches from providers.
 
 **Session effort.** Your rating of how hard a whole session felt, with the scale and the minutes it covers. Training load from effort reads it.
 
-**Shared copy.** A file that `ath export --share` writes, with only the data categories you allow. It cannot be imported as a record. See [Share part of your record](/guides/share/share-part-of-your-record).
+**Shared copy.** A copy that `ath export --share` writes into a new folder, with only the data categories you allow, as [Share part of your record](/guides/share/share-part-of-your-record) explains. You cannot import it as a record.
 
 **Sinus rhythm.** The heart's normal, regular rhythm.
 
-**Skill (agent skill).** A folder of instructions that teaches an AI agent a task. ATH has three kinds: the tool skill, calculation skills, and coaching skills. `ath init` installs the tool skill and the calculation skills in `.agents/skills/`. See [Add the skills](/guides/ai/add-the-skills).
+**Skill (agent skill).** A folder of instructions that teaches an AI agent a task: the tool skill, a calculation skill, or a coaching skill. `ath init` installs the tool skill and the calculation skills in `.agents/skills/`, as [Add the skills](/guides/ai/add-the-skills) explains.
 
 **SkiErg.** A machine for a standing, two-arm pulling motion like cross-country skiing. HYROX starts with 1,000 m on it.
 
-**Sled push and sled pull.** Two HYROX stations. At the first, you push a weighted sled 4 lengths of 12.5 m. At the second, you pull a sled the same distance with a rope.
+**Sled push and sled pull.** Two HYROX stations: you push a weighted sled 4 lengths of 12.5 m, then pull a sled the same distance with a rope.
 
 **Sleep efficiency.** Time asleep divided by time in bed, as a percentage. Example: 7 hours asleep in 8 hours in bed is 87.5%.
 
@@ -274,13 +276,13 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Sleep stages.** The parts of sleep a device estimates, such as light, deep, and REM sleep, and time awake.
 
-**Source.** Where a measured record came from: one device or app, through one way in. `ath stats` lists each one. Example: "Apple Watch via apple_health".
+**Source.** Where a measured record came from: one device or app, through one way in, such as "Apple Watch via apple_health". `ath stats` lists each one.
 
 **SpO2.** Blood oxygen saturation: how full of oxygen your blood is, as a percentage. Some watches and rings measure it overnight.
 
 **Split.** The time for one part of a workout or race. Example: the time for each kilometre of a run.
 
-**SQL schema step.** A number for how the record file is laid out. Each upgrade step raises it by one. Version 3.2.0 is step 10.
+**SQL schema step.** A number for how the record file is laid out, which each upgrade step raises by one. Version 3.2.0 is step 10.
 
 **SQLite.** A free, widely used database that keeps everything in one file. Your record, `athlete.ath.sqlite`, is a SQLite file.
 
@@ -288,13 +290,13 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Supplied fields.** Values from an import that ATH does not understand yet. ATH keeps them under the name they arrived with.
 
-**Sync.** This word has two meanings. [`ath sync`](/cli/sync) pulls from a provider on a schedule. `ath host sync` sends and receives changes with a host.
+**Sync.** [`ath sync`](/cli/sync) pulls from a provider on a schedule. `ath host sync` sends and receives changes with a host.
 
 ## T
 
 **Temperature deviation.** How far a night's skin or body temperature is from your own normal. Some rings and watches report it.
 
-**Terminal.** The window where you type commands. On a Mac, it is the Terminal app. On Windows, it is PowerShell. See [Use the terminal](/guides/basics/use-the-terminal).
+**Terminal.** The window where you type commands: the Terminal app on a Mac, or PowerShell on Windows. [Use the terminal](/guides/basics/use-the-terminal) shows how to open one.
 
 **Threshold.** An intensity where your body's response changes, used to set training zones. Examples: threshold power, critical speed, and FTP.
 
@@ -306,19 +308,19 @@ This page gives a plain meaning for each technical, health, and sport word you m
 
 **Tool skill.** The `athletic-standard` skill. It teaches your agent to find, read, log, import, and export records with `ath`.
 
-**Training load.** A number for how much stress training put on your body. ATH works it out two ways: from how hard a session felt times its minutes, and from heart rate. Example: a 60-minute session rated 7 out of 10 gives an effort load of 420.
+**Training load.** A number for how much stress training put on your body, which ATH works out from heart rate or from effort. Effort load is how hard a session felt times its minutes, so 60 minutes rated 7 out of 10 gives 420.
 
 **TRIMP (training impulse).** Banister's training load from heart rate: the minutes of a workout, weighted by how hard your heart worked.
 
-**Two-tier wall.** ATH's rule that measured records and athlete reports never mix. A measured record must name its source, and an athlete report can never claim one. See [How your record works](/start/how-it-works).
+**Two-tier wall.** ATH's rule that measured records and athlete reports never mix. A measured record must name its source, and an athlete report can never claim one, as [How your record works](/start/how-it-works) explains.
 
 ## U
 
-**UTC.** Coordinated Universal Time, the world's reference clock. ATH stores times in UTC, ending in `Z`, such as `2026-08-10T07:00:00.000Z`. It also keeps the time offset the source used.
+**UTC (Coordinated Universal Time).** The world's reference clock. ATH stores times in UTC, ending in `Z`, such as `2026-08-10T07:00:00.000Z`, and also keeps the source's own time offset from UTC.
 
 ## V
 
-**VO2 max.** The most oxygen your body can use per minute in hard exercise, per kilogram of body weight, in mL/kg/min. Watches and rings estimate it. A lab measures it during an all-out test.
+**VO2 max.** The most oxygen your body can use per minute in hard exercise, per kilogram of body weight, in mL/kg/min. Watches and rings estimate it, and a lab measures it during an all-out test.
 
 **Volume load.** Repetitions times weight, added up over a workout's strength sets, in kilograms. Example: 5 sets of 5 squats at 100 kg is 2,500 kg.
 

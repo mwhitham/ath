@@ -111,11 +111,11 @@ Your agent's answer names your sources and gives counts that match what [`ath st
 
 **The agent says `ath` is not found.** The agent's terminal cannot find the program. Install ATH, then start a new agent session. The ATH skill tells your agent to ask you before it installs anything.
 
-**The agent opens the database file with other tools, or does the arithmetic itself.** It has not read the ATH skill. Tell it to use the `athletic-standard` skill in `.agents/skills`. If that does not help, make your agent's own folder as in step 2, run `ath skill install`, and start a new session.
+**The agent opens your record file with other tools, or does the arithmetic itself.** It has not read the ATH skill. Tell it to use the `athletic-standard` skill in `.agents/skills`. If that does not help, make your agent's own folder as in step 2, run `ath skill install`, and start a new session.
 
 **``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** The agent is working in a folder that has no record. Quit the agent, move into your training folder with `cd`, and start it again.
 
-**`ath: there is no terminal to ask on, so nothing was created.`** The agent tried to run `ath init`, which asks questions the agent cannot answer in the terminal. Tell the agent your answers, and it can pass them with `--yes`. See [Create your record](/guides/basics/create-your-record).
+**`ath: there is no terminal to ask on, so nothing was created. Pass --yes to skip the questions.`** The agent tried to run `ath init`, which asks questions the agent cannot answer in the terminal. Tell the agent your answers, and it can pass them as options with `--yes`. See [Create your record](/guides/basics/create-your-record).
 
 ## Next steps
 

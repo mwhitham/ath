@@ -36,7 +36,9 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     The count includes records you hid with [`ath delete`](/cli/delete). That is why it can be higher than the count from [`ath stats`](/cli/stats). The demo record has one hidden record, so `ath stats` shows 29.
   </Step>
   <Step title="Check a backup copy as well">
-    Add `--validate-export` to test a full export too. ATH writes a complete JSON [package](/reference/help/glossary#p), the portable copy that [`ath export`](/cli/export) makes, into a temporary folder. It checks that package, then deletes it.
+    Add `--validate-export` to test a full export too. ATH writes a complete [package](/reference/help/glossary#p), the portable copy that [`ath export`](/cli/export) makes, into a temporary folder. It checks that package, then deletes it.
+
+    A package holds your record as JSON, a plain-text format for data.
 
     ```bash
     ath check --validate-export
@@ -58,7 +60,7 @@ ATH reports two kinds of problem:
 - An **error** means the record breaks a rule of the format. The last line then says `INVALID`, with the number of errors.
 - A **warning** means something is worth knowing, but the record is still valid.
 
-Here is an error. In a copy of the demo record, the photo attached to a meal entry was deleted from the `attachments` folder:
+Here is an error. In this copy of the demo record, the photo of a meal is missing from the `attachments` folder:
 
 ```text
 error  attachment 01890f3e-e7d3-7cc0-88c8-00000000000e: referenced attachment is missing: /Users/you/my-training/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png (No such file or directory (os error 2))
@@ -115,7 +117,7 @@ Copy the `attachments` folder back from your backup, into the same folder as the
 
 Then restore the record from a backup, or ask for help and include the error line. See [Back up your record](/guides/back-up/back-up-your-record).
 
-**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** The folder you are in has no record. Move into your training folder with `cd`, or name the file: `ath check ~/training/athlete.ath.sqlite`.
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** The folder you are in has no record. Move into your training folder with `cd`, or name the file: `ath check ~/training/athlete.ath.sqlite`.
 
 **`ath: the live athlete record must be a .ath.sqlite SQLite file, not …`.** You named a file that is not an ATH record. Check the path. Pass the file that ends in `.ath.sqlite`.
 

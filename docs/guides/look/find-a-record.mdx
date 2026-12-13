@@ -95,7 +95,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
       revision 2 — 2026-08-10T12:00:00.000Z (provider_import)
     ```
 
-    This record is one heart rate variability (HRV) reading from a WHOOP band: 64 milliseconds (ms), measured as RMSSD. The history shows two revisions.
+    This record is one heart rate variability reading from a WHOOP band: 64 milliseconds (ms), measured as RMSSD. Heart rate variability is the small change in the time between heartbeats, and RMSSD is one common way to measure it. The history shows two revisions.
 
     Both came from a WHOOP import. A later import brought a new value, so ATH kept the first one as revision 1.
   </Step>
@@ -150,7 +150,7 @@ A [reference](/reference/help/glossary#r) names one revision of one record. A co
 athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1
 ```
 
-The first ID is the database, the second is the record, and the number after `@` is the revision. [`ath lookup`](/cli/lookup) says whether that revision is still the one in your record:
+The first ID names the database, your whole record file. The second names the record, and the number after `@` is the revision. [`ath lookup`](/cli/lookup) says whether that revision is still the one in your record:
 
 ```bash
 ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1
@@ -161,7 +161,7 @@ athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-00
 changed since: revision 1 is kept, and revision 2 is current since 2026-08-10T12:00:00.000Z
 ```
 
-The note was written against the first value, 62 ms. The record now says 64 ms. Read both before you trust the note.
+The note used the first value, 62 ms. The record now says 64 ms. Read both before you trust the note.
 
 You can also pass a record ID from this record, with `@` and a revision if you want one. ATH prints the full reference for you:
 

@@ -15,13 +15,13 @@ It takes about 5 minutes. Installing ATH adds one program to your computer. It d
 
 | System | Processor |
 | --- | --- |
-| macOS | Apple silicon, such as M1 or newer |
+| macOS | Apple silicon, Apple's own chips, such as M1 or newer |
 | Windows | 64-bit Intel or AMD |
 | Linux | 64-bit Intel or AMD, on Ubuntu 22.04 or newer, or a system of the same age or newer |
 
 There are two ways to install ATH. Use npm if you can, because then [`ath --update`](/guides/basics/keep-ath-up-to-date) can update ATH for you later.
 
-[npm](/reference/help/glossary) is the tool that comes with Node.js, a program many other tools use too. If you do not want Node.js, [install from a download](#install-from-a-download) instead.
+[npm](/reference/help/glossary) is the tool that installs ATH. It comes with Node.js, a program that runs JavaScript. If you do not want Node.js, [install from a download](#install-from-a-download) instead.
 
 ## Install with npm
 
@@ -35,7 +35,7 @@ There are two ways to install ATH. Use npm if you can, because then [`ath --upda
         node --version
         ```
 
-        If it prints `v22` or a higher number, such as `v24.11.1`, go to the next step. If it prints `command not found`, or a lower number, open [nodejs.org](https://nodejs.org), download the installer marked LTS, and run it. Then close Terminal and open it again.
+        If it prints `v22` or a higher number, such as `v24.11.1`, go to the next step. If it prints `command not found`, or a lower number, open [nodejs.org](https://nodejs.org), download the installer marked LTS, for long-term support, and run it. Then close Terminal and open it again.
       </Step>
       <Step title="Install ATH">
         ```bash
@@ -55,7 +55,7 @@ There are two ways to install ATH. Use npm if you can, because then [`ath --upda
   <Tab title="Windows">
     <Steps>
       <Step title="Install Node.js">
-        Open [nodejs.org](https://nodejs.org), download the Windows installer marked LTS, and run it. Keep the choices it offers as they are.
+        Open [nodejs.org](https://nodejs.org), download the Windows installer marked LTS, for long-term support, and run it. Keep the choices it offers as they are.
       </Step>
       <Step title="Open PowerShell">
         Open the Start menu, type `PowerShell`, and open Windows PowerShell. If it was open already, close it and open it again, so it finds Node.js.
@@ -95,7 +95,7 @@ There are two ways to install ATH. Use npm if you can, because then [`ath --upda
 
 ## Install from a download
 
-Each release of ATH has a download for each system on its [releases page](https://github.com/mwhitham/ath/releases/latest). The download holds one file, the `ath` program. You put that file in a folder where your terminal looks for programs.
+Each release of ATH has a download for each system on its [releases page](https://github.com/mwhitham/ath/releases/latest). The download holds the `ath` program, with its license and a README file. You put the program in a folder where your terminal looks for programs.
 
 The file names include the version number, such as `3.2.1`. If you download a newer version, use its name in the commands below.
 
@@ -199,7 +199,7 @@ This is the start of the output.
 
 **`npm.ps1 cannot be loaded because running scripts is disabled on this system`.** Windows PowerShell blocks the small script that starts npm. Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, answer `Y`, and run the install again. This lets PowerShell run scripts made on your computer, and signed scripts from the internet, for your account only.
 
-**`EACCES: permission denied` during `npm install -g`.** Some ways of installing Node.js keep its programs in a folder your account cannot change. Install Node.js with a version manager, as [nodejs.org](https://nodejs.org) describes, then run the install again. Do not add `sudo` to the npm command.
+**`EACCES: permission denied` during `npm install -g`.** Some ways of installing Node.js keep its programs in a folder your account cannot change. Install Node.js with a version manager, a tool that keeps Node.js in your own folders, as [nodejs.org](https://nodejs.org) describes. Then run the install again, and do not add `sudo` to it.
 
 **`athleticstandard has no native ath for darwin-x64`.** The ending names your system, and ATH has no version for it. `darwin-x64` is a Mac with an Intel processor. The systems ATH supports are listed in [Before you start](#before-you-start).
 
@@ -207,7 +207,7 @@ This is the start of the output.
 
 **`ath --version` prints something other than a version number.** You may have the other npm package called `ath`. Remove it with `npm uninstall -g ath`, then run `npm install -g athleticstandard`.
 
-**On Linux, `ath` is not found after a download.** Your system does not search `~/.local/bin`. Add this line to the end of the `.bashrc` file in your home folder, then open a new terminal: `export PATH="$HOME/.local/bin:$PATH"`.
+**On Linux, `ath` is not found after a download.** Your system does not search `~/.local/bin`. Add this line to the end of `.bashrc`, the settings file in your home folder that the terminal reads when it starts: `export PATH="$HOME/.local/bin:$PATH"`. Then open a new terminal.
 
 ## Next steps
 

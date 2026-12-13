@@ -36,7 +36,9 @@ The examples on this page use the demo record, an invented athlete that comes wi
       01a27116-05eb-77a9-b0d2-0b247c647531 hrv_beats: 69 samples, 2026-08-09T13:12:00.220Z → 2026-08-10T05:30:02.900Z
     ```
 
-    This is a shortened copy. Each line names the source ID, the quantity, the number of readings, and the first and last reading. A quantity is the thing measured, such as `heart_rate` or `steps`.
+    This is a shortened copy.
+
+    Each line names the source ID, the quantity, the number of readings, and the first and last reading. The source ID names the device or app that measured the readings. A quantity is the thing measured, such as `heart_rate` or `steps`.
   </Step>
   <Step title="Read one row per day">
     Type `ath series`, then the quantity:
@@ -132,15 +134,15 @@ date        source                                n       mean      min       ma
 
 ## What can go wrong
 
-**`ath: no heart_rate samples matched. Run ath stats to see the recorded series.`** Your record has no readings of that quantity in the days you chose. Check the dates, or remove `--from` and `--to`. Run `ath stats` to see which series you have.
+**``ath: no heart_rate samples matched. Run `ath stats` to see the recorded series.``** Your record has no readings of that quantity in the days you chose. Check the dates, or remove `--from` and `--to`. Run `ath stats` to see which series you have.
 
-**`ath: unknown quantity 'hrv_rmssd'`.** Some measurements are single readings, not series, such as nightly heart rate variability (HRV) and resting heart rate.
+**`ath: unknown quantity 'hrv_rmssd'. Known quantities: …`.** Some measurements are single readings, not series, such as resting heart rate. The nightly RMSSD from WHOOP or Oura is one too. RMSSD is one way to measure heart rate variability, the small changes in the time between heartbeats.
 
 Read those with [`ath calculate`](/cli/calculate). See [Run a quick calculation](/guides/calculate/quick-calculations).
 
 **`result reached --limit; narrow the time range or raise the limit`.** ATH reads at most 10,000 readings at a time. Choose fewer days with `--from` and `--to`, or raise the limit, such as `--limit 50000`.
 
-**A workout's second-by-second readings are missing.** Readings a device stored during one workout, such as power or GPS position, are kept as device recordings. Read them with [`ath recordings`](/cli/recordings). See [Read recordings and routes](/guides/look/recordings-and-routes).
+**A workout's second-by-second readings are missing.** ATH keeps the readings a device stored during one workout, such as power or GPS position, as device recordings. Read them with [`ath recordings`](/cli/recordings). See [Read recordings and routes](/guides/look/recordings-and-routes).
 
 ## Next steps
 

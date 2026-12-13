@@ -8,7 +8,9 @@ This page lists every ATH.FIT release, newest first. Each entry says what is new
 
 ## How versions are numbered
 
-ATH has two version numbers. The software version belongs to the `ath` program and its packages. The record format version says how your record is laid out, and your record stores it. `ath --version` shows the first, and the first line of `ath stats` shows the second.
+ATH has two version numbers. The software version belongs to the `ath` program and its packages. The record format version says how your record is laid out, and your record stores it.
+
+`ath --version` shows the software version. The first line of `ath stats` shows the record format version.
 
 The version number says what kind of change a release makes:
 
@@ -22,20 +24,21 @@ Most releases also ask you to upgrade your record with one command, [`ath migrat
 
 ### 3.2.1
 
-Released in December 2026. A packaging fix, and a fix for the prompt that asks you to paste a key.
+Released in December 2026. A packaging fix, a fix for the prompt that asks you to paste a key, and new command help.
 
-- **New:** The Android library for app developers is published for the first time, at 3.2.1. Every program and package now reports version 3.2.1.
-- **Fixed:** On macOS and Linux, the prompt that asks you to paste a key no longer freezes. In 3.2.0 it froze in [`ath key set`](/cli/key). It also froze in [`ath connect`](/cli/connect) when it asked for a Garmin key or for your developer app's client secret, the private password of that app. What you typed did not show, Ctrl-C did nothing, and you had to close the window.
-- **Why it matters:** Android apps can add the library from Maven Central, the main store for Android libraries. The 3.2.0 Android library was never published. When it was uploaded later, Maven Central refused it, because its description file named no developers. On your own computer, you can now save a key and connect a provider from the terminal. What you paste stays hidden, and Ctrl-C cancels without saving anything.
-- **What you need to do:** Nothing for your record. It stays at format 3.2.0 and needs no upgrade. Run `ath --update` when it suits you, or now if a key prompt froze for you. App developers use 3.2.1 or later on iPhone and Android.
+- **New:** The Android library for app developers appears on Maven Central, the main store for Android libraries, for the first time, at 3.2.1. Every program and package now reports version 3.2.1.
+- **Fixed:** On macOS and Linux, the prompt that asks you to paste a key no longer freezes, as it did in 3.2.0 in [`ath key set`](/cli/key). It also froze in [`ath connect`](/cli/connect) when it asked for a Garmin key or a client secret, the password of your [developer app](/reference/help/glossary#d). What you typed did not show, Ctrl-C did nothing, and you had to close the window.
+- **Changed:** The help of every `ath` command is rewritten in plain English, and `ath --help` lists the commands in six groups. Only the words change, not what the commands do.
+- **Why it matters:** Android apps can now add the library. Maven Central had refused the 3.2.0 library, because its description file named no developers. On your own computer, you can now save a key and connect a provider from the terminal, and Ctrl-C cancels without saving anything.
+- **What you need to do:** Nothing for your record, which stays at format 3.2.0 and needs no upgrade. Run `ath --update` when it suits you, or now if a key prompt froze for you. App developers use 3.2.1 or later on iPhone and Android.
 
 ### 3.2.0
 
 Released on 8 December 2026.
 
 - **New:** ATH can read data straight from Garmin, Polar, WHOOP, Withings, Ultrahuman, and Google Health, with your own developer app or key. The commands are [`ath connect`](/cli/connect), [`ath pull`](/cli/pull), [`ath sync`](/cli/sync), and [`ath disconnect`](/cli/disconnect). From Garmin, a pull brings daily summaries, sleep, stress, overnight heart rate variability, and workouts with their FIT files, the workout files that watches save.
-- **New:** Every part of a record belongs to one of 43 [data categories](/reference/format/data-categories), such as `daily_sleep` or `location`. [`ath export --share`](/cli/export) writes a copy with only the categories you choose. A host shares by category too, with end dates, a yearly review, and a log of who read what.
-- **New:** Every GPS route is stored as a position recording linked to its workout, like any other recording. ATH reads the current Oura membership export.
+- **New:** Every part of a record belongs to one of 43 [data categories](/reference/format/data-categories), such as `daily_sleep` or `location`. [`ath export --share`](/cli/export) writes a copy with only the categories you choose. A host, a server that shares your record, works by category too, with end dates, a yearly review, and a log of who read what.
+- **New:** ATH stores every GPS route as a position recording, a list of positions and times, linked to its workout. ATH reads the current Oura membership export.
 - **Why it matters:** New data arrives without exporting files by hand. You decide exactly what a coach or an app sees. A route reads like any other recording.
 - **What you need to do:** Update ATH, then upgrade your record with `ath migrate`. If you share through a host, free text such as workout names and notes now needs the `personal_notes` category. See [Upgrade your record to 3.2.0](/reference/upgrades/upgrade-to-3-2-0).
 
@@ -45,22 +48,22 @@ Released on 5 December 2026.
 
 - **New:** A library for iPhone and Android apps, for iOS 17 and later and Android 7.0 and later. Apps get the same record checks and calculations as `ath`, and can sign in to a host through the browser.
 - **Fixed:** In [`ath calculate`](/cli/calculate), a day given to `--from` or `--to` now covers that whole day in your time zone. Before, `--to 2026-10-31` left out every reading from 31 October.
-- **Changed:** The question about an injury now asks how much you trained over the past 7 days: fully, less than planned, or not at all.
+- **Changed:** When you log an injury, the follow-up question now asks how much you trained over the past 7 days. The answers are fully, less than planned, or not at all.
 - **Why it matters:** Phone apps can read and write a record with the same rules as the `ath` program. Range calculations no longer drop the last day.
-- **What you need to do:** Update ATH, then run `ath migrate`. Its one step records the new version and changes nothing else. A range calculation with a day and no time zone is now refused. Add `--timezone`, or save a default time zone in your athlete profile.
+- **What you need to do:** Update ATH, then run `ath migrate`, whose one step only records the new version. ATH now refuses a range calculation that gives a day but no time zone. Add `--timezone`, or save a default time zone in your athlete profile.
 
 ### 3.0.0
 
 Released on 29 November 2026.
 
-- **New records:** Thresholds and maximums, called intensity references. Events such as races. Approvals of a plan. Saved calculation results. Injury and illness reports. Device recordings that keep every second-by-second reading.
+- **New records:** Intensity references, the values that training is measured against, such as a [threshold](/reference/help/glossary#t) or a maximum heart rate. Events such as races, approvals of a plan, saved calculation results, and injury and illness reports. Device recordings, which keep every reading a device took, such as heart rate each second.
 - **New imports:** A FIT file brings every reading and the device's own threshold settings. Every import fills in the sport and the machine, such as a treadmill.
-- **New calculations:** Best efforts, critical power, critical speed, maximum heart rate, power zones, work-capacity balance, and plan against result. See [Calculation skills](/reference/skills).
+- **New calculations:** Best efforts, critical power, critical speed, maximum heart rate, power zones, work-capacity balance, and plan against result. See [Calculation skills](/reference/skills), the files that each describe one calculation.
 - **New commands:** [`ath log`](/cli/log) asks follow-up questions for what a record still needs, and you can skip any. [`ath lookup`](/cli/lookup) checks a link to an exact version of a record. [`ath host`](/cli/host) keeps a local copy of a record stored on a host.
 - **Why it matters:** The record can hold what coaches and endurance athletes plan and measure.
 - **What you need to do:** Update ATH, then run `ath migrate`. Then save your maximum heart rate as its own record, because workouts no longer hold it. See [Upgrade your record from version 2 to 3.0.0](/reference/upgrades/upgrade-to-3-0-0).
 
-Version 3.0.0 is a major version because new writes refuse two workout fields: maximum heart rate and resting heart rate.
+Version 3.0.0 is a major version, because ATH now refuses a new workout that holds a maximum heart rate or a resting heart rate.
 
 ## Version 2
 
@@ -70,7 +73,7 @@ Version 2.1.3 was the first version 2 release published on npm, the package serv
 
 Released on 24 November 2026.
 
-- **New:** An optional host program, `ath-host`. It keeps records so that a coach or an app can reach the parts you allow. Your own copy still works offline. Coaches can write notes, plans, and sessions in their own name.
+- **New:** An optional host program, `ath-host`, keeps records so that a coach or an app can reach the parts you allow. Your own copy still works offline. Coaches can write notes, plans, and sessions in their own name.
 - **Why it matters:** You can work with a coach without sending files back and forth. Using ATH on your own still needs no account.
 - **What you need to do:** From version 1, update ATH and run `ath skill install` in each folder with agent skills. Then run `ath migrate`. See [Upgrade from version 1 through 2.1.2](/reference/upgrades/upgrade-to-2-1-2).
 
@@ -78,7 +81,8 @@ Released on 24 November 2026.
 
 Built, then published inside 2.1.3.
 
-- **New:** Calculation skills that gave wrong answers were repaired, each under a new method name. A session effort report records how hard a whole session felt. The CrossFit and HYROX coaching skills arrived. Every skill tells your agent how to check that `ath` is installed.
+- **Fixed:** Calculation skills that gave wrong answers now use repaired methods, each under a new method name.
+- **New:** A session effort report records how hard a whole session felt. Two coaching skills arrived: CrossFit, for mixed lifting, gymnastics, and conditioning, and HYROX, for an indoor fitness race. Every skill tells your agent how to check that `ath` is installed.
 - **Why it matters:** Calculation results are correct, and each names the method that made it.
 - **What you need to do:** If you edited a calculation skill, it keeps its old method. Compare it with the new file.
 
@@ -86,7 +90,7 @@ Built, then published inside 2.1.3.
 
 Built, then published inside 2.1.3.
 
-- **New:** ATH was rebuilt as one program. Installing it downloads and compiles nothing, and Node.js is optional. `ath migrate` no longer needs the separate `sqlite3` program.
+- **New:** ATH became one program. Installing it downloads and compiles nothing, and Node.js, the tool that runs JavaScript programs, is now optional. `ath migrate` no longer needs the separate `sqlite3` program.
 - **Why it matters:** ATH installs faster, with fewer parts that can break.
 - **What you need to do:** Nothing extra. See [Upgrade from version 1 through 2.1.1](/reference/upgrades/upgrade-to-2-1-1).
 
@@ -94,14 +98,15 @@ Built, then published inside 2.1.3.
 
 Built, then published inside 2.1.3.
 
-- **New:** Mapping files. [`ath import --mapping`](/cli/import) reads another app's data files in JSON, a common text format for data. A mapping file is a text file that matches the app's field names to ATH's. Every stored value now says how it was found.
-- **Why it matters:** A new source can be added by writing a mapping file, with no new code.
+- **New:** Mapping files, which let [`ath import --mapping`](/cli/import) read another app's data files in JSON, a common text format for data. A mapping file is a text file that matches the app's field names to ATH's. Every stored value now says how it was found.
+- **Why it matters:** You can add a new source by writing a mapping file, with no new code.
 
 ### 2.0.0
 
 Built, then published inside 2.1.3. Its own release run failed, so nothing was published at the time.
 
-- **New:** Garmin and Strava imports, and a one-day Garmin pull. A workout can hold its name, description, a text result, heart-rate samples, strength sets, and a route. Values ATH does not understand yet are kept under the name they arrived with. Calculations became skill files that [`ath apply`](/cli/apply) runs.
+- **New:** Garmin and Strava imports, and a one-day Garmin pull. A workout can hold its name, description, a text result, heart-rate samples, strength sets, and a route. ATH keeps values it does not understand yet under the name they arrived with.
+- **Changed:** Calculations became skill files that [`ath apply`](/cli/apply) runs.
 - **Why it matters:** The record keeps more of what your devices send.
 
 ## Version 1
@@ -110,24 +115,24 @@ Built, then published inside 2.1.3. Its own release run failed, so nothing was p
 
 Released on 24 October 2026. A program release: the record format stays 1.0.0.
 
-- **Fixed:** Upgrades, imports, and exports. [`ath repair`](/cli/repair) fixes stored copies that ATH 1.0.0 wrote in a different order during provider imports. ATH reads the Oura member-portal CSV export.
+- **Fixed:** Upgrades, imports, and exports. [`ath repair`](/cli/repair) fixes stored copies that ATH 1.0.0 wrote in a different order during provider imports. ATH reads the Oura member-portal export, a CSV file, which is a table saved as plain text.
 - **What you need to do:** Run `ath migrate` once.
 
 ### 1.0.0
 
 Released on 18 October 2026.
 
-- **New:** Your record became one SQLite file, `athlete.ath.sqlite`. SQLite is a database that keeps everything in one file. A JSON package became the complete copy for export and import. Every record got a stable ID and a history of its versions.
+- **New:** Your record became one file, `athlete.ath.sqlite`, in SQLite, a database format that keeps everything in one file. A JSON package became the complete copy for export and import. Every record got a stable ID and a history of its versions.
 - **Why it matters:** One file that is fast to search, safe to change, and complete to export.
 - **What you need to do:** ATH 1.0.0 and later do not read 0.x files. Create a new record with [`ath init`](/cli/init), then import your device exports again.
 
 ## Version 0
 
-Versions 0.x were early test releases. Their files are not read by 1.0.0 or later.
+Versions 0.x were early test releases. ATH 1.0.0 and later do not read their files.
 
 - **0.4.3**, 28 September 2026: the license is the MIT License again, and `ath --update` updates the program.
 - **0.4.1**, 27 September 2026: the license changed to the Apache License 2.0. Version 0.4.3 changed it back.
 - **0.4.0**, 19 September 2026: `ath backtest`, and `ath predict` calls a model from a terminal with a key saved in your computer's password store. One `ath log` command makes one entry.
 - **0.3.0**, 13 September 2026: `ath log`, `ath predict`, `ath grade`, and `ath link`, `--json` on every command, and an agent skill that `ath init` installs.
-- **0.2.0**, 6 September 2026: imports from Apple Health, WHOOP, and Oura, and device scores. ATH works out RMSSD, one way to measure heart rate variability, from Apple Watch beat data.
+- **0.2.0**, 6 September 2026: imports from Apple Health, WHOOP, and Oura, and the scores devices give, such as a sleep score. ATH works out RMSSD, one way to measure heart rate variability, from Apple Watch beat data.
 - **0.1.0**, 30 August 2026: the first release. The record format, with measured data kept apart from what the athlete reports, and `ath init`, `ath check`, and `ath stats`.

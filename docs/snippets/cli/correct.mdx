@@ -2,7 +2,7 @@
 
 `ath correct` saves a new version of one record with the data you give. The record keeps its ID, so every record that points to it still does. Use it to fix a wrong value, such as a mistyped time, a wrong weight, or a missing field in your profile.
 
-Start from the record's current data, which [`ath records show`](/cli/records) prints with `--json`, and change only what is wrong. A device reading must keep its `source_id`, the ID of the device it came from.
+Start from the record's current data, which [`ath records show`](/cli/records) prints with `--json`, and change only what is wrong. A device reading must keep its `source_id`, the ID of the [source](/reference/help/glossary) it came from, such as a watch or an app.
 
 **A correction can be undone.** Every earlier version stays in the record's history. To go back, print the earlier version with `ath records show <record-id> --revision 1 --json`, then correct the record again with that data.
 

@@ -15,7 +15,7 @@ ATH prints the result, the fields it read, and the records it compared. It write
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 - You know which skill you want. [Calculation skills](/reference/skills) lists all of them, with what each one needs.
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. It also holds 14 days of invented readings from a WHOOP band and an Oura ring. Your IDs and numbers will be different.
+The examples use a copy of the demo record, an invented athlete that comes with the ATH source code. The copy also holds 14 days of invented readings from a WHOOP band and an Oura ring. Your IDs and numbers will be different.
 
 ## Steps
 
@@ -65,7 +65,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     - **`compared with`** counts the earlier readings it compared against.
     - **`left out`** says what it did not use. Here it left out the Oura ring's readings, because two devices give two different answers. It also left out anything after this morning.
 
-    The last line is the result. On 8 December 2026, the WHOOP band measured 72 ms.
+    The last line is the result. On 8 December 2026, the WHOOP band measured 72 milliseconds (ms).
 
     The normal, from the 13 earlier days with a reading, was 62.8 ms, with a usual day-to-day spread of 4.0 ms. So this morning was 9.2 ms, or 14.6%, above normal. That is 2.27 times the usual spread.
 
@@ -90,6 +90,8 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     ath apply hrv-change --record 01a27119-11a3-74e0-938d-0f1ff62b14b2 --save --yes
     ```
 
+    The output repeats the result, then ends with the ID of the saved record:
+
     ```text
     saved calculation_result 01a2711e-12a4-7203-b239-8649dc397910
     ```
@@ -100,7 +102,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
 
 ## Run a skill that reads many workouts
 
-Some skills read a period of workouts instead of one record. [Critical power](/reference/skills/critical-power) is one. It estimates your threshold power, the highest power you can hold for a long time, from your best efforts.
+Some skills, such as [critical power](/reference/skills/critical-power), read a period of workouts instead of one record. It estimates your critical power, the highest power you can hold for a long time. It works from your best efforts: your highest average power over set times, such as 3 or 20 minutes.
 
 These skills take no `--record`. Instead, you give settings with `--set name=value`, once for each setting:
 

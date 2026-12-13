@@ -5,9 +5,9 @@ description: "Decide whether your AI agent or a model you call with your own key
 keywords: ["ath key", "ath models", "AI model", "gateway key", "OpenRouter", "Vercel AI Gateway", "API key", "default model", "prediction model"]
 ---
 
-A prediction in ATH.FIT needs a [model](/reference/help/glossary#m): an AI program that reads your evidence and suggests a score. You can use the AI agent you already work with, such as Claude Code, Cursor, or Codex. Or ATH can call a model for you from a plain terminal, with a key you get from a gateway.
+A prediction in ATH.FIT needs a [model](/reference/help/glossary#m): an AI program that reads your evidence and suggests a score. You can use the AI agent you already work with, such as Claude Code, Cursor, or Codex. Or ATH can call a model for you from a plain terminal, with a key.
 
-This page helps you choose, and sets up a key if you need one. Once you have a key from the gateway, saving it takes a few minutes.
+This page helps you choose, and sets up a key if you need one. You get the key from a [gateway](/reference/help/glossary#g), a service that passes your request to AI models. Once you have it, saving it takes a few minutes.
 
 ## Pick the way that fits you
 
@@ -15,7 +15,7 @@ This page helps you choose, and sets up a key if you need one. Once you have a k
 
 If you work this way, you are done here. Go to [Predict a benchmark](/guides/predict/predict-a-benchmark).
 
-**Call a model from the terminal. You need a key.** A [gateway](/reference/help/glossary#g) is a service that passes your request to AI models from many companies, with one key. ATH works with two: Vercel AI Gateway and OpenRouter.
+**Call a model from the terminal. You need a key.** A gateway reaches AI models from many companies with one key. ATH works with two: Vercel AI Gateway and OpenRouter.
 
 You make an account with one of them and get a key there. Use this way if you work without an agent, or to compare many models with [`ath backtest`](/cli/backtest).
 
@@ -60,7 +60,7 @@ You make an account with one of them and get a key there. Use this way if you wo
     ath key set openrouter
     ```
 
-    ATH asks you to paste your key. It saves the key in your computer's password store: Keychain on a Mac, Credential Manager on Windows, or the secret service on Linux. The key never goes in your record, because agents read that file.
+    ATH asks you to paste your key. It saves the key in your computer's password store: Keychain on a Mac, Credential Manager on Windows, or the Secret Service on Linux. The key never goes in your record, because agents read that file.
   </Step>
   <Step title="List the models you can use">
     ```bash
@@ -104,10 +104,10 @@ Or set AI_GATEWAY_API_KEY or OPENROUTER_API_KEY in the environment.
 
 In Claude Code, Cursor, or Codex the model is already there. Run
 `ath predict <benchmark> --json` for the evidence, then write the
-prediction with `ath log`. You do not need a key or an account.
+prediction with `ath log`. You do not need a key, and ATH itself needs no account.
 ```
 
-**`ath: there is no terminal to paste a key into`.** You ran `ath key set` from a script or an agent. Run it yourself in a terminal window.
+**`ath: there is no terminal to paste a key into. Run this somewhere you can type, or set AI_GATEWAY_API_KEY / OPENROUTER_API_KEY in the environment.`** You ran `ath key set` from a script or an agent. Run it yourself in a terminal window.
 
 A script can set the key in `AI_GATEWAY_API_KEY` or `OPENROUTER_API_KEY` instead. A key set there wins over a saved key.
 

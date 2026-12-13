@@ -7,15 +7,15 @@ keywords: ["medical advice", "not a doctor", "diagnosis", "health data", "discla
 
 ATH.FIT stores your training and health data and runs the calculations you ask for. It does not diagnose, treat, or watch over your health, and it is not a medical device. Talk to a doctor about any health concern.
 
-The project states this as its rule: not an app, not a coach, not medical advice. In plain words, ATH keeps and calculates. You, your coach, your doctor, and your agent decide what the numbers mean.
+The project states this as its rule: not an app, not a coach, not medical advice. In plain words, ATH keeps and calculates. You, your coach, your doctor, and your AI agent decide what the numbers mean.
 
 ## What ATH does with your health data
 
-- **It stores what your devices measured.** Each reading names the device that measured it, such as an RMSSD of 64 ms from WHOOP. RMSSD is one common way to measure heart rate variability (HRV), the small change in time between heartbeats.
+- **It stores what your devices measured.** Each reading names the device that measured it, such as a heart rate variability of 64 milliseconds from WHOOP. Heart rate variability is the small change in time between heartbeats.
 - **It keeps your own reports apart from measured data.** A soreness rating or a note about how you slept is marked as yours, and can never claim to come from a device.
 - **It runs calculations when you ask.** Each calculation states its method, the readings it used, and its limits.
-- **It leaves out data it cannot read fairly.** For example, an Apple Health import skips clinical records, and skips ECG heart-rhythm recordings that are not in the normal rhythm.
-- **It predicts a benchmark result when you ask,** and grades the prediction against your real result.
+- **It leaves out data it cannot read fairly.** For example, an Apple Health import skips clinical records, the health records a clinic shares with the Health app. It also skips electrocardiogram (ECG) recordings of the heart's rhythm that are not in the normal rhythm.
+- **It predicts a benchmark result when you ask.** A benchmark is a named workout you repeat to measure progress. ATH then grades the prediction against your real result.
 
 ## What ATH does not do
 
@@ -24,15 +24,15 @@ The project states this as its rule: not an app, not a coach, not medical advice
 - **It does not watch your data or send alerts.** ATH works only when you run a command. A scheduled pull adds new data to your record and does nothing else with it.
 - **It does not make a device more accurate.** A number is only as good as the device that measured it.
 
-Your record can hold medical readings, such as blood pressure or glucose, when a device measured them. ATH stores them and shares them only when you choose, but it does not interpret them.
+Your record can hold medical readings, such as blood pressure or glucose, when a device measured them. ATH stores them and shares them only when you choose. It does not interpret them.
 
 An injury or illness report holds what you said about a problem that changes your training. It is not a diagnosis.
 
 ## Coaching skills and AI agents
 
-The ATH tool skill and the calculation skills describe what your data shows. They do not plan your training or diagnose anything.
+The ATH tool skill and the calculation skills, the instruction folders your agent reads, describe what your data shows. They do not plan your training or diagnose anything.
 
-Training advice comes only from a coaching skill you choose to install, such as the [CrossFit](/guides/ai/crossfit) or [HYROX](/guides/ai/hyrox) skill. ATH saves that advice as a record that names its author.
+Training advice comes only from a coaching skill you choose to install. There are two: [CrossFit](/guides/ai/crossfit), and [HYROX](/guides/ai/hyrox), an indoor fitness race. ATH saves that advice as a record that names its author.
 
 The coaching skills tell your agent to stop and send you to a qualified clinician or physiotherapist for pain, injury, illness, and any medical question. Your agent can still be wrong. Treat what it says about your health with care, and check anything important with a professional.
 

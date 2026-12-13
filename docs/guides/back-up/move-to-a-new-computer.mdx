@@ -6,13 +6,13 @@ keywords: ["new computer", "new laptop", "move record", "transfer", "migrate com
 
 This guide moves your ATH.FIT record from one computer to another. When you finish, the new computer holds the same record, with the same history and the same database ID, the name ATH gives your record.
 
-You make a backup on the old computer, then restore it on the new one. ATH checks every file as it restores, so you know nothing was lost on the way. Plan on about 15 minutes, plus the time to set up your provider connections again.
+You make a backup on the old computer, then restore it on the new one. ATH checks every file as it restores, so you know nothing was lost on the way. Plan on about 15 minutes, plus the time to connect providers such as Polar or WHOOP again.
 
 ## Before you start
 
 - The old computer still works, and ATH runs on it.
 - You have a way to carry a folder between the computers, such as a USB drive or a private cloud folder.
-- If your record is kept on a host, a server that keeps a copy, you do not need a backup to move. Run `ath host sync` on the old computer so the host has your latest changes. Then connect the new computer to the host, as [Work with a coach](/guides/share/work-with-a-coach) shows. The host sends the whole record.
+- If your record is kept on a host, a server that keeps a copy, you do not need a backup to move. Run `ath host sync` on the old computer so the host has your latest changes. Then connect the new computer to the host to get the whole record, as [Work with a coach](/guides/share/work-with-a-coach) shows.
 
 ## Steps
 
@@ -124,7 +124,7 @@ These things belong to the computer, not the record, so the backup does not carr
 | --- | --- |
 | Provider connections, such as Polar or WHOOP | Run [`ath connect`](/cli/connect) for each one. See [How connections work](/guides/connect/how-connections-work). |
 | Scheduled pulls | Run [`ath sync on`](/cli/sync) for each provider. See [Pull on a schedule](/guides/connect/pull-on-a-schedule). |
-| A model gateway key for [`ath predict`](/cli/predict) | Run [`ath key set`](/cli/key) again. |
+| A key for an AI model gateway, the service [`ath predict`](/cli/predict) uses to reach an AI model | Run [`ath key set`](/cli/key) again. |
 | Your usual model | Run [`ath models --default`](/cli/models) again. |
 
 Keys and sign-ins live in the computer's password store, such as Keychain on a Mac, so they never travel inside a file. [Where your data lives](/guides/privacy/where-your-data-lives) lists every place.

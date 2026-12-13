@@ -2,7 +2,7 @@
 
 `ath pull` asks a provider you connected for the data your record does not have yet, and adds it. A provider is a company whose device or app measured the data, such as Polar or WHOOP. Connect one first with [`ath connect`](/cli/connect).
 
-Like an import, a pull always starts with a preview. The preview shows what the pull would add, and writes nothing. Run the same command again with `--yes` to write it.
+Like an import, a pull starts with a preview, which shows what the pull would add and writes nothing. Run the same command again with `--yes` to write it. Only a Garmin pull with `--date` writes at once, with no preview.
 
 To pull on a schedule instead of by hand, use [`ath sync`](/cli/sync). The guide [Pull new data](/guides/connect/pull-new-data) walks through a first pull.
 
@@ -12,7 +12,7 @@ To pull on a schedule instead of by hand, use [`ath sync`](/cli/sync). The guide
 
 **`ath: no provider is connected. See ath connect list`.** You used `--all`, and no provider is connected yet. `ath connect list` shows every provider and how to connect it.
 
-**`ath: strava is not a provider ath connects to`.** Strava and Oura do not allow their data to be used with AI tools, so ATH reads their export files instead. See [Import Strava](/guides/add-data/import-strava) and [Import Oura](/guides/add-data/import-oura).
+**`ath: strava is not a provider ath connects to`.** Strava and Oura forbid using their data with AI tools, so ATH.FIT reads their export files instead. See [Import Strava](/guides/add-data/import-strava) and [Import Oura](/guides/add-data/import-oura).
 
 **`ath: --from must be a day such as 2026-01-31`.** Write the date as year, month, and day, with hyphens: `2026-01-31`.
 

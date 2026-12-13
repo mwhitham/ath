@@ -4,7 +4,7 @@ description: "Good questions to ask your AI agent about your ATH.FIT record, the
 keywords: ["questions for AI agent", "ask about training data", "HRV question", "resting heart rate", "benchmark progress", "AI coach prompts", "example prompts"]
 ---
 
-Your AI agent answers a question about your training by running `ath` commands, reading the results, and telling you what they show. This page gives questions that work well, the commands your agent runs for each, and what a careful answer says.
+Your AI agent answers a question about your ATH.FIT record by running `ath` commands, reading the results, and telling you what they show. This page gives questions that work well, the commands your agent runs for each, and what a careful answer says.
 
 The examples use an invented athlete, Alex, with six weeks of WHOOP data and two Fran results. Record IDs in your record will be different.
 
@@ -56,7 +56,7 @@ A [baseline](/reference/help/glossary) is the usual level of a reading. Here it 
 
 > Was my HRV low this morning, 8 December 2026? And my resting heart rate?
 
-Your agent finds the morning's readings with `ath records list`, then runs a calculation skill on each one:
+Your agent finds the morning's readings with `ath records list`. Then it runs a [calculation skill](/reference/help/glossary), a file that describes one calculation, on each one:
 
 ```bash
 ath apply hrv-change --record 01a2711a-382f-73e1-8d2b-8442d8485051
@@ -73,9 +73,9 @@ left out: readings after this one are excluded
 {"quantity":"hrv_rmssd","basis":"provider_documented_rmssd","value":51.2,"target_day_readings":1,"change":-15.35,"change_percent":-23.1,"standardized_change":-5.79,"comparison":{"mean":66.55,"standard_deviation":2.653,"days":28,"from":"2026-11-10","to":"2026-12-07"},"compared_records":28,"time_zone":"Europe/London"}
 ```
 
-The same command with `resting-heart-rate-change` and the resting heart rate record gives 56 bpm, against an average of 51 bpm over the same 28 days.
+The same command with `resting-heart-rate-change` and the resting heart rate record gives 56 beats per minute (bpm). The average over the same 28 days is 51 bpm.
 
-A careful answer says: your RMSSD from WHOOP was 51.2 ms. Over the 28 days before, it averaged 66.55 ms, so this morning was 23.1% lower. Your readings usually sit within about 2.65 ms of that average, so a drop of 15.35 ms is unusual for you.
+A careful answer says: your RMSSD from WHOOP was 51.2 milliseconds (ms). Over the 28 days before, it averaged 66.55 ms, so this morning was 23.1% lower. Your readings usually sit within about 2.65 ms of that average, so a drop of 15.35 ms is unusual for you.
 
 It adds that your resting heart rate was 5 bpm above its average. It also says what the data cannot tell: why the readings changed. Your agent may mention your soreness report from that morning, but it cannot show that one caused the other.
 
@@ -115,7 +115,9 @@ A careful answer says the trend is a fall of about 0.1 ms per day. Its standard 
 
 > Did my Fran get faster?
 
-Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups, done as fast as possible. Your agent lists your benchmark results:
+Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups, done as fast as possible. A thruster is a front squat that flows into pressing the bar overhead.
+
+Your agent lists your benchmark results:
 
 ```bash
 ath records list --type benchmark_result --limit 10000 --json

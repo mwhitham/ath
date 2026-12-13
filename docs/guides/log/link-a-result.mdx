@@ -5,11 +5,11 @@ description: "Use ath link to attach a benchmark result, such as your Fran time,
 keywords: ["ath link", "link a result", "benchmark result", "workout session", "attach result", "Fran", "connect score to workout"]
 ---
 
-This guide attaches a benchmark result to the workout session it happened in, with the `ath link` command. When you finish, your ATH.FIT record knows that your Fran time of 4:41 came from that evening's class. Your AI agent can then look at the score next to the session's readings, such as heart rate.
+This guide attaches a [benchmark result](/reference/help/glossary) to the workout session it happened in, with the `ath link` command. When you finish, your ATH.FIT record knows that your time of 4:41 for Fran, a CrossFit benchmark workout, came from that evening's class. Your AI agent can then look at the score next to the session's readings, such as heart rate.
 
-You need the result's record ID and the session's record ID. ATH shows the change and asks before it writes. It takes about 5 minutes.
+You need two record IDs, the long codes that name each record: one for the result and one for the session. ATH shows the change and asks before it writes. It takes about 5 minutes.
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. First, a Fran result was logged with `--at 2026-12-08T18:30:00.000Z`, and the CrossFit class from [Log a workout or a result](/guides/log/workout-or-result) was added.
+The examples use the demo record, an invented athlete that comes with the ATH source code. Before the steps below, the examples log a Fran result with `--at 2026-12-08T18:30:00.000Z`. They also add the CrossFit class from [Log a workout or a result](/guides/log/workout-or-result).
 
 ## Before you start
 
@@ -75,7 +75,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
       "end_at": "2026-12-08T18:30:00.000Z",
     ```
 
-    The session ran from 17:30 to 18:30 UTC on 8 December 2026, and the result was logged at 18:30. UTC is Coordinated Universal Time, the world's reference clock. With many sessions, ask your agent to find the one on the right day.
+    The session ran from 17:30 to 18:30 UTC on 8 December 2026, and you logged the result at 18:30. UTC is Coordinated Universal Time, the world's reference clock. With many sessions, ask your agent to find the one on the right day.
   </Step>
   <Step title="Link them">
     Type `ath link`, the result's ID, the session's ID, and `--revision` with the result's revision:

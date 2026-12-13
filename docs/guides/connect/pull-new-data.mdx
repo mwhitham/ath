@@ -18,7 +18,7 @@ Every pull starts with a preview, and nothing in your record changes until you c
 
 <Steps>
   <Step title="Open a terminal in your training folder">
-    A terminal is the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
+    A [terminal](/guides/basics/use-the-terminal) is the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
 
     Move into the folder that holds your record:
 
@@ -81,9 +81,9 @@ ATH still reads only what the provider keeps. If you ask for older days, the pre
 
 ## Check that it worked
 
-Run [`ath stats`](/cli/stats). Its list of sources shows one line for each device or app a pull added, with a count of records. A pulled source's line ends in the provider's route, then `(connector)`:
+Run [`ath stats`](/cli/stats). Its list of sources shows one line for each device or app a pull added, with a count of records. A pulled source's line names the way the data came in, then `(connector)`:
 
-| Provider | The source line ends in |
+| Provider | The source line contains |
 | --- | --- |
 | Garmin | `via garmin_api (connector)` |
 | Polar | `via polar_accesslink (connector)` |

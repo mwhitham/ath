@@ -6,7 +6,7 @@ keywords: ["ath grade", "grade a prediction", "prediction error", "hit or miss",
 
 A [grade](/reference/help/glossary#g) says how close a prediction was to the score you really got. ATH.FIT works out the error, and checks whether your score fell inside the predicted range. A score inside the range is a hit, and anything else is a miss.
 
-Often you do not need to run anything. When you log a result and its benchmark has exactly one open prediction, ATH grades it for you. Use [`ath grade`](/cli/grade) when there are two or more open predictions, or when the result came in another way, such as an import.
+Often you do not need to run anything. When you log a result and its benchmark has exactly one open prediction, one not graded yet, ATH grades it for you. Use [`ath grade`](/cli/grade) when there are two or more open predictions, or when the result came in another way, such as an import.
 
 ## Before you start
 
@@ -16,7 +16,9 @@ Often you do not need to run anything. When you log a result and its benchmark h
 
 The examples use the demo record, an invented athlete that comes with the ATH source code. Before this page, two invented models each predicted a Fran time.
 
-Fran is 21, 15, and 9 repetitions of thrusters and pull-ups, for time. One model predicted 4:50, and the other 4:35. Your IDs will be different.
+Fran is 21, 15, and 9 repetitions of thrusters and pull-ups, for time, which means as fast as you can. A thruster is a front squat that flows into pressing the bar overhead.
+
+One model predicted 4:50, and the other 4:35. Your IDs will be different.
 
 ## Steps
 
@@ -114,7 +116,7 @@ Fran is 21, 15, and 9 repetitions of thrusters and pull-ups, for time. One model
 
 ## Read the grade
 
-Scores are kept in seconds, so 4:52 is 292 seconds.
+ATH keeps scores in seconds, so 4:52 is 292 seconds.
 
 - **Signed error** is the predicted score minus the real score. The first model predicted 290 seconds, and the real time was 292, so the signed error is -2. For a timed workout, a negative error means the prediction was faster than you were.
 - **Absolute error** is the size of the error as a share of your real score. 2 seconds out of 292 is 0.7%.

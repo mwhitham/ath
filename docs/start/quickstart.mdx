@@ -11,8 +11,8 @@ It takes about 10 minutes. The practice record holds only invented data, so you 
 
 ## What you need
 
-- A Mac with Apple silicon, a Windows PC, or a Linux PC. [Install ATH](/guides/basics/install) lists the exact systems.
-- Node.js 22 or newer. It comes with npm, the tool that installs ATH. Type `node --version` in a terminal to check. If you do not have it, [Install ATH](/guides/basics/install) shows how to get it.
+- A Mac with Apple silicon, such as an M1 chip or newer, a Windows PC, or a Linux PC. [Install ATH](/guides/basics/install) lists the exact systems.
+- Node.js 22 or newer, a program that runs JavaScript. It comes with npm, the tool that installs ATH. [Install ATH](/guides/basics/install) shows how to check for Node.js and how to get it.
 - An AI agent that can run commands on your computer, such as Claude Code, Codex, Cursor, or Gemini CLI.
 - A terminal, the window where you type commands. If you have never used one, read [Use the terminal](/guides/basics/use-the-terminal) first.
 
@@ -88,7 +88,7 @@ created /Users/alex/ath-practice/athlete.ath.sqlite
 
 This is a shortened copy, and the paths show your own folder. The folder now holds two things:
 
-- `athlete.ath.sqlite`, your record. It already holds seven benchmark workouts, such as Fran and a full HYROX race, so you can log results against them.
+- `athlete.ath.sqlite`, your record. It already holds seven benchmark workouts, named workouts you repeat to measure progress. They include Fran, a short CrossFit workout, and a full HYROX race, an indoor race of running and workout stations.
 - `.agents/skills`, the skills. A [skill](/reference/help/glossary) is a folder of instructions that teaches your agent how to use ATH.
 
 ## 3. Add an invented Apple Health export
@@ -189,7 +189,7 @@ Start your AI agent in the `ath-practice` folder, so it finds the record and the
 - For Claude Code, Codex, or Gemini CLI, type its command in this terminal: `claude`, `codex`, or `gemini`.
 - For Cursor, open the `ath-practice` folder in Cursor and use its agent chat.
 
-Then ask:
+Then ask about your resting heart rate, your heart rate at full rest:
 
 ```text
 What was my resting heart rate on 9 August 2026, and which device measured it?
@@ -197,7 +197,7 @@ What was my resting heart rate on 9 August 2026, and which device measured it?
 
 The agent reads the ATH skill, then runs `ath` commands such as `ath stats --json` and `ath records list`. Most agents ask before they run each command. These commands only read the record, so you can say yes.
 
-A good answer gives two readings: 51 bpm from the Apple Watch and 49 bpm from the WHOOP band. It keeps them apart and does not average them, because two devices measure the same thing in different ways. If your agent gives one number with no device, ask it which device measured it.
+A good answer gives two readings: 51 beats per minute (bpm) from the Apple Watch and 49 bpm from the WHOOP band. It keeps them apart and does not average them, because two devices measure the same thing in different ways. If your agent gives one number with no device, ask it which device measured it.
 
 ## What you did
 
@@ -211,3 +211,7 @@ When you are done, you can delete the `ath-practice` folder. Your real record be
 - [Import an Apple Health export](/guides/add-data/import-apple-health), or see [other ways to add your data](/guides/add-data/ways-to-add-data).
 - [Set up your AI agent](/guides/ai/set-up-your-agent) and [questions to ask](/guides/ai/questions-to-ask).
 - Read [how your record works](/start/how-it-works).
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

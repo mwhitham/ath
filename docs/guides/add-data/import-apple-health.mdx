@@ -13,7 +13,8 @@ ATH shows you what it will add before it writes anything. Nothing in your record
 
 - ATH is installed. See [Install ATH](/guides/basics/install).
 - You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
-- You have an iPhone with the Health app, and a way to move a file to your computer, such as AirDrop, iCloud Drive, or a cable.
+- You have an iPhone with the Health app.
+- You have a way to move a file to your computer, such as AirDrop, iCloud Drive, or a cable.
 
 ## Steps
 
@@ -41,7 +42,7 @@ ATH shows you what it will add before it writes anything. Nothing in your record
     ```
   </Step>
   <Step title="Preview the import">
-    Type `ath import`, then the path to the file:
+    Type `ath import`, then the path to the file. A path is the address of a file on your computer:
 
     ```bash
     ath import ~/Downloads/export.zip
@@ -78,7 +79,7 @@ ATH shows you what it will add before it writes anything. Nothing in your record
     The reasons use a few Apple and health words:
 
     - HealthKit is Apple's name for the health data store on the iPhone. An "unmapped HealthKit type" is a kind of Apple data that ATH has no place for.
-    - An ECG, or electrocardiogram, is the heart-rhythm recording an Apple Watch can take. ATH skips an ECG whose rhythm is not sinus rhythm, the normal rhythm. With an irregular rhythm, the gaps between beats say nothing about how well you have recovered.
+    - An electrocardiogram (ECG) is the heart-rhythm recording an Apple Watch can take. ATH skips an ECG whose rhythm is not sinus rhythm, the normal rhythm. With an irregular rhythm, the gaps between beats say nothing about how well you have recovered.
     - Heart rate variability (HRV) is the small change in time between heartbeats. RMSSD is one way to measure it. ATH skips a set of beats too short to measure it fairly.
 
     The last line, `nothing written`, confirms that your record has not changed.
@@ -134,11 +135,13 @@ sources: 9
 
 This is a shortened copy. The long codes are record IDs, and yours will be different.
 
-Each device is its own source. Apple Health also stores data from other apps, such as Oura or a Withings scale. ATH keeps each of those apart, so a reading always says which device measured it. [How your record works](/start/how-it-works) explains why.
+Each device is its own source. Apple Health also stores data from other apps, such as Oura or a Withings scale. ATH keeps each of those apart, so a reading always says which device measured it.
+
+[How your record works](/start/how-it-works) explains why.
 
 ## Import again later
 
-To add new data, make a fresh export on your iPhone and run the same two commands. Readings that are already in your record show as matching and are not stored twice. Only new and changed readings are written.
+To add new data, make a fresh export on your iPhone and run the same two commands. Readings that are already in your record show as matching, and ATH does not store them twice. ATH writes only new and changed readings.
 
 ```text
 Apple Health export preview
@@ -151,7 +154,7 @@ Apple Health export preview
 
 ## What can go wrong
 
-**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
 
 **`ath: notes.txt is not a supported export`.** The message names the file you passed, and that file is not an Apple Health export. Check that you chose the `export.zip` file from the Health app. If you already unzipped it, you can pass the `apple_health_export` folder, or the `export.xml` file inside it, instead.
 
@@ -159,7 +162,7 @@ Apple Health export preview
 
 **`ath: warning: Sensitive athlete data path is readable by other local users`.** Other accounts on this computer can open your training folder. On a Mac or Linux, make the folder private to you with `chmod 700 ~/my-training`. The import still runs.
 
-**The iPhone takes a long time to make the export.** This is normal with years of data. Keep the Health app open until the share sheet appears.
+**The iPhone takes a long time to make the export.** This is normal with years of data. Keep the Health app open until the share sheet appears. The share sheet is the panel that lists the ways to send the file.
 
 ## Next steps
 

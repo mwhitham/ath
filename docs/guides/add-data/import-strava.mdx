@@ -11,7 +11,9 @@ ATH shows you what it will add before it writes anything. Nothing in your record
 
 The import takes a few minutes once you have the file. Strava can take a few hours to send it.
 
-ATH cannot connect to Strava to get new activities by itself. Strava's developer terms ban using its data with AI models, even when you agree, and ATH is built to be read by AI agents. [Ways to add your data](/guides/add-data/ways-to-add-data) explains more.
+ATH cannot connect to Strava to get new activities by itself. Strava's developer terms ban using its data with AI models, even when you agree. ATH exists so that AI agents can read your record.
+
+[Ways to add your data](/guides/add-data/ways-to-add-data) explains more.
 
 ## Before you start
 
@@ -48,7 +50,7 @@ ATH cannot connect to Strava to get new activities by itself. Strava's developer
     ```
   </Step>
   <Step title="Preview the import">
-    Type `ath import`, then the path to the zip file:
+    Type `ath import`, then the path to the zip file. A path is the address of a file on your computer:
 
     ```bash
     ath import ~/Downloads/export_12345678.zip
@@ -67,7 +69,7 @@ ATH cannot connect to Strava to get new activities by itself. Strava's developer
 
     Here is what each line means:
 
-    - **understood** lists the parts of the export that ATH stored in its own named fields.
+    - **understood** lists the parts of the export that ATH stored in its own fields. A field is one named value in a record, such as a workout's name.
     - **kept under original names** lists columns ATH has no place for yet. It still keeps them, under the name Strava used.
     - **left out** names each file ATH did not read, and why. A real export holds many files that are not activities, such as your profile and photos, so expect many of these lines.
 
@@ -100,9 +102,9 @@ Then ATH reads the activity's own file, when the row names one:
 
 - **A FIT file**, including one compressed as `.fit.gz`: ATH reads every reading, lap, and total in it, as it does for a [Garmin file](/guides/add-data/import-garmin). FIT is the file format most watches record in.
 - **A GPX file**: ATH adds the heart rate and the route, which it stores as a series of positions. GPX is a common file format for GPS tracks.
-- **A TCX file, or a GPX file compressed as `.gpx.gz`**: ATH does not read these. The workout still comes in from `activities.csv`, without its route or heart rate. The preview does not list these files.
+- **A TCX file, or a GPX file compressed as `.gpx.gz`**: TCX is another workout file format. ATH does not read these files, and the preview does not list them. The workout still comes in from `activities.csv`, without its route or heart rate.
 
-ATH takes power totals only from the original FIT file, not from `activities.csv`. Strava can estimate power for a ride without a power meter, and the table does not say when it did.
+ATH takes power totals only from the original FIT file, not from `activities.csv`. Strava can estimate power for a ride that had no power meter, the sensor that measures how hard you pedal. The table does not say when Strava did that.
 
 ## Check that it worked
 
@@ -145,7 +147,7 @@ To add new activities later, request a fresh export and run the same two command
 
 **`ath: … is a zip, but not one we recognize`.** The zip file holds no `activities.csv` and no activity files. Check that you downloaded the export from **Download your account**.
 
-**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
 
 ## Next steps
 

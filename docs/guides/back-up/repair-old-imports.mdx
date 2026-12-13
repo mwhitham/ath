@@ -7,7 +7,7 @@ keywords: ["ath repair", "repair", "npm 1.0.0", "data_json does not match", "typ
 
 You need this guide only if you imported Apple Health, WHOOP, or Oura files with version 1.0.0 of ATH.FIT. The sign is that [`ath check`](/cli/check) reports `data_json does not match the current revision`. Records made only with other versions of ATH do not have this problem.
 
-ATH keeps each record twice: once in the record's history, and once in tables that make searches fast. Version 1.0.0 wrote some imported records into those tables with their fields in a different order. The values are the same, but `ath check` compares the two copies character by character, so it reports a mismatch.
+ATH keeps each record twice: once in the record's history, and once in tables that make searches fast. Version 1.0.0 wrote some imported records into those tables with their fields, the named values inside a record, in a different order. The values are the same, but `ath check` compares the two copies character by character, so it reports a mismatch.
 
 [`ath repair`](/cli/repair) copies the history's version into the tables.
 
@@ -107,7 +107,7 @@ nothing repaired; pass --yes after reviewing this preview
 
 ATH treats the record's history as the true version. Look at each listed record with `ath records show <record-id> --history` first.
 
-If the history holds the values you want, rebuild the tables from it. `ath repair --yes` stops and names your database ID. Repeat the ID to confirm:
+If the history holds the values you want, rebuild the tables from it. `ath repair --yes` stops and names your database ID, the name ATH gave your record when it created it. Repeat the ID to confirm:
 
 ```bash
 ath repair --yes --from-revision --confirm-revision-align 01890f3e-e7d3-7cc0-88c8-000000000001

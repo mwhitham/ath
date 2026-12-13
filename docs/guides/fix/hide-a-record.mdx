@@ -6,7 +6,7 @@ keywords: ["ath delete", "delete a record", "hide a record", "remove a duplicate
 
 The `ath delete` command hides one record in your ATH.FIT record, such as a result you logged twice. The record no longer shows in lists, summaries, or calculations. ATH keeps the record and its full history, every [revision](/reference/help/glossary#r), so you can still read it later.
 
-No command brings a hidden record back. If you hid something you logged by mistake, log it again.
+No command brings a hidden record back. If you hide a record by mistake, log it again.
 
 To remove a record's values for good, use [`ath erase`](/cli/erase) instead. See [Erase a record](/guides/fix/erase-a-record).
 
@@ -16,7 +16,9 @@ To remove a record's values for good, use [`ath erase`](/cli/erase) instead. See
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 - You know the ID of the record to hide. See [Find a record](/guides/look/find-a-record).
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. In it, a Fran result of 4:52 on 8 December 2026 was logged twice. Your IDs will be different.
+The examples use the demo record, an invented athlete that comes with the ATH source code. Your IDs will be different.
+
+Before the steps below, the examples corrected a Fran result to 4:52, as in [Correct a record](/guides/fix/correct-a-record). Then they logged the same result again by mistake.
 
 ## Steps
 
@@ -88,7 +90,7 @@ record ID                             revision  type                         sum
 01a2711b-1551-7487-ae84-0e301c9de01b         2  benchmark_result
 ```
 
-Add `--include-deleted` to see hidden records too. They are marked `[deleted]`:
+Add `--include-deleted` to see hidden records too. ATH marks them `[deleted]`:
 
 ```text
 01a2711b-85a0-74e8-bda7-7519bbf0bfda         1  benchmark_result             [deleted]

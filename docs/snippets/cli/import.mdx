@@ -1,8 +1,10 @@
 ## What it does
 
-`ath import` reads a file or folder you already have, and adds what it finds to your record. Use it for an export you downloaded from a provider's app or website, for GPX and FIT workout files, and to restore a backup. It reads the file and never changes it.
+`ath import` reads a file or folder you already have, and adds what it finds to your record. It never changes the file you import.
 
-To have ATH fetch new data from a provider for you, use [`ath connect`](/cli/connect) and [`ath pull`](/cli/pull) instead. To add something you did or felt, use [`ath log`](/cli/log).
+Use it for an export you downloaded from a provider's app or website, or to restore a backup. It also reads GPX and FIT files, the route and workout files that watches and bike computers save.
+
+To have ATH.FIT fetch new data from a provider for you, use [`ath connect`](/cli/connect) and [`ath pull`](/cli/pull) instead. To add something you did or felt, use [`ath log`](/cli/log).
 
 [Ways to add your data](/guides/add-data/ways-to-add-data) helps you choose, and links to a guide for each provider, such as [Import an Apple Health export](/guides/add-data/import-apple-health). To restore a backup, see [Back up your record](/guides/back-up/back-up-your-record).
 
@@ -18,7 +20,7 @@ To have ATH fetch new data from a provider for you, use [`ath connect`](/cli/con
 
 **`ath: no mapping file named openwearables`.** The name is wrong. The mapping files that come with ATH are `open-wearables` and `junction`.
 
-**`ath: import has 1 unresolved conflict; use ath conflicts show and ath conflicts resolve`.** The backup and your record both changed the same record, and ATH cannot choose between them. Nothing was written. Choose with [`ath conflicts`](/cli/conflicts), then import with `--yes` again.
+**`ath: import has 1 unresolved conflict; use ath conflicts show and ath conflicts resolve`.** The backup and your record both changed the same record, and ATH cannot choose between them. ATH wrote nothing. Choose with [`ath conflicts`](/cli/conflicts), then import with `--yes` again.
 
 **`destination database … differs from package …; live databases are not merged`.** The backup comes from a different record than the one in this folder. To restore it, make a new, empty folder, run `ath init --yes --empty` there, and import into that record.
 

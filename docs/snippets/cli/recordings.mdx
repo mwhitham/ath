@@ -2,11 +2,11 @@
 
 `ath recordings` reads device recordings: the readings a device stored through one workout, such as power every second of a ride. It prints each reading with its exact time, and changes nothing.
 
-The positions a GPS watch stores are a recording too, so you read a route here. Recordings stay apart from the daily series that [`ath series`](/cli/series) reads. [Read recordings and routes](/guides/look/recordings-and-routes) walks through both.
+The positions a GPS watch stores are a recording too, so you read a route here. Recordings stay apart from the readings a device takes many times a day, which [`ath series`](/cli/series) reads. [Read recordings and routes](/guides/look/recordings-and-routes) walks through both.
 
 ## What can go wrong
 
-**`ath: name a recording ID, or pass --quantity with --from and --to`.** ATH needs to know which readings to show. Give a recording ID, or give `--quantity` with both dates. Without both dates, the message is `ath: reading a quantity across recordings needs --from and --to`.
+**`ath: name a recording ID, or pass --quantity with --from and --to`.** ATH.FIT needs to know which readings to show. Give a recording ID, or give `--quantity` with both dates. Without both dates, the message is `ath: reading a quantity across recordings needs --from and --to`.
 
 **``ath: no heart_rate readings in that range. `ath records list --type device_recording` lists the recordings.``** No recording of that kind covers those days. Check the dates, and the list of recordings.
 

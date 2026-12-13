@@ -12,7 +12,7 @@ Run it with several models to see which one predicts your training best. A backt
 ## Before you start
 
 - ATH is installed. See [Install ATH](/guides/basics/install).
-- You saved a key for a gateway with `ath key set`. A backtest always calls models from the terminal, even if you use an agent day to day. See [Choose a model](/guides/predict/choose-a-model).
+- You saved a key for a [gateway](/reference/help/glossary#g), a service that passes your request to AI models, with `ath key set`. A backtest always calls models from the terminal, even if you use an agent day to day. See [Choose a model](/guides/predict/choose-a-model).
 - Your record has at least two results for the same benchmark. See [Log a workout or a result](/guides/log/workout-or-result).
 
 <Warning>
@@ -21,7 +21,7 @@ Run it with several models to see which one predicts your training best. A backt
 
 ## Which results get replayed
 
-ATH skips the first result for each benchmark, because there is nothing earlier to predict it from. Every later result is replayed.
+ATH skips the first result for each benchmark, because there is nothing earlier to predict it from. ATH replays every later result.
 
 For each replay, the model sees the evidence as it stood one millisecond before the result was recorded. It cannot see the result, or anything that came after it. That is the same evidence [`ath predict`](/cli/predict) gives with `--as-of`.
 
@@ -50,9 +50,9 @@ For each replay, the model sees the evidence as it stood one millisecond before 
     ath backtest --model qwen/qwen3-235b-a22b --model openai/gpt-oss-120b
     ```
 
-    ATH prints how many results it replayed and with how many models. Then it prints one line for each model: how many replays it completed, how many failed, and its median absolute error. The last line names the report file it wrote.
+    ATH prints how many results it replayed and with how many models. Then it prints one line for each model: replays completed, replays failed, and the median absolute error. The last line names the report file it wrote.
 
-    This page does not show that output, because a backtest needs a real key and calls real models.
+    This page does not show that output, because a backtest needs a real key and calls real models. The next step explains the median absolute error.
 
     To test every text model on the gateway's list that can reason, use `ath backtest --all`. ATH first asks `Run a backtest with … models?`, with the number of models.
 

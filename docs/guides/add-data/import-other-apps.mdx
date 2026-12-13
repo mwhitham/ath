@@ -7,11 +7,11 @@ keywords: ["mapping file", "ath import --mapping", "Open Wearables", "Junction",
 
 This guide imports a JSON file from another app into your ATH.FIT record. JSON is a text format that programs use to pass data to each other.
 
-ATH reads the file through a mapping file. A mapping file is a short text file that says where each field in the other app's file goes in your record.
+ATH reads the file through a mapping file. A mapping file is a short text file that says where each field in the other app's file goes in your record. A field is one named value, such as the start time of a sleep.
 
 ATH comes with two mapping files:
 
-- **`open-wearables`**, for Open Wearables, a free, open-source server you run yourself. It collects data from many wearables.
+- **`open-wearables`**, for Open Wearables, a free, open-source server you run yourself. It collects data from many wearables, the watches, rings, and straps that measure your body.
 - **`junction`**, for Junction, a service that collects data from many wearables for apps. Its mapping file reads sleep only.
 
 ATH does not connect to either one. You save the data as a JSON file, then import it. As with every import, ATH shows a preview first, and nothing changes until you confirm.
@@ -27,9 +27,11 @@ ATH does not connect to either one. You save the data as a JSON file, then impor
 
 <Steps>
   <Step title="Check the shape of the file">
-    The file must hold one JSON object. Inside it, sleep goes in a list named `sleep`, and workouts in a list named `workout`.
+    The file must hold one JSON object, a set of named values inside curly brackets. Inside it, sleep goes in a list named `sleep`, and workouts in a list named `workout`.
 
-    Open Wearables sends its data in pages. A page of readings over time, such as heart rate variability, can be imported as it is. For a page of sleep or workouts, put its `data` list under `sleep` or `workout`.
+    Open Wearables sends its data in pages. You can import a page of readings over time as it is, such as heart rate variability. Heart rate variability is the small change in the time between heartbeats.
+
+    For a page of sleep or workouts, put its `data` list under `sleep` or `workout`.
 
     This guide uses an invented file called `open-wearables.json`.
   </Step>
@@ -41,7 +43,7 @@ ATH does not connect to either one. You save the data as a JSON file, then impor
     ```
   </Step>
   <Step title="Preview the import">
-    Type `ath import`, the path to the file, then `--mapping` and the mapping file's name:
+    Type `ath import`, the path to the file, then `--mapping` and the mapping file's name. A path is the address of a file on your computer:
 
     ```bash
     ath import ~/Downloads/open-wearables.json --mapping open-wearables
@@ -68,7 +70,11 @@ ATH does not connect to either one. You save the data as a JSON file, then impor
 
     - **understood** lists the fields the mapping file sent to ATH's own named fields.
     - **kept under original names** lists fields the mapping file does not name. ATH still keeps them, under the name the file used.
-    - **left out** names each item ATH did not store, and why. Here, one workout was typed in by hand, so it is not a device measurement. Some readings were averages, or ATH could not tell that they were single readings. Some kinds of data have no line in the mapping file. One reading had the wrong unit.
+    - **left out** names each item ATH did not store, and why. Here, ATH left out:
+      - one workout that someone typed in by hand, because it is not a device measurement;
+      - readings that were averages, or that ATH could not confirm were single readings;
+      - kinds of data that have no line in the mapping file;
+      - one reading with the wrong unit.
     - **outcome** counts the records that are new, changed, or already in your record.
 
     The last line, `nothing written`, confirms that your record has not changed.
@@ -103,7 +109,7 @@ hr_resting: resting_heart_rate bpm bpm
 
 Save your file in the folder `.agents/mappings` inside your training folder, such as `.agents/mappings/my-app.md`. Then pass its name: `--mapping my-app`. You can also pass a path, such as `--mapping ./my-app.md`.
 
-[`ath init`](/cli/init) copies the two shipped mapping files into `.agents/mappings` when it installs the agent skills. You can start from one of them.
+[`ath init`](/cli/init) copies the two shipped mapping files into `.agents/mappings` when it installs the agent skills, the instructions your AI agent reads. You can start from one of those mapping files.
 
 ATH checks every mapping file before it reads anything. For example, it stops when a line sends a field named only `hrv` to RMSSD, one of two common ways to measure heart rate variability:
 
@@ -130,7 +136,7 @@ This is a shortened copy, and your IDs will be different. One file held data fro
 
 ## What can go wrong
 
-**A long merge preview that ends `nothing written; every unknown field and unrepresentable record must be resolved`.** You left out `--mapping`. Without it, ATH reads a JSON file as an ATH backup. Run the command again with `--mapping` and the mapping file's name.
+**A long merge preview that ends `nothing written; every unknown field and unrepresentable record must be resolved`.** You left out `--mapping`. Without it, ATH reads a JSON file as a package, the complete copy of a record that `ath export` writes. Run the command again with `--mapping` and the mapping file's name.
 
 **`ath: no mapping file named openwearables`.** The name is wrong. The shipped names are `open-wearables` and `junction`.
 

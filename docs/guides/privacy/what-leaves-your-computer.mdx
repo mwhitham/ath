@@ -12,7 +12,7 @@ This page lists each case: the commands, what goes out, and where it goes. [Wher
 
 A provider is a company whose device or app measured your data, such as Polar or WHOOP. These commands talk to the provider you name:
 
-- [`ath connect`](/cli/connect) signs you in through the developer app or key you registered with the provider.
+- [`ath connect`](/cli/connect) signs you in through the developer app or key you registered with the provider. A developer app is an app you register with the provider, so `ath` can sign in to your own account.
 - [`ath pull`](/cli/pull) asks the provider for the days your record does not have yet.
 - [`ath sync on`](/cli/sync) makes your computer run that pull every 6 hours, without you typing a command.
 - [`ath disconnect`](/cli/disconnect) asks the provider to cancel the login.
@@ -65,7 +65,7 @@ ATH does not control this. Check your agent's privacy settings before you ask it
 
 Every other `ath` command works without an internet connection and sends nothing. That covers creating, importing, logging, correcting, reading, checking, calculating, exporting, upgrading, and repairing your record.
 
-Installing ATH with `npm install -g athleticstandard` downloads it from npm, the JavaScript package registry. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number, then your package manager downloads it. Neither sends anything from your record.
+Installing ATH with `npm install -g athleticstandard` downloads it from npm, the public store of JavaScript packages. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number, then npm, or the tool you installed ATH with, downloads it. Neither sends anything from your record.
 
 ## Related pages
 

@@ -8,6 +8,8 @@ This guide connects your Garmin account to your ATH.FIT record with your own Gar
 
 HRV is the small change in time from one heartbeat to the next. Body Battery is Garmin's score for your energy reserve. A FIT file is the detailed file a device saves for each activity.
 
+A Personal API key is a code from Garmin that lets a program you use read your own Garmin data. API means application programming interface: the way one program asks another for data.
+
 Connecting reads no data, and the first pull shows a preview before it writes anything. Most people finish in about 15 minutes, and the first pull adds several minutes more.
 
 ## Before you start
@@ -21,7 +23,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
 <Steps>
   <Step title="Create a Personal API key on Garmin Connect">
-    An API is the way one program asks another for data. Garmin's Personal API key lets a program you use read your own Garmin data. In a web browser:
+    Make the key in a web browser:
 
     1. Sign in at [connect.garmin.com](https://connect.garmin.com).
     2. Open the Personal API Key page in your account settings. Its address is `https://connect.garmin.com/app/settings/personalApiToken`.
@@ -112,7 +114,7 @@ google      not connected
 No key, token, or secret is printed.
 ```
 
-Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that end in `via garmin_api (connector)`, each with a count of records. A connector is a live connection to a provider, as opposed to an imported file.
+Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that contain `via garmin_api (connector)`, each with a count of records. A connector is a live connection to a provider, as opposed to an imported file.
 
 ## What can go wrong
 

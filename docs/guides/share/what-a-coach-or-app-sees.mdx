@@ -6,7 +6,7 @@ keywords: ["data categories", "permissions", "privacy", "detail level", "coach a
 
 A coach, an app, or a service sees only the parts of your ATH.FIT record that you allow. You allow data one category at a time, such as completed workouts or daily sleep, and you choose how much detail of each. You, the owner, always see the whole record.
 
-The same rules apply everywhere ATH shares data: on a host, and in a shared copy you make with [`ath export --share`](/guides/share/share-part-of-your-record). One filter inside ATH applies them in both places, so the two cannot disagree.
+The same rules apply on a [host](/reference/help/glossary#h), a server that keeps a copy of your record for others to reach. They also apply to a shared copy you make with [`ath export --share`](/guides/share/share-part-of-your-record). One filter inside ATH applies them in both places, so the two cannot disagree.
 
 ## Data categories
 
@@ -26,13 +26,13 @@ One record can belong to several categories. A workout's sport and times are in 
 
 Three more rules apply to every category:
 
-- Anything you write in your own words is in `personal_notes`, which is private. A soreness rating can be shared while its note stays out.
+- Anything you write in your own words is in `personal_notes`, which is private. You can share a soreness rating while its note stays out.
 - Anything ATH cannot place in a category is never shared, such as an unusual field from a provider.
 - A calculation, a prediction, or anything else built from other records shows only when the reader may see every record it was built from.
 
 ## Three detail levels
 
-Each category is shared at one of three levels. Each level includes the ones before it.
+You share each category at one of three levels. Each level includes the ones before it.
 
 | Level | What it shows | Example for `daily_activity` |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ Each restricted or private category comes with a line that says what it reveals.
 
 Three kinds of reader can get access, and each can do different things:
 
-- **A coach** is one named person. A coach reads the categories you allowed. A coach can also add notes, plans, and similar records where you allowed it, and always sees what they wrote. [Work with a coach](/guides/share/work-with-a-coach) lists what a coach can write.
+- **A coach** is one named person, who reads the categories you allowed. A coach can also add notes, plans, and similar records where you allowed it, and always sees what they wrote. [Work with a coach](/guides/share/work-with-a-coach) lists what a coach can write.
 - **An app** you sign in to on a host sees only the categories you approved for it. An app you mark as a main app sees your whole record, as you do. The app that first put your record on the host is a main app.
 - **A service**, such as one that pulls data from a provider for you, signs in as itself. It adds data in the categories you allowed, and reads nothing except when data last arrived.
 

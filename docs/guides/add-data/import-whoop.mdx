@@ -46,7 +46,7 @@ The import takes a few minutes once you have the file. WHOOP can take up to a da
     ```
   </Step>
   <Step title="Preview the import">
-    Type `ath import`, then the path to the file:
+    Type `ath import`, then the path to the file. A path is the address of a file on your computer:
 
     ```bash
     ath import ~/Downloads/whoop-export.zip
@@ -71,7 +71,7 @@ The import takes a few minutes once you have the file. WHOOP can take up to a da
     - **Matching records** are already in your record, so ATH will not store them twice.
     - **Changed records** are in your record, but the export now has a different value. ATH keeps the old value in the record's history.
     - **Conflicts** stay at 0 for a WHOOP export. They come up only when you restore a complete backup.
-    - **Skipped rows** are rows or files ATH does not keep. Each one is listed with the reason.
+    - **Skipped rows** are rows or files ATH does not keep. The preview lists each one with the reason.
 
     The last line, `nothing written`, confirms that your record has not changed.
   </Step>
@@ -99,7 +99,7 @@ The WHOOP export holds four CSV files. A CSV file, short for comma-separated val
 | WHOOP file | What ATH keeps |
 | --- | --- |
 | `physiological_cycles.csv` | Heart rate variability, resting heart rate, breathing rate, skin temperature, and blood oxygen, each at the time you woke. WHOOP's recovery and day strain scores. |
-| `sleeps.csv` | Each sleep, with time asleep, time in bed, light, deep, REM (rapid eye movement), and awake time, and sleep efficiency. |
+| `sleeps.csv` | Each sleep, with time asleep, time in bed, light, deep, rapid eye movement (REM), and awake time. Sleep efficiency, the share of your time in bed that you spent asleep. |
 | `workouts.csv` | Each workout, with the activity name, average and maximum heart rate, energy, and distance. WHOOP's strain score for the workout. |
 | `journal_entries.csv` | Your answers to WHOOP's journal questions, as your own reports. Answers about food and drink, such as alcohol or caffeine, become nutrition entries. |
 
@@ -109,7 +109,9 @@ A few WHOOP words need explaining:
 - Heart rate variability (HRV) is the small change in time between heartbeats. The export does not say how WHOOP measured it. WHOOP's own documents say it uses RMSSD, one common way to measure HRV, so ATH stores it as RMSSD.
 - Recovery and strain are scores WHOOP calculates its own way. ATH keeps them as WHOOP's scores, apart from the readings the strap measured.
 
-ATH does not keep some columns: the heart rate zone percentages for each workout, sleep performance, sleep need, sleep debt, and sleep consistency. The preview does not list these, because it counts skipped rows and files, not columns. Any other CSV file in the export shows as a skipped row named `unrecognized WHOOP file`.
+ATH does not keep some columns: the heart rate zone percentages for each workout, sleep performance, sleep need, sleep debt, and sleep consistency. The zone percentages are the share of a workout you spent in each heart rate range. The others are WHOOP's own sleep measures.
+
+The preview does not list these columns, because it counts skipped rows and files, not columns. Any other CSV file in the export shows as a skipped row named `unrecognized WHOOP file`.
 
 ## Check that it worked
 
@@ -143,13 +145,13 @@ sources: 2
 
 This is a shortened copy. The long codes are record IDs, and yours will be different.
 
-WHOOP is listed with 20 records, not 26. The 3 athlete reports and 2 nutrition entries come from your journal answers. They are your own words, so ATH does not count them as WHOOP measurements.
+`ath stats` lists WHOOP with 20 records, not 26. The 3 athlete reports and 2 nutrition entries come from your journal answers. They are your own words, so ATH does not count them as WHOOP measurements.
 
 [How your record works](/start/how-it-works) explains why.
 
 ## Import again later
 
-To add new data, make a fresh export in the WHOOP app and run the same two commands. Data already in your record shows as matching and is not stored twice:
+To add new data, make a fresh export in the WHOOP app and run the same two commands. Data already in your record shows as matching, and ATH does not store it twice:
 
 ```text
 WHOOP export preview
@@ -164,7 +166,7 @@ nothing written; pass --yes after reviewing this preview
 
 ## What can go wrong
 
-**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
 
 **`ath: … looks like WHOOP's older privacy-portal archive, which stores sleep in a different shape`.** You passed the archive from WHOOP's privacy request, which ATH does not read. Use the export from **Data Export** in the WHOOP app. It holds `physiological_cycles.csv`.
 
