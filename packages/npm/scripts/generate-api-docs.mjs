@@ -646,7 +646,7 @@ export async function generate() {
 /**
  * The anchors Mintlify gives a page's headings: lower case, punctuation left
  * out, spaces as hyphens, and a second heading with the same anchor gets
- * `-1`, a third `-2`, and so on. Code headings such as `databaseStats()` lose
+ * `-2`, a third `-3`, and so on, as the built site shows. Code headings such as `databaseStats()` lose
  * their punctuation too.
  */
 function headingAnchors(text) {
@@ -666,7 +666,7 @@ function headingAnchors(text) {
     const base = name.toLowerCase().replace(/[^a-z0-9 _-]/g, "").trim().replace(/ /g, "-");
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
-    anchors.push({ name: name.replace(/\(\)$/, ""), anchor: count === 0 ? base : `${base}-${count}` });
+    anchors.push({ name: name.replace(/\(\)$/, ""), anchor: count === 0 ? base : `${base}-${count + 1}` });
   }
   return anchors;
 }

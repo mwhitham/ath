@@ -60,7 +60,7 @@ It matches `ath stats`, and it only reads.
 
 ### Returns
 
-`Promise`\<[`DatabaseStats`](/developers/api/javascript/database/check-and-repair#databasestats-1)\>
+`Promise`\<[`DatabaseStats`](/developers/api/javascript/database/check-and-repair#databasestats-2)\>
 
 ## renderDatabaseStats()
 
@@ -76,7 +76,7 @@ This function needs no database.
 
 | Parameter | Type |
 | ------ | ------ |
-| `stats` | [`DatabaseStats`](/developers/api/javascript/database/check-and-repair#databasestats-1) |
+| `stats` | [`DatabaseStats`](/developers/api/javascript/database/check-and-repair#databasestats-2) |
 
 ### Returns
 
@@ -261,7 +261,7 @@ What a database holds, from [databaseStats](/developers/api/javascript/database/
 
 ## SourceStats
 
-One source in [DatabaseStats](/developers/api/javascript/database/check-and-repair#databasestats-1): where measured data came from, and how
+One source in [DatabaseStats](/developers/api/javascript/database/check-and-repair#databasestats-2): where measured data came from, and how
 much of it there is.
 
 ### Properties
@@ -281,7 +281,7 @@ much of it there is.
 ## BaselineStats
 
 A baseline of one point-measurement quantity from one source, in
-[DatabaseStats](/developers/api/javascript/database/check-and-repair#databasestats-1).
+[DatabaseStats](/developers/api/javascript/database/check-and-repair#databasestats-2).
 
 The window is the 90 days that end at the source's latest measurement of
 the quantity. Manual sources have no baseline, and sources are never
@@ -304,7 +304,7 @@ combined.
 
 ## SeriesCoverageStats
 
-The coverage of one measurement-sample series, in [DatabaseStats](/developers/api/javascript/database/check-and-repair#databasestats-1).
+The coverage of one measurement-sample series, in [DatabaseStats](/developers/api/javascript/database/check-and-repair#databasestats-2).
 
 ### Properties
 
