@@ -1,24 +1,89 @@
-# Writing for fitness app developers
+# Writing the ATH.FIT docs
 
-Write for someone building a custom fitness app with Athletic Standard. Give each guide a concrete result the reader can see in their own app, such as the last workout's duration or a benchmark result compared with its prediction.
+These instructions are for an agent that writes or updates pages on the ATH.FIT docs
+site. The site is built from `docs/` in this repository and served at
+`https://ath.fit/docs`. `docs/docs.json` holds the menu and the redirects.
 
-## Before drafting a page
+## Follow the writing rules
 
-- Read the [existing ATH guides](https://ath.fit/docs) and their [Markdown index](https://ath.fit/llms.txt). The [full text](https://ath.fit/llms-full.txt) is available for comparing coverage. Link to the relevant live guide for installation, imports, CLI commands and record history. Keep published URLs working.
-- Check the release that a reader can install. Match the example code, package version and demo file to the same release. If a feature is only on the development branch, label it as unreleased.
-- Trace each public API to its implementation and a working example or test. The Node examples are in `packages/npm/examples/`, native examples in `mobile/`, and the hosted app example in `examples/host-starter/`. Use the synthetic record in `examples/demo-athlete/` for reproducible output.
+Read `docs/project/contribute/writing-docs.mdx` before you write. Every page follows
+it: who the reader is, the four page types, sentence length, banned words, how to
+explain technical and sport words, names, examples, and safety notes. In prose, write
+"ATH.FIT" the first time on a page, then "ATH". Code names stay `athleticstandard`,
+and the command is `ath`.
 
-The live website and its Markdown index are built in [athleticstandard/website](https://github.com/athleticstandard/website). When a guide gets a published URL or a release changes the supported features, check the entry in `ath.fit/llms.txt`. Update the shared page data or `renderDocsIndex` in `src/lib/docsMarkdown.ts` there. If the website repository is unavailable, include the intended index change in the docs PR so its maintainer can apply it.
+## Write for one side
 
-## Explain how a feature works
+A switch at the top of the site chooses one of two sides. Each page is on one side,
+and is written for that side's reader.
 
-- For the first pass, map the released functionality to the things a builder wants to do in an app. Compare that map with the existing guides. Use public issues and discussions, when available, to find questions developers actually asked. Put the coverage gaps and the source paths you checked in the PR description.
-- Follow one example from input to screen. Introduce each ATH term when the reader first needs it. Show what the call takes, the returned fields the app uses, what ATH stores or changes, and what the app must calculate or render itself.
-- Explain choices using a case where choosing differently would change the app. For example, use the demo record to show why a workout card can say 23 minutes while the Fran benchmark within that session says 5:00. Identify the record and fields behind each number.
-- Start from the same prerequisites as a new developer, run the published example in order, and compare the output with the guide. Where a reader is likely to get stuck, show a real empty result or error and the next step that resolves it. Keep exhaustive field lists in the reference.
+- **For athletes:** people who keep their own record with `ath` and an AI agent. Many
+  have no technical background. Tabs: Get started, Add your data, Use your data,
+  Share and protect, and Reference.
+- **For developers:** people who build apps on the libraries and on `ath-host`. Tabs:
+  Get started, JavaScript, Mobile, Host, API reference, Format reference, and
+  Contribute.
 
-## Guides and updates
+Every page must be in the menu in `docs/docs.json`. Each page does one job. A topic
+that needs more than about six sections becomes several pages. When a page moves, add
+a redirect in `docs/docs.json`, so old links keep working.
 
-Start the builder quickstart with a small app that reads a workout and displays its duration. Show the install command, code and expected output. Introduce mobile bindings or a hosted connection where the reader needs that choice. State which calls run on the device or server and whose permission they require.
+## Start from a template
 
-For maintenance, follow merged changes to public APIs, package exports, supported versions, permissions and example code. Revise the affected guide and open a pull request for review. Run the examples you change, then run `mint validate` and `mint broken-links`. In the PR, identify the release or commit you tested and summarize anything you could not verify.
+Pick the page type first, then copy its template from `.mintlify/templates/`:
+
+- `tutorial.mdx`: teaches by doing one small thing from start to finish.
+- `how-to.mdx`: helps a reader who knows what they want to do get it done.
+- `reference.mdx`: lists facts to look up.
+- `explanation.mdx`: says how something works and why.
+- `command-notes.mdx`: the hand-written notes file for one command, in
+  `docs/snippets/cli/`.
+
+## Do not edit generated pages
+
+A program writes these pages from the code. Change the source instead, then run
+`ATH_WRITE_GENERATED=1 cargo test --test generated`:
+
+- `docs/cli/*.mdx`, from `src/cli/spec.rs` and `src/cli/examples/`. To change what a
+  command page says about the command, edit its notes file in `docs/snippets/cli/`.
+- `docs/reference/skills/*.mdx`, from each skill's `SKILL.md` in `skills/`.
+- `docs/reference/format/record-types/*.mdx`, from `core/src/model/`.
+- `docs/reference/format/data-categories/*.mdx`, from `core/src/access/`.
+- `docs/reference/providers/sync.mdx`, from `connect/src/providers.rs`.
+- `docs/api/host-api.json`, from `host/src/operations.rs` and `host/src/shapes.rs`.
+- `docs/developers/api/javascript/*.mdx`, from `packages/npm/src/`. Run `npm run docs`
+  in `packages/npm` for these.
+
+## Run every command for real
+
+Show every command with the output it really prints. Never write output by hand.
+
+1. Install the released `ath` with `npm install -g athleticstandard`, or build it with
+   `cargo build`. Check `ath --version`, and match the version you name on the page.
+2. Work in a new empty folder, with `HOME` set to another new folder, so nothing
+   touches a real record.
+3. Copy the synthetic demo record `examples/demo-athlete/athlete.ath.sqlite` into that
+   folder, or use the synthetic exports in `tests/fixtures/exports/`, or an invented
+   file. Use `ath init --no-skill` unless the page is about skills.
+4. Paste the output. Record IDs and times change between runs, so say so on the page.
+
+Use invented people and invented values only. Never use real health data. If a
+command needs a real provider account, show the command and say that its output is
+not shown.
+
+Check code examples the same way. The Node examples are in `packages/npm/examples/`,
+the phone examples in `mobile/`, and the host examples in `examples/host-starter/` and
+`examples/host-mcp/`. Trace each call to its code or a test before you describe it.
+
+## Check the pages
+
+Run these before you open a pull request:
+
+```sh
+cargo test --test docs_site
+vale sync && vale docs
+(cd docs && npx mint validate && npx mint broken-links --check-anchors --check-redirects --check-snippets)
+```
+
+In the pull request, name the version you tested and list anything you could not
+check.

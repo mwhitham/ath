@@ -1,6 +1,6 @@
-# Athletic Standard 3.2.1 — a packaging fix for the Android library, and a fix for the hidden key prompt
+# Athletic Standard 3.2.1 — a packaging fix for the Android library, a fix for the hidden key prompt, and plain-English command help
 
-Status: **built; not released.** The decisions are D364–D367 in
+Status: **built; not released.** The decisions are D364–D368 in
 [decisions.md](decisions.md). Progress is in [progress.md](progress.md).
 
 Version 3.2.1 is a packaging fix. 3.2.0 was released on 8 December 2026, but its
@@ -11,6 +11,9 @@ describes it to Maven, because the POM named no developers (D367).
 3.2.1 also fixes the hidden key prompt on macOS and Linux. In 3.2.0 the prompt froze
 in a real terminal. The section [The hidden key prompt](#the-hidden-key-prompt) says
 why and what changed.
+
+3.2.1 rewrites the help of every `ath` command in plain English, for the new docs
+site (D368). Only words change.
 
 ## What 3.2.1 is
 
@@ -25,6 +28,9 @@ why and what changed.
 - The guides install the Swift package and the Android library at 3.2.1.
 - The hidden key prompt works on macOS and Linux. It reads the standard input the
   command already holds, Ctrl-C ends it, and the terminal settings always come back.
+- The help of every `ath` command is written in plain English, for a reader who has
+  never used ATH.FIT. `ath --help` lists the commands in the six groups of the docs
+  menu (D368). [appendix/cli-changes.md](appendix/cli-changes.md) lists each change.
 
 ## What 3.2.1 is not
 
@@ -34,15 +40,23 @@ why and what changed.
 - It has no migration step. A 3.2.0 database opens in 3.2.1 with no upgrade, and a
   database that 3.2.1 creates opens in 3.2.0.
 - It adds no command, option, record type, field, calculation, skill, or host API
-  operation. The hidden key prompt fix changes no message: the prompt, its refusal
+  operation. Apart from the hidden key prompt fix, it changes no command's options or
+  behavior. The help rewrite changes only the help's words and the order of its
+  groups. Error messages, previews, and reports keep their 3.2.0 words (D368). Two
+  texts that named the removed `docs/hosting.md` now name the guide's address on the
+  docs site: the `ath-host restore` refusal in remote mode, and the description in
+  `schema/3.2.0/host-api.json`.
+- The hidden key prompt fix changes no message: the prompt, its refusal
   `nothing was saved.`, and its exit status are the ones 3.2.0 described. A host
   still reports record format 3.2.0.
 
 D366 lists which version each program, package, and file reports.
 
 The docs decisions D364 and D365 are recorded in this folder too, because they were
-made after 3.2.0 was released. They change no program. Their study is
-[appendix/docs-study.md](appendix/docs-study.md).
+made after 3.2.0 was released. Their study is
+[appendix/docs-study.md](appendix/docs-study.md). They change no program except the
+command help, which D368 rewrites under their rules, because the command pages of
+the docs site are built from it.
 
 ## The hidden key prompt
 

@@ -311,7 +311,10 @@ fn gap_7_the_documents_describe_the_categories() {
         std::fs::read_to_string(root.join(path)).unwrap_or_else(|error| panic!("cannot read {path}: {error}"))
     };
     let spec = read("SPEC.md");
-    assert!(spec.contains("docs/reference/format/data-categories.mdx"), "SPEC.md does not point to the category list");
+    assert!(
+        spec.contains("ath.fit/docs/reference/format/data-categories"),
+        "SPEC.md does not point to the category list"
+    );
     let upgrade = read("docs/developers/host/upgrade-a-host.mdx");
     for (path, page) in [
         (

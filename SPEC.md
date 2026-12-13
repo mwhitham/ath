@@ -56,7 +56,7 @@ recording linked to its workout (section 6.29). A version 3.1.0 database upgrade
 with `ath migrate` to SQL schema step 10, which records the version and moves the
 routes stored inside workouts into recordings. The plan is in
 [`build-history/v3.2.0/spec.md`](build-history/v3.2.0/spec.md), and
-[`docs/upgrading-to-3-2-0.md`](docs/upgrading-to-3-2-0.md) explains the upgrade.
+[Upgrade to 3.2.0](https://ath.fit/docs/reference/upgrades/upgrade-to-3-2-0) explains the upgrade.
 
 Athletic Standard is an open, local-first record for one athlete's training and
 recovery data. SQLite is the sole live local record. JSON is an explicit, complete
@@ -1485,8 +1485,8 @@ source. They do not replace the samples that support another question.
 From 3.2.0, every part of a record belongs to a data category (D339, D340). The
 categories, their default sharing levels, and where each field, quantity, report
 type, summary name, score name, and supplied-field key belongs are listed in
-[`docs/reference/format/data-categories.mdx`](docs/reference/format/data-categories.mdx), which is generated from
-`core/src/access/`. The owner always sees the whole record. A coach, an app, or a
+[the data categories pages](https://ath.fit/docs/reference/format/data-categories), which are generated
+from `core/src/access/` into `docs/reference/format/data-categories/`. The owner always sees the whole record. A coach, an app, or a
 service sees only what one filter in the core allows:
 
 - A part is classified by its record type, its field, and, where a field holds names,
@@ -1502,7 +1502,7 @@ service sees only what one filter in the core allows:
 
 The record itself stores no permission. Permissions are kept by whoever shares the
 record: `ath-host` keeps them in its directory (see
-[`docs/hosting.md`](docs/hosting.md), section 8), and `ath export --share` takes them
+[Share with coaches and apps](https://ath.fit/docs/developers/host/share-with-coaches-and-apps)), and `ath export --share` takes them
 from an access file (D362).
 
 ## 9a. References to records

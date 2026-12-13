@@ -4,7 +4,7 @@
     "title": "Athletic Standard host API",
     "version": "1",
     "summary": "Read and write Athletic Standard records on an ath-host, within the athlete's grants.",
-    "description": "Generated from the Rust definitions in `host/src/operations.rs` and `host/src/shapes.rs` (D266). Do not edit by hand. The guide for this API is `docs/hosting.md` section 7. Every error answer is JSON with a stable code (`Error`). Records and revisions use the published package schemas of the record format version the host reports in `/v1/capabilities`.",
+    "description": "Generated from the Rust definitions in `host/src/operations.rs` and `host/src/shapes.rs` (D266). Do not edit by hand. The guide for this API is https://ath.fit/docs/developers/host/how-apps-use-a-host. Every error answer is JSON with a stable code (`Error`). Records and revisions use the published package schemas of the record format version the host reports in `/v1/capabilities`.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"

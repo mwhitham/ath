@@ -3,7 +3,9 @@
 use athleticstandard::model::package::ATHLETIC_STANDARD_VERSION;
 use athleticstandard::model::RecordType;
 
-const DOCUMENTS: &[&str] = &["SPEC.md", "README.md", "skills/athletic-standard/references/format.md"];
+/// The documents that describe the format. `README.md` only introduces ATH.FIT and
+/// links to the docs site, whose format pages are generated from the model.
+const DOCUMENTS: &[&str] = &["SPEC.md", "skills/athletic-standard/references/format.md"];
 
 fn read(relative: &str) -> String {
     std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)).unwrap()
@@ -40,19 +42,14 @@ fn the_specification_and_skill_name_the_current_version() {
 }
 
 /// Every relative Markdown link in the user-facing documents and the current
-/// build-history folder points to a file that exists.
+/// build-history folder points to a file that exists. Earlier build-history
+/// folders are append-only, so a file they name may have moved since.
 #[test]
 fn relative_links_in_the_documents_resolve() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files: Vec<std::path::PathBuf> =
         ["README.md", "CONTRIBUTING.md", "AGENTS.md", "SPEC.md"].iter().map(|name| root.join(name)).collect();
-    for folder in [
-        "docs",
-        "build-history/v2.1.2",
-        "build-history/v2.1.2/appendix",
-        "build-history/v3.2.1",
-        "build-history/v3.2.1/appendix",
-    ] {
+    for folder in ["docs", "build-history/v3.2.1", "build-history/v3.2.1/appendix"] {
         for entry in std::fs::read_dir(root.join(folder)).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_some_and(|extension| extension == "md") {

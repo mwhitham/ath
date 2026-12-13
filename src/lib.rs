@@ -2,7 +2,8 @@
 //! recovery data. SQLite is the live local record. JSON is the complete
 //! portable package.
 //!
-//! Module responsibilities are described in `docs/architecture.md`.
+//! Module responsibilities are described in
+//! `docs/project/contribute/how-ath-is-built.mdx`.
 
 pub mod assets;
 pub mod calculate;

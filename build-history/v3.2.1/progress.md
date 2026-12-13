@@ -1,7 +1,10 @@
 # v3.2.1 progress
 
 Status: **built; not released.** The plan is [spec.md](spec.md), and the
-decisions are D364–D367 in [decisions.md](decisions.md).
+decisions are D364–D368 in [decisions.md](decisions.md).
+
+The versions before it are released: 3.1.0 on 5 December 2026, and 3.2.0 on
+8 December 2026.
 
 | Step | What | Status |
 |---|---|---|
@@ -10,7 +13,13 @@ decisions are D364–D367 in [decisions.md](decisions.md).
 | 2 | Software version 3.2.1 in every crate, the npm package, and the Gradle files, with the install lines in the guides; record format 3.2.0 (D366) | done |
 | 3 | The developers in the Android POM, and the POM check in `stage-android.sh` (D367) | done; Gradle not run here |
 | 4 | The hidden key prompt reads the standard input the command holds; Ctrl-C ends it, and the terminal settings come back | done; Linux and Windows not run here |
-| 5 | Release from `main`, publish the Maven deployment, and run `release-mobile-packages.yml` | not started |
+| 5 | Docs writing rules, page templates, and the checks: Vale, Mintlify's checks, and `tests/docs_site.rs` (D364) | done |
+| 6 | One docs site in `docs/` with two sides, For athletes and For developers, and short one-job pages (D365) | done |
+| 7 | Generated reference pages: commands, calculation skills, record types, data categories, providers, the host API, and the JavaScript API (D365) | done |
+| 8 | The help of every `ath` command rewritten in plain English, in the six groups of the docs menu (D368) | done |
+| 9 | Guides for every tab on both sides, replacing the earlier hand-written guides | done |
+| 10 | Redirects for every address of the earlier guides, and every reference to the removed guide files updated | done |
+| 11 | Release from `main`, publish the Maven deployment, and run `release-mobile-packages.yml` | not started |
 
 ## Step 1: two version constants
 
@@ -66,6 +75,35 @@ decisions are D364–D367 in [decisions.md](decisions.md).
 - This machine runs macOS only, so the Linux build and tests did not run here. Each
   `libc` name the prompt uses exists for Linux in libc 0.2.191, and CI tests on Linux.
   The Windows path did not change.
+
+## Steps 5 to 10: the docs site
+
+- The writing rules are on the site, in `docs/project/contribute/writing-docs.mdx`,
+  with a template for each page type in `.mintlify/templates/`. Vale checks the words
+  with the Google and Readability rule sets and the project's rules in
+  `.vale/styles/ATH/`. A docs pull request also runs `mint validate`,
+  `mint broken-links`, and `mint a11y`. `tests/docs_site.rs` checks that every page
+  is in the menu, has a title and a short description, and names no decision outside
+  the Project pages (D364).
+- `docs/docs.json` splits the menu into For athletes and For developers. The Mintlify
+  settings moved into `docs/` (D365).
+- The command pages, the calculation skill pages, the record type pages, the data
+  category pages, the provider sync page, and the host API description for the site
+  are written by `ATH_WRITE_GENERATED=1 cargo test --test generated`. The JavaScript
+  API pages are written by `npm run docs` in `packages/npm`. Each command page also
+  shows a hand-written notes file from `docs/snippets/cli/` (D365).
+- The help of every command is plain English, and `ath --help` lists the commands in
+  the six groups of the docs menu. Only words change. The help tests check each help
+  text's shape instead of its words. The changes are in
+  [cli-changes.md](appendix/cli-changes.md) (D368).
+- Every tab has its guides. They replace `docs/hosting.md`, `docs/connections.md`,
+  `docs/architecture.md`, `docs/what-goes-in-the-record.md`, the skill and
+  calculation guides, the upgrade guides, and the mobile guides. The host pages show
+  `ath-host 3.2.1`.
+- Every address of the earlier guides at `ath.fit/docs`, and its Markdown copy,
+  redirects to a new page. `README.md` is now a short introduction that links to the
+  site. Code comments name the new files under `docs/`, and text a person reads,
+  such as the `ath-host restore` refusal in remote mode, names the published address.
 
 ## Maintainer checks
 
