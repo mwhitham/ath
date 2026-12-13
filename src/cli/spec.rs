@@ -952,18 +952,29 @@ pub const DISCONNECT: CommandSpec = CommandSpec {
 
 pub const PULL: CommandSpec = CommandSpec {
     name: "pull",
-    description: "read new data from a connected provider; preview first, write with --yes",
+    description: "get new data from a provider you connected; shows a preview, then writes with --yes",
     group: Some(GROUP_GET_IN),
-    arguments: &[optional("provider", "garmin, polar, whoop, withings, ultrahuman, or google")],
+    arguments: &[optional(
+        "provider",
+        "the provider to read from: garmin, polar, whoop, withings, ultrahuman, or google",
+    )],
     options: &[
-        flag("all", "--all", "pull every connected provider"),
-        value("from", "--from <day>", "first day to read, YYYY-MM-DD; otherwise from the newest stored record"),
-        value("to", "--to <day>", "last day to read, YYYY-MM-DD; otherwise today"),
-        value("date", "--date <day>", "Garmin only: read one day as 2.1.0 did, and write it at once"),
-        value("base_url", "--base-url <url>", "with --date: the personal API root, for a test server"),
-        value("file", "--file <path>", "write into a database other than the one in this folder"),
+        flag("all", "--all", "read from every provider you connected"),
+        value(
+            "from",
+            "--from <day>",
+            "the first day to read, such as 2026-01-31; without it, 3 days before your newest record from this provider",
+        ),
+        value("to", "--to <day>", "the last day to read, such as 2026-01-31; without it, today"),
+        value(
+            "date",
+            "--date <day>",
+            "Garmin only: read one day the way version 2.1.0 did, and write it at once, with no preview",
+        ),
+        value("base_url", "--base-url <url>", "with --date: the Garmin address to read from, for a test server"),
+        value("file", "--file <path>", "write into a record other than the one in this folder"),
         flag("yes", "-y, --yes", "write what the preview shows"),
-        flag("json", "--json", "structured result"),
+        flag("json", "--json", "print the result as JSON, for an agent or a script"),
     ],
     subcommands: &[],
     action: true,

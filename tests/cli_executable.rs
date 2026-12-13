@@ -57,7 +57,7 @@ fn with_3_0_0_commands(text: &str) -> String {
 fn with_3_2_0_commands(text: &str) -> String {
     const PULL_2_1_0: &str =
         "  pull [options] <source>                     read one day from Garmin's personal connection\n";
-    const CONNECTIONS: &str = "  connect                                     sign in to a provider with your own developer app or key, or list who syncs\n  disconnect [options] <provider>             cancel a provider login at the provider, then delete it here; your records stay\n  pull [options] [provider]                   read new data from a connected provider; preview first, write with --yes\n  sync                                        pull a provider on a schedule with this computer's scheduler; off until you switch it on\n";
+    const CONNECTIONS: &str = "  connect                                     sign in to a provider with your own developer app or key, or list who syncs\n  disconnect [options] <provider>             cancel a provider login at the provider, then delete it here; your records stay\n  pull [options] [provider]                   get new data from a provider you connected; shows a preview, then writes with --yes\n  sync                                        pull a provider on a schedule with this computer's scheduler; off until you switch it on\n";
     text.replace(PULL_2_1_0, CONNECTIONS)
 }
 

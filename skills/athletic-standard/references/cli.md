@@ -55,7 +55,7 @@ is offered, it shows the write and writes nothing.
 - [ath connect list](#ath-connect-list) — show which providers sync, how, what you need, and if not, why and who decided
 - [ath connect status](#ath-connect-status) — show each connection and its scheduled pulls; no secret is printed
 - [ath disconnect](#ath-disconnect) — cancel a provider login at the provider, then delete it here; your records stay
-- [ath pull](#ath-pull) — read new data from a connected provider; preview first, write with --yes
+- [ath pull](#ath-pull) — get new data from a provider you connected; shows a preview, then writes with --yes
 - [ath sync](#ath-sync) — pull a provider on a schedule with this computer's scheduler; off until you switch it on
 - [ath sync on](#ath-sync-on) — after you confirm, pull a provider into this database every 6 hours
 - [ath sync off](#ath-sync-off) — remove every scheduled pull of a provider from this computer
@@ -102,7 +102,7 @@ Get your data in:
   erase [options] <record-id>                 permanently remove one record and every record that depends on it
   connect                                     sign in to a provider with your own developer app or key, or list who syncs
   disconnect [options] <provider>             cancel a provider login at the provider, then delete it here; your records stay
-  pull [options] [provider]                   read new data from a connected provider; preview first, write with --yes
+  pull [options] [provider]                   get new data from a provider you connected; shows a preview, then writes with --yes
   sync                                        pull a provider on a schedule with this computer's scheduler; off until you switch it on
 
 Read your data:
@@ -1333,43 +1333,49 @@ Options:
 ```
 Usage: ath pull [options] [provider]
 
-read new data from a connected provider; preview first, write with --yes
+get new data from a provider you connected; shows a preview, then writes with
+--yes
 
 Arguments:
-  provider          garmin, polar, whoop, withings, ultrahuman, or google
+  provider          the provider to read from: garmin, polar, whoop, withings,
+                    ultrahuman, or google
 
 Options:
-  --all             pull every connected provider
-  --from <day>      first day to read, YYYY-MM-DD; otherwise from the newest
-                    stored record
-  --to <day>        last day to read, YYYY-MM-DD; otherwise today
-  --date <day>      Garmin only: read one day as 2.1.0 did, and write it at once
-  --base-url <url>  with --date: the personal API root, for a test server
-  --file <path>     write into a database other than the one in this folder
+  --all             read from every provider you connected
+  --from <day>      the first day to read, such as 2026-01-31; without it, 3
+                    days before your newest record from this provider
+  --to <day>        the last day to read, such as 2026-01-31; without it, today
+  --date <day>      Garmin only: read one day the way version 2.1.0 did, and
+                    write it at once, with no preview
+  --base-url <url>  with --date: the Garmin address to read from, for a test
+                    server
+  --file <path>     write into a record other than the one in this folder
   -y, --yes         write what the preview shows
-  --json            structured result
+  --json            print the result as JSON, for an agent or a script
   -h, --help        display help for command
 
 Examples:
 
-  Preview what Polar has since the newest stored record, then write it:
+  See what Polar has that your record does not, then write it:
     $ ath pull polar
     $ ath pull polar --yes
 
-  Read chosen days from WHOOP:
+  Read only the days you choose from WHOOP:
     $ ath pull whoop --from 2026-01-01 --to 2026-01-31 --yes
 
-  Pull every connected provider:
+  Read from every provider you connected:
     $ ath pull --all --yes
 
-  Read one day from Garmin's personal connection, as 2.1.0 did:
+  Read one day from Garmin the way version 2.1.0 did:
     $ ath key set garmin
     $ ath pull garmin --date 2026-01-02
 
-The first pull reads 90 days, or fewer where the provider keeps less. Each
-later pull starts 3 days before the newest stored record, so late nights and
-re-scored sleep arrive. A record read twice is matched, not stored twice.
-Keys and tokens stay in the password store and are never printed.
+The first pull reads the last 90 days, or less where the provider keeps
+less. Each later pull starts 3 days before your newest record from that
+provider. That way a late night, or sleep the provider scores again, still
+arrives. A reading that arrives twice is matched with the one you have, not
+stored twice. Keys and sign-ins stay in your computer's password store, and
+ATH never prints them.
 ```
 
 ## ath sync
