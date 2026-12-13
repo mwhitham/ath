@@ -495,13 +495,77 @@
               {
                 "group": "Record types",
                 "pages": [
-                  "reference/format/record-types"
+                  "reference/format/record-types/index",
+                  "reference/format/record-types/fields-every-record-has",
+                  "reference/format/record-types/shared-objects",
+                  {
+                    "group": "Measured data",
+                    "pages": [
+                      "reference/format/record-types/point-measurement",
+                      "reference/format/record-types/measurement-sample",
+                      "reference/format/record-types/sleep-session",
+                      "reference/format/record-types/workout-session",
+                      "reference/format/record-types/benchmark-result",
+                      "reference/format/record-types/provider-summary",
+                      "reference/format/record-types/provider-score",
+                      "reference/format/record-types/device-recording"
+                    ]
+                  },
+                  {
+                    "group": "Athlete reports",
+                    "pages": [
+                      "reference/format/record-types/athlete-report",
+                      "reference/format/record-types/nutrition-entry",
+                      "reference/format/record-types/attachment"
+                    ]
+                  },
+                  {
+                    "group": "Authored work",
+                    "pages": [
+                      "reference/format/record-types/benchmark-definition",
+                      "reference/format/record-types/prediction",
+                      "reference/format/record-types/prediction-result-link",
+                      "reference/format/record-types/prediction-grade",
+                      "reference/format/record-types/prediction-error-analysis",
+                      "reference/format/record-types/training-plan",
+                      "reference/format/record-types/planned-session",
+                      "reference/format/record-types/coaching-note",
+                      "reference/format/record-types/saved-training-review",
+                      "reference/format/record-types/goal",
+                      "reference/format/record-types/nutrition-model-interpretation",
+                      "reference/format/record-types/intensity-reference",
+                      "reference/format/record-types/event",
+                      "reference/format/record-types/approval",
+                      "reference/format/record-types/calculation-result"
+                    ]
+                  },
+                  {
+                    "group": "Reference records",
+                    "pages": [
+                      "reference/format/record-types/athlete-profile",
+                      "reference/format/record-types/source",
+                      "reference/format/record-types/source-device"
+                    ]
+                  }
                 ]
               },
               {
                 "group": "Data categories",
                 "pages": [
-                  "reference/format/data-categories"
+                  "reference/format/data-categories/index",
+                  {
+                    "group": "Categories by area",
+                    "pages": [
+                      "reference/format/data-categories/training",
+                      "reference/format/data-categories/recovery-and-daily-life",
+                      "reference/format/data-categories/body-and-nutrition",
+                      "reference/format/data-categories/health",
+                      "reference/format/data-categories/reproductive-sexual-and-substances",
+                      "reference/format/data-categories/location-personal-and-system"
+                    ]
+                  },
+                  "reference/format/data-categories/record-fields",
+                  "reference/format/data-categories/names"
                 ]
               },
               {
