@@ -314,7 +314,11 @@ fn gap_7_the_documents_describe_the_categories() {
     assert!(spec.contains("docs/reference/format/data-categories.mdx"), "SPEC.md does not point to the category list");
     let upgrade = read("docs/developers/host/upgrade-a-host.mdx");
     for (path, page) in [
-        ("docs/developers/host/manage-access.mdx", read("docs/developers/host/manage-access.mdx")),
+        (
+            "docs/developers/host/share-with-coaches-and-apps.mdx",
+            read("docs/developers/host/share-with-coaches-and-apps.mdx"),
+        ),
+        ("docs/developers/host/review-access.mdx", read("docs/developers/host/review-access.mdx")),
         ("docs/developers/host/upgrade-a-host.mdx", upgrade.clone()),
     ] {
         assert!(page.contains("](/reference/format/data-categories)"), "{path} does not link to the category list");

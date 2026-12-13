@@ -453,7 +453,8 @@
               {
                 "group": "Run",
                 "pages": [
-                  "developers/host/manage-access",
+                  "developers/host/share-with-coaches-and-apps",
+                  "developers/host/review-access",
                   "developers/host/back-up-and-restore",
                   "developers/host/move-records-between-hosts",
                   "developers/host/upgrade-a-host",

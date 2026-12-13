@@ -1,12 +1,12 @@
 ---
-title: "Manage access"
-description: "How athletes share data on ath-host: offers and grants for coaches, app approvals, service grants, guardians, the yearly review, and the access log."
-keywords: ["grants", "grant offer", "coach access", "revoke access", "main app", "service grant", "guardian", "access review", "access log", "data categories", "permissions"]
+title: "Share with coaches and apps"
+description: "How athletes share data on ath-host: what a permission says, offers and grants for coaches, app approvals and main apps, and service grants."
+keywords: ["grants", "grant offer", "coach access", "revoke access", "main app", "approve app", "service grant", "data categories", "permissions", "sharing"]
 ---
 
 On an `ath-host` server, the athlete decides who sees what in their record. They make each choice in a main app, an app with their whole record, and the app calls the routes on this page. This page is for operators who need to know what the host enforces, and for developers who build those sharing screens.
 
-As the operator, you set only two things in the configuration file. `service_clients` names the services the host knows. `guardian_age` is the age at which a guardian's control ends. Everything else is the athlete's choice.
+As the operator, you set one thing here: `service_clients`, the services the host knows. Everything else is the athlete's choice. To check and audit who can see a record, and to name a guardian, see [Review access](/developers/host/review-access).
 
 The examples use the JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host), signed in as the athlete through a main app, against a test host.
 
@@ -147,69 +147,6 @@ The host adds read access to `data_freshness`. A service:
 
 Garmin's terms allow a personal key only for the account holder's own use, so a grant that names `garmin` needs `single_athlete: true`. [`GET /v1/athletes/{id}/service-grants`](/api-reference/grants/list-service-grants) lists active service grants.
 
-## Name a guardian
-
-A young athlete's record can have a guardian, such as a parent. The owner invites them with [`POST /v1/athletes/{id}/guardian-invitations`](/api-reference/grants/create-guardian-invitation) and the athlete's birth date:
-
-```js
-console.log(await host.createGuardianInvitation(athleteId, { birth_date: "2012-05-01" }));
-```
-
-```text
-{
-  code: '7012ada9eb0f4a0ab61ac3a708cfe4bd96eeeca2321f4d4cb0bcef6eaa3baa6b',
-  expires_at: '2026-12-20T21:19:13.776Z',
-  control_passes_on: '2030-05-01'
-}
-```
-
-The host uses the birth date once and keeps only the day control passes: `guardian_age` years later, 18 by default. The guardian accepts with [`POST /v1/guardian-invitations/accept`](/api-reference/grants/accept-guardian-invitation). [`GET /v1/athletes/{id}/guardians`](/api-reference/grants/list-guardians) lists past and present guardians.
-
-Until that day, the guardian makes offers, approves apps and services, and revokes them. The guardian reads no records. The athlete's own attempt gets:
-
-```text
-403 guardian_control A guardian decides who can see this record until 2030-05-01. Ask your guardian to make this change
-```
-
-On that day, control passes to the athlete, and a notice lists everything set up so far. An athlete who is already `guardian_age` or older cannot get a guardian. Set `guardian_age` by the law that applies to you on children's data.
-
-## Review access once a year
-
-A review is due one year after the last one, or after the oldest access still in force. [`GET /v1/athletes/{id}`](/api-reference/athletes/get-athlete) gives the owner the date as `access_review_due_at`.
-
-[`GET /v1/athletes/{id}/access-review`](/api-reference/grants/get-access-review) shows the active grants and connected apps. [`POST /v1/athletes/{id}/access-review`](/api-reference/grants/complete-access-review) marks the review done, and can revoke grants and disconnect apps in the same request:
-
-```js
-const review = await host.completeAccessReview(athleteId, { disconnect_apps: ["sleep-app"] });
-console.log(review.reviewed_at, review.due_at);
-```
-
-```text
-2026-12-13T21:19:13.741Z 2027-12-13T21:19:13.741Z
-```
-
-[`GET /v1/athletes/{id}/access-log`](/api-reference/grants/get-access-log) shows who read what.
-
-It counts reads by recipient, app, category, and day, for the last 90 days unless `from` and `to` say otherwise. It keeps counts only, never what was read. The owner's own reads through a main app are not counted. One entry from a test host:
-
-```json
-{
-  "entries": [
-    {
-      "recipient_kind": "app",
-      "recipient_id": "p_2138319b00b31fb4d3842cbd12b63eaf",
-      "client_id": "sleep-app",
-      "category": "daily_sleep",
-      "day": "2026-12-13",
-      "reads": 1,
-      "last_read_at": "2026-12-13T20:59:57.186Z"
-    }
-  ]
-}
-```
-
-[`GET /v1/athletes/{id}/notices`](/api-reference/grants/list-notices) lists what the athlete is told, newest first. That includes a coach's change or withdrawal of a record they wrote, and a guardian's setup when control passes.
-
 ## What can go wrong
 
 **`422 refused`: `location is restricted: … Confirm it by listing it in confirm_restricted`.** The offer or approval holds a restricted category. Show the athlete what it reveals, then send it in `confirm_restricted`.
@@ -226,6 +163,7 @@ It counts reads by recipient, app, category, and day, for the last 90 days unles
 
 ## Related pages
 
+- [Review access](/developers/host/review-access)
 - [Ask for access](/developers/host/ask-for-access)
 - [Data categories and permissions](/developers/concepts/data-categories-and-permissions)
 - [Upgrade a host](/developers/host/upgrade-a-host), for grants made before version 3.2.0

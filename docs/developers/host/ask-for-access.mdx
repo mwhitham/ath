@@ -13,7 +13,7 @@ Nothing is shared until the athlete says yes. You need a signed-in access token 
 Which path you take depends on whose app it is:
 
 - **The athlete's own app.** The athlete signs in to your app with their own account. Your app asks for categories, and the athlete approves them in a main app, the app that has their whole record. This page's steps cover this path.
-- **A coach's app.** The athlete makes an offer for one coach and one app, and the coach accepts it in that app. See [Accept a coach's offer](#accept-a-coachs-offer) below, and [Manage access](/developers/host/manage-access) for the athlete's side.
+- **A coach's app.** The athlete makes an offer for one coach and one app, and the coach accepts it in that app. See [Accept a coach's offer](#accept-a-coachs-offer) below, and [Share with coaches and apps](/developers/host/share-with-coaches-and-apps) for the athlete's side.
 
 ## Choose what to ask for
 
@@ -154,7 +154,7 @@ console.log(await host.freshness(athleteId));
 
 **`422 refused`: `sleep_timeline is restricted: … Confirm it by listing it in confirm_restricted`.** The main app approved a restricted category without the athlete's confirmation. Show the athlete what the category reveals, then send it in `confirm_restricted`.
 
-**`403 app_limited` on an owner route.** Your app is not a main app, so it reads only what the athlete approved. Read through the shared routes, or ask the athlete to make your app a main app in [Manage access](/developers/host/manage-access).
+**`403 app_limited` on an owner route.** Your app is not a main app, so it reads only what the athlete approved. Read through the shared routes, or ask the athlete to make your app a main app, as [Share with coaches and apps](/developers/host/share-with-coaches-and-apps) shows.
 
 **`403 permission_denied`: `Only the athlete's own app can ask for access`.** A coach or a service cannot ask this way. A coach needs an offer, and a service needs a service grant.
 
