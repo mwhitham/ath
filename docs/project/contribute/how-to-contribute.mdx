@@ -1,0 +1,160 @@
+---
+title: "How to contribute"
+description: "Build ATH.FIT from source, make a change, run the checks every pull request must pass, and keep real health data out of the repository."
+keywords: ["contributing", "pull request", "build from source", "cargo test", "development setup", "CONTRIBUTING", "open source"]
+---
+
+This guide takes you from a copy of the repository to a pull request that GitHub's checks accept. It covers the build, the four checks, the generated files, and the rules that keep real health data out of the project.
+
+ATH.FIT is open source under the MIT licence. The code is in one repository, [`mwhitham/ath`](https://github.com/mwhitham/ath). A first build takes several minutes. Later builds take seconds.
+
+## Before you start
+
+- A GitHub account, and Git on your computer.
+- Rust, installed with [rustup](https://rustup.rs/). The repository's `rust-toolchain.toml` names the exact compiler, version 1.100.0, and rustup installs it the first time you build.
+- Node.js 22 or later, for the npm package's tests. GitHub runs them on Node.js 24.
+- Read [`AGENTS.md`](https://github.com/mwhitham/ath/blob/main/AGENTS.md) at the top of the repository. It lists the project's hard rules, for people and for AI agents alike.
+
+## Steps
+
+<Steps>
+  <Step title="Make a branch">
+    Fork the repository on GitHub, clone your fork, and make a branch for your change. The `main` branch accepts changes only through pull requests.
+
+    ```bash
+    git clone https://github.com/<your-account>/ath.git
+    cd ath
+    git switch -c fix-sleep-timing
+    ```
+
+    Keep each commit to one change that makes sense on its own.
+  </Step>
+  <Step title="Build ath">
+    From the top folder of the repository:
+
+    ```bash
+    cargo build
+    ```
+
+    The last line says the build finished. On a machine that built recently, it looks like this:
+
+    ```text
+        Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.49s
+    ```
+
+    The program is now at `target/debug/ath`. Check it with `./target/debug/ath --version`, which prints `3.2.1`.
+  </Step>
+  <Step title="Make your change">
+    [How ATH is built](/project/contribute/how-ath-is-built) says which folder owns each job, so you can find where to change something. For the common kinds of change, see:
+
+    - [Add a calculation skill](/project/contribute/add-a-calculation-skill)
+    - [Write a coaching skill](/project/contribute/write-a-coaching-skill)
+    - [Change the format](/project/contribute/change-the-format)
+    - [Write the docs](/project/contribute/writing-docs)
+  </Step>
+  <Step title="Update the generated files">
+    A program writes some files from the Rust code:
+
+    - the JSON Schema files
+    - the npm package's protocol module
+    - the agent skill's command reference
+    - the host API description
+    - the demo record
+    - many docs pages
+
+    If you changed the record model, a command or its help, a protocol operation, or a host API operation, write them again:
+
+    ```bash
+    ATH_WRITE_GENERATED=1 cargo test --test generated
+    ```
+
+    Commit the files it changes. Never edit a generated file by hand. Published schemas from earlier versions, the SQL files in `spec/sql/`, and the test files in `tests/fixtures/` are never written again.
+  </Step>
+  <Step title="Run the checks">
+    These must pass before every commit:
+
+    ```bash
+    cargo fmt --check
+    cargo clippy --all-targets -- -D warnings
+    cargo test
+    cd packages/npm
+    npm ci
+    npm run typecheck
+    npm test
+    ```
+
+    `cargo fmt` checks the layout of the Rust code, and Clippy checks it for common mistakes. `cargo test` runs every Rust test, including the checks for public data and for generated files. The npm tests run the `ath` program at `target/debug/ath`, or the one named by the `ATH_NATIVE_EXECUTABLE` setting.
+  </Step>
+  <Step title="Open a pull request">
+    Push your branch and open a pull request against `main`. Say what the change does and why, in plain words.
+
+    The maintainer makes releases and publishes the npm package. A pull request never publishes a package, or lists a skill on skills.sh, a public index of agent skills. To test installing the skills, install from your own copy with reporting turned off:
+
+    ```bash
+    DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npx skills add ./skills --list
+    ```
+
+    The two settings stop the `skills` tool from reporting the install, which is what lists a skill on skills.sh.
+  </Step>
+</Steps>
+
+## Keep real health data out
+
+Never commit a real health export or a real athlete's record. This rule holds in public and private repositories alike, because copies, logs, and old commits keep data even after you delete it.
+
+- Keep real data for your own testing in encrypted storage outside Git.
+- Reproduce a bug found with real data in the smallest invented example that shows it. Never copy a real value into a test.
+- In a public bug report, test, or decision, leave out exact workout dates, routes, places, birth dates, travel clues, device lists, and sample values. State the rule and a rounded result instead.
+- Never upload a real export to GitHub's checks. Run private checks on your own computer, and publish only a cleaned-up conclusion.
+
+The files in `tests/fixtures/` and `examples/demo-athlete/` are invented. A new file shaped like health data needs two things. It needs an entry with its exact path and SHA-256 fingerprint in `tools/public-data-allowlist.json`, and an exception line in `.gitignore`. `tests/public_data.rs` checks both on every run of `cargo test`.
+
+## Check that it worked
+
+GitHub runs a quick check on every push to a pull request, and on every push to `main`:
+
+| Runner | What it runs |
+| --- | --- |
+| Linux | Formatting, Clippy, every Rust test, then the npm tests on Node.js 24 |
+| macOS | Clippy and every Rust test |
+| Windows | Clippy and every Rust test, plus a test of the Windows password store |
+| Docs, when the pull request changes the docs or their sources | Vale and Mintlify's checks. See [Write the docs](/project/contribute/writing-docs). |
+
+The `checks passed` job must pass before a merge. A new push cancels the run for the push before it.
+
+You can run one test file on its own while you work. This runs the checks on every skill file:
+
+```bash
+cargo test --test skill_examples
+```
+
+```text
+running 5 tests
+test the_examples_folder_is_not_needed ... ok
+test the_skills_sh_groups_list_every_skill_once ... ok
+test every_skill_file_has_a_valid_shape ... ok
+test every_coaching_record_example_is_a_valid_record ... ok
+test every_worked_example_gives_the_printed_result ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+```
+
+The time on the last line will differ on your computer.
+
+## What can go wrong
+
+**`... does not match its generator (first differing line ...). Run ATH_WRITE_GENERATED=1 cargo test --test generated and commit the result.`** You changed something that a generated file is built from. Run the command it names, check the changed files, and commit them.
+
+**`Public-data check failed: ... health-data file is not on the synthetic-fixture allowlist.`** A file that looks like health data is in Git. Remove it if it holds real data. If it is invented, review every value, then add its path and fingerprint to `tools/public-data-allowlist.json` and an exception to `.gitignore`.
+
+**`approved synthetic fixture changed (expected ..., got ...)`** An invented test file changed. Confirm that every value is still invented, then update its fingerprint in the allowlist.
+
+**The npm tests cannot find `ath`.** Run `cargo build` first, or set `ATH_NATIVE_EXECUTABLE` to the path of an `ath` program.
+
+**Clippy reports a warning.** The check treats every warning as an error. Fix the code it names, then run the check again.
+
+## Next steps
+
+- [How ATH is built](/project/contribute/how-ath-is-built)
+- [Add a calculation skill](/project/contribute/add-a-calculation-skill)
+- [Change the format](/project/contribute/change-the-format)

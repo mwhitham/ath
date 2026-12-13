@@ -11,8 +11,9 @@ metadata:
 <!--
 Copy this file to skills/<sport>/SKILL.md and rename nothing else. The file
 name SKILL.template.md keeps this template out of skill discovery. The
-standard is docs/coaching-skill-standard.md; the crossfit and hyrox skills are
-complete examples.
+standard is docs/project/contribute/write-a-coaching-skill.mdx, published at
+https://ath.fit/docs/project/contribute/write-a-coaching-skill; the crossfit and
+hyrox skills are complete examples.
 -->
 
 # <Sport> coaching

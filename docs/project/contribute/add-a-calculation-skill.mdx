@@ -1,0 +1,178 @@
+---
+title: "Add a calculation skill"
+description: "Add a new calculation to ATH.FIT: the arithmetic, the skill file that names it, a worked example the tests run, and the decision with its sources."
+keywords: ["calculation skill", "ath apply", "ath-calculation", "ath-example", "worked example", "new method", "contribute a calculation", "SKILL.md"]
+---
+
+This guide adds a new calculation to ATH.FIT, such as a new kind of training zone or a new threshold test. When you finish, `ath apply <skill>` runs your method, and the test suite checks its worked example on every run.
+
+A calculation turns records into numbers. It ships in four parts, and each part is required (D309):
+
+1. **The arithmetic**, in `core/` or `src/calculate/`, under an operation name that says what it does and names no brand, such as `critical_power_linear_work_time`.
+2. **A skill file**, `skills/<name>/SKILL.md`, with `metadata.kind: calculation` and an `ath-calculation` block that names the operation and its settings.
+3. **Tests**, including a worked example that the skill file prints and `tests/skill_examples.rs` runs.
+4. **A decision** in the current version's `build-history/*/decisions.md`, with the method's published sources. A long study goes in that version's `appendix/` and is linked from the decision.
+
+Plan on a few days for a method with a published source. Most of the time goes into the study and the worked example, not the code.
+
+## Before you start
+
+- A working build. See [How to contribute](/project/contribute/how-to-contribute).
+- [What goes in the record](/project/research/what-goes-in-the-record). A calculation reads records; it never adds a field to reach a value. A value that belongs to the athlete, such as a threshold or a maximum heart rate, is an `intensity_reference`. The calculation reads the one in effect on the day (D302).
+- [How ATH is built](/project/contribute/how-ath-is-built), for where calculations live.
+
+## Steps
+
+<Steps>
+  <Step title="Write down the method before any code">
+    Find the published method and its exact arithmetic. Write the arithmetic out with a worked example, as the studies in [`build-history/v3.0.0/appendix/`](https://github.com/mwhitham/ath/tree/main/build-history/v3.0.0/appendix) do.
+
+    - Some methods need a judgment the source does not make, such as how to treat a gap in the readings. State your rule in the study.
+    - Name what a person must confirm before a result is used, such as that the efforts were maximal.
+  </Step>
+  <Step title="Write the arithmetic">
+    Put the pure arithmetic in a function that takes plain values and returns a typed result. Reading the database is a separate step. That way the arithmetic can be tested without a database.
+
+    - Arithmetic that apps should run without `ath` goes in `core/`, as the threshold methods in `core/src/thresholds.rs` do. Only `core/` is in the WebAssembly build (D312), the version of the core that runs in a web browser.
+    - Calculations on one workout's recordings live in `core/src/calculate/workout_ops.rs`.
+    - Read every record the method needs, and list each record and revision it read. A saved result names all of them (D302, D308).
+    - Never guess an input. List a missing input in `missing`, and return a null result. An estimate, such as an age formula, is its own operation with its own name.
+    - Read recordings with the gap rule in `core/src/calculate/recorded.rs`. A reading holds until the next one for at most `max_gap_s` seconds. A timer stop ends the hold. A stored zero is a value, not a gap.
+    - Round only the values you report. Work out percentages and comparisons from unrounded values.
+    - A changed method gets a new operation name. The old name keeps its arithmetic, so an edited skill file still gives the answer it gave before (D230).
+
+    This is what a missing input looks like. The demo workout names no sport, so no threshold power applies to it:
+
+    ```bash
+    ath apply power-zones --record 01890f3e-e7d3-7cc0-88c8-00000000000a
+    ```
+
+    ```text
+    power-zones on 01890f3e-e7d3-7cc0-88c8-00000000000a
+    missing: threshold_power: the workout names no sport, so no threshold_power applies
+    null
+    ```
+  </Step>
+  <Step title="Connect the operation name">
+    The skill file names an operation, and `ath apply` refuses a name it does not know. Connect the name in these places.
+
+    For a method on one record, such as `power-zones`:
+
+    | File | What to add |
+    | --- | --- |
+    | `core/src/calculate/definition.rs` | A variant of `OneRecordCalculation`, its name, and how its `use:` line and settings are read. |
+    | `core/src/calculate/record.rs` | A variant of `OneRecordResult`, and the method in the lists that run and show each result. |
+    | `core/src/calculate/recorded_inputs.rs` | Which intensity references and recordings the method needs, which of them it requires, and the call to the arithmetic. |
+    | `src/calculate/recorded_inputs.rs` | How the SQLite reader reads those records. |
+
+    For a threshold method over a window of workouts, such as `critical-power`:
+
+    | File | What to add |
+    | --- | --- |
+    | `core/src/thresholds.rs` | The operation's name as a constant, in `THRESHOLD_OPERATIONS`, in the sport check and the parameter checks, and its function. |
+    | `core/src/engine.rs` | The request that the WebAssembly build answers for it, in `threshold`. |
+    | `src/calculate/window.rs` or `core/src/calculate/window.rs` | The list it belongs to, `FITS_POWER`, `FITS_SPEED`, or `TESTS`, and how its efforts or readings are read. |
+
+    Every calculation reads through one reader interface (D326). The SQLite reader is in `src/calculate/sqlite.rs`, and the reader for records an app supplies is in `core/src/calculate/memory.rs`. A new filter in one reader needs the same filter in the other, and a case in `tests/calculation_support/cases.rs`. `tests/calculate_readers.rs` runs every case on both readers and compares the results.
+
+    `core/build.rs` builds every file in `skills/` into the program. Run `cargo build` before `ath apply` can see a new or changed skill.
+  </Step>
+  <Step title="Write the skill file">
+    Copy the shape of an existing calculation skill, such as [`skills/power-zones/SKILL.md`](https://github.com/mwhitham/ath/blob/main/skills/power-zones/SKILL.md). `tests/skill_examples.rs` checks each of these:
+
+    - **Frontmatter**, the settings block at the top of the file:
+      - `name`, equal to the folder name.
+      - A `description` of 80 to 1,024 characters that says when to use the skill and when not to.
+      - `license: MIT`.
+      - A `compatibility` line that names the minimum `ath` version, the `athleticstandard` package, and the command.
+      - `metadata.version`, and `metadata.kind: calculation`.
+    - **`## Before the first ath command`**: add the heading only. The generator writes the section's text (D250).
+    - **The sections** `## Run it`, `## Method`, `## Reading the result`, `## Limits`, `## Worked example`, and `## Related`.
+    - **The `ath-calculation` block.** Its `name` is the skill name, and `use` is the operation. A setting a person may change, such as a zone boundary, is a line in the block.
+
+    The block in `power-zones` looks like this:
+
+    ````markdown
+    ```ath-calculation
+    name: power-zones
+    use: time_in_power_zones
+    zone: 0.55
+    zone: 0.75
+    zone: 0.90
+    zone: 1.05
+    zone: 1.20
+    zone: 1.50
+    max_gap_s: 5
+    ```
+    ````
+
+    Add the skill to one group in `skills.sh.json`. The group also decides where the skill appears on the generated [calculation skills](/reference/skills/index) page.
+  </Step>
+  <Step title="Write the worked example">
+    A worked example is a `json ath-example` block. `tests/skill_examples.rs` writes its records into a new database and runs the skill file on them.
+
+    - Records use short forms, listed at the top of `tests/calculation_support/mod.rs`: workouts, recordings (`values`, `readings`, or `steady`), intensity references, planned sessions, and measurements.
+    - `apply` names the record to run on. A threshold method that reads a window takes `set`, the settings that `ath apply --set` would pass.
+    - `result` is the whole expected result. For a long result, `result_includes` names only the fields that matter.
+    - Work the expected numbers out by hand, or from the study. Never copy them from the program's output.
+  </Step>
+  <Step title="Let a person save the result">
+    `ath apply --save` shows the `calculation_result` record a run would save, and `--save --yes` saves it. Every number in the result becomes a name, a value, and a unit. The unit comes from the number's name, in `unit_of` in `src/calculate/mod.rs`. Give a new result field a name whose unit that function knows, or add the name there.
+
+    A method that offers intensity references to save lists them in `references_to_save`, with what a person must confirm first.
+  </Step>
+  <Step title="Record the decision">
+    Add a decision with the next D-number to the current version's `decisions.md`. State the method, its published sources, and the alternatives you rejected. Put a long study in that version's `appendix/` and link it from the decision. Never rewrite an earlier decision; add a new one that supersedes it.
+  </Step>
+  <Step title="Update the other checks">
+    - Add the shipped file's previous SHA-256 fingerprint to `PREVIOUSLY_SHIPPED_CALCULATIONS` in `src/assets/skill.rs` when you change a calculation that a release shipped. `ath skill install` then replaces copies that nobody edited (D231).
+    - Add a new skill's name to `SKILLS_ADDED_AFTER_2_1_0` in `tests/cli_golden.rs`. `ath init` installs every calculation skill, and that test compares the output with version 2.1.0's.
+    - Run `ATH_WRITE_GENERATED=1 cargo test --test generated`. It writes the skill's page in `docs/reference/skills/` and the text of its `## Before the first ath command` section.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run the skill tests:
+
+```bash
+cargo test --test skill_examples
+```
+
+```text
+running 5 tests
+test the_examples_folder_is_not_needed ... ok
+test the_skills_sh_groups_list_every_skill_once ... ok
+test every_skill_file_has_a_valid_shape ... ok
+test every_coaching_record_example_is_a_valid_record ... ok
+test every_worked_example_gives_the_printed_result ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+```
+
+Then run the four checks in [How to contribute](/project/contribute/how-to-contribute). These test files also cover calculations:
+
+| Test | What it checks |
+| --- | --- |
+| `tests/calculate_methods.rs` and `tests/calculate_range_v2.rs` | Each method against values worked out separately. |
+| `tests/calculate_golden.rs` | The 2.1.0 cases still give the same answers. |
+| `tests/calculate_readers.rs` | Both readers give the same complete result for every example and case. |
+| `tests/skill_examples.rs` | Every worked example, and the shape, links, and version of every skill file. |
+
+Use invented data only. Never put a value from a real export in an example.
+
+## What can go wrong
+
+**`every_worked_example_gives_the_printed_result` fails.** The program's result differs from the result your example prints. Check your hand-worked numbers against the study first. Change the code only when the study is right.
+
+**`ath apply` says it does not know the operation.** The name in `use:` is not connected yet, or the program was built before you added the skill. Check the files in the step "Connect the operation name", then run `cargo build`.
+
+**`tests/calculate_readers.rs` fails.** The SQLite reader and the in-memory reader returned different records. Add the same filter to both, in the same order.
+
+**`tests/cli_golden.rs` fails after you add a skill.** Add the skill's name to `SKILLS_ADDED_AFTER_2_1_0`.
+
+## Next steps
+
+- [Write a coaching skill](/project/contribute/write-a-coaching-skill)
+- [Calculation skills](/reference/skills/index), the generated pages for every shipped skill
+- [Run a calculation skill](/guides/calculate/run-a-calculation-skill), the athlete's guide

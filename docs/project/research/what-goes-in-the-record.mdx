@@ -1,0 +1,145 @@
+---
+title: "What goes in the record"
+description: "The ordered questions this project asks before it adds a new kind of data to the ATH record format, with the decision behind each rule."
+keywords: ["record format design", "new field", "new record type", "extension", "format proposal", "data model", "two-tier wall", "naming rules"]
+---
+
+Ask these questions, in this order, when someone wants ATH.FIT to hold a new kind of data. The answers say whether the data belongs in the record format, in an extension, or in a skill. In short, the record holds facts that athletes in many sports need to read the same way. Methods, coaching judgment, and one sport's details go in skills and extensions.
+
+Each rule names the decision it comes from, such as D291. The decisions in [`build-history/`](https://github.com/mwhitham/ath/tree/main/build-history) stay the source of truth. This page puts them in the order you ask them. D291 adopted every rule on this page. [Change the format](/project/contribute/change-the-format) says how to propose and check a change once you have the answers.
+
+Four words come up on every line below:
+
+- A **record** is one entry in an athlete's ATH record, such as one workout or one night of sleep. Its **record type** says what kind of entry it is, such as `workout_session`.
+- A **field** is one named value inside a record, such as `start_at`.
+- An **extension** is a set of extra values on a record, under a name that the writer owns, such as `org.example/threshold`.
+- A **skill** is a file that an AI agent reads. A calculation skill holds a method that `ath` runs. A coaching skill holds training advice.
+
+## 1. Is it a measurement, the athlete's own words, or advice?
+
+Decide this first. It fixes who may write the data and what the data must carry.
+
+| Class | What it is | What it must carry | Who writes it |
+| --- | --- | --- | --- |
+| Measured | A value from a device, a file, or a service | A `source`, the record that names the device or app | Imports, and the athlete through the manual source |
+| Athlete report | What the athlete says about themselves | No source. It cannot claim one. | The athlete |
+| Authored | Advice, plans, goals, estimates, and calculation results | An author, and the exact records it used as evidence | The athlete, a coach, an agent, or a tool |
+
+This rule is called the two-tier wall: measured records and athlete reports never mix. A coach or an agent writes authored records only (D228, D255). A value that a model or a person estimates is authored, even when it looks like a measurement.
+
+## 2. Is it a general fact with a settled meaning?
+
+**It holds across sports.** The record serves athletes in functional fitness, CrossFit, HYROX, running, cycling, rowing, swimming, and strength. A field belongs in the record only when its meaning holds in all of them. Sport is a field on a record, never a record type of its own.
+
+When an idea is general but some of its details are not, split it. The general part goes in the record, and the sport's details go in an extension (D245). "A value that training intensity is set against" is general. It is threshold power for a cyclist, threshold pace for a runner, and a one-rep max for a lifter. One model's name for a point on a cyclist's power curve is not general.
+
+**It is a fact, not a method.** The record stores facts and the names of methods. Arithmetic lives in calculation skills, and coaching judgment lives in coaching skills (D228). So the record never requires one method: no single training load model, threshold test, or zone system.
+
+- A number from a test or a model names the method that produced it, as text from an open list.
+- A changed method gets a new name. The old name keeps its old arithmetic (D230).
+- Several methods can sit side by side in one record. `ath` runs the methods built into it. An outside tool runs its own method and saves the result under that method's name. An app that does not know a method shows the value as written and does not act on it.
+
+Here is a quick test. If two good coaches would work the number out differently, the working-out is a method. Store the result and the method's name, not the formula.
+
+**Accuracy comes before convenience.** A calculation reads every record it needs, not only the record it runs on (D302, which amends D158). Heart rate zones, for example, need the workout and the athlete's maximum heart rate on that day. The result lists each record and revision it read, so anyone can check it and repeat it.
+
+Put a value where it belongs, not where one calculation can reach it most easily. That shortcut is how the athlete's maximum heart rate once ended up as a field on each workout (D172). Version 3.0.0 retired that field (D301).
+
+**Its meaning is settled.** An extension becomes an official field only after four things (D118):
+
+- repeated use
+- a meaning that stays the same across builders
+- clear rules for which class it belongs to
+- a format change that is approved on its own
+
+One builder's proposal is not enough.
+
+Independent tools and file formats count as evidence (D291). If Garmin's FIT format, Apple's workout format, and other training platforms already store an idea the same way, its meaning is settled. An idea that only one product or method uses stays an extension until others adopt it.
+
+Until then, a builder writes the data as an extension, with no release to wait for (D118):
+
+- The key is a reverse domain name that the builder owns, such as `org.example/threshold`. There is nothing to register.
+- An extension sits on an existing record and has that record's class. It cannot add a source to an athlete report.
+- Size limits apply. One value can hold 16 KB, and all of a record's extensions 64 KB. A record can have 32 extension keys, a list 256 items, and a value 8 levels of nesting. The limits are in [`core/src/model/extensions.rs`](https://github.com/mwhitham/ath/blob/main/core/src/model/extensions.rs).
+- Use the field names planned for the record. Then a later move into the record only copies values. Earlier records keep their extension values in their history.
+
+## 3. Where does it go?
+
+**Extend a record type that exists.** Add optional fields to an existing record type when the meaning fits. Add a new record type only when the thing has its own identity and history. That means it is created, corrected, withdrawn, or erased on its own (D291).
+
+A new record type costs more than a field. It needs its own table in the database, and a migration step that adds it to the `record_types` table (D292). Every one of its fields also needs a data category (D340).
+
+**Point at other records. Do not copy them.** A record that depends on another names the exact revision it used: a `record_id` and a `revision`. A copied value goes stale and hides where it came from. Erasure follows these references, so erasing a record also erases what was built from it (D107).
+
+Copy a value only when the copy is itself the fact. The number of watts a device was told to hold is one example.
+
+**Use one unit for each quantity.** Each quantity has one standard unit: watts, beats per minute, metres per second, kilograms, or metres. How to display a value is the app's choice. Pace, for example, is a way to display speed.
+
+Different statistics stay separate, even when they share a name. Heart rate variability (HRV) is the small change in the time between heartbeats. SDNN and RMSSD are two different ways to measure it, and they never share a baseline (D22).
+
+## 4. What does it cost, and which version does it need?
+
+Every new piece of data has three costs:
+
+- **Size.** Second-by-second recordings are kept, not dropped or averaged away (D25). Choose a storage form that fits their size. One database record for each reading costs about 1.9 KB, so device recordings store their readings in blocks instead (D305). Original files are attachments named by their SHA-256 fingerprint, never values in the database (D259).
+- **Privacy.** Location, health conditions, and device details are sensitive. Every new field must work with export and erasure (D107). It also needs a data category, so that sharing shows it only to people the athlete allows (D340).
+- **Every copy of the program.** A new field is checked in Rust, written to JSON Schema, and mirrored in the JavaScript compatibility schemas (D209, D219).
+
+The version number says what kind of change a release makes (D290):
+
+- A **patch** changes no format. It only fixes the software.
+- A **minor** version only adds. All existing data stays valid. New optional fields, new record types, new values in a list, and new tables are minor changes (D291).
+- A **major** version changes or removes something that existing data or programs relied on.
+
+The decision for a change names any new migration step, so people who run their own databases know to upgrade. Versions 2.1.2 and 2.1.3 were released under an older rule, and are recorded exceptions to it (D227, D254). [Version rules](/reference/format/version-rules) explains the rule in full.
+
+## 5. What must the athlete be asked?
+
+A record is only as good as its inputs. For every field, decide where the value comes from (D298):
+
+- **Measured data shows it.** Fill it in from the record, and say so in the preview. Examples: today's date, a unit conversion, or the workout logged today.
+- **The athlete's saved preferences answer it.** Use the default they chose, such as "when I row, it's on a rowing machine". Label the value as coming from that default.
+- **Nothing in the record shows it.** Ask the athlete, one question at a time, in plain words. A maximum heart rate is never guessed from age (D172).
+
+Never guess without saying so. If the athlete chose not to be asked, an agent may assume from context and label the value as assumed. Anyone reading the record can then tell an assumption from a fact. `unknown` is the last resort, used only when nothing else applies.
+
+Keep the questions few. Ask only for answers that change what gets saved:
+
+- Say how many questions there are before the first one.
+- Let the athlete skip any question, or all of them. A skipped answer leaves the field empty. It is never filled with a guess.
+- A preference learned in conversation, such as "don't ask me about equipment", can turn a question off later.
+
+The athlete sees a preview before anything is saved. `ath log --json` shows the preview, and `ath log --yes` saves it. Each new record type lists its follow-up questions in the tool skill, `skills/athletic-standard/` (D298). For example, "I hit a 405 lb back squat one-rep max today" needs two answers that no measurement shows. Was it one full repetition? Should it become the value that training percentages are planned from?
+
+## 6. What is it called?
+
+A name is part of the format. Programs match on it, so a careless name is a bug (D291).
+
+1. **One idea has one name, everywhere.** Before naming a field, search the record format for a name already used for the same idea, and reuse it.
+2. **Different ideas get different names, even when they look alike.** A planned session's `blocks` nest and repeat. A workout's `segments` are flat pieces that a device measured. They are different shapes, so they have different names. Garmin's FIT format also keeps workout steps apart from activity laps.
+3. **A plan and its result share names when they describe the same pieces.** An event's `segments` and its result's `segments` use the same `label` values, so software can match them.
+4. **A prefix says how sure the value is.** `planned_` is what the athlete is told to do. `expected_` is a forecast that nobody controls. No prefix means a fact.
+5. **Authored records use `title`.** `label` is a key that software matches on. `name` is a name that a source or a person supplied, such as a device's name for a workout.
+6. **Every number field ends in its unit**, such as `_s`, `_m`, `_kg`, `_kj`, `_c`, or `_pct`.
+7. **No brand names.** Field names, value lists, and the method names `ath` ships describe what a thing is, not whose product made it popular. Write `work_capacity_above_threshold`, not a product's trade name for it. A value that a source supplies keeps the source's own label where the record already stores source labels.
+
+## Sources
+
+Each rule above comes from one of these decisions. The decision files hold the alternatives that were rejected, and why.
+
+- [D22](https://github.com/mwhitham/ath/blob/main/build-history/v0.1.0/decisions.md): SDNN and RMSSD never mix.
+- [D25](https://github.com/mwhitham/ath/blob/main/build-history/v0.2.0/decisions.md): dense readings are kept.
+- [D107 and D118](https://github.com/mwhitham/ath/blob/main/build-history/v1.0.0/decisions.md): erasure follows every dependency; namespaced extensions.
+- [D158 and D172](https://github.com/mwhitham/ath/blob/main/build-history/v2.0.0/decisions.md): one record per calculation; the workout maximum.
+- [D209 and D219](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.1/decisions.md): public contracts and generated files.
+- [D227, D228, D230, and D245](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/decisions.md): three kinds of skill, method names, and sport details as extensions.
+- [D254, D255, and D259](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.3/decisions.md): the coach as an author, and attachments.
+- [D290 to D305](https://github.com/mwhitham/ath/blob/main/build-history/v3.0.0/decisions.md): the version rule, this guide's adoption (D291), record types as rows, asking the athlete, and device recordings.
+- [D340](https://github.com/mwhitham/ath/blob/main/build-history/v3.2.0/decisions.md): data categories for every field.
+
+## Related pages
+
+- [Change the format](/project/contribute/change-the-format)
+- [Version rules](/reference/format/version-rules)
+- [Record types](/reference/format/record-types/index)
+- [Data categories](/reference/format/data-categories/index)

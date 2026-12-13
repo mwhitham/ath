@@ -1,0 +1,114 @@
+---
+title: "Change the format"
+description: "Propose a change to the ATH record format, choose its version, record the decision, change the Rust model, and update every generated file."
+keywords: ["format change", "record format", "new field", "new record type", "Rust model", "JSON Schema", "migration", "decision record", "build-history"]
+---
+
+This guide takes a change to the ATH.FIT record format from an idea to a pull request. A format change adds or changes a record type, a field, a value in a list, or a database table. When you finish, the Rust model, the JSON Schema files, the database steps, and every generated page agree, and the tests prove it.
+
+Most new data does not need a format change. A skill or an extension often fits better, and needs no release. The first step tells you which one you need.
+
+## Before you start
+
+- A working build. See [How to contribute](/project/contribute/how-to-contribute).
+- Read [What goes in the record](/project/research/what-goes-in-the-record). It is the ordered list of questions this project asks about any new data.
+- Search the decisions in [`build-history/`](https://github.com/mwhitham/ath/tree/main/build-history) for the idea. A rejected alternative stays rejected unless you bring new information.
+
+## Steps
+
+<Steps>
+  <Step title="Answer the questions">
+    Work through [What goes in the record](/project/research/what-goes-in-the-record) in order. The answers decide where the data goes:
+
+    - **A skill**, when the data is a method or coaching judgment. See [Add a calculation skill](/project/contribute/add-a-calculation-skill).
+    - **An extension**, when only one sport, product, or method uses the idea, or its meaning is not settled yet. An extension needs no format change, so you can stop here.
+    - **The record format**, when the idea is a general fact with a settled meaning. Go on to the next step.
+  </Step>
+  <Step title="Choose the version">
+    The version number says what kind of change a release makes (D290):
+
+    | Your change | Kind |
+    | --- | --- |
+    | Adds an optional field, a record type, a value in a list, or a table. All existing data stays valid. | Minor |
+    | Removes, refuses, or renames something, or changes a unit or a meaning. | Major |
+    | Changes no format at all. | Patch |
+
+    A format change is never a patch. [Version rules](/reference/format/version-rules) lists the releases so far.
+  </Step>
+  <Step title="Write the decision">
+    Add a decision to the `decisions.md` of the version folder in `build-history/` that the change ships in. Give it the next D-number; numbers run on across folders. State the rule, then the reason, then each alternative you rejected and why.
+
+    - Put a long study in the same folder's `appendix/`, and link it from the decision.
+    - Name any new migration step in the decision, so people who run their own databases know to upgrade.
+    - Never rewrite an earlier decision. If yours replaces one, say so in yours.
+    - A new version gets a new folder, named for the record format version it produces, such as `v3.3.0/`, with its plan in `spec.md`.
+
+    The maintainer approves each format change. One builder's proposal is not enough on its own (D118).
+  </Step>
+  <Step title="Change the Rust model">
+    The Rust model in `core/src/model/` is the source of truth. JSON Schema and the npm protocol declarations are generated from it.
+
+    - **A new optional field.** Declare it in `core/src/model/data.rs`, with any rule that checks it. Map it to its own column in `core/src/save.rs` only if direct SQL readers need one. Otherwise it lives in the record's JSON. `save.rs` is the only code that maps a record onto database rows.
+    - **A data category.** Give every new field a rule in `core/src/access/classify.rs`, so that sharing knows who may see it (D340). A test fails for any field without one.
+    - **A new record type.** Add its table and a row in `record_types` in a new migration file in `spec/sql/migrations/` (D292). A migration file is one numbered step of SQL that `ath migrate` runs to upgrade a database. Never change a published migration file. Update `spec/sql/contract.json` to match. Add an example of the type to `tests/demo_support/history.json`, because the demo record must hold every record type.
+    - **The JavaScript compatibility schemas.** Mirror the change in `packages/npm/src/schema.ts`. `test/zod-native-vectors.test.ts` in the npm package checks that they give the same answers as the Rust model.
+    - **The written specification.** Update the field reference in `SPEC.md`, and its section 13 on versions.
+  </Step>
+  <Step title="Write the generated files again">
+    ```bash
+    ATH_WRITE_GENERATED=1 cargo test --test generated
+    ```
+
+    This writes, from the Rust code:
+
+    - The JSON Schema files in `schema/<version>/`, and `schema/athleticstandard.schema.json`.
+    - `packages/npm/src/generated/protocol.ts`, the npm client's list of operations.
+    - `skills/athletic-standard/references/cli.md`, the command reference the agent skill reads.
+    - The host API description, `schema/<version>/host-api.json`, and its copy for the docs site.
+    - The demo record in `examples/demo-athlete/`.
+    - The docs pages for record types, data categories, commands, calculation skills, and providers.
+
+    It never rewrites a schema from an earlier version, the SQL files in `spec/sql/`, or the test files in `tests/fixtures/`. Commit every file it changes.
+  </Step>
+  <Step title="Name your additions in the schema comparison">
+    `tests/published_schema.rs` compares the new schema with the last published one. Everything must match, except the additions the test names. Add a function that removes your additions, as `remove_3_0_0_additions` does for 3.0.0.
+  </Step>
+  <Step title="Run the checks and record progress">
+    Run the four checks in [How to contribute](/project/contribute/how-to-contribute). When a build step is done, note it in the current version's `progress.md`.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run the generated-file check without `ATH_WRITE_GENERATED`. It fails when any committed file differs from what the code would write:
+
+```bash
+cargo test --test generated
+```
+
+The result for the main crate ends like this:
+
+```text
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+```
+
+The host's own generated-file test runs next, with 5 tests. Both must pass. The timings will differ on your computer.
+
+## What can go wrong
+
+**`... has no class; add it to core/src/access/classify.rs`.** A field has no data category. Add a rule for it, so that sharing shows it only to people the athlete allows.
+
+**`... does not match its generator (first differing line ...)`.** A generated file is behind the code. Run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the result.
+
+**A test in `tests/published_schema.rs` fails.** The new schema differs from the last published one in a way the test does not expect. Name your additions there. If it shows a difference you did not mean to make, your change is not only an addition. It may be a major change.
+
+**The SQL contract check fails.** A table, column, view, or trigger in a new or upgraded database does not match `spec/sql/contract.json`. Update the contract and the migration file together.
+
+**`the_demo_holds_every_record_type...` fails.** Add an example of the new record type to `tests/demo_support/history.json`, then write the generated files again.
+
+## Next steps
+
+- [How ATH is built](/project/contribute/how-ath-is-built)
+- [Version rules](/reference/format/version-rules)
+- [Database tables](/reference/format/database-tables)
+- [JSON Schema files](/reference/format/json-schema)
