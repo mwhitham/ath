@@ -1,0 +1,185 @@
+---
+title: "Upgrade your record to 3.2.0"
+sidebarTitle: "Upgrade to 3.2.0"
+description: "Move your ATH record to version 3.2.0 safely: back it up, update ATH, preview the upgrade, confirm it, and check that it worked."
+keywords: ["upgrade", "update", "ath migrate", "3.2.0", "3.2.1", "migration", "GPS routes", "position recordings", "back up before upgrading"]
+---
+
+This guide moves your ATH.FIT record to version 3.2.0. When you finish, the current `ath` program can write to your record again, and the GPS routes in your workouts are stored as position recordings.
+
+Follow it when the first line of `ath stats` shows a version older than 3.2.0. It takes about 10 minutes. Nothing in your record changes until you type its database ID, and ATH makes a checked backup first.
+
+<Note>
+  The current program is ATH 3.2.1. Version 3.2.1 only fixes how the Android library is packaged, and it writes the same 3.2.0 record. A record that is already at 3.2.0 needs no upgrade.
+</Note>
+
+## What changes in 3.2.0
+
+- **Routes become recordings.** Before 3.2.0, a workout held its GPS route inside it. Now each route is a position recording: every position with its time, linked to the workout. Altitude and speed, when the route has them, become recordings of their own. The upgrade moves the routes you already have.
+- **ATH can connect to providers.** A provider is a company whose device or app measured your data. New commands read data straight from Garmin, Polar, WHOOP, Withings, Ultrahuman, and Google Health, with your own developer app or key: [`ath connect`](/cli/connect), [`ath pull`](/cli/pull), [`ath sync`](/cli/sync), and [`ath disconnect`](/cli/disconnect). Nothing connects until you run them.
+- **Sharing works by data category.** A [data category](/reference/help/glossary#d) is a group of data, such as `daily_sleep` or `location`. [`ath export --share`](/cli/export) writes a copy that holds only the categories you choose.
+- **Hosts use the same categories.** If you share through a host, the permissions you gave before keep the same reach. One thing changes: free text, such as workout names and notes, now needs the `personal_notes` category.
+- **Imports read more.** Workouts from Garmin, Strava, and FIT files, the workout files that watches save, now get kilometre splits and total climb from their routes. This happens only when the file does not state them. ATH also reads the current Oura membership export.
+- **Nothing is removed.** Every record, package, and database from 3.1.0 stays valid.
+
+## Before you start
+
+- ATH is installed, and you can run commands in a terminal. See [Use the terminal](/guides/basics/use-the-terminal).
+- You have about 10 minutes, and free disk space for two more copies of your record.
+- No AI agent or other `ath` command is using your record while you upgrade.
+- If your record lives on a host, the person who runs the host upgrades it with `ath-host migrate`. See [Upgrade a host](/developers/host/upgrade-a-host).
+
+## Steps
+
+<Steps>
+  <Step title="Open a terminal in your training folder">
+    A terminal is the window where you type commands. Move into the folder that holds your record. If it is called `my-training`, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Back up your record with the ATH you have now">
+    Export a complete copy before you update the program. Do it now, because the new program cannot export a record until the record is upgraded.
+
+    ```bash
+    ath export ~/ath-backup-before-3-2-0
+    ```
+
+    ATH 3.1.0 prints:
+
+    ```text
+    exported database revision 3 to /Users/you/ath-backup-before-3-2-0
+      athlete.ath.json
+      export-manifest.json
+    ```
+
+    The folder name must be new. The copy holds all of your health data, so keep it somewhere private.
+  </Step>
+  <Step title="Update ATH">
+    ```bash
+    ath --update
+    ```
+
+    This updates `ath` the same way you installed it. It also refreshes the agent skills in this folder that you never edited. Its messages depend on how you installed ATH. If you have a version older than 0.4.3, which has no `--update`, run `npm install -g athleticstandard@latest` instead.
+
+    Then check the version:
+
+    ```bash
+    ath --version
+    ```
+
+    ```text
+    3.2.1
+    ```
+  </Step>
+  <Step title="Preview the upgrade">
+    ```bash
+    ath migrate
+    ```
+
+    ATH reads your record, changes nothing, and prints the plan. For a record from 3.1.0 it prints:
+
+    ```text
+    {
+      "file": "/Users/you/my-training/athlete.ath.sqlite",
+      "migration_needed": true,
+      "source_sql_schema_version": 9,
+      "target_sql_schema_version": 10,
+      "database_id": "01a2711e-4c93-701f-939a-2e1e70b39137",
+      "planned_steps": [
+        {
+          "target_sql_schema_version": 10,
+          "migration_file": "migrations/010-version-3-2-0.sql",
+          "description": "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route."
+        }
+      ],
+      "planned_backup_path": "/Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203608.473Z-1.sqlite",
+      "compatibility_effect": "The database will be upgraded in place after a verified SQLite backup. Older direct-SQL clients may need the sql_vN_* views documented for the new schema version.",
+      "write_confirmed": false
+    }
+    nothing migrated; pass --yes after reviewing this preview
+    ```
+
+    Here is what to look at:
+
+    - **`database_id`** is your record's ID. You type it to confirm the upgrade.
+    - **`planned_steps`** lists each step. The SQL schema number counts changes to how the file is laid out, and step 10 belongs to 3.2.0. A record older than 3.1.0 lists one step for each version it missed. They all run together.
+    - **`planned_backup_path`** is where ATH saves its own backup, beside your record.
+
+    Your ID, times, and folder will be different.
+  </Step>
+  <Step title="Confirm the upgrade">
+    ```bash
+    ath migrate --yes
+    ```
+
+    ATH prints the preview again, then asks for the ID:
+
+    ```text
+    Type the database ID 01a2711e-4c93-701f-939a-2e1e70b39137 to confirm migration:
+    ```
+
+    Type or paste the ID from your preview, then press Enter. ATH makes its backup, checks it, and upgrades the record in one step. If anything fails, your record stays as it was. When it finishes, it prints:
+
+    ```text
+    migrated SQL schema 9 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203614.825Z-1.sqlite
+    ```
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run [`ath check`](/cli/check), which tests the record against every rule of the format:
+
+```bash
+ath check
+```
+
+```text
+/Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (178 records)
+```
+
+Then list your recordings. Each route you had is now a position recording, with an altitude recording when the route had altitude:
+
+```bash
+ath records list --type device_recording
+```
+
+```text
+record ID                             revision  type                         summary
+01a2711e-d178-763b-9547-8612cf2f9138         1  device_recording             position from 2026-06-14T13:01:00.000Z, 2 readings
+01a2711e-d178-763b-9547-861342eaddc2         1  device_recording             altitude from 2026-06-14T13:01:00.000Z, 2 readings
+```
+
+Each workout whose route moved has one more revision, written by ATH. Its earlier revision still holds the points, as history. [Recordings and routes](/guides/look/recordings-and-routes) shows how to read a route.
+
+Keep the backup file from `ath migrate` until you are sure everything works. It holds your health data, so delete it when you no longer need it.
+
+## What can go wrong
+
+**`ath: Database SQL schema 9 must be upgraded to 10 before other commands can run. Run ath migrate.`** You updated ATH, but the record is not upgraded yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
+
+**`ath: database metadata is invalid during export`.** The new ATH cannot export a record that is not upgraded yet. Upgrade the record first, then export. To back up before that, copy your training folder, with `athlete.ath.sqlite` and its `attachments` folder.
+
+**`ath: second confirmation is required in non-interactive use; pass --confirm-migration <database-id>`.** The command had no terminal to ask in, for example because an AI agent ran it. Run `ath migrate --yes` yourself in a terminal. Or, after you read the preview, add `--confirm-migration` and the ID.
+
+**`ath: second confirmation did not exactly match the database ID; nothing was migrated`.** The ID you typed is different from the one in the preview. Copy it from the `database_id` line and try again.
+
+**`ath: export directory already exists: …`** The backup folder name is taken. Choose a new name.
+
+**`ath: Unsupported Athletic Standard database version: 3.2.0`.** An older ATH opened the upgraded record, for example on another computer or inside an agent's own install. Update that copy of ATH with `ath --update`.
+
+**You need to undo the upgrade.** Work you did after the upgrade is not in the backup, so save it elsewhere first. Then:
+
+1. Make sure no AI agent or `ath` command is using the record.
+2. Move `athlete.ath.sqlite` out of your training folder. Move `athlete.ath.sqlite-wal` and `athlete.ath.sqlite-shm` too, if they are there.
+3. Copy the backup file that `ath migrate` named into the folder, and rename the copy to `athlete.ath.sqlite`.
+4. Install the version you had: `npm install -g athleticstandard@3.1.0`.
+
+## Next steps
+
+- [How connections work](/guides/connect/how-connections-work)
+- [Recordings and routes](/guides/look/recordings-and-routes)
+- [Share part of your record](/guides/share/share-part-of-your-record)
+- [Release notes](/reference/help/release-notes)
