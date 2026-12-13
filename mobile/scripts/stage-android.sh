@@ -5,8 +5,9 @@
 #
 # Publishes `ai.athleticstandard:athleticstandard` to a local Maven repository,
 # copies it to <output folder>/maven, and checks that its POM declares the JNA
-# runtime. Then the example app in mobile/android/example resolves the library
-# by its coordinate from that repository and:
+# runtime and every field Maven Central requires. Then the example app in
+# mobile/android/example resolves the library by its coordinate from that
+# repository and:
 #   - builds a shrunk release APK and checks that every native library in it is
 #     aligned for 16 KB pages;
 #   - runs the library's instrumented tests against the installed copy, in a debug
@@ -44,6 +45,38 @@ POM="$ARTIFACTS/athleticstandard-$VERSION.pom"
 grep -q '<artifactId>jna</artifactId>' "$POM" || { echo "the POM does not declare JNA" >&2; exit 1; }
 grep -A3 '<artifactId>jna</artifactId>' "$POM" | grep -q '<type>aar</type>' ||
   { echo "the POM does not declare JNA's Android archive" >&2; exit 1; }
+# Maven Central refuses a POM that lacks one of these fields, but says so only
+# after a release has uploaded it. 3.2.0's upload failed that way, so a branch
+# run checks them here (D367).
+python3 - "$POM" <<'MAVEN_CENTRAL' || { echo "the POM is not ready for Maven Central" >&2; exit 1; }
+import sys
+import xml.etree.ElementTree as ElementTree
+
+project = ElementTree.parse(sys.argv[1]).getroot()
+# Gradle writes the POM in Maven's namespace. Read it with or without one.
+space = project.tag[: project.tag.index("}") + 1] if project.tag.startswith("{") else ""
+
+
+def path(*names):
+    return "/".join(space + name for name in names)
+
+
+def text(parent, *names):
+    found = parent.find(path(*names))
+    return "" if found is None or found.text is None else found.text.strip()
+
+
+missing = [name for name in ("name", "description", "url") if not text(project, name)]
+if not any(text(entry, "name") for entry in project.findall(path("licenses", "license"))):
+    missing.append("license with a name")
+if not any(text(entry, "name") for entry in project.findall(path("developers", "developer"))):
+    missing.append("developer with a name")
+if not text(project, "scm", "url"):
+    missing.append("scm url")
+for name in missing:
+    print(f"the POM has no {name}, which Maven Central requires", file=sys.stderr)
+sys.exit(1 if missing else 0)
+MAVEN_CENTRAL
 for file in "athleticstandard-$VERSION.aar" "athleticstandard-$VERSION-sources.jar" "athleticstandard-$VERSION-javadoc.jar"; do
   [ -f "$ARTIFACTS/$file" ] || { echo "the staged repository lacks $file" >&2; exit 1; }
 done

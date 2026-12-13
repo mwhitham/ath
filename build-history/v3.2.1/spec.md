@@ -1,6 +1,6 @@
 # Athletic Standard 3.2.1 — a packaging fix for the Android library
 
-Status: **being built; not released.** The decisions are D364–D367 in
+Status: **built; not released.** The decisions are D364–D367 in
 [decisions.md](decisions.md). Progress is in [progress.md](progress.md).
 
 Version 3.2.1 is a packaging fix. 3.2.0 was released on 8 December 2026, but its
