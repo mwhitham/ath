@@ -43,10 +43,17 @@ pub fn frontmatter_with_sidebar(title: &str, sidebar_title: &str, description: &
 
 /// The maintainers' note: where the page comes from, and what to change
 /// instead of the page. Both are Markdown, such as a file name in backticks.
+///
+/// The note is an MDX comment, which ends at the first `*/`. A path such as
+/// `skills/*/SKILL.md` would end it early, so `*/` inside the text is written
+/// as `* /`.
 pub fn generated_note(sources: &str, change: &str) -> String {
+    let safe = |text: &str| text.replace("*/", "* /");
     format!(
-        "{{/* Generated from {sources} by `ATH_WRITE_GENERATED=1 cargo test --test generated`. \
-         Do not edit this page. Change {change}. */}}"
+        "{{/* Generated from {} by `ATH_WRITE_GENERATED=1 cargo test --test generated`. \
+         Do not edit this page. Change {}. */}}",
+        safe(sources),
+        safe(change)
     )
 }
 
@@ -229,6 +236,13 @@ fn strip_listed_decisions(inside: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_generated_note_cannot_end_its_comment_early() {
+        let note = generated_note("`skills/*/SKILL.md`", "those files");
+        assert_eq!(note.matches("*/").count(), 1, "{note}");
+        assert!(note.ends_with("*/}"));
+    }
 
     #[test]
     fn markup_is_escaped_outside_code() {

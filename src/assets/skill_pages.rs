@@ -422,7 +422,7 @@ fn index_page(groups: &[SkillGroup], skills: &[SkillFile]) -> String {
             "sleep".to_string(),
         ],
     )];
-    lines.push(generated_note("`skills/*/SKILL.md` and `skills.sh.json`", "those files"));
+    lines.push(generated_note("each `skills/<name>/SKILL.md` and `skills.sh.json`", "those files"));
     lines.push(String::new());
     lines.push(format!(
         "ATH.FIT comes with {count} calculation skills. A calculation skill is a file that tells the `ath` program \
