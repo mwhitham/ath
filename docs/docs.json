@@ -479,7 +479,10 @@
             "groups": [
               {
                 "group": "Host API",
-                "openapi": "api/host-api.json"
+                "openapi": {
+                  "source": "api/host-api.json",
+                  "slug": "operationId"
+                }
               },
               {
                 "group": "JavaScript API",
