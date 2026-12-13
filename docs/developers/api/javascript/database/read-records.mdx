@@ -1,0 +1,177 @@
+---
+title: "Read records"
+description: "Read one record, list records by type, and read a record's saved revisions and links in an ATH.FIT database."
+keywords: ["readRecord", "listRecords", "record revisions", "record links", "getRecord"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These functions read records without changing the database. A record you read is its current revision; `readRecordRevisions` returns every saved revision.
+
+```ts
+import { readRecord, getRecord, listRecords } from "athleticstandard/database";
+```
+
+## readRecord()
+
+```ts
+function readRecord(database, recordId): Promise<CurrentRecordT | null>;
+```
+
+Reads one record at its current revision.
+
+A deleted record is returned too, with `is_deleted` set to true. This
+function only reads.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `recordId` | `string` |
+
+### Returns
+
+`Promise`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt) \| `null`\>
+
+The record, or `null` when no record has that ID.
+
+## getRecord
+
+Renames and re-exports [readRecord](/developers/api/javascript/database/read-records#readrecord)
+
+## listRecords()
+
+```ts
+function listRecords(database, options?): Promise<CurrentRecordT[]>;
+```
+
+Lists records at their current revisions, oldest first.
+
+Records are sorted by `created_at`, then by record ID. Deleted records are
+left out unless `include_deleted` is true. This function only reads.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `options?` | [`ListRecordOptions`](/developers/api/javascript/database/read-records#listrecordoptions) |
+
+### Returns
+
+`Promise`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[]\>
+
+## readRecordRevisions()
+
+```ts
+function readRecordRevisions(database, recordId): Promise<RecordRevisionT[]>;
+```
+
+Reads every saved revision of a record, oldest first.
+
+This function only reads. It returns an empty list when no record has that
+ID.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `recordId` | `string` |
+
+### Returns
+
+`Promise`\<[`RecordRevisionT`](/developers/api/javascript/schema/revisions#recordrevisiont)[]\>
+
+## readRecordLinks()
+
+```ts
+function readRecordLinks(database, recordId): Promise<RecordLink[]>;
+```
+
+Reads every link into and out of a record, such as the source a
+measurement names.
+
+Links are sorted by direction, relation, record ID, and revision. This
+function only reads.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `recordId` | `string` |
+
+### Returns
+
+`Promise`\<[`RecordLink`](/developers/api/javascript/database/read-records#recordlink)[]\>
+
+## renderRecord()
+
+```ts
+function renderRecord(record, options?): string;
+```
+
+Formats a record as the plain text `ath records show` prints.
+
+This function needs no database.
+
+### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `record` | [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt) | - |
+| `options?` | \{ `revision?`: [`RecordRevisionT`](/developers/api/javascript/schema/revisions#recordrevisiont); `history?`: readonly [`RecordRevisionT`](/developers/api/javascript/schema/revisions#recordrevisiont)[]; `links?`: readonly [`RecordLink`](/developers/api/javascript/database/read-records#recordlink)[]; \} | `revision` is the revision to show. `history` and `links` add the record's revisions and links, from [readRecordRevisions](/developers/api/javascript/database/read-records#readrecordrevisions) and [readRecordLinks](/developers/api/javascript/database/read-records#readrecordlinks). |
+| `options.revision?` | [`RecordRevisionT`](/developers/api/javascript/schema/revisions#recordrevisiont) | - |
+| `options.history?` | readonly [`RecordRevisionT`](/developers/api/javascript/schema/revisions#recordrevisiont)[] | - |
+| `options.links?` | readonly [`RecordLink`](/developers/api/javascript/database/read-records#recordlink)[] | - |
+
+### Returns
+
+`string`
+
+## renderRecordList()
+
+```ts
+function renderRecordList(records): string;
+```
+
+Formats records as the plain-text list `ath records list` prints.
+
+This function needs no database.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `records` | readonly [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[] |
+
+### Returns
+
+`string`
+
+## ListRecordOptions
+
+The options for [listRecords](/developers/api/javascript/database/read-records#listrecords).
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `record_type?` | [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet) | List only records of this type. |
+| `include_deleted?` | `boolean` | Include deleted records. False by default. |
+| `limit?` | `number` | The most records to return: 100 by default, from 1 to 10,000. |
+
+## RecordLink
+
+One link into or out of a record, from [readRecordLinks](/developers/api/javascript/database/read-records#readrecordlinks).
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `direction` | `"outgoing"` \| `"incoming"` | `outgoing` when this record names the other record. `incoming` when the other record names this one. |
+| `relation` | `string` | What the link means, such as `source`. |
+| `record_id` | `string` | The other record's ID. |
+| `revision?` | `number` | The exact revision the link names, when it names one. |

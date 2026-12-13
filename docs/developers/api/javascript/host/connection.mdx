@@ -1,0 +1,384 @@
+---
+title: "HostConnection: athletes and packages"
+sidebarTitle: "Athletes and packages"
+description: "The HostConnection methods that read the host's settings, manage athletes, move whole packages, and send large writes in pieces."
+keywords: ["HostConnection", "connectHost", "ath-host client", "host API", "staged write"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+`connectHost` returns a `HostConnection`. Each method sends one request to the host's API and returns its reply. The host checks the signed-in person's access token and grants on every request, so a method fails with a `HostError` when that person may not do what it asks. The methods are spread over four pages by topic; this page has the first group.
+
+```ts
+import type { HostConnection } from "athleticstandard";
+```
+
+## HostConnection
+
+A connection to one host, made by [connectHost](/developers/api/javascript/root#connecthost). Each method calls one
+operation of host API version 1 and returns a promise.
+
+The promise rejects with a [HostError](/developers/api/javascript/root#hosterror) when the host refuses the
+request or cannot be reached. A caller with no role in a record gets
+`not_found`, the same answer as for a record that does not exist.
+
+Each method says who may call it:
+
+- **The owner** is the athlete who owns the record. Most owner methods need a
+  main app, an app the athlete marked to have the whole record. Through
+  another app, the host answers `app_limited`.
+- **A guardian** manages sharing for a young athlete until the athlete
+  reaches the host's age of control. Meanwhile, the owner's sharing changes
+  get `guardian_control`.
+- **A coach** is a person with an active grant, using the app the grant
+  names.
+- **A service** is a program that signs in as itself, such as a sync
+  service, with an active service grant.
+
+Every write sends an `Idempotency-Key` header, the key that makes a retried
+write safe. See [HostWriteOptions](/developers/api/javascript/root#hostwriteoptions).
+
+### url
+
+```ts
+readonly url: string;
+```
+
+The host's address, without a trailing slash.
+
+### capabilities()
+
+```ts
+capabilities(): Promise<HostCapabilities>;
+```
+
+Read what the host offers: its API version, record format version,
+storage, data categories, and enrollment rule.
+
+Anyone may call it. The host needs no sign-in for it. Show
+`operator_disclosure` to the person before they connect.
+
+#### Returns
+
+`Promise`\<[`HostCapabilities`](/developers/api/javascript/host/athletes-and-records#hostcapabilities)\>
+
+### me()
+
+```ts
+me(): Promise<HostMe>;
+```
+
+Read who the access token belongs to: the person, the app, and the records
+they own that this app may use.
+
+Any signed-in person may call it.
+
+#### Returns
+
+`Promise`\<[`HostMe`](/developers/api/javascript/host/athletes-and-records#hostme)\>
+
+### createAthlete()
+
+```ts
+createAthlete(request?, options?): Promise<HostCreatedAthlete>;
+```
+
+Create an empty record owned by the signed-in person. The app that creates
+it becomes its first main app.
+
+On a host without open enrollment, it needs an unused invitation code from
+the host's operator. Without one, the host answers `permission_denied`. A
+service also gets `permission_denied`, because a service never owns a
+record.
+
+#### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `request?` | \{ `display_name?`: `string`; `invitation?`: `string`; \} | The name shown for the record, and the invitation code. Both are optional. |
+| `request.display_name?` | `string` | - |
+| `request.invitation?` | `string` | - |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+
+#### Returns
+
+`Promise`\<[`HostCreatedAthlete`](/developers/api/javascript/host/athletes-and-records#hostcreatedathlete)\>
+
+### listAthletes()
+
+```ts
+listAthletes(): Promise<{
+  athletes: HostAthlete[];
+}>;
+```
+
+List the records the signed-in person owns.
+
+Records moved to another host, and records this app was disconnected from,
+are left out.
+
+#### Returns
+
+`Promise`\<\{
+  `athletes`: [`HostAthlete`](/developers/api/javascript/host/athletes-and-records#hostathlete)[];
+\}\>
+
+### athlete()
+
+```ts
+athlete(athleteId): Promise<HostAthleteSummary>;
+```
+
+Read one record's state and the caller's role in it.
+
+The owner, a coach, a service, or a guardian may call it. Only the owner
+through a main app also gets `database_revision` and
+`access_review_due_at`.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+#### Returns
+
+`Promise`\<[`HostAthleteSummary`](/developers/api/javascript/host/athletes-and-records#hostathletesummary)\>
+
+### putPackage()
+
+```ts
+putPackage(
+   athleteId, 
+   zip, 
+   options?
+): Promise<{
+  database_revision: number;
+}>;
+```
+
+Restore a complete package into an empty record. Use it to bring a record
+the athlete already keeps elsewhere to this host.
+
+The owner calls it through a main app. A record that is not empty gets
+`refused`.
+
+#### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `athleteId` | `string` | - |
+| `zip` | `Uint8Array` | The files `ath export` writes, zipped with the files at the root. |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+
+#### Returns
+
+`Promise`\<\{
+  `database_revision`: `number`;
+\}\>
+
+### exportPackage()
+
+```ts
+exportPackage(athleteId): Promise<HostExport>;
+```
+
+Download the record's complete package as a zip.
+
+The owner calls it through a main app. The result also carries
+`manifestDigest`, the SHA-256 digest of the package's manifest file.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+#### Returns
+
+`Promise`\<[`HostExport`](/developers/api/javascript/host/athletes-and-records#hostexport)\>
+
+### exportChanges()
+
+```ts
+exportChanges(athleteId, since): Promise<HostExport>;
+```
+
+Download a partial package of the records changed after database revision
+`since`, each with its complete history.
+
+Use it with `changes` and `mergeChanges` to keep a local copy in step with
+the host. The owner calls it through a main app. A `since` the change log
+no longer reaches gets `stale`. Download the complete package instead.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `since` | `number` |
+
+#### Returns
+
+`Promise`\<[`HostExport`](/developers/api/javascript/host/athletes-and-records#hostexport)\>
+
+### mergeChanges()
+
+```ts
+mergeChanges(athleteId, zip): Promise<HostMergeResult>;
+```
+
+Merge a partial package of the owner's changes from another copy of this
+record.
+
+The owner calls it through a main app. When a record in the package also
+changed on the host, the host answers `stale` and changes nothing. Sending
+the same package again changes nothing, so this method sends no
+`Idempotency-Key`.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `zip` | `Uint8Array` |
+
+#### Returns
+
+`Promise`\<[`HostMergeResult`](/developers/api/javascript/host/athletes-and-records#hostmergeresult)\>
+
+### changes()
+
+```ts
+changes(athleteId, since): Promise<HostChanges>;
+```
+
+List the record changes after database revision `since`, oldest first.
+
+Send the result's `to` as the next `since`. When `complete` is false,
+download the complete package with `exportPackage` instead. The owner calls
+it through a main app. A `since` beyond the current revision gets `stale`.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `since` | `number` |
+
+#### Returns
+
+`Promise`\<[`HostChanges`](/developers/api/javascript/host/athletes-and-records#hostchanges)\>
+
+### startStagedWrite()
+
+```ts
+startStagedWrite(
+   athleteId, 
+   records, 
+   options?
+): Promise<HostStagedWrite>;
+```
+
+Start a large write whose device recording readings arrive in pieces, such
+as a long ride's recordings.
+
+The host checks each record now. Nothing is in the record until
+`commitStagedWrite`. The host removes a staged write that is not committed
+within 24 hours. The owner calls it through a main app.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `records` | [`HostStagedRecord`](/developers/api/javascript/host/athletes-and-records#hoststagedrecord)[] |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+#### Returns
+
+`Promise`\<[`HostStagedWrite`](/developers/api/javascript/host/athletes-and-records#hoststagedwrite)\>
+
+### stagedWrite()
+
+```ts
+stagedWrite(athleteId, writeId): Promise<HostStagedWrite>;
+```
+
+Read which pieces a staged write has received.
+
+After an interrupted upload, send only the pieces it does not list. The
+owner calls it through a main app.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `writeId` | `string` |
+
+#### Returns
+
+`Promise`\<[`HostStagedWrite`](/developers/api/javascript/host/athletes-and-records#hoststagedwrite)\>
+
+### putReadingsPiece()
+
+```ts
+putReadingsPiece(
+   athleteId, 
+   writeId, 
+   recordIndex, 
+   piece, 
+   readings
+): Promise<HostStagedWrite>;
+```
+
+Send one piece of a device recording's readings to a staged write.
+
+Sending the same piece again changes nothing, so this method sends no
+`Idempotency-Key`. A different piece under the same number gets
+`request_conflict`. A reading that does not fit the recording gets
+`refused`. A piece number outside the recording's count gets `not_found`.
+
+#### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `athleteId` | `string` | - |
+| `writeId` | `string` | - |
+| `recordIndex` | `number` | The recording's position in the staged write's `records`, counted from 0. |
+| `piece` | `number` | The piece number, from 0 to the recording's `piece_count` minus 1. Pieces join in number order. |
+| `readings` | [`HostReadingsPiece`](/developers/api/javascript/host/athletes-and-records#hostreadingspiece) | - |
+
+#### Returns
+
+`Promise`\<[`HostStagedWrite`](/developers/api/javascript/host/athletes-and-records#hoststagedwrite)\>
+
+### commitStagedWrite()
+
+```ts
+commitStagedWrite(
+   athleteId, 
+   writeId, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Write every record of a staged write, with all its readings, in one change.
+
+Until every piece of every recording has arrived, the host answers
+`refused` and names the first missing piece. A repeat with the same
+`Idempotency-Key` gets the first answer, even after the staged pieces are
+gone. The owner calls it through a main app.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `writeId` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+#### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>

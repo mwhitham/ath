@@ -1,0 +1,200 @@
+---
+title: "Profile, sources, and measurements"
+sidebarTitle: "Sources and measurements"
+description: "The Zod schemas for the athlete profile, data sources and devices, point measurements, and measurement samples."
+keywords: ["athlete profile", "source", "point measurement", "measurement sample", "units"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These schemas check the `data` of the athlete profile and of the records that say where measured data came from, and of single measurements and dense samples. Measured records must name their source record in `source_id`. This is the two-tier wall: measured data and the athlete's own reports stay apart.
+
+```ts
+import { AthleteProfileData, SourceType, SourceData } from "athleticstandard/schema";
+```
+
+## AthleteProfileData
+
+```ts
+const AthleteProfileData: ZodObject;
+```
+
+Checks the `data` of an `athlete_profile` record: the athlete's name, birth year, sex, display
+units, time zone, and preferences. Every field is optional. `preferences` needs at least one
+preference and names each sport once.
+
+The [`athlete_profile` record type](/reference/format/record-types/athlete-profile) page lists every field.
+
+## SourceType
+
+```ts
+const SourceType: ZodEnum;
+```
+
+The kind of route a source's data came by: `wearable`, `export_file`, `connector`, or `manual`. A
+`manual` source holds values a person typed in, and it does not claim that a device measured
+them.
+
+## SourceData
+
+```ts
+const SourceData: ZodObject;
+```
+
+Checks the `data` of a `source` record: where measured records came from, as the writer in
+`data_writer` and the route in `data_route`. Every measured record names its source record in
+`source_id`.
+
+The [`source` record type](/reference/format/record-types/source) page lists every field.
+
+## SourceDeviceData
+
+```ts
+const SourceDeviceData: ZodObject;
+```
+
+Checks the `data` of a `source_device` record: a device behind a source's data, with its name,
+maker, and model as the source gave them. `source_id` names the source the device wrote data
+under.
+
+The [`source_device` record type](/reference/format/record-types/source-device) page lists every field.
+
+## POINT\_MEASUREMENT\_UNITS
+
+```ts
+const POINT_MEASUREMENT_UNITS: object;
+```
+
+The standard unit of each point measurement quantity, such as `ms` for `hrv_rmssd` and `kg` for
+`body_weight`. A `point_measurement` value must use this unit in `standard_unit`. `hrv_rmssd` and
+`hrv_sdnn` are different statistics, so they are never compared or combined.
+
+### Type Declaration
+
+| Name | Type | Default value |
+| ------ | ------ | ------ |
+| `hrv_rmssd` | `"ms"` | `"ms"` |
+| `hrv_sdnn` | `"ms"` | `"ms"` |
+| `resting_heart_rate` | `"bpm"` | `"bpm"` |
+| `body_weight` | `"kg"` | `"kg"` |
+| `respiratory_rate` | `"brpm"` | `"brpm"` |
+| `vo2_max` | `"ml/kg/min"` | `"ml/kg/min"` |
+| `hr_recovery` | `"bpm"` | `"bpm"` |
+| `walking_heart_rate` | `"bpm"` | `"bpm"` |
+| `oxygen_saturation` | `"%"` | `"%"` |
+| `body_temperature` | `"°C"` | `"°C"` |
+| `skin_temperature` | `"°C"` | `"°C"` |
+| `wrist_temperature_sleeping` | `"°C"` | `"°C"` |
+| `temperature_deviation` | `"°C"` | `"°C"` |
+| `height` | `"cm"` | `"cm"` |
+| `lean_body_mass` | `"kg"` | `"kg"` |
+| `body_fat_percentage` | `"%"` | `"%"` |
+| `blood_pressure_systolic` | `"mmHg"` | `"mmHg"` |
+| `blood_pressure_diastolic` | `"mmHg"` | `"mmHg"` |
+
+## PointMeasurementType
+
+```ts
+type PointMeasurementType = keyof typeof POINT_MEASUREMENT_UNITS;
+```
+
+The name of a point measurement quantity, such as `"resting_heart_rate"`: a key of
+[POINT\_MEASUREMENT\_UNITS](/developers/api/javascript/schema/profile-sources-measurements#point_measurement_units).
+
+## PointMeasurementTypeSchema
+
+```ts
+const PointMeasurementTypeSchema: ZodEnum;
+```
+
+Checks a point measurement quantity name, such as `resting_heart_rate` or `hrv_rmssd`. The names
+are the keys of [POINT\_MEASUREMENT\_UNITS](/developers/api/javascript/schema/profile-sources-measurements#point_measurement_units).
+
+## SERIES\_QUANTITY\_UNITS
+
+```ts
+const SERIES_QUANTITY_UNITS: object;
+```
+
+The standard unit of each measurement sample quantity, such as `bpm` for `heart_rate` and `m` for
+`distance_cycling`. A `measurement_sample` value must use this unit in `standard_unit`.
+
+### Type Declaration
+
+| Name | Type | Default value |
+| ------ | ------ | ------ |
+| `heart_rate` | `"bpm"` | `"bpm"` |
+| `hrv_beats` | `"ms"` | `"ms"` |
+| `ecg_beats` | `"ms"` | `"ms"` |
+| `hrv_sdnn` | `"ms"` | `"ms"` |
+| `respiratory_rate` | `"brpm"` | `"brpm"` |
+| `oxygen_saturation` | `"%"` | `"%"` |
+| `steps` | `"count"` | `"count"` |
+| `active_energy` | `"kcal"` | `"kcal"` |
+| `distance_walking_running` | `"m"` | `"m"` |
+| `distance_cycling` | `"m"` | `"m"` |
+| `distance_swimming` | `"m"` | `"m"` |
+| `running_speed` | `"m/s"` | `"m/s"` |
+| `running_power` | `"W"` | `"W"` |
+| `running_stride_length` | `"m"` | `"m"` |
+| `running_vertical_oscillation` | `"cm"` | `"cm"` |
+| `running_ground_contact_time` | `"ms"` | `"ms"` |
+| `physical_effort` | `"MET"` | `"MET"` |
+| `basal_energy` | `"kcal"` | `"kcal"` |
+| `exercise_time` | `"min"` | `"min"` |
+| `flights_climbed` | `"count"` | `"count"` |
+| `walking_speed` | `"m/s"` | `"m/s"` |
+| `walking_step_length` | `"m"` | `"m"` |
+| `walking_asymmetry_percentage` | `"%"` | `"%"` |
+| `time_in_daylight` | `"min"` | `"min"` |
+
+## SeriesQuantity
+
+```ts
+type SeriesQuantity = keyof typeof SERIES_QUANTITY_UNITS;
+```
+
+The name of a measurement sample quantity, such as `"heart_rate"`: a key of
+[SERIES\_QUANTITY\_UNITS](/developers/api/javascript/schema/profile-sources-measurements#series_quantity_units).
+
+## SeriesQuantitySchema
+
+```ts
+const SeriesQuantitySchema: ZodEnum;
+```
+
+Checks a measurement sample quantity name, such as `heart_rate` or `steps`. The names are the
+keys of [SERIES\_QUANTITY\_UNITS](/developers/api/javascript/schema/profile-sources-measurements#series_quantity_units).
+
+## PointMeasurementCalculation
+
+```ts
+const PointMeasurementCalculation: ZodObject;
+```
+
+Checks how the software calculated a point measurement from other data, such as RMSSD from the
+time between heartbeats. [PointMeasurementData](/developers/api/javascript/schema/profile-sources-measurements#pointmeasurementdata) lists these in `calculations`.
+
+## PointMeasurementData
+
+```ts
+const PointMeasurementData: ZodObject;
+```
+
+Checks the `data` of a `point_measurement` record: one measured value, such as resting heart rate
+or body weight. It is measured data, so it must name its source in `source_id`. Its unit must
+match [POINT\_MEASUREMENT\_UNITS](/developers/api/javascript/schema/profile-sources-measurements#point_measurement_units), and only `temperature_deviation` may be zero or below.
+
+The [`point_measurement` record type](/reference/format/record-types/point-measurement) page lists every field.
+
+## MeasurementSampleData
+
+```ts
+const MeasurementSampleData: ZodObject;
+```
+
+Checks the `data` of a `measurement_sample` record: one reading in a dense series, such as one
+heart rate reading. It is measured data, so it must name its source in `source_id`. Its unit must
+match [SERIES\_QUANTITY\_UNITS](/developers/api/javascript/schema/profile-sources-measurements#series_quantity_units).
+
+The [`measurement_sample` record type](/reference/format/record-types/measurement-sample) page lists every field.

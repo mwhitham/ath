@@ -1,0 +1,208 @@
+---
+title: "athleticstandard"
+sidebarTitle: "Package root"
+description: "The exports of the athleticstandard package root: the package version and the client that connects to a host."
+keywords: ["athleticstandard", "connectHost", "HostError", "ATH_PACKAGE_VERSION", "host client"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+The package root holds the client for a host and the software version of the package. A host is `ath-host`, an optional program that stores records and shares parts of them with coaches and apps. The root also exports everything in [`athleticstandard/schema`](/developers/api/javascript/schema/versions-and-ids), and `athleticstandard/database` as the namespace `database`.
+
+```ts
+import { ATH_PACKAGE_VERSION, connectHost, HostError } from "athleticstandard";
+```
+
+## ATH\_PACKAGE\_VERSION
+
+```ts
+const ATH_PACKAGE_VERSION: "3.2.1" = "3.2.1";
+```
+
+The software version of this package and of the `ath` executable it runs,
+such as `3.2.1`. The record format version is a separate constant,
+`ATHLETIC_STANDARD_VERSION`. A patch release changes only the software
+version, so the two can differ.
+
+## connectHost()
+
+```ts
+function connectHost(options): HostConnection;
+```
+
+Connect to a host. The client sends nothing until the first method call.
+
+Give the host's address and the signed-in person's OAuth access token, the
+short-lived key the host's sign-in gives an app. The host checks the token
+and that person's grants on every request.
+
+Every write sends an `Idempotency-Key` header, the key that makes a retried
+write safe. The client makes a random key unless you pass one in
+[HostWriteOptions](/developers/api/javascript/root#hostwriteoptions). Two writes are never answered from memory, because
+their answers carry one-time codes: `createGrantOffer` and
+`createGuardianInvitation`. A repeat of either makes a new code.
+
+```ts
+const host = connectHost({ url: "https://records.example.org", token });
+const { athletes } = await host.roster();
+```
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `options` | [`HostConnectionOptions`](/developers/api/javascript/root#hostconnectionoptions) |
+
+### Returns
+
+[`HostConnection`](/developers/api/javascript/host/connection#hostconnection)
+
+### Throws
+
+TypeError when `url` does not start with `https://` or `http://`.
+
+## HostConnectionOptions
+
+The options for [connectHost](/developers/api/javascript/root#connecthost).
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `url` | `string` \| `URL` | The host's address, such as `https://records.example.org`. It must start with `https://` or `http://`. The client drops any trailing slash. |
+| `token` | `string` \| (() =\> `string` \| `Promise`\<`string`\>) | The signed-in person's OAuth access token, the short-lived key the host's sign-in gives an app. Give the token, or a function that returns a current one. The function runs before every request, so it can refresh the token. |
+| `fetch?` | *typeof* `fetch` | The function that sends each request. The default is the global `fetch`. Pass your own to add logging or to answer requests in tests. |
+
+## HostWriteOptions
+
+The options every write method accepts.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `idempotencyKey?` | `string` | The `Idempotency-Key` header, the key that makes a retried write safe. It is 1 to 200 characters. When you leave it out, the client makes a random one. To retry a write, send the same key with the same body. The host then returns the first result and writes nothing new. Use a new key for each new write. |
+
+## HostWriteResult
+
+The result of a record write: the new database revision and each record written.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `database_revision` | `number` | The database revision after the write. |
+| `records` | `object`[] | Each record the write saved, with its ID and its new revision. |
+
+## HostError
+
+An error from the host, or from trying to reach it.
+
+Every [HostConnection](/developers/api/javascript/host/connection#hostconnection) method rejects with this error when a request
+fails. Check `code` to decide what to do. `message` holds the host's own
+explanation, which you can show to the person. `name` is `"HostError"`.
+
+```ts
+try {
+  await host.createRecord(athleteId, record, { idempotencyKey });
+} catch (error) {
+  if (error instanceof HostError && error.code === "unreachable") {
+    // Retry later with error.idempotencyKey.
+  }
+}
+```
+
+### Extends
+
+- `Error`
+
+### Constructors
+
+#### Constructor
+
+```ts
+new HostError(
+   status, 
+   code, 
+   message, 
+   options?
+): HostError;
+```
+
+Make a host error. The client makes these itself, so most programs only
+catch them.
+
+##### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `status` | `number` |
+| `code` | \| [`HostErrorCode`](/developers/api/javascript/root#hosterrorcode) \| `"unreachable"` \| `"unexpected_response"` |
+| `message` | `string` |
+| `options?` | \{ `idempotencyKey?`: `string`; `cause?`: `unknown`; \} |
+| `options.idempotencyKey?` | `string` |
+| `options.cause?` | `unknown` |
+
+##### Returns
+
+[`HostError`](/developers/api/javascript/root#hosterror)
+
+##### Overrides
+
+`Error.constructor`
+
+### Properties
+
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| `status` | `readonly` | `number` | The HTTP status of the reply, or `0` when no reply arrived. |
+| `code` | `readonly` | \| [`HostErrorCode`](/developers/api/javascript/root#hosterrorcode) \| `"unreachable"` \| `"unexpected_response"` | One of the host's error codes, described in [HostErrorCode](/developers/api/javascript/root#hosterrorcode). The client adds two codes of its own. `unreachable` means no reply arrived. `unexpected_response` means the reply was not a host API error, or an export lacked its `x-manifest-digest` header. |
+| `idempotencyKey` | `readonly` | `string` \| `undefined` | The `Idempotency-Key` a write sent, or `undefined` for a read. To retry the same write safely, send this key again with the same body. |
+
+## HostErrorCode
+
+```ts
+type HostErrorCode = 
+  | "sign_in_required"
+  | "permission_denied"
+  | "app_disconnected"
+  | "app_limited"
+  | "guardian_control"
+  | "not_found"
+  | "stale"
+  | "request_conflict"
+  | "host_moving"
+  | "limit_reached"
+  | "invalid"
+  | "refused"
+  | "internal";
+```
+
+The error codes of host API version 1. A code never changes meaning within
+the version. Each code comes with one HTTP status.
+
+- `invalid` (400): the request is malformed, or the record data fails
+  validation. A route used with the wrong method also gets it (405).
+- `sign_in_required` (401): there is no token, or the host refused it, for
+  example because it expired.
+- `permission_denied` (403): the caller has a role in the record, but this
+  route or permission is not theirs.
+- `app_disconnected` (403): the athlete disconnected this app from the
+  record.
+- `app_limited` (403): the app reads only what the athlete approved, so it
+  cannot use a route that needs the whole record.
+- `guardian_control` (403): a guardian decides who sees this record until
+  the day the message names.
+- `not_found` (404): there is no such record or resource, or the caller has
+  no role in it. Both cases look the same.
+- `stale` (409): an expected revision is out of date, access changed while
+  a write waited, or a `since` revision is out of range.
+- `request_conflict` (409): the `Idempotency-Key` was used before for a
+  different request.
+- `host_moving` (409): the record is moving to another host and takes no
+  writes.
+- `limit_reached` (413): the request body is larger than the host allows.
+- `refused` (422): the host's checks refused the change, such as a package
+  for a record that is not empty.
+- `internal` (500): the host could not finish. The details stay in the
+  host's own log.

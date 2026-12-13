@@ -1,0 +1,183 @@
+---
+title: "Timestamps and source fields"
+sidebarTitle: "Time and source fields"
+description: "The Zod schemas for how a source gave a time, a provider's reporting period, values as the provider sent them, and field basis."
+keywords: ["timestamp receipt", "time zone", "reporting period", "field basis", "source value"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These schemas describe what a record keeps about where its values came from: how a device or provider gave each time, which period a provider's summary covers, and the values as the provider sent them.
+
+```ts
+import { MissingReason, InputTimestampBasis, UtcOffsetMeaning } from "athleticstandard/schema";
+```
+
+## MissingReason
+
+```ts
+const MissingReason: ZodEnum;
+```
+
+Why a value the source could have given is absent: `not_provided_by_source`,
+`not_exposed_by_route`, or `not_applicable`. `not_exposed_by_route` means the import route does
+not carry the value, though the source may have it.
+
+## InputTimestampBasis
+
+```ts
+const InputTimestampBasis: ZodEnum;
+```
+
+How the time text a source wrote was read as an instant. `source_instant` is an exact instant,
+and `source_offset_timestamp` is a time with a UTC offset.
+`source_local_timestamp_with_documented_offset` is a local time placed by a documented offset,
+and `reconstructed_from_series_start` is worked out from the series start time.
+
+## UtcOffsetMeaning
+
+```ts
+const UtcOffsetMeaning: ZodEnum;
+```
+
+What a UTC offset written by a source means. It is the documented recording offset, a provider
+cycle's offset, the offset the import route printed the time in, or `meaning_not_documented`.
+
+## SourceTimeZoneMeaning
+
+```ts
+const SourceTimeZoneMeaning: ZodEnum;
+```
+
+What a time zone name written by a source means. The only value,
+`apple_health_object_creation_time_zone`, is Apple Health's `HKTimeZone`: the user's time zone
+when the object was created.
+
+## InputTimestampReceipt
+
+```ts
+const InputTimestampReceipt: ZodObject;
+```
+
+Checks the time text a source wrote, and how it was read. Give the time text or a reason it is
+missing, never both, and the same for the UTC offset. Time text needs `timestamp_basis`, offset
+text needs `utc_offset_meaning`, and `source_time_zone` needs its meaning.
+
+## InputTimestampReceiptT
+
+```ts
+type InputTimestampReceiptT = z.infer<typeof InputTimestampReceipt>;
+```
+
+The TypeScript type of a value parsed by [InputTimestampReceipt](/developers/api/javascript/schema/time-and-source-fields#inputtimestampreceipt).
+
+## ReceivedAtBasis
+
+```ts
+const ReceivedAtBasis: ZodEnum;
+```
+
+Which time a measured record's `received_at` holds, such as the provider's own time or the import
+time. The values are `provider_supplied`, `connector_received_time`, `file_modified_time`,
+`import_time`, and `local_write_time`.
+
+## BecameKnownAtBasis
+
+```ts
+const BecameKnownAtBasis: ZodEnum;
+```
+
+How a revision became known to the database: `local_write`, `provider_import`, `package_restore`,
+or `package_merge`. `package_merge` marks a revision written to settle a conflict while a package
+was merged.
+
+## ProviderReportingPeriodType
+
+```ts
+const ProviderReportingPeriodType: ZodEnum;
+```
+
+A kind of period a provider assigns values to, such as a WHOOP physiological cycle or an Oura
+sleep day. These periods are kept apart from calendar days.
+
+## ProviderReportingPeriod
+
+```ts
+const ProviderReportingPeriod: ZodObject;
+```
+
+Checks a period a provider assigned a value to, such as a WHOOP cycle or an Oura day. It needs a
+provider period ID, a provider date, or a start time, and it cannot end before it starts. Offset
+text needs its meaning.
+
+## ProviderReportingPeriodT
+
+```ts
+type ProviderReportingPeriodT = z.infer<typeof ProviderReportingPeriod>;
+```
+
+The TypeScript type of a value parsed by [ProviderReportingPeriod](/developers/api/javascript/schema/time-and-source-fields#providerreportingperiod).
+
+## SourceValue
+
+```ts
+const SourceValue: ZodObject;
+```
+
+Checks a measured value in its standard unit, with the value and unit the source wrote. Give
+`input_value` or `input_value_missing_reason`, exactly one, and the same for `input_unit`.
+
+## SourceReportedSummary
+
+```ts
+const SourceReportedSummary: ZodObject;
+```
+
+Checks a total a source reported, such as a workout's distance or average power, named in
+`summary_type`. It has the fields and rules of [SourceValue](/developers/api/javascript/schema/time-and-source-fields#sourcevalue).
+
+## SuppliedFields
+
+```ts
+const SuppliedFields: ZodRecord;
+```
+
+Checks the values a source sent that have no typed field, kept under the names they arrived with.
+Each name is text that is not empty, and each value is any JSON value.
+
+## FieldBasis
+
+```ts
+const FieldBasis: ZodObject;
+```
+
+Checks how the software stored some values of a measured record: its activity type, value, route
+summaries, or machine. The software writes it, and the source never sends it.
+
+## FieldBasisT
+
+```ts
+type FieldBasisT = z.infer<typeof FieldBasis>;
+```
+
+The TypeScript type of a value parsed by [FieldBasis](/developers/api/javascript/schema/time-and-source-fields#fieldbasis).
+
+## ValueBasis
+
+```ts
+const ValueBasis: ZodEnum;
+```
+
+How a measured record's value was stored, such as the provider's own number, calculated on
+import, or entered by hand. Records hold it in `field_basis.value`. `hrv_mean_rmssd` and
+`provider_documented_rmssd` mark a heart rate variability value documented as RMSSD
+.
+
+## ActivityTypeBasis
+
+```ts
+const ActivityTypeBasis: ZodEnum;
+```
+
+Where a workout's `activity_type` came from. `aggregator_normalized` means a service that passed
+the data on chose the word, and `provider_label` means the writer named it.

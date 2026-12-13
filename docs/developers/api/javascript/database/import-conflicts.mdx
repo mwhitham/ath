@@ -1,0 +1,286 @@
+---
+title: "Settle import conflicts"
+sidebarTitle: "Import conflicts"
+description: "Save the conflicts a package import found, choose which version of each record to keep, and import with those choices."
+keywords: ["import conflicts", "conflict set", "resolve conflict", "ath conflicts"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+A conflict is a record that the package and the database both changed in different ways. These functions save the conflicts beside the database, record a choice for each one, and give the choices back to `importRecords`. The [`ath conflicts`](/cli/conflicts) command runs the same code.
+
+```ts
+import { savePackageConflictSet, readPackageConflictSet, assertPackageConflictSetCurrent } from "athleticstandard/database";
+```
+
+## savePackageConflictSet()
+
+```ts
+function savePackageConflictSet(database, preview): Promise<PackageConflictSet | null>;
+```
+
+Saves a preview's conflicts to the conflict file beside the database, with
+no choices yet.
+
+Saving the file does not change athlete data. When the preview has no
+conflicts, or has one that names no record, it removes any old conflict
+file and returns `null`.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `preview` | [`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview) |
+
+### Returns
+
+`Promise`\<[`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset) \| `null`\>
+
+The saved conflict set, or `null` when nothing was saved.
+
+### Throws
+
+When there is something to save and the database is not a local
+file.
+
+## readPackageConflictSet()
+
+```ts
+function readPackageConflictSet(database): Promise<PackageConflictSet>;
+```
+
+Reads the saved conflict file beside the database.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+
+### Returns
+
+`Promise`\<[`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset)\>
+
+### Throws
+
+When there is no conflict file, the file is not valid, or the
+database is not a local file.
+
+## assertPackageConflictSetCurrent()
+
+```ts
+function assertPackageConflictSetCurrent(
+   database, 
+   state, 
+   preview
+): Promise<void>;
+```
+
+Checks that a saved conflict set still matches the package, the preview,
+and the database.
+
+Call it before you import with saved choices. This function only reads.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `state` | [`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset) |
+| `preview` | [`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview) |
+
+### Returns
+
+`Promise`\<`void`\>
+
+### Throws
+
+An error whose `code` is `ATH_STALE` when the package, the
+conflicts, the database ID, or the database revision changed after the set
+was saved.
+
+## previewConflict()
+
+```ts
+function previewConflict(
+   database, 
+   preview, 
+   recordId
+): Promise<{
+  record_id: string;
+  message: string;
+  local: Awaited<ReturnType<typeof readRecord>>;
+  imported: Awaited<ReturnType<typeof readImportedPackageRecord>>;
+}>;
+```
+
+Shows one conflict: its message, the local record, and the record in the
+package.
+
+This function only reads.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `preview` | [`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview) |
+| `recordId` | `string` |
+
+### Returns
+
+`Promise`\<\{
+  `record_id`: `string`;
+  `message`: `string`;
+  `local`: `Awaited`\<`ReturnType`\<*typeof* [`readRecord`](/developers/api/javascript/database/read-records#readrecord)\>\>;
+  `imported`: `Awaited`\<`ReturnType`\<*typeof* [`readImportedPackageRecord`](/developers/api/javascript/database/export-and-import#readimportedpackagerecord)\>\>;
+\}\>
+
+### Throws
+
+When the record is not one of the preview's conflicts.
+
+## resolvePackageConflict()
+
+```ts
+function resolvePackageConflict(
+   database, 
+   state, 
+   recordId, 
+   resolution
+): Promise<PackageConflictSet>;
+```
+
+Records one choice for a conflict in the conflict file, and returns the
+updated set.
+
+The choice keeps the `local` record, takes the `imported` one, or saves
+`corrected` data. Corrected data is checked as a valid record first. Athlete
+data does not change until [importRecords](/developers/api/javascript/database/export-and-import#importrecords). It matches
+`ath conflicts resolve`.
+
+### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
+| `state` | [`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset) | The conflict set, from [readPackageConflictSet](/developers/api/javascript/database/import-conflicts#readpackageconflictset). |
+| `recordId` | `string` | - |
+| `resolution` | [`PackageImportResolution`](/developers/api/javascript/database/export-and-import#packageimportresolution) | - |
+
+### Returns
+
+`Promise`\<[`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset)\>
+
+### Throws
+
+When the record is not in the conflict set, or the local record no
+longer exists.
+
+## resolveConflict
+
+```ts
+const resolveConflict: (database, state, recordId, resolution) => Promise<PackageConflictSet> = resolvePackageConflict;
+```
+
+Another name for [resolvePackageConflict](/developers/api/javascript/database/import-conflicts#resolvepackageconflict).
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `state` | [`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset) |
+| `recordId` | `string` |
+| `resolution` | [`PackageImportResolution`](/developers/api/javascript/database/export-and-import#packageimportresolution) |
+
+### Returns
+
+`Promise`\<[`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset)\>
+
+## conflictResolutions()
+
+```ts
+function conflictResolutions(state): PackageImportResolution[];
+```
+
+Returns the choices recorded in a conflict set, in conflict order, ready for
+[importRecords](/developers/api/javascript/database/export-and-import#importrecords).
+
+Conflicts without a choice are left out. This function needs no database.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `state` | [`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset) |
+
+### Returns
+
+[`PackageImportResolution`](/developers/api/javascript/database/export-and-import#packageimportresolution)[]
+
+## clearPackageConflictSet()
+
+```ts
+function clearPackageConflictSet(database): Promise<void>;
+```
+
+Removes the conflict file beside the database, when one exists.
+
+It does nothing for a database that is not a local file.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+
+### Returns
+
+`Promise`\<`void`\>
+
+## packageConflictSetPath()
+
+```ts
+function packageConflictSetPath(database): string;
+```
+
+Returns the path of the conflict file beside the database,
+`<database file>.import-conflicts.json`.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+
+### Returns
+
+`string`
+
+### Throws
+
+When the database is not a local file.
+
+## PackageConflictSet
+
+```ts
+type PackageConflictSet = object;
+```
+
+The conflicts of a package import, saved in the conflict file beside the
+database, with the choices made so far.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `conflict_set_version` | `1` | The version of this file's layout. Always `1`. |
+| `source_path` | `string` | The path of the package the conflicts came from. |
+| `source_fingerprint` | `string` | The package's fingerprint at the preview. |
+| `source_database_id` | `string` | The package's database ID. |
+| `source_database_revision` | `number` | The package's database revision. |
+| `destination_database_id` | `string` | The ID of the database the package is imported into. |
+| `destination_database_revision` | `number` | That database's revision at the preview. Saved choices go stale when it changes. |
+| `conflicts` | `object`[] | One entry per conflicting record. |

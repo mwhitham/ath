@@ -1,0 +1,186 @@
+---
+title: "Host shared data and coaching"
+sidebarTitle: "Shared data and coaching"
+description: "The shapes HostConnection uses when a coach or app reads shared records and workouts, or adds notes and programming."
+keywords: ["coach", "shared records", "workout summaries", "coaching notes", "programming"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These are the shapes of the `HostConnection` methods a coach or an app uses after the athlete shares data: reading shared records and workouts, and adding notes and training plans.
+
+```ts
+import type { HostMyAccess, HostFreshness, HostRosterEntry } from "athleticstandard";
+```
+
+## HostMyAccess
+
+What the caller may see and do with one record.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `role` | `"owner"` \| `"app"` \| `"coach"` \| `"service"` \| `"guardian"` | The caller's role. `owner` is the athlete through a main app. `app` is the athlete through another app. |
+| `recipient_kind?` | `"person"` \| `"app"` \| `"service"` | `person` for a coach, `app` for an app that is not a main app, or `service`. It is absent when `full` is true. |
+| `full` | `boolean` | True for the owner through a main app, which has the whole record. |
+| `permissions` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] | What the caller may see and do, by data category. |
+| `ends_at?` | `string` | When the caller's access ends, as a UTC time. |
+
+## HostFreshness
+
+When data in each category the caller may see last arrived, and how each
+provider connection stands. It names no devices.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `categories` | `object`[] | Each category the caller may see, with when its data last arrived, or `null` when it has none. |
+| `connections` | `object`[] | Each provider a service fetches for this record. `state` is `working`, `needs_reconnecting`, or `failing`, and `reason` may say why. |
+
+## HostRosterEntry
+
+One record that shared access with the coach, from the `roster` method of [HostConnection](/developers/api/javascript/host/connection#hostconnection).
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `athlete_id` | `string` | The record's athlete ID. |
+| `display_name` | `string` \| `null` | The name shown for the record, or `null`. |
+| `permissions` | [`HostPermission`](/developers/api/javascript/host/grants#hostpermission)[] | The permission names from format version 3.0.0 whose reach the grant fully holds. |
+| `grant_id` | `string` | The ID of the coach's grant for this record. |
+| `access?` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] | What the coach may see and do, by data category. |
+| `ends_at?` | `string` | When the grant ends, as a UTC time. |
+
+## HostSharedRecordList
+
+A page of records as the caller may see them. The host leaves out
+every part the caller may not see, so a field the full record requires can
+be missing.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `records` | `Record`\<`string`, `unknown`\>[] | The records, oldest first. |
+| `next` | `string` \| `null` | Pass this as `after` to read the next page. It is `null` on the last page. |
+
+## HostSharedRecord
+
+One record and its revisions as the caller may see them. The host leaves out
+every part the caller may not see.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `record` | `Record`\<`string`, `unknown`\> | The record's current state. |
+| `revisions` | `Record`\<`string`, `unknown`\>[] | Every revision of the record. |
+
+## HostWorkoutSummary
+
+A workout as a coach's summary access shows it. The host sends only these
+fields.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `record_id` | `string` | The workout's record ID. |
+| `revision` | `number` | The workout's current revision. |
+| `start_at` | `string` | When the workout started, as a UTC time. |
+| `end_at` | `string` | When the workout ended, as a UTC time. |
+| `activity_type` | `string` \| `null` | The kind of workout, or `null` when the record gives none. |
+
+## HostWorkoutPage
+
+A page of workout summaries, newest start first.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `workouts` | [`HostWorkoutSummary`](/developers/api/javascript/host/shared-data#hostworkoutsummary)[] | The workouts on this page. |
+| `next` | `string` \| `null` | Pass this as `after` to read the next page. It is `null` on the last page. |
+
+## HostWorkoutDetail
+
+A workout and the device recordings the coach may see. The host leaves out
+every part the coach may not see, so a field the full record requires can be
+missing.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `record` | [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt) | The workout record. |
+| `recordings` | [`HostRecordingSummary`](/developers/api/javascript/host/shared-data#hostrecordingsummary)[] | The workout's device recordings, without their readings. |
+
+## HostRecordingSummary
+
+One device recording of a workout, without its readings.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `record_id` | `string` | The recording's record ID. |
+| `revision` | `number` | The recording's current revision. |
+| `quantity` | `string` | What the recording measures, such as `heart_rate`. |
+| `unit` | `string` | The unit of the readings, such as `bpm`. |
+| `start_at` | `string` | When the recording starts, as a UTC time. |
+| `end_at` | `string` | When the recording ends, as a UTC time. |
+| `reading_count` | `number` | How many readings the recording holds. |
+
+## HostRecordingReadings
+
+A device recording's current readings.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `record_id` | `string` | The recording's record ID. |
+| `revision` | `number` | The recording's current revision. |
+| `start_at` | `string` | When the recording starts, as a UTC time. |
+| `offsets_ms` | `number`[] | Each reading's time, in milliseconds from `start_at`. |
+| `values` | (`number` \| \[`number`, `number`\])[] | Each reading's value. A position is `[latitude, longitude]`. |
+
+## HostNoteRequest
+
+A coaching note, for the `addNote` method of [HostConnection](/developers/api/javascript/host/connection#hostconnection).
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `note` | `string` | The note's text. It cannot be empty. |
+| `title?` | `string` | The note's title. |
+| `applies_from?` | `string` | The first day the note applies to, as `YYYY-MM-DD`. |
+| `applies_to?` | `string` | The last day the note applies to, as `YYYY-MM-DD`. |
+| `evidence?` | `object`[] | The workouts the note is based on. Each must be the current revision of a workout the coach may see. |
+
+## HostProgramRequest
+
+A training plan and its sessions, for the `addProgram` method of [HostConnection](/developers/api/javascript/host/connection#hostconnection).
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `plan` | `Record`\<`string`, `unknown`\> | The training plan's data, without `authorship`. The host writes the coach as the author. |
+| `sessions?` | `Record`\<`string`, `unknown`\>[] | The planned sessions' data. Leave out `authorship`, `training_plan_id`, `completion_status`, and `completed_workout_session_id`. The host links each session to the plan and marks it planned. |
+
+## HostProgrammingRequest
+
+An intensity reference, an event, or an approval that a coach adds, for the
+`addProgramming` method of [HostConnection](/developers/api/javascript/host/connection#hostconnection).
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `record_type` | `"intensity_reference"` \| `"event"` \| `"approval"` | `intensity_reference`, such as a threshold; `event`; or `approval` of a training plan or planned session. |
+| `data` | `Record`\<`string`, `unknown`\> | The record's data, without `authorship`. The host writes the coach as the author. |

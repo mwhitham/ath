@@ -1,0 +1,666 @@
+---
+title: "HostConnection: sharing and access"
+sidebarTitle: "Sharing and access"
+description: "The HostConnection methods that offer, list, narrow, and end grants, manage apps and guardians, and review who can see the record."
+keywords: ["HostConnection", "grants", "apps", "access review", "guardian"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These `HostConnection` methods share an athlete's record and control who can see it. A grant gives a coach, an app, or a service access to some data categories. A data category is a named group of record data, such as workout summaries.
+
+## createGrantOffer()
+
+```ts
+createGrantOffer(
+   athleteId, 
+   offer, 
+   options?
+): Promise<HostGrantOffer>;
+```
+
+Offer a coach access to chosen data categories through one app. The athlete
+gives the result's `code` to the coach.
+
+The owner calls it through a main app, or a guardian while they have
+control. The host never shows the code again. A repeat makes a second
+offer, even with the same `Idempotency-Key`.
+
+A restricted category missing from `confirm_restricted` gets `refused`. So
+does a private category without an end date.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `offer` | [`HostGrantOfferRequest`](/developers/api/javascript/host/grants#hostgrantofferrequest) |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostGrantOffer`](/developers/api/javascript/host/grants#hostgrantoffer)\>
+
+## acceptGrantOffer()
+
+```ts
+acceptGrantOffer(code, options?): Promise<{
+  grant: HostGrant;
+}>;
+```
+
+Accept an athlete's grant offer as a coach.
+
+Use a token issued to the app the offer names. A code that is unknown,
+used, cancelled, expired, for another app, or the caller's own offer gets
+`not_found`. A service gets `permission_denied`.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `code` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<\{
+  `grant`: [`HostGrant`](/developers/api/javascript/host/grants#hostgrant);
+\}\>
+
+## listGrants()
+
+```ts
+listGrants(athleteId): Promise<{
+  grants: HostGrant[];
+}>;
+```
+
+List every grant for the record, including revoked grants and service
+grants.
+
+The owner calls it through a main app, or a guardian while they have
+control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<\{
+  `grants`: [`HostGrant`](/developers/api/javascript/host/grants#hostgrant)[];
+\}\>
+
+## revokeGrant()
+
+```ts
+revokeGrant(
+   athleteId, 
+   grantId, 
+   options?
+): Promise<{
+  revoked: string;
+  access_epoch: number;
+}>;
+```
+
+Revoke a grant. The recipient's next request gets `not_found`, and a write
+of theirs already waiting fails with `stale`.
+
+The owner calls it through a main app, or a guardian while they have
+control. A grant that is unknown or already revoked gets `not_found`. The
+result's `access_epoch` is a counter the host raises on every access
+change.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `grantId` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<\{
+  `revoked`: `string`;
+  `access_epoch`: `number`;
+\}\>
+
+## narrowGrant()
+
+```ts
+narrowGrant(
+   athleteId, 
+   grantId, 
+   permissions, 
+   options?
+): Promise<{
+  grant: HostGrant;
+  access_epoch: number;
+}>;
+```
+
+Narrow a grant to the named permissions from format version 3.0.0. Only the
+data categories they cover stay.
+
+Each name must already be in the grant. Another name gets `refused`, and
+adding one needs a new offer. A coach write already waiting fails. The
+owner calls it through a main app, or a guardian while they have control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `grantId` | `string` |
+| `permissions` | [`HostPermission`](/developers/api/javascript/host/grants#hostpermission)[] |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<\{
+  `grant`: [`HostGrant`](/developers/api/javascript/host/grants#hostgrant);
+  `access_epoch`: `number`;
+\}\>
+
+## setGrantAccess()
+
+```ts
+setGrantAccess(
+   athleteId, 
+   grantId, 
+   change, 
+   options?
+): Promise<{
+  grant: HostGrant;
+  access_epoch: number;
+}>;
+```
+
+Narrow a grant's data categories or its end date.
+
+A lower level, fewer operations, a shorter window, or an earlier end date
+are allowed. Anything wider gets `refused`, and a wider grant needs a new
+offer. The owner calls it through a main app, or a guardian while they have
+control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `grantId` | `string` |
+| `change` | \{ `access`: [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[]; `ends_at?`: `string`; \} |
+| `change.access` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] |
+| `change.ends_at?` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<\{
+  `grant`: [`HostGrant`](/developers/api/javascript/host/grants#hostgrant);
+  `access_epoch`: `number`;
+\}\>
+
+## createServiceGrant()
+
+```ts
+createServiceGrant(
+   athleteId, 
+   grant, 
+   options?
+): Promise<HostGrant>;
+```
+
+Let a service add measured data in chosen data categories, for the
+providers it fetches.
+
+The host adds read access to `data_freshness`. A permission with `read`
+gets `refused`, because a service reads nothing else. A service for Garmin
+needs `single_athlete`. The owner calls it through a main app, or a
+guardian while they have control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `grant` | [`HostServiceGrantRequest`](/developers/api/javascript/host/grants#hostservicegrantrequest) |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostGrant`](/developers/api/javascript/host/grants#hostgrant)\>
+
+## listServiceGrants()
+
+```ts
+listServiceGrants(athleteId): Promise<{
+  grants: HostGrant[];
+}>;
+```
+
+List the active service grants, each with the providers the service
+fetches.
+
+The owner calls it through a main app, or a guardian while they have
+control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<\{
+  `grants`: [`HostGrant`](/developers/api/javascript/host/grants#hostgrant)[];
+\}\>
+
+## listApps()
+
+```ts
+listApps(athleteId): Promise<{
+  apps: HostApp[];
+}>;
+```
+
+List the apps the owner has used with this record. Coach apps are not
+listed here, because they appear in the grants.
+
+The owner calls it through a main app, or a guardian while they have
+control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<\{
+  `apps`: [`HostApp`](/developers/api/javascript/host/apps-and-access#hostapp)[];
+\}\>
+
+## connectApp()
+
+```ts
+connectApp(
+   athleteId, 
+   clientId, 
+   options?
+): Promise<{
+  app: HostApp;
+}>;
+```
+
+Connect a disconnected app to the record again.
+
+Call it from a main app that is still connected. A guardian with control
+may also call it. A disconnected app cannot connect itself again. It gets
+`app_disconnected`. An app this record never used gets `not_found`.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `clientId` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<\{
+  `app`: [`HostApp`](/developers/api/javascript/host/apps-and-access#hostapp);
+\}\>
+
+## disconnectApp()
+
+```ts
+disconnectApp(
+   athleteId, 
+   clientId, 
+   options?
+): Promise<{
+  app: HostApp;
+  access_epoch: number;
+}>;
+```
+
+Disconnect an app from the record. The app's next request for this record
+gets `app_disconnected`, and an owner write from it already waiting fails.
+
+The record's last connected main app cannot be disconnected. The host
+answers `refused`. The owner calls it through a main app, or a guardian
+while they have control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `clientId` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<\{
+  `app`: [`HostApp`](/developers/api/javascript/host/apps-and-access#hostapp);
+  `access_epoch`: `number`;
+\}\>
+
+## requestAppAccess()
+
+```ts
+requestAppAccess(
+   athleteId, 
+   access, 
+   options?
+): Promise<HostApp>;
+```
+
+Ask the athlete for access to data categories for the calling app. Nothing
+changes until the athlete approves from a main app.
+
+The owner calls it through any app that is not disconnected. A private
+category gets `refused`, because apps are never offered one.
+
+### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `athleteId` | `string` | - |
+| `access` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] | The categories the app asks for. |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+
+### Returns
+
+`Promise`\<[`HostApp`](/developers/api/javascript/host/apps-and-access#hostapp)\>
+
+## approveApp()
+
+```ts
+approveApp(
+   athleteId, 
+   clientId, 
+   approval, 
+   options?
+): Promise<HostApp>;
+```
+
+Approve what an app that is not a main app may see and do. The approval may
+trim what the app asked for.
+
+List every restricted category in `access` in `confirm_restricted`. The
+owner calls it through a main app, or a guardian while they have control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `clientId` | `string` |
+| `approval` | \{ `access`: [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[]; `confirm_restricted?`: `string`[]; \} |
+| `approval.access` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] |
+| `approval.confirm_restricted?` | `string`[] |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostApp`](/developers/api/javascript/host/apps-and-access#hostapp)\>
+
+## makeMainApp()
+
+```ts
+makeMainApp(
+   athleteId, 
+   clientId, 
+   options?
+): Promise<HostApp>;
+```
+
+Mark an app as a main app, which has the whole record.
+
+The owner calls it through a main app, or a guardian while they have
+control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `clientId` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostApp`](/developers/api/javascript/host/apps-and-access#hostapp)\>
+
+## removeMainApp()
+
+```ts
+removeMainApp(
+   athleteId, 
+   clientId, 
+   options?
+): Promise<HostApp>;
+```
+
+Remove the main-app mark from an app. The app then reads only what the
+athlete approved for it.
+
+The record's last connected main app keeps its mark, and the host answers
+`refused`. The owner calls it through a main app, or a guardian while they
+have control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `clientId` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostApp`](/developers/api/javascript/host/apps-and-access#hostapp)\>
+
+## accessReview()
+
+```ts
+accessReview(athleteId): Promise<HostAccessReview>;
+```
+
+Read the yearly access review: the active grants, the connected apps, and
+when the review is due.
+
+The owner calls it through a main app, or a guardian while they have
+control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<[`HostAccessReview`](/developers/api/javascript/host/apps-and-access#hostaccessreview)\>
+
+## completeAccessReview()
+
+```ts
+completeAccessReview(
+   athleteId, 
+   removals?, 
+   options?
+): Promise<HostAccessReview>;
+```
+
+Mark the yearly access review done. The next review is due a year later.
+
+The same request can revoke grants and disconnect apps. The result is the
+review after those removals. The owner calls it through a main app, or a
+guardian while they have control.
+
+### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `athleteId` | `string` | - |
+| `removals?` | \{ `revoke_grants?`: `string`[]; `disconnect_apps?`: `string`[]; \} | The grant IDs to revoke and the client IDs of the apps to disconnect. |
+| `removals.revoke_grants?` | `string`[] | - |
+| `removals.disconnect_apps?` | `string`[] | - |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+
+### Returns
+
+`Promise`\<[`HostAccessReview`](/developers/api/javascript/host/apps-and-access#hostaccessreview)\>
+
+## accessLog()
+
+```ts
+accessLog(athleteId, options?): Promise<HostAccessLog>;
+```
+
+Read who read what: read counts by recipient, app, data category, and day,
+newest day first.
+
+The host keeps only counts, never what was read. Reads by the owner through
+a main app are not counted. The owner calls it through a main app, or a
+guardian while they have control.
+
+### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `athleteId` | `string` | - |
+| `options?` | \{ `from?`: `string`; `to?`: `string`; \} | `from` and `to` are days as `YYYY-MM-DD`. The default is the last 90 days. |
+| `options.from?` | `string` | - |
+| `options.to?` | `string` | - |
+
+### Returns
+
+`Promise`\<[`HostAccessLog`](/developers/api/javascript/host/apps-and-access#hostaccesslog)\>
+
+## notices()
+
+```ts
+notices(athleteId): Promise<{
+  notices: HostNotice[];
+}>;
+```
+
+List what the owner is told, newest first.
+
+A notice says that a coach changed or withdrew a record they wrote. It can
+also list a guardian's setup when control passes to the athlete. The owner
+calls it through a main app, or a guardian while they have control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<\{
+  `notices`: [`HostNotice`](/developers/api/javascript/host/apps-and-access#hostnotice)[];
+\}\>
+
+## createGuardianInvitation()
+
+```ts
+createGuardianInvitation(
+   athleteId, 
+   invitation, 
+   options?
+): Promise<{
+  code: string;
+  expires_at: string;
+  control_passes_on: string;
+}>;
+```
+
+Invite a guardian, who manages the record's sharing until the athlete
+reaches the host's age of control.
+
+Until then, the guardian makes offers, approves apps and services, and
+revokes them. A guardian reads no records. The owner calls it through a
+main app.
+
+The host never shows the code again. A repeat makes a second invitation,
+even with the same `Idempotency-Key`. An athlete already at the age of
+control gets `refused`.
+
+### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `athleteId` | `string` | - |
+| `invitation` | \{ `birth_date`: `string`; `valid_seconds?`: `number`; \} | `birth_date` is the athlete's birth date as `YYYY-MM-DD`. The host uses it once to work out the day control passes, and does not keep it. `valid_seconds` is how long the code works, from 60 seconds to 30 days. The default is 7 days. |
+| `invitation.birth_date` | `string` | - |
+| `invitation.valid_seconds?` | `number` | - |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+
+### Returns
+
+`Promise`\<\{
+  `code`: `string`;
+  `expires_at`: `string`;
+  `control_passes_on`: `string`;
+\}\>
+
+## acceptGuardianInvitation()
+
+```ts
+acceptGuardianInvitation(code, options?): Promise<HostGuardian>;
+```
+
+Accept a guardian invitation as the signed-in person.
+
+A code that is unknown, used, expired, or the caller's own gets
+`not_found`.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `code` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostGuardian`](/developers/api/javascript/host/apps-and-access#hostguardian)\>
+
+## guardians()
+
+```ts
+guardians(athleteId): Promise<{
+  guardians: HostGuardian[];
+}>;
+```
+
+List the record's guardians, past and present.
+
+The owner calls it through a main app, or a guardian while they have
+control.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<\{
+  `guardians`: [`HostGuardian`](/developers/api/javascript/host/apps-and-access#hostguardian)[];
+\}\>

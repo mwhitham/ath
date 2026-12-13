@@ -1,0 +1,522 @@
+---
+title: "HostConnection: shared data and coaching"
+sidebarTitle: "Shared data and coaching"
+description: "The HostConnection methods a coach or app uses to read shared records and workouts, and to add notes, plans, and records."
+keywords: ["HostConnection", "coach", "shared records", "workouts", "coaching notes"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These `HostConnection` methods are for a coach or an app that the athlete shared data with. Each one returns or changes only what the grant allows.
+
+## myAccess()
+
+```ts
+myAccess(athleteId): Promise<HostMyAccess>;
+```
+
+Read what the caller may see and do with this record.
+
+The owner through any app, a coach, or a service may call it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<[`HostMyAccess`](/developers/api/javascript/host/shared-data#hostmyaccess)\>
+
+## freshness()
+
+```ts
+freshness(athleteId): Promise<HostFreshness>;
+```
+
+Read when data in each category the caller may see last arrived, and how
+each provider connection stands. It names no devices.
+
+The owner through any app, a coach, or a service may call it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<[`HostFreshness`](/developers/api/javascript/host/shared-data#hostfreshness)\>
+
+## setConnectionStatus()
+
+```ts
+setConnectionStatus(
+   athleteId, 
+   provider, 
+   status, 
+   options?
+): Promise<{
+  provider: string;
+  state: string;
+  reason: string | null;
+  updated_at: string;
+}>;
+```
+
+Report, as a service, how one provider connection stands: `working`,
+`needs_reconnecting`, or `failing`.
+
+The provider must be named in the service's grant. The result is the
+connection as the host stored it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `provider` | `string` |
+| `status` | \{ `state`: `"working"` \| `"needs_reconnecting"` \| `"failing"`; `reason?`: `string`; \} |
+| `status.state` | `"working"` \| `"needs_reconnecting"` \| `"failing"` |
+| `status.reason?` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<\{
+  `provider`: `string`;
+  `state`: `string`;
+  `reason`: `string` \| `null`;
+  `updated_at`: `string`;
+\}\>
+
+## roster()
+
+```ts
+roster(): Promise<{
+  athletes: HostRosterEntry[];
+}>;
+```
+
+List each record that granted the signed-in person access through this
+app, with what each grant allows.
+
+### Returns
+
+`Promise`\<\{
+  `athletes`: [`HostRosterEntry`](/developers/api/javascript/host/shared-data#hostrosterentry)[];
+\}\>
+
+## sharedRecords()
+
+```ts
+sharedRecords(athleteId, options?): Promise<HostSharedRecordList>;
+```
+
+List the current records the caller may see, oldest first.
+
+The host leaves out every part of a record the caller may not see, so a
+field the full record requires can be missing. Pass the result's `next` as
+`after` to read the next page. The owner through any app, a coach, or a
+service may call it. Reads by anyone but the owner through a main app go
+into the access log.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `options?` | \{ `record_type?`: [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet); `limit?`: `number`; `after?`: `string`; \} |
+| `options.record_type?` | [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet) |
+| `options.limit?` | `number` |
+| `options.after?` | `string` |
+
+### Returns
+
+`Promise`\<[`HostSharedRecordList`](/developers/api/javascript/host/shared-data#hostsharedrecordlist)\>
+
+## sharedRecord()
+
+```ts
+sharedRecord(athleteId, recordId): Promise<HostSharedRecord>;
+```
+
+Read one record the caller may see, with its revisions.
+
+The host leaves out every part the caller may not see. A record the caller
+may not see gets `not_found`. The owner through any app, a coach, or a
+service may call it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `recordId` | `string` |
+
+### Returns
+
+`Promise`\<[`HostSharedRecord`](/developers/api/javascript/host/shared-data#hostsharedrecord)\>
+
+## sharedRecording()
+
+```ts
+sharedRecording(athleteId, recordingId): Promise<HostRecordingReadings>;
+```
+
+Read a device recording's current readings, when the caller may see the
+recording.
+
+The owner through any app, a coach, or a service may call it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `recordingId` | `string` |
+
+### Returns
+
+`Promise`\<[`HostRecordingReadings`](/developers/api/javascript/host/shared-data#hostrecordingreadings)\>
+
+## addSharedRecord()
+
+```ts
+addSharedRecord(
+   athleteId, 
+   record, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Add a record within the caller's data categories: a coach's notes and
+programming, an app's records, or a service's measured data.
+
+A write outside the caller's categories or operations gets
+`permission_denied`. A coach leaves out `authorship`, except
+`authorship.evidence`, and the host writes the rest. A service must give
+`tool_version`, and each measured record needs its `source` reference.
+
+### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `athleteId` | `string` | - |
+| `record` | \{ `record_type`: [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet); `data`: `Record`\<`string`, `unknown`\>; `record_id?`: `string`; `tool_version?`: `string`; \} | `tool_version` is the version of the service's program, such as `1.2.0`. Only a service gives it. |
+| `record.record_type` | [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet) | - |
+| `record.data` | `Record`\<`string`, `unknown`\> | - |
+| `record.record_id?` | `string` | - |
+| `record.tool_version?` | `string` | - |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>
+
+## changeSharedRecord()
+
+```ts
+changeSharedRecord(
+   athleteId, 
+   recordId, 
+   change, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Change a record by saving complete new data as a new revision.
+
+A coach changes only what they wrote, and the owner is told. A service
+changes only what it added, and must give `tool_version`. When
+`expected_revision` is not the current revision, the host answers `stale`.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `recordId` | `string` |
+| `change` | \{ `expected_revision`: `number`; `data`: `Record`\<`string`, `unknown`\>; `tool_version?`: `string`; \} |
+| `change.expected_revision` | `number` |
+| `change.data` | `Record`\<`string`, `unknown`\> |
+| `change.tool_version?` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>
+
+## withdrawSharedRecord()
+
+```ts
+withdrawSharedRecord(
+   athleteId, 
+   recordId, 
+   withdrawal, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Withdraw a record the calling coach wrote, by saving a new revision with
+status `cancelled`.
+
+Every version is kept, and the owner is told. A coach withdraws a record
+instead of deleting it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `recordId` | `string` |
+| `withdrawal` | \{ `expected_revision`: `number`; \} |
+| `withdrawal.expected_revision` | `number` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>
+
+## deleteSharedRecord()
+
+```ts
+deleteSharedRecord(
+   athleteId, 
+   recordId, 
+   deletion, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Delete a record the caller may delete.
+
+A service deletes only what it added, and must give `tool_version`. An app
+needs `delete` on the record's data category. A coach cannot delete, and
+uses `withdrawSharedRecord` instead.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `recordId` | `string` |
+| `deletion` | \{ `expected_revision`: `number`; `tool_version?`: `string`; \} |
+| `deletion.expected_revision` | `number` |
+| `deletion.tool_version?` | `string` |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>
+
+## workouts()
+
+```ts
+workouts(athleteId, options?): Promise<HostWorkoutPage>;
+```
+
+List workout summaries, newest start first.
+
+Each holds only `record_id`, `revision`, `start_at`, `end_at`, and
+`activity_type`. Pass the result's `next` as `after` to read the next
+page. A coach whose grant covers `read_workout_summaries` may call it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `options?` | \{ `limit?`: `number`; `after?`: `string`; \} |
+| `options.limit?` | `number` |
+| `options.after?` | `string` |
+
+### Returns
+
+`Promise`\<[`HostWorkoutPage`](/developers/api/javascript/host/shared-data#hostworkoutpage)\>
+
+## workout()
+
+```ts
+workout(athleteId, workoutId): Promise<HostWorkoutDetail>;
+```
+
+Read one workout and the device recordings the coach may see.
+
+A coach whose grant covers `read_workout_details` may call it. The route
+and position recordings also need `read_gps_routes`. The host leaves out
+every part the coach may not see.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `workoutId` | `string` |
+
+### Returns
+
+`Promise`\<[`HostWorkoutDetail`](/developers/api/javascript/host/shared-data#hostworkoutdetail)\>
+
+## recording()
+
+```ts
+recording(athleteId, recordingId): Promise<HostRecordingReadings>;
+```
+
+Read a device recording's current readings as a coach.
+
+A coach whose grant covers `read_workout_details` may call it. A recording
+the coach may not see gets `permission_denied`.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `recordingId` | `string` |
+
+### Returns
+
+`Promise`\<[`HostRecordingReadings`](/developers/api/javascript/host/shared-data#hostrecordingreadings)\>
+
+## problemReports()
+
+```ts
+problemReports(athleteId): Promise<{
+  records: CurrentRecordT[];
+}>;
+```
+
+List the athlete's current injury and illness reports, oldest first.
+
+A coach whose grant covers `read_injury_illness_reports` may call it. The
+host leaves out every part the coach may not see, so a field the full
+record requires can be missing.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<\{
+  `records`: [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[];
+\}\>
+
+## trainingSetup()
+
+```ts
+trainingSetup(athleteId): Promise<{
+  records: CurrentRecordT[];
+}>;
+```
+
+List the current goals, events, intensity references, training plans,
+planned sessions, and saved calculation results the coach may see.
+
+A coach whose grant covers `read_training_setup` may call it. A saved
+calculation shows only when the coach may see every input. The host leaves
+out every part the coach may not see.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+
+### Returns
+
+`Promise`\<\{
+  `records`: [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[];
+\}\>
+
+## addNote()
+
+```ts
+addNote(
+   athleteId, 
+   note, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Add a coaching note as the calling coach. The host writes the coach as the
+author.
+
+Each `evidence` item must be the current revision of a workout the coach
+may see. Otherwise the host answers `refused`. A coach whose grant covers
+`add_coach_notes` may call it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `note` | [`HostNoteRequest`](/developers/api/javascript/host/shared-data#hostnoterequest) |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>
+
+## addProgram()
+
+```ts
+addProgram(
+   athleteId, 
+   program, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Add a training plan and its planned sessions as the calling coach.
+
+The host writes the coach as the author, links each session to the plan,
+and marks it planned. The result lists the plan, then its sessions. A coach
+whose grant covers `add_programming` may call it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `program` | [`HostProgramRequest`](/developers/api/javascript/host/shared-data#hostprogramrequest) |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>
+
+## addProgramming()
+
+```ts
+addProgramming(
+   athleteId, 
+   programming, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Add an intensity reference, an event, or an approval of a training plan or
+planned session, as the calling coach.
+
+The host writes the coach as the author. An approval that names anything
+else gets `refused`. A coach whose grant covers `add_programming` may call
+it.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `athleteId` | `string` |
+| `programming` | [`HostProgrammingRequest`](/developers/api/javascript/host/shared-data#hostprogrammingrequest) |
+| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>

@@ -1,0 +1,158 @@
+---
+title: "Versions, IDs, and times"
+sidebarTitle: "Versions and IDs"
+description: "The format version constants and the Zod schemas for record IDs, timestamps, record types, and evidence references."
+keywords: ["athleticstandard/schema", "Zod", "record ID", "UTC timestamp", "format version"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+`athleticstandard/schema` holds Zod schemas for the ATH.FIT format. Zod is a JavaScript library that checks a value against a schema and returns a typed result. Each schema here has a TypeScript type of the parsed value, named with a `T` at the end where the package exports one. The native `ath` program does the full check on every write; these schemas let your own code check values early. The field-by-field format is on the [record types](/reference/format/record-types) page.
+
+```ts
+import { ATHLETIC_STANDARD_VERSION, ACCEPTED_RECORD_VERSIONS, IMPORTABLE_PACKAGE_VERSIONS } from "athleticstandard/schema";
+```
+
+## ATHLETIC\_STANDARD\_VERSION
+
+```ts
+const ATHLETIC_STANDARD_VERSION: "3.2.0" = "3.2.0";
+```
+
+The record format version that new records, packages, and databases declare in
+`athleticstandard_version`. It names the data format, not the version of this npm package. A
+patch release of the software leaves it unchanged.
+
+## ACCEPTED\_RECORD\_VERSIONS
+
+```ts
+const ACCEPTED_RECORD_VERSIONS: readonly ["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"];
+```
+
+The record format versions these schemas accept in `athleticstandard_version`, from `1.0.0` to
+[ATHLETIC\_STANDARD\_VERSION](/developers/api/javascript/schema/versions-and-ids#athletic_standard_version). New writes declare [ATHLETIC\_STANDARD\_VERSION](/developers/api/javascript/schema/versions-and-ids#athletic_standard_version).
+
+## IMPORTABLE\_PACKAGE\_VERSIONS
+
+```ts
+const IMPORTABLE_PACKAGE_VERSIONS: readonly ["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"];
+```
+
+The package versions that `ath import` restores, from `2.0.0` to
+[ATHLETIC\_STANDARD\_VERSION](/developers/api/javascript/schema/versions-and-ids#athletic_standard_version). Each later version keeps the packages of the earlier versions
+in this list valid.
+
+## RecordFormatVersion
+
+```ts
+const RecordFormatVersion: ZodEnum;
+```
+
+Checks a record format version in `athleticstandard_version`, such as `3.2.0`. It accepts each
+version in [ACCEPTED\_RECORD\_VERSIONS](/developers/api/javascript/schema/versions-and-ids#accepted_record_versions).
+
+## UtcTimestamp
+
+```ts
+const UtcTimestamp: ZodISODateTime;
+```
+
+Checks a UTC time in the stored form, such as `2026-01-02T03:04:05.678Z`. It needs exactly three
+digits after the seconds and a final `Z`. A time with an offset such as `+01:00` fails.
+
+## CalendarDate
+
+```ts
+const CalendarDate: ZodISODate;
+```
+
+Checks a calendar day written `YYYY-MM-DD`, such as `2026-12-08`. It must be a real day, so
+`2026-02-30` fails.
+
+## Semver
+
+```ts
+const Semver: ZodString;
+```
+
+Checks a semantic version such as `1.2.3`, with an optional `-` pre-release part and an optional
+`+` build part. Agent and tool versions use it.
+
+## RecordId
+
+```ts
+const RecordId: ZodString;
+```
+
+Checks a record ID: a lowercase UUIDv7, an ID that starts with its creation time. A record keeps
+the same ID through every revision.
+
+## RecordIdT
+
+```ts
+type RecordIdT = z.infer<typeof RecordId>;
+```
+
+The TypeScript type of a value parsed by [RecordId](/developers/api/javascript/schema/versions-and-ids#recordid).
+
+## DatabaseId
+
+```ts
+const DatabaseId: ZodString;
+```
+
+Checks a database ID: a lowercase UUIDv7, in the same form as a record ID. A package names the
+database it came from with this ID.
+
+## Sha256
+
+```ts
+const Sha256: ZodString;
+```
+
+Checks a SHA-256 hash written as 64 lowercase hexadecimal digits. Files, attachments, and
+recording blocks use it to fingerprint their bytes.
+
+## RecordRevisionNumber
+
+```ts
+const RecordRevisionNumber: ZodNumber;
+```
+
+Checks a revision number: a whole number from 1 up. Each correction to a record adds the next
+number.
+
+## RecordType
+
+```ts
+const RecordType: ZodEnum;
+```
+
+Checks a record type name, such as `workout_session` or `athlete_report`. The record type selects
+the shape of a record's `data`. There are 29 record types.
+
+## RecordTypeT
+
+```ts
+type RecordTypeT = z.infer<typeof RecordType>;
+```
+
+The TypeScript type of a value parsed by [RecordType](/developers/api/javascript/schema/versions-and-ids#recordtype): a record type name such as
+`"workout_session"`.
+
+## EvidenceReference
+
+```ts
+const EvidenceReference: ZodObject;
+```
+
+Checks a reference to one exact revision of a record, as `record_id` and `revision`. Authored
+records use it to list the revisions they relied on.
+
+## EvidenceReferenceT
+
+```ts
+type EvidenceReferenceT = z.infer<typeof EvidenceReference>;
+```
+
+The TypeScript type of a value parsed by [EvidenceReference](/developers/api/javascript/schema/versions-and-ids#evidencereference).

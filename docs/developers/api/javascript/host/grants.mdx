@@ -1,0 +1,157 @@
+---
+title: "Host grants and permissions"
+sidebarTitle: "Grants and permissions"
+description: "The shapes HostConnection uses for permissions, data categories, grant offers, grants, and service grants on a host."
+keywords: ["host grants", "permissions", "data categories", "grant offer", "service grant"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These are the shapes of the `HostConnection` methods that share a record. A grant gives a coach, an app, or a service access to some data categories. A data category is a named group of record data, such as workout summaries. The [data categories](/reference/format/data-categories) page lists every category.
+
+```ts
+import type { HostPermission, HostDetailLevel, HostOperation } from "athleticstandard";
+```
+
+## HostPermission
+
+```ts
+type HostPermission = 
+  | "read_workout_summaries"
+  | "read_workout_details"
+  | "read_gps_routes"
+  | "read_injury_illness_reports"
+  | "read_training_setup"
+  | "add_coach_notes"
+  | "add_programming";
+```
+
+The seven coach permission names from format version 3.0.0. From 3.2.0, each
+converts to data categories with the same reach. Offers and grant changes
+still accept them.
+
+- `read_workout_summaries`: read `completed_workouts` at `summary`.
+- `read_workout_details`: read `completed_workouts` at `summary` and
+  `workout_streams` at `detail`. This covers a workout's recordings, without
+  GPS routes.
+- `read_gps_routes`: read `location` at `detail`. This covers a workout's
+  `route` and its position recordings.
+- `read_injury_illness_reports`: read `injury_illness` at `detail`.
+- `read_training_setup`: read `planned_workouts`, `goals_and_events`, and
+  `training_performance` at `detail`.
+- `add_coach_notes`: add to `coaching_notes` at `summary`.
+- `add_programming`: add to `planned_workouts`, `goals_and_events`, and
+  `training_performance` at `detail`.
+
+## HostDetailLevel
+
+```ts
+type HostDetailLevel = "status" | "summary" | "detail";
+```
+
+How much of a data category a permission shows. Each level includes the ones
+before it.
+
+- `status`: only whether data exists and when it last arrived.
+- `summary`: one value per day or per session.
+- `detail`: every reading.
+
+## HostOperation
+
+```ts
+type HostOperation = "read" | "add" | "change" | "delete";
+```
+
+What a recipient may do with a data category: `read`, `add`, `change`, or
+`delete`. `change` and `delete` reach only the records the recipient may
+change or delete.
+
+## HostCategoryPermission
+
+One data category in a permission: how much of it the recipient sees, what
+they may do, and for which days. The data categories reference lists
+every category and what each covers.
+
+```json
+{ "category": "completed_workouts", "detail": "summary", "operations": ["read"] }
+```
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `category` | `string` | The data category, such as `completed_workouts`. |
+| `detail` | [`HostDetailLevel`](/developers/api/javascript/host/grants#hostdetaillevel) | How much of the category the recipient sees. |
+| `operations` | [`HostOperation`](/developers/api/javascript/host/grants#hostoperation)[] | What the recipient may do with the category. There is at least one. |
+| `window_start?` | `string` | The first day of the data window, as `YYYY-MM-DD`. Without it, the window reaches back to the start of the athlete's history. When a new offer or app approval gives neither date, the host sets this to 90 days before. |
+| `window_end?` | `string` | The last day of the data window, as `YYYY-MM-DD`. Without it, the window takes in everything new. |
+| `ends_at?` | `string` | When this category stops being shared, as a UTC time. A private category, one shared only with one named person, always has one. |
+
+## HostGrantOfferRequest
+
+An offer of access for one coach, for the `createGrantOffer` method of
+[HostConnection](/developers/api/javascript/host/connection#hostconnection). Give `access`, or `permissions`, or both.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `permissions?` | [`HostPermission`](/developers/api/javascript/host/grants#hostpermission)[] | Permission names from format version 3.0.0. Each converts to data categories with the same reach and an all-history window. |
+| `access?` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] | What the coach may see and do, by data category. |
+| `ends_at?` | `string` | When the grant ends, as a UTC time in the future. A private category needs its own end date too. |
+| `confirm_restricted?` | `string`[] | Every restricted category in `access`, confirmed by the athlete. A restricted category is off by default, and the athlete confirms what it reveals before sharing it. |
+| `copy_from_grant?` | `string` | The ID of another coach's grant to start from. The host copies its access, then adds `access`. Making the offer confirms the copy. |
+| `client_id` | `string` | The app the coach must use to accept the offer. |
+| `coach_label?` | `string` | The coach's name as the athlete gives it. The host uses it as the author name on the coach's records. |
+| `valid_seconds?` | `number` | How long the code works, from 60 seconds to 30 days. The default is 7 days. |
+
+## HostGrantOffer
+
+A grant offer the host made. The athlete gives its `code` to the coach.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `code` | `string` | Give this code to the coach. It works once, and the host never shows it again. |
+| `expires_at` | `string` | When the code stops working, as a UTC time. |
+| `permissions` | [`HostPermission`](/developers/api/javascript/host/grants#hostpermission)[] | The permission names from format version 3.0.0 whose reach the offer fully holds. |
+| `client_id` | `string` | The app the coach must use to accept the offer. |
+| `access?` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] | What the coach may see and do once they accept. |
+| `ends_at?` | `string` | When the grant ends, as a UTC time. |
+
+## HostGrant
+
+A grant: what one coach or service may see and do with one record.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `grant_id` | `string` | The grant's ID. |
+| `resource_id` | `string` | The athlete ID of the record the grant is for. |
+| `coach_principal_id` | `string` | The recipient's ID at the host: the coach or, for a service grant, the service. |
+| `client_id` | `string` | The app the coach uses, or the service's own client ID. |
+| `permissions` | [`HostPermission`](/developers/api/javascript/host/grants#hostpermission)[] | The permission names from format version 3.0.0 whose reach the grant fully holds. |
+| `coach_label` | `string` \| `null` | The coach's name as the athlete gave it in the offer, or `null`. |
+| `created_at` | `string` | When the grant was made, as a UTC time. |
+| `revoked_at` | `string` \| `null` | When the grant was revoked, or `null` while it is active. |
+| `recipient_kind?` | `"person"` \| `"app"` \| `"service"` | `person` for a coach, or `service` for a service. |
+| `access?` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] | What the recipient may see and do, by data category. |
+| `ends_at?` | `string` | When the grant ends, as a UTC time. |
+| `providers?` | `string`[] | For a service grant: the providers the service fetches, such as `polar`. |
+| `single_athlete?` | `boolean` | For a service grant: true when the service serves this athlete only. |
+
+## HostServiceGrantRequest
+
+A service grant, for the `createServiceGrant` method of [HostConnection](/developers/api/javascript/host/connection#hostconnection).
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `client_id` | `string` | The service's client ID, as the host's sign-in setup names it. |
+| `access` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] | The categories the service may add measured data in. Each has `add`, and `change` and `delete` where the provider can send a newer version or a deletion. `read` is refused. |
+| `providers` | `string`[] | The providers the service fetches for this record, such as `polar`. |
+| `single_athlete?` | `boolean` | True when the service serves this athlete only. A service for Garmin needs it. |
+| `label?` | `string` | A name for the service. The grant shows it as `coach_label`. |

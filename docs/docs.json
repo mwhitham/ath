@@ -482,6 +482,63 @@
                 "openapi": "api/host-api.json"
               },
               {
+                "group": "JavaScript API",
+                "pages": [
+                  "developers/api/javascript/index",
+                  {
+                    "group": "athleticstandard",
+                    "pages": [
+                      "developers/api/javascript/root",
+                      "developers/api/javascript/host/connection",
+                      "developers/api/javascript/host/connection-records",
+                      "developers/api/javascript/host/connection-sharing",
+                      "developers/api/javascript/host/connection-coaching",
+                      "developers/api/javascript/host/athletes-and-records",
+                      "developers/api/javascript/host/grants",
+                      "developers/api/javascript/host/apps-and-access",
+                      "developers/api/javascript/host/shared-data"
+                    ]
+                  },
+                  {
+                    "group": "athleticstandard/database",
+                    "pages": [
+                      "developers/api/javascript/database/open-and-close",
+                      "developers/api/javascript/database/migrate-and-back-up",
+                      "developers/api/javascript/database/write-records",
+                      "developers/api/javascript/database/read-records",
+                      "developers/api/javascript/database/query",
+                      "developers/api/javascript/database/check-and-repair",
+                      "developers/api/javascript/database/calculate",
+                      "developers/api/javascript/database/log-and-attach",
+                      "developers/api/javascript/database/predictions",
+                      "developers/api/javascript/database/export-and-import",
+                      "developers/api/javascript/database/import-conflicts",
+                      "developers/api/javascript/database/provider-imports",
+                      "developers/api/javascript/database/erase"
+                    ]
+                  },
+                  {
+                    "group": "athleticstandard/schema",
+                    "pages": [
+                      "developers/api/javascript/schema/versions-and-ids",
+                      "developers/api/javascript/schema/actors-and-authors",
+                      "developers/api/javascript/schema/time-and-source-fields",
+                      "developers/api/javascript/schema/training-shapes",
+                      "developers/api/javascript/schema/profile-sources-measurements",
+                      "developers/api/javascript/schema/sessions-and-results",
+                      "developers/api/javascript/schema/athlete-reports",
+                      "developers/api/javascript/schema/benchmarks-and-predictions",
+                      "developers/api/javascript/schema/plans-and-coaching",
+                      "developers/api/javascript/schema/records",
+                      "developers/api/javascript/schema/revisions",
+                      "developers/api/javascript/schema/packages"
+                    ]
+                  },
+                  "developers/api/javascript/core",
+                  "developers/api/javascript/files"
+                ]
+              },
+              {
                 "group": "Phone API",
                 "pages": [
                   "developers/api/phone"

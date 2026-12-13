@@ -1,0 +1,240 @@
+---
+title: "Log entries and attachments"
+sidebarTitle: "Log and attach files"
+description: "Turn a short text note into planned records, add photos or files to it, and save them in an ATH.FIT database."
+keywords: ["planLogEntry", "applyLogPlan", "attachments", "ath log", "athlete report"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+A log entry is something the athlete tells you in words, such as a workout result or how they slept. `planLogEntry` turns it into planned records without saving anything. `applyLogPlan` saves the plan. The [`ath log`](/cli/log) command runs the same code.
+
+```ts
+import { planLogEntry, applyLogPlan, prepareAttachments } from "athleticstandard/database";
+```
+
+## planLogEntry()
+
+```ts
+function planLogEntry(database, input): Promise<LogPlan>;
+```
+
+Turns one log entry into planned records, without writing anything.
+
+Plain text becomes one record: a manual measurement, a benchmark result, a
+rated athlete report, or a note. Text that starts with `{` or `[` is read as
+JSON: one [StructuredLogInput](/developers/api/javascript/database/log-and-attach#structuredloginput), or an array of them.
+
+A manual measurement is saved under the manual source, so device baselines
+leave it out. When a new result has exactly one open prediction for its
+benchmark, the plan also links and grades them.
+
+Pass the plan to [applyLogPlan](/developers/api/javascript/database/log-and-attach#applylogplan). It matches `ath log`.
+
+### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
+| `input` | \{ `text`: `string`; `actor`: [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort); `created_at?`: `string`; `benchmark?`: `string`; \} | `text` is the entry. `actor` is who made it. `created_at` is the exact UTC time of the entry, now by default. `benchmark` names the workout for a plain-text result. |
+| `input.text` | `string` | - |
+| `input.actor` | [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort) | - |
+| `input.created_at?` | `string` | - |
+| `input.benchmark?` | `string` | - |
+
+### Returns
+
+`Promise`\<[`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan)\>
+
+## applyLogPlan()
+
+```ts
+function applyLogPlan(database, plan): Promise<{
+  records: CurrentRecordT[];
+  database_revision: number;
+}>;
+```
+
+Writes the records of a log plan as one change.
+
+It calls [writeRecords](/developers/api/javascript/database/write-records#writerecords) with the plan's records and expected
+revisions. To save attachment files too, call it inside
+[withPreparedAttachmentFiles](/developers/api/javascript/database/log-and-attach#withpreparedattachmentfiles).
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `plan` | [`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan) |
+
+### Returns
+
+`Promise`\<\{
+  `records`: [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[];
+  `database_revision`: `number`;
+\}\>
+
+The saved records and the database revision after the write.
+
+### Throws
+
+An error whose `code` is `ATH_STALE` when a record the plan depends
+on changed after planning.
+
+## prepareAttachments()
+
+```ts
+function prepareAttachments(
+   database, 
+   paths, 
+   actor, 
+   createdAt
+): Promise<PreparedAttachment[]>;
+```
+
+Reads and checks attachment files, and makes an `attachment` record input
+for each one.
+
+Nothing is written. Each file must be a regular file, reached without a
+symbolic link, and at most [MAX\_ATTACHMENT\_BYTES](/developers/api/javascript/database/log-and-attach#max_attachment_bytes) bytes. Its first
+bytes must show a PNG, JPEG, WebP, or PDF file. The database must be a local
+file.
+
+Next, call [addAttachmentsToLogPlan](/developers/api/javascript/database/log-and-attach#addattachmentstologplan), then write inside
+[withPreparedAttachmentFiles](/developers/api/javascript/database/log-and-attach#withpreparedattachmentfiles).
+
+### Parameters
+
+| Parameter | Type | Description |
+| ------ | ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
+| `paths` | readonly `string`[] | - |
+| `actor` | [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort) | - |
+| `createdAt` | `string` | The UTC time to store as each attachment record's `created_at`. |
+
+### Returns
+
+`Promise`\<[`PreparedAttachment`](/developers/api/javascript/database/log-and-attach#preparedattachment)[]\>
+
+One prepared attachment per path, or an empty list when `paths` is
+empty.
+
+## addAttachmentsToLogPlan()
+
+```ts
+function addAttachmentsToLogPlan(plan, attachments): LogPlan;
+```
+
+Adds prepared attachment records to a log plan, and links them to the
+plan's one athlete report or nutrition entry.
+
+The link puts the attachment IDs in that record's `attachment_ids`. This
+function needs no database. It returns a new plan, or the same plan when
+`attachments` is empty.
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `plan` | [`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan) |
+| `attachments` | readonly [`PreparedAttachment`](/developers/api/javascript/database/log-and-attach#preparedattachment)[] |
+
+### Returns
+
+[`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan)
+
+### Throws
+
+When the plan does not hold exactly one `athlete_report` or
+`nutrition_entry` record.
+
+## withPreparedAttachmentFiles()
+
+```ts
+function withPreparedAttachmentFiles<T>(
+   database, 
+   attachments, 
+   write
+): Promise<T>;
+```
+
+Runs `write` so that prepared attachment files save together with their
+records.
+
+Inside `write`, a write to the same handle that creates a prepared
+attachment record sends that file with it. The files and the records save
+together, or none do. The database must be a local file.
+
+### Type Parameters
+
+| Type Parameter |
+| ------ |
+| `T` |
+
+### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+| `attachments` | readonly [`PreparedAttachment`](/developers/api/javascript/database/log-and-attach#preparedattachment)[] |
+| `write` | () =\> `Promise`\<`T`\> |
+
+### Returns
+
+`Promise`\<`T`\>
+
+What `write` returns.
+
+## LogPlan
+
+The records a log entry would write, from [planLogEntry](/developers/api/javascript/database/log-and-attach#planlogentry).
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `inputs` | [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)[] | The records to create. |
+| `expected_current_revisions` | [`ExpectedCurrentRevision`](/developers/api/javascript/database/write-records#expectedcurrentrevision)[] | Records the plan depends on, at the revisions the plan saw. |
+| `interpretation` | `string` | How the entry was understood, such as `athlete note`. |
+
+## StructuredLogInput
+
+One record in a structured log entry.
+
+[planLogEntry](/developers/api/javascript/database/log-and-attach#planlogentry) reads JSON text as one of these, or as an array of
+them. A field not listed here is refused.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `record_type` | `string` | The record type. `prediction_result_link` and `prediction_grade` are refused; use [planPredictionGrade](/developers/api/javascript/database/predictions#planpredictiongrade) for those. |
+| `data` | `unknown` | The record's data. |
+| `record_id?` | `string` | The record ID. A new UUIDv7 by default. |
+| `created_at?` | `string` | When the record was created, a UTC instant. Defaults to the entry's time. |
+| `current_revision?` | `number` | Must be `1` when given. |
+| `is_deleted?` | `boolean` | Must be `false` when given. |
+| `extensions?` | `RecordExtensionsT` | The record's extension values. |
+
+## PreparedAttachment
+
+An attachment file read and checked by [prepareAttachments](/developers/api/javascript/database/log-and-attach#prepareattachments), not yet saved.
+
+### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| `input` | [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput) | The `attachment` record to create. |
+| `bytes` | `Buffer` | The file's contents. |
+| `final_path` | `string` | Where the file will be stored, in the `attachments` folder beside the database. |
+
+## MAX\_ATTACHMENT\_BYTES
+
+```ts
+const MAX_ATTACHMENT_BYTES: number = NATIVE_CONSTANTS.MAX_ATTACHMENT_BYTES;
+```
+
+The largest attachment file [prepareAttachments](/developers/api/javascript/database/log-and-attach#prepareattachments) accepts, in bytes.
+
+It is 25 MiB, or 26,214,400 bytes.
