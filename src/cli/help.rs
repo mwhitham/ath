@@ -104,7 +104,7 @@ fn format_help(command: &CommandSpec, path: &[&str], help_width: usize) -> Strin
 }
 
 /// `Help.commandUsage` with Commander's default `usage()`.
-fn command_usage(command: &CommandSpec, path: &[&str]) -> String {
+pub(crate) fn command_usage(command: &CommandSpec, path: &[&str]) -> String {
     let mut words = vec!["ath".to_string()];
     words.extend(path.iter().map(ToString::to_string));
     let mut usage = vec!["[options]".to_string()];

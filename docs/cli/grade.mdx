@@ -1,0 +1,60 @@
+---
+title: "ath grade"
+description: "Grade an existing prediction against an existing benchmark result."
+keywords: ["ath grade"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/grade.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/grade.mdx`. */}
+
+Grade an existing prediction against an existing benchmark result.
+
+## Usage
+
+```bash
+ath grade [options] <prediction-id>
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `prediction-id` | Yes | Stable prediction record ID. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--result <record-id>` | Stable benchmark-result record ID. Required. |
+| `--calculation-version <version>` | Grade calculation version. Default: `"prediction-grade-v1"`. |
+| `--file <path>` | Change a database other than the one in this folder. |
+| `-y, --yes` | Write without asking after reviewing the preview. |
+| `--dry-run` | Show what would be written, and write nothing. |
+| `--json` | Structured preview; never confirms the write. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Find the prediction and result IDs.
+
+```bash
+ath records list --type prediction
+ath records list --type benchmark_result
+```
+
+Preview the exact link and grade.
+
+```bash
+ath grade <prediction-id> --result <result-id> --json
+```
+
+Write after review.
+
+```bash
+ath grade <prediction-id> --result <result-id> --yes
+```
+
+## Details
+
+`ath grade` never logs a result. It grades two records that already exist. It creates a stable prediction-result link when needed and saves the deterministic arithmetic against exact revisions.
+
+A result inside the prediction's stated range is a hit. Anything else is a miss. A prediction error analysis is a separate authored record written through structured `ath log`, not through a grade flag.

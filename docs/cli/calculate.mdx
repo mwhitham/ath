@@ -1,0 +1,92 @@
+---
+title: "ath calculate"
+description: "Run a named calculation without writing athlete data."
+keywords: ["ath calculate"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/calculate.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/calculate.mdx`. */}
+
+Run a named calculation without writing athlete data.
+
+## Usage
+
+```bash
+ath calculate [options] <operation> <quantity>
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `operation` | Yes | One of: summary, baseline, trend, coverage, compare-sources, correlation, workout-drift, provider-period-summary. |
+| `quantity` | Yes | Measurement quantity, provider metric, or summary type. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--record-kind <kind>` | One of: measurement, provider-score, provider-summary, session-summary. Default: `"measurement"`. |
+| `--period-type <type>` | Provider period type; required for provider-period-summary. |
+| `--source <id>` | Use one source only. |
+| `--compare-source <id>` | Second source for compare-sources or correlation. |
+| `--other-quantity <quantity>` | Second quantity for correlation. |
+| `--session <record-id>` | Workout session for workout-drift. |
+| `--from <time>` | Earliest day (YYYY-MM-DD) or exact UTC timestamp. |
+| `--to <time>` | Latest day (YYYY-MM-DD) or exact UTC timestamp. |
+| `--timezone <name>` | IANA timezone for calendar operations. |
+| `--group <period>` | None, day, week, or month. Default: `"none"`. |
+| `--file <path>` | Read a database other than the one in this folder. |
+| `--json` | Structured calculation receipt. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+A 90-day baseline, kept separate for each source.
+
+```bash
+ath calculate baseline hrv_rmssd --from 2026-07-01 --to 2026-09-28
+```
+
+Daily totals in an explicit calendar timezone.
+
+```bash
+ath calculate summary steps --group day --from 2026-09-01 \
+    --to 2026-09-30 --timezone America/Chicago
+```
+
+Compare two sources without pooling them.
+
+```bash
+ath calculate compare-sources resting_heart_rate \
+    --source <source-id> --compare-source <other-source-id>
+```
+
+Correlate same-day means.
+
+```bash
+ath calculate correlation hrv_rmssd --other-quantity resting_heart_rate \
+    --source <source-id> --timezone America/Chicago
+```
+
+Baseline WHOOP recovery scores that have an absolute source time.
+
+```bash
+ath calculate baseline recovery --record-kind provider-score
+```
+
+Summarize Oura readiness by Oura's own assigned day.
+
+```bash
+ath calculate provider-period-summary readiness \
+    --record-kind provider-score --period-type oura_day_unspecified
+```
+
+## Details
+
+Named operations are summary, baseline, trend, coverage, compare-sources, correlation, workout-drift, and provider-period-summary. The provider-period operation requires --period-type and never turns that period into a calendar day.
+
+Record kinds are measurement, provider-score, provider-summary, and session-summary. Measurement is the default. Naming the kind keeps measurements, scores, and source-reported totals separate even when their names are similar.
+
+The result names its method, exact record revisions, exclusions, sources, date range, and timezone or provider period when one was used.
+
+Manual sources never enter these device calculations. Different sources, RMSSD and SDNN, temperature types, and distance types are never pooled.

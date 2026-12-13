@@ -1,0 +1,61 @@
+---
+title: "ath series"
+description: "Read a sample series back: one row per day, or the raw samples."
+keywords: ["ath series"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/series.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/series.mdx`. */}
+
+Read a sample series back: one row per day, or the raw samples.
+
+## Usage
+
+```bash
+ath series [options] <quantity>
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `quantity` | Yes | One of: heart_rate, hrv_beats, ecg_beats, hrv_sdnn, respiratory_rate, oxygen_saturation, steps, active_energy, distance_walking_running, distance_cycling, distance_swimming, running_speed, running_power, running_stride_length, running_vertical_oscillation, running_ground_contact_time, physical_effort, basal_energy, exercise_time, flights_climbed, walking_speed, walking_step_length, walking_asymmetry_percentage, time_in_daylight. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--from <time>` | Earliest day (YYYY-MM-DD) or exact UTC timestamp. |
+| `--to <time>` | Latest day (YYYY-MM-DD) or exact UTC timestamp. |
+| `--source <id>` | One source only, for when two measured the same thing — `ath stats` lists the ids. |
+| `--timezone <name>` | IANA timezone for calendar days; uses the athlete profile when omitted. |
+| `--limit <count>` | Maximum samples to read. Default: `10000`. |
+| `--raw` | Every sample, rather than one row per day. |
+| `--json` | Structured output, for an agent rather than a person. |
+| `--file <path>` | Read a file other than the one in this folder. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+One row per day.
+
+```bash
+ath series heart_rate
+```
+
+A window, and one device.
+
+```bash
+ath series hrv_beats --from 2026-08-01 --to 2026-08-31 --source whoop-1
+```
+
+Every sample, not a daily summary.
+
+```bash
+ath series heart_rate --raw --from 2026-08-14 --to 2026-08-14
+```
+
+## Details
+
+Calendar days use the timezone saved in the athlete profile. Pass a different one explicitly when needed: $ ath series heart_rate --from 2026-08-14 --to 2026-08-14 --timezone America/Denver
+
+Dense samples live in SQLite. This command reads them without replacing the provider summaries that may describe the same workout or night. `ath stats` lists which series exist.

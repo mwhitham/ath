@@ -1,0 +1,56 @@
+---
+title: "ath migrate"
+description: "Preview and apply a SQL schema migration after a verified backup."
+keywords: ["ath migrate"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/migrate.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/migrate.mdx`. */}
+
+Preview and apply a SQL schema migration after a verified backup.
+
+## Usage
+
+```bash
+ath migrate [options] [file]
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `file` | No | The database to migrate (default: the one in this folder). |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | Migrate a database other than the one in this folder. |
+| `--confirm-migration <database-id>` | Repeat the database ID exactly for non-interactive use. |
+| `-y, --yes` | Apply the preview after reviewing it. |
+| `--dry-run` | Show the preview and write nothing. |
+| `--json` | Structured preview; never confirms the migration. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Preview the SQL schema migration plan.
+
+```bash
+ath migrate
+```
+
+Apply after reviewing the preview.
+
+```bash
+ath migrate -y --confirm-migration <database-id>
+```
+
+Return the preview as JSON for an agent.
+
+```bash
+ath migrate --json
+```
+
+## Details
+
+Migration never runs silently. A verified SQLite backup is created before the first schema write. Non-interactive commands refuse an outdated database and point here.

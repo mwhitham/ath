@@ -1,0 +1,53 @@
+---
+title: "ath init"
+description: "Create a new athlete.ath.sqlite here, with the well-known benchmarks defined."
+keywords: ["ath init"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/init.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/init.mdx`. */}
+
+Create a new athlete.ath.sqlite here, with the well-known benchmarks defined.
+
+## Usage
+
+```bash
+ath init [options]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--name <name>` | Your name, so the file says whose it is. |
+| `--birth-year <year>` | Birth year, which some readings are read against. |
+| `--sex <sex>` | Male \| female, for the same reason. |
+| `--units <units>` | Metric \| imperial — display only; stored values are always metric. Default: `"metric"`. |
+| `--timezone <name>` | Default IANA timezone for calendar views, such as America/Chicago. |
+| `--file <path>` | Write somewhere other than the default name. Default: `"athlete.ath.sqlite"`. |
+| `-y, --yes` | Skip the questions and use the flags and defaults. |
+| `--empty` | Create no athlete records, for restoring a v1 package. |
+| `--no-skill` | Do not install the agent skill, even if an agent folder is here. |
+| `--json` | Structured output, for an agent rather than a person. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Answer three questions, then write the file.
+
+```bash
+ath init
+```
+
+Skip the questions.
+
+```bash
+ath init -y --name "Sam Reyes" --birth-year 1991 --sex female
+```
+
+## Details
+
+The file is created here, called athlete.ath.sqlite, with the well-known benchmarks already defined. Nothing leaves your machine.
+
+For a complete v1 package restore, create an empty destination: $ ath init -y --empty $ ath import ./saved-package $ ath import ./saved-package --yes
+
+The agent skill is written to .agents/skills, which Claude Code, Cursor, Codex, and Gemini CLI read, and into any of .claude, .cursor, .codex, .gemini, or .github already here. An agent in this folder then knows how to read and write the file. Pass --no-skill to skip that.

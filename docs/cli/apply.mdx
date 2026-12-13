@@ -1,0 +1,51 @@
+---
+title: "ath apply"
+description: "Run one calculation skill file on one record."
+keywords: ["ath apply"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/apply.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/apply.mdx`. */}
+
+Run one calculation skill file on one record.
+
+## Usage
+
+```bash
+ath apply [options] <calculation>
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `calculation` | Yes | Calculation file name, such as heart-rate-zones. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--record <id>` | The one record to use; a threshold method that reads a window of workouts takes none. |
+| `--set <name>=<value>` | A parameter of a threshold method, such as sport=cycling; pass once for each. Can be given more than once. |
+| `--save` | Preview the calculation_result this result would save. |
+| `-y, --yes` | With --save: save it. |
+| `--file <path>` | Read a database other than the one in this folder. |
+| `--json` | Structured result. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Run the shipped heart-rate zones calculation on one workout.
+
+```bash
+ath apply heart-rate-zones --record 018f6b2a-6c3a-7c2e-8f1a-6a0d9e2b7c31
+```
+
+Run the same calculation on a different device's record.
+
+```bash
+ath apply heart-rate-zones --record 018f6b2a-6c3a-7c2e-8f1a-6a0d9e2b7c32
+```
+
+## Details
+
+The calculation file lives in the skill folder. Edit that file to change the zones. The result names the file, the record, and the fields it read.

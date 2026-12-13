@@ -1,0 +1,88 @@
+---
+title: "ath key"
+description: "Save or show a gateway key — never stored in the athlete file."
+keywords: ["ath key", "ath key set", "ath key clear"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/key.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/key.mdx`. */}
+
+Save or show a gateway key — never stored in the athlete file.
+
+## Usage
+
+```bash
+ath key [options] [command]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Structured output, for an agent rather than a person. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Subcommands
+
+| Subcommand | What it does |
+| --- | --- |
+| [`ath key set`](#ath-key-set) | Save a Vercel or OpenRouter key in the OS password store. |
+| [`ath key clear`](#ath-key-clear) | Delete the saved gateway key from the password store. |
+
+## Examples
+
+Save a Vercel or OpenRouter key in the computer's password store.
+
+```bash
+ath key set vercel
+ath key set openrouter
+```
+
+See which gateway is saved, not the key itself.
+
+```bash
+ath key
+```
+
+Delete it.
+
+```bash
+ath key clear
+```
+
+## Details
+
+There is no Athletic Standard subscription. A key is only for calling a model from a bare terminal. Inside a harness you do not need one.
+
+The key never goes in the athlete file. Agents read that file. If the password store is missing, the command refuses. It will not write a plaintext file. A key already in AI_GATEWAY_API_KEY or OPENROUTER_API_KEY still works, for scripts.
+
+## ath key set
+
+Save a Vercel or OpenRouter key in the OS password store.
+
+### Usage
+
+```bash
+ath key set [options] <gateway>
+```
+
+### Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `gateway` | Yes | Vercel or openrouter. |
+
+## ath key clear
+
+Delete the saved gateway key from the password store.
+
+### Usage
+
+```bash
+ath key clear [options] [gateway]
+```
+
+### Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `gateway` | No | Vercel or openrouter; leave off to clear both. |

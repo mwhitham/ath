@@ -1,0 +1,112 @@
+---
+title: "ath sync"
+description: "Pull a provider on a schedule with this computer's scheduler; off until you switch it on."
+keywords: ["ath sync", "ath sync on", "ath sync off", "ath sync status"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/sync.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/sync.mdx`. */}
+
+Pull a provider on a schedule with this computer's scheduler; off until you switch it on.
+
+## Usage
+
+```bash
+ath sync [options] [command]
+```
+
+## Subcommands
+
+| Subcommand | What it does |
+| --- | --- |
+| [`ath sync on`](#ath-sync-on) | After you confirm, pull a provider into this database every 6 hours. |
+| [`ath sync off`](#ath-sync-off) | Remove every scheduled pull of a provider from this computer. |
+| [`ath sync status`](#ath-sync-status) | List every scheduled pull on this computer, each with its off switch. |
+
+## Examples
+
+Pull Polar into this folder's database every 6 hours, after you confirm.
+
+```bash
+ath sync on polar
+```
+
+See every scheduled pull on this computer, each with its off switch.
+
+```bash
+ath sync status
+```
+
+Switch Polar's scheduled pulls off.
+
+```bash
+ath sync off polar
+```
+
+## Details
+
+Scheduled pulls are off until you switch them on, one provider at a time. Nothing else switches them on: not ath connect, not ath pull, not an import. They run through this computer's own scheduler (launchd, a systemd user timer, or Task Scheduler), where you can also see and remove them. They are refused while a sync service fetches the same provider for this record.
+
+## ath sync on
+
+After you confirm, pull a provider into this database every 6 hours.
+
+### Usage
+
+```bash
+ath sync on [options] <provider>
+```
+
+### Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `provider` | Yes | Garmin, polar, whoop, withings, ultrahuman, or google. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | A database other than the one in this folder. |
+| `-y, --yes` | Switch it on without asking, after reading what it does. |
+| `--json` | Structured output. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath sync off
+
+Remove every scheduled pull of a provider from this computer.
+
+### Usage
+
+```bash
+ath sync off [options] <provider>
+```
+
+### Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `provider` | Yes | Garmin, polar, whoop, withings, ultrahuman, or google. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Structured output. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath sync status
+
+List every scheduled pull on this computer, each with its off switch.
+
+### Usage
+
+```bash
+ath sync status [options]
+```
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Structured output. |
+| `-h, --help` | Show this help in the terminal. |

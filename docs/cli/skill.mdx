@@ -1,0 +1,85 @@
+---
+title: "ath skill"
+description: "Where the agent skill is installed, and whether each copy is current."
+keywords: ["ath skill", "ath skill install"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/skill.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/skill.mdx`. */}
+
+Where the agent skill is installed, and whether each copy is current.
+
+## Usage
+
+```bash
+ath skill [options] [command]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Structured output, for an agent rather than a person. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Subcommands
+
+| Subcommand | What it does |
+| --- | --- |
+| [`ath skill install`](#ath-skill-install) | Copy the skill into .agents/skills and every harness folder here. |
+
+## Examples
+
+Where the skills are installed.
+
+```bash
+ath skill
+```
+
+Upgrade ath. An older tool skill is replaced, and an unedited calculation skill is updated.
+
+```bash
+ath --update
+```
+
+Add skill files that are not already here, replace an older tool skill, and update an unedited calculation skill.
+
+```bash
+ath skill install
+```
+
+Install a coaching skill, which is installed only when named.
+
+```bash
+ath skill install hyrox
+```
+
+## Details
+
+A skill is a folder an agent reads. The tool skill teaches the file and the commands. Each calculation skill runs one calculation. A coaching skill plans and reviews training for one sport; it is installed only when you name it.
+
+ath init writes the tool and calculation skills to .agents/skills and into any harness folder already here. An older copy of the tool skill or a coaching skill is replaced, so the agent does not keep reading old instructions. A calculation skill you never edited is updated to the shipped method. One you edited is kept, and ath skill marks it edited.
+
+Mapping files are copied into .agents/mappings when that copy is missing. An installed mapping file is not replaced.
+
+## ath skill install
+
+Copy the skill into .agents/skills and every harness folder here.
+
+### Usage
+
+```bash
+ath skill install [options] [name...]
+```
+
+### Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `name...` | No | Install only these skills, such as a coaching skill: crossfit or hyrox. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Structured output, for an agent rather than a person. |
+| `-h, --help` | Show this help in the terminal. |

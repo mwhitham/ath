@@ -1,0 +1,74 @@
+---
+title: "The ath command"
+description: "Every ath command, grouped by task, with what each one does and a link to its page."
+keywords: ["ath command", "command line", "CLI reference"]
+---
+
+{/* Generated from `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/index.mdx`. */}
+
+Athletic Standard — an open, local-first format for training and recovery data that keeps measured signals apart from self-reported ones.
+
+## Usage
+
+```bash
+ath [options] [command]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `-V, --version` | Output the version number. |
+| `--update` | Install the latest ath with the tool that installed it, replace an older tool skill, and add skill files that are not already here. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Set up
+
+| Command | What it does |
+| --- | --- |
+| [`ath init`](/cli/init) | Create a new athlete.ath.sqlite here, with the well-known benchmarks defined. |
+| [`ath skill`](/cli/skill) | Where the agent skill is installed, and whether each copy is current. |
+| [`ath migrate`](/cli/migrate) | Preview and apply a SQL schema migration after a verified backup. |
+| [`ath repair`](/cli/repair) | Repair typed-table JSON bytes left by npm 1.0.0 provider imports. |
+| [`ath key`](/cli/key) | Save or show a gateway key — never stored in the athlete file. |
+| [`ath models`](/cli/models) | List live text models that can reason, or save your usual one. |
+
+## Get your data in
+
+| Command | What it does |
+| --- | --- |
+| [`ath import`](/cli/import) | Preview and import a package or an Apple Health, WHOOP, Oura, Garmin, or Strava export. |
+| [`ath conflicts`](/cli/conflicts) | Review and resolve the temporary conflicts from a package import. |
+| [`ath export`](/cli/export) | Write a complete deterministic Athletic Standard JSON package. |
+| [`ath host`](/cli/host) | Keep a local copy of a record on a host, and work on it offline. |
+| [`ath log`](/cli/log) | Write one plain-text record or one validated structured batch. |
+| [`ath link`](/cli/link) | Attach a benchmark result to the workout session it happened in. |
+| [`ath correct`](/cli/correct) | Replace one record's complete data and retain its prior revision. |
+| [`ath delete`](/cli/delete) | Hide one current record while retaining its complete history. |
+| [`ath erase`](/cli/erase) | Permanently remove one record and every record that depends on it. |
+| [`ath connect`](/cli/connect) | Sign in to a provider with your own developer app or key, or list who syncs. |
+| [`ath disconnect`](/cli/disconnect) | Cancel a provider login at the provider, then delete it here; your records stay. |
+| [`ath pull`](/cli/pull) | Get new data from a provider you connected; shows a preview, then writes with --yes. |
+| [`ath sync`](/cli/sync) | Pull a provider on a schedule with this computer's scheduler; off until you switch it on. |
+
+## Read your data
+
+| Command | What it does |
+| --- | --- |
+| [`ath check`](/cli/check) | Make sure the file still obeys every rule of the format. |
+| [`ath apply`](/cli/apply) | Run one calculation skill file on one record. |
+| [`ath calculate`](/cli/calculate) | Run a named calculation without writing athlete data. |
+| [`ath series`](/cli/series) | Read a sample series back: one row per day, or the raw samples. |
+| [`ath recordings`](/cli/recordings) | Read a device recording's readings, or one quantity across recordings in a time range. |
+| [`ath stats`](/cli/stats) | What is in the file: counts, date ranges, sources, and baselines. |
+| [`ath records`](/cli/records) | Find stable record IDs, inspect one record, and read its revision history. |
+| [`ath lookup`](/cli/lookup) | Look up a reference to a record: available, changed since, deleted, erased, not found, or another database. |
+
+## Predict and grade
+
+| Command | What it does |
+| --- | --- |
+| [`ath predict`](/cli/predict) | Predict a benchmark — needs a model in a bare terminal; --json is evidence. |
+| [`ath backtest`](/cli/backtest) | Replay history with one or more models — writes a report, not the athlete file. |
+| [`ath share`](/cli/share) | Not built yet — names the latest backtest report. |
+| [`ath grade`](/cli/grade) | Grade an existing prediction against an existing benchmark result. |

@@ -1,0 +1,63 @@
+---
+title: "ath predict"
+description: "Predict a benchmark — needs a model in a bare terminal; --json is evidence."
+keywords: ["ath predict"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/predict.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/predict.mdx`. */}
+
+Predict a benchmark — needs a model in a bare terminal; --json is evidence.
+
+## Usage
+
+```bash
+ath predict [options] <benchmark>
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `benchmark` | Yes | The benchmark to predict, e.g. `fran`. See them all with `ath stats`. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--model <name>` | The model for this run. See them with `ath models`. |
+| `--gateway <name>` | Vercel or openrouter, when both keys are available. |
+| `--as-of <time>` | Historical day (YYYY-MM-DD) or exact UTC timestamp. |
+| `--timezone <name>` | IANA timezone when --as-of is a calendar day. |
+| `--file <path>` | Read a file other than the one in this folder. |
+| `-y, --yes` | Write the prediction without asking. |
+| `--dry-run` | Show the prediction, and write nothing. |
+| `--json` | Evidence for a harness, not a prediction. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Predict Fran. Needs a gateway key in a bare terminal.
+
+```bash
+ath models
+ath predict fran --model qwen/qwen3-235b-a22b
+```
+
+Save a usual model, then predict without naming it.
+
+```bash
+ath models --default openai/gpt-oss-120b
+ath predict fran
+```
+
+Evidence for a harness, not a prediction. No key needed.
+
+```bash
+ath predict fran --json
+```
+
+## Details
+
+A prediction needs a model. In Claude Code, Cursor, or Codex the model is already there: pull evidence with --json, reason, write with `ath log`. In a bare terminal this command calls the model you chose, prints the number, and asks once before writing.
+
+--as-of hides everything after that day and does not write. Replaying the past is `ath backtest`.

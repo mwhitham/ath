@@ -1,0 +1,47 @@
+---
+title: "ath lookup"
+description: "Look up a reference to a record: available, changed since, deleted, erased, not found, or another database."
+keywords: ["ath lookup"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/lookup.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/lookup.mdx`. */}
+
+Look up a reference to a record: available, changed since, deleted, erased, not found, or another database.
+
+## Usage
+
+```bash
+ath lookup [options] <reference>
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `reference` | Yes | Athleticstandard:&lt;database_id&gt;/&lt;record_id&gt;@&lt;revision&gt;, or a record ID in this database, with @&lt;revision&gt; if wanted. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Structured output, for an agent rather than a person. |
+| `--file <path>` | Read a file other than the one in this folder. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+The reference to a record's current revision, and whether it is available.
+
+```bash
+ath lookup 01890f3e-e7d3-7cc0-88c8-000000000024
+```
+
+A reference someone else wrote, such as one in a coach's note.
+
+```bash
+ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000024@1
+```
+
+## Details
+
+A reference names a database, a record, and a revision. The answer is available, changed since, deleted, erased, not found, or another database. Nothing checks a reference that crosses databases, so look it up before you rely on it.

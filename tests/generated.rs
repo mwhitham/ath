@@ -149,6 +149,31 @@ fn the_skill_command_reference_matches_the_commands() {
 }
 
 #[test]
+fn the_command_pages_match_the_commands() {
+    use athleticstandard::cli::pages::{command_pages, NOTES_FOLDER, PAGES_FOLDER};
+    let notes = |name: &str| repository().join(NOTES_FOLDER).join(format!("{name}.mdx")).is_file();
+    let pages = command_pages(&notes);
+    for page in &pages {
+        check_text(&page.path, &page.text);
+    }
+    let expected: Vec<String> = pages.iter().map(|page| page.path.clone()).collect();
+    let folder = repository().join(PAGES_FOLDER);
+    for entry in fs::read_dir(&folder).unwrap() {
+        let relative = format!("{PAGES_FOLDER}/{}", entry.unwrap().file_name().to_string_lossy());
+        if expected.contains(&relative) {
+            continue;
+        }
+        if writing() {
+            fs::remove_file(repository().join(&relative)).unwrap();
+        } else {
+            panic!(
+                "{relative} is not a command page any more. Run `ATH_WRITE_GENERATED=1 cargo test --test generated`."
+            );
+        }
+    }
+}
+
+#[test]
 fn the_skill_lists_every_top_level_command() {
     let skill = fs::read_to_string(repository().join("skills/athletic-standard/SKILL.md")).unwrap();
     for command in cli::spec::find(&[]).unwrap().subcommands {

@@ -1,0 +1,43 @@
+---
+title: "ath models"
+description: "List live text models that can reason, or save your usual one."
+keywords: ["ath models"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/models.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/models.mdx`. */}
+
+List live text models that can reason, or save your usual one.
+
+## Usage
+
+```bash
+ath models [options]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--default <name>` | Save this model in athlete.ath.model next to the database, for the next predict. |
+| `--gateway <name>` | Vercel or openrouter, when both keys are available. |
+| `--file <path>` | The athlete file whose default to save. |
+| `--json` | Structured output, for an agent rather than a person. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Every live text model that can reason, including open weights.
+
+```bash
+ath models
+```
+
+Save your usual model in athlete.ath.model next to athlete.ath.sqlite.
+
+```bash
+ath models --default openai/gpt-oss-120b
+```
+
+## Details
+
+Needs a gateway key. The list is fetched each time, so a new open-weight model appears without a new ath. Image, audio, and embedding models are out. We do not pick a favourite lab for you.

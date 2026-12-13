@@ -1,0 +1,51 @@
+---
+title: "ath export"
+description: "Write a complete deterministic Athletic Standard JSON package."
+keywords: ["ath export"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/export.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/export.mdx`. */}
+
+Write a complete deterministic Athletic Standard JSON package.
+
+## Usage
+
+```bash
+ath export [options] <directory>
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `directory` | Yes | New directory to create for the package. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--exported-at <timestamp>` | Include this exact UTC export time in the manifest. |
+| `--share <access file>` | Write a shared copy with only what this access description allows. |
+| `--file <path>` | Export a database other than the one in this folder. |
+| `--json` | Structured command result. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Write a complete portable package.
+
+```bash
+ath export ./athlete-backup
+```
+
+Return the command result as JSON.
+
+```bash
+ath export ./athlete-backup --json
+```
+
+## Details
+
+SQLite remains the live record. The exported JSON package is a snapshot and does not stay synchronized. The package includes complete current records, retained revisions, deletions, dense samples, and permitted attachments. The manifest is written last.
+
+The export has no time by default, so two exports of the same database revision are byte-identical. Supply a fixed --exported-at only when a manifest time is needed.

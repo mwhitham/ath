@@ -1,0 +1,50 @@
+---
+title: "ath check"
+description: "Make sure the file still obeys every rule of the format."
+keywords: ["ath check"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/check.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/check.mdx`. */}
+
+Make sure the file still obeys every rule of the format.
+
+## Usage
+
+```bash
+ath check [options] [file]
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `file` | No | The file to check (default: the one in this folder). |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | Check a database other than the one in this folder. |
+| `--validate-export` | Also build and validate a temporary complete JSON package. |
+| `--json` | Structured output, for an agent rather than a person. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Check the file in this folder.
+
+```bash
+ath check
+```
+
+Check one somewhere else.
+
+```bash
+ath check ~/training/athlete.ath.sqlite
+```
+
+## Details
+
+An error means the database breaks a rule of the format and says which rule. A warning means something is worth knowing but the database is still valid. The check covers SQLite integrity, schema versions, foreign keys, domain rules, record relationships, revision chains, session ordering, and attachments.
+
+Also build and validate a temporary complete JSON package: $ ath check --validate-export

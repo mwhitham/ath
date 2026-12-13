@@ -1,0 +1,83 @@
+---
+title: "ath log"
+description: "Write one plain-text record or one validated structured batch."
+keywords: ["ath log"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/log.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/log.mdx`. */}
+
+Write one plain-text record or one validated structured batch.
+
+## Usage
+
+```bash
+ath log [options] [entry...]
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `entry...` | No | The entry, unquoted. Leave it off to paste one, ending with Ctrl-D. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--benchmark <name>` | Name the workout yourself, instead of naming it after the day. |
+| `--at <timestamp>` | Exact UTC event time with milliseconds; defaults to now. |
+| `--agent <name>` | Name the agent making a structured write. |
+| `--answer <question>=<answer>` | Answer a follow-up question from the preview; pass once for each. Can be given more than once. |
+| `--assume <question>=<answer>` | An agent's assumption for an assumable question, only when the athlete chose ask_none. Can be given more than once. |
+| `--attachment <path>` | Attach a PNG, JPEG, WebP, or PDF; pass more than once for several files. Can be given more than once. |
+| `--file <path>` | Write to a file other than the one in this folder. |
+| `-y, --yes` | Write it without asking — for scripts, and when you are sure. |
+| `--dry-run` | Show what would be written, and write nothing. |
+| `--json` | Structured preview for an agent; never confirms the write. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+A note, taken exactly as typed. No quotes needed.
+
+```bash
+ath log slept badly, about 5 hours
+```
+
+A manual measurement. Name RMSSD or SDNN rather than saying only HRV.
+
+```bash
+ath log RMSSD 61 ms
+```
+
+How something felt, with a rating.
+
+```bash
+ath log sore quads 4/5
+```
+
+A benchmark result.
+
+```bash
+ath log Fran in 4:41 rx
+```
+
+A photo attached to one athlete report.
+
+```bash
+ath log Meal photo --attachment ./receipt.png
+```
+
+A structured record from an agent. Run `ath log`, paste one record object or an array, and press Ctrl-D.
+
+```bash
+ath log
+{"record_type":"goal","data":{"authorship":{...},"title":"Fran under 4:30"}}
+^D
+```
+
+## Details
+
+Plain text creates one record. A structured JSON array creates one validated batch. The preview shows every stable ID and complete record before one transaction writes anything. `--json` returns that preview and never confirms a write. Pass `--yes` only after approval.
+
+--attachment accepts PNG, JPEG, WebP, or PDF files up to 25 MiB. Pass it more than once for several files. Exactly one athlete report or nutrition entry in the batch owns them. No file is copied during a JSON preview.

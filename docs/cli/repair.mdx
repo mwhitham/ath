@@ -1,0 +1,57 @@
+---
+title: "ath repair"
+description: "Repair typed-table JSON bytes left by npm 1.0.0 provider imports."
+keywords: ["ath repair"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/repair.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/repair.mdx`. */}
+
+Repair typed-table JSON bytes left by npm 1.0.0 provider imports.
+
+## Usage
+
+```bash
+ath repair [options] [file]
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `file` | No | The database to repair (default: the one in this folder). |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | Repair a database other than the one in this folder. |
+| `-y, --yes` | Apply the repair after reviewing the preview. |
+| `--from-revision` | Copy typed-table JSON from the current revision when bytes disagree in meaning. |
+| `--confirm-revision-align <database-id>` | Repeat the database ID exactly when using --from-revision. |
+| `--dry-run` | Show how many records would change and write nothing. |
+| `--json` | Structured preview only. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Preview provider-encoding repair candidates.
+
+```bash
+ath repair
+```
+
+Apply key-order-only repair after npm 1.0.0 provider imports.
+
+```bash
+ath repair -y
+```
+
+Rebuild typed tables from the current revision when direct SQL changed values.
+
+```bash
+ath repair -y --from-revision --confirm-revision-align <database-id>
+```
+
+## Details
+
+Each confirmed repair creates a new verified SQLite backup. Failed attempts leave that backup on disk for restore; retry creates another backup.

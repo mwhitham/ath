@@ -1,0 +1,47 @@
+---
+title: "ath backtest"
+description: "Replay history with one or more models — writes a report, not the athlete file."
+keywords: ["ath backtest"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/backtest.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/backtest.mdx`. */}
+
+Replay history with one or more models — writes a report, not the athlete file.
+
+## Usage
+
+```bash
+ath backtest [options]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `-m, --model <name>` | A model to run; pass more than once to compare. Can be given more than once. |
+| `--all` | Run every live text model that can reason, after showing the count. |
+| `--gateway <name>` | Vercel or openrouter, when both keys are available. |
+| `--file <path>` | Read a file other than the one in this folder. |
+| `-y, --yes` | Do not ask before a long --all run. |
+| `--json` | Structured output, for an agent rather than a person. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Replay history with the models you name.
+
+```bash
+ath backtest --model qwen/qwen3-235b-a22b --model openai/gpt-oss-120b
+```
+
+Every live text model that can reason, after showing the count.
+
+```bash
+ath backtest --all
+```
+
+## Details
+
+A prediction needs a model, so a key is required. No key → refuse. In a harness, daily predictions use the harness model; this command is for comparing models on a history you already have.
+
+A result is replayed only when an earlier result on the same benchmark exists. Evidence is as of the day before. The athlete file is not written. The report's summary is the later share payload.

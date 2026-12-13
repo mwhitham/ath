@@ -1,0 +1,103 @@
+---
+title: "ath conflicts"
+description: "Review and resolve the temporary conflicts from a package import."
+keywords: ["ath conflicts", "ath conflicts show", "ath conflicts resolve"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/conflicts.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/conflicts.mdx`. */}
+
+Review and resolve the temporary conflicts from a package import.
+
+## Usage
+
+```bash
+ath conflicts [options] [command]
+```
+
+## Subcommands
+
+| Subcommand | What it does |
+| --- | --- |
+| [`ath conflicts show`](#ath-conflicts-show) | Show complete local and imported values from the current conflict preview. |
+| [`ath conflicts resolve`](#ath-conflicts-resolve) | Choose the local, imported, or a corrected value for one conflict. |
+
+## Examples
+
+Show complete local and imported values for every current conflict.
+
+```bash
+ath conflicts show
+```
+
+Keep the local record.
+
+```bash
+ath conflicts resolve <record-id> --choice local
+```
+
+Accept the imported record as a new local revision.
+
+```bash
+ath conflicts resolve <record-id> --choice imported
+```
+
+Supply a complete corrected data object as a new local revision.
+
+```bash
+ath conflicts resolve <record-id> --choice corrected \
+    --data '{"...":"..."}'
+```
+
+## Details
+
+These commands change only a temporary conflict file. They do not change athlete data. After every conflict has a choice, rerun the exact package import with --yes. A changed package or database makes every saved choice stale.
+
+## ath conflicts show
+
+Show complete local and imported values from the current conflict preview.
+
+### Usage
+
+```bash
+ath conflicts show [options] [record-id]
+```
+
+### Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `record-id` | No | Show one conflicting stable record ID. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | Read conflicts for a database other than the one in this folder. |
+| `--json` | Structured output. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath conflicts resolve
+
+Choose the local, imported, or a corrected value for one conflict.
+
+### Usage
+
+```bash
+ath conflicts resolve [options] <record-id>
+```
+
+### Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `record-id` | Yes | Conflicting stable record ID. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--choice <choice>` | Local, imported, or corrected. Required. |
+| `--data <json>` | Complete corrected data object; required with corrected. |
+| `--file <path>` | Resolve conflicts for a database other than the one in this folder. |
+| `--json` | Structured output. |
+| `-h, --help` | Show this help in the terminal. |

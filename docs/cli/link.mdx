@@ -1,0 +1,58 @@
+---
+title: "ath link"
+description: "Attach a benchmark result to the workout session it happened in."
+keywords: ["ath link"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/link.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/link.mdx`. */}
+
+Attach a benchmark result to the workout session it happened in.
+
+## Usage
+
+```bash
+ath link [options] <result-id> <session-id>
+```
+
+## Arguments
+
+| Argument | Required | What it is |
+| --- | --- | --- |
+| `result-id` | Yes | Stable benchmark-result record ID. |
+| `session-id` | Yes | Stable workout-session record ID. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--revision <number>` | Current result revision from the preview. Required. |
+| `--file <path>` | Change a database other than the one in this folder. |
+| `-y, --yes` | Write without asking after reviewing the preview. |
+| `--dry-run` | Show what would change and write nothing. |
+| `--json` | Structured preview; never confirms the write. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Find the stable IDs and current result revision.
+
+```bash
+ath records list --type benchmark_result
+ath records list --type workout_session
+```
+
+Preview the link.
+
+```bash
+ath link <result-id> <session-id> --revision 1 --json
+```
+
+Write it after review.
+
+```bash
+ath link <result-id> <session-id> --revision 1 --yes
+```
+
+## Details
+
+The benchmark result owns this link. Linking creates a new revision of that result. A stale --revision is refused rather than overwriting a correction made after the preview.
