@@ -1,6 +1,7 @@
 # v3.2.1 decisions
 
-Decisions continue after D363 in [v3.2.0](../v3.2.0/decisions.md).
+Decisions continue after D363 in [v3.2.0](../v3.2.0/decisions.md). The plan is
+[spec.md](spec.md).
 
 D364 and D365 were first written in the 3.2.0 folder, on the branch that rebuilt the
 docs. 3.2.0 was already released, so they moved here with their study before that
@@ -106,3 +107,111 @@ Rejected alternatives:
 - Keep publishing the research studies with their decision numbers and appendix links.
   Rejected because a reader cannot follow them. The studies stay on the site, cleaned
   up, with their sources listed at the end.
+
+## D366. A patch release changes the software version only
+
+Version 3.2.1 is a patch under
+[D290](../v3.0.0/decisions.md#d290-version-300-under-a-clearer-version-rule). It fixes
+how the Android library is packaged (D367) and changes no record, command, or
+calculation. A patch release changes the software version only. The record format
+version, the SQL schema step, and every database stay as they are. This refines
+[D152](../v2.0.0/decisions.md#d152-one-software-version-200) for patches. After a minor
+or major release, the program, the record, and the database still share one version.
+After a patch, the program's version is the higher one.
+
+The code keeps the two versions as two named constants in
+`core/src/model/package.rs`, so no code has to guess which one a number means:
+
+- `SOFTWARE_VERSION` names the program or a package. It is the crates' version, 3.2.1.
+- `ATHLETIC_STANDARD_VERSION` names the data. It stays 3.2.0.
+
+A test fails when the two differ in their major or minor number, or when the record
+format version is the higher one. Another test fails when a crate, a Gradle file, or
+the npm package names a different software version.
+
+These report the software version, 3.2.1, because they name a program or a package:
+
+- `ath --version`, `ath-host --version`, and the version `ath --update` compares with
+  the latest release.
+- `version` in `packages/npm/package.json`, which the release workflows read to name
+  the tag, and `ATH_PACKAGE_VERSION` in the npm package.
+- `libraryVersion()` in the Swift and Kotlin library, which
+  `release-mobile-packages.yml` compares with the tag.
+- The version of every crate, of `mobile/android/gradle.properties`, and of the example
+  app's copy. So do the Maven coordinate, the XCFramework zip, the release archives,
+  and `version` in `android-report.json` and `apple-report.json`.
+- `software_version`, new in the answer to the WebAssembly `version` request, and
+  `SOFTWARE_VERSION`, new in the npm package's generated native constants.
+- `tool_version` and `agent_version` in the author of a record that `ath` writes,
+  because they name the program that wrote it. A host already asks a service for its
+  own program version in `tool_version`.
+
+These keep the record format version, 3.2.0, because they name the data:
+
+- `athleticstandard_version` in new databases, exported packages, shared copies,
+  recording files, and backtest reports, and in the database information the phone
+  library returns.
+- `athleticstandard_version` in the WebAssembly `version` answer, and
+  `ATHLETIC_STANDARD_VERSION` in the npm package.
+- `athleticstandard_version` in a host's `/v1/capabilities`, and the folder of the host
+  API description.
+- `schema/3.2.0/`, `SPEC.md`, and the SQL migrations. There is no step 11.
+- Each skill's `version` and the version it expects. A skill describes the record and
+  the commands, and a patch changes neither.
+
+A 3.2.0 database opens in 3.2.1 with no upgrade, because it already has the version and
+the SQL step that 3.2.1 writes. A database that 3.2.1 creates opens in 3.2.0 for the
+same reason.
+
+A patch release gets its own build-history folder, named for its software version,
+such as `v3.2.1/`. The folder of the record format it keeps, `v3.2.0/`, describes a
+released version, and the patch has its own decisions and progress. This replaces
+[D144](../v1.0.0/decisions.md#d144-npm-package-version-and-format-version-use-different-folder-names)
+for patch releases.
+
+Rejected alternatives:
+
+- A migration step 11 that only records 3.2.1. Rejected because every record would
+  need `ath migrate`, and a 3.2.0 app could no longer open a record that 3.2.1 had
+  upgraded. The release changes no data, so no database should change.
+- One constant, with each place comparing only the major and minor numbers. Rejected
+  because every place would have to know which number it means, and a later change
+  could mix them up without a failing test.
+- Skills named for the software version. Rejected because `ath skill install` would
+  replace each installed tool skill with the same text, and every calculation skill
+  file would change for a release that changes no method.
+
+## D367. The Android POM names its developers, and a branch run checks it
+
+The POM of `ai.athleticstandard:athleticstandard` names one developer. The POM is the
+file that describes the library to Maven. The developer's name is
+`ATH.FIT contributors`, and its ID and address are the repository owner's GitHub
+account. It has no email address. The Maven name does not change.
+
+`mobile/scripts/stage-android.sh` reads the POM as XML right after Gradle writes it,
+beside the JNA check. It fails when the POM lacks a field Maven Central requires:
+
+- a name, a description, and an address (`url`);
+- at least one license, with a name;
+- at least one developer, with a name;
+- an `scm` section, with an address.
+
+`validate.yml` runs the script on every branch run of the release workflow, so a
+missing field fails before a release.
+
+3.2.0 was released without its Android library, because no Maven Central credential
+was set. D332 lets a missing credential block only publication. When the upload ran
+later with a credential, Maven Central refused it with one error: "Developers
+information is missing". The archive, the signatures, and the checksums passed. No
+check read the POM's descriptive fields before a release, so the error showed up only
+after one.
+
+Rejected alternatives:
+
+- Check the POM only in the release job, before the upload. Rejected because the
+  release has tagged its commit by then, and the fix would need a new version anyway.
+- Publish the fixed library as 3.2.0. Rejected because the 3.2.0 tag names a commit
+  whose POM has no developers, and a release publishes only what its tagged commit
+  built and tested (D332).
+- An email address on the developer. Rejected because the POM already names the
+  repository, which is where the project is reached.
