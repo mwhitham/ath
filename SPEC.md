@@ -1485,7 +1485,7 @@ source. They do not replace the samples that support another question.
 From 3.2.0, every part of a record belongs to a data category (D339, D340). The
 categories, their default sharing levels, and where each field, quantity, report
 type, summary name, score name, and supplied-field key belongs are listed in
-[`docs/data-categories.md`](docs/data-categories.md), which is generated from
+[`docs/reference/format/data-categories.mdx`](docs/reference/format/data-categories.mdx), which is generated from
 `core/src/access/`. The owner always sees the whole record. A coach, an app, or a
 service sees only what one filter in the core allows:
 

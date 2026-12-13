@@ -21,10 +21,20 @@
 //!   written by hand.
 //! - `examples/demo-athlete/`: the demo database and its attachment, from
 //!   `tests/demo_support/history.json`.
-//! - `docs/data-categories.md`: the data categories and the classification
-//!   table, from `core/src/access/` (D340).
-//! - `docs/sync.md`: which providers sync and why not, from the provider
-//!   table in `connect/src/providers.rs` (D353).
+//! - The pages of the docs site (D365), each MDX with frontmatter:
+//!   - `docs/cli/*.mdx`: one page per command, from the command table.
+//!   - `docs/reference/skills/*.mdx`: one page per calculation skill, from its
+//!     `SKILL.md`, and an overview grouped as `skills.sh.json` groups them.
+//!   - `docs/reference/format/record-types.mdx`: every record type and field,
+//!     from the record model in `core/src/model/`.
+//!   - `docs/reference/format/data-categories.mdx`: the data categories and
+//!     the classification table, from `core/src/access/` (D340).
+//!   - `docs/reference/providers/sync.mdx`: which providers sync and why not,
+//!     from the provider table in `connect/src/providers.rs` (D353).
+//!
+//! The host program's own `host/tests/generated.rs` writes the host API
+//! description, `schema/<version>/host-api.json`, and its copy for the docs
+//! site, `docs/api/host-api.json`.
 //!
 //! Generators never write a published historical schema, the SQL migrations
 //! or contract in `spec/sql/`, or a fixture under `tests/fixtures/`.
@@ -134,12 +144,36 @@ fn the_npm_protocol_module_matches_the_operation_definitions() {
 
 #[test]
 fn the_data_categories_page_matches_the_classification() {
-    check_text("docs/data-categories.md", &athleticstandard::access::categories_page());
+    use athleticstandard::access::{categories_page, DATA_CATEGORIES_PAGE};
+    check_text(DATA_CATEGORIES_PAGE, &categories_page());
 }
 
 #[test]
 fn the_sync_page_matches_the_provider_table() {
-    check_text("docs/sync.md", &athleticstandard_connect::sync_table::page());
+    use athleticstandard_connect::sync_table::{page, SYNC_PAGE};
+    check_text(SYNC_PAGE, &page());
+}
+
+#[test]
+fn the_record_types_page_matches_the_model() {
+    use athleticstandard::model::page::{record_types_page, RECORD_TYPES_PAGE};
+    check_text(RECORD_TYPES_PAGE, &record_types_page());
+}
+
+#[test]
+fn the_skill_pages_match_the_calculation_skills() {
+    use athleticstandard::assets::skill_pages::{
+        groups_from_skills_sh, leftover_decision_numbers, skill_pages, PAGES_FOLDER,
+    };
+    let groups = groups_from_skills_sh(&fs::read_to_string(repository().join("skills.sh.json")).unwrap()).unwrap();
+    let pages = skill_pages(&groups);
+    let leftover = leftover_decision_numbers(&pages);
+    assert!(
+        leftover.is_empty(),
+        "decision numbers the skill pages cannot remove: {leftover:?}. \
+         Readers cannot follow them; reword the SKILL.md or teach `mdx::without_decision_numbers` the new form."
+    );
+    check_pages(PAGES_FOLDER, &pages);
 }
 
 #[test]
@@ -152,24 +186,57 @@ fn the_skill_command_reference_matches_the_commands() {
 fn the_command_pages_match_the_commands() {
     use athleticstandard::cli::pages::{command_pages, NOTES_FOLDER, PAGES_FOLDER};
     let notes = |name: &str| repository().join(NOTES_FOLDER).join(format!("{name}.mdx")).is_file();
-    let pages = command_pages(&notes);
-    for page in &pages {
+    check_pages(PAGES_FOLDER, &command_pages(&notes));
+}
+
+/// Check or write every page of a generated folder, and remove any other file
+/// in it: a page whose source is gone is stale.
+fn check_pages(folder: &str, pages: &[athleticstandard::mdx::Page]) {
+    for page in pages {
+        assert!(page.path.starts_with(&format!("{folder}/")), "{} is outside {folder}", page.path);
         check_text(&page.path, &page.text);
     }
-    let expected: Vec<String> = pages.iter().map(|page| page.path.clone()).collect();
-    let folder = repository().join(PAGES_FOLDER);
-    for entry in fs::read_dir(&folder).unwrap() {
-        let relative = format!("{PAGES_FOLDER}/{}", entry.unwrap().file_name().to_string_lossy());
-        if expected.contains(&relative) {
+    let expected: Vec<&str> = pages.iter().map(|page| page.path.as_str()).collect();
+    for entry in fs::read_dir(repository().join(folder)).unwrap() {
+        let relative = format!("{folder}/{}", entry.unwrap().file_name().to_string_lossy());
+        if expected.contains(&relative.as_str()) {
             continue;
         }
         if writing() {
             fs::remove_file(repository().join(&relative)).unwrap();
         } else {
             panic!(
-                "{relative} is not a command page any more. Run `ATH_WRITE_GENERATED=1 cargo test --test generated`."
+                "{relative} is not a generated page any more. Run `ATH_WRITE_GENERATED=1 cargo test --test generated`."
             );
         }
+    }
+}
+
+#[test]
+fn every_generated_page_has_a_short_description() {
+    use athleticstandard::mdx::DESCRIPTION_LIMIT;
+    let mut pages: Vec<String> = vec![
+        athleticstandard::access::categories_page(),
+        athleticstandard_connect::sync_table::page(),
+        athleticstandard::model::page::record_types_page(),
+    ];
+    let groups = athleticstandard::assets::skill_pages::groups_from_skills_sh(
+        &fs::read_to_string(repository().join("skills.sh.json")).unwrap(),
+    )
+    .unwrap();
+    pages.extend(athleticstandard::assets::skill_pages::skill_pages(&groups).into_iter().map(|page| page.text));
+    pages.extend(athleticstandard::cli::pages::command_pages(&|_| false).into_iter().map(|page| page.text));
+    for text in pages {
+        let title = text.lines().nth(1).unwrap_or_default();
+        assert!(text.starts_with("---\ntitle: \""), "{title}: no frontmatter");
+        assert!(!text.contains("\n# "), "{title}: a page has no `# ` heading; the title is in the frontmatter");
+        let description = text
+            .lines()
+            .find_map(|line| line.strip_prefix("description: \""))
+            .and_then(|line| line.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("{title}: no description"));
+        assert!(description.chars().count() <= DESCRIPTION_LIMIT, "{title}: description is too long: {description}");
+        assert!(text.lines().any(|line| line.starts_with("keywords: [")), "{title}: no keywords");
     }
 }
 
@@ -440,6 +507,9 @@ fn generated_paths_avoid_published_history() {
         typescript::GENERATED_PATH.to_string(),
         "skills/athletic-standard/references/cli.md".to_string(),
         format!("{DEMO_FOLDER}/athlete.ath.sqlite"),
+        athleticstandard::model::page::RECORD_TYPES_PAGE.to_string(),
+        athleticstandard::access::DATA_CATEGORIES_PAGE.to_string(),
+        athleticstandard_connect::sync_table::SYNC_PAGE.to_string(),
     ] {
         assert_generated_path(&relative);
     }

@@ -12,6 +12,8 @@
 
 use super::help::command_usage;
 use super::spec::{self, ArgumentSpec, CommandSpec, OptionSpec};
+pub use crate::mdx::Page;
+use crate::mdx::{anchor, escape_cell, escape_code_cell, escape_text, sentence};
 
 /// The folder the pages are written to, from the repository root.
 pub const PAGES_FOLDER: &str = "docs/cli";
@@ -21,12 +23,6 @@ pub const NOTES_FOLDER: &str = "docs/snippets/cli";
 
 /// The page file name of the command overview.
 pub const INDEX_NAME: &str = "index";
-
-/// One generated page: its path from the repository root, and its text.
-pub struct Page {
-    pub path: String,
-    pub text: String,
-}
 
 /// Every command page and the overview. `has_notes` says whether
 /// `docs/snippets/cli/<name>.mdx` exists for a page name, such as `pull` or
@@ -53,21 +49,11 @@ pub fn group_name(command: &CommandSpec) -> &'static str {
 }
 
 fn generated_note(sources: &str, notes: &str) -> String {
-    format!(
-        "{{/* Generated from {sources} by `ATH_WRITE_GENERATED=1 cargo test --test generated`. \
-         Do not edit this page. Change those files, or {notes}. */}}"
-    )
+    crate::mdx::generated_note(sources, &format!("those files, or {notes}"))
 }
 
 fn frontmatter(title: &str, description: &str, keywords: &[String]) -> Vec<String> {
-    let keywords = keywords.iter().map(|keyword| yaml_string(keyword)).collect::<Vec<_>>().join(", ");
-    vec![
-        "---".into(),
-        format!("title: {}", yaml_string(title)),
-        format!("description: {}", yaml_string(description)),
-        format!("keywords: [{keywords}]"),
-        "---".into(),
-    ]
+    crate::mdx::frontmatter(title, description, keywords).lines().map(String::from).collect()
 }
 
 fn overview_page(root: &CommandSpec, notes: bool) -> String {
@@ -290,58 +276,6 @@ fn finish(lines: Vec<String>) -> String {
     text
 }
 
-/// The text with its first letter capitalized and a full stop at the end.
-fn sentence(text: &str) -> String {
-    let text = text.trim();
-    let mut chars = text.chars();
-    let mut out = match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect::<String>(),
-        None => return String::new(),
-    };
-    if !out.ends_with(['.', '?', '!', ':']) {
-        out.push('.');
-    }
-    out
-}
-
-/// A Mintlify heading anchor: lower case, with spaces as hyphens.
-fn anchor(heading: &str) -> String {
-    heading
-        .to_lowercase()
-        .chars()
-        .filter(|character| character.is_alphanumeric() || *character == ' ' || *character == '-')
-        .collect::<String>()
-        .replace(' ', "-")
-}
-
-fn yaml_string(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-/// Escape the characters MDX reads as markup, outside code spans.
-fn escape_text(text: &str) -> String {
-    text.split('`')
-        .enumerate()
-        .map(|(index, part)| {
-            if index % 2 == 1 {
-                format!("`{part}`")
-            } else {
-                part.replace('<', "&lt;").replace('>', "&gt;").replace('{', "\\{").replace('}', "\\}")
-            }
-        })
-        .collect()
-}
-
-/// Text for a table cell: MDX escapes, and the pipe that ends a cell.
-fn escape_cell(text: &str) -> String {
-    escape_text(text).replace('|', "\\|")
-}
-
-/// Text for a code span inside a table cell.
-fn escape_code_cell(text: &str) -> String {
-    text.replace('|', "\\|")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,15 +290,6 @@ mod tests {
         assert_eq!(examples[1].description, "A long description.");
         assert_eq!(examples[1].code, ["ath erase <id> \\", "    --confirm-erasure <id>"]);
         assert_eq!(details, ["The first pull reads 90 days. Later pulls overlap."]);
-    }
-
-    #[test]
-    fn markup_is_escaped_outside_code() {
-        assert_eq!(
-            escape_text("run ath pull <provider> `ath pull <provider>`"),
-            "run ath pull &lt;provider&gt; `ath pull <provider>`"
-        );
-        assert_eq!(escape_cell("a | b {c}"), "a \\| b \\{c\\}");
     }
 
     #[test]

@@ -1,0 +1,109 @@
+---
+title: "Baseline"
+description: "Gives an athlete's normal value and spread for one measurement over a period."
+keywords: ["baseline", "ath calculate baseline", "Baseline", "calculation skill"]
+---
+
+{/* Generated from `skills/baseline/SKILL.md` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change that file. */}
+
+This skill gives an athlete's normal value and spread for one measurement over a period.
+
+The mean and population standard deviation of one quantity for each source, plus,
+when the day is known, the same for calendar-day means.
+
+`baseline` is a calculation skill: a file that tells the `ath` program how to work out one result from your training record, the same way every time. ATH.FIT is not medical advice.
+
+- **Run it with:** `ath calculate baseline <quantity>`
+- **Operation:** `baseline`
+- **Group:** [Summaries](/reference/skills#summaries)
+
+## Run it
+
+```sh
+ath calculate baseline hrv_rmssd --from 2026-09-01 --to 2026-09-30 --timezone Europe/London --json
+```
+
+Give `--timezone`, or set `default_time_zone` on the athlete profile, to get the
+daily-mean summary. Use a period of normal training: a baseline taken during an
+illness or a training camp is not this athlete's normal.
+
+## Method
+
+1. One request names one quantity; RMSSD and SDNN never share a baseline.
+2. Manual sources are left out; each source has its own baseline.
+3. `mean` and `standard_deviation` weigh every reading equally (receipt version 1
+   meaning).
+4. `daily` first averages each calendar day, then gives the mean and
+   population standard deviation of those day means. A device that records
+   many times a day, such as Apple Watch SDNN, then counts each day once.
+5. Without a time zone there is no `daily`, and the exclusions say so.
+
+## Reading the result
+
+| Field | Meaning |
+|---|---|
+| `count`, `minimum`, `maximum`, `mean`, `sum`, `standard_deviation` | Every reading counted once. |
+| `daily.days`, `daily.mean`, `daily.standard_deviation`, `daily.time_zone` | Each day counted once. |
+
+How to describe it:
+
+- Prefer `daily` for HRV and resting heart rate. Say the normal as "about 61 ms,
+  usually within ±3 ms".
+- Half a standard deviation either side is a common band for "no real change"
+  in athlete monitoring. `hrv-change` reports a day in those units.
+- A baseline belongs to one device and one statistic. A new watch needs its own.
+
+## Limits
+
+- Fewer than about two weeks of days gives an unstable spread.
+- Missing days are not in the baseline. Check `coverage`.
+
+## Worked example
+
+Each example lists invented records in a short form, the calculation to run, and the result. The project's tests run every example and check the result shown here.
+
+Apple Watch SDNN: two readings on 1 October (40, 60), one on 2 October (50), three
+on 3 October (80, 80, 80). Counting readings, the mean is 65 ms, pulled up by the
+day with three readings. Counting days, the day means are 50, 50, and 80, so the
+daily mean is 60 ms with a population standard deviation of 14.1421 ms.
+
+```json
+{
+  "records": [
+    { "id": "s1", "record_type": "measurement_sample", "quantity": "hrv_sdnn", "at": "2026-10-01T06:00:00.000Z", "value": 40 },
+    { "id": "s2", "record_type": "measurement_sample", "quantity": "hrv_sdnn", "at": "2026-10-01T18:00:00.000Z", "value": 60 },
+    { "id": "s3", "record_type": "measurement_sample", "quantity": "hrv_sdnn", "at": "2026-10-02T06:00:00.000Z", "value": 50 },
+    { "id": "s4", "record_type": "measurement_sample", "quantity": "hrv_sdnn", "at": "2026-10-03T06:00:00.000Z", "value": 80 },
+    { "id": "s5", "record_type": "measurement_sample", "quantity": "hrv_sdnn", "at": "2026-10-03T12:00:00.000Z", "value": 80 },
+    { "id": "s6", "record_type": "measurement_sample", "quantity": "hrv_sdnn", "at": "2026-10-03T18:00:00.000Z", "value": 80 }
+  ],
+  "calculate": { "operation": "baseline", "quantity": "hrv_sdnn", "time_zone": "UTC" },
+  "result": [
+    { "source_id": "a", "count": 6, "minimum": 40, "maximum": 80, "mean": 65, "sum": 390, "standard_deviation": 16.0728,
+      "daily": { "time_zone": "UTC", "days": 3, "mean": 60, "standard_deviation": 14.1421 } }
+  ]
+}
+```
+
+## Related skills
+
+[`hrv-change`](/reference/skills/hrv-change) and [`resting-heart-rate-change`](/reference/skills/resting-heart-rate-change) compare one day with this normal.
+[`summary`](/reference/skills/summary) groups by week or month. [`coverage`](/reference/skills/coverage) checks the days.
+
+## Calculation settings
+
+The skill file ends with this block. `ath calculate` reads it from the copy built into `ath`, so a changed copy of the skill has no effect.
+
+```text
+name: baseline
+needs: quantity
+allows: source
+allows: from
+allows: to
+allows: group
+allows: timezone
+per: source
+use: mean
+use: population_standard_deviation
+method: population mean and population standard deviation per source
+```

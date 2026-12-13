@@ -1,0 +1,99 @@
+---
+title: "Coverage"
+description: "Lists which calendar days have at least one reading of a measurement and which are missing, separately for each device, with the share of days covered."
+keywords: ["coverage", "ath calculate coverage", "Coverage", "calculation skill"]
+---
+
+{/* Generated from `skills/coverage/SKILL.md` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change that file. */}
+
+This skill lists which calendar days have at least one reading of a measurement and which are missing, separately for each device, with the share of days covered.
+
+The calendar days that have a reading, the days that do not, and the share covered,
+for each source.
+
+`coverage` is a calculation skill: a file that tells the `ath` program how to work out one result from your training record, the same way every time. ATH.FIT is not medical advice.
+
+- **Run it with:** `ath calculate coverage <quantity>`
+- **Operation:** `coverage`
+- **Group:** [Summaries](/reference/skills#summaries)
+
+## Run it
+
+```sh
+ath calculate coverage hrv_rmssd --from 2026-10-01 --to 2026-10-31 --timezone Europe/London --json
+```
+
+A time zone is required: from `--timezone` or the athlete profile.
+
+## Method
+
+1. Each reading's instant becomes a local calendar date in the time zone.
+2. The expected days run from `--from` to `--to`, or from the source's first to
+   last reading.
+3. `missing_dates` lists expected days with no reading. `coverage_ratio` is
+   `days_present / days_expected`, to 0.0001.
+4. Manual sources are left out; each source is separate.
+
+## Reading the result
+
+| Field | Meaning |
+|---|---|
+| `days_expected`, `days_present`, `coverage_ratio` | How complete the period is. |
+| `missing_dates` | The days with no reading. |
+| `first_date`, `last_date` | The period checked. |
+
+How to describe it:
+
+- Run this before drawing conclusions from a week. A "drop" in a weekly mean can
+  be two missing good days.
+- No reading is not a zero and not a rest day. It usually means the device was
+  not worn, not charged, or not synced.
+- Missing days are rarely random. Athletes often skip wearing a device when ill,
+  travelling, or after a late night, so the missing days can be the unusual ones.
+
+## Limits
+
+- One reading in a day counts the day as covered, even if most of the night is
+  missing.
+
+## Worked example
+
+Each example lists invented records in a short form, the calculation to run, and the result. The project's tests run every example and check the result shown here.
+
+Readings on 1, 2, 4, and 5 October, checked from 1 to 5 October: 3 October is
+missing, and 4 of 5 days are covered.
+
+```json
+{
+  "records": [
+    { "id": "d1", "record_type": "point_measurement", "quantity": "hrv_rmssd", "at": "2026-10-01T06:00:00.000Z", "value": 60 },
+    { "id": "d2", "record_type": "point_measurement", "quantity": "hrv_rmssd", "at": "2026-10-02T06:00:00.000Z", "value": 62 },
+    { "id": "d4", "record_type": "point_measurement", "quantity": "hrv_rmssd", "at": "2026-10-04T06:00:00.000Z", "value": 58 },
+    { "id": "d5", "record_type": "point_measurement", "quantity": "hrv_rmssd", "at": "2026-10-05T06:00:00.000Z", "value": 61 }
+  ],
+  "calculate": { "operation": "coverage", "quantity": "hrv_rmssd", "time_zone": "UTC", "from": "2026-10-01", "to": "2026-10-05" },
+  "result": [
+    { "source_id": "a", "first_date": "2026-10-01", "last_date": "2026-10-05", "days_expected": 5, "days_present": 4,
+      "missing_dates": ["2026-10-03"], "coverage_ratio": 0.8 }
+  ]
+}
+```
+
+## Related skills
+
+Run before [`summary`](/reference/skills/summary), [`baseline`](/reference/skills/baseline), [`trend`](/reference/skills/trend), and [`correlation`](/reference/skills/correlation).
+
+## Calculation settings
+
+The skill file ends with this block. `ath calculate` reads it from the copy built into `ath`, so a changed copy of the skill has no effect.
+
+```text
+name: coverage
+needs: quantity
+needs: timezone
+allows: source
+allows: from
+allows: to
+use: missing_days
+method: calendar dates containing at least one record, calculated separately per source
+```

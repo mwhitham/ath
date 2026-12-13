@@ -309,7 +309,10 @@ fn gap_7_the_documents_describe_the_categories() {
     let guide = std::fs::read_to_string(root.join("docs/hosting.md")).unwrap();
     let spec = std::fs::read_to_string(root.join("SPEC.md")).unwrap();
     for document in [&guide, &spec] {
-        assert!(document.contains("docs/data-categories.md"), "a document does not point to the category list");
+        assert!(
+            document.contains("docs/reference/format/data-categories.mdx"),
+            "a document does not point to the category list"
+        );
     }
     for name in athleticstandard::access::LEGACY_PERMISSIONS {
         let converted = athleticstandard::access::legacy_permission(name).unwrap();

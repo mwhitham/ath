@@ -117,16 +117,83 @@
           {
             "group": "Record format",
             "pages": [
-              "what-goes-in-the-record",
-              "data-categories"
+              "reference/format/record-types",
+              "reference/format/data-categories",
+              "what-goes-in-the-record"
             ]
           },
           {
             "group": "Providers and skills",
             "pages": [
-              "sync",
+              "reference/providers/sync",
               "skills"
             ]
+          },
+          {
+            "group": "Calculation skills",
+            "pages": [
+              "reference/skills/index",
+              {
+                "group": "Recovery",
+                "pages": [
+                  "reference/skills/hrv-change",
+                  "reference/skills/resting-heart-rate-change",
+                  "reference/skills/sleep-change",
+                  "reference/skills/resting-heart-rate",
+                  "reference/skills/heart-rate-recovery"
+                ]
+              },
+              {
+                "group": "Sleep",
+                "pages": [
+                  "reference/skills/sleep-duration",
+                  "reference/skills/sleep-efficiency",
+                  "reference/skills/sleep-stages",
+                  "reference/skills/sleep-interruptions",
+                  "reference/skills/sleep-timing",
+                  "reference/skills/sleep-regularity"
+                ]
+              },
+              {
+                "group": "Training",
+                "pages": [
+                  "reference/skills/training-load-effort",
+                  "reference/skills/training-load-heart-rate",
+                  "reference/skills/heart-rate-zones",
+                  "reference/skills/strength-volume",
+                  "reference/skills/workout-drift",
+                  "reference/skills/hyrox-race-splits"
+                ]
+              },
+              {
+                "group": "Power and intensity",
+                "pages": [
+                  "reference/skills/best-efforts",
+                  "reference/skills/critical-power",
+                  "reference/skills/critical-speed",
+                  "reference/skills/maximum-heart-rate",
+                  "reference/skills/power-zones",
+                  "reference/skills/work-capacity-balance",
+                  "reference/skills/plan-against-result"
+                ]
+              },
+              {
+                "group": "Summaries",
+                "pages": [
+                  "reference/skills/summary",
+                  "reference/skills/baseline",
+                  "reference/skills/trend",
+                  "reference/skills/coverage",
+                  "reference/skills/compare-sources",
+                  "reference/skills/correlation",
+                  "reference/skills/provider-period-summary"
+                ]
+              }
+            ]
+          },
+          {
+            "group": "Host API",
+            "openapi": "api/host-api.json"
           },
           {
             "group": "Upgrade guides",
@@ -161,5 +228,15 @@
         ]
       }
     ]
-  }
+  },
+  "redirects": [
+    {
+      "source": "/data-categories",
+      "destination": "/reference/format/data-categories"
+    },
+    {
+      "source": "/sync",
+      "destination": "/reference/providers/sync"
+    }
+  ]
 }

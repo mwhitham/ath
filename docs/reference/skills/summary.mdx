@@ -1,0 +1,112 @@
+---
+title: "Summary"
+description: "Counts and summarises one measurement over a period, separately for each device, with optional day, week, or month groups."
+keywords: ["summary", "ath calculate summary", "Summary", "calculation skill"]
+---
+
+{/* Generated from `skills/summary/SKILL.md` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change that file. */}
+
+This skill counts and summarises one measurement over a period, separately for each device, with optional day, week, or month groups.
+
+Count, minimum, maximum, mean, sum, and population standard deviation of one
+quantity, for each source separately.
+
+`summary` is a calculation skill: a file that tells the `ath` program how to work out one result from your training record, the same way every time. ATH.FIT is not medical advice.
+
+- **Run it with:** `ath calculate summary <quantity>`
+- **Operation:** `summary`
+- **Group:** [Summaries](/reference/skills#summaries)
+
+## Run it
+
+```sh
+ath calculate summary hrv_rmssd --from 2026-10-01 --to 2026-10-31 --timezone Europe/London --json
+ath calculate summary resting_heart_rate --group week --timezone Europe/London --json
+```
+
+Options: `--source <id>`, `--from`, `--to` (a calendar day or an exact UTC
+instant), `--timezone`, `--group day|week|month`, and `--record-kind
+provider-score|provider-summary` for a provider's scores or summaries.
+`ath calculate --help` lists them.
+
+## Method
+
+1. One request names one quantity. RMSSD and SDNN, the temperature signals, and
+   the distance types never share a summary.
+2. Manual sources are left out. Sources are never pooled: each source gets its
+   own summary.
+3. Each reading counts once, so a source that reads many times a day weighs more
+   than one that reads once. For a fair daily average use `baseline` with a time
+   zone, or `--group day`.
+4. More than 100 000 inputs is refused; narrow the dates.
+
+## Reading the result
+
+The receipt names the method, the unit, the sources, the input record revisions
+(at most 1 000 listed), and the exclusions. `result` has one entry per source:
+`count`, `minimum`, `maximum`, `mean`, `sum`, `standard_deviation` (population),
+or, with `--group`, `groups` of the same per period.
+
+How to describe it:
+
+- Always say which source and which statistic. "Your ring's RMSSD averaged
+  65 ms in October."
+- The sum only makes sense for quantities that add up, such as steps.
+- A short period with few readings gives an unstable mean. Report the count.
+
+## Limits
+
+- Days with no reading are not zero; check `coverage`.
+- A date-only provider value (an Oura day) has no instant and is not read here;
+  use `provider-period-summary`.
+
+## Worked example
+
+Each example lists invented records in a short form, the calculation to run, and the result. The project's tests run every example and check the result shown here.
+
+RMSSD from two devices. Device a: 60, 70, 65 ms. Device b: 50, 55 ms. They stay
+apart: device a averages 65 ms (population standard deviation 4.0825 ms) and
+device b 52.5 ms.
+
+```json
+{
+  "records": [
+    { "id": "a1", "record_type": "point_measurement", "source": "a", "quantity": "hrv_rmssd", "at": "2026-10-01T06:00:00.000Z", "value": 60 },
+    { "id": "a2", "record_type": "point_measurement", "source": "a", "quantity": "hrv_rmssd", "at": "2026-10-02T06:00:00.000Z", "value": 70 },
+    { "id": "a3", "record_type": "point_measurement", "source": "a", "quantity": "hrv_rmssd", "at": "2026-10-03T06:00:00.000Z", "value": 65 },
+    { "id": "b1", "record_type": "point_measurement", "source": "b", "quantity": "hrv_rmssd", "at": "2026-10-01T06:00:00.000Z", "value": 50 },
+    { "id": "b2", "record_type": "point_measurement", "source": "b", "quantity": "hrv_rmssd", "at": "2026-10-02T06:00:00.000Z", "value": 55 }
+  ],
+  "calculate": { "operation": "summary", "quantity": "hrv_rmssd" },
+  "result": [
+    { "source_id": "a", "count": 3, "minimum": 60, "maximum": 70, "mean": 65, "sum": 195, "standard_deviation": 4.0825 },
+    { "source_id": "b", "count": 2, "minimum": 50, "maximum": 55, "mean": 52.5, "sum": 105, "standard_deviation": 2.5 }
+  ]
+}
+```
+
+## Related skills
+
+[`baseline`](/reference/skills/baseline) for a daily-weighted normal, [`trend`](/reference/skills/trend) for direction, [`coverage`](/reference/skills/coverage) for
+missing days, [`provider-period-summary`](/reference/skills/provider-period-summary) for a provider's own days.
+
+## Calculation settings
+
+The skill file ends with this block. `ath calculate` reads it from the copy built into `ath`, so a changed copy of the skill has no effect.
+
+```text
+name: summary
+needs: quantity
+allows: source
+allows: from
+allows: to
+allows: group
+allows: timezone
+per: source
+use: count
+use: minimum
+use: maximum
+use: mean
+use: sum
+method: count, minimum, maximum, mean, and sum per source
+```

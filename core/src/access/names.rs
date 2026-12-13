@@ -7,7 +7,7 @@
 //! never shared. A name a file brings, such as an unknown column kept under
 //! its own name, is not created by an importer, so it stays unclassified.
 //!
-//! `docs/data-categories.md` is generated from these tables.
+//! `docs/reference/format/data-categories.mdx` is generated from these tables.
 
 use crate::model::RecordType;
 

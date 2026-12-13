@@ -1,0 +1,79 @@
+---
+title: "Calculation skills"
+description: "Every calculation skill that comes with ATH.FIT, grouped by what it works out, with the command that runs it."
+keywords: ["calculation skills", "calculations", "ath apply", "ath calculate", "heart rate variability", "training load", "sleep"]
+---
+
+{/* Generated from `skills/*/SKILL.md` and `skills.sh.json` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files. */}
+
+ATH.FIT comes with 31 calculation skills. A calculation skill is a file that tells the `ath` program how to work out one result from your training record, the same way every time. The results describe your own data, and ATH is not medical advice.
+
+Run a skill that reads one record with [`ath apply`](/cli/apply), such as `ath apply sleep-duration --record <record-id>`. Run a skill that reads the readings of a period with [`ath calculate`](/cli/calculate), such as `ath calculate baseline hrv_rmssd`. Each skill's page shows its exact command.
+
+Several skills use heart rate variability (HRV), the small changes in the time between heartbeats. RMSSD and SDNN are two different ways to measure HRV, and ATH never mixes them.
+
+## Recovery
+
+Compare HRV, resting heart rate, and sleep with the athlete's own normal.
+
+| Skill | What it works out | Command |
+| --- | --- | --- |
+| [Heart-rate variability change](/reference/skills/hrv-change) | Compares one day's heart-rate variability with the athlete's own earlier days, keeping RMSSD and SDNN apart. | `ath apply hrv-change` |
+| [Resting heart rate change](/reference/skills/resting-heart-rate-change) | Compares one day's resting heart rate with the athlete's own earlier days from the same device. | `ath apply resting-heart-rate-change` |
+| [Sleep change](/reference/skills/sleep-change) | Compares one night's time asleep with the athlete's earlier main sleeps from the same device, leaving naps out. | `ath apply sleep-change` |
+| [Resting heart rate from samples](/reference/skills/resting-heart-rate) | Finds the lowest sustained heart rate, the lowest 5-minute mean, during a sleep session from that device's heart-rate samples. | `ath apply resting-heart-rate` |
+| [Heart-rate recovery](/reference/skills/heart-rate-recovery) | Measures how far heart rate falls in the 60 seconds after an effort ends, from one workout's heart-rate samples. | `ath apply heart-rate-recovery` |
+
+## Sleep
+
+Duration, efficiency, stages, interruptions, timing, and regularity of sleep.
+
+| Skill | What it works out | Command |
+| --- | --- | --- |
+| [Sleep duration](/reference/skills/sleep-duration) | Reads how long the athlete slept on one sleep session, as the device estimated it. | `ath apply sleep-duration` |
+| [Sleep efficiency](/reference/skills/sleep-efficiency) | Divides time asleep by time in bed for one sleep session and checks that the two agree. | `ath apply sleep-efficiency` |
+| [Sleep stages](/reference/skills/sleep-stages) | Splits one night's sleep into the stages the source supplied, such as deep, light, and REM, keeps awake minutes apart, and gives each stage's share of sleep. | `ath apply sleep-stages` |
+| [Sleep interruptions](/reference/skills/sleep-interruptions) | Reads how many times sleep was interrupted on one sleep session, as the source counted it. | `ath apply sleep-interruptions` |
+| [Sleep timing](/reference/skills/sleep-timing) | Gives when one sleep session started, its midpoint, and when it ended, in the athlete's own time zone. | `ath apply sleep-timing` |
+| [Sleep regularity](/reference/skills/sleep-regularity) | Scores how regular sleep timing has been over the last 14 days with the Sleep Regularity Index, from -100 to 100, using the sleep sessions from one device. | `ath apply sleep-regularity` |
+
+## Training
+
+Training load, heart-rate zones, strength volume, drift, and HYROX race splits.
+
+| Skill | What it works out | Command |
+| --- | --- | --- |
+| [Training load from reported effort](/reference/skills/training-load-effort) | Computes session-RPE training load, the athlete's rating of a whole session times the minutes it covers, from a session_effort athlete report. | `ath apply training-load-effort` |
+| [Training load from heart rate](/reference/skills/training-load-heart-rate) | Computes Banister's heart-rate training load (TRIMP) for one workout. | `ath apply training-load-heart-rate` |
+| [Heart-rate zones](/reference/skills/heart-rate-zones) | Splits one workout's heart rate into five zones by percentage of the athlete's maximum heart rate in effect that day, crediting only time the readings cover. | `ath apply heart-rate-zones` |
+| [Strength volume](/reference/skills/strength-volume) | Adds up volume load, repetitions times load in kilograms, for every strength set on one workout. | `ath apply strength-volume` |
+| [Workout drift](/reference/skills/workout-drift) | Compares the average of a measurement, usually heart rate, in the first and second halves of one workout, separately for each device. | `ath calculate workout-drift` |
+| [HYROX race splits](/reference/skills/hyrox-race-splits) | Divides one HYROX race or simulation result into its eight runs, eight stations, Roxzone, and penalties. | `ath apply hyrox-race-splits` |
+
+## Power and intensity
+
+Best efforts, thresholds from rides and runs, maximum heart rate, power zones, work-capacity balance, and a planned session against its laps.
+
+| Skill | What it works out | Command |
+| --- | --- | --- |
+| [Best efforts](/reference/skills/best-efforts) | Finds one workout's best mean power and best mean speed over 5 seconds, 1, 5, 20, and 60 minutes. | `ath apply best-efforts` |
+| [Critical power](/reference/skills/critical-power) | Estimates threshold power and the work capacity above it from the athlete's own best efforts. | `ath apply critical-power` |
+| [Critical speed](/reference/skills/critical-speed) | Estimates threshold speed and the distance that can be covered above it from the athlete's own best efforts. | `ath apply critical-speed` |
+| [Maximum heart rate](/reference/skills/maximum-heart-rate) | Estimates the athlete's maximum heart rate two labelled ways. | `ath apply maximum-heart-rate` |
+| [Power zones](/reference/skills/power-zones) | Splits one workout's power recording into seven zones by percentage of the athlete's threshold power in effect on that day for the workout's sport and machine. | `ath apply power-zones` |
+| [Work-capacity balance](/reference/skills/work-capacity-balance) | Tracks how much of the athlete's work capacity above threshold power is left through one workout. | `ath apply work-capacity-balance` |
+| [Plan against result](/reference/skills/plan-against-result) | Compares each block of a planned session with the lap of the completed workout that carried it out. | `ath apply plan-against-result` |
+
+## Summaries
+
+Baselines, trends, coverage, source comparison, and correlation across many records.
+
+| Skill | What it works out | Command |
+| --- | --- | --- |
+| [Summary](/reference/skills/summary) | Counts and summarises one measurement over a period, separately for each device, with optional day, week, or month groups. | `ath calculate summary` |
+| [Baseline](/reference/skills/baseline) | Gives an athlete's normal value and spread for one measurement over a period. | `ath calculate baseline` |
+| [Trend](/reference/skills/trend) | Fits a straight-line trend to one measurement over time, separately for each device, and reports the slope per day with its standard error. | `ath calculate trend` |
+| [Coverage](/reference/skills/coverage) | Lists which calendar days have at least one reading of a measurement and which are missing, separately for each device, with the share of days covered. | `ath calculate coverage` |
+| [Compare sources](/reference/skills/compare-sources) | Compares the same measurement from two devices. | `ath calculate compare-sources` |
+| [Correlation](/reference/skills/correlation) | Measures how two measurements move together day by day. | `ath calculate correlation` |
+| [Provider period summary](/reference/skills/provider-period-summary) | Summarises one measurement, provider score. | `ath calculate provider-period-summary` |

@@ -95,8 +95,9 @@ export type HostDetailLevel = "status" | "summary" | "detail";
 export type HostOperation = "read" | "add" | "change" | "delete";
 
 /**
- * One data category in a permission (D339). `docs/data-categories.md` lists every
- * category. A window without dates covers all history.
+ * One data category in a permission (D339).
+ * `docs/reference/format/data-categories.mdx` lists every category. A window
+ * without dates covers all history.
  */
 export interface HostCategoryPermission {
   category: string;

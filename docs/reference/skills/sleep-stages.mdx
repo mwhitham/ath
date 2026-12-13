@@ -1,0 +1,95 @@
+---
+title: "Sleep stages"
+description: "Splits one night's sleep into the stages the source supplied, such as deep, light, and REM, keeps awake minutes apart, and gives each stage's share of sleep."
+keywords: ["sleep-stages", "ath apply sleep-stages", "Sleep stages", "sleep_stage_split", "calculation skill"]
+---
+
+{/* Generated from `skills/sleep-stages/SKILL.md` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change that file. */}
+
+This skill splits one night's sleep into the stages the source supplied, such as deep, light, and REM, keeps awake minutes apart, and gives each stage's share of sleep.
+
+The minutes in each sleep stage, exactly as the source supplied them, with awake
+time counted apart.
+
+`sleep-stages` is a calculation skill: a file that tells the `ath` program how to work out one result from your training record, the same way every time. ATH.FIT is not medical advice.
+
+- **Run it with:** `ath apply sleep-stages --record <sleep-session-id>`
+- **Operation:** `sleep_stage_split`
+- **Group:** [Sleep](/reference/skills#sleep)
+
+## Run it
+
+```sh
+ath apply sleep-stages --record <sleep-session-id> --json
+```
+
+## Method
+
+Operation `sleep_stage_split`.
+
+1. Read `stage_minutes`, an object of stage names and minutes.
+2. A stage named `awake` (any letter case) is awake time. Every other stage is
+   sleep.
+3. `asleep_minutes` adds the sleep stages; `total_minutes` adds awake too.
+4. `percent_of_asleep` gives each sleep stage as a percentage of asleep minutes,
+   to 0.1.
+
+## Reading the result
+
+| Field | Meaning |
+|---|---|
+| `stages` | The stage minutes as supplied. |
+| `asleep_minutes`, `awake_minutes`, `total_minutes` | The totals. |
+| `percent_of_asleep` | Each sleep stage's share. |
+
+How to describe it:
+
+- Consumer wearables estimate stages from movement and heart rate. Their stage
+  estimates agree with laboratory sleep studies much less well than their total
+  sleep does. Describe stages as the device's estimate.
+- Night-to-night swings in deep or REM minutes are common and rarely mean much on
+  their own.
+- Stage names differ by device: Apple's "core" is close to light sleep. Keep the
+  names the source used.
+
+## Limits
+
+- A stage the source did not supply is absent, not zero.
+- Never compare stage minutes between two devices.
+
+## Worked example
+
+Each example lists invented records in a short form, the calculation to run, and the result. The project's tests run every example and check the result shown here.
+
+Deep 63, REM 90, light 197, and awake 30 minutes: 350 minutes asleep, of which deep
+is 18.0 %, REM 25.7 %, and light 56.3 %.
+
+```json
+{
+  "records": [
+    { "id": "night", "record_type": "sleep_session", "start": "2026-10-01T23:00:00.000Z", "end": "2026-10-02T07:00:00.000Z",
+      "stage_minutes": { "deep": 63, "rem": 90, "light": 197, "awake": 30 } }
+  ],
+  "apply": "night",
+  "result": {
+    "stages": { "deep": 63, "rem": 90, "light": 197, "awake": 30 },
+    "asleep_minutes": 350, "awake_minutes": 30, "total_minutes": 380,
+    "percent_of_asleep": { "deep": 18.0, "rem": 25.7, "light": 56.3 }
+  }
+}
+```
+
+## Related skills
+
+[`sleep-duration`](/reference/skills/sleep-duration) for total sleep, [`sleep-efficiency`](/reference/skills/sleep-efficiency) for sleep against time in
+bed.
+
+## Calculation settings
+
+The skill file ends with this block. `ath` reads the operation and its settings from it. `ath apply` first reads the copy in `.agents/skills/` inside the folder where you run it, so you can change a setting there. `ath skill install` keeps a copy you changed.
+
+```text
+name: sleep-stages
+use: sleep_stage_split
+field: stage_minutes
+```

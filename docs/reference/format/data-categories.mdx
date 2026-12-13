@@ -1,22 +1,40 @@
-# Data categories
+---
+title: "Data categories"
+description: "Every data category in an ATH.FIT record, and where each part of each record goes when you share it with a coach, an app, or a service."
+keywords: ["data categories", "sharing", "permissions", "privacy", "coach access", "detail levels"]
+---
 
-This page is generated from `core/src/access/` by `cargo test --test generated`. Do not
-edit it by hand.
+{/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
 
-Every part of a record belongs to one data category. A coach, an app, or a service
-sees a part only when its permission includes that category at the part's level
-(D339, D340). The owner always sees the whole record. Anything this page does not
-name is unclassified and is never shared.
+Every part of an ATH.FIT record belongs to one data category, such as `daily_sleep` or `nutrition`. A coach, an app, or a service sees a part only when its permission includes that category at the part's level. You, the owner, always see the whole record.
 
-Levels: `status` shows only whether data exists and when it last arrived;
-`summary` shows one value per day or per session; `detail` shows every reading. Each
-level includes the ones before it. A category whose records have no readings shows the
-same records at summary and detail.
+Anything this page does not name is unclassified, and ATH never shares it. This page is built from the same table that ATH uses to decide what to share, so the two cannot differ.
+
+## Detail levels
+
+A permission gives each category one of three levels. Each level includes the ones before it. A category whose records have no readings shows the same records at `summary` and `detail`.
+
+| Level | What it shows |
+| --- | --- |
+| `status` | Only whether data exists and when it last arrived. |
+| `summary` | One value per day or per session. |
+| `detail` | Every reading. |
+
+## Sharing levels
+
+Each category has a default for a coach at the summary level and at the detail level. It is one of these:
+
+| Default | What it means |
+| --- | --- |
+| Allowed | On by default when sharing with a coach. The athlete can switch it off. |
+| Optional | Off by default, shown in the main list. |
+| Restricted | Off by default, listed separately with what it reveals, and confirmed. |
+| Private | Off. Shared only with one named person, one category at a time, with an end date. Never offered to apps or services. |
+| Never shared | No permission can include it. |
 
 ## Categories
 
-Default levels for a coach are written summary / detail. "—" means the category has
-no such level.
+The Summary and Detail columns give the default for a coach. A dash (—) means the category has no such level.
 
 ### Training
 
@@ -93,8 +111,7 @@ no such level.
 
 ## Records
 
-Each record type's main category, and where each of its fields goes. A derived
-record also needs every input's category (D341).
+Each record type's main category, and where each of its fields goes. A derived record, worked out from other records, also needs the category of every record it was worked out from.
 
 ### `athlete_profile`
 
@@ -588,8 +605,7 @@ Main category: by `quantity` and workout link (below).
 | `pauses` | with the record |
 | `blocks` | with the record |
 
-A named time zone (`source_time_zone`) anywhere in a record is `location` summary.
-A reference to a record the recipient cannot see is left out.
+A named time zone (`source_time_zone`) anywhere in a record is `location` summary. A reference to a record the recipient cannot see is left out.
 
 ## Quantities
 
@@ -660,8 +676,7 @@ A reference to a record the recipient cannot see is left out.
 | `injury` | `injury_illness` summary |
 | `illness` | `injury_illness` summary |
 
-A report with nothing but a note is `personal_notes`, except an injury or illness
-report (D342).
+A report with nothing but a note is `personal_notes`, except an injury or illness report.
 
 ## Provider summaries
 

@@ -14,7 +14,7 @@ the test kit (D314). Version [3.2.0](https://github.com/mwhitham/ath/blob/main/b
 seven permissions with data categories, one access filter for every recipient, app
 approvals, service grants, data windows, end dates, a yearly review, an access log,
 and guardians (D339–D348). The categories are listed in
-[`docs/data-categories.md`](data-categories.md).
+[`docs/reference/format/data-categories.mdx`](reference/format/data-categories.mdx).
 
 ## 1. What ath-host is and is not
 
@@ -1025,7 +1025,7 @@ A permission answers five questions:
 | Question | Answer |
 |---|---|
 | Who | One named person, an app, or a service. There are no teams. |
-| What | A data category. [`docs/data-categories.md`](data-categories.md) lists every category and where each part of every record belongs. |
+| What | A data category. [`docs/reference/format/data-categories.mdx`](reference/format/data-categories.mdx) lists every category and where each part of every record belongs. |
 | How much detail | `status` (only whether data exists and when it last arrived), `summary` (one value per day or per session), or `detail` (every reading). Each level includes the ones before it. |
 | What they may do | `read`, `add`, `change`, or `delete`. |
 | When | A data window (`window_start`, `window_end`) and an end date (`ends_at`). |

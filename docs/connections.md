@@ -139,7 +139,7 @@ Universal advice, stated in the README: a CSV or zip export has the data you nee
 
 `ath connect <provider>` signs in with the athlete's own developer app or key, and
 `ath pull <provider>` reads each kind of data window by window (D352, D357). Which
-providers sync, and why the others do not, is [docs/sync.md](sync.md). Every live
+providers sync, and why the others do not, is [docs/reference/providers/sync.mdx](reference/providers/sync.mdx). Every live
 connection maps a value to the same record field a file import uses, so one value
 means the same thing whichever route it came by (D361). Readings go to device
 recordings, daily values to provider summaries, vendor scores to provider scores,

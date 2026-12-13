@@ -1,0 +1,82 @@
+---
+title: "Sleep duration"
+description: "Reads how long the athlete slept on one sleep session, as the device estimated it."
+keywords: ["sleep-duration", "ath apply sleep-duration", "Sleep duration", "field", "calculation skill"]
+---
+
+{/* Generated from `skills/sleep-duration/SKILL.md` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change that file. */}
+
+This skill reads how long the athlete slept on one sleep session, as the device estimated it.
+
+Time asleep on one sleep session, in seconds, exactly as the source recorded it.
+
+`sleep-duration` is a calculation skill: a file that tells the `ath` program how to work out one result from your training record, the same way every time. ATH.FIT is not medical advice.
+
+- **Run it with:** `ath apply sleep-duration --record <sleep-session-id>`
+- **Operation:** `field`
+- **Group:** [Sleep](/reference/skills#sleep)
+
+## Run it
+
+```sh
+ath records list --type sleep_session --limit 10000 --json
+ath apply sleep-duration --record <sleep-session-id> --json
+```
+
+## Method
+
+Operation `field`: read `asleep_seconds`. If it is absent, the result is null and
+`missing` names it. The session's start and end are not used, because the span of
+a session includes time awake.
+
+## Reading the result
+
+| Field | Meaning |
+|---|---|
+| `value` | Seconds asleep. Divide by 3600 for hours. |
+
+How to describe it:
+
+- Say hours and minutes: 27 000 s is 7 h 30 min.
+- This is the device's estimate. Consumer wearables are reasonably good at total
+  sleep and weaker at wake inside the night.
+- "Last night" means the main sleep. If the athlete also napped, that is a
+  separate session.
+
+## Limits
+
+- A missing field is missing, not zero.
+- Two devices that both recorded the night give two sessions and two answers.
+  Report both, with their sources.
+
+## Worked example
+
+Each example lists invented records in a short form, the calculation to run, and the result. The project's tests run every example and check the result shown here.
+
+```json
+{
+  "records": [
+    { "id": "night", "record_type": "sleep_session", "start": "2026-10-01T23:00:00.000Z", "end": "2026-10-02T07:00:00.000Z",
+      "asleep_seconds": 27000, "in_bed_seconds": 28800 }
+  ],
+  "apply": "night",
+  "result": { "value": 27000 }
+}
+```
+
+The athlete slept 7 h 30 min of the 8 hours in bed.
+
+## Related skills
+
+[`sleep-change`](/reference/skills/sleep-change) compares this with earlier nights. [`sleep-efficiency`](/reference/skills/sleep-efficiency) divides it by
+time in bed. [`sleep-stages`](/reference/skills/sleep-stages) splits it by stage.
+
+## Calculation settings
+
+The skill file ends with this block. `ath` reads the operation and its settings from it. `ath apply` first reads the copy in `.agents/skills/` inside the folder where you run it, so you can change a setting there. `ath skill install` keeps a copy you changed.
+
+```text
+name: sleep-duration
+use: field
+field: asleep_seconds
+```

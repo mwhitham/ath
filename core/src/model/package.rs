@@ -145,7 +145,7 @@ model_object! {
 }
 
 fn field(name: &'static str, schema: SchemaRef) -> Field {
-    Field { name, schema, optional: false }
+    Field { name, schema, optional: false, description: "" }
 }
 
 /// The main package document shape.
