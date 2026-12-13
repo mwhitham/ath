@@ -469,11 +469,15 @@ fn every_old_guide_address_still_leads_to_a_page() {
     let settings = settings();
     let navigation: BTreeSet<String> = navigation_pages(&settings).into_iter().collect();
     let redirects = redirects(&settings);
-    // A path below the docs root, as the menu writes it. `/` is the front page.
+    // A path below the docs root, as the menu writes it. `/` is the front page,
+    // and Mintlify serves a folder's `index` page at the folder's own address,
+    // so `/cli` is the page `cli/index`.
     let as_page = |address: &str| -> String {
         let path = address.split(['#', '?']).next().unwrap_or_default().trim_matches('/');
         if path.is_empty() {
             "index".to_string()
+        } else if navigation.contains(&format!("{path}/index")) {
+            format!("{path}/index")
         } else {
             path.to_string()
         }
