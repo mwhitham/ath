@@ -536,9 +536,13 @@ fn log_asks_each_follow_up_question_and_enter_skips_it() {
 }
 
 /// Fails unless two sets of terminal settings are the same.
+///
+/// `PENDIN` is left out of the comparison. It is not a setting a program
+/// chooses: the system sets it when typed input is waiting while the terminal
+/// switches mode, as macOS does after the prompt restores line input.
 fn assert_same_settings(now: &libc::termios, before: &libc::termios) {
     let flags = |settings: &libc::termios| {
-        (settings.c_iflag, settings.c_oflag, settings.c_cflag, settings.c_lflag, settings.c_cc.to_vec())
+        (settings.c_iflag, settings.c_oflag, settings.c_cflag, settings.c_lflag & !libc::PENDIN, settings.c_cc.to_vec())
     };
     assert_eq!(flags(now), flags(before), "the terminal settings were not put back");
 }
