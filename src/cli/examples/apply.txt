@@ -1,10 +1,11 @@
 Examples:
 
-  Run the shipped heart-rate zones calculation on one workout:
+  Work out heart rate zones from one workout:
     $ ath apply heart-rate-zones --record 018f6b2a-6c3a-7c2e-8f1a-6a0d9e2b7c31
 
-  Run the same calculation on a different device's record:
+  Run the same calculation on a workout from a different device:
     $ ath apply heart-rate-zones --record 018f6b2a-6c3a-7c2e-8f1a-6a0d9e2b7c32
 
-The calculation file lives in the skill folder. Edit that file to change
-the zones. The result names the file, the record, and the fields it read.
+A calculation skill is a file in your agent skills folder that describes one
+calculation. To change the zones, edit that file. The result names the file,
+the record, and the fields it read.

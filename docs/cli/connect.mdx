@@ -1,12 +1,12 @@
 ---
 title: "ath connect"
-description: "Sign in to a provider with your own developer app or key, or list who syncs."
+description: "Connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers."
 keywords: ["ath connect", "ath connect garmin", "ath connect polar", "ath connect whoop", "ath connect withings", "ath connect ultrahuman", "ath connect google", "ath connect list", "ath connect status"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/connect.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/connect.mdx`. */}
 
-Sign in to a provider with your own developer app or key, or list who syncs.
+Connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers.
 
 ## Usage
 
@@ -18,18 +18,18 @@ ath connect [options] [command]
 
 | Subcommand | What it does |
 | --- | --- |
-| [`ath connect garmin`](#ath-connect-garmin) | Save your own Garmin Personal API key and check it. |
-| [`ath connect polar`](#ath-connect-polar) | Sign in to Polar AccessLink with your own app's client ID and secret. |
+| [`ath connect garmin`](#ath-connect-garmin) | Save your own Garmin Personal API key, after checking that it works. |
+| [`ath connect polar`](#ath-connect-polar) | Sign in to Polar AccessLink, Polar's data service, with your own app's client ID and secret. |
 | [`ath connect whoop`](#ath-connect-whoop) | Sign in to WHOOP with your own app's client ID and secret. |
-| [`ath connect withings`](#ath-connect-withings) | Sign in to Withings with your own app; paste back the address the browser lands on. |
+| [`ath connect withings`](#ath-connect-withings) | Sign in to Withings with your own app's client ID and secret, then paste back the address the browser ends on. |
 | [`ath connect ultrahuman`](#ath-connect-ultrahuman) | Sign in to Ultrahuman with your own app's client ID and secret. |
-| [`ath connect google`](#ath-connect-google) | Sign in to the Google Health API with your own Google Cloud project's client. |
-| [`ath connect list`](#ath-connect-list) | Show which providers sync, how, what you need, and if not, why and who decided. |
-| [`ath connect status`](#ath-connect-status) | Show each connection and its scheduled pulls; no secret is printed. |
+| [`ath connect google`](#ath-connect-google) | Sign in to the Google Health API with the client ID and secret of your own Google Cloud project. |
+| [`ath connect list`](#ath-connect-list) | Show each provider: whether ath can read from it, how, and what you need; and if not, why, and whose decision it was. |
+| [`ath connect status`](#ath-connect-status) | Show each provider you connected and its scheduled pulls; it never prints a key or a secret. |
 
 ## Examples
 
-See which providers sync, how, what you need, and if not, why.
+See which providers ath can read from, how, and what you need for each.
 
 ```bash
 ath connect list
@@ -41,19 +41,19 @@ Save your own Garmin Personal API key.
 ath connect garmin
 ```
 
-Sign in to Polar with your own developer app. Register the redirect address http://127.0.0.1:48120/callback with the app first.
+Sign in to Polar with your own developer app. First register http://127.0.0.1:48120/callback with the app as its redirect address, the address Polar sends your browser back to.
 
 ```bash
 ath connect polar --client-id <your client ID>
 ```
 
-Withings refuses local addresses. Register an HTTPS address you control, then paste back the address the browser lands on.
+Withings does not accept an address on this computer. Register an HTTPS address you control, then paste back the address the browser ends on.
 
 ```bash
 ath connect withings --client-id <your client ID> --redirect-uri https://example.org/back
 ```
 
-See each connection and its scheduled pulls.
+See each provider you connected, and its scheduled pulls.
 
 ```bash
 ath connect status
@@ -61,11 +61,13 @@ ath connect status
 
 ## Details
 
-The client secret is asked for without showing it. Logins stay in the computer's password store, never in the athlete file. Connecting reads nothing; run ath pull &lt;provider&gt; to read new data.
+A provider is a company whose device or app measured your data. A developer app is one you register on the provider's website. It gives you a client ID and a client secret.
+
+ath asks for the secret without showing it on the screen. Sign-ins stay in your computer's password store, never in your record. Connecting reads no data: run `ath pull <provider>` to read it.
 
 ## ath connect garmin
 
-Save your own Garmin Personal API key and check it.
+Save your own Garmin Personal API key, after checking that it works.
 
 ### Usage
 
@@ -77,12 +79,12 @@ ath connect garmin [options]
 
 | Option | What it does |
 | --- | --- |
-| `--json` | Structured output. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath connect polar
 
-Sign in to Polar AccessLink with your own app's client ID and secret.
+Sign in to Polar AccessLink, Polar's data service, with your own app's client ID and secret.
 
 ### Usage
 
@@ -94,9 +96,9 @@ ath connect polar [options]
 
 | Option | What it does |
 | --- | --- |
-| `--client-id <id>` | The client ID of your own developer app. |
-| `--redirect-uri <url>` | The HTTPS address you registered, for a provider that refuses local addresses. |
-| `--json` | Structured output. |
+| `--client-id <id>` | The client ID of the developer app you registered with the provider. |
+| `--redirect-uri <url>` | The HTTPS address you registered with your app, for a provider that does not accept an address on this computer. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath connect whoop
@@ -113,14 +115,14 @@ ath connect whoop [options]
 
 | Option | What it does |
 | --- | --- |
-| `--client-id <id>` | The client ID of your own developer app. |
-| `--redirect-uri <url>` | The HTTPS address you registered, for a provider that refuses local addresses. |
-| `--json` | Structured output. |
+| `--client-id <id>` | The client ID of the developer app you registered with the provider. |
+| `--redirect-uri <url>` | The HTTPS address you registered with your app, for a provider that does not accept an address on this computer. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath connect withings
 
-Sign in to Withings with your own app; paste back the address the browser lands on.
+Sign in to Withings with your own app's client ID and secret, then paste back the address the browser ends on.
 
 ### Usage
 
@@ -132,9 +134,9 @@ ath connect withings [options]
 
 | Option | What it does |
 | --- | --- |
-| `--client-id <id>` | The client ID of your own developer app. |
-| `--redirect-uri <url>` | The HTTPS address you registered, for a provider that refuses local addresses. |
-| `--json` | Structured output. |
+| `--client-id <id>` | The client ID of the developer app you registered with the provider. |
+| `--redirect-uri <url>` | The HTTPS address you registered with your app, for a provider that does not accept an address on this computer. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath connect ultrahuman
@@ -151,14 +153,14 @@ ath connect ultrahuman [options]
 
 | Option | What it does |
 | --- | --- |
-| `--client-id <id>` | The client ID of your own developer app. |
-| `--redirect-uri <url>` | The HTTPS address you registered, for a provider that refuses local addresses. |
-| `--json` | Structured output. |
+| `--client-id <id>` | The client ID of the developer app you registered with the provider. |
+| `--redirect-uri <url>` | The HTTPS address you registered with your app, for a provider that does not accept an address on this computer. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath connect google
 
-Sign in to the Google Health API with your own Google Cloud project's client.
+Sign in to the Google Health API with the client ID and secret of your own Google Cloud project.
 
 ### Usage
 
@@ -170,14 +172,14 @@ ath connect google [options]
 
 | Option | What it does |
 | --- | --- |
-| `--client-id <id>` | The client ID of your own developer app. |
-| `--redirect-uri <url>` | The HTTPS address you registered, for a provider that refuses local addresses. |
-| `--json` | Structured output. |
+| `--client-id <id>` | The client ID of the developer app you registered with the provider. |
+| `--redirect-uri <url>` | The HTTPS address you registered with your app, for a provider that does not accept an address on this computer. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath connect list
 
-Show which providers sync, how, what you need, and if not, why and who decided.
+Show each provider: whether ath can read from it, how, and what you need; and if not, why, and whose decision it was.
 
 ### Usage
 
@@ -189,12 +191,12 @@ ath connect list [options]
 
 | Option | What it does |
 | --- | --- |
-| `--json` | Structured output. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath connect status
 
-Show each connection and its scheduled pulls; no secret is printed.
+Show each provider you connected and its scheduled pulls; it never prints a key or a secret.
 
 ### Usage
 
@@ -206,5 +208,5 @@ ath connect status [options]
 
 | Option | What it does |
 | --- | --- |
-| `--json` | Structured output. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |

@@ -1,12 +1,12 @@
 ---
 title: "ath export"
-description: "Write a complete deterministic Athletic Standard JSON package."
+description: "Back up your whole record as a package, a new folder of JSON files that other programs can read; --share writes a smaller copy for one person."
 keywords: ["ath export"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/export.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/export.mdx`. */}
 
-Write a complete deterministic Athletic Standard JSON package.
+Back up your whole record as a package, a new folder of JSON files that other programs can read; --share writes a smaller copy for one person.
 
 ## Usage
 
@@ -18,34 +18,44 @@ ath export [options] <directory>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `directory` | Yes | New directory to create for the package. |
+| `directory` | Yes | The new folder to create for the package; it must not exist yet. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--exported-at <timestamp>` | Include this exact UTC export time in the manifest. |
-| `--share <access file>` | Write a shared copy with only what this access description allows. |
-| `--file <path>` | Export a database other than the one in this folder. |
-| `--json` | Structured command result. |
+| `--exported-at <timestamp>` | Write this exact UTC time into the package as the time of the export. |
+| `--share <access file>` | Write a shared copy that holds only what this access file allows, for a coach or an app. |
+| `--file <path>` | Export a record file other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## Examples
 
-Write a complete portable package.
+Write a complete package of your record into a new folder.
 
 ```bash
 ath export ./athlete-backup
 ```
 
-Return the command result as JSON.
+Print the result as JSON.
 
 ```bash
 ath export ./athlete-backup --json
 ```
 
+Write a copy for a coach that holds only what an access file allows.
+
+```bash
+ath export ./for-my-coach --share coach-access.json
+```
+
 ## Details
 
-SQLite remains the live record. The exported JSON package is a snapshot and does not stay synchronized. The package includes complete current records, retained revisions, deletions, dense samples, and permitted attachments. The manifest is written last.
+Your record stays the live copy. The package is a snapshot: it does not change when your record changes. It holds every current record, every earlier version, deletions, frequent device readings, and attached files.
 
-The export has no time by default, so two exports of the same database revision are byte-identical. Supply a fixed --exported-at only when a manifest time is needed.
+The manifest, the list of files in the package, is written last.
+
+By default the package holds no export time, so two exports of the same database revision are the same, byte for byte. Give a fixed --exported-at only when you need a time in the manifest.
+
+With --share, ath writes shared-copy.json into the new folder instead. It holds only the current records the access file allows. A shared copy cannot be imported as a record.

@@ -1,12 +1,12 @@
 ---
 title: "ath sync"
-description: "Pull a provider on a schedule with this computer's scheduler; off until you switch it on."
+description: "Pull new data from a provider every 6 hours, through this computer's scheduler; it stays off until you switch it on."
 keywords: ["ath sync", "ath sync on", "ath sync off", "ath sync status"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/sync.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/sync.mdx`. */}
 
-Pull a provider on a schedule with this computer's scheduler; off until you switch it on.
+Pull new data from a provider every 6 hours, through this computer's scheduler; it stays off until you switch it on.
 
 ## Usage
 
@@ -18,19 +18,19 @@ ath sync [options] [command]
 
 | Subcommand | What it does |
 | --- | --- |
-| [`ath sync on`](#ath-sync-on) | After you confirm, pull a provider into this database every 6 hours. |
+| [`ath sync on`](#ath-sync-on) | After you confirm, pull new data from a provider into this record every 6 hours. |
 | [`ath sync off`](#ath-sync-off) | Remove every scheduled pull of a provider from this computer. |
-| [`ath sync status`](#ath-sync-status) | List every scheduled pull on this computer, each with its off switch. |
+| [`ath sync status`](#ath-sync-status) | List every scheduled pull on this computer, with the command that switches each one off. |
 
 ## Examples
 
-Pull Polar into this folder's database every 6 hours, after you confirm.
+Pull from Polar into this folder's record every 6 hours, after you confirm.
 
 ```bash
 ath sync on polar
 ```
 
-See every scheduled pull on this computer, each with its off switch.
+See every scheduled pull on this computer, and how to switch each one off.
 
 ```bash
 ath sync status
@@ -44,11 +44,15 @@ ath sync off polar
 
 ## Details
 
-Scheduled pulls are off until you switch them on, one provider at a time. Nothing else switches them on: not ath connect, not ath pull, not an import. They run through this computer's own scheduler (launchd, a systemd user timer, or Task Scheduler), where you can also see and remove them. They are refused while a sync service fetches the same provider for this record.
+Scheduled pulls stay off until you switch them on, one provider at a time. Nothing else switches them on: not ath connect, not ath pull, and not an import.
+
+They run through this computer's own scheduler: launchd on a Mac, a systemd user timer on Linux, or Task Scheduler on Windows. You can see and remove them there too.
+
+They are refused while a sync service already reads the same provider for this record.
 
 ## ath sync on
 
-After you confirm, pull a provider into this database every 6 hours.
+After you confirm, pull new data from a provider into this record every 6 hours.
 
 ### Usage
 
@@ -60,15 +64,15 @@ ath sync on [options] <provider>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `provider` | Yes | Garmin, polar, whoop, withings, ultrahuman, or google. |
+| `provider` | Yes | The provider to pull from: garmin, polar, whoop, withings, ultrahuman, or google. |
 
 ### Options
 
 | Option | What it does |
 | --- | --- |
-| `--file <path>` | A database other than the one in this folder. |
-| `-y, --yes` | Switch it on without asking, after reading what it does. |
-| `--json` | Structured output. |
+| `--file <path>` | Pull into a record file other than the one in this folder. |
+| `-y, --yes` | Switch it on without asking, once you have read what it does. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath sync off
@@ -85,18 +89,18 @@ ath sync off [options] <provider>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `provider` | Yes | Garmin, polar, whoop, withings, ultrahuman, or google. |
+| `provider` | Yes | The provider to stop: garmin, polar, whoop, withings, ultrahuman, or google. |
 
 ### Options
 
 | Option | What it does |
 | --- | --- |
-| `--json` | Structured output. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath sync status
 
-List every scheduled pull on this computer, each with its off switch.
+List every scheduled pull on this computer, with the command that switches each one off.
 
 ### Usage
 
@@ -108,5 +112,5 @@ ath sync status [options]
 
 | Option | What it does |
 | --- | --- |
-| `--json` | Structured output. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |

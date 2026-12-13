@@ -1,15 +1,18 @@
 Examples:
 
-  Check the file in this folder:
+  Check the record in this folder:
     $ ath check
 
-  Check one somewhere else:
+  Check a record somewhere else:
     $ ath check ~/training/athlete.ath.sqlite
 
-An error means the database breaks a rule of the format and says which rule.
-A warning means something is worth knowing but the database is still valid.
-The check covers SQLite integrity, schema versions, foreign keys, domain rules,
-record relationships, revision chains, session ordering, and attachments.
-
-Also build and validate a temporary complete JSON package:
+  Also write a complete package to a temporary folder, and check it too:
     $ ath check --validate-export
+
+An error means your record breaks a rule of the format, and it names the
+rule. A warning points out something worth knowing, but the record is still
+valid.
+
+The check covers the database file itself, its version, and the links
+between tables and between records. It also checks the rules of each record
+type, the history of each record, the order of sessions, and attached files.

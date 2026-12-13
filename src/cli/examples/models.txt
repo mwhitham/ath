@@ -1,11 +1,14 @@
 Examples:
 
-  Every live text model that can reason, including open weights:
+  List every model your gateway offers that can reason, including
+  open-weight models, which anyone can download and run:
     $ ath models
 
-  Save your usual model in athlete.ath.model next to athlete.ath.sqlite:
+  Save your usual model in athlete.ath.model, next to athlete.ath.sqlite:
     $ ath models --default openai/gpt-oss-120b
 
-Needs a gateway key. The list is fetched each time, so a new open-weight
-model appears without a new ath. Image, audio, and embedding models are
-out. We do not pick a favourite lab for you.
+This needs a gateway key, which `ath key` saves. ath fetches the list each
+time, so a new model shows up without a new version of ath.
+
+Models for images, audio, and embeddings are left out. ATH does not favor
+any AI company's models.

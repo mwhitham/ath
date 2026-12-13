@@ -1,12 +1,12 @@
 ---
 title: "ath predict"
-description: "Predict a benchmark — needs a model in a bare terminal; --json is evidence."
+description: "Predict your next result on a benchmark, a named workout such as Fran; --json prints the evidence for your AI agent instead."
 keywords: ["ath predict"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/predict.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/predict.mdx`. */}
 
-Predict a benchmark — needs a model in a bare terminal; --json is evidence.
+Predict your next result on a benchmark, a named workout such as Fran; --json prints the evidence for your AI agent instead.
 
 ## Usage
 
@@ -18,25 +18,25 @@ ath predict [options] <benchmark>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `benchmark` | Yes | The benchmark to predict, e.g. `fran`. See them all with `ath stats`. |
+| `benchmark` | Yes | The benchmark to predict, such as fran; ath stats lists them all. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--model <name>` | The model for this run. See them with `ath models`. |
-| `--gateway <name>` | Vercel or openrouter, when both keys are available. |
-| `--as-of <time>` | Historical day (YYYY-MM-DD) or exact UTC timestamp. |
-| `--timezone <name>` | IANA timezone when --as-of is a calendar day. |
-| `--file <path>` | Read a file other than the one in this folder. |
-| `-y, --yes` | Write the prediction without asking. |
-| `--dry-run` | Show the prediction, and write nothing. |
-| `--json` | Evidence for a harness, not a prediction. |
+| `--model <name>` | The AI model to use this time; ath models lists them. |
+| `--gateway <name>` | The AI gateway to use, vercel or openrouter, when you saved keys for both. |
+| `--as-of <time>` | Predict as of an earlier day, such as 2026-01-31, or an exact UTC time; ath hides everything after it. |
+| `--timezone <name>` | The time zone for an --as-of day, such as America/Chicago. |
+| `--file <path>` | Use a record file other than the one in this folder. |
+| `-y, --yes` | Save the prediction without asking. |
+| `--dry-run` | Show the prediction, and save nothing. |
+| `--json` | Print the evidence as JSON for your AI agent to predict from; no model or key is needed. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## Examples
 
-Predict Fran. Needs a gateway key in a bare terminal.
+Predict your next Fran. In a plain terminal, this needs a gateway key.
 
 ```bash
 ath models
@@ -50,7 +50,7 @@ ath models --default openai/gpt-oss-120b
 ath predict fran
 ```
 
-Evidence for a harness, not a prediction. No key needed.
+Print the evidence for an AI agent, with no prediction. No key needed.
 
 ```bash
 ath predict fran --json
@@ -58,6 +58,8 @@ ath predict fran --json
 
 ## Details
 
-A prediction needs a model. In Claude Code, Cursor, or Codex the model is already there: pull evidence with --json, reason, write with `ath log`. In a bare terminal this command calls the model you chose, prints the number, and asks once before writing.
+A prediction needs an AI model. In Claude Code, Cursor, or Codex, the model is already there. The agent reads the evidence with --json, reasons about it, and saves its prediction with `ath log`.
 
---as-of hides everything after that day and does not write. Replaying the past is `ath backtest`.
+In a plain terminal, this command calls the model you chose, prints the predicted result, and asks once before it saves it.
+
+--as-of hides everything after that day, and saves nothing. To test predictions on your past results, use `ath backtest`.

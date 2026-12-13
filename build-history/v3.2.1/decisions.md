@@ -226,3 +226,62 @@ Rejected alternatives:
   built and tested (D332).
 - An email address on the developer. Rejected because the POM already names the
   repository, which is where the project is reached.
+
+## D368. The command help is plain English, and tests check its shape
+
+The help of every `ath` command follows the writing rules of D364. Its descriptions
+and examples are written for a reader who has never used ATH.FIT. The root
+description names ATH.FIT. Each command's description is short enough to be its
+docs page's description: 160 characters or fewer once the generator starts it with a
+capital and ends it with a full stop. Only words change. Every command, argument,
+option flag, default, and behavior stays as it was, and so does every error message
+and every other output.
+
+`ath --help` lists the commands under the six groups the docs menu uses, in the
+menu's order: Set up, Add your data, Look at your data, Calculate and predict, Fix
+your data, and Share and back up (D365).
+
+The tests that compare the command line with the 2.1.0 inventory,
+`tests/cli_inventory.rs` and `tests/cli_executable.rs`, check each help text's shape
+instead of its words:
+
+- the usage line;
+- the argument names;
+- the option flags;
+- the subcommand names.
+
+Each must be the 2.1.0 one plus the later changes recorded in the `cli-changes.md`
+of 2.1.2, 3.0.0, and 3.2.0. The changes are listed once, in
+`tests/inventory_support/mod.rs`. A probe that prints help keeps its exit status,
+and its help must have the expected shape and be what `ath <command> --help`
+prints. Every other probe keeps its 2.1.0 output byte for byte. The full words are
+still checked: `tests/generated.rs` fails when
+`skills/athletic-standard/references/cli.md` or a command page in `docs/cli/`
+differs from the command table. The changes are listed in
+[cli-changes.md](appendix/cli-changes.md).
+
+The command pages of the docs site are built from the help (D365), so help written
+for people who already knew the project made pages a first-time reader could not
+follow. The old help said "v1 package" where the code restores a package that
+`ath export` wrote in version 2.0.0 or later. `ath key set` accepted `garmin`, but
+its help named only `vercel` and `openrouter`.
+
+The inventory tests compare the native program with the 2.1.0 evidence that D218
+keeps in build history. What they protect is the command surface: the commands,
+their arguments and options, and what each run prints. The help's words are not part
+of it. After this rewrite every help text differs from the inventory, so a
+byte-for-byte check would need a second copy of the whole help inside the tests.
+
+Rejected alternatives:
+
+- Keep the byte-for-byte checks, and patch each new help text into the expected
+  text as earlier versions did. Rejected because every help text changed, so the
+  tests would hold a second copy of all the help, and each later change of words
+  would need the same edit in three places. `references/cli.md` already holds the
+  whole text, and `tests/generated.rs` already fails when it is behind.
+- Write a new inventory with the new words. Rejected because the 2.1.0 inventory is
+  preserved evidence of the 2.1.0 program (D218), and `build-history/` is
+  append-only.
+- Keep the four 3.2.0 help groups and give the docs menu its own groups. Rejected
+  because a reader moves between `ath --help` and the docs, and D365 says the menu
+  groups commands the way the help does.

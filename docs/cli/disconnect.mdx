@@ -1,12 +1,12 @@
 ---
 title: "ath disconnect"
-description: "Cancel a provider login at the provider, then delete it here; your records stay."
+description: "Cancel your login at a provider, delete it from this computer, and stop its scheduled pulls; the data you already pulled stays."
 keywords: ["ath disconnect"]
 ---
 
 {/* Generated from `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/disconnect.mdx`. */}
 
-Cancel a provider login at the provider, then delete it here; your records stay.
+Cancel your login at a provider, delete it from this computer, and stop its scheduled pulls; the data you already pulled stays.
 
 ## Usage
 
@@ -18,11 +18,11 @@ ath disconnect [options] <provider>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `provider` | Yes | Garmin, polar, whoop, withings, ultrahuman, or google. |
+| `provider` | Yes | The provider to disconnect: garmin, polar, whoop, withings, ultrahuman, or google. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--json` | Structured output. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |

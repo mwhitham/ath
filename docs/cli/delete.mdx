@@ -1,12 +1,12 @@
 ---
 title: "ath delete"
-description: "Hide one current record while retaining its complete history."
+description: "Hide one record from your current data; ath keeps the record and its whole history."
 keywords: ["ath delete"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/delete.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/delete.mdx`. */}
 
-Hide one current record while retaining its complete history.
+Hide one record from your current data; ath keeps the record and its whole history.
 
 ## Usage
 
@@ -18,28 +18,28 @@ ath delete [options] <record-id>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `record-id` | Yes | Stable record ID. |
+| `record-id` | Yes | The ID of the record to hide. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--revision <number>` | Current revision from the preview. Required. |
-| `--file <path>` | Change a database other than the one in this folder. |
-| `-y, --yes` | Write without asking after reviewing the preview. |
-| `--dry-run` | Show what would change and write nothing. |
-| `--json` | Structured preview; never confirms the write. |
+| `--revision <number>` | The record's current revision, its version number, as ath records list shows it. Required. |
+| `--file <path>` | Change a record file other than the one in this folder. |
+| `-y, --yes` | Hide it without asking, after you read the preview. |
+| `--dry-run` | Show what would change, and change nothing. |
+| `--json` | Print the preview as JSON, for an agent or a script; it never writes. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## Examples
 
-Preview a normal deletion.
+Preview the deletion.
 
 ```bash
 ath delete <record-id> --revision 2 --json
 ```
 
-Hide it from current views after review.
+Hide the record from your current data, after you check the preview.
 
 ```bash
 ath delete <record-id> --revision 2 --yes
@@ -47,4 +47,4 @@ ath delete <record-id> --revision 2 --yes
 
 ## Details
 
-Normal deletion retains the complete record and revision history. Privacy erasure is a different command because it removes values and cannot be undone from the database.
+A deleted record keeps all of its data and its history, and `ath records list --include-deleted` still shows it. To remove a record's values for good, use `ath erase`. It is a separate command because it cannot be undone.

@@ -1,10 +1,15 @@
-Every command has examples of its own: `ath <command> --help`.
+Every command has examples of its own: run `ath <command> --help`.
 
-The database is yours and it is local. SQLite is the live record. JSON exports
-are portable snapshots and do not stay synchronized. Device measurements and
-things you reported yourself are kept apart on purpose.
+Your record is a file on your computer, and it is yours. It is a SQLite
+database, a common file format for data. What a device measured and what you
+reported yourself are always kept apart.
 
-A prediction needs a model. In a harness the model is already there.
-There is no Athletic Standard subscription.
+`ath export` writes a copy of your record as JSON files, a text format other
+programs read. That copy does not change when your record changes.
 
-Not an app, not a coach, not medical advice.
+A prediction needs an AI model. Inside an AI agent, such as Claude Code, the
+agent's own model makes it. In a plain terminal, `ath predict` calls a model
+with a key from your own Vercel or OpenRouter account.
+
+ATH itself needs no account. It is not an app, not a coach, and not medical
+advice.

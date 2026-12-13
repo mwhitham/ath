@@ -1,12 +1,12 @@
 ---
 title: "ath backtest"
-description: "Replay history with one or more models — writes a report, not the athlete file."
+description: "Test AI models on your past results, each predicting results you already have; writes a report file and leaves your record as it is."
 keywords: ["ath backtest"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/backtest.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/backtest.mdx`. */}
 
-Replay history with one or more models — writes a report, not the athlete file.
+Test AI models on your past results, each predicting results you already have; writes a report file and leaves your record as it is.
 
 ## Usage
 
@@ -18,23 +18,23 @@ ath backtest [options]
 
 | Option | What it does |
 | --- | --- |
-| `-m, --model <name>` | A model to run; pass more than once to compare. Can be given more than once. |
-| `--all` | Run every live text model that can reason, after showing the count. |
-| `--gateway <name>` | Vercel or openrouter, when both keys are available. |
-| `--file <path>` | Read a file other than the one in this folder. |
-| `-y, --yes` | Do not ask before a long --all run. |
-| `--json` | Structured output, for an agent rather than a person. |
+| `-m, --model <name>` | An AI model to test; give it more than once to compare models. Can be given more than once. |
+| `--all` | Test every model that ath models lists, after showing how many there are. |
+| `--gateway <name>` | The AI gateway to use, vercel or openrouter, when you saved keys for both. |
+| `--file <path>` | Use a record file other than the one in this folder. |
+| `-y, --yes` | Do not ask before a long run with --all. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## Examples
 
-Replay history with the models you name.
+Test the models you name on your past results.
 
 ```bash
 ath backtest --model qwen/qwen3-235b-a22b --model openai/gpt-oss-120b
 ```
 
-Every live text model that can reason, after showing the count.
+Test every model that `ath models` lists, after showing how many there are.
 
 ```bash
 ath backtest --all
@@ -42,6 +42,8 @@ ath backtest --all
 
 ## Details
 
-A prediction needs a model, so a key is required. No key → refuse. In a harness, daily predictions use the harness model; this command is for comparing models on a history you already have.
+A backtest calls AI models, so it needs a gateway key, and without one it stops. Inside an AI agent, your day-to-day predictions use the agent's model. This command is for comparing models on results you already have.
 
-A result is replayed only when an earlier result on the same benchmark exists. Evidence is as of the day before. The athlete file is not written. The report's summary is the later share payload.
+A result is tested only when you have an earlier result on the same benchmark. Each model sees only what your record held the day before that result.
+
+The report is a new file next to your record, and your record does not change. The summary in the report is the part `ath share` will share once it is built.

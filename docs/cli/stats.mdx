@@ -1,12 +1,12 @@
 ---
 title: "ath stats"
-description: "What is in the file: counts, date ranges, sources, and baselines."
+description: "Show what your record holds: how many records of each type, the days they cover, where they came from, and your baselines."
 keywords: ["ath stats"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/stats.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/stats.mdx`. */}
 
-What is in the file: counts, date ranges, sources, and baselines.
+Show what your record holds: how many records of each type, the days they cover, where they came from, and your baselines.
 
 ## Usage
 
@@ -18,25 +18,25 @@ ath stats [options] [file]
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `file` | No | The file to summarize (default: the one in this folder). |
+| `file` | No | The record file to summarize; without it, the one in this folder. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--file <path>` | Summarize a database other than the one in this folder. |
-| `--json` | Structured output, for an agent rather than a person. |
+| `--file <path>` | Summarize a record file other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## Examples
 
-What is in the file, and where it came from.
+See what is in your record, and where it came from.
 
 ```bash
 ath stats
 ```
 
-As data, for an agent.
+The same, as JSON for an agent.
 
 ```bash
 ath stats --json
@@ -44,8 +44,10 @@ ath stats --json
 
 ## Details
 
-Baselines are listed per source and never averaged across them, because two devices measuring one thing give two answers. Each carries how many observations it rests on, over what days, and the rule used.
+A baseline is your usual value for a reading, such as resting heart rate. Baselines are listed for each source, the device or app the readings came from. They are never averaged together, because two devices measuring the same thing give two answers.
 
-Each source also lists the devices seen writing under it, with the days each one covered — which is where a replaced watch becomes visible.
+Each baseline says how many readings it rests on, which days they cover, and the rule it used.
 
-Predictions are counted by who made them, so you can see which agent and model has actually been right about you.
+Each source also lists the devices that wrote under it, and the days each one covered. That is where a watch you replaced shows up.
+
+Predictions are counted by who made them, so you can see which agent and model has been right about you.

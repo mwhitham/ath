@@ -1,19 +1,20 @@
 Examples:
 
-  Find the prediction and result IDs:
+  Find the IDs of the prediction and the result:
     $ ath records list --type prediction
     $ ath records list --type benchmark_result
 
-  Preview the exact link and grade:
+  Preview the grade, and the link it makes:
     $ ath grade <prediction-id> --result <result-id> --json
 
-  Write after review:
+  Save it after you check the preview:
     $ ath grade <prediction-id> --result <result-id> --yes
 
-`ath grade` never logs a result. It grades two records that already
-exist. It creates a stable prediction-result link when needed and saves
-the deterministic arithmetic against exact revisions.
+`ath grade` never logs a result. It grades two records you already have.
 
-A result inside the prediction's stated range is a hit. Anything else is
-a miss. A prediction error analysis is a separate authored record written
-through structured `ath log`, not through a grade flag.
+It links the prediction to the result when they are not linked yet. Then it
+saves the arithmetic, tied to the exact revision of each record.
+
+A result inside the range the prediction gave is a hit. Anything else is a
+miss. To explain why a prediction missed, write a separate record as JSON
+with `ath log`, not with a grade option.

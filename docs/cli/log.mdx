@@ -1,12 +1,12 @@
 ---
 title: "ath log"
-description: "Write one plain-text record or one validated structured batch."
+description: "Add a workout result, a reading, or a note to your record, in your own words or as JSON from an agent."
 keywords: ["ath log"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/log.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/log.mdx`. */}
 
-Write one plain-text record or one validated structured batch.
+Add a workout result, a reading, or a note to your record, in your own words or as JSON from an agent.
 
 ## Usage
 
@@ -18,33 +18,33 @@ ath log [options] [entry...]
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `entry...` | No | The entry, unquoted. Leave it off to paste one, ending with Ctrl-D. |
+| `entry...` | No | What to write, in your own words, with no quotes needed; leave it off to paste it instead, then press Ctrl-D. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--benchmark <name>` | Name the workout yourself, instead of naming it after the day. |
-| `--at <timestamp>` | Exact UTC event time with milliseconds; defaults to now. |
-| `--agent <name>` | Name the agent making a structured write. |
-| `--answer <question>=<answer>` | Answer a follow-up question from the preview; pass once for each. Can be given more than once. |
-| `--assume <question>=<answer>` | An agent's assumption for an assumable question, only when the athlete chose ask_none. Can be given more than once. |
-| `--attachment <path>` | Attach a PNG, JPEG, WebP, or PDF; pass more than once for several files. Can be given more than once. |
-| `--file <path>` | Write to a file other than the one in this folder. |
-| `-y, --yes` | Write it without asking — for scripts, and when you are sure. |
+| `--benchmark <name>` | The name of the workout for a result you type, instead of a name made from the day. |
+| `--at <timestamp>` | When it happened, as an exact UTC time with milliseconds; without it, now. |
+| `--agent <name>` | The name of the AI agent writing the record. |
+| `--answer <question>=<answer>` | Answer a follow-up question the preview asks; give it once for each answer. Can be given more than once. |
+| `--assume <question>=<answer>` | An agent's best guess for a question it may answer for you, only when you chose to be asked no questions (ask_none). Can be given more than once. |
+| `--attachment <path>` | Attach a picture or a document: a PNG, JPEG, WebP, or PDF file; give it once for each file. Can be given more than once. |
+| `--file <path>` | Write into a record file other than the one in this folder. |
+| `-y, --yes` | Write it without asking, for scripts or when you are sure. |
 | `--dry-run` | Show what would be written, and write nothing. |
-| `--json` | Structured preview for an agent; never confirms the write. |
+| `--json` | Print the preview as JSON, for an agent or a script; it never writes. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## Examples
 
-A note, taken exactly as typed. No quotes needed.
+A note, saved exactly as you type it. No quotes needed.
 
 ```bash
 ath log slept badly, about 5 hours
 ```
 
-A manual measurement. Name RMSSD or SDNN rather than saying only HRV.
+A reading you took yourself. Say RMSSD or SDNN, two common measures of heart rate variability, rather than only HRV.
 
 ```bash
 ath log RMSSD 61 ms
@@ -56,19 +56,19 @@ How something felt, with a rating.
 ath log sore quads 4/5
 ```
 
-A benchmark result.
+A benchmark result. Fran is a CrossFit workout, and Rx means you did it as prescribed.
 
 ```bash
 ath log Fran in 4:41 rx
 ```
 
-A photo attached to one athlete report.
+A photo attached to a note.
 
 ```bash
 ath log Meal photo --attachment ./receipt.png
 ```
 
-A structured record from an agent. Run `ath log`, paste one record object or an array, and press Ctrl-D.
+A record as JSON, from an agent. Run `ath log`, paste one record or a list of records, then press Ctrl-D.
 
 ```bash
 ath log
@@ -78,6 +78,12 @@ ath log
 
 ## Details
 
-Plain text creates one record. A structured JSON array creates one validated batch. The preview shows every stable ID and complete record before one transaction writes anything. `--json` returns that preview and never confirms a write. Pass `--yes` only after approval.
+Plain text makes one record. A JSON list makes a batch of records that are checked together.
 
---attachment accepts PNG, JPEG, WebP, or PDF files up to 25 MiB. Pass it more than once for several files. Exactly one athlete report or nutrition entry in the batch owns them. No file is copied during a JSON preview.
+The preview shows each record in full, with its ID, before anything is written. Then they are all written together, or none are.
+
+`--json` prints that preview and never writes. Pass --yes only after the athlete agrees.
+
+Some entries raise follow-up questions, such as whether a lift was one full repetition. In a terminal, ath asks each one, and Enter skips it. An agent gives the answers with --answer.
+
+--attachment takes PNG, JPEG, WebP, or PDF files up to 25 MiB. Give it once for each file. The files belong to the one athlete report or nutrition entry in the batch, and a JSON preview copies none of them.

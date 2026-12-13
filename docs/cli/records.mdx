@@ -1,12 +1,12 @@
 ---
 title: "ath records"
-description: "Find stable record IDs, inspect one record, and read its revision history."
+description: "List your records and their IDs, or show one record and every earlier version of it."
 keywords: ["ath records", "ath records list", "ath records show"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/records.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/records.mdx`. */}
 
-Find stable record IDs, inspect one record, and read its revision history.
+List your records and their IDs, or show one record and every earlier version of it.
 
 ## Usage
 
@@ -18,12 +18,12 @@ ath records [options] [command]
 
 | Subcommand | What it does |
 | --- | --- |
-| [`ath records list`](#ath-records-list) | List current records in stable order. |
-| [`ath records show`](#ath-records-show) | Show one record, one revision, its history, or its links. |
+| [`ath records list`](#ath-records-list) | List the current records with their IDs, always in the same order. |
+| [`ath records show`](#ath-records-show) | Show one record, an earlier version of it, its history, or the records it links to. |
 
 ## Examples
 
-Find stable IDs for all current records.
+List all current records, with their IDs.
 
 ```bash
 ath records list
@@ -35,13 +35,13 @@ List only predictions.
 ath records list --type prediction
 ```
 
-Show one record and its complete revision timeline.
+Show one record and every version of it.
 
 ```bash
 ath records show 01890f3e-e7d3-7cc0-88c8-000000000010 --history
 ```
 
-Show the records it links to and the records that link to it.
+Show the records it links to, and the records that link to it.
 
 ```bash
 ath records show 01890f3e-e7d3-7cc0-88c8-000000000010 --links
@@ -49,11 +49,15 @@ ath records show 01890f3e-e7d3-7cc0-88c8-000000000010 --links
 
 ## Details
 
-`ath records list` is for finding stable IDs. `ath records show` reads one logical record, a named revision, its history, and its links. Use `ath stats` for the fixed overview and `ath series` for dense samples.
+Each record has an ID that never changes. Use `ath records list` to find it.
+
+`ath records show` reads one record, one of its earlier versions, its history, or its links. A revision is one saved version of a record.
+
+For an overview of your whole record, use `ath stats`. For frequent readings such as heart rate, use `ath series`.
 
 ## ath records list
 
-List current records in stable order.
+List the current records with their IDs, always in the same order.
 
 ### Usage
 
@@ -65,16 +69,16 @@ ath records list [options]
 
 | Option | What it does |
 | --- | --- |
-| `--type <record-type>` | Show one record type. |
-| `--include-deleted` | Include records hidden by a normal deletion. |
-| `--limit <count>` | Maximum records to return. Default: `100`. |
-| `--file <path>` | Read a database other than the one in this folder. |
-| `--json` | Structured output, for an agent rather than a person. |
+| `--type <record-type>` | Show only one record type, such as workout_session. |
+| `--include-deleted` | Also show records hidden with ath delete. |
+| `--limit <count>` | The most records to show. Default: `100`. |
+| `--file <path>` | Use a record file other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath records show
 
-Show one record, one revision, its history, or its links.
+Show one record, an earlier version of it, its history, or the records it links to.
 
 ### Usage
 
@@ -86,15 +90,15 @@ ath records show [options] <record-id>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `record-id` | Yes | Stable UUIDv7 record ID. |
+| `record-id` | Yes | The ID of the record, from ath records list. |
 
 ### Options
 
 | Option | What it does |
 | --- | --- |
-| `--revision <number>` | Show this retained revision. |
-| `--history` | Include the revision timeline. |
-| `--links` | Include incoming and outgoing record links. |
-| `--file <path>` | Read a database other than the one in this folder. |
-| `--json` | Structured output, for an agent rather than a person. |
+| `--revision <number>` | Show this earlier version, by its revision number. |
+| `--history` | Also list every version of the record. |
+| `--links` | Also list the records it links to, and the records that link to it. |
+| `--file <path>` | Use a record file other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |

@@ -1,12 +1,12 @@
 ---
 title: "ath link"
-description: "Attach a benchmark result to the workout session it happened in."
+description: "Connect a benchmark result, such as your Fran time, to the workout session it happened in."
 keywords: ["ath link"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/link.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/link.mdx`. */}
 
-Attach a benchmark result to the workout session it happened in.
+Connect a benchmark result, such as your Fran time, to the workout session it happened in.
 
 ## Usage
 
@@ -18,23 +18,23 @@ ath link [options] <result-id> <session-id>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `result-id` | Yes | Stable benchmark-result record ID. |
-| `session-id` | Yes | Stable workout-session record ID. |
+| `result-id` | Yes | The ID of the benchmark result. |
+| `session-id` | Yes | The ID of the workout session. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--revision <number>` | Current result revision from the preview. Required. |
-| `--file <path>` | Change a database other than the one in this folder. |
-| `-y, --yes` | Write without asking after reviewing the preview. |
-| `--dry-run` | Show what would change and write nothing. |
-| `--json` | Structured preview; never confirms the write. |
+| `--revision <number>` | The result's current revision, its version number, as ath records list shows it. Required. |
+| `--file <path>` | Change a record file other than the one in this folder. |
+| `-y, --yes` | Write it without asking, after you read the preview. |
+| `--dry-run` | Show what would change, and change nothing. |
+| `--json` | Print the preview as JSON, for an agent or a script; it never writes. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## Examples
 
-Find the stable IDs and current result revision.
+Find the IDs, and the result's current revision.
 
 ```bash
 ath records list --type benchmark_result
@@ -47,7 +47,7 @@ Preview the link.
 ath link <result-id> <session-id> --revision 1 --json
 ```
 
-Write it after review.
+Write it after you check the preview.
 
 ```bash
 ath link <result-id> <session-id> --revision 1 --yes
@@ -55,4 +55,6 @@ ath link <result-id> <session-id> --revision 1 --yes
 
 ## Details
 
-The benchmark result owns this link. Linking creates a new revision of that result. A stale --revision is refused rather than overwriting a correction made after the preview.
+A benchmark result is your score on a named workout, such as Fran. A workout session is the whole workout it was part of.
+
+The link belongs to the result, so linking saves a new revision of the result: a new version, numbered one higher. If the result changed after your preview, its revision no longer matches. Then ath refuses the link rather than overwrite that change.

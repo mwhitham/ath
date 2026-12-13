@@ -1,12 +1,12 @@
 ---
 title: "ath conflicts"
-description: "Review and resolve the temporary conflicts from a package import."
+description: "Resolve the conflicts that importing a package found: records that differ between your record and the package in a way ath cannot decide alone."
 keywords: ["ath conflicts", "ath conflicts show", "ath conflicts resolve"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/conflicts.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/conflicts.mdx`. */}
 
-Review and resolve the temporary conflicts from a package import.
+Resolve the conflicts that importing a package found: records that differ between your record and the package in a way ath cannot decide alone.
 
 ## Usage
 
@@ -18,30 +18,30 @@ ath conflicts [options] [command]
 
 | Subcommand | What it does |
 | --- | --- |
-| [`ath conflicts show`](#ath-conflicts-show) | Show complete local and imported values from the current conflict preview. |
-| [`ath conflicts resolve`](#ath-conflicts-resolve) | Choose the local, imported, or a corrected value for one conflict. |
+| [`ath conflicts show`](#ath-conflicts-show) | Show both versions of each conflicting record: yours, and the package's. |
+| [`ath conflicts resolve`](#ath-conflicts-resolve) | Choose which version to keep for one conflict: yours, the package's, or one you correct. |
 
 ## Examples
 
-Show complete local and imported values for every current conflict.
+Show both versions of every conflicting record, yours and the package's.
 
 ```bash
 ath conflicts show
 ```
 
-Keep the local record.
+Keep your version.
 
 ```bash
 ath conflicts resolve <record-id> --choice local
 ```
 
-Accept the imported record as a new local revision.
+Take the package's version, saved as a new version of your record.
 
 ```bash
 ath conflicts resolve <record-id> --choice imported
 ```
 
-Supply a complete corrected data object as a new local revision.
+Write a corrected version yourself, as JSON, saved as a new version.
 
 ```bash
 ath conflicts resolve <record-id> --choice corrected \
@@ -50,11 +50,13 @@ ath conflicts resolve <record-id> --choice corrected \
 
 ## Details
 
-These commands change only a temporary conflict file. They do not change athlete data. After every conflict has a choice, rerun the exact package import with --yes. A changed package or database makes every saved choice stale.
+A package is the folder `ath export` writes. A conflict comes up when you import a package into the record it came from. It means one record differs between the two in a way ath cannot decide alone.
+
+These commands change only a temporary file of your choices, never your training data. When every conflict has a choice, run the same `ath import` again with --yes. If the package or your record changes in the meantime, every saved choice is out of date.
 
 ## ath conflicts show
 
-Show complete local and imported values from the current conflict preview.
+Show both versions of each conflicting record: yours, and the package's.
 
 ### Usage
 
@@ -66,19 +68,19 @@ ath conflicts show [options] [record-id]
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `record-id` | No | Show one conflicting stable record ID. |
+| `record-id` | No | The ID of one conflicting record to show. |
 
 ### Options
 
 | Option | What it does |
 | --- | --- |
-| `--file <path>` | Read conflicts for a database other than the one in this folder. |
-| `--json` | Structured output. |
+| `--file <path>` | Read the conflicts of a record file other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath conflicts resolve
 
-Choose the local, imported, or a corrected value for one conflict.
+Choose which version to keep for one conflict: yours, the package's, or one you correct.
 
 ### Usage
 
@@ -90,14 +92,14 @@ ath conflicts resolve [options] <record-id>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `record-id` | Yes | Conflicting stable record ID. |
+| `record-id` | Yes | The ID of the conflicting record. |
 
 ### Options
 
 | Option | What it does |
 | --- | --- |
-| `--choice <choice>` | Local, imported, or corrected. Required. |
-| `--data <json>` | Complete corrected data object; required with corrected. |
-| `--file <path>` | Resolve conflicts for a database other than the one in this folder. |
-| `--json` | Structured output. |
+| `--choice <choice>` | Local keeps yours, imported takes the package's, and corrected uses --data. Required. |
+| `--data <json>` | All of the corrected record's data, as JSON; needed with --choice corrected. |
+| `--file <path>` | Settle the conflicts of a record file other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |

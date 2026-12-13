@@ -5,12 +5,15 @@
 //! are injected; these tests cover the non-interactive paths.
 
 mod common;
+#[path = "inventory_support/mod.rs"]
+mod inventory_support;
 
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use common::{fixture, private_folder, Output};
+use inventory_support::{check_probe, expected_shapes, inventory, shape};
 
 fn ath(cwd: &Path, argv: &[&str], stdin: &[u8]) -> Output {
     ath_in(cwd, argv, stdin, None)
@@ -33,117 +36,41 @@ fn ath_in(cwd: &Path, argv: &[&str], stdin: &[u8], temporary: Option<&Path>) -> 
     }
 }
 
-/// 3.0.0 adds `ath recordings` to the root help, after `ath series`,
-/// `ath lookup` after `ath records`, and `ath host` after `ath export`
-/// (`build-history/v3.0.0/appendix/cli-changes.md`, changes 4, 8, and 9).
-fn with_3_0_0_commands(text: &str) -> String {
-    const SERIES: &str = "  series [options] <quantity>                 read a sample series back: one row per day, or the raw samples\n";
-    const RECORDINGS: &str = "  recordings [options] [recording]            read a device recording's readings, or one quantity across recordings in a time range\n";
-    const RECORDS: &str = "  records                                     find stable record IDs, inspect one record, and read its revision history\n";
-    const LOOKUP: &str = "  lookup [options] <reference>                look up a reference to a record: available, changed since, deleted, erased, not found, or another database\n";
-    const EXPORT: &str =
-        "  export [options] <directory>                write a complete deterministic Athletic Standard JSON package\n";
-    const HOST: &str = "  host                                        keep a local copy of a record on a host, and work on it offline\n";
-    let text = text
-        .replace(SERIES, &format!("{SERIES}{RECORDINGS}"))
-        .replace(RECORDS, &format!("{RECORDS}{LOOKUP}"))
-        .replace(EXPORT, &format!("{EXPORT}{HOST}"));
-    with_3_2_0_commands(&text)
-}
-
-/// 3.2.0 adds `ath connect` and `ath disconnect` before `ath pull`, and
-/// `ath sync` after it, and `ath pull` reads every connected provider
-/// (`build-history/v3.2.0/appendix/cli-changes.md`, change 5).
-fn with_3_2_0_commands(text: &str) -> String {
-    const PULL_2_1_0: &str =
-        "  pull [options] <source>                     read one day from Garmin's personal connection\n";
-    const CONNECTIONS: &str = "  connect                                     sign in to a provider with your own developer app or key, or list who syncs\n  disconnect [options] <provider>             cancel a provider login at the provider, then delete it here; your records stay\n  pull [options] [provider]                   get new data from a provider you connected; shows a preview, then writes with --yes\n  sync                                        pull a provider on a schedule with this computer's scheduler; off until you switch it on\n";
-    text.replace(PULL_2_1_0, CONNECTIONS)
-}
-
-fn inventory() -> serde_json::Value {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("build-history/v2.1.1/appendix/command-inventory.json");
-    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
-}
-
 #[test]
 fn probes_match_through_the_executable() {
     let folder = private_folder();
+    let help_now = |path: &[String]| {
+        let mut argv: Vec<&str> = path.iter().map(String::as_str).collect();
+        argv.push("--help");
+        ath(folder.path(), &argv, b"").stdout
+    };
     for probe in inventory()["probes"].as_array().unwrap() {
-        let argv: Vec<&str> = probe["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect();
-        let expected = Output {
-            status: probe["exit_status"].as_i64().unwrap() as i32,
-            stdout: with_3_0_0_commands(
-                &probe["stdout"].as_str().unwrap().replace("2.1.0", athleticstandard::model::package::SOFTWARE_VERSION),
-            ),
-            stderr: probe["stderr"]
-                .as_str()
-                .unwrap()
-                .replace("2.1.0", athleticstandard::model::package::SOFTWARE_VERSION),
-        };
-        if argv == ["pull", "garmin"] {
-            // 3.2.0 change 5: `--date` is optional, so the pull looks for the
-            // database instead of refusing the missing option.
-            let output = ath(folder.path(), &argv, b"");
-            assert_eq!(output.status, 1, "{argv:?}");
-            assert!(output.stderr.contains("no athlete.ath.sqlite in"), "{argv:?}: {}", output.stderr);
-            continue;
+        let argv: Vec<String> =
+            probe["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap().to_string()).collect();
+        let expected = (
+            probe["exit_status"].as_i64().unwrap() as i32,
+            probe["stdout"].as_str().unwrap().to_string(),
+            probe["stderr"].as_str().unwrap().to_string(),
+        );
+        let words: Vec<&str> = argv.iter().map(String::as_str).collect();
+        let output = ath(folder.path(), &words, b"");
+        let got = (output.status, output.stdout, output.stderr);
+        if let Err(failure) = check_probe(&argv, &expected, &got, &help_now) {
+            panic!("{failure}");
         }
-        assert_eq!(ath(folder.path(), &argv, b""), expected, "{argv:?}");
     }
 }
 
+/// D368: help is checked by its shape; `tests/cli_inventory.rs` says how.
 #[test]
-fn help_through_the_executable_matches_the_inventory() {
+fn help_through_the_executable_has_the_inventory_shape() {
     let folder = private_folder();
-    let inventory = inventory();
-    let root = ath(folder.path(), &["--help"], b"");
-    assert_eq!(root.stdout, with_3_0_0_commands(inventory["program"]["help_text"].as_str().unwrap()));
-    for command in inventory["commands"].as_array().unwrap() {
-        let mut argv: Vec<&str> = command["path"].as_str().unwrap().split(' ').collect();
+    for (path, expected) in expected_shapes() {
+        let mut argv: Vec<&str> = path.iter().map(String::as_str).collect();
         argv.push("-h");
         let output = ath(folder.path(), &argv, b"");
-        if argv[0] == "skill" {
-            // 2.1.2 changes the skill help (v2.1.2 cli-changes.md, change 1);
-            // tests/cli_inventory.rs checks its new words.
-            assert_eq!(output.status, 0, "{argv:?}");
-            assert!(output.stdout.contains("hyrox"), "{argv:?}: {}", output.stdout);
-            continue;
-        }
-        if argv[0] == "pull" {
-            // 3.2.0 reads every connected provider (v3.2.0 cli-changes.md,
-            // change 5); tests/cli_inventory.rs checks the new words.
-            assert_eq!(output.status, 0, "{argv:?}");
-            assert!(output.stdout.contains("--from <day>"), "{argv:?}: {}", output.stdout);
-            continue;
-        }
-        if argv[0] == "apply" {
-            // 3.0.0 adds --set and --save (v3.0.0 cli-changes.md, change 7);
-            // tests/cli_inventory.rs checks the new words.
-            assert_eq!(output.status, 0, "{argv:?}");
-            assert!(output.stdout.contains("--set <name>=<value>"), "{argv:?}: {}", output.stdout);
-            continue;
-        }
-        if argv[0] == "export" {
-            // 3.2.0 adds --share (v3.2.0 cli-changes.md, change 1);
-            // tests/cli_inventory.rs checks the new words.
-            assert_eq!(output.status, 0, "{argv:?}");
-            assert!(output.stdout.contains("--share <access file>"), "{argv:?}: {}", output.stdout);
-            continue;
-        }
-        if argv[0] == "log" {
-            // 3.0.0 adds --answer and --assume (v3.0.0 cli-changes.md, change 1);
-            // tests/cli_inventory.rs checks the new words.
-            assert_eq!(output.status, 0, "{argv:?}");
-            assert!(output.stdout.contains("--answer <question>=<answer>"), "{argv:?}: {}", output.stdout);
-            continue;
-        }
-        // The `sqlite3` sentence left the migrate help (cli-changes.md, change 6).
-        let expected = command["help_text"].as_str().unwrap().replace(
-            "\n\nRequires the `sqlite3` command-line tool on PATH for verified backups (same as\n`ath repair` when repair candidates exist).",
-            "",
-        );
-        assert_eq!((output.status, output.stdout.as_str()), (0, expected.as_str()), "{argv:?}");
+        assert_eq!((output.status, output.stderr.as_str()), (0, ""), "{argv:?}");
+        assert_eq!(shape(&output.stdout), expected, "{argv:?}");
     }
 }
 

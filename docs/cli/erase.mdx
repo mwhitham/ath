@@ -1,12 +1,12 @@
 ---
 title: "ath erase"
-description: "Permanently remove one record and every record that depends on it."
+description: "Remove one record, its history, and every record that depends on it, for good; this cannot be undone."
 keywords: ["ath erase"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/erase.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/erase.mdx`. */}
 
-Permanently remove one record and every record that depends on it.
+Remove one record, its history, and every record that depends on it, for good; this cannot be undone.
 
 ## Usage
 
@@ -18,30 +18,30 @@ ath erase [options] <record-id>
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `record-id` | Yes | Stable record ID to erase. |
+| `record-id` | Yes | The ID of the record to erase. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--revision <number>` | Current revision from the preview. Required. |
-| `--reason <code>` | One of: athlete_request, legal_requirement, recorded_in_error, other. Default: `"athlete_request"`. |
-| `--confirm-erasure <record-id>` | Second confirmation: repeat the record ID exactly. |
-| `--file <path>` | Change a database other than the one in this folder. |
-| `-y, --yes` | Accept the first confirmation after reviewing the preview. |
-| `--dry-run` | Show everything that would be erased and write nothing. |
-| `--json` | Structured preview; never confirms the erasure. |
+| `--revision <number>` | The record's current revision, its version number, as ath records list shows it. Required. |
+| `--reason <code>` | Why you erase it: athlete_request, legal_requirement, recorded_in_error, or other. Default: `"athlete_request"`. |
+| `--confirm-erasure <record-id>` | The second confirmation: the record ID again, typed exactly. |
+| `--file <path>` | Change a record file other than the one in this folder. |
+| `-y, --yes` | Give the first confirmation, after you read the preview. |
+| `--dry-run` | Show everything that would be erased, and erase nothing. |
+| `--json` | Print the preview as JSON, for an agent or a script; it never erases. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## Examples
 
-Preview the record, every dependent record, and each attachment.
+Preview the record, every record that depends on it, and each attached file.
 
 ```bash
 ath erase <record-id> --revision 2 --json
 ```
 
-Permanently erase after reviewing that preview.
+Erase them for good, after you check that preview.
 
 ```bash
 ath erase <record-id> --revision 2 --yes \
@@ -50,6 +50,8 @@ ath erase <record-id> --revision 2 --yes \
 
 ## Details
 
-Erasure removes the current record, its revision history, records that depend on it, and their attachment files. It leaves only value-free markers saying which stable IDs were erased.
+Erasing removes the record, its history, the records that depend on it, and their attached files. All that is left is a marker that holds no values and says which record IDs were erased.
 
-This cannot be undone from the database. Scripts need both --yes and an exact --confirm-erasure value. Interactive use asks the same two questions. `--json` and `--dry-run` never erase anything.
+This cannot be undone: nothing in your record can bring the data back.
+
+A script must give both --yes and --confirm-erasure with the exact record ID. In a terminal, ath asks the same two questions. `--json` and `--dry-run` never erase anything.

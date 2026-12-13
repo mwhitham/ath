@@ -1,12 +1,12 @@
 ---
 title: "ath repair"
-description: "Repair typed-table JSON bytes left by npm 1.0.0 provider imports."
+description: "Fix the copy of each record that commands read when it differs from the record's saved version; some npm 1.0.0 imports left such copies."
 keywords: ["ath repair"]
 ---
 
 {/* Generated from `src/cli/spec.rs` and `src/cli/examples/repair.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/repair.mdx`. */}
 
-Repair typed-table JSON bytes left by npm 1.0.0 provider imports.
+Fix the copy of each record that commands read when it differs from the record's saved version; some npm 1.0.0 imports left such copies.
 
 ## Usage
 
@@ -18,35 +18,35 @@ ath repair [options] [file]
 
 | Argument | Required | What it is |
 | --- | --- | --- |
-| `file` | No | The database to repair (default: the one in this folder). |
+| `file` | No | The record file to repair; without it, the one in this folder. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--file <path>` | Repair a database other than the one in this folder. |
-| `-y, --yes` | Apply the repair after reviewing the preview. |
-| `--from-revision` | Copy typed-table JSON from the current revision when bytes disagree in meaning. |
-| `--confirm-revision-align <database-id>` | Repeat the database ID exactly when using --from-revision. |
-| `--dry-run` | Show how many records would change and write nothing. |
-| `--json` | Structured preview only. |
+| `--file <path>` | Repair a record file other than the one in this folder. |
+| `-y, --yes` | Make the repair, after you read the preview. |
+| `--from-revision` | Also rebuild copies whose values differ from the saved version, such as after a direct edit to the database. |
+| `--confirm-revision-align <database-id>` | The record's database ID from the preview, typed exactly, to confirm --from-revision. |
+| `--dry-run` | Show how many records would change, and change nothing. |
+| `--json` | Print the preview as JSON, for an agent or a script; it never repairs. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## Examples
 
-Preview provider-encoding repair candidates.
+Preview what a repair would fix.
 
 ```bash
 ath repair
 ```
 
-Apply key-order-only repair after npm 1.0.0 provider imports.
+Fix copies that differ only in the order of their fields, as provider imports in npm 1.0.0 left them.
 
 ```bash
 ath repair -y
 ```
 
-Rebuild typed tables from the current revision when direct SQL changed values.
+Rebuild copies whose values differ, such as after a direct database edit.
 
 ```bash
 ath repair -y --from-revision --confirm-revision-align <database-id>
@@ -54,4 +54,6 @@ ath repair -y --from-revision --confirm-revision-align <database-id>
 
 ## Details
 
-Each confirmed repair creates a new verified SQLite backup. Failed attempts leave that backup on disk for restore; retry creates another backup.
+The database keeps each record twice: its saved version, and a copy in tables that commands read. `ath repair` rebuilds the copy from the saved version, and never changes the saved version.
+
+Each confirmed repair first makes a backup of the database and checks it. If a repair fails, the backup stays on disk, so you can restore from it. Trying again makes another backup.
