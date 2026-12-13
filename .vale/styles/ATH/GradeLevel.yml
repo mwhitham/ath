@@ -1,0 +1,10 @@
+# The reading level for pages outside the Get started and Athlete guides tabs.
+# Those two tabs aim for grade 8 with Readability.FleschKincaid instead
+# (.vale.ini). Commands and names raise the score, so this warns and never fails.
+extends: metric
+message: "This page reads at Flesch-Kincaid grade %s. Aim for grade 10 or lower: shorter sentences and plainer words."
+link: https://ath.fit/docs/project/contribute/writing-docs#checks
+level: warning
+formula: |
+  (0.39 * (words / sentences)) + (11.8 * (syllables / words)) - 15.59
+condition: "> 10.0"

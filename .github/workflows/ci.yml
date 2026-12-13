@@ -5,6 +5,9 @@
 #   generated-file checks), then the npm client tests on Node 24.
 # - macOS: Clippy and every Rust test (D226).
 # - Windows: Clippy and every Rust test, plus the real Credential Manager test.
+# - Docs, on a pull request that changes the docs or their sources: Vale and
+#   Mintlify's checks (D364, D365). `tests/docs_site.rs` runs with every Rust
+#   test above.
 #
 # The `checks passed` job is the one check the main branch rules require, so
 # renaming or adding jobs here never strands those rules. The full check on
@@ -78,15 +81,100 @@ jobs:
       - name: Credential Manager on the Windows runner
         run: cargo test --locked --test runtime_keyring -- --ignored credential_manager_saves_reads_and_clears_a_key_on_windows
 
+  # Whether a pull request changes the docs, the Vale rules, the command table
+  # and help (the command pages are generated from them), or a skill. On a pull
+  # request, the checkout is the merge commit, so its first parent is the base.
+  docs-changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.find.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: find
+        name: Find changes to the docs and their sources
+        run: |
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files"
+          if grep -E '^(docs/|\.vale/|\.vale\.ini$|src/cli/|skills/)' "$RUNNER_TEMP/changed-files"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The writing rules are in docs/project/contribute/writing-docs.mdx. Each
+  # check runs even when one before it fails, so one run reports every problem.
+  docs:
+    needs: docs-changes
+    if: needs.docs-changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VALE_VERSION: 3.31.0
+      # The SHA-256 of vale_3.31.0_Linux_64-bit.tar.gz, from the release page.
+      VALE_SHA256: 78a1eb4c3ba135e90867cad31d4c3833aa14fb996a1ac1c8c15b1bdadf95c407
+      MINT_VERSION: 4.3.166
+      DISABLE_TELEMETRY: 1
+      DO_NOT_TRACK: 1
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Vale
+        run: |
+          archive="vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/vale-cli/vale/releases/download/v${VALE_VERSION}/$archive"
+          echo "$VALE_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/vale"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/vale"
+          echo "$RUNNER_TEMP/vale" >> "$GITHUB_PATH"
+      # Downloads the Google and Readability packages that .vale.ini pins.
+      - run: vale sync
+      # The project's own rules match what their cases say they match.
+      - name: Vale rule cases
+        run: vale test --coverage .vale/styles/ATH
+      - name: Vale
+        if: ${{ !cancelled() }}
+        run: vale docs
+      # mint refuses to run on Node 25, so this uses Node 24, the long-term
+      # support release.
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+      - name: mint validate
+        if: ${{ !cancelled() }}
+        working-directory: docs
+        run: npx --yes "mint@${MINT_VERSION}" validate
+      - name: mint broken-links
+        if: ${{ !cancelled() }}
+        working-directory: docs
+        run: npx --yes "mint@${MINT_VERSION}" broken-links --check-anchors --check-redirects --check-snippets
+      - name: mint a11y
+        if: ${{ !cancelled() }}
+        working-directory: docs
+        run: npx --yes "mint@${MINT_VERSION}" a11y
+      # Reports only. `mint score` reads the published site at ath.fit/docs,
+      # not the pages in this pull request.
+      - name: mint score (report only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: docs
+        run: npx --yes "mint@${MINT_VERSION}" score https://ath.fit/docs
+
   checks-passed:
     name: checks passed
-    needs: [linux, macos, windows]
+    needs: [linux, macos, windows, docs-changes, docs]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require the Linux, macOS, and Windows checks to pass
+      - name: Require the Linux, macOS, Windows, and docs checks to pass
         run: |
           echo "linux: ${{ needs.linux.result }}, macos: ${{ needs.macos.result }}, windows: ${{ needs.windows.result }}"
+          echo "docs-changes: ${{ needs.docs-changes.result }}, docs: ${{ needs.docs.result }}"
           test "${{ needs.linux.result }}" = success
           test "${{ needs.macos.result }}" = success
           test "${{ needs.windows.result }}" = success
+          # The docs jobs are skipped on main, and when a pull request does not
+          # change the docs or their sources.
+          case "${{ needs.docs-changes.result }}" in success|skipped) ;; *) exit 1 ;; esac
+          case "${{ needs.docs.result }}" in success|skipped) ;; *) exit 1 ;; esac

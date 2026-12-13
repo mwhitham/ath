@@ -1,0 +1,29 @@
+# The words the writing rules ban (docs/project/contribute/writing-docs.mdx, D364).
+# Some hide the real idea behind a vague word. Others make a reader who is stuck
+# feel worse.
+#
+# "easy" is still allowed in a training phrase such as "an easy run" or "easy
+# pace", where it names a low effort. "cadence" is in Cadence.yml, because it is
+# also a measure that devices record.
+extends: existence
+message: "Do not use '%s'. Say what you mean in plain words."
+link: https://ath.fit/docs/project/contribute/writing-docs#words
+level: error
+ignorecase: true
+tokens:
+  - vibes
+  - bet
+  - scoreboard
+  - on-ramp
+  - doctrine
+  - upsert
+  - idempotent
+  - canonical
+  - provenance
+  - load-bearing
+  - granularity
+  - leverage
+  - simply
+  - just
+  - easy(?![\s-](?:runs?|pace|days?|rides?|swims?|rows?|jogs?|spins?|sessions?|efforts?|weeks?|miles?|km|zones?|aerobic))
+  - obviously

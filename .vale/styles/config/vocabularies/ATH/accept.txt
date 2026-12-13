@@ -1,0 +1,65 @@
+# Names Vale treats as correct in the docs: the product, providers and
+# devices, sports, health measures, file formats, and the tools the docs name.
+# Each line is a case-sensitive pattern. A period matches only a period.
+ATH
+ATH.FIT
+Athletic Standard
+Apple Health
+Apple Watch
+HealthKit
+Health Connect
+Google Health
+WHOOP
+Oura
+Garmin
+Garmin Connect
+Polar
+Polar Flow
+Withings
+Ultrahuman
+Strava
+Suunto
+COROS
+Fitbit
+HYROX
+CrossFit
+AMRAP
+EMOM
+WOD
+Rx
+Fran
+HRV
+RMSSD
+SDNN
+SpO2
+VO2 ?max
+ECG
+GPS
+FIT
+GPX
+TCX
+CSV
+JSON
+YAML
+SQLite
+libSQL
+WebAssembly
+UniFFI
+XCFramework
+Kotlin
+Swift
+Rust
+npm
+Node.js
+OpenAPI
+OAuth
+HTTPS
+Mintlify
+Vale
+GitHub
+macOS
+iOS
+iPhone
+Android
+Linux
+Windows
