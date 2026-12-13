@@ -1,0 +1,54 @@
+---
+title: "When you need a host"
+description: "Decide whether you need ath-host at all, and whether to keep its records in a folder or in libSQL databases."
+keywords: ["do I need a host", "ath-host", "directory mode", "remote mode", "libSQL", "Turso", "self-host", "choose storage"]
+---
+
+You need a host only when someone other than the athlete must reach the record over the network. That might be a coach, or an app on another device. An athlete who works alone keeps the record as a file on their own computer, with the [`ath` command](/cli). That needs no account, no server, and no network.
+
+If you do need a host, you also choose where it keeps records: in a folder on its own disk, or in libSQL databases on a database server. This page helps with both choices.
+
+## Do you need a host at all?
+
+Answer these questions in order.
+
+1. **Does anyone but the athlete need the record?** If not, use `ath` with a local file. You do not need a host.
+2. **Is a one-off copy enough?** An athlete can send a coach a copy that holds only chosen data, with no server at all. See [Share part of your record](/guides/share/share-part-of-your-record). The coach sees the data as it was on the day the copy was made.
+3. **Does a coach or app need to stay up to date, or add notes and plans?** Then you need a host. The athlete keeps working on their own copy, and [`ath host sync`](/cli/host) keeps it in step with the host.
+
+## Folder or libSQL?
+
+The host keeps records in one of two kinds of storage:
+
+| | In a folder | In libSQL databases |
+| --- | --- | --- |
+| Where records live | A folder on the host's own disk | A database server that speaks libSQL, such as Turso Cloud |
+| Where attachments live | Beside each record, in the same folder | A bucket that speaks the S3 protocol, such as Amazon S3 or Cloudflare R2 |
+| Running copies of the host | One for each folder | As many as you need; they share the databases |
+| What you manage | One machine and its disk | The database server, the bucket, and their access tokens |
+| Speed | Every request reads a local file | Every request makes at least one network round trip to the server, and every write makes several |
+| Tested | By the automated tests | Against a local stand-in only; not yet against a real server |
+
+[libSQL](/reference/help/glossary#l) is a database related to SQLite that can run on a server. A bucket is a store for files on a cloud service. S3 is the way programs talk to Amazon's file store, and many other services accept it too.
+
+## How to choose
+
+Answer these questions in order.
+
+1. **Will one disk hold every record you expect?** Estimate from real records: the `athlete.ath.sqlite` file and its `attachments` folder. If one disk holds them all, store records in a folder. It has the fewest parts.
+2. **Do you need more than one running copy of the host, or no disk to look after?** Use libSQL databases. Put the host and the database server in the same region, because every request crosses the network to the server.
+3. **Must every part run on machines you control?** Store records in a folder, or run your own libSQL server. The self-run libSQL server suits tests and operators who want no outside company. Check that it is still kept up to date before you rely on it.
+4. **Does each athlete's database need its own encryption key?** The host does not offer this in either kind of storage yet.
+
+## Who can read the records?
+
+Whoever runs the host and its storage can read every record on it. That is you, and any company whose server or bucket holds the data.
+
+The host's configuration file has a field, `operator_disclosure`, for this. Write in it who runs the host and who runs the storage. The host sends this text to apps, and apps show it to an athlete when they connect. For example: "This host is run by Example Rowing Club. Records are stored in Turso Cloud databases, and attachment files in a Cloudflare R2 bucket."
+
+## Related pages
+
+- [What ath-host does](/developers/host/what-ath-host-does)
+- [Store records in a folder](/developers/host/store-records-in-a-folder)
+- [Store records in libSQL](/developers/host/store-records-in-libsql)
+- [Store attachments in S3](/developers/host/store-attachments-in-s3)

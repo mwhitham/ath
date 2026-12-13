@@ -1,0 +1,125 @@
+---
+title: "Store records in a folder"
+description: "Keep every athlete's ATH record and attachments in one folder on the host's own disk, and learn what the folder holds and the rules it follows."
+keywords: ["directory mode", "data folder", "data_directory", "local storage", "ath-host storage", "host.sqlite", "SQLite files"]
+---
+
+Folder storage keeps every athlete's record in a folder on the host's own disk. Each athlete gets an ordinary `athlete.ath.sqlite` file, with an `attachments` folder beside it for photos and PDF files. It is the simplest way to run a host: one machine, one folder, and no outside services.
+
+This page sets up folder storage and explains what the folder holds. You need `ath-host` built and a configuration file, as [Install and start ath-host](/developers/host/install-and-start) shows.
+
+## Before you start
+
+- `ath-host` is built and installed. See [Install and start ath-host](/developers/host/install-and-start).
+- The host has its own system user, such as `ath-host`.
+- The server's disk has room for every record you expect, with their attachments and backups. Measure a few real records to estimate.
+
+## Steps
+
+<Steps>
+  <Step title="Choose the folder">
+    Pick a folder on a local disk, such as `/var/lib/ath-host`. Give the host's user ownership of it:
+
+    ```bash
+    sudo mkdir -p /var/lib/ath-host
+    sudo chown ath-host:ath-host /var/lib/ath-host
+    ```
+
+    Give the real path. The host refuses a path that passes through a symbolic link, a file that points to another folder. It also refuses a database in a folder that other users on the machine can change.
+  </Step>
+  <Step title="Set the storage in the configuration file">
+    Set `storage` to `{ "kind": "directory" }`, and `data_directory` to the folder. Folder storage has no other settings. This file also shows the optional fields, with their default limits:
+
+    ```json ath-host.json
+    {
+      "listen": "127.0.0.1:8080",
+      "public_url": "https://records.example.org",
+      "data_directory": "/var/lib/ath-host",
+      "operator_disclosure": "This host is run by Example Rowing Club on a server the club manages. Records and their backups are stored on that server's disk.",
+      "open_enrollment": false,
+      "guardian_age": 18,
+      "storage": { "kind": "directory" },
+      "sign_in": {
+        "issuer": "https://sign-in.example.org/realms/athletes",
+        "audience": "https://records.example.org",
+        "allowed_clients": ["athlete-app", "coach-app"]
+      },
+      "limits": {
+        "body_bytes": 67108864,
+        "page_size": 200,
+        "working_copy_idle_seconds": 900
+      }
+    }
+    ```
+
+    This file names no secret, so the host needs no environment variables. [Install and start ath-host](/developers/host/install-and-start) explains each field.
+  </Step>
+  <Step title="Start the host">
+    Create the first owner and start the host, as in [Install and start ath-host](/developers/host/install-and-start):
+
+    ```bash
+    sudo -u ath-host ath-host setup --config /etc/ath-host/ath-host.json \
+      --issuer https://sign-in.example.org/realms/athletes \
+      --subject 8a3c5e2f-0d41-4b7e-9c1a-5f2e7d6b4a90 --name "First athlete"
+    sudo -u ath-host ath-host serve --config /etc/ath-host/ath-host.json
+    ```
+
+    The host creates the folders it needs. Each command that reads the configuration makes the data folder readable by the host's user only, and does the same for `host.sqlite`.
+  </Step>
+</Steps>
+
+## What the folder holds
+
+After `setup`, list the folder as the host's user:
+
+```bash
+sudo -u ath-host find /var/lib/ath-host
+```
+
+```text
+/var/lib/ath-host
+/var/lib/ath-host/.ath-host.lock
+/var/lib/ath-host/athletes
+/var/lib/ath-host/athletes/ath_7622212c3b0c465da70e48686eddb03e
+/var/lib/ath-host/athletes/ath_7622212c3b0c465da70e48686eddb03e/athlete.ath.sqlite
+/var/lib/ath-host/host.sqlite
+/var/lib/ath-host/staging
+```
+
+Your record ID will be different. As the host runs, more appears:
+
+| Path | What it is |
+| --- | --- |
+| `.ath-host.lock` | The lock the running host holds, so a second host cannot use the folder. |
+| `host.sqlite` | The directory: the people who sign in, the records, invitations, grants, remembered answers to repeated requests, and notes of erasures. It also holds the host's own key for receipts. |
+| `athletes/<record ID>/athlete.ath.sqlite` | One athlete's record. |
+| `athletes/<record ID>/attachments/` | That athlete's photos and PDF files. |
+| `athletes/<record ID>.replaced-<time>/` | A record that `ath-host restore` replaced. The host keeps it until you delete it. |
+| `staging/uploads/` | Uploaded files waiting for the record that names them. Each is removed after one hour. |
+| `staging/writes/` | Large writes sent in pieces, waiting to be committed. Each is removed after 24 hours. |
+| `staging/exports/`, `packages/`, `verify/`, `restore/` | Temporary folders for downloads, uploaded backups, backup checks, and restores. |
+
+A record ID on the host is `ath_` followed by 32 characters, each a digit or a letter from `a` to `f`. The host makes it when it creates the record. It is not the database ID inside the record.
+
+When `serve` starts, it deletes the temporary folders and uploads that the last run left. Staged writes stay until they are 24 hours old, so an interrupted upload can go on.
+
+## Rules for the folder
+
+- **One host for each folder.** `serve` takes the lock and refuses to start when another host holds it. SQLite allows one writer for each file, and the host puts each athlete's writes in order inside its own process.
+- **One machine.** Folder storage does not spread athletes over several machines. To serve more athletes than one machine can hold, run separate hosts and move records between them. See [Move records between hosts](/developers/host/move-records-between-hosts).
+- **Copy it only when the host is stopped.** A file copy of the whole folder is complete and correct only while no host runs. For backups while it runs, use `ath-host backup`. See [Back up and restore](/developers/host/back-up-and-restore).
+- **Commands that can run beside it.** `setup`, `invite`, and `backup` can run while the host serves. `restore` and `migrate` refuse until you stop it.
+
+## What can go wrong
+
+**`ath-host: another ath-host is using this data folder`.** A host is already running with this folder. Stop it first, or give the new host its own folder.
+
+**`ath-host: refused (422): Refusing to use path through a symbolic link: /tmp`.** Part of the path in `data_directory` is a symbolic link. Use the real path. On a Mac, write `/private/tmp` instead of `/tmp`. If this happened during `setup` on a new host, delete the data folder and run `setup` again with the real path.
+
+**The disk is full.** Each record grows as data arrives, and backups need room too. Watch the free space on the disk that holds the data folder. Move the folder to a larger disk while the host is stopped, then change `data_directory`.
+
+## Next steps
+
+- [Invite people and apps](/developers/host/invite-people-and-apps)
+- [Back up and restore](/developers/host/back-up-and-restore)
+- [Upgrade a host](/developers/host/upgrade-a-host)

@@ -1,0 +1,280 @@
+---
+title: "Install and start ath-host"
+sidebarTitle: "Install and start"
+description: "Build ath-host from source or as a container, write its configuration file, claim the first owner, and start serving records."
+keywords: ["install ath-host", "build ath-host", "ath-host setup", "ath-host serve", "Docker", "container", "systemd", "first owner", "configuration file"]
+---
+
+This guide builds `ath-host`, writes its configuration file, creates the first athlete's record, and starts the host. When you finish, the host answers on your server, behind an HTTPS address.
+
+The steps keep records in a folder on the server's disk, which is the simplest setup. To keep records in libSQL databases instead, follow these steps, then change the storage settings as [Store records in libSQL](/developers/host/store-records-in-libsql) shows. The first build takes several minutes.
+
+## Before you start
+
+- A Linux or macOS server that you control, with a web address such as `records.example.org`.
+- A sign-in provider set up for the host. See [Sign in with WorkOS](/developers/host/sign-in-with-workos), [Sign in with Keycloak](/developers/host/sign-in-with-keycloak), or [Sign in with another provider](/developers/host/sign-in-with-another-provider). You need its issuer, the exact address it writes into its tokens.
+- Either the Rust toolchain, to build from source, or Docker, to build a container image. To use Docker, read the steps below, then [Run it in a container](#run-it-in-a-container).
+
+## Steps
+
+<Steps>
+  <Step title="Build ath-host">
+    `ath-host` is not in the release downloads or the npm package. Build it from the source code. Install Rust with [rustup](https://rustup.rs), then run:
+
+    ```bash
+    git clone https://github.com/mwhitham/ath.git
+    cd ath
+    cargo build --release -p athleticstandard-host
+    ```
+
+    rustup reads the file `rust-toolchain.toml` and installs the Rust version it names. The program is `target/release/ath-host`. Copy it to a folder on the server's path, then check it:
+
+    ```bash
+    sudo cp target/release/ath-host /usr/local/bin/
+    ath-host version
+    ```
+
+    ```text
+    ath-host 3.2.1
+    ```
+
+    Run `ath-host` with no command to list every command it has:
+
+    ```bash
+    ath-host
+    ```
+
+    ```text
+    usage:
+      ath-host serve --config <file>
+      ath-host setup --config <file> --issuer <issuer> --subject <subject> [--name <display name>]
+      ath-host invite --config <file> [--days <n>]
+      ath-host backup --config <file> --output <folder>
+      ath-host restore --config <file> --athlete <athlete id> --package <zip>
+      ath-host migrate --config <file> --backup <folder> [--athlete <athlete id>]
+      ath-host version
+    ```
+  </Step>
+  <Step title="Make a user for the host">
+    Run the host as its own system user, so no other account can read the records. On Linux:
+
+    ```bash
+    sudo useradd --system --user-group --home-dir /var/lib/ath-host --shell /usr/sbin/nologin ath-host
+    sudo mkdir -p /etc/ath-host /var/lib/ath-host
+    sudo chown ath-host:ath-host /var/lib/ath-host
+    ```
+
+    The host makes its data folder readable by its own user only. It also limits the directory database, `host.sqlite`, to that user.
+  </Step>
+  <Step title="Write the configuration file">
+    The host reads one JSON file. Save this as `/etc/ath-host/ath-host.json`, with your own addresses:
+
+    ```json ath-host.json
+    {
+      "listen": "127.0.0.1:8080",
+      "public_url": "https://records.example.org",
+      "data_directory": "/var/lib/ath-host",
+      "operator_disclosure": "This host is run by Example Rowing Club on a server the club manages. Records and their backups are stored on that server's disk.",
+      "storage": { "kind": "directory" },
+      "sign_in": {
+        "issuer": "https://sign-in.example.org/realms/athletes",
+        "audience": "https://records.example.org"
+      }
+    }
+    ```
+
+    These are the fields the file can hold. The host refuses a field it does not know, so a misspelled field stops it from starting.
+
+    | Field | Required | What it means |
+    | --- | --- | --- |
+    | `listen` | Yes | The address and port the host listens on, such as `127.0.0.1:8080`. The host speaks plain HTTP, so keep it on `127.0.0.1` or a private network. |
+    | `public_url` | Yes | The address apps use, such as `https://records.example.org`. The host builds its sign-in details from it, so give the address apps really use. |
+    | `data_directory` | Yes | The host's own folder. With folder storage, it holds every record. With libSQL storage, it holds only short-lived copies and waiting uploads. A relative path is read from the folder that holds this file. |
+    | `storage` | Yes | Where records live. `{ "kind": "directory" }` keeps them in `data_directory`. `"kind": "libsql"` keeps them in libSQL databases; see [Store records in libSQL](/developers/host/store-records-in-libsql). |
+    | `sign_in` | Yes | The sign-in provider the host trusts. The sign-in pages say what to put here. |
+    | `operator_disclosure` | Yes | Text apps show to an athlete when they connect: who runs this host and who runs its storage. |
+    | `open_enrollment` | No, default `false` | When `true`, anyone who can sign in can create a record. When `false`, a person needs an invitation. See [Invite people and apps](/developers/host/invite-people-and-apps). |
+    | `guardian_age` | No, default `18` | The age at which a guardian's control of a young athlete's sharing passes to the athlete. Set it by the law that applies to you. |
+    | `limits.body_bytes` | No, default `67108864` | The largest request the host accepts, in bytes: 64 MiB. It limits uploaded backups and attachments. |
+    | `limits.page_size` | No, default `200` | The most records in one list answer. Keep it at 10,000 or less. |
+    | `limits.working_copy_idle_seconds` | No, default `900` | libSQL storage only: how long the host keeps an unused local copy of a record. |
+
+    The file never holds a password or token. A field whose name ends in `_env`, such as `token_env`, names an environment variable instead. The host reads the secret from that variable when it starts.
+  </Step>
+  <Step title="Create the first owner">
+    The first owner is the first athlete, with one record. You create them once, on the server. Later athletes join with an invitation.
+
+    1. Sign in through your provider as that person. Find their subject, the provider's ID for them. It is the `sub` value in their access token, or the user ID the provider shows on its admin page.
+    2. Run `setup` as the host's user. Give the issuer exactly as it is in `sign_in.issuer`:
+
+    ```bash
+    sudo -u ath-host ath-host setup --config /etc/ath-host/ath-host.json \
+      --issuer https://sign-in.example.org/realms/athletes \
+      --subject 8a3c5e2f-0d41-4b7e-9c1a-5f2e7d6b4a90 \
+      --name "First athlete"
+    ```
+
+    The command creates the person and an empty record, then prints the record's ID on the host:
+
+    ```text
+    ath_7622212c3b0c465da70e48686eddb03e
+    ```
+
+    Your ID will be different. `--name` becomes the display name of the person and of the record. The first app the owner uses with this record becomes its main app, with access to the whole record.
+
+    <Warning>
+      `setup` does not compare `--issuer` with the configuration file. A different issuer, even one with an extra `/` at the end, creates an owner who can never sign in.
+    </Warning>
+  </Step>
+  <Step title="Start the host">
+    Start the host as its user:
+
+    ```bash
+    sudo -u ath-host ath-host serve --config /etc/ath-host/ath-host.json
+    ```
+
+    ```text
+    ath-host 3.2.1 listening on 127.0.0.1:8080
+    ```
+
+    The host runs until it gets an interrupt signal (SIGINT), such as Ctrl-C. It then stops taking new connections and finishes the requests it has. A terminate signal (SIGTERM) ends it at once, without finishing them.
+  </Step>
+  <Step title="Keep it running">
+    Use a service manager so the host starts with the server. Tell it to stop the host with SIGINT. With systemd, save this as `/etc/systemd/system/ath-host.service`:
+
+    ```ini
+    [Unit]
+    Description=ath-host
+    After=network-online.target
+
+    [Service]
+    User=ath-host
+    ExecStart=/usr/local/bin/ath-host serve --config /etc/ath-host/ath-host.json
+    KillSignal=SIGINT
+    Restart=on-failure
+
+    [Install]
+    WantedBy=multi-user.target
+    ```
+
+    Then turn it on:
+
+    ```bash
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now ath-host
+    ```
+
+    With libSQL storage, put the secrets in a file that only root can read, and add `EnvironmentFile=/etc/ath-host/ath-host.env` under `[Service]`.
+  </Step>
+  <Step title="Put HTTPS in front">
+    Access tokens and health records cross the connection to the host, so it must be encrypted. Put the host behind a web server that adds HTTPS, such as Caddy or nginx, or behind your platform's HTTPS front end. With Caddy, this `Caddyfile` gets a certificate and passes requests on:
+
+    ```text
+    records.example.org {
+        reverse_proxy 127.0.0.1:8080
+    }
+    ```
+
+    Use the same address here as in `public_url`.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Ask the host what it offers. This needs no sign-in:
+
+```bash
+curl -s http://127.0.0.1:8080/v1/capabilities
+```
+
+The answer, shortened:
+
+```json
+{
+  "api_version": 1,
+  "athleticstandard_version": "3.2.0",
+  "storage": "directory",
+  "operator_disclosure": "This host is run by Example Rowing Club on a server the club manages. Records and their backups are stored on that server's disk.",
+  "open_enrollment": false,
+  "guardian_age": 18
+}
+```
+
+`athleticstandard_version` is the version of the record format, 3.2.0. The full answer also lists every data category.
+
+Then check the address apps use. Run the same command with `https://records.example.org/v1/capabilities`. You should get the same answer.
+
+The data folder now holds the directory database and one record:
+
+```text
+/var/lib/ath-host/.ath-host.lock
+/var/lib/ath-host/host.sqlite
+/var/lib/ath-host/athletes/ath_7622212c3b0c465da70e48686eddb03e/athlete.ath.sqlite
+/var/lib/ath-host/staging/
+```
+
+[Store records in a folder](/developers/host/store-records-in-a-folder) explains each part.
+
+## Run it in a container
+
+`host/Dockerfile` builds an image with the Rust version in `rust-toolchain.toml`. The image runs the host as user ID 10001, without administrator rights. The project has not yet built or run this image itself.
+
+Build the image from the root of the source folder:
+
+```bash
+docker build -f host/Dockerfile -t ath-host .
+```
+
+The image reads its configuration from `/config/ath-host.json`, and keeps its data in the volume `/data`. Connections come from outside the container, so change these two fields in the file:
+
+```json Part of ath-host.json
+{
+  "listen": "0.0.0.0:8080",
+  "data_directory": "/data"
+}
+```
+
+Run it with a named volume, and publish the port to the server itself only. Put HTTPS in front as in the last step. The backups folder must belong to user ID 10001.
+
+```bash
+docker volume create ath-host-data
+docker run -d --name ath-host \
+  -v ath-host-data:/data \
+  -v /etc/ath-host:/config:ro \
+  -v /srv/ath-host-backups:/backups \
+  -p 127.0.0.1:8080:8080 \
+  ath-host
+```
+
+Pass any secrets the file names as environment variables, with `-e NAME` or `--env-file`. Run `setup` and `invite` inside the running container:
+
+```bash
+docker exec ath-host ath-host setup --config /config/ath-host.json \
+  --issuer https://sign-in.example.org/realms/athletes --subject <subject>
+docker exec ath-host ath-host invite --config /config/ath-host.json
+```
+
+The image stops the host with SIGINT, so `docker stop` lets open requests finish. With records in a folder, run one container for each volume. A second one on the same volume refuses to start.
+
+## What can go wrong
+
+**`ath-host: another ath-host is using this data folder`.** A host is already running with this `data_directory`. One host owns a data folder at a time. Stop the other one, or give this one its own folder.
+
+**``ath-host: /etc/ath-host/ath-host.json is not a valid configuration: unknown field `allowed_client`, expected one of `issuer`, `audience`, `jwks_uri`, `allowed_clients`, `service_clients` at line 12 column 20``.** A field name is misspelled. The message lists the names the host knows at that place. A missing field gives `missing field` and its name.
+
+**`ath-host: the environment variable ATH_HOST_DATABASE_TOKEN is not set`.** The file names a secret in that variable, and the variable is empty. Set it in the service's environment, such as its `EnvironmentFile`.
+
+**`ath-host: cannot listen on 127.0.0.1:8080: Address already in use (os error 48)`.** Another program uses that port. Choose another port in `listen`, and in your HTTPS server. The error number differs between systems.
+
+**`ath-host: refused (422): Refusing to use path through a symbolic link: /tmp`.** `data_directory` passes through a symbolic link, a file that points to another folder. Give the real path. On a Mac, `/tmp` is a link to `/private/tmp`.
+
+**`ath-host: this host already has its first owner; use ath-host invite for more athletes`.** `setup` works once. Invite other athletes instead. If the first `setup` stopped with an error, it may still have used up the first owner. On a new host with no other records, delete the data folder, fix the cause, and run `setup` again.
+
+**Files in the data folder belong to root.** You ran `setup` or `invite` with `sudo` alone, so the host's user cannot open what it made. Run each command as the host's user, with `sudo -u ath-host`, or give the folder back with `sudo chown -R ath-host:ath-host /var/lib/ath-host`.
+
+## Next steps
+
+- [Store records in a folder](/developers/host/store-records-in-a-folder)
+- [Invite people and apps](/developers/host/invite-people-and-apps)
+- [Back up and restore](/developers/host/back-up-and-restore)
+- [Security checklist](/developers/host/security-checklist)
