@@ -636,10 +636,67 @@ export async function generate() {
   }
   output.set(`${INDEX_PAGE.slug}.mdx`, indexPage(packageJson, problems));
   output.set(`${FILES_PAGE.slug}.mdx`, filesPage(packageJson, problems));
+  matchAnchorsToPages(output, problems);
   if (problems.length > 0) {
     throw new Error(`The API reference cannot be generated:\n  ${problems.join("\n  ")}`);
   }
   return new Map([...output.entries()].sort(([left], [right]) => left.localeCompare(right)));
+}
+
+/**
+ * The anchors Mintlify gives a page's headings: lower case, punctuation left
+ * out, spaces as hyphens, and a second heading with the same anchor gets
+ * `-1`, a third `-2`, and so on. Code headings such as `databaseStats()` lose
+ * their punctuation too.
+ */
+function headingAnchors(text) {
+  const anchors = [];
+  const seen = new Map();
+  let inCode = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("```")) {
+      inCode = !inCode;
+      continue;
+    }
+    const heading = /^#{2,6} (.+)$/.exec(line);
+    if (inCode || heading === null) {
+      continue;
+    }
+    const name = heading[1].replace(/`/g, "").trim();
+    const base = name.toLowerCase().replace(/[^a-z0-9 _-]/g, "").trim().replace(/ /g, "-");
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    anchors.push({ name: name.replace(/\(\)$/, ""), anchor: count === 0 ? base : `${base}-${count}` });
+  }
+  return anchors;
+}
+
+/**
+ * TypeDoc numbers repeated anchors across a whole module, before the module
+ * is cut into pages, so a link can name `#databasestats-3` on a page where
+ * Mintlify calls that heading `#databasestats-1`. Point every link at an anchor
+ * that exists on its page: keep it if it does, otherwise use the heading whose
+ * name is the link's text.
+ */
+function matchAnchorsToPages(output, problems) {
+  const anchorsOf = new Map([...output.entries()].map(([file, text]) => [file, headingAnchors(text)]));
+  const prefix = "/developers/api/javascript/";
+  for (const [file, text] of output.entries()) {
+    const fixed = text.replace(/\[([^\]]+)\]\((\/developers\/api\/javascript\/[^)#\s]+)#([^)\s]+)\)/g, (whole, label, path, anchor) => {
+      const target = anchorsOf.get(`${path.slice(prefix.length)}.mdx`);
+      if (target === undefined || target.some((heading) => heading.anchor === anchor)) {
+        return whole;
+      }
+      const name = label.replace(/`/g, "").replace(/\(\)$/, "").trim();
+      const match = target.find((heading) => heading.name === name);
+      if (match === undefined) {
+        problems.push(`${file} links to ${path}#${anchor}, which is no heading there`);
+        return whole;
+      }
+      return `[${label}](${path}#${match.anchor})`;
+    });
+    output.set(file, fixed);
+  }
 }
 
 /** Every file now in the output folder, by its path below it. */
