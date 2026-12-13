@@ -1,0 +1,105 @@
+---
+title: "Test predictions on your history"
+sidebarTitle: "Test predictions"
+description: "Use ath backtest to replay your past benchmark results with one or more models and see which one predicted your scores best."
+keywords: ["ath backtest", "backtest", "compare models", "prediction accuracy", "replay history", "ath share", "median error"]
+---
+
+The `ath backtest` command tests how well a [model](/reference/help/glossary#m) would have predicted your past benchmark scores. For each past result, it shows the model only what your ATH.FIT record held right before that day's workout. Then it compares the model's prediction with the score you really got.
+
+Run it with several models to see which one predicts your training best. A backtest writes a report file next to your record. It never changes the record itself.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You saved a key for a gateway with `ath key set`. A backtest always calls models from the terminal, even if you use an agent day to day. See [Choose a model](/guides/predict/choose-a-model).
+- Your record has at least two results for the same benchmark. See [Log a workout or a result](/guides/log/workout-or-result).
+
+<Warning>
+  A backtest sends the evidence for every replayed result to the gateway, and to each model's company. With several models and a long history, that is many requests. See [What leaves your computer](/guides/privacy/what-leaves-your-computer).
+</Warning>
+
+## Which results get replayed
+
+ATH skips the first result for each benchmark, because there is nothing earlier to predict it from. Every later result is replayed.
+
+For each replay, the model sees the evidence as it stood one millisecond before the result was recorded. It cannot see the result, or anything that came after it. That is the same evidence [`ath predict`](/cli/predict) gives with `--as-of`.
+
+## Steps
+
+<Steps>
+  <Step title="Check how many results you have">
+    Run [`ath stats`](/cli/stats) and read the benchmarks line near the end:
+
+    ```bash
+    ath stats
+    ```
+
+    For the demo record, an invented athlete that comes with the ATH source code, it reads:
+
+    ```text
+    benchmarks defined: 1 · results recorded: 1
+    ```
+
+    One result gives nothing to replay. A record with three Fran results gives two replays.
+  </Step>
+  <Step title="Run the backtest">
+    Name each model you want to test with `--model`. Use names from `ath models`:
+
+    ```bash
+    ath backtest --model qwen/qwen3-235b-a22b --model openai/gpt-oss-120b
+    ```
+
+    ATH prints how many results it replayed and with how many models. Then it prints one line for each model: how many replays it completed, how many failed, and its median absolute error. The last line names the report file it wrote.
+
+    This page does not show that output, because a backtest needs a real key and calls real models.
+
+    To test every text model on the gateway's list that can reason, use `ath backtest --all`. ATH first asks `Run a backtest with … models?`, with the number of models.
+
+    Type `y` to start. That can be a long run with many requests.
+  </Step>
+  <Step title="Compare the models">
+    The median absolute error is the middle value of a model's errors, as a share of your real scores. A lower number means the model's predictions were closer. A model that failed on a replay is counted as failed, and the other replays still run.
+
+    With only a few replays, the difference between two models can be luck. The more results you have, the more the comparison means.
+  </Step>
+</Steps>
+
+## Find the report
+
+ATH writes the report next to your record. Its name starts with `backtest-` and holds the date and time, such as `backtest-2026-12-08T183000123Z.json`.
+
+It lists every replay, with the model, the predicted and real scores, and the error. At the end is a summary for each model.
+
+The [`ath share`](/cli/share) command is not built yet. For now, it only tells you which report is the latest. It does not send or publish anything:
+
+```bash
+ath share
+```
+
+```text
+ath share is not built yet.
+The shareable part of a backtest is the summary in:
+  /Users/you/my-training/backtest-2026-12-08T183000123Z.json
+```
+
+The path is your own. With no report yet, it prints:
+
+```text
+ath share is not built yet.
+Run `ath backtest` first. The shareable part of a report is its summary.
+```
+
+## What can go wrong
+
+**`ath: A prediction needs a model, and this terminal has no gateway key.`** A backtest always needs a key. Save one with `ath key set`. See [Choose a model](/guides/predict/choose-a-model).
+
+**ATH replays 0 results.** Each benchmark has only one result, so there is nothing to replay. Log more results first.
+
+**A model shows failed replays.** The model did not return a prediction ATH could read, or the gateway refused the request. The report gives the reason for each failed replay.
+
+## Next steps
+
+- [Predict a benchmark](/guides/predict/predict-a-benchmark)
+- [Grade a prediction](/guides/predict/grade-a-prediction)
+- [Choose a model](/guides/predict/choose-a-model)

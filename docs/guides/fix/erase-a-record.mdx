@@ -1,0 +1,144 @@
+---
+title: "Erase a record"
+description: "Use ath erase to remove a record for good, with its history, every record that depends on it, and their files. This cannot be undone."
+keywords: ["ath erase", "erase data", "permanently delete", "remove for good", "privacy", "right to erasure", "delete my data"]
+---
+
+The `ath erase` command removes one record from your ATH.FIT record for good. It also removes the record's whole history, every record that depends on it, and their attached files. Only a marker without values is left, saying which [record IDs](/reference/help/glossary#i) were erased.
+
+**Erasing cannot be undone.** ATH cannot bring an erased record back. Use it for data you must not keep, such as private details you logged by mistake. For a mistake or a duplicate, [hide the record](/guides/fix/hide-a-record) instead, which keeps its history.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
+- You know the ID and current revision of the record to erase. See [Find a record](/guides/look/find-a-record).
+
+The examples use the demo record, an invented athlete that comes with the ATH source code. They erase its Fran result. Your IDs will be different.
+
+<Warning>
+  Erasing removes the record, its history, and every record that depends on it. It cannot be undone. Read the preview in step 1 before you erase anything.
+</Warning>
+
+## Steps
+
+<Steps>
+  <Step title="Preview what would be erased">
+    Run `ath erase` with the record's ID and current revision. Add `--dry-run`, so nothing is erased:
+
+    ```bash
+    ath erase 01890f3e-e7d3-7cc0-88c8-00000000000b --revision 1 --dry-run
+    ```
+
+    ```text
+    {
+      "file": "/Users/you/my-training/athlete.ath.sqlite",
+      "root_record_id": "01890f3e-e7d3-7cc0-88c8-00000000000b",
+      "expected_revision": 1,
+      "database_revision": 4,
+      "permanent": true,
+      "records": [
+        {
+          "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000b",
+          "record_type": "benchmark_result",
+          "current_revision": 1
+        },
+        {
+          "record_id": "01890f3e-e7d3-7cc0-88c8-000000000011",
+          "record_type": "prediction_result_link",
+          "current_revision": 1
+        },
+        {
+          "record_id": "01890f3e-e7d3-7cc0-88c8-000000000012",
+          "record_type": "prediction_grade",
+          "current_revision": 1
+        },
+        {
+          "record_id": "01890f3e-e7d3-7cc0-88c8-000000000013",
+          "record_type": "prediction_error_analysis",
+          "current_revision": 1
+        }
+      ],
+      "attachments": [],
+      "reason_code": "athlete_request",
+      "write_confirmed": false
+    }
+    WARNING: this permanently removes 4 records and cannot be undone from the database.
+    nothing erased (--dry-run)
+    ```
+
+    `records` lists every record that would go. The first is the Fran result. The other three depend on it.
+
+    They are the link from a prediction to this result, the prediction's grade, and a note on why it missed. `attachments` lists files that would be deleted from disk, such as photos. The path is your own.
+  </Step>
+  <Step title="Erase the record">
+    In a terminal, run the command without `--dry-run`:
+
+    ```bash
+    ath erase 01890f3e-e7d3-7cc0-88c8-00000000000b --revision 1
+    ```
+
+    ATH shows the preview again and asks two questions. First it asks `Permanently erase these records?`. Type `y`.
+
+    Then it asks you to type the record ID. Type it exactly, or paste it.
+
+    From a script or an agent, give both answers as options. `--yes` answers the first question, and `--confirm-erasure` repeats the record ID:
+
+    ```bash
+    ath erase 01890f3e-e7d3-7cc0-88c8-00000000000b --revision 1 --reason recorded_in_error --yes --confirm-erasure 01890f3e-e7d3-7cc0-88c8-00000000000b
+    ```
+
+    After the preview and the warning, ATH prints:
+
+    ```text
+    erased 4 records and 0 attachment files at database revision 5
+    ```
+
+    `--reason` records why you erased it. The choices are `athlete_request`, the default, `legal_requirement`, `recorded_in_error`, and `other`. The reason is kept in the marker.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Look up the erased record by its full reference, which starts with `athleticstandard:` and the database ID:
+
+```bash
+ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-00000000000b@1
+```
+
+```text
+athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-00000000000b@1
+erased at 2026-12-13T20:33:06.527Z; only a marker without values is left
+```
+
+[`ath stats`](/cli/stats) now reads `results recorded: 0`. [`ath check`](/cli/check) still reports the record as valid.
+
+## Copies that still hold the data
+
+`ath erase` changes only this record file. Copies you made before still hold the erased values:
+
+- backups of your training folder;
+- packages you made with [`ath export`](/cli/export);
+- copies you gave to a coach, an app, or another computer.
+
+Delete or replace those copies too.
+
+The database file itself can also keep erased values in unused space inside it, until new data takes their place. To hand your data to someone after an erasure, give them a fresh export rather than the `athlete.ath.sqlite` file. An export made after the erasure leaves the erased values out.
+
+## What can go wrong
+
+**`ath: second confirmation is required in non-interactive use; pass --confirm-erasure …`.** You ran the command from a script or an agent with `--yes` only. Add `--confirm-erasure` and the record ID. Nothing was erased.
+
+**`ath: second confirmation did not exactly match the record ID; nothing was erased`.** The ID you typed or passed does not match. Copy it again, with every character.
+
+**`ath: Record was already erased: …`.** The record is gone already. There is nothing more to erase.
+
+**`ath: Record not found: …`.** No record has that ID. Check that you copied the whole ID, with `ath records list --include-deleted`.
+
+**The preview lists more records than you expected.** Every record in the list depends on the one you named, so ATH must erase them together. To keep them, hide the record instead of erasing it. See [Hide a record](/guides/fix/hide-a-record).
+
+## Next steps
+
+- [Hide a record](/guides/fix/hide-a-record)
+- [Back up your record](/guides/back-up/back-up-your-record)
+- [Where your data lives](/guides/privacy/where-your-data-lives)

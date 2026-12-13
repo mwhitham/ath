@@ -1,0 +1,160 @@
+---
+title: "Correct a record"
+description: "Use ath correct to fix a wrong value, such as a mistyped benchmark score. ATH keeps the old value as an earlier revision."
+keywords: ["ath correct", "fix a mistake", "edit a record", "change a score", "revision", "typo", "update a record"]
+---
+
+The `ath correct` command replaces the data in one record of your ATH.FIT record, such as a benchmark score you typed wrong. The record keeps its ID. The old value stays in the record's history as an earlier [revision](/reference/help/glossary#r), so nothing is lost.
+
+ATH shows you the record before and after the change, and writes nothing until you confirm. This page fixes a Fran time logged as 4:25 that should have been 4:52.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
+- You know the ID of the record to fix. See [Find a record](/guides/look/find-a-record).
+
+The commands on this page are for a Mac or Linux. On Windows, or to skip editing the data yourself, ask your agent instead. For example: "Correct my Fran on 8 December 2026 to 4:52, and show me the preview first."
+
+The examples use the demo record, an invented athlete that comes with the ATH source code. Your IDs will be different.
+
+## Steps
+
+<Steps>
+  <Step title="Read the record as it is now">
+    Run [`ath records show`](/cli/records) with the record's ID:
+
+    ```bash
+    ath records show 01a2711b-1551-7487-ae84-0e301c9de01b
+    ```
+
+    ```text
+    01a2711b-1551-7487-ae84-0e301c9de01b
+    type: benchmark_result
+    created: 2026-12-08T17:30:00.000Z
+    current revision: 1
+    deleted: no
+
+    {
+      "source_id": "01890f3e-e7d3-7cc0-88c8-000000000004",
+      "received_at": "2026-12-08T17:30:00.000Z",
+      "received_at_basis": "local_write_time",
+      "field_basis": {
+        "value": "entered_by_hand"
+      },
+      "benchmark_definition_id": "01890f3e-e7d3-7cc0-88c8-000000000006",
+      "recorded_at": "2026-12-08T17:30:00.000Z",
+      "input_timestamp": {
+        "timestamp_text": "2026-12-08T17:30:00.000Z",
+        "utc_offset_text": "Z",
+        "utc_offset_meaning": "documented_recording_offset",
+        "timestamp_basis": "source_instant"
+      },
+      "score": {
+        "duration_s": 265
+      },
+      "input_score_text": "4:25",
+      "scaling": "rx"
+    }
+    ```
+
+    Note the current revision, here `1`. You need it in a later step.
+
+    The part in curly brackets is the record's data. Scores are kept in seconds, so 4:25 is `"duration_s": 265`.
+  </Step>
+  <Step title="Write the corrected data to a file">
+    Copy the whole data part, from the first `{` to the last `}`, into a new text file. Call it `fran-fix.json` and save it in your training folder. Then change only what is wrong:
+
+    ```text
+      "score": {
+        "duration_s": 292
+      },
+      "input_score_text": "4:52",
+    ```
+
+    Keep every other line as it was. ATH replaces the whole data, so a line you leave out is removed from the record.
+  </Step>
+  <Step title="Preview the correction">
+    Run `ath correct` with the record's ID, the current revision, and the file. Add `--dry-run` to see the change without writing it:
+
+    ```bash
+    ath correct 01a2711b-1551-7487-ae84-0e301c9de01b --revision 1 --data "$(cat fran-fix.json)" --dry-run
+    ```
+
+    ATH prints the record's data `before` and `after`. The parts that changed read:
+
+    ```text
+      "before": {
+        …
+        "score": {
+          "duration_s": 265
+        },
+        "input_score_text": "4:25",
+        "scaling": "rx"
+      },
+      "after": {
+        …
+        "score": {
+          "duration_s": 292
+        },
+        "input_score_text": "4:52",
+        "scaling": "rx"
+      },
+    ```
+
+    This is a shortened copy. The last line is `nothing written (--dry-run)`.
+  </Step>
+  <Step title="Write the correction">
+    Run the same command without `--dry-run`. In a terminal, ATH asks `Write this correction?`. Type `y`.
+
+    From a script or an agent, add `--yes` instead:
+
+    ```bash
+    ath correct 01a2711b-1551-7487-ae84-0e301c9de01b --revision 1 --data "$(cat fran-fix.json)" --yes
+    ```
+
+    The last line is:
+
+    ```text
+    corrected 01a2711b-1551-7487-ae84-0e301c9de01b to revision 2 (database revision 6)
+    ```
+
+    You can delete `fran-fix.json` now.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Show the record's history:
+
+```bash
+ath records show 01a2711b-1551-7487-ae84-0e301c9de01b --history
+```
+
+The data now shows 292 seconds, and the end of the output lists both revisions:
+
+```text
+history:
+  revision 1 — 2026-12-08T17:30:00.000Z (local_write)
+  revision 2 — 2026-12-13T20:32:27.405Z (local_write)
+```
+
+Revision 1 still holds 4:25. To see it, run `ath records show` with the ID and `--revision 1`.
+
+Anything that pointed at revision 1, such as a grade or a coach's note, still points at the value it was written against. [`ath lookup`](/cli/lookup) tells you when a reference points at an old revision. See [Find a record](/guides/look/find-a-record).
+
+## What can go wrong
+
+**`ath: Record … is at revision 2, not expected revision 1`.** The record changed after you read it. This check stops an old preview from overwriting a newer value. Read the record again, and use its current revision.
+
+**`ath: data.source_id: Invalid input: expected string, received undefined`.** You passed only part of the data. The message names the first field that is missing. Copy the whole data part again, and change only the wrong values.
+
+**`ath: --data is not valid JSON: key must be a string at line 1 column 2`.** The file has a typing mistake, such as a missing quotation mark or comma. Compare it with the output of `ath records show`.
+
+**`ath: current record not found: …`.** The record was hidden or erased, so there is nothing current to correct. Check the ID with `ath records list --include-deleted`.
+
+## Next steps
+
+- [Hide a record](/guides/fix/hide-a-record), such as a result you logged twice
+- [Find a record](/guides/look/find-a-record)
+- [Check your record for problems](/guides/look/check-your-record)

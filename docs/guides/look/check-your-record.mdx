@@ -1,0 +1,126 @@
+---
+title: "Check your record for problems"
+sidebarTitle: "Check your record"
+description: "Use ath check to make sure your record still follows every rule of the format, and to find a missing photo or a broken link between records."
+keywords: ["ath check", "check record", "validate", "integrity check", "corrupt file", "missing attachment", "validate export"]
+---
+
+The `ath check` command makes sure your ATH.FIT record still follows every rule of the format. It tells you the record is valid, or it names each problem and the record it affects.
+
+Run it after a large import, before you make a backup, after you move your record to a new computer, or whenever something looks wrong. The command only reads your record and changes nothing.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You have a terminal open in that folder. See [Use the terminal](/guides/basics/use-the-terminal).
+
+The examples use the demo record, an invented athlete that comes with the ATH source code.
+
+## Steps
+
+<Steps>
+  <Step title="Run ath check">
+    ```bash
+    ath check
+    ```
+
+    For a healthy record, ATH prints one line:
+
+    ```text
+    /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (30 records)
+    ```
+
+    The line names the file, says it is valid, and gives the record format version and the number of records. The path is your own.
+
+    The count includes records you hid with [`ath delete`](/cli/delete). That is why it can be higher than the count from [`ath stats`](/cli/stats). The demo record has one hidden record, so `ath stats` shows 29.
+  </Step>
+  <Step title="Check a backup copy as well">
+    Add `--validate-export` to test a full export too. ATH writes a complete JSON [package](/reference/help/glossary#p), the portable copy that [`ath export`](/cli/export) makes, into a temporary folder. It checks that package, then deletes it.
+
+    ```bash
+    ath check --validate-export
+    ```
+
+    ```text
+    /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (30 records)
+    ok  export: complete JSON package validated
+    ```
+
+    Use this before you rely on an export as your backup. It takes longer on a large record, because ATH builds the whole package.
+  </Step>
+</Steps>
+
+## Read a problem report
+
+ATH reports two kinds of problem:
+
+- An **error** means the record breaks a rule of the format. The last line then says `INVALID`, with the number of errors.
+- A **warning** means something is worth knowing, but the record is still valid.
+
+Here is an error. In a copy of the demo record, the photo attached to a meal entry was deleted from the `attachments` folder:
+
+```text
+error  attachment 01890f3e-e7d3-7cc0-88c8-00000000000e: referenced attachment is missing: /Users/you/my-training/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png (No such file or directory (os error 2))
+
+/Users/you/my-training/athlete.ath.sqlite: INVALID — 1 error(s)
+```
+
+Each problem line gives the kind of problem, the check that found it, the record ID, and what is wrong. Here, the `attachment` check found that record `01890f3e-…-00000000000e` names a photo that is no longer on disk.
+
+ATH checks:
+
+- that the database file is not damaged;
+- that the record format version and the database layout match;
+- that each record follows the rules for its type, such as a measured reading naming the device that measured it;
+- that every link between records points at a record that exists;
+- that each record's revisions follow in order;
+- that each session's start comes before its end;
+- that every attached photo or file is in the `attachments` folder.
+
+## Give the result to your agent
+
+Add `--json` for structured output an AI agent can read. The field `valid` is `true` or `false`, and `issues` lists each problem:
+
+```bash
+ath check --json
+```
+
+```json
+{
+  "file": "/Users/you/my-training/athlete.ath.sqlite",
+  "metadata": {
+    "application_marker": "ATH1",
+    "sql_schema_version": 10,
+    "athleticstandard_version": "3.2.0",
+    "database_id": "01890f3e-e7d3-7cc0-88c8-000000000001",
+    "created_at": "2026-08-09T12:00:00.000Z"
+  },
+  "valid": true,
+  "record_count": 30,
+  "issues": [],
+  "export_validated": false
+}
+```
+
+## What can go wrong
+
+**`referenced attachment is missing`.** Your photos and files live in the `attachments` folder next to `athlete.ath.sqlite`. That folder was left behind or partly deleted.
+
+Copy the `attachments` folder back from your backup, into the same folder as the record. Then run `ath check` again. See [Back up your record](/guides/back-up/back-up-your-record).
+
+**`warning  pending_file_operation`.** An erasure removed a record but could not yet delete one of its files. The next command that writes to your record tries again. Run `ath check` after that to see the warning gone.
+
+**Any other error.** Do not write to the record until you know the cause. Make a copy of the whole training folder first.
+
+Then restore the record from a backup, or ask for help and include the error line. See [Back up your record](/guides/back-up/back-up-your-record).
+
+**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** The folder you are in has no record. Move into your training folder with `cd`, or name the file: `ath check ~/training/athlete.ath.sqlite`.
+
+**`ath: the live athlete record must be a .ath.sqlite SQLite file, not …`.** You named a file that is not an ATH record. Check the path. Pass the file that ends in `.ath.sqlite`.
+
+## Next steps
+
+- [Back up your record](/guides/back-up/back-up-your-record)
+- [Move to a new computer](/guides/back-up/move-to-a-new-computer)
+- [See what's in your record](/guides/look/whats-in-your-record)

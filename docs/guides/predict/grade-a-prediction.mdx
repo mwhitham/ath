@@ -1,0 +1,148 @@
+---
+title: "Grade a prediction"
+description: "Use ath grade to compare a prediction with the score you got, see the error, and record whether the score fell inside the predicted range."
+keywords: ["ath grade", "grade a prediction", "prediction error", "hit or miss", "prediction accuracy", "benchmark result"]
+---
+
+A [grade](/reference/help/glossary#g) says how close a prediction was to the score you really got. ATH.FIT works out the error, and checks whether your score fell inside the predicted range. A score inside the range is a hit, and anything else is a miss.
+
+Often you do not need to run anything. When you log a result and its benchmark has exactly one open prediction, ATH grades it for you. Use [`ath grade`](/cli/grade) when there are two or more open predictions, or when the result came in another way, such as an import.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- Your record has a prediction for the benchmark. See [Predict a benchmark](/guides/predict/predict-a-benchmark).
+- You have done the workout and know your score.
+
+The examples use the demo record, an invented athlete that comes with the ATH source code. Before this page, two invented models each predicted a Fran time.
+
+Fran is 21, 15, and 9 repetitions of thrusters and pull-ups, for time. One model predicted 4:50, and the other 4:35. Your IDs will be different.
+
+## Steps
+
+<Steps>
+  <Step title="Log your score">
+    Log the result as you usually do:
+
+    ```bash
+    ath log Fran in 4:52 rx
+    ```
+
+    `rx` means you did the workout as written, with no changes. ATH shows what it understood and asks before it writes. With two open predictions, it writes the result only:
+
+    ```text
+    understood: fran benchmark result
+    ```
+
+    With exactly one open prediction, the same line ends `added 1 unambiguous prediction link and grade`. Then the grade is done, and you can skip to [Read the grade](#read-the-grade).
+  </Step>
+  <Step title="Find the prediction and the result">
+    ```bash
+    ath records list --type prediction
+    ```
+
+    ```text
+    record ID                             revision  type                         summary
+    01890f3e-e7d3-7cc0-88c8-000000000010         1  prediction
+    01a2711a-122a-74c8-b6cb-0cddb5310952         1  prediction
+    01a2711a-122b-7685-9c83-91fd065bb473         1  prediction
+    ```
+
+    ```bash
+    ath records list --type benchmark_result
+    ```
+
+    ```text
+    record ID                             revision  type                         summary
+    01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
+    01a2711a-1235-71b2-ac3e-793708826827         1  benchmark_result
+    ```
+
+    The list is in the order the records were created, so the newest are usually at the bottom. To see which prediction is which, run [`ath records show`](/cli/records) with its ID.
+  </Step>
+  <Step title="Preview the grade">
+    Type `ath grade`, the prediction's ID, and `--result` with the result's ID. Add `--dry-run` to see the grade without writing it:
+
+    ```bash
+    ath grade 01a2711a-122a-74c8-b6cb-0cddb5310952 --result 01a2711a-1235-71b2-ac3e-793708826827 --dry-run
+    ```
+
+    The grade part of the preview reads:
+
+    ```json
+          "signed_error": -2,
+          "absolute_error_percentage": 0.7,
+          "result_in_predicted_range": true,
+          "predicted_score": {
+            "duration_s": 290
+          },
+          "actual_score": {
+            "duration_s": 292
+          }
+    ```
+
+    This is a shortened copy. Above it, the preview shows the link it makes between the prediction and the result. The last line is `nothing written (--dry-run)`.
+  </Step>
+  <Step title="Write the grade">
+    Run the same command without `--dry-run`. In a terminal, ATH shows the preview and asks `Write this grade?`. Type `y` to write it.
+
+    From a script or an agent, add `--yes` instead:
+
+    ```bash
+    ath grade 01a2711a-122a-74c8-b6cb-0cddb5310952 --result 01a2711a-1235-71b2-ac3e-793708826827 --yes
+    ```
+
+    The last two lines are:
+
+    ```text
+    hit — signed error -2, absolute error 0.7%
+    grade 01a2711a-5e5f-71c9-9c5c-bf83778834a8 at database revision 7
+    ```
+
+    Grade the second prediction against the same result:
+
+    ```bash
+    ath grade 01a2711a-122b-7685-9c83-91fd065bb473 --result 01a2711a-1235-71b2-ac3e-793708826827 --yes
+    ```
+
+    ```text
+    miss — signed error -17, absolute error 5.8%
+    grade 01a2711a-5e6b-7392-8e44-3c62289b7239 at database revision 8
+    ```
+  </Step>
+</Steps>
+
+## Read the grade
+
+Scores are kept in seconds, so 4:52 is 292 seconds.
+
+- **Signed error** is the predicted score minus the real score. The first model predicted 290 seconds, and the real time was 292, so the signed error is -2. For a timed workout, a negative error means the prediction was faster than you were.
+- **Absolute error** is the size of the error as a share of your real score. 2 seconds out of 292 is 0.7%.
+- **Hit or miss** says whether your score fell inside the predicted range. The first model's range was 4:40 to 5:00, so 4:52 is a hit. The second model's range was 4:25 to 4:45, so it is a miss.
+
+## Check that it worked
+
+Run [`ath stats`](/cli/stats). The last lines count predictions and grades, and name who made each prediction:
+
+```text
+predictions: 3 · grades: 3
+  ath-reference-agent running fixture-model: 1
+  my-agent running model-a: 1
+  my-agent running model-b: 1
+```
+
+## What can go wrong
+
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** ATH could not ask you, because it ran from a script or an agent. Read the preview, then run the command again with `--yes`.
+
+**`ath: 01890f3e-e7d3-7cc0-88c8-000000000024 is not a benchmark result`.** The ID after `--result` belongs to another kind of record. Copy the ID from `ath records list --type benchmark_result`.
+
+**`error: required option '--result <record-id>' not specified`.** Add `--result` and the result's ID.
+
+**You graded the same pair twice.** ATH does not stop you. It reuses the link and writes a second grade with the same numbers. To remove the extra grade, see [Hide a record](/guides/fix/hide-a-record).
+
+## Next steps
+
+- [Test predictions on your history](/guides/predict/test-predictions)
+- [Predict a benchmark](/guides/predict/predict-a-benchmark)
+- [Link a result to its session](/guides/log/link-a-result)

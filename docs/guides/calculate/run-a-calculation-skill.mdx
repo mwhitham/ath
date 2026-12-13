@@ -1,0 +1,150 @@
+---
+title: "Run a calculation skill"
+description: "Use ath apply to run one calculation skill, such as HRV change or best efforts, on one record, read the result, and save it if you want to keep it."
+keywords: ["ath apply", "calculation skill", "HRV change", "heart rate zones", "best efforts", "critical power", "save a calculation", "calculation_result"]
+---
+
+The `ath apply` command runs one calculation skill on one record in your ATH.FIT record. A [calculation skill](/reference/help/glossary#c) is a file that tells ATH how to work out one result, the same way every time. For example, `hrv-change` compares one morning's heart rate variability (HRV) with your own recent normal.
+
+ATH prints the result, the fields it read, and the records it compared. It writes nothing unless you ask it to save the result.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- Your record holds data from a device. See [Ways to add your data](/guides/add-data/ways-to-add-data).
+- You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
+- You know which skill you want. [Calculation skills](/reference/skills) lists all of them, with what each one needs.
+
+The examples use the demo record, an invented athlete that comes with the ATH source code. It also holds 14 days of invented readings from a WHOOP band and an Oura ring. Your IDs and numbers will be different.
+
+## Steps
+
+<Steps>
+  <Step title="Find the record to run it on">
+    Each skill page says which record type it reads. `hrv-change` reads one HRV reading, a `point_measurement`. List them:
+
+    ```bash
+    ath records list --type point_measurement
+    ```
+
+    ```text
+    record ID                             revision  type                         summary
+    01a27119-11a2-77a5-ab1c-0a9d0bc159a0         1  point_measurement            hrv_rmssd 66ms
+    01a27119-11a2-77a5-ab1c-0a9e03dce419         1  point_measurement            resting_heart_rate 50bpm
+    01a27119-11a3-74e0-938d-0f1aa3876f18         1  point_measurement            respiratory_rate 14.5brpm
+    01a27119-11a3-74e0-938d-0f1ff62b14b2         1  point_measurement            hrv_rmssd 72ms
+    01a27119-11a3-74e0-938d-0f2002b409ab         1  point_measurement            resting_heart_rate 49bpm
+    ```
+
+    This is a shortened copy. `hrv_rmssd` is HRV measured as RMSSD, one of two common ways to measure it.
+
+    The list does not show dates. Run [`ath records show`](/cli/records) with an ID to see the day and the source, or ask your agent to find the right reading.
+  </Step>
+  <Step title="Run the skill">
+    Type `ath apply`, the skill's name, and `--record` with the ID:
+
+    ```bash
+    ath apply hrv-change --record 01a27119-11a3-74e0-938d-0f1ff62b14b2
+    ```
+
+    ```text
+    hrv-change on 01a27119-11a3-74e0-938d-0f1ff62b14b2
+    read quantity: present
+    read value.standard_value: present
+    read recorded_at: present
+    compared with: 13 other records
+    left out: other sources, record types, and quantities are not compared
+    left out: readings after this one are excluded
+    {"quantity":"hrv_rmssd","basis":"provider_documented_rmssd","value":72,"target_day_readings":1,"change":9.154,"change_percent":14.6,"standardized_change":2.27,"comparison":{"mean":62.846,"standard_deviation":4.038,"days":13,"from":"2026-11-10","to":"2026-12-07"},"compared_records":13,"time_zone":"America/Chicago"}
+    ```
+  </Step>
+  <Step title="Read the result">
+    The lines before the result say what the skill used:
+
+    - **`read … present`** names each field the skill read from your record.
+    - **`compared with`** counts the earlier readings it compared against.
+    - **`left out`** says what it did not use. Here it left out the Oura ring's readings, because two devices give two different answers. It also left out anything after this morning.
+
+    The last line is the result. On 8 December 2026, the WHOOP band measured 72 ms.
+
+    The normal, from the 13 earlier days with a reading, was 62.8 ms, with a usual day-to-day spread of 4.0 ms. So this morning was 9.2 ms, or 14.6%, above normal. That is 2.27 times the usual spread.
+
+    The [HRV change](/reference/skills/hrv-change) page explains each field and how to describe it. Every skill has a page like it.
+  </Step>
+  <Step title="Save the result, if you want to keep it">
+    A result you do not save is worked out fresh each time. To keep this one in your record, add `--save`. ATH first shows what it would save:
+
+    ```bash
+    ath apply hrv-change --record 01a27119-11a3-74e0-938d-0f1ff62b14b2 --save
+    ```
+
+    The output repeats the result, then ends:
+
+    ```text
+    would save a calculation_result with 9 values; nothing written; pass --yes to save it
+    ```
+
+    Run it again with `--yes` to save it:
+
+    ```bash
+    ath apply hrv-change --record 01a27119-11a3-74e0-938d-0f1ff62b14b2 --save --yes
+    ```
+
+    ```text
+    saved calculation_result 01a2711e-12a4-7203-b239-8649dc397910
+    ```
+
+    The saved record keeps the numbers, the skill that made them, and the exact records it read. If those records change later, you can still tell which version the result came from.
+  </Step>
+</Steps>
+
+## Run a skill that reads many workouts
+
+Some skills read a period of workouts instead of one record. [Critical power](/reference/skills/critical-power) is one. It estimates your threshold power, the highest power you can hold for a long time, from your best efforts.
+
+These skills take no `--record`. Instead, you give settings with `--set name=value`, once for each setting:
+
+```bash
+ath apply critical-power --set sport=cycling --set machine=none
+```
+
+```text
+critical-power (critical_power_linear_work_time)
+missing: critical_power_linear_work_time: needs fully covered best efforts at 3 or more durations; found 0
+compared with: 1 other record
+null
+```
+
+Here, `sport=cycling` chooses rides, and `machine=none` chooses rides done without a machine, such as rides on the road rather than on an indoor bike. The demo record has no rides, so the result is `null`, and `missing` says what is needed. Each skill page lists its settings.
+
+## Use your own copy of a skill
+
+ATH has a built-in copy of every calculation skill. If your training folder has its own copy, ATH runs that copy instead. It looks in `.agents/skills/`, in a folder named after the skill, for a file called `SKILL.md`.
+
+Some skills have settings you can change in that file. `hrv-change`, for example, lets you change how many days count as your normal. [Add the skills to your agent](/guides/ai/add-the-skills) shows how to put the skill files in your folder.
+
+## What can go wrong
+
+**The result is `null`, with a `missing:` line.** The skill did not find what it needs. The line says what is missing. For example, `hrv-change` needs at least 7 earlier days from the same device:
+
+```text
+missing: found 0 earlier days of hrv_rmssd in the 28 days before 2026-08-09, need 7
+```
+
+Add more data, or pick a different record. Each skill page lists what it needs.
+
+**`ath: no calculation skill named …`.** Check the spelling against [Calculation skills](/reference/skills). Skill names use hyphens, such as `heart-rate-zones`.
+
+**`error: required option '--record <id>' not specified`.** This skill works on one record. Add `--record` and the record's ID.
+
+**`ath: sleep-duration has no result to save: asleep_seconds`.** You asked to save a result that is `null`. There is nothing to save. The message names the field that was missing.
+
+## Next steps
+
+- [Run a quick calculation](/guides/calculate/quick-calculations) over many days, such as a baseline or a trend
+- [Calculation skills](/reference/skills), with a page for every skill
+- [Questions to ask your agent](/guides/ai/questions-to-ask)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>
