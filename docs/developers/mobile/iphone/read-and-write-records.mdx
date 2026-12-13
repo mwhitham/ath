@@ -13,7 +13,7 @@ You need the package added and the athlete's file open. See [Add the package](/d
 
 Each record type is a Swift struct, such as `WorkoutSessionData` or `PointMeasurementData`. `RecordData` is an enum with one case for each record type, and `CurrentRecord` is one record as the file stores it. Fields are `var`, so you change one field of a copy and write the copy. Field names follow Swift style: the stored field `end_at` is `endAt`.
 
-Times are text in the stored UTC form, such as `2026-11-28T16:05:07.123Z`. The [record type pages](/reference/format/record-types/index) describe every field. [How records look in Swift and Kotlin](/developers/api/phone#how-records-look-in-swift-and-kotlin) has the rest of the rules.
+Times are text in the stored UTC form, such as `2026-11-28T16:05:07.123Z`. The [record type pages](/reference/format/record-types/index) describe every field. [How records look in Swift and Kotlin](/developers/api/phone/library-calls#how-records-look-in-swift-and-kotlin) has the rest of the rules.
 
 Run every `Database` call away from the main thread. A `Database` runs one call at a time.
 
@@ -208,7 +208,7 @@ A correction without extensions keeps the record's extensions as they are. If a 
 
 ## What can go wrong
 
-Every call throws `AthleticStandardError`. Its `code` matches the desktop's error code, and `detail` holds the desktop's message. [Errors](/developers/api/phone#errors) lists every code.
+Every call throws `AthleticStandardError`. Its `code` matches the desktop's error code, and `detail` holds the desktop's message. [Errors](/developers/api/phone/library-calls#errors) lists every code.
 
 **`AthleticStandardError.Invalid`.** A record breaks the format's rules, and the library wrote nothing. `issues` lists every problem with its field. Show them, or check the form first with `checkRecordData`.
 
@@ -223,4 +223,4 @@ Every call throws `AthleticStandardError`. Its `code` matches the desktop's erro
 - [Run calculations](/developers/mobile/iphone/run-calculations)
 - [Open a file the person picks](/developers/mobile/iphone/open-a-file-the-person-picks)
 - [Revisions and IDs](/developers/concepts/revisions-and-ids)
-- [Phone library reference](/developers/api/phone)
+- [Phone library reference](/developers/api/phone/library-calls)

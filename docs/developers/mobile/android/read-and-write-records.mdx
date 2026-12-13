@@ -13,7 +13,7 @@ You need the library added and the athlete's file open. See [Add the library](/d
 
 Each record type is a Kotlin data class in the package `ai.athleticstandard.core`, such as `WorkoutSessionData` or `PointMeasurementData`. `RecordData` is a sealed class with one subclass for each record type, and its `v1` holds the data. `CurrentRecord` is one record as the file stores it. Fields are `val`, so you change one with `copy(...)`. Field names follow Kotlin style: the stored field `end_at` is `endAt`.
 
-Times are text in the stored UTC form, such as `2026-11-28T16:05:07.123Z`. Revisions and other counts that cannot be negative are `ULong`. The [record type pages](/reference/format/record-types/index) describe every field. [How records look in Swift and Kotlin](/developers/api/phone#how-records-look-in-swift-and-kotlin) has the rest of the rules.
+Times are text in the stored UTC form, such as `2026-11-28T16:05:07.123Z`. Revisions and other counts that cannot be negative are `ULong`. The [record type pages](/reference/format/record-types/index) describe every field. [How records look in Swift and Kotlin](/developers/api/phone/library-calls#how-records-look-in-swift-and-kotlin) has the rest of the rules.
 
 Run every `Database` call away from the main thread. A `Database` runs one call at a time.
 
@@ -220,7 +220,7 @@ With kotlinx.serialization, the same calls are `withExtension(key, Json.encodeTo
 
 ## What can go wrong
 
-Every call throws `AthleticStandardException`. Each error code is its own subclass, so a `catch` can name one, such as `AthleticStandardException.Stale`. `code` matches the desktop's error code, and `detail` holds the desktop's message. [Errors](/developers/api/phone#errors) lists every code.
+Every call throws `AthleticStandardException`. Each error code is its own subclass, so a `catch` can name one, such as `AthleticStandardException.Stale`. `code` matches the desktop's error code, and `detail` holds the desktop's message. [Errors](/developers/api/phone/library-calls#errors) lists every code.
 
 **`AthleticStandardException.Invalid`.** A record breaks the format's rules, and the library wrote nothing. `issues` lists every problem with its field. Show them, or check the form first with `checkRecordData`.
 
@@ -235,4 +235,4 @@ Every call throws `AthleticStandardException`. Each error code is its own subcla
 - [Run calculations](/developers/mobile/android/run-calculations)
 - [Open a file the person picks](/developers/mobile/android/open-a-file-the-person-picks)
 - [Revisions and IDs](/developers/concepts/revisions-and-ids)
-- [Phone library reference](/developers/api/phone)
+- [Phone library reference](/developers/api/phone/library-calls)

@@ -110,7 +110,7 @@ The app that creates a record is its first main app, and it has the whole record
 - `requestAppAccess(athleteId, access)` asks the athlete for categories. `checkAppPermissions(permissions)` finds a request the host would refuse before you send it.
 - An approved app reads with `sharedRecordsJson(athleteId)` and writes with `prepareSharedRecordCreation`. A shared record leaves out every part the app may not see, so it can lack fields a full record needs. For that reason, the shared reads return the host's JSON rather than record types.
 
-A main app can do more. It can approve other apps, share with a coach by category, and run the yearly access review. It can also set up a guardian for a young athlete. [Ask for access](/developers/host/ask-for-access) explains the flow, and the [host client reference](/developers/api/phone#host-client) lists every call.
+A main app can do more. It can approve other apps, share with a coach by category, and run the yearly access review. It can also set up a guardian for a young athlete. [Ask for access](/developers/host/ask-for-access) explains the flow, and the [host client reference](/developers/api/phone/host-client) lists every call.
 
 ## What can go wrong
 
@@ -132,4 +132,4 @@ The host client throws `HostException` when the host answers with an error. Its 
 
 - [How apps use a host](/developers/host/how-apps-use-a-host)
 - [Run calculations](/developers/mobile/android/run-calculations) on records read from the host
-- [Host client reference](/developers/api/phone#host-client)
+- [Host client reference](/developers/api/phone/host-client)

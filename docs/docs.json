@@ -468,7 +468,9 @@
                   "developers/host/sign-in-from-an-app",
                   "developers/host/ask-for-access",
                   "developers/host/read-shared-data",
+                  "developers/host/write-as-the-owner",
                   "developers/host/write-as-a-coach",
+                  "developers/host/keep-a-copy-in-step",
                   "developers/host/connect-an-mcp-client"
                 ]
               }
@@ -544,7 +546,9 @@
               {
                 "group": "Phone API",
                 "pages": [
-                  "developers/api/phone"
+                  "developers/api/phone/library-calls",
+                  "developers/api/phone/host-client",
+                  "developers/api/phone/record-types"
                 ]
               }
             ]
