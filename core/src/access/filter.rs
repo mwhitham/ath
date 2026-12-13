@@ -382,7 +382,7 @@ impl<'a> Filter<'a> {
 }
 
 /// Free text: `personal_notes` at the summary level (D342).
-fn free_text() -> Class {
+pub(super) fn free_text() -> Class {
     Class::In(Category::PersonalNotes, DetailLevel::Summary)
 }
 

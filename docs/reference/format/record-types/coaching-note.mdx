@@ -1,0 +1,21 @@
+---
+title: "coaching_note"
+description: "What a coaching_note record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["coaching_note", "coaching note record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A coaching note, which may apply over a range of dates. It is [authored work](/reference/format/record-types#authored-work): someone wrote it. A coach can write and change this record type.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote this record, when, from which records, and its status. |
+| `title` | text, not empty | No | The note's title. |
+| `note` | text, not empty | Yes | The note's text. |
+| `applies_from` | calendar date | No | The first day the note applies to, a calendar day `YYYY-MM-DD`. |
+| `applies_to` | calendar date | No | The last day the note applies to, a calendar day `YYYY-MM-DD`. |

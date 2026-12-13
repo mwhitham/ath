@@ -1,0 +1,30 @@
+---
+title: "calculation_result"
+description: "What a calculation_result record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["calculation_result", "calculation result record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One saved calculation result, with the record revisions it read. It is [authored work](/reference/format/record-types#authored-work): someone wrote it.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who saved the result, when, and whether it is in effect. Its evidence lists every record and revision the calculation read, at least one. |
+| `calculation` | text, not empty | Yes | The calculation's name, such as `critical-power`. |
+| `method` | text, not empty | Yes | The operation name of the method that ran, such as `critical_power_hyperbolic`. |
+| `method_file_sha256` | text | No | The SHA-256 of the calculation file that ran, as 64 lowercase hexadecimal characters. |
+| `parameters` | list of object | Yes | Every setting the method used, each name once. May be empty. |
+| `parameters[].name` | text, not empty | Yes | The setting's name, such as `window_days`. Each name appears once in a result. |
+| `parameters[].value` | any JSON value | Yes | The value the method used for the setting, as any JSON value. |
+| `period_start` | calendar date | No | The start of the period the calculation covered, a calendar day, `YYYY-MM-DD`. |
+| `period_end` | calendar date | No | The end of the period the calculation covered, `YYYY-MM-DD`. Not before `period_start`. |
+| `results` | list of object | Yes | The values the calculation produced, at least one. |
+| `results[].name` | text, not empty | Yes | The value's name, such as `threshold_power`. |
+| `results[].value` | number | Yes | The number. A true or false label is saved as 1 or 0. |
+| `results[].unit` | text, not empty | Yes | The value's unit, such as `W`. A true or false label has the unit `boolean`. |
+| `note` | text, not empty | No | Free text about the result. |

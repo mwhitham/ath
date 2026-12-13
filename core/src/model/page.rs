@@ -1,14 +1,21 @@
-//! `docs/reference/format/record-types.mdx`, generated from the record model
+//! The record type pages of the docs site,
+//! `docs/reference/format/record-types/*.mdx`, generated from the record model
 //! (D365).
 //!
-//! Every record type gets a section with what it is, its class, and a table
-//! of its fields. The text comes from the model itself: the record type's doc
-//! comment, each field's doc comment (`Field::description`), and the same
-//! shapes, checks, and descriptions the JSON Schema is written from. So the
-//! page cannot say something different from the validator or the schema.
+//! `index.mdx` says what a record type is, explains the four classes, and
+//! lists every record type by class. Each record type gets its own page, named
+//! with hyphens, such as `workout-session.mdx`: what it is, its class, and a
+//! table of the fields of its `data`. `fields-every-record-has.mdx` lists the
+//! fields around the data of every record and every revision, the value types
+//! the tables use, and how to read the tables.
+//!
+//! The text comes from the model itself: the record type's doc comment, each
+//! field's doc comment (`Field::description`), and the same shapes, checks,
+//! and descriptions the JSON Schema is written from. So the pages cannot say
+//! something different from the validator or the schema.
 //!
 //! A named shape used in more than one place, such as the authorship of an
-//! authored record, gets one section of its own under "Shared objects", and
+//! authored record, gets one section of its own on `shared-objects.mdx`, and
 //! each use links to it.
 
 use std::fmt::Write;
@@ -16,23 +23,38 @@ use std::fmt::Write;
 use super::common::{calendar_date, database_id, iana_time_zone, record_id, utc_timestamp, RecordType};
 use super::record::{current_record_variant, data_schema, revision_variant, RecordClass};
 use super::schema::{Check, Field, Kind, SchemaRef, StringFormat};
-use crate::mdx::{anchor, escape_cell, escape_text, frontmatter, generated_note, without_decision_numbers};
+use crate::mdx::{
+    anchor, escape_cell, escape_text, frontmatter, generated_note, without_decision_numbers, Page, DESCRIPTION_LIMIT,
+};
 
-/// The page's path from the repository root.
-pub const RECORD_TYPES_PAGE: &str = "docs/reference/format/record-types.mdx";
+/// The folder the pages are written to, from the repository root.
+pub const PAGES_FOLDER: &str = "docs/reference/format/record-types";
+
+/// Where the pages live on the site.
+const SITE_FOLDER: &str = "/reference/format/record-types";
+
+/// The page file name of the overview.
+pub const INDEX_NAME: &str = "index";
+
+/// The page file name of the fields around every record's data.
+pub const FIELDS_NAME: &str = "fields-every-record-has";
+
+/// The page file name of the shared objects.
+pub const SHARED_NAME: &str = "shared-objects";
 
 /// An enum with more values than this lists them below its table.
 const ENUM_INLINE: usize = 8;
 
 /// The deepest a nested field is shown, counting the top level as 1. A named
-/// shape that would go deeper gets its own section under "Shared objects".
+/// shape that would go deeper gets its own section on the shared objects page.
 const MAX_DEPTH: usize = 2;
 
-/// The classes in the order the page lists them.
+/// The classes in the order the pages list them.
 const CLASSES: [RecordClass; 4] =
     [RecordClass::Measured, RecordClass::AthleteReported, RecordClass::Authored, RecordClass::Reference];
 
-fn class_title(class: RecordClass) -> &'static str {
+/// The class's heading on the overview, and the menu group of its pages.
+pub fn class_title(class: RecordClass) -> &'static str {
     match class {
         RecordClass::Measured => "Measured data",
         RecordClass::AthleteReported => "Athlete reports",
@@ -54,43 +76,118 @@ fn class_meaning(class: RecordClass) -> &'static str {
     }
 }
 
+/// The class sentence on a record type's page, with a link to the class on
+/// the overview.
+fn class_sentence(class: RecordClass) -> String {
+    let link = format!("{SITE_FOLDER}#{}", anchor(class_title(class)));
+    match class {
+        RecordClass::Measured => format!("It is [measured data]({link}), so it must name its source in `source_id`."),
+        RecordClass::AthleteReported => format!("It is an [athlete report]({link}), so it cannot name a source."),
+        RecordClass::Authored => format!("It is [authored work]({link}): someone wrote it."),
+        RecordClass::Reference => format!("It is a [reference record]({link})."),
+    }
+}
+
 fn address(schema: SchemaRef) -> usize {
     schema as *const _ as usize
 }
 
-/// The text of `docs/reference/format/record-types.mdx`.
-pub fn record_types_page() -> String {
+/// The page file name of a record type: its name with hyphens, such as
+/// `workout-session`.
+pub fn page_name(record_type: RecordType) -> String {
+    record_type.as_str().replace('_', "-")
+}
+
+/// The site path of a record type's page, such as
+/// `/reference/format/record-types/workout-session`.
+pub fn page_link(record_type: RecordType) -> String {
+    format!("{SITE_FOLDER}/{}", page_name(record_type))
+}
+
+/// The site path of a page in the folder, with an optional heading anchor.
+fn site_link(name: &str, heading: Option<&str>) -> String {
+    match heading {
+        Some(heading) => format!("{SITE_FOLDER}/{name}#{}", anchor(heading)),
+        None => format!("{SITE_FOLDER}/{name}"),
+    }
+}
+
+fn page(name: &str, text: String) -> Page {
+    Page { path: format!("{PAGES_FOLDER}/{name}.mdx"), text }
+}
+
+fn note() -> String {
+    generated_note("the record model in `core/src/model/`", "the doc comments and shapes in `core/src/model/`")
+}
+
+/// What a record type holds: its doc comment without the `Stored as` line and
+/// without decision numbers, as one paragraph.
+fn what_it_holds(record_type: RecordType) -> String {
+    let what: Vec<&str> = record_type
+        .doc()
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("Stored as"))
+        .collect();
+    without_decision_numbers(&what.join(" "))
+}
+
+/// Every record type page, the overview, the page of fields every record
+/// has, and the shared objects page.
+pub fn record_type_pages() -> Vec<Page> {
     let shared = shared_shapes();
+    let mut pages = vec![
+        page(INDEX_NAME, index_page()),
+        page(FIELDS_NAME, fields_page(&shared)),
+        page(SHARED_NAME, shared_objects_page(&shared)),
+    ];
+    for class in CLASSES {
+        for record_type in RecordType::ALL.iter().filter(|record_type| record_type.class() == class) {
+            pages.push(page(&page_name(*record_type), record_type_page(*record_type, &shared)));
+        }
+    }
+    pages
+}
+
+/// The record types of each class, in the order the overview and the menu
+/// list them.
+pub fn record_types_by_class() -> Vec<(RecordClass, Vec<RecordType>)> {
+    CLASSES
+        .iter()
+        .map(|class| {
+            (*class, RecordType::ALL.iter().copied().filter(|record_type| record_type.class() == *class).collect())
+        })
+        .collect()
+}
+
+/// The text of `index.mdx`.
+fn index_page() -> String {
     let count = RecordType::ALL.len();
     let mut out = frontmatter(
         "Record types",
-        "Every record type in an ATH.FIT record: what it holds, whether it is measured data or an athlete report, and each field.",
+        "Every record type in an ATH.FIT record, grouped by class: measured data, athlete reports, authored work, and reference records.",
         &[
             "record types".to_string(),
             "record format".to_string(),
             "data model".to_string(),
-            "record fields".to_string(),
             "two-tier wall".to_string(),
             "measured data".to_string(),
             "athlete reports".to_string(),
         ],
     );
     out.push('\n');
-    out.push_str(&generated_note(
-        "the record model in `core/src/model/`",
-        "the doc comments and shapes in `core/src/model/`",
-    ));
+    out.push_str(&note());
     out.push_str("\n\n");
     let _ = writeln!(
         out,
         "ATH.FIT stores your training data as records, and each record has one of {count} record types. \
          The type says what the record holds and which fields its `data` has. \
-         This page lists every record type and every field."
+         Each record type has its own page that lists every field."
     );
     out.push_str(
-        "\nThis page is built from the code that checks each record. \
+        "\nThese pages are built from the code that checks each record. \
          The published JSON Schema, a file that other programs use to check records, comes from the same code. \
-         So the fields, types, and rules here are the ones ATH checks.\n",
+         So the fields, types, and rules on these pages are the ones ATH checks.\n",
     );
 
     out.push_str("\n## Measured data and athlete reports\n\n");
@@ -99,32 +196,71 @@ pub fn record_types_page() -> String {
          A measured record comes from a device or a provider's service, and it must name its source. \
          An athlete report is what the athlete said, and it can never name a source.\n\n",
     );
-    out.push_str("| Class | What it means | Record types |\n| --- | --- | --- |\n");
-    for class in CLASSES {
-        let types: Vec<String> = RecordType::ALL
-            .iter()
-            .filter(|record_type| record_type.class() == class)
-            .map(|record_type| format!("[`{record_type}`](#{})", anchor(record_type.as_str())))
-            .collect();
-        let _ =
-            writeln!(out, "| {} | {} | {} |", class_title(class), escape_cell(class_meaning(class)), types.join(", "));
+    out.push_str(
+        "Every record type belongs to one of four classes. \
+         Besides measured data and athlete reports, authored work is what someone wrote, such as a plan or a prediction. \
+         Reference records describe the athlete, or where measured data came from.\n",
+    );
+
+    for (class, record_types) in record_types_by_class() {
+        let _ = write!(out, "\n## {}\n\n{}\n\n", class_title(class), class_meaning(class));
+        out.push_str("| Record type | What it holds |\n| --- | --- |\n");
+        for record_type in record_types {
+            let _ = writeln!(
+                out,
+                "| [`{record_type}`]({}) | {} |",
+                page_link(record_type),
+                escape_cell(&what_it_holds(record_type))
+            );
+        }
     }
 
-    out.push_str("\n## How to read the field tables\n\n");
-    out.push_str(
-        "Each table lists a field's name, its type, whether it is required, and what it holds. \
-         A name with a dot, such as `preferences.communication`, is a field inside another field. \
-         A name with `[]`, such as `laps[].start`, is a field of each item in a list.\n\n",
+    out.push_str("\n## Fields every record shares\n\n");
+    let _ = writeln!(
+        out,
+        "Every record has the same fields around its `data`, such as its ID and its revision number. \
+         [Fields every record has]({}) lists them, with the value types the field tables use. \
+         [Shared objects]({}) lists the objects that appear in more than one record type, such as the authorship of authored work.",
+        site_link(FIELDS_NAME, None),
+        site_link(SHARED_NAME, None)
     );
-    out.push_str(
-        "\"Required\" means the field must be there whenever the object around it is there. \
-         ATH refuses a field that its table does not list. \
-         Extra values go in `extensions` instead.\n\n",
+    out
+}
+
+/// The text of `fields-every-record-has.mdx`.
+fn fields_page(shared: &[SchemaRef]) -> String {
+    let mut out = frontmatter(
+        "Fields every record has",
+        "The fields around the data of every ATH.FIT record and revision, the value types the field tables use, and how to read those tables.",
+        &[
+            "record fields".to_string(),
+            "revision fields".to_string(),
+            "record ID".to_string(),
+            "revisions".to_string(),
+            "value types".to_string(),
+            "field tables".to_string(),
+        ],
     );
-    out.push_str(
-        "Some objects appear in many record types, such as the authorship of authored work. \
-         Each of these is listed once under [Shared objects](#shared-objects), and the tables link to it.\n",
+    out.push('\n');
+    out.push_str(&note());
+    out.push_str("\n\n");
+    let _ = writeln!(
+        out,
+        "Every ATH.FIT record has the same fields around its `data`, such as its ID and its revision number. \
+         Each [record type's page]({SITE_FOLDER}) lists the fields of its `data`. \
+         This page lists the fields around it, the fields of each earlier version, and the value types that every field table uses."
     );
+
+    out.push_str("\n## Fields of every record\n\n");
+    out.push_str("Every record has these fields around its `data`.\n\n");
+    out.push_str(&field_table(current_record_variant(RecordType::AthleteProfile).fields(), shared, None, true));
+
+    out.push_str("\n## Fields of every revision\n\n");
+    out.push_str(
+        "ATH keeps each earlier version of a record as a revision. \
+         A correction adds a revision, and the earlier ones stay.\n\n",
+    );
+    out.push_str(&field_table(revision_variant(RecordType::AthleteProfile).fields(), shared, None, true));
 
     out.push_str("\n## Value types\n\n");
     out.push_str(
@@ -142,64 +278,107 @@ pub fn record_types_page() -> String {
         let _ = writeln!(out, "| {name} | {} | {example} |", escape_cell(schema.description.unwrap_or("")));
     }
 
-    out.push_str("\n## Fields every record has\n\n");
+    out.push_str("\n## How to read the field tables\n\n");
     out.push_str(
-        "Every record has these fields around its `data`. \
-         The record type sections below list the fields of `data`.\n\n",
+        "Each table lists a field's name, its type, whether it is required, and what it holds. \
+         A name with a dot, such as `preferences.communication`, is a field inside another field. \
+         A name with `[]`, such as `laps[].start`, is a field of each item in a list.\n\n",
     );
-    out.push_str(&field_table(current_record_variant(RecordType::AthleteProfile).fields(), &shared, None, true));
-
-    out.push_str("\n## Fields every revision has\n\n");
     out.push_str(
-        "ATH keeps each earlier version of a record as a revision. \
-         A correction adds a revision, and the earlier ones stay.\n\n",
+        "\"Required\" means the field must be there whenever the object around it is there. \
+         ATH refuses a field that its table does not list. \
+         Extra values go in `extensions` instead.\n\n",
     );
-    out.push_str(&field_table(revision_variant(RecordType::AthleteProfile).fields(), &shared, None, true));
+    let _ = writeln!(
+        out,
+        "Some objects appear in many record types, such as the authorship of authored work. \
+         Each of these is listed once on [Shared objects]({}), and the tables link to it.",
+        site_link(SHARED_NAME, None)
+    );
+    out
+}
 
-    for class in CLASSES {
-        let _ = write!(out, "\n## {}\n\n{}\n", class_title(class), class_meaning(class));
-        for record_type in RecordType::ALL.iter().filter(|record_type| record_type.class() == class) {
-            out.push_str(&record_type_section(*record_type, &shared));
-        }
-    }
-
-    out.push_str("\n## Shared objects\n\n");
-    out.push_str("These objects appear in more than one place. Each field that holds one links here.\n");
-    for schema in &shared {
+/// The text of `shared-objects.mdx`.
+fn shared_objects_page(shared: &[SchemaRef]) -> String {
+    let mut out = frontmatter(
+        "Shared objects",
+        "The objects that appear in more than one ATH.FIT record type, such as the authorship of authored work, with every field of each.",
+        &[
+            "shared objects".to_string(),
+            "authorship".to_string(),
+            "evidence reference".to_string(),
+            "nested fields".to_string(),
+            "record format".to_string(),
+        ],
+    );
+    out.push('\n');
+    out.push_str(&note());
+    out.push_str("\n\n");
+    let _ = writeln!(
+        out,
+        "Some objects appear in more than one place in an ATH.FIT record, such as the authorship of authored work. \
+         Each one is listed once here, and every field that holds one links to it. \
+         [Fields every record has]({}) explains how to read the tables.",
+        site_link(FIELDS_NAME, Some("How to read the field tables"))
+    );
+    for schema in shared {
         let name = schema.name.unwrap_or_default();
-        let _ = write!(out, "\n### `{name}`\n\n");
+        let _ = write!(out, "\n## `{name}`\n\n");
         let doc = description(schema.doc);
         if !doc.is_empty() {
             out.push_str(&escape_text(&doc));
             out.push_str("\n\n");
         }
-        out.push_str(&field_table(schema.fields(), &shared, Some(*schema), false));
+        out.push_str(&field_table(schema.fields(), shared, Some(*schema), false));
     }
     out
 }
 
-fn record_type_section(record_type: RecordType, shared: &[SchemaRef]) -> String {
-    let mut out = format!("\n### `{record_type}`\n\n");
-    let what: Vec<&str> = record_type
-        .doc()
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with("Stored as"))
-        .collect();
+/// One sentence of [`DESCRIPTION_LIMIT`] characters or fewer for a record
+/// type's page.
+fn record_type_description(record_type: RecordType) -> String {
+    let article = if record_type.as_str().starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    let long = format!(
+        "What {article} {record_type} record holds, its class, and every field of its data, with each field's type and whether it is required."
+    );
+    if long.chars().count() <= DESCRIPTION_LIMIT {
+        long
+    } else {
+        format!("What {article} {record_type} record holds, and every field of its data.")
+    }
+}
+
+/// The text of one record type's page.
+fn record_type_page(record_type: RecordType, shared: &[SchemaRef]) -> String {
+    let class = record_type.class();
+    let mut keywords = vec![record_type.as_str().to_string()];
+    let spaced = record_type.as_str().replace('_', " ");
+    keywords.push(format!("{spaced} record"));
+    keywords.push(class_title(class).to_lowercase());
+    keywords.push("record fields".to_string());
+    let mut out = frontmatter(record_type.as_str(), &record_type_description(record_type), &keywords);
+    out.push('\n');
+    out.push_str(&note());
+    out.push_str("\n\n");
+    let what = what_it_holds(record_type);
     if !what.is_empty() {
-        out.push_str(&escape_text(&without_decision_numbers(&what.join(" "))));
+        out.push_str(&escape_text(&what));
         out.push(' ');
     }
-    out.push_str(match record_type.class() {
-        RecordClass::Measured => "Measured data: it must name its source in `source_id`.",
-        RecordClass::AthleteReported => "An athlete report: it cannot name a source.",
-        RecordClass::Authored => "Authored work.",
-        RecordClass::Reference => "A reference record.",
-    });
+    out.push_str(&class_sentence(class));
     if record_type.coach_may_write() {
         out.push_str(" A coach can write and change this record type.");
     }
-    out.push_str("\n\n");
+    out.push_str("\n\n## Fields\n\n");
+    let _ = writeln!(
+        out,
+        "These are the fields of the record's `data`. \
+         Every record also has the [fields around its data]({}). \
+         [How to read the field tables]({}) explains each column, and [value types]({}) explains types such as UTC time.\n",
+        site_link(FIELDS_NAME, None),
+        site_link(FIELDS_NAME, Some("How to read the field tables")),
+        site_link(FIELDS_NAME, Some("Value types"))
+    );
     out.push_str(&field_table(data_schema(record_type).fields(), shared, None, false));
     out
 }
@@ -455,6 +634,11 @@ fn collect(entries: &[Entry], key: Option<&'static str>, prefix: &str, depth: us
                 types.push(text);
             }
         }
+        // An envelope table is written from one record type's envelope, but
+        // its `record_type` holds any record type's name.
+        if walk.envelope && depth == 1 && entry.name == "record_type" {
+            types = vec![format!("one of the {} record type names", RecordType::ALL.len())];
+        }
         walk.rows.push(Row {
             name: name.clone(),
             type_text: types.join(" or "),
@@ -604,7 +788,7 @@ fn type_text(schema: SchemaRef, shared: &[SchemaRef]) -> String {
         Kind::Literal(value) => format!("`{value}`"),
         Kind::Object { .. } => match schema.name {
             Some(name) if shared.iter().any(|known| std::ptr::eq(*known, schema)) => {
-                format!("[`{name}`](#{})", anchor(name))
+                format!("[`{name}`]({})", site_link(SHARED_NAME, Some(name)))
             }
             _ => "object".into(),
         },
@@ -631,15 +815,31 @@ fn type_text(schema: SchemaRef, shared: &[SchemaRef]) -> String {
 mod tests {
     use super::*;
 
+    fn text_of(pages: &[Page], name: &str) -> String {
+        let path = format!("{PAGES_FOLDER}/{name}.mdx");
+        pages.iter().find(|page| page.path == path).unwrap_or_else(|| panic!("no page {path}")).text.clone()
+    }
+
     #[test]
-    fn every_record_type_and_its_data_fields_are_on_the_page() {
-        let page = record_types_page();
-        assert!(page.starts_with("---\ntitle: \"Record types\"\n"));
+    fn every_record_type_has_a_page_with_its_data_fields() {
+        let pages = record_type_pages();
+        assert_eq!(pages.len(), RecordType::ALL.len() + 3);
+        let index = text_of(&pages, INDEX_NAME);
+        assert!(index.starts_with("---\ntitle: \"Record types\"\n"));
         for record_type in RecordType::ALL {
-            assert!(page.contains(&format!("\n### `{record_type}`\n")), "{record_type}");
+            assert!(index.contains(&format!("[`{record_type}`]({})", page_link(*record_type))), "{record_type}");
+            let page = text_of(&pages, &page_name(*record_type));
+            assert!(page.starts_with(&format!("---\ntitle: \"{record_type}\"\n")), "{record_type}");
             for field in data_schema(*record_type).fields() {
                 assert!(page.contains(&format!("| `{}` |", field.name)), "{record_type}.{}", field.name);
             }
+        }
+    }
+
+    #[test]
+    fn no_record_type_page_has_the_name_of_another_page() {
+        for record_type in RecordType::ALL {
+            assert!(![INDEX_NAME, FIELDS_NAME, SHARED_NAME].contains(&page_name(*record_type).as_str()));
         }
     }
 
@@ -653,17 +853,30 @@ mod tests {
     }
 
     #[test]
-    fn shared_shapes_have_their_own_anchors() {
+    fn shared_shapes_have_their_own_sections() {
         let shared = shared_shapes();
         assert!(shared.iter().any(|schema| schema.name == Some("AuthoredRecordMetadata")));
+        let page = text_of(&record_type_pages(), SHARED_NAME);
+        let mut anchors = Vec::new();
         for schema in shared {
-            let name = anchor(schema.name.unwrap());
-            assert!(RecordType::ALL.iter().all(|record_type| anchor(record_type.as_str()) != name), "{name}");
+            let name = schema.name.unwrap();
+            assert!(page.contains(&format!("\n## `{name}`\n")), "{name}");
+            assert!(!anchors.contains(&anchor(name)), "{name}");
+            anchors.push(anchor(name));
         }
     }
 
     #[test]
-    fn the_page_has_no_decision_numbers() {
-        assert_eq!(crate::mdx::decision_numbers(&record_types_page()), Vec::<String>::new());
+    fn every_page_has_a_short_description_and_no_decision_numbers() {
+        for page in record_type_pages() {
+            let description = page
+                .text
+                .lines()
+                .find_map(|line| line.strip_prefix("description: \""))
+                .and_then(|line| line.strip_suffix('"'))
+                .unwrap_or_default();
+            assert!(!description.is_empty() && description.chars().count() <= DESCRIPTION_LIMIT, "{}", page.path);
+            assert_eq!(crate::mdx::decision_numbers(&page.text), Vec::<String>::new(), "{}", page.path);
+        }
     }
 }

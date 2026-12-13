@@ -1,0 +1,40 @@
+---
+title: "event"
+description: "What an event record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["event", "event record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A race or competition. It is [authored work](/reference/format/record-types#authored-work): someone wrote it. A coach can write and change this record type.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote the event, when, and whether the record is in effect. How the event went is `completion_status`. |
+| `title` | text, not empty | Yes | The event's name. |
+| `completion_status` | one of `planned`, `completed`, `skipped`, `did_not_finish`, `cancelled` | Yes | What happened at the event, such as `completed` or `did_not_finish`. |
+| `start_date` | calendar date | Yes | The first day of the event, a calendar day, `YYYY-MM-DD`. |
+| `end_date` | calendar date | No | The last day of the event, `YYYY-MM-DD`. Not before `start_date`. |
+| `start_at` | UTC time | No | When the event starts, a UTC instant such as `2026-01-02T03:04:05.678Z`. Absent when the start time is not known. |
+| `priority` | one of `A`, `B`, `C` | No | How important the event is: `A`, `B`, or `C`. |
+| `event_type` | text, not empty | No | The kind of event, as free text, such as `fitness_race`. |
+| `segments` | list of object | Yes | The pieces of the event, at least one, each with its sport and machine. |
+| `segments[].label` | text, not empty | Yes | The segment's name, such as `run 1`. It is the same as the label of the matching segment in the result. |
+| `segments[].sport` | one of 9 names, listed below | Yes | What the body does in this segment. |
+| `segments[].machine` | one of `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown` | Yes | The machine used in this segment, or `none`. |
+| `segments[].machine_details` | [`MachineDetails`](/reference/format/record-types/shared-objects#machinedetails) | No | Who made the machine and which model it is. |
+| `segments[].distance_m` | number, above 0 | No | The segment's distance, in metres. More than 0. |
+| `segments[].expected_duration_s` | number, above 0 | No | How long the segment is expected to take, in seconds. More than 0. |
+| `expected_environment` | [`Environment`](/reference/format/record-types/shared-objects#environment) | No | The surroundings expected at the event, such as temperature or altitude. |
+| `key_efforts` | list of object | No | The parts of the event that matter, and how far into it each comes. |
+| `key_efforts[].description` | text, not empty | Yes | What the effort is, in words. |
+| `key_efforts[].after` | [`After`](/reference/format/record-types/shared-objects#after) | No | How much of the event is already done when the effort comes. |
+| `key_efforts[].expected_duration_s` | number, above 0 | No | How long the effort is expected to last, in seconds. More than 0. |
+| `description` | text, not empty | No | Free text about the event. |
+| `result_record_ids` | list of record ID | No | The record IDs of the workouts or benchmark results from the event, each listed once. |
+
+Values of `segments[].sport`: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.

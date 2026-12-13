@@ -1,0 +1,504 @@
+---
+title: "Where each record field goes"
+sidebarTitle: "Record fields"
+description: "Each ATH.FIT record type's main data category, and the category each field of its data goes to when you share the record."
+keywords: ["record fields", "field classification", "data categories", "sharing", "permissions"]
+---
+
+{/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
+
+Every ATH.FIT record type has a main data category. Each field of its data goes with the record, goes to another category, or follows its own rule, as the tables below say. A derived record, worked out from other records, also needs the category of every record it was worked out from.
+
+A named time zone (`source_time_zone`) anywhere in a record is `location` summary. A reference to a record the recipient cannot see is left out. [Data categories](/reference/format/data-categories) explains the categories and the detail levels.
+
+## `athlete_profile`
+
+Main category: [`profile_basics`](/reference/format/data-categories/location-personal-and-system#profile_basics) summary.
+
+| Field | Where it goes |
+|---|---|
+| `name` | with the record |
+| `birth_year` | with the record |
+| `sex` | with the record |
+| `display_units` | with the record |
+| `default_time_zone` | [`location`](/reference/format/data-categories/location-personal-and-system#location) summary |
+| `preferences` | with the record; `communication` is free text |
+
+## `source`
+
+Main category: [`devices_and_connections`](/reference/format/data-categories/location-personal-and-system#devices_and_connections) summary.
+
+| Field | Where it goes |
+|---|---|
+| `source_type` | with the record |
+| `data_writer` | with the record |
+| `data_route` | with the record |
+| `vendor` | with the record |
+| `sensor_type` | with the record |
+| `detail` | with the record |
+| `supplied_fields` | by key; see [Supplied fields](/reference/format/data-categories/names#supplied-fields) |
+
+## `source_device`
+
+Main category: [`devices_and_connections`](/reference/format/data-categories/location-personal-and-system#devices_and_connections) summary.
+
+| Field | Where it goes |
+|---|---|
+| `source_id` | always kept |
+| `name` | free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) |
+| `manufacturer` | with the record |
+| `model` | with the record |
+| `hardware` | with the record |
+| `serial_number` | never shared |
+| `coverage_start_date` | with the record |
+| `coverage_end_date` | with the record |
+| `accepted_record_count` | with the record |
+
+## `point_measurement`
+
+Main category: by `quantity`; see [Quantities](/reference/format/data-categories/names#quantities).
+
+| Field | Where it goes |
+|---|---|
+| `source_id` | always kept |
+| `provider_record_id` | with the record |
+| `provider_reporting_periods` | with the record |
+| `received_at` | with the record |
+| `received_at_basis` | with the record |
+| `supplied_fields` | by key; see [Supplied fields](/reference/format/data-categories/names#supplied-fields) |
+| `field_basis` | with the record |
+| `quantity` | with the record |
+| `recorded_at` | with the record |
+| `input_timestamp` | with the record |
+| `value` | with the record |
+| `calculations` | with the record |
+
+## `measurement_sample`
+
+Main category: by `quantity`; see [Quantities](/reference/format/data-categories/names#quantities).
+
+| Field | Where it goes |
+|---|---|
+| `source_id` | always kept |
+| `provider_record_id` | with the record |
+| `provider_reporting_periods` | with the record |
+| `received_at` | with the record |
+| `received_at_basis` | with the record |
+| `supplied_fields` | by key; see [Supplied fields](/reference/format/data-categories/names#supplied-fields) |
+| `field_basis` | with the record |
+| `quantity` | with the record |
+| `recorded_at` | with the record |
+| `input_timestamp` | with the record |
+| `value` | with the record |
+| `duration_ms` | with the record |
+| `timestamp_base_text` | with the record |
+| `timestamp_reconstruction_method` | with the record |
+
+## `sleep_session`
+
+Main category: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary.
+
+| Field | Where it goes |
+|---|---|
+| `source_id` | always kept |
+| `provider_record_id` | with the record |
+| `provider_reporting_periods` | with the record |
+| `received_at` | with the record |
+| `received_at_basis` | with the record |
+| `supplied_fields` | by key; see [Supplied fields](/reference/format/data-categories/names#supplied-fields) |
+| `field_basis` | with the record |
+| `start_at` | with the record |
+| `end_at` | with the record |
+| `input_start_timestamp` | with the record |
+| `input_end_timestamp` | with the record |
+| `source_reported_summaries` | by name; see [Source-reported summaries](/reference/format/data-categories/names#source-reported-summaries) |
+| `asleep_seconds` | with the record |
+| `in_bed_seconds` | with the record |
+| `interruptions` | with the record |
+| `stage_minutes` | with the record |
+
+## `workout_session`
+
+Main category: [`completed_workouts`](/reference/format/data-categories/training#completed_workouts) summary.
+
+| Field | Where it goes |
+|---|---|
+| `source_id` | always kept |
+| `provider_record_id` | with the record |
+| `provider_reporting_periods` | with the record |
+| `received_at` | with the record |
+| `received_at_basis` | with the record |
+| `supplied_fields` | by key; see [Supplied fields](/reference/format/data-categories/names#supplied-fields) |
+| `field_basis` | with the record |
+| `start_at` | with the record |
+| `end_at` | with the record |
+| `input_start_timestamp` | with the record |
+| `input_end_timestamp` | with the record |
+| `activity_type` | with the record |
+| `name` | free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) |
+| `description` | free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) |
+| `text_result` | free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) |
+| `maximum_heart_rate_bpm` | [`training_performance`](/reference/format/data-categories/training#training_performance) summary |
+| `resting_heart_rate_bpm` | [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary |
+| `heart_rate_samples` | [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail |
+| `sets` | with the record |
+| `route` | [`location`](/reference/format/data-categories/location-personal-and-system#location) detail |
+| `source_reported_summaries` | by name; see [Source-reported summaries](/reference/format/data-categories/names#source-reported-summaries) |
+| `segments` | with the record; summaries by name |
+| `sport` | with the record |
+| `machine` | with the record |
+| `machine_details` | with the record |
+| `environment` | with the record |
+| `original_file` | with the record |
+
+## `benchmark_result`
+
+Main category: [`completed_workouts`](/reference/format/data-categories/training#completed_workouts) summary.
+
+| Field | Where it goes |
+|---|---|
+| `source_id` | always kept |
+| `provider_record_id` | with the record |
+| `provider_reporting_periods` | with the record |
+| `received_at` | with the record |
+| `received_at_basis` | with the record |
+| `supplied_fields` | by key; see [Supplied fields](/reference/format/data-categories/names#supplied-fields) |
+| `field_basis` | with the record |
+| `benchmark_definition_id` | a link: kept when the linked record is visible |
+| `recorded_at` | with the record |
+| `input_timestamp` | with the record |
+| `score` | with the record |
+| `input_score_text` | with the record |
+| `scaling` | with the record |
+| `workout_session_id` | a link: kept when the linked record is visible |
+| `segments` | with the record |
+
+## `provider_summary`
+
+Main category: by `summary_type`; see [Provider summaries](/reference/format/data-categories/names#provider-summaries).
+
+| Field | Where it goes |
+|---|---|
+| `source_id` | always kept |
+| `provider_record_id` | with the record |
+| `provider_reporting_periods` | with the record |
+| `received_at` | with the record |
+| `received_at_basis` | with the record |
+| `supplied_fields` | by key; see [Supplied fields](/reference/format/data-categories/names#supplied-fields) |
+| `field_basis` | with the record |
+| `summary_type` | with the record |
+| `value` | with the record |
+| `recorded_at` | with the record |
+| `input_timestamp` | with the record |
+
+## `provider_score`
+
+Main category: by `metric`; see [Provider scores](/reference/format/data-categories/names#provider-scores).
+
+| Field | Where it goes |
+|---|---|
+| `source_id` | always kept |
+| `provider_record_id` | with the record |
+| `provider_reporting_periods` | with the record |
+| `received_at` | with the record |
+| `received_at_basis` | with the record |
+| `supplied_fields` | by key; see [Supplied fields](/reference/format/data-categories/names#supplied-fields) |
+| `field_basis` | with the record |
+| `metric` | with the record |
+| `value` | with the record |
+| `scale` | with the record |
+| `recorded_at` | with the record |
+| `input_timestamp` | with the record |
+
+## `athlete_report`
+
+Main category: by `report_type`; see [Athlete reports](/reference/format/data-categories/names#athlete-reports); only a note: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes).
+
+| Field | Where it goes |
+|---|---|
+| `report_type` | with the record |
+| `reported_at` | with the record |
+| `input_reported_at` | with the record |
+| `reported_via` | with the record |
+| `rating` | with the record |
+| `rating_scale` | with the record |
+| `body_region` | with the record |
+| `note` | free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) |
+| `duration_seconds` | with the record |
+| `attachment_ids` | links: each kept when the linked record is visible |
+| `workout_session_id` | a link: kept when the linked record is visible |
+| `side` | with the record |
+| `onset` | with the record |
+| `onset_date` | with the record |
+| `problem_status` | with the record |
+| `training_impact` | with the record |
+| `first_report_id` | a link: kept when the linked record is visible |
+
+## `nutrition_entry`
+
+Main category: [`nutrition`](/reference/format/data-categories/body-and-nutrition#nutrition) summary; no reported items: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes).
+
+| Field | Where it goes |
+|---|---|
+| `reported_at` | with the record |
+| `input_reported_at` | with the record |
+| `reported_via` | with the record |
+| `athlete_description` | free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) |
+| `reported_items` | with the record |
+| `attachment_ids` | links: each kept when the linked record is visible |
+
+## `attachment`
+
+Main category: [`attachments_and_files`](/reference/format/data-categories/location-personal-and-system#attachments_and_files) summary.
+
+| Field | Where it goes |
+|---|---|
+| `file_name` | free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) |
+| `media_type` | with the record |
+| `byte_count` | with the record |
+| `sha256` | with the record |
+| `description` | free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) |
+
+## `benchmark_definition`
+
+Main category: [`completed_workouts`](/reference/format/data-categories/training#completed_workouts) summary.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `benchmark_key` | with the record |
+| `benchmark_type` | with the record |
+| `score_type` | with the record |
+| `definition` | with the record |
+| `tags` | with the record |
+| `score_duration_s` | with the record |
+
+## `prediction`
+
+Main category: [`training_performance`](/reference/format/data-categories/training#training_performance) summary. Derived: it also needs every input's category.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `benchmark_definition_id` | a link: kept when the linked record is visible |
+| `predicted_score` | with the record |
+| `predicted_range` | with the record |
+| `confidence` | with the record |
+| `reasoning` | with the record |
+
+## `prediction_result_link`
+
+Main category: [`training_performance`](/reference/format/data-categories/training#training_performance) summary. Derived: it also needs every input's category.
+
+| Field | Where it goes |
+|---|---|
+| `prediction` | with the record |
+| `benchmark_result` | with the record |
+| `created_by` | another person's name is never shared |
+| `linked_at` | with the record |
+| `content_version` | with the record |
+| `status` | with the record |
+
+## `prediction_grade`
+
+Main category: [`training_performance`](/reference/format/data-categories/training#training_performance) summary. Derived: it also needs every input's category.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `prediction_result_link` | with the record |
+| `signed_error` | with the record |
+| `absolute_error_percentage` | with the record |
+| `result_in_predicted_range` | with the record |
+| `predicted_score` | with the record |
+| `actual_score` | with the record |
+
+## `prediction_error_analysis`
+
+Main category: [`training_performance`](/reference/format/data-categories/training#training_performance) summary. Derived: it also needs every input's category.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `prediction_grade` | with the record |
+| `error_direction` | with the record |
+| `error_severity` | with the record |
+| `causes` | with the record |
+| `unexplained` | with the record |
+| `lesson` | with the record |
+
+## `training_plan`
+
+Main category: [`planned_workouts`](/reference/format/data-categories/training#planned_workouts) summary.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `title` | with the record |
+| `objective` | with the record |
+| `start_date` | with the record |
+| `end_date` | with the record |
+| `event_id` | a link: kept when the linked record is visible |
+
+## `planned_session`
+
+Main category: [`planned_workouts`](/reference/format/data-categories/training#planned_workouts) summary.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `training_plan_id` | a link: kept when the linked record is visible |
+| `title` | with the record |
+| `scheduled_date` | with the record |
+| `scheduled_start_at` | with the record |
+| `activity_type` | with the record |
+| `blocks` | with the record |
+| `completion_status` | with the record |
+| `completed_workout_session_id` | a link: kept when the linked record is visible |
+| `sport` | with the record |
+| `machine` | with the record |
+| `machine_details` | with the record |
+
+## `coaching_note`
+
+Main category: [`coaching_notes`](/reference/format/data-categories/location-personal-and-system#coaching_notes) summary.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `title` | with the record |
+| `note` | with the record |
+| `applies_from` | with the record |
+| `applies_to` | with the record |
+
+## `saved_training_review`
+
+Main category: [`training_load`](/reference/format/data-categories/training#training_load) summary. Derived: it also needs every input's category.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `period_start` | with the record |
+| `period_end` | with the record |
+| `summary` | with the record |
+| `recommendations` | with the record |
+
+## `goal`
+
+Main category: [`goals_and_events`](/reference/format/data-categories/training#goals_and_events) summary.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `title` | with the record |
+| `description` | with the record |
+| `target_date` | with the record |
+| `target_benchmark_definition_id` | a link: kept when the linked record is visible |
+| `target_score` | with the record |
+| `event_id` | a link: kept when the linked record is visible |
+
+## `nutrition_model_interpretation`
+
+Main category: [`nutrition`](/reference/format/data-categories/body-and-nutrition#nutrition) summary. Derived: it also needs every input's category.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `nutrition_entry_id` | a link: kept when the linked record is visible |
+| `confidence` | with the record |
+| `interpreted_items` | with the record |
+| `explanation` | with the record |
+
+## `intensity_reference`
+
+Main category: [`training_performance`](/reference/format/data-categories/training#training_performance) summary. Derived: it also needs every input's category.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `quantity` | with the record |
+| `value` | with the record |
+| `unit` | with the record |
+| `sport` | with the record |
+| `machine` | with the record |
+| `machine_details` | with the record |
+| `movement` | with the record |
+| `effective_date` | with the record |
+| `basis` | with the record |
+| `method` | with the record |
+| `environment` | with the record |
+| `after` | with the record |
+| `note` | with the record |
+
+## `event`
+
+Main category: [`goals_and_events`](/reference/format/data-categories/training#goals_and_events) summary.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `title` | with the record |
+| `completion_status` | with the record |
+| `start_date` | with the record |
+| `end_date` | with the record |
+| `start_at` | with the record |
+| `priority` | with the record |
+| `event_type` | with the record |
+| `segments` | with the record |
+| `expected_environment` | with the record |
+| `key_efforts` | with the record |
+| `description` | with the record |
+| `result_record_ids` | links: each kept when the linked record is visible |
+
+## `approval`
+
+Main category: [`planned_workouts`](/reference/format/data-categories/training#planned_workouts) summary. Derived: it also needs every input's category.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `subjects` | with the record |
+| `note` | with the record |
+
+## `calculation_result`
+
+Main category: its inputs' categories only. Derived: it also needs every input's category.
+
+| Field | Where it goes |
+|---|---|
+| `authorship` | with the record; another person's name is never shared |
+| `calculation` | with the record |
+| `method` | with the record |
+| `method_file_sha256` | with the record |
+| `parameters` | with the record |
+| `period_start` | with the record |
+| `period_end` | with the record |
+| `results` | with the record |
+| `note` | with the record |
+
+## `device_recording`
+
+Main category: by `quantity` and workout link; see [Quantities](/reference/format/data-categories/names#quantities).
+
+| Field | Where it goes |
+|---|---|
+| `source_id` | always kept |
+| `provider_record_id` | with the record |
+| `provider_reporting_periods` | with the record |
+| `received_at` | with the record |
+| `received_at_basis` | with the record |
+| `supplied_fields` | by key; see [Supplied fields](/reference/format/data-categories/names#supplied-fields) |
+| `field_basis` | with the record |
+| `quantity` | with the record |
+| `unit` | with the record |
+| `reading_kind` | with the record |
+| `start_at` | with the record |
+| `end_at` | with the record |
+| `input_start_timestamp` | with the record |
+| `window_ms` | with the record |
+| `reading_count` | with the record |
+| `workout_session_id` | a link: kept when the linked record is visible |
+| `source_device_id` | a link: kept when the linked record is visible |
+| `computed_by_source` | with the record |
+| `pauses` | with the record |
+| `blocks` | with the record |

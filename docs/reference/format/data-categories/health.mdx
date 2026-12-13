@@ -1,0 +1,116 @@
+---
+title: "Health data categories"
+sidebarTitle: "Health"
+description: "The health data categories: what each covers, its default for a coach, and every part of an ATH.FIT record in it."
+keywords: ["health data", "data categories", "injury_illness", "mood_and_stress_reports", "blood_pressure", "glucose_metabolic", "cardiac_medical", "respiratory_medical", "symptoms", "mental_health", "medications", "clinical_records", "mobility_and_falls", "hearing_exposure"]
+---
+
+{/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
+
+These are the data categories in the health area. Each section lists every part of an ATH.FIT record in the category, and the level a permission needs to show it. [Data categories](/reference/format/data-categories) explains the detail levels and the sharing levels.
+
+The Summary and Detail columns give the default for a coach. A dash (—) means the category has no such level.
+
+| Category | Covers | Summary | Detail | What it reveals |
+|---|---|---|---|---|
+| [`injury_illness`](#injury_illness) | Injury and illness reports. | Optional | Optional |  |
+| [`mood_and_stress_reports`](#mood_and_stress_reports) | Mood and stress the athlete reported. | Optional | — |  |
+| [`blood_pressure`](#blood_pressure) | Blood pressure. | Restricted | Restricted | Blood pressure is medical data. |
+| [`glucose_metabolic`](#glucose_metabolic) | Blood glucose and similar. | Restricted | Restricted | Glucose readings can reveal diabetes and diet. |
+| [`cardiac_medical`](#cardiac_medical) | ECG, AFib, rhythm and blood-pressure alerts, and vascular age. | Private | Private | Heart conditions. |
+| [`respiratory_medical`](#respiratory_medical) | Lung function, sleep apnea index, and snoring. | Private | Private | Breathing conditions. |
+| [`symptoms`](#symptoms) | Symptoms. | Private | Private | What the athlete felt when unwell. |
+| [`mental_health`](#mental_health) | State of mind, PHQ-9, GAD-7, and mindfulness. | Private | Private | Mental health. |
+| [`medications`](#medications) | Medications, immunizations, inhalers, and insulin. | Private | Private | What medicines the athlete takes. |
+| [`clinical_records`](#clinical_records) | Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests. | Private | Private | Medical history. |
+| [`mobility_and_falls`](#mobility_and_falls) | Walking steadiness, speed, step length and asymmetry, and falls. | Private | Private | Changes in how the athlete walks, and falls. |
+| [`hearing_exposure`](#hearing_exposure) | Sound exposure. | Private | Private | Where and how long the athlete was in loud places. |
+
+## `injury_illness`
+
+Injury and illness reports.
+
+| Part of a record | Level |
+|---|---|
+| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `injury` | `summary` |
+| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `illness` | `summary` |
+
+## `mood_and_stress_reports`
+
+Mood and stress the athlete reported.
+
+| Part of a record | Level |
+|---|---|
+| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `stress` | `summary` |
+| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `mood` | `summary` |
+
+## `blood_pressure`
+
+Blood pressure.
+
+| Part of a record | Level |
+|---|---|
+| A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `blood_pressure_systolic` | `summary` |
+| A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `blood_pressure_diastolic` | `summary` |
+
+## `glucose_metabolic`
+
+Blood glucose and similar.
+
+| Part of a record | Level |
+|---|---|
+| A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `metabolic_score` | `summary` |
+
+## `cardiac_medical`
+
+ECG, AFib, rhythm and blood-pressure alerts, and vascular age.
+
+| Part of a record | Level |
+|---|---|
+| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `ecg_beats` | `detail` |
+
+## `respiratory_medical`
+
+Lung function, sleep apnea index, and snoring.
+
+No part of a record is in this category.
+
+## `symptoms`
+
+Symptoms.
+
+No part of a record is in this category.
+
+## `mental_health`
+
+State of mind, PHQ-9, GAD-7, and mindfulness.
+
+No part of a record is in this category.
+
+## `medications`
+
+Medications, immunizations, inhalers, and insulin.
+
+No part of a record is in this category.
+
+## `clinical_records`
+
+Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests.
+
+No part of a record is in this category.
+
+## `mobility_and_falls`
+
+Walking steadiness, speed, step length and asymmetry, and falls.
+
+| Part of a record | Level |
+|---|---|
+| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `walking_speed` | `detail` |
+| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `walking_step_length` | `detail` |
+| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `walking_asymmetry_percentage` | `detail` |
+
+## `hearing_exposure`
+
+Sound exposure.
+
+No part of a record is in this category.

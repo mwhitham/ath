@@ -1,0 +1,116 @@
+---
+title: "Training data categories"
+sidebarTitle: "Training"
+description: "The training data categories: what each covers, its default for a coach, and every part of an ATH.FIT record in it."
+keywords: ["training data", "data categories", "completed_workouts", "workout_streams", "planned_workouts", "goals_and_events", "training_performance", "training_load", "session_feedback"]
+---
+
+{/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
+
+These are the data categories in the training area. Each section lists every part of an ATH.FIT record in the category, and the level a permission needs to show it. [Data categories](/reference/format/data-categories) explains the detail levels and the sharing levels.
+
+The Summary and Detail columns give the default for a coach. A dash (—) means the category has no such level.
+
+| Category | Covers | Summary | Detail | What it reveals |
+|---|---|---|---|---|
+| [`completed_workouts`](#completed_workouts) | Workouts without route or free text: laps, sets, sport, machine, device totals, and benchmark definitions and results. | Allowed | — |  |
+| [`workout_streams`](#workout_streams) | Every reading during a workout: its device recordings other than position, and its heart-rate samples. | — | Allowed |  |
+| [`planned_workouts`](#planned_workouts) | Training plans, planned sessions, and approvals. | Allowed | Allowed |  |
+| [`goals_and_events`](#goals_and_events) | Goals and events. | Allowed | Allowed |  |
+| [`training_performance`](#training_performance) | Intensity references such as thresholds, maximum heart rate, and one-rep maxes; VO2max; best efforts; and predictions with their grades. | Allowed | Allowed |  |
+| [`training_load`](#training_load) | Load and strain scores, and saved training reviews. | Allowed | Allowed |  |
+| [`session_feedback`](#session_feedback) | Effort, soreness, energy, and sleep-quality ratings. | Allowed | — |  |
+
+## `completed_workouts`
+
+Workouts without route or free text: laps, sets, sport, machine, device totals, and benchmark definitions and results.
+
+| Part of a record | Level |
+|---|---|
+| A [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record | `summary` |
+| A [`benchmark_result`](/reference/format/data-categories/record-fields#benchmark_result) record | `summary` |
+| A [`benchmark_definition`](/reference/format/data-categories/record-fields#benchmark_definition) record | `summary` |
+
+## `workout_streams`
+
+Every reading during a workout: its device recordings other than position, and its heart-rate samples.
+
+| Part of a record | Level |
+|---|---|
+| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `running_speed` | `detail` |
+| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `running_power` | `detail` |
+| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `running_stride_length` | `detail` |
+| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `running_vertical_oscillation` | `detail` |
+| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `running_ground_contact_time` | `detail` |
+| A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `heart_rate`, in a workout | `detail` |
+| A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `power`, in a workout | `detail` |
+| A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `cadence`, in a workout | `detail` |
+| A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `speed`, in a workout | `detail` |
+| A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `distance`, in a workout | `detail` |
+| A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `altitude`, in a workout | `detail` |
+| A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `temperature`, in a workout | `detail` |
+| The `heart_rate_samples` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record | `detail` |
+
+## `planned_workouts`
+
+Training plans, planned sessions, and approvals.
+
+| Part of a record | Level |
+|---|---|
+| A [`training_plan`](/reference/format/data-categories/record-fields#training_plan) record | `summary` |
+| A [`planned_session`](/reference/format/data-categories/record-fields#planned_session) record | `summary` |
+| An [`approval`](/reference/format/data-categories/record-fields#approval) record, which also needs every input's category | `summary` |
+
+## `goals_and_events`
+
+Goals and events.
+
+| Part of a record | Level |
+|---|---|
+| A [`goal`](/reference/format/data-categories/record-fields#goal) record | `summary` |
+| An [`event`](/reference/format/data-categories/record-fields#event) record | `summary` |
+
+## `training_performance`
+
+Intensity references such as thresholds, maximum heart rate, and one-rep maxes; VO2max; best efforts; and predictions with their grades.
+
+| Part of a record | Level |
+|---|---|
+| A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `vo2_max` | `summary` |
+| A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `vo2_max` | `summary` |
+| A [`prediction`](/reference/format/data-categories/record-fields#prediction) record, which also needs every input's category | `summary` |
+| A [`prediction_result_link`](/reference/format/data-categories/record-fields#prediction_result_link) record, which also needs every input's category | `summary` |
+| A [`prediction_grade`](/reference/format/data-categories/record-fields#prediction_grade) record, which also needs every input's category | `summary` |
+| A [`prediction_error_analysis`](/reference/format/data-categories/record-fields#prediction_error_analysis) record, which also needs every input's category | `summary` |
+| An [`intensity_reference`](/reference/format/data-categories/record-fields#intensity_reference) record, which also needs every input's category | `summary` |
+| The `maximum_heart_rate_bpm` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record | `summary` |
+| The `resting_heart_rate_setting_bpm` key in the `supplied_fields` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record | `summary` |
+
+## `training_load`
+
+Load and strain scores, and saved training reviews.
+
+| Part of a record | Level |
+|---|---|
+| A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `training_load` | `summary` |
+| A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `cardio_load` | `summary` |
+| A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `muscle_load` | `summary` |
+| A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `cardio_load_strain` | `summary` |
+| A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `cardio_load_tolerance` | `summary` |
+| A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `cardio_load_ratio` | `summary` |
+| A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `strain` | `summary` |
+| A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `day_strain` | `summary` |
+| A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `activity_strain` | `summary` |
+| A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `training_stress_score` | `summary` |
+| A [`saved_training_review`](/reference/format/data-categories/record-fields#saved_training_review) record, which also needs every input's category | `summary` |
+
+## `session_feedback`
+
+Effort, soreness, energy, and sleep-quality ratings.
+
+| Part of a record | Level |
+|---|---|
+| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `sleep_quality` | `summary` |
+| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `soreness` | `summary` |
+| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `energy` | `summary` |
+| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `session_effort` | `summary` |

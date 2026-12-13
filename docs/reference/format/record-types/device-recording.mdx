@@ -1,0 +1,45 @@
+---
+title: "device_recording"
+description: "What a device_recording record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["device_recording", "device recording record", "measured data", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One device's recording of one quantity, such as a power meter's power. It is [measured data](/reference/format/record-types#measured-data), so it must name its source in `source_id`.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `source_id` | record ID | Yes | The record ID of the `source` record this recording came from. |
+| `provider_record_id` | text, not empty | No | The source's own ID for this recording. Absent when the source gives none. |
+| `provider_reporting_periods` | list of [`ProviderReportingPeriod`](/reference/format/record-types/shared-objects#providerreportingperiod) | No | The provider's own reporting periods this recording belongs to, such as a WHOOP physiological cycle or an Oura day. |
+| `received_at` | UTC time | Yes | When the data was received, a UTC instant such as `2026-01-02T03:04:05.678Z`. `received_at_basis` says which time it is. |
+| `received_at_basis` | one of `provider_supplied`, `connector_received_time`, `file_modified_time`, `import_time`, `local_write_time` | Yes | Which time `received_at` holds, such as a time the provider supplied or the time of the import. |
+| `supplied_fields` | object of named values, each any JSON value | No | Values the source sent that have no typed field, kept under the names they arrived with. |
+| `field_basis` | [`FieldBasis`](/reference/format/record-types/shared-objects#fieldbasis) | No | On what basis the software stored some values. The software writes it; the source never sends it. |
+| `quantity` | one of `heart_rate`, `power`, `cadence`, `speed`, `distance`, `altitude`, `temperature`, `position` | Yes | What the recording measures, such as power or heart rate. |
+| `unit` | text, not empty | Yes | The unit of every reading. It must fit `quantity`: `bpm`, `W`, `rpm`, `steps/min`, `strokes/min`, `m/s`, `m`, `°C`, or `deg`. |
+| `reading_kind` | one of `instant`, `interval_total`, `interval_held`, `counter` | Yes | What each reading means: a value at one instant, a total or a held value over an interval, or a running total since the recording began. |
+| `start_at` | UTC time | Yes | The instant offset 0 stands for. |
+| `end_at` | UTC time | Yes | The last instant a reading covers. |
+| `input_start_timestamp` | [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) | Yes | The start time as the source wrote it, and how it was read. |
+| `window_ms` | whole number, 1 to 3600000 | Yes | The length of every window of this recording, in milliseconds. |
+| `reading_count` | whole number, 0 or more | Yes | The number of readings: the sum of the blocks' reading counts. |
+| `workout_session_id` | record ID | No | The workout this recording belongs to, when one is known. |
+| `source_device_id` | record ID | No | The device that recorded it, when the source names one. |
+| `computed_by_source` | true or false | No | The source worked these values out instead of measuring them, such as a rowing machine's watts from pace. |
+| `pauses` | list of object | No | The times the device's timer was stopped. A pause is not a gap and not a zero. |
+| `pauses[].start_offset_ms` | whole number, 0 or more | Yes | When the timer stopped, in milliseconds after the recording's `start_at`. |
+| `pauses[].end_offset_ms` | whole number, 0 or more | Yes | When the timer started again, in milliseconds after the recording's `start_at`. Not before `start_offset_ms`. |
+| `blocks` | list of object | Yes | The blocks that hold this revision's readings, each once, in window and part order. |
+| `blocks[].window_index` | whole number, 0 or more | Yes | Which window the block covers, counted from 0. Window `n` starts `n` times `window_ms` milliseconds after the recording's `start_at`. |
+| `blocks[].part` | whole number, 0 or more | Yes | Which part of its window the block is, counted from 0. A window with too many readings is split into parts. |
+| `blocks[].version` | whole number, above 0 | Yes | The revision that wrote this version of the block. |
+| `blocks[].reading_count` | whole number, above 0 | Yes | The number of readings in the block. More than 0. |
+| `blocks[].first_offset_ms` | whole number, 0 or more | Yes | The offset of the block's first reading, in milliseconds after the recording's `start_at`. |
+| `blocks[].last_offset_ms` | whole number, 0 or more | Yes | The offset of the block's last reading, in milliseconds after the recording's `start_at`. Not before `first_offset_ms`. |
+| `blocks[].sha256` | text | Yes | The SHA-256 of the block's stored readings text, as 64 lowercase hexadecimal characters. |

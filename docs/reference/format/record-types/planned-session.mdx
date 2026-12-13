@@ -1,0 +1,54 @@
+---
+title: "planned_session"
+description: "What a planned_session record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["planned_session", "planned session record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One planned training session, with its date and blocks. It is [authored work](/reference/format/record-types#authored-work): someone wrote it. A coach can write and change this record type.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote this record, when, from which records, and its status. |
+| `training_plan_id` | record ID | No | The record ID of the training plan this session belongs to. Absent for a session outside any plan. |
+| `title` | text, not empty | Yes | The session's title. |
+| `scheduled_date` | calendar date | No | The day the session is planned for, a calendar day `YYYY-MM-DD`. A session needs this or `scheduled_start_at`. |
+| `scheduled_start_at` | UTC time | No | The planned start, a UTC instant such as `2026-01-02T03:04:05.678Z`. A session needs this or `scheduled_date`. |
+| `activity_type` | text, not empty | No | The kind of activity planned, as free text. |
+| `blocks` | list of object | Yes | The parts of the session in order, such as a warm-up and the main work. |
+| `blocks[].block_type` | text, not empty | Yes | The kind of block, as free text, such as `warm_up`, `strength`, or `skill`. |
+| `blocks[].title` | text, not empty | Yes | The block's short name. |
+| `blocks[].instructions` | text, not empty | No | What to do in the block, as free text. |
+| `blocks[].planned_duration_s` | number, above 0 | No | The planned length of the block, in seconds. More than 0. |
+| `blocks[].planned_distance_m` | number, above 0 | No | The planned distance, in metres. More than 0. |
+| `blocks[].planned_reps` | whole number, above 0 | No | The planned number of repetitions. More than 0. |
+| `blocks[].planned_weight_kg` | number, above 0 | No | The planned fixed load, in kilograms. More than 0. |
+| `blocks[].blocks` | list of [`PlannedChildBlock`](/reference/format/record-types/shared-objects#plannedchildblock) | No | The child blocks, run as a group as `group_format` says. At least one when present. |
+| `blocks[].group_format` | one of `rounds`, `amrap`, `emom`, `for_time` | No | How the group of child `blocks` runs. Required with `blocks` and used only with them. |
+| `blocks[].round_count` | whole number, above 0 | No | The number of rounds. Required for `rounds`. Allowed for `emom` and `for_time`. Not allowed for `amrap`. |
+| `blocks[].time_cap_s` | number, above 0 | No | The time limit, in seconds. Required for `amrap`. Allowed for `for_time`. More than 0. |
+| `blocks[].round_interval_s` | number, above 0 | No | The time from the start of one round to the start of the next, in seconds. Required for `emom` and used only with it. |
+| `blocks[].block_role` | one of `warm_up`, `work`, `recovery`, `rest`, `cool_down` | No | What the block is for in the session, such as warm-up or work. |
+| `blocks[].movement` | text, not empty | No | The movement, in the same words as strength sets, such as `back squat`. |
+| `blocks[].sport` | one of 9 names, listed below | No | What the body does in this block. A target relative to a threshold needs a sport here, on a parent block, or on the session. |
+| `blocks[].machine` | one of `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown` | No | The machine used in this block. Required wherever `sport` is present. |
+| `blocks[].machine_details` | [`MachineDetails`](/reference/format/record-types/shared-objects#machinedetails) | No | Who made the machine and which model it is. Needs `machine`. |
+| `blocks[].reps_by_round` | list of whole number, above 0 | No | The planned repetitions for each round, each more than 0. With `round_count`, it lists one number for each round. |
+| `blocks[].planned_energy_kcal` | number, above 0 | No | The planned energy, in kilocalories, such as a calorie amount on a rowing machine. More than 0. |
+| `blocks[].ends_by` | one of `time`, `distance`, `reps`, `energy`, `open` | No | What ends the block: time, distance, reps, energy, or `open`. |
+| `blocks[].targets` | list of [`PlannedTarget`](/reference/format/record-types/shared-objects#plannedtarget) | No | The ranges the block asks for. At least one when present. |
+| `blocks[].after` | [`After`](/reference/format/record-types/shared-objects#after) | No | How much of the session is already done when this block starts. |
+| `completion_status` | one of `planned`, `completed`, `skipped`, `cancelled` | Yes | Whether the session is still planned, completed, skipped, or cancelled. |
+| `completed_workout_session_id` | record ID | No | The record ID of the workout that completed this session. The workout does not link back. |
+| `sport` | one of 9 names, listed below | No | The sport of the whole session. New in 3.0.0. |
+| `machine` | one of `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown` | No | The machine of the whole session, such as a rowing machine, or `none`. Required when `sport` is present. New in 3.0.0. |
+| `machine_details` | [`MachineDetails`](/reference/format/record-types/shared-objects#machinedetails) | No | The machine's manufacturer and model. New in 3.0.0. |
+
+Values of `blocks[].sport`: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.
+
+Values of `sport`: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.

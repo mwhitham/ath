@@ -1,0 +1,35 @@
+---
+title: "athlete_report"
+description: "What an athlete_report record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["athlete_report", "athlete report record", "athlete reports", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+What the athlete said, such as sleep quality, soreness, effort, or an injury. It is an [athlete report](/reference/format/record-types#athlete-reports), so it cannot name a source.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `report_type` | one of 9 names, listed below | Yes | What the report is about. |
+| `reported_at` | UTC time | Yes | When the athlete made the report, a UTC instant such as `2026-01-02T03:04:05.678Z`. |
+| `input_reported_at` | [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) | Yes | The time text given for `reported_at`, and how it was read. |
+| `reported_via` | one of `text`, `voice`, `photo` | Yes | How the athlete gave the report: text, voice, or photo. |
+| `rating` | number | No | The athlete's rating, on the scale in `rating_scale`. Required for a `session_effort` report. |
+| `rating_scale` | text, not empty | No | The scale of `rating`, such as `0-10` or `1-5`. Required when `rating` is present. |
+| `body_region` | text, not empty | No | The part of the body the report is about, such as `knee`. |
+| `note` | text, not empty | No | The athlete's words, as free text. |
+| `duration_seconds` | number, above 0 | No | The time the report covers, in seconds. Greater than zero. For a `session_effort` report, it is the time the rating covers. |
+| `attachment_ids` | list of record ID | No | The record IDs of attachments for this report, such as a photo. |
+| `workout_session_id` | record ID | No | The workout this report describes. |
+| `side` | one of `left`, `right`, `both` | No | Which side of the body is hurt: left, right, or both. Only on an `injury` report. New in 3.0.0. |
+| `onset` | one of `sudden`, `gradual` | No | Whether the problem began suddenly or gradually. Only on an `injury` or `illness` report. New in 3.0.0. |
+| `onset_date` | calendar date | No | The day the problem began, a calendar day `YYYY-MM-DD`. Only on an `injury` or `illness` report. New in 3.0.0. |
+| `problem_status` | one of `new`, `ongoing`, `resolved` | No | Whether the problem is new, ongoing, or resolved. Only on an `injury` or `illness` report. New in 3.0.0. |
+| `training_impact` | one of `full`, `reduced`, `none` | No | How much the athlete trained over the past 7 days with the problem: fully, less than planned, or not at all. Only on an `injury` or `illness` report. New in 3.0.0. |
+| `first_report_id` | record ID | No | The record ID of the first report of the same problem, an athlete report of the same type. Only on an `injury` or `illness` report. New in 3.0.0. |
+
+Values of `report_type`: `sleep_quality`, `soreness`, `stress`, `mood`, `energy`, `note`, `session_effort`, `injury`, `illness`.

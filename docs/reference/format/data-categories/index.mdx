@@ -1,0 +1,114 @@
+---
+title: "Data categories"
+description: "What a data category is, the three detail levels, the default sharing levels for a coach, and every category in an ATH.FIT record."
+keywords: ["data categories", "sharing", "permissions", "privacy", "coach access", "detail levels"]
+---
+
+{/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
+
+Every part of an ATH.FIT record belongs to one data category, such as `daily_sleep` or `nutrition`. A coach, an app, or a service sees a part only when its permission includes that category at the part's level. You, the owner, always see the whole record.
+
+Anything these pages do not name is unclassified, and ATH never shares it. These pages are built from the same table that ATH uses to decide what to share, so the two cannot differ.
+
+## Detail levels
+
+A permission gives each category one of three levels. Each level includes the ones before it. A category whose records have no readings shows the same records at `summary` and `detail`.
+
+| Level | What it shows |
+| --- | --- |
+| `status` | Only whether data exists and when it last arrived. |
+| `summary` | One value per day or per session. |
+| `detail` | Every reading. |
+
+## Sharing levels
+
+Each category has a default for a coach at the summary level and at the detail level. It is one of these:
+
+| Default | What it means |
+| --- | --- |
+| Allowed | On by default when sharing with a coach. The athlete can switch it off. |
+| Optional | Off by default, shown in the main list. |
+| Restricted | Off by default, listed separately with what it reveals, and confirmed. |
+| Private | Off. Shared only with one named person, one category at a time, with an end date. Never offered to apps or services. |
+| Never shared | No permission can include it. |
+
+## Every category
+
+The 43 categories are listed in 6 areas. Each category links to its area's page, which lists every part of a record in it. The Summary and Detail columns give the default for a coach. A dash (—) means the category has no such level.
+
+### Training
+
+| Category | Covers | Summary | Detail |
+|---|---|---|---|
+| [`completed_workouts`](/reference/format/data-categories/training#completed_workouts) | Workouts without route or free text: laps, sets, sport, machine, device totals, and benchmark definitions and results. | Allowed | — |
+| [`workout_streams`](/reference/format/data-categories/training#workout_streams) | Every reading during a workout: its device recordings other than position, and its heart-rate samples. | — | Allowed |
+| [`planned_workouts`](/reference/format/data-categories/training#planned_workouts) | Training plans, planned sessions, and approvals. | Allowed | Allowed |
+| [`goals_and_events`](/reference/format/data-categories/training#goals_and_events) | Goals and events. | Allowed | Allowed |
+| [`training_performance`](/reference/format/data-categories/training#training_performance) | Intensity references such as thresholds, maximum heart rate, and one-rep maxes; VO2max; best efforts; and predictions with their grades. | Allowed | Allowed |
+| [`training_load`](/reference/format/data-categories/training#training_load) | Load and strain scores, and saved training reviews. | Allowed | Allowed |
+| [`session_feedback`](/reference/format/data-categories/training#session_feedback) | Effort, soreness, energy, and sleep-quality ratings. | Allowed | — |
+
+### Recovery and daily life
+
+| Category | Covers | Summary | Detail |
+|---|---|---|---|
+| [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) | Recovery, readiness, stress, and Body Battery scores; nightly SpO2 and breathing averages. | Allowed | Restricted |
+| [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) | Sleep sessions, their stages and totals, and sleep scores. | Allowed | — |
+| [`sleep_timeline`](/reference/format/data-categories/recovery-and-daily-life#sleep_timeline) | Sleep stage by stage, minute by minute. | — | Restricted |
+| [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) | Resting heart rate, daily HRV with RMSSD and SDNN kept apart, heart-rate recovery, and walking heart rate. | Allowed | — |
+| [`continuous_heart`](/reference/format/data-categories/recovery-and-daily-life#continuous_heart) | All-day heart rate and beat intervals outside workouts. | — | Restricted |
+| [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) | Steps, active minutes, energy, floors, distance, and daylight. | Allowed | Restricted |
+| [`temperature`](/reference/format/data-categories/recovery-and-daily-life#temperature) | Skin, wrist, and body temperature and their deviations, and score parts that come only from temperature. | Restricted | Restricted |
+
+### Body and nutrition
+
+| Category | Covers | Summary | Detail |
+|---|---|---|---|
+| [`body_size`](/reference/format/data-categories/body-and-nutrition#body_size) | Height and body weight. | Optional | — |
+| [`body_composition`](/reference/format/data-categories/body-and-nutrition#body_composition) | Body fat, lean mass, and similar. | Optional | — |
+| [`nutrition`](/reference/format/data-categories/body-and-nutrition#nutrition) | What the athlete ate or drank, and readings of it. | Optional | Optional |
+
+### Health
+
+| Category | Covers | Summary | Detail |
+|---|---|---|---|
+| [`injury_illness`](/reference/format/data-categories/health#injury_illness) | Injury and illness reports. | Optional | Optional |
+| [`mood_and_stress_reports`](/reference/format/data-categories/health#mood_and_stress_reports) | Mood and stress the athlete reported. | Optional | — |
+| [`blood_pressure`](/reference/format/data-categories/health#blood_pressure) | Blood pressure. | Restricted | Restricted |
+| [`glucose_metabolic`](/reference/format/data-categories/health#glucose_metabolic) | Blood glucose and similar. | Restricted | Restricted |
+| [`cardiac_medical`](/reference/format/data-categories/health#cardiac_medical) | ECG, AFib, rhythm and blood-pressure alerts, and vascular age. | Private | Private |
+| [`respiratory_medical`](/reference/format/data-categories/health#respiratory_medical) | Lung function, sleep apnea index, and snoring. | Private | Private |
+| [`symptoms`](/reference/format/data-categories/health#symptoms) | Symptoms. | Private | Private |
+| [`mental_health`](/reference/format/data-categories/health#mental_health) | State of mind, PHQ-9, GAD-7, and mindfulness. | Private | Private |
+| [`medications`](/reference/format/data-categories/health#medications) | Medications, immunizations, inhalers, and insulin. | Private | Private |
+| [`clinical_records`](/reference/format/data-categories/health#clinical_records) | Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests. | Private | Private |
+| [`mobility_and_falls`](/reference/format/data-categories/health#mobility_and_falls) | Walking steadiness, speed, step length and asymmetry, and falls. | Private | Private |
+| [`hearing_exposure`](/reference/format/data-categories/health#hearing_exposure) | Sound exposure. | Private | Private |
+
+### Reproductive and sexual health, and substances
+
+| Category | Covers | Summary | Detail |
+|---|---|---|---|
+| [`menstrual_cycle`](/reference/format/data-categories/reproductive-sexual-and-substances#menstrual_cycle) | Menstrual cycle. | Private | Private |
+| [`pregnancy_and_menopause`](/reference/format/data-categories/reproductive-sexual-and-substances#pregnancy_and_menopause) | Pregnancy and menopause. | Private | Private |
+| [`sexual_activity`](/reference/format/data-categories/reproductive-sexual-and-substances#sexual_activity) | Sexual activity. | Private | Private |
+| [`substance_use`](/reference/format/data-categories/reproductive-sexual-and-substances#substance_use) | Alcohol, tobacco, and other substances. | Private | Private |
+
+### Location, personal, and system
+
+| Category | Covers | Summary | Detail |
+|---|---|---|---|
+| [`location`](/reference/format/data-categories/location-personal-and-system#location) | Routes, position recordings, and time zone names. | Restricted | Restricted |
+| [`environment_exposure`](/reference/format/data-categories/location-personal-and-system#environment_exposure) | Altitude and temperature readings that belong to no workout. | Optional | Restricted |
+| [`profile_basics`](/reference/format/data-categories/location-personal-and-system#profile_basics) | Name, birth year, sex, units, and sport preferences. | Optional | — |
+| [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) | All free text: workout names and descriptions, notes, tags, comments, and journal answers. | Private | Private |
+| [`attachments_and_files`](/reference/format/data-categories/location-personal-and-system#attachments_and_files) | Attachments and original file fingerprints. | Restricted | Restricted |
+| [`devices_and_connections`](/reference/format/data-categories/location-personal-and-system#devices_and_connections) | Sources and devices. | Optional | — |
+| [`data_freshness`](/reference/format/data-categories/location-personal-and-system#data_freshness) | When each category last arrived and whether a connection needs attention, with no device names. | Allowed (status) | — |
+| [`account_identity`](/reference/format/data-categories/location-personal-and-system#account_identity) | Emails, provider account IDs, serial numbers, and other people's names. | Never shared | — |
+| [`raw_sensor_data`](/reference/format/data-categories/location-personal-and-system#raw_sensor_data) | Raw sensor readings beyond the recorded quantities. | — | Private |
+| [`coaching_notes`](/reference/format/data-categories/location-personal-and-system#coaching_notes) | Coaching notes. A coach always sees their own; other coaches' notes need this category. | Optional | — |
+
+## Where each part of a record goes
+
+[Where each record field goes](/reference/format/data-categories/record-fields) lists each record type's main category, and the category of each of its fields. [Where each quantity and name goes](/reference/format/data-categories/names) lists the category of each measured quantity, athlete report type, summary name, score name, supplied field, and extension.

@@ -6,7 +6,7 @@ use crate::model_enum;
 model_enum! {
     /// What a part of the record is about. A permission names one category
     /// (D339). The published list, with what each covers, is
-    /// `docs/reference/format/data-categories.mdx`.
+    /// `docs/reference/format/data-categories/index.mdx`.
     pub enum Category {
         /// Workouts without route or free text: laps, sets, sport, machine,
         /// device totals, and benchmark definitions and results.

@@ -1,0 +1,19 @@
+---
+title: "approval"
+description: "What an approval record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["approval", "approval record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+The exact record versions a coach or the athlete approved. It is [authored work](/reference/format/record-types#authored-work): someone wrote it. A coach can write and change this record type.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who approved, when, and whether the approval is in effect. The author is a coach or the athlete. `status` is `active` or `cancelled`. |
+| `subjects` | list of [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) | Yes | The exact record versions approved, each as a record ID and revision. At least one, each listed once. Each is an authored record other than an approval. |
+| `note` | text, not empty | No | The approver's comment. |

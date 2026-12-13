@@ -1,0 +1,66 @@
+---
+title: "Fields every record has"
+description: "The fields around the data of every ATH.FIT record and revision, the value types the field tables use, and how to read those tables."
+keywords: ["record fields", "revision fields", "record ID", "revisions", "value types", "field tables"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+Every ATH.FIT record has the same fields around its `data`, such as its ID and its revision number. Each [record type's page](/reference/format/record-types) lists the fields of its `data`. This page lists the fields around it, the fields of each earlier version, and the value types that every field table uses.
+
+## Fields of every record
+
+Every record has these fields around its `data`.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `record_id` | record ID | Yes | The record's ID. It never changes. |
+| `created_at` | UTC time | Yes | When the record was created, a UTC instant such as `2026-01-02T03:04:05.678Z`. |
+| `current_revision` | whole number, above 0 | Yes | The number of the latest revision kept, from 1 up. |
+| `is_deleted` | true or false | Yes | True when the record was deleted. A deleted record is hidden from current views, and its data and revisions stay. |
+| `extensions` | object of named values, each extension value | No | Extra values under names such as `owner.example/name`. They take the class of their record, so an athlete report's extensions cannot name a source. |
+| `record_type` | one of the 29 record type names | Yes | The record type. It selects the shape of `data`. |
+| `data` | object | Yes | The record's current data. Its fields depend on the record type. |
+
+## Fields of every revision
+
+ATH keeps each earlier version of a record as a revision. A correction adds a revision, and the earlier ones stay.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `record_id` | record ID | Yes | The ID of the record this revision belongs to. |
+| `revision` | whole number, above 0 | Yes | This revision's number, from 1 up. |
+| `previous_revision` | whole number, above 0 or `null` | Yes | `null` for revision 1, and otherwise the number before this one. |
+| `became_known_at` | UTC time | Yes | When this state became available to the database, a UTC instant. A correction cannot be earlier than the revision before it. |
+| `became_known_at_basis` | one of `local_write`, `provider_import`, `package_restore`, `package_merge` | Yes | How the state arrived: a local write, a provider import, a package restore, or a package merge. |
+| `changed_by` | object, one of 4 shapes chosen by `author_type` | Yes | Who made the change: the athlete, an agent, a tool, or a coach. |
+| `changed_by.author_type` | `athlete` or `agent` or `tool` or `coach` | Yes | Who it was: `athlete`, `agent`, `tool`, or `coach`. |
+| `changed_by.agent` | text, not empty | No | The agent's name. Only when `author_type` is `agent`. |
+| `changed_by.agent_version` | text | No | The agent's version, a semantic version such as `1.2.3`. Absent when not given. Only when `author_type` is `agent`. |
+| `changed_by.tool` | text, not empty | No | The tool's name, such as `ath`. Only when `author_type` is `tool`. |
+| `changed_by.tool_version` | text | No | The tool's version, a semantic version such as `1.0.0`. Only when `author_type` is `tool`. |
+| `changed_by.coach` | text, not empty | No | The coach's name as shown when the change or record was written. Only when `author_type` is `coach`. |
+| `changed_by.coach_id` | text | No | The ID the host that accepted the change gave the coach: a lowercase UUID in the 8-4-4-4-12 form. It grants no access. Only when `author_type` is `coach`. |
+| `record_type` | one of the 29 record type names | Yes | The record type. It must match the current record. |
+| `data` | object | Yes | The record's complete data at this revision. |
+| `extensions` | object of named values, each extension value | No | Extra values under names such as `owner.example/name`. They take the class of their record, so an athlete report's extensions cannot name a source. |
+
+## Value types
+
+Some text fields have a fixed format. The tables name them with these types. The second column is the description the JSON Schema gives.
+
+| Type | JSON Schema description | Example |
+| --- | --- | --- |
+| record ID | Stable UUIDv7 record ID | `01890f3e-e7d3-7cc0-88c8-000000000001` |
+| database ID | Stable UUIDv7 database ID | `01890f3e-e7d3-7cc0-88c8-0000000000ff` |
+| UTC time | Normalized ISO 8601 timestamp in UTC with millisecond precision | `2026-12-08T06:30:00.000Z` |
+| calendar date | ISO 8601 calendar date | `2026-12-08` |
+| time zone name | IANA timezone for calendar calculations | `Europe/London` |
+
+## How to read the field tables
+
+Each table lists a field's name, its type, whether it is required, and what it holds. A name with a dot, such as `preferences.communication`, is a field inside another field. A name with `[]`, such as `laps[].start`, is a field of each item in a list.
+
+"Required" means the field must be there whenever the object around it is there. ATH refuses a field that its table does not list. Extra values go in `extensions` instead.
+
+Some objects appear in many record types, such as the authorship of authored work. Each of these is listed once on [Shared objects](/reference/format/record-types/shared-objects), and the tables link to it.

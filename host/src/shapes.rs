@@ -469,7 +469,7 @@ model_object! {
         permissions: Vec<Permission>,
         operator_disclosure: String = any_string(),
         open_enrollment: bool = boolean(),
-        /// Every data category (D339). `docs/reference/format/data-categories.mdx` says what each covers.
+        /// Every data category (D339). `docs/reference/format/data-categories/index.mdx` says what each covers.
         categories?: Vec<Category>,
         /// The age at which a guardian's control passes to the athlete (D346).
         guardian_age?: u64 = positive_int(),

@@ -1,0 +1,25 @@
+---
+title: "prediction_error_analysis"
+description: "What a prediction_error_analysis record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["prediction_error_analysis", "prediction error analysis record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+Why a graded prediction missed, with evidence for each cause. It is [authored work](/reference/format/record-types#authored-work): someone wrote it.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote this record, when, from which records, and its status. |
+| `prediction_grade` | [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) | Yes | The grade this analysis explains, at its exact revision. |
+| `error_direction` | one of `faster`, `slower`, `higher`, `lower` | Yes | Which way the actual result differed from the prediction. |
+| `error_severity` | one of `minor`, `significant`, `severe` | Yes | How large the miss was. |
+| `causes` | list of object | Yes | The recorded causes, in order. Empty when nothing in the record explains the miss. |
+| `causes[].evidence` | [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) | Yes | The record that supports this cause, at its exact revision. |
+| `causes[].explanation` | text, not empty | Yes | What that record shows and how it relates to the miss. |
+| `unexplained` | true or false | Yes | Whether the miss is unexplained. It must be true when `causes` is empty. |
+| `lesson` | text, not empty | No | A short lesson for future predictions. |

@@ -1,0 +1,34 @@
+---
+title: "intensity_reference"
+description: "What an intensity_reference record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["intensity_reference", "intensity reference record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One dated value that training intensity is set against, such as a threshold. It is [authored work](/reference/format/record-types#authored-work): someone wrote it. A coach can write and change this record type.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote the value, when, and whether it is in effect. Its evidence lists the tests, workouts, or device values the value came from. |
+| `quantity` | one of 12 names, listed below | Yes | What the value is, such as threshold power or maximum heart rate. |
+| `value` | number, above 0 | Yes | The value, in `unit`. More than 0. |
+| `unit` | text, not empty | Yes | The one unit `quantity` allows: `W`, `bpm`, `m/s`, `kg`, `kJ`, `s`, or `m`. |
+| `sport` | one of 9 names, listed below | No | The sport the value is for. Required for every quantity except `maximum_heart_rate` and `one_rep_max`. |
+| `machine` | one of `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown` | No | The machine the value is for. Required wherever `sport` is present. |
+| `machine_details` | [`MachineDetails`](/reference/format/record-types/shared-objects#machinedetails) | No | Who made the machine and which model it is. Needs `machine`. |
+| `movement` | text, not empty | No | The lift a `one_rep_max` is for, in the same words as strength sets, such as `back squat`. Required for `one_rep_max` and used only with it. |
+| `effective_date` | calendar date | Yes | The day the value takes effect, a calendar day, `YYYY-MM-DD`. |
+| `basis` | one of `test`, `model`, `device`, `set`, `recorded` | Yes | How the value was found: a test, a model, a device setting, a person's choice, or the athlete's own recordings. |
+| `method` | text, not empty | Yes | The name of the test or model that gave the value, from an open list, such as `highest_heart_rate_held_5_s`. |
+| `environment` | [`Environment`](/reference/format/record-types/shared-objects#environment) | No | The surroundings this value is for, such as heat or altitude. A value with `environment` is used only when a plan or an app names it. |
+| `after` | [`After`](/reference/format/record-types/shared-objects#after) | No | How much was already done when this value applies. A value with `after` is used only when a plan or an app names it. |
+| `note` | text, not empty | No | Free text about the value. |
+
+Values of `quantity`: `threshold_power`, `threshold_heart_rate`, `threshold_speed`, `maximum_heart_rate`, `one_rep_max`, `work_capacity_above_threshold`, `peak_power`, `time_to_exhaustion`, `aerobic_threshold_heart_rate`, `aerobic_threshold_power`, `aerobic_threshold_speed`, `distance_capacity_above_threshold`.
+
+Values of `sport`: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.

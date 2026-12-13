@@ -1,0 +1,25 @@
+---
+title: "source_device"
+description: "What a source_device record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["source_device", "source device record", "reference records", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A device behind a source's data, with its name, maker, and model. It is a [reference record](/reference/format/record-types#reference-records).
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `source_id` | record ID | Yes | The record ID of the source this device wrote data under. |
+| `name` | text, not empty | No | The device's name, as the source gave it. |
+| `manufacturer` | text, not empty | No | The device's manufacturer, as the source gave it. |
+| `model` | text, not empty | No | The device's model, as the source gave it. |
+| `hardware` | text, not empty | No | The device's hardware identifier, as the source gave it, such as `Watch6,1`. |
+| `serial_number` | text, not empty | No | The device's serial number, as the source gave it. |
+| `coverage_start_date` | calendar date | No | The first day the import saw data from this device, a calendar day `YYYY-MM-DD`. |
+| `coverage_end_date` | calendar date | No | The last day the import saw data from this device, a calendar day `YYYY-MM-DD`. |
+| `accepted_record_count` | whole number, 0 or more | No | How many records the import stored from this device. Zero or more. |

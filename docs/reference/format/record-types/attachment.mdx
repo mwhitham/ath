@@ -1,0 +1,21 @@
+---
+title: "attachment"
+description: "What an attachment record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["attachment", "attachment record", "athlete reports", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A file the athlete attached, such as a photo. The bytes are kept outside the data. It is an [athlete report](/reference/format/record-types#athlete-reports), so it cannot name a source.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `file_name` | text, not empty | Yes | The file's original name. |
+| `media_type` | text, not empty | Yes | The file's media type, such as `image/jpeg`. |
+| `byte_count` | whole number, 0 or more | Yes | The file's size, in bytes. Zero or more. |
+| `sha256` | text | Yes | The SHA-256 digest of the file's bytes, as 64 lowercase hexadecimal characters. |
+| `description` | text, not empty | No | A description of the file. |

@@ -1,0 +1,22 @@
+---
+title: "nutrition_entry"
+description: "What a nutrition_entry record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["nutrition_entry", "nutrition entry record", "athlete reports", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+What the athlete said they ate or drank, in their own words. It is an [athlete report](/reference/format/record-types#athlete-reports), so it cannot name a source.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `reported_at` | UTC time | Yes | When the athlete made the entry, a UTC instant such as `2026-01-02T03:04:05.678Z`. |
+| `input_reported_at` | [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) | Yes | The time text given for `reported_at`, and how it was read. |
+| `reported_via` | one of `text`, `voice`, `photo` | Yes | How the athlete gave the entry: text, voice, or photo. |
+| `athlete_description` | text, not empty | Yes | The athlete's description of what they ate or drank, in their own words. |
+| `reported_items` | list of [`ReportedNutritionItem`](/reference/format/record-types/shared-objects#reportednutritionitem) | Yes | The foods and drinks the athlete named, with any amounts they gave. |
+| `attachment_ids` | list of record ID | No | The record IDs of attachments for this entry, such as a photo of the meal. |

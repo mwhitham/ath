@@ -1,0 +1,38 @@
+---
+title: "point_measurement"
+description: "What a point_measurement record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["point_measurement", "point measurement record", "measured data", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One measured value, such as resting heart rate or body weight. It is [measured data](/reference/format/record-types#measured-data), so it must name its source in `source_id`.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `source_id` | record ID | Yes | The record ID of the source this value came from. |
+| `provider_record_id` | text, not empty | No | The source's own ID for this value. Absent when the source gave none. |
+| `provider_reporting_periods` | list of [`ProviderReportingPeriod`](/reference/format/record-types/shared-objects#providerreportingperiod) | No | The periods the provider assigned this value to, such as a WHOOP cycle or an Oura day. |
+| `received_at` | UTC time | Yes | When this value reached the software, a UTC instant such as `2026-01-02T03:04:05.678Z`. `received_at_basis` says which clock gave it. |
+| `received_at_basis` | one of `provider_supplied`, `connector_received_time`, `file_modified_time`, `import_time`, `local_write_time` | Yes | Which time `received_at` holds, such as the provider's own time or the import time. |
+| `supplied_fields` | object of named values, each any JSON value | No | Values the source sent that have no typed field, kept under the names they arrived with. |
+| `field_basis` | [`FieldBasis`](/reference/format/record-types/shared-objects#fieldbasis) | No | The basis on which the software stored the values, such as calculated on import or entered by hand. The source did not send it. |
+| `quantity` | one of 18 names, listed below | Yes | What was measured. It sets the standard unit of `value`. |
+| `recorded_at` | UTC time | No | When the value was measured, a UTC instant such as `2026-01-02T03:04:05.678Z`. Absent when the source tied the value only to a provider reporting period. |
+| `input_timestamp` | [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) | Yes | The time text the source wrote for this value, and how it was read. |
+| `value` | [`SourceValue`](/reference/format/record-types/shared-objects#sourcevalue) | Yes | The value in the quantity's standard unit, with the value and unit the source wrote. Greater than zero, except for `temperature_deviation`. |
+| `calculations` | list of object | No | How the software calculated the value from other data. Absent when the source reported the value itself. |
+| `calculations[].from_quantity` | text, not empty | Yes | The quantity the value was calculated from, such as `hrv_beats` or `ecg_beats`. |
+| `calculations[].method` | text, not empty | Yes | The name of the calculation, such as `rmssd`. |
+| `calculations[].calculation_version` | text, not empty | Yes | The version of the calculation, such as `provider-parser-v1`. |
+| `calculations[].window_s` | number, above 0 | No | How much data the calculation covered, in seconds. Greater than zero. |
+| `calculations[].usable_sample_count` | whole number, above 0 | No | How many samples the calculation used, such as heartbeat intervals. |
+| `calculations[].dropped_sample_count` | whole number, 0 or more | No | How many samples the calculation left out as implausible, such as heartbeat intervals outside a believable range. |
+| `calculations[].signal_quality` | number, 0 or more | No | A signal quality number the calculation reports, zero or more. For an ECG it says how far the beats stood above background noise. |
+| `calculations[].input_records` | list of [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) | Yes | The records the calculation read, each at its exact revision. Empty when the inputs were not stored as records. |
+
+Values of `quantity`: `hrv_rmssd`, `hrv_sdnn`, `resting_heart_rate`, `body_weight`, `respiratory_rate`, `vo2_max`, `hr_recovery`, `walking_heart_rate`, `oxygen_saturation`, `body_temperature`, `skin_temperature`, `wrist_temperature_sleeping`, `temperature_deviation`, `height`, `lean_body_mass`, `body_fat_percentage`, `blood_pressure_systolic`, `blood_pressure_diastolic`.

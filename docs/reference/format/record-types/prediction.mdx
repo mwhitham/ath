@@ -1,0 +1,24 @@
+---
+title: "prediction"
+description: "What a prediction record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["prediction", "prediction record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A predicted score for a benchmark, with a confidence and the reasoning. It is [authored work](/reference/format/record-types#authored-work): someone wrote it.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote this record, when, from which records, and its status. |
+| `benchmark_definition_id` | record ID | Yes | The record ID of the benchmark definition the prediction is for. |
+| `predicted_score` | [`Score`](/reference/format/record-types/shared-objects#score) | Yes | The score the prediction expects. |
+| `predicted_range` | object | No | The range the prediction expects the score to fall in. Absent when the prediction gives no range. |
+| `predicted_range.low` | [`Score`](/reference/format/record-types/shared-objects#score) | Yes | The end of the range with the smaller number. |
+| `predicted_range.high` | [`Score`](/reference/format/record-types/shared-objects#score) | Yes | The end of the range with the larger number. |
+| `confidence` | one of `low`, `moderate`, `high` | Yes | How sure the author is: low, moderate, or high. |
+| `reasoning` | text, not empty | Yes | Why the author expects this score. |

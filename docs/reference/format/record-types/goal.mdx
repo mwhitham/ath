@@ -1,0 +1,23 @@
+---
+title: "goal"
+description: "What a goal record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["goal", "goal record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A goal, with an optional target date, target score, or event. It is [authored work](/reference/format/record-types#authored-work): someone wrote it.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote this record, when, from which records, and its status. |
+| `title` | text, not empty | Yes | The goal's title. |
+| `description` | text, not empty | No | A longer description of the goal. |
+| `target_date` | calendar date | No | The day to reach the goal by, a calendar day `YYYY-MM-DD`. Absent when the goal names an event, because the date then comes from the event. |
+| `target_benchmark_definition_id` | record ID | No | The record ID of the benchmark definition the goal is measured on. |
+| `target_score` | [`Score`](/reference/format/record-types/shared-objects#score) | No | The score the goal aims for on that benchmark. |
+| `event_id` | record ID | No | The event this goal is for. New in 3.0.0. A goal with an event takes its date from the event, so it has no target_date. |

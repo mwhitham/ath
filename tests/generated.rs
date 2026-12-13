@@ -25,10 +25,13 @@
 //!   - `docs/cli/*.mdx`: one page per command, from the command table.
 //!   - `docs/reference/skills/*.mdx`: one page per calculation skill, from its
 //!     `SKILL.md`, and an overview grouped as `skills.sh.json` groups them.
-//!   - `docs/reference/format/record-types.mdx`: every record type and field,
-//!     from the record model in `core/src/model/`.
-//!   - `docs/reference/format/data-categories.mdx`: the data categories and
-//!     the classification table, from `core/src/access/` (D340).
+//!   - `docs/reference/format/record-types/*.mdx`: one page per record type
+//!     with its fields, an overview by class, the fields every record has,
+//!     and the shared objects, from the record model in `core/src/model/`.
+//!   - `docs/reference/format/data-categories/*.mdx`: an overview of the data
+//!     categories, one page per area of categories, where each record field
+//!     goes, and where each quantity and name goes, from the classification
+//!     table in `core/src/access/` (D340).
 //!   - `docs/reference/providers/sync.mdx`: which providers sync and why not,
 //!     from the provider table in `connect/src/providers.rs` (D353).
 //!
@@ -143,9 +146,9 @@ fn the_npm_protocol_module_matches_the_operation_definitions() {
 }
 
 #[test]
-fn the_data_categories_page_matches_the_classification() {
-    use athleticstandard::access::{categories_page, DATA_CATEGORIES_PAGE};
-    check_text(DATA_CATEGORIES_PAGE, &categories_page());
+fn the_data_category_pages_match_the_classification() {
+    use athleticstandard::access::{category_pages, CATEGORY_PAGES_FOLDER};
+    check_pages(CATEGORY_PAGES_FOLDER, &category_pages());
 }
 
 #[test]
@@ -155,9 +158,9 @@ fn the_sync_page_matches_the_provider_table() {
 }
 
 #[test]
-fn the_record_types_page_matches_the_model() {
-    use athleticstandard::model::page::{record_types_page, RECORD_TYPES_PAGE};
-    check_text(RECORD_TYPES_PAGE, &record_types_page());
+fn the_record_type_pages_match_the_model() {
+    use athleticstandard::model::page::{record_type_pages, PAGES_FOLDER};
+    check_pages(PAGES_FOLDER, &record_type_pages());
 }
 
 #[test]
@@ -215,11 +218,9 @@ fn check_pages(folder: &str, pages: &[athleticstandard::mdx::Page]) {
 #[test]
 fn every_generated_page_has_a_short_description() {
     use athleticstandard::mdx::DESCRIPTION_LIMIT;
-    let mut pages: Vec<String> = vec![
-        athleticstandard::access::categories_page(),
-        athleticstandard_connect::sync_table::page(),
-        athleticstandard::model::page::record_types_page(),
-    ];
+    let mut pages: Vec<String> = vec![athleticstandard_connect::sync_table::page()];
+    pages.extend(athleticstandard::access::category_pages().into_iter().map(|page| page.text));
+    pages.extend(athleticstandard::model::page::record_type_pages().into_iter().map(|page| page.text));
     let groups = athleticstandard::assets::skill_pages::groups_from_skills_sh(
         &fs::read_to_string(repository().join("skills.sh.json")).unwrap(),
     )
@@ -507,8 +508,8 @@ fn generated_paths_avoid_published_history() {
         typescript::GENERATED_PATH.to_string(),
         "skills/athletic-standard/references/cli.md".to_string(),
         format!("{DEMO_FOLDER}/athlete.ath.sqlite"),
-        athleticstandard::model::page::RECORD_TYPES_PAGE.to_string(),
-        athleticstandard::access::DATA_CATEGORIES_PAGE.to_string(),
+        format!("{}/index.mdx", athleticstandard::model::page::PAGES_FOLDER),
+        format!("{}/index.mdx", athleticstandard::access::CATEGORY_PAGES_FOLDER),
         athleticstandard_connect::sync_table::SYNC_PAGE.to_string(),
     ] {
         assert_generated_path(&relative);

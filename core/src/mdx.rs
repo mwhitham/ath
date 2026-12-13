@@ -29,6 +29,18 @@ pub fn frontmatter(title: &str, description: &str, keywords: &[String]) -> Strin
     )
 }
 
+/// [`frontmatter`] with a shorter title for the menu, for a page whose title
+/// is long.
+pub fn frontmatter_with_sidebar(title: &str, sidebar_title: &str, description: &str, keywords: &[String]) -> String {
+    let keywords = keywords.iter().map(|keyword| yaml_string(keyword)).collect::<Vec<_>>().join(", ");
+    format!(
+        "---\ntitle: {}\nsidebarTitle: {}\ndescription: {}\nkeywords: [{keywords}]\n---\n",
+        yaml_string(title),
+        yaml_string(sidebar_title),
+        yaml_string(description)
+    )
+}
+
 /// The maintainers' note: where the page comes from, and what to change
 /// instead of the page. Both are Markdown, such as a file name in backticks.
 pub fn generated_note(sources: &str, change: &str) -> String {

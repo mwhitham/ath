@@ -1,0 +1,32 @@
+---
+title: "measurement_sample"
+description: "What a measurement_sample record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["measurement_sample", "measurement sample record", "measured data", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One sample in a dense series, such as one heart-rate reading. It is [measured data](/reference/format/record-types#measured-data), so it must name its source in `source_id`.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `source_id` | record ID | Yes | The record ID of the source this reading came from. |
+| `provider_record_id` | text, not empty | No | The source's own ID for this reading. Absent when the source gave none. |
+| `provider_reporting_periods` | list of [`ProviderReportingPeriod`](/reference/format/record-types/shared-objects#providerreportingperiod) | No | The periods the provider assigned this reading to, such as a WHOOP cycle or an Oura day. |
+| `received_at` | UTC time | Yes | When this reading reached the software, a UTC instant such as `2026-01-02T03:04:05.678Z`. `received_at_basis` says which clock gave it. |
+| `received_at_basis` | one of `provider_supplied`, `connector_received_time`, `file_modified_time`, `import_time`, `local_write_time` | Yes | Which time `received_at` holds, such as the provider's own time or the import time. |
+| `supplied_fields` | object of named values, each any JSON value | No | Values the source sent that have no typed field, kept under the names they arrived with. |
+| `field_basis` | [`FieldBasis`](/reference/format/record-types/shared-objects#fieldbasis) | No | The basis on which the software stored the values, such as calculated on import or entered by hand. The source did not send it. |
+| `quantity` | one of 24 names, listed below | Yes | What was measured. It sets the standard unit of `value`. |
+| `recorded_at` | UTC time | Yes | When the reading was taken, or when its span began, a UTC instant such as `2026-01-02T03:04:05.678Z`. |
+| `input_timestamp` | [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) | Yes | The time text the source wrote for this reading, and how it was read. |
+| `value` | [`SourceValue`](/reference/format/record-types/shared-objects#sourcevalue) | Yes | The reading in the quantity's standard unit, with the value and unit the source wrote. |
+| `duration_ms` | whole number, 0 or more | No | How long the reading covers from `recorded_at`, in milliseconds. Zero or more. |
+| `timestamp_base_text` | text, not empty | No | The series start time text the source wrote, from which this reading's time was rebuilt. Present only when `input_timestamp.timestamp_basis` is `reconstructed_from_series_start`. |
+| `timestamp_reconstruction_method` | text, not empty | No | The name of the method that rebuilt this reading's time, such as `series_start_plus_offset_ms_v1`. Present only with `timestamp_base_text`. |
+
+Values of `quantity`: `heart_rate`, `hrv_beats`, `ecg_beats`, `hrv_sdnn`, `respiratory_rate`, `oxygen_saturation`, `steps`, `active_energy`, `distance_walking_running`, `distance_cycling`, `distance_swimming`, `running_speed`, `running_power`, `running_stride_length`, `running_vertical_oscillation`, `running_ground_contact_time`, `physical_effort`, `basal_energy`, `exercise_time`, `flights_climbed`, `walking_speed`, `walking_step_length`, `walking_asymmetry_percentage`, `time_in_daylight`.
