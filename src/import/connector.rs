@@ -483,7 +483,7 @@ impl<'s, 'a> Writer<'s, 'a> {
                 "author": {
                     "author_type": "tool",
                     "tool": "ath",
-                    "tool_version": crate::model::package::ATHLETIC_STANDARD_VERSION,
+                    "tool_version": crate::model::package::SOFTWARE_VERSION,
                     "calculation_version": SETTINGS_VERSION,
                 },
                 "authored_at": self.received_at(),

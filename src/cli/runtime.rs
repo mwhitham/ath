@@ -24,8 +24,9 @@ pub const FILE_SUFFIX: &str = ".ath.sqlite";
 pub const DEFAULT_FILENAME: &str = "athlete.ath.sqlite";
 /// The prerelease JSON file suffix, refused as a live record.
 pub const PORTABLE_FILE_SUFFIX: &str = ".ath.json";
-/// The program version `--version` prints.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The program version `--version` prints: the software version, not the
+/// record format version (D366).
+pub const VERSION: &str = crate::model::package::SOFTWARE_VERSION;
 
 /// The non-interactive refusal for a write that needs a confirmation (S18).
 pub const NO_TERMINAL_TO_CONFIRM: &str =

@@ -11,6 +11,7 @@ import { z } from "zod";
 import * as database from "../src/database.js";
 import * as root from "../src/index.js";
 import * as schema from "../src/schema.js";
+import { NATIVE_CONSTANTS } from "../src/generated/protocol.js";
 // @ts-expect-error The generator is plain JavaScript without declarations.
 import { generate } from "../scripts/generate-api-check.mjs";
 import { repositoryRoot } from "./support.js";
@@ -118,6 +119,9 @@ describe("public exports", () => {
     expect(root.database).toEqual(expect.objectContaining({ openDatabase: database.openDatabase }));
     expect(root.ATH_PACKAGE_VERSION).toBe("3.2.0");
     expect(root.ATHLETIC_STANDARD_VERSION).toBe("3.2.0");
+    // A patch release changes the software version only (D366).
+    expect(root.ATH_PACKAGE_VERSION).toBe(NATIVE_CONSTANTS.SOFTWARE_VERSION);
+    expect(root.ATHLETIC_STANDARD_VERSION).toBe(NATIVE_CONSTANTS.ATHLETIC_STANDARD_VERSION);
     expect(schema.ACCEPTED_RECORD_VERSIONS).toEqual(["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"]);
     expect(schema.IMPORTABLE_PACKAGE_VERSIONS).toEqual(["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"]);
   });
@@ -154,7 +158,7 @@ describe("public exports", () => {
 describe("package layout", () => {
   it("keeps the name, the ath command, and every 2.1.0 subpath", () => {
     expect(packageJson.name).toBe("athleticstandard");
-    expect(packageJson.version).toBe("3.2.0");
+    expect(packageJson.version).toBe(root.ATH_PACKAGE_VERSION);
     expect(Object.keys(packageJson.bin)).toEqual(["ath"]);
     // 3.0.0 adds the WebAssembly core and its loader (D312).
     expect(Object.keys(packageJson.exports).sort()).toEqual(

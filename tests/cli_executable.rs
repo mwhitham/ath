@@ -74,15 +74,12 @@ fn probes_match_through_the_executable() {
         let expected = Output {
             status: probe["exit_status"].as_i64().unwrap() as i32,
             stdout: with_3_0_0_commands(
-                &probe["stdout"]
-                    .as_str()
-                    .unwrap()
-                    .replace("2.1.0", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION),
+                &probe["stdout"].as_str().unwrap().replace("2.1.0", athleticstandard::model::package::SOFTWARE_VERSION),
             ),
             stderr: probe["stderr"]
                 .as_str()
                 .unwrap()
-                .replace("2.1.0", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION),
+                .replace("2.1.0", athleticstandard::model::package::SOFTWARE_VERSION),
         };
         if argv == ["pull", "garmin"] {
             // 3.2.0 change 5: `--date` is optional, so the pull looks for the
@@ -182,7 +179,7 @@ fn version_guide_and_refusals_through_the_executable() {
     let folder = private_folder();
     assert_eq!(
         ath(folder.path(), &["-V"], b"").stdout,
-        format!("{}\n", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION)
+        format!("{}\n", athleticstandard::model::package::SOFTWARE_VERSION)
     );
     let guide = ath(folder.path(), &[], b"");
     assert_eq!(guide.status, 0);

@@ -10,7 +10,9 @@ use athleticstandard::cli::{self, Io, Services, Terminal};
 use serde_json::Value;
 
 const OLD_VERSION: &str = "2.1.0";
-const NEW_VERSION: &str = athleticstandard::model::package::ATHLETIC_STANDARD_VERSION;
+/// The 2.1.0 inventory names the version only where `--version` prints it, so
+/// the new text has the software version (D366).
+const NEW_VERSION: &str = athleticstandard::model::package::SOFTWARE_VERSION;
 
 /// The 2.1.0 `migrate` help said the backup needed a `sqlite3` program. The
 /// native backup uses SQLite's own interface, so the sentence is gone
