@@ -1,0 +1,253 @@
+---
+title: "Write as the owner"
+description: "Add, correct, delete, and erase records in an athlete's own record on ath-host, upload photos, and send a long recording in pieces."
+keywords: ["owner writes", "create record", "correct record", "delete record", "erase record", "upload attachment", "staged write", "large write", "device recording upload"]
+---
+
+This guide writes to an athlete's own record on an `ath-host` server, from the athlete's main app. It adds a report with a photo, corrects it, deletes it, and erases it. It then sends a device recording in pieces and writes it in one change.
+
+The owner routes need the whole record, so call them through a main app. That is the app that created the record, or one the athlete made a main app. Another app of the athlete's gets `403 app_limited`. See [How apps use a host](/developers/host/how-apps-use-a-host) for the roles, and [Sign in from an app](/developers/host/sign-in-from-an-app) for the token.
+
+## Before you start
+
+- An access token for the athlete, issued to a main app.
+- The athlete ID from `host.me()`.
+- Record data in the shape the record format gives for each type. See [Record types](/reference/format/record-types/index).
+
+The host runs every write through the ATH.FIT library, with the same checks as `ath`. That includes the [two-tier wall](/reference/help/glossary#t): a measured record must name its source, and an athlete report cannot claim one. Every write that changes a record needs an `Idempotency-Key`. The JavaScript client makes one for you, or takes yours.
+
+## Steps
+
+<Steps>
+  <Step title="Upload a photo">
+    Send the file's bytes to [`POST /v1/athletes/{id}/uploads`](/api-reference/records/upload-attachment):
+
+    ```js
+    import { readFileSync } from "node:fs";
+
+    const photo = new Uint8Array(readFileSync("calves.png"));
+    const upload = await host.upload(athleteId, photo);
+    console.log(upload);
+    ```
+
+    ```text
+    {
+      upload_id: 'cce8fc955f7e49be8208be8d2e058264',
+      byte_count: 70,
+      sha256: 'c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77',
+      media_type: 'image/png'
+    }
+    ```
+
+    The host takes PNG, JPEG, WebP, and PDF files, up to 25 MiB. Use the `upload_id` within one hour. After that, the host removes the upload.
+  </Step>
+  <Step title="Add a record with the photo">
+    Create the record with [`POST /v1/athletes/{id}/records`](/api-reference/records/create-record), and name the upload in `attachments`:
+
+    ```js
+    const created = await host.createRecord(athleteId, {
+      record_type: "athlete_report",
+      data: {
+        report_type: "soreness",
+        reported_at: "2026-12-13T07:30:00.000Z",
+        input_reported_at: {
+          timestamp_text: "2026-12-13T08:30:00+01:00",
+          utc_offset_text: "+01:00",
+          utc_offset_meaning: "documented_recording_offset",
+          timestamp_basis: "source_offset_timestamp",
+        },
+        reported_via: "text",
+        rating: 2,
+        rating_scale: "1-5",
+        note: "Calves a little sore after the rowing session.",
+      },
+      attachments: [upload.upload_id],
+    }, { idempotencyKey: "soreness-report-2026-12-13" });
+    console.log(created);
+    ```
+
+    ```text
+    {
+      database_revision: 21,
+      records: [
+        { record_id: '01a27142-60a6-7156-8f6b-5b67b4b32bdd', revision: 1 },
+        { record_id: '01a27142-60b0-706a-9483-b84f0305b6a2', revision: 1 }
+      ]
+    }
+    ```
+
+    The attachment record comes first, then the report. Only an athlete report or a nutrition entry can hold attachments. [`GET /v1/athletes/{id}/attachments/{record_id}`](/api-reference/records/download-attachment) returns the file again, with its media type.
+  </Step>
+  <Step title="Correct it">
+    Read the record with [`GET /v1/athletes/{id}/records/{record_id}`](/api-reference/records/get-record). Then send the complete new data with the revision you read, to [`POST /v1/athletes/{id}/records/{record_id}/corrections`](/api-reference/records/correct-record):
+
+    ```js
+    const reportId = created.records.at(-1).record_id;
+    const { record } = await host.getRecord(athleteId, reportId);
+    const corrected = await host.correctRecord(athleteId, reportId, {
+      expected_revision: record.current_revision,
+      data: { ...record.data, rating: 3 },
+    });
+    console.log(corrected);
+    ```
+
+    ```text
+    {
+      database_revision: 22,
+      records: [
+        { record_id: '01a27142-60b0-706a-9483-b84f0305b6a2', revision: 2 }
+      ]
+    }
+    ```
+
+    The record keeps revision 1 in its history. If the record changed since you read it, the host answers `409 stale` and changes nothing. Keep the person's version, show them both, and let them choose.
+  </Step>
+  <Step title="Delete it">
+    [`POST /v1/athletes/{id}/records/{record_id}/deletion`](/api-reference/records/delete-record) hides the record and keeps its history:
+
+    ```js
+    console.log(await host.deleteRecord(athleteId, reportId, { expected_revision: 2 }));
+    ```
+
+    ```text
+    { database_revision: 23, records: [] }
+    ```
+  </Step>
+  <Step title="Erase it">
+    <Warning>
+      Erasing cannot be undone. It removes the record and its whole history. Here it also removed the report's photo, so both IDs then answer `404 not_found`.
+    </Warning>
+
+    [`POST /v1/athletes/{id}/records/{record_id}/erasure`](/api-reference/records/erase-record) erases a record for privacy. Give a reason: `athlete_request`, `legal_requirement`, `recorded_in_error`, or `other`:
+
+    ```js
+    console.log(await host.eraseRecord(athleteId, reportId, { expected_revision: 2, reason_code: "recorded_in_error" }));
+    ```
+
+    ```text
+    { database_revision: 24 }
+    ```
+
+    The host notes each erasure in its directory before it applies it. A restore from an older backup applies it again. See [Back up and restore](/developers/host/back-up-and-restore).
+  </Step>
+</Steps>
+
+Your IDs and revision numbers will be different.
+
+## Send a long recording in pieces
+
+A device recording holds every reading of one quantity, such as power through a 3-hour ride. It can be too large for one request. A staged write sends it in pieces, and writes nothing until the commit. Then every record and every reading arrive in one change.
+
+<Steps>
+  <Step title="Start the staged write">
+    Describe each record with [`POST /v1/athletes/{id}/staged-writes`](/api-reference/records/start-staged-write). A device recording gives `piece_count`, with `reading_count` 0 and an empty `blocks` list. `sourceId` is the ID of the source record for the device that measured it:
+
+    ```js
+    const write = await host.startStagedWrite(athleteId, [
+      {
+        record_type: "device_recording",
+        piece_count: 2,
+        data: {
+          source_id: sourceId,
+          received_at: "2026-12-13T08:00:00.000Z",
+          received_at_basis: "import_time",
+          start_at: "2026-12-13T07:00:00.000Z",
+          end_at: "2026-12-13T07:00:40.000Z",
+          input_start_timestamp: {
+            timestamp_text: "2026-12-13T07:00:00.000Z",
+            utc_offset_text: "Z",
+            utc_offset_meaning: "documented_recording_offset",
+            timestamp_basis: "source_instant",
+          },
+          quantity: "power",
+          unit: "W",
+          reading_kind: "instant",
+          window_ms: 3000000,
+          reading_count: 0,
+          blocks: [],
+        },
+      },
+    ]);
+    console.log(write);
+    ```
+
+    ```text
+    {
+      write_id: '901c2e132a7243569e541fb636278c97',
+      record_count: 1,
+      pieces: [],
+      expires_at: '2026-12-14T21:15:05.297Z'
+    }
+    ```
+
+    The host checks each record now. A staged write that is not committed within 24 hours is removed.
+  </Step>
+  <Step title="Send each piece">
+    Send the readings with [`PUT /v1/athletes/{id}/staged-writes/{write_id}/pieces/{record_index}/{piece}`](/api-reference/records/put-readings-piece). `record_index` is the record's place in the list, from 0. Pieces are numbered from 0, and join in number order:
+
+    ```js
+    await host.putReadingsPiece(athleteId, write.write_id, 0, 0, { offsets_ms: [0, 10000, 20000], values: [180, 185, 190] });
+    await host.putReadingsPiece(athleteId, write.write_id, 0, 1, { offsets_ms: [30000, 40000], values: [195, 200] });
+    ```
+
+    `offsets_ms` counts milliseconds from the recording's start, and keeps rising from one piece to the next. A recording takes up to 100,000 pieces. Sending the same piece again changes nothing.
+  </Step>
+  <Step title="Check which pieces arrived">
+    After a broken connection, ask [`GET /v1/athletes/{id}/staged-writes/{write_id}`](/api-reference/records/get-staged-write) which pieces the host has, and send only the missing ones:
+
+    ```js
+    console.log((await host.stagedWrite(athleteId, write.write_id)).pieces);
+    ```
+
+    ```text
+    [ { record_index: 0, piece: 0 }, { record_index: 0, piece: 1 } ]
+    ```
+  </Step>
+  <Step title="Commit">
+    [`POST /v1/athletes/{id}/staged-writes/{write_id}/commit`](/api-reference/records/commit-staged-write) writes every record and its readings at once:
+
+    ```js
+    const committed = await host.commitStagedWrite(athleteId, write.write_id, { idempotencyKey: "ride-2026-12-13" });
+    console.log(committed);
+    ```
+
+    ```text
+    {
+      database_revision: 25,
+      records: [
+        { record_id: '01a27142-60d8-74c8-a160-0ed79f74d00b', revision: 1 }
+      ]
+    }
+    ```
+
+    A repeat with the same key gets the same answer, even though the pieces are gone.
+  </Step>
+</Steps>
+
+On a host that keeps records in libSQL, the pieces wait on the disk of the copy of the host that received them. Send every piece and the commit to the same copy. Ask your operator whether the host runs as more than one copy.
+
+## Read the whole record
+
+The owner can also read everything. [`GET /v1/athletes/{id}/records`](/api-reference/records/list-records) lists current records, oldest first, with optional `record_type` and `limit`. It has no next page, so to read every record, download the package as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows.
+
+## What can go wrong
+
+**`409 stale`: `Record … is at revision 2, not expected revision 1`.** The record changed since you read it. Read it again, and show the person both versions.
+
+**`409 request_conflict`: `This Idempotency-Key was already used for a different request`.** You reused a key for a different request. In a staged write, the same answer means you sent different readings under a piece number that already arrived.
+
+**`422 refused`: `piece 1 of record 0 is missing; send it before the commit`.** Send the missing piece, then commit again.
+
+**`422 refused`: `attachments belong to an athlete report or a nutrition entry`.** Attach files only to those two record types.
+
+**`400 invalid` with a field name, such as `input_reported_at: Invalid input`.** The record data does not match its record type. The message names the first field that failed.
+
+**`403 app_limited`.** Your app is not a main app. Ask the athlete to make it one, as [Manage access](/developers/host/manage-access) shows.
+
+**`409 host_moving`.** The record is moving to another host and takes no writes until the move ends. See [Move records between hosts](/developers/host/move-records-between-hosts).
+
+## Next steps
+
+- [Keep a copy in step](/developers/host/keep-a-copy-in-step)
+- [Write as a coach](/developers/host/write-as-a-coach)
+- [Revisions and IDs](/developers/concepts/revisions-and-ids)

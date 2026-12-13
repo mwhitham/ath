@@ -1,0 +1,194 @@
+---
+title: "Write as a coach"
+description: "Add coaching notes, training plans, and intensity references to an athlete's record on ath-host, then change or withdraw what you wrote."
+keywords: ["coach notes", "training plan", "planned sessions", "programming", "intensity reference", "withdraw", "coach author", "coach writes"]
+---
+
+This guide adds a coach's work to an athlete's record on an `ath-host` server. It adds a note, a training plan with its sessions, and an intensity reference. It then changes the note and withdraws it. The host writes you, the coach, as the author of each record.
+
+You need a grant from the athlete that includes `add` on the categories you write in. See [Ask for access](/developers/host/ask-for-access). The examples use the JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host), against a test host with the invented demo record.
+
+## What a coach may write
+
+A coach adds these record types, each in its data category:
+
+| Record type | Category | Route |
+| --- | --- | --- |
+| Coaching note | `coaching_notes` | [`POST /v1/athletes/{id}/notes`](/api-reference/coaching/add-coach-note) |
+| Training plan and its planned sessions | `planned_workouts` | [`POST /v1/athletes/{id}/programs`](/api-reference/coaching/add-program) |
+| Intensity reference, such as threshold power | `training_performance` | [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming) |
+| Event, such as a race | `goals_and_events` | [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming) |
+| Approval of a plan or a planned session | `planned_workouts` | [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming) |
+
+[`POST /v1/athletes/{id}/shared/records`](/api-reference/shared/add-shared-record) adds any of these too, in the general shape. A coach never writes measured data or the athlete's own reports, and never deletes. A coach's records are authored records: each one names who wrote it and when. See [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports).
+
+The host writes the `authorship` of each record. Leave it out of your data. Only `authorship.evidence`, the records your advice is based on, is yours to give.
+
+The large-write routes, which send a long recording in pieces, are for the athlete's main app only. See [Write as the owner](/developers/host/write-as-the-owner).
+
+## Steps
+
+<Steps>
+  <Step title="Add a note that cites a workout">
+    Read the latest workout, then add a note that names it as evidence. Give your own request key, so you can retry safely:
+
+    ```js
+    const { workouts } = await coach.workouts(athleteId, { limit: 1 });
+    const latest = workouts[0];
+    const idempotencyKey = "note-2026-12-13-fran-pacing";
+    const note = {
+      title: "Fran pacing",
+      note: "Hold the first set of thrusters at a pace you can repeat.",
+      evidence: [{ record_id: latest.record_id, revision: latest.revision }],
+    };
+    const added = await coach.addNote(athleteId, note, { idempotencyKey });
+    console.log(added);
+    ```
+
+    ```text
+    {
+      database_revision: 16,
+      records: [
+        { record_id: '01a27141-42d0-7502-a000-b4611c18b97b', revision: 1 }
+      ]
+    }
+    ```
+
+    Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and pull-ups. Evidence must be the current revision of a workout you may read. Sending the same note with the same key again returns the same answer and adds nothing.
+  </Step>
+  <Step title="Add a training plan and its sessions">
+    Send the plan and its planned sessions in one request:
+
+    ```js
+    const program = await coach.addProgram(athleteId, {
+      plan: {
+        title: "Three-week rowing block",
+        objective: "Build a steady 2,000 m pace",
+        start_date: "2026-12-14",
+        end_date: "2027-01-03",
+      },
+      sessions: [
+        { title: "Row intervals", activity_type: "rowing", scheduled_date: "2026-12-15",
+          blocks: [{ block_type: "intervals", title: "5 x 500 m", instructions: "Rest 2:00 between pieces." }] },
+        { title: "Easy row", activity_type: "rowing", scheduled_date: "2026-12-17",
+          blocks: [{ block_type: "steady", title: "30 minutes easy" }] },
+      ],
+    });
+    console.log(program.records.length);
+    ```
+
+    ```text
+    3
+    ```
+
+    The answer lists the plan first, then each session. The host links each session to the new plan and marks it `planned`, so leave out `training_plan_id`, `completion_status`, and `completed_workout_session_id`.
+  </Step>
+  <Step title="Set an intensity reference">
+    An intensity reference is a value training is measured against, with the day it takes effect. Here the coach sets threshold power on the rowing machine:
+
+    ```js
+    const reference = await coach.addProgramming(athleteId, {
+      record_type: "intensity_reference",
+      data: {
+        quantity: "threshold_power", sport: "rowing", machine: "rowing_machine",
+        unit: "W", value: 210, basis: "set", method: "coach_set", effective_date: "2026-12-14",
+      },
+    });
+    console.log(reference.records);
+    ```
+
+    ```text
+    [ { record_id: '01a27141-42e0-72c9-9241-940b21eeb5d6', revision: 1 } ]
+    ```
+
+    `record_type` can also be `event` or `approval`. An approval may name only training plans and planned sessions.
+  </Step>
+  <Step title="Change what you wrote">
+    Send the complete new data and the revision you are changing. Leave out the authorship:
+
+    ```js
+    const noteId = added.records[0].record_id;
+    const changed = await coach.changeSharedRecord(athleteId, noteId, {
+      expected_revision: 1,
+      data: { title: "Fran pacing", note: "Hold the first set of thrusters at a pace you can repeat twice." },
+    });
+    console.log(changed.records);
+    ```
+
+    ```text
+    [ { record_id: '01a27141-42d0-7502-a000-b4611c18b97b', revision: 2 } ]
+    ```
+
+    This calls [`POST /v1/athletes/{id}/shared/records/{record_id}/corrections`](/api-reference/shared/change-shared-record). The record keeps every earlier revision, and the athlete gets a notice.
+  </Step>
+  <Step title="Withdraw it">
+    A coach withdraws a record instead of deleting it:
+
+    ```js
+    const withdrawn = await coach.withdrawSharedRecord(athleteId, noteId, { expected_revision: 2 });
+    console.log(withdrawn.records);
+    ```
+
+    ```text
+    [ { record_id: '01a27141-42d0-7502-a000-b4611c18b97b', revision: 3 } ]
+    ```
+
+    This calls [`POST /v1/athletes/{id}/shared/records/{record_id}/withdrawal`](/api-reference/shared/withdraw-shared-record). It saves a new revision with status `cancelled`. Every version is kept.
+
+    [`POST /v1/athletes/{id}/shared/records/{record_id}/deletion`](/api-reference/shared/delete-shared-record) is for services and apps: a service deletes only what it added, and an app needs `delete` on the category. A coach who calls it gets `403 permission_denied`.
+  </Step>
+</Steps>
+
+Your IDs and revision numbers will be different.
+
+## Check that it worked
+
+Read the note back with [`GET /v1/athletes/{id}/shared/records/{record_id}`](/api-reference/shared/get-shared-record). The host wrote the author:
+
+```js
+const { record } = await coach.sharedRecord(athleteId, noteId);
+console.log(record.data.authorship.author);
+```
+
+```text
+{
+  author_type: 'coach',
+  coach: 'Rowing coach',
+  coach_id: 'b4623099-1c10-44bd-a52c-744e6d4a6e3e'
+}
+```
+
+The name is the label the athlete gave in the offer, or else the name your sign-in provider sends, or else `Coach`. Another coach sees your records without your name.
+
+The athlete sees each change and withdrawal in their notices, from [`GET /v1/athletes/{id}/notices`](/api-reference/grants/list-notices):
+
+```text
+coach_withdrew Rowing coach withdrew a record they wrote. Every version is kept.
+coach_changed Rowing coach changed a record they wrote. Every version is kept.
+```
+
+Notes and plans keep their coach author after the grant ends.
+
+## What can go wrong
+
+**`403 permission_denied`: `this permission does not let you add goals_and_events records`.** Your grant has no `add` on that category. Ask the athlete for a new offer that includes it.
+
+**`403 permission_denied`: `a coach withdraws a record instead of deleting it`.** Use the withdrawal route.
+
+**`403 permission_denied`: `a coach writes coaching notes, plans, sessions, approvals, events, and intensity references, not a workout_session`.** A coach cannot change measured data or the athlete's reports.
+
+**`400 invalid`: `The host writes the authorship`.** Remove `authorship` from your data. Give evidence in the note's `evidence` field, or as `authorship.evidence` alone.
+
+**`422 refused`: `Evidence … is not a current workout you can read`.** The evidence names an old revision, or a workout outside your grant. Read the workout again and cite its current revision.
+
+**`409 stale`: `Record … is at revision 3, not expected revision 1`.** Someone changed the record since you read it. Read it again, then send your change with the current revision.
+
+**`409 request_conflict`: `This Idempotency-Key was already used for a different request`.** You reused a key for a different note. Use a new key for each new request.
+
+**`404 not_found`.** The athlete revoked your grant, or the grant ended. A write that was already waiting when the athlete revoked gets `409 stale` and writes nothing.
+
+## Next steps
+
+- [Read shared data](/developers/host/read-shared-data)
+- [Connect an MCP client](/developers/host/connect-an-mcp-client), to let an AI tool add notes for you
+- [Record types](/reference/format/record-types/index), for the fields of each record a coach writes

@@ -1,0 +1,140 @@
+---
+title: "Connect an MCP client"
+description: "Run the example MCP server that lets an AI tool list a coach's athletes' workouts and add coaching notes through ath-host."
+keywords: ["MCP", "Model Context Protocol", "MCP server", "AI agent", "Claude", "coach tools", "host-mcp", "stdio"]
+---
+
+This guide runs a small MCP server that works through an `ath-host` server, and connects an AI tool to it. When you finish, the tool can list an athlete's workouts and add coaching notes, within the grant the athlete gave the coach.
+
+MCP, the [Model Context Protocol](/reference/help/glossary#m), is a standard way for AI tools to use other services. The example server is in `examples/host-mcp/` in the [ATH.FIT repository](https://github.com/mwhitham/ath). It is an example to copy from. It is not published, and it is not part of the npm package.
+
+## What the server does
+
+The server offers two tools:
+
+| Tool | Input | What it does |
+| --- | --- | --- |
+| `list_workout_summaries` | `athlete_id`, optional `limit` | Lists the athlete's workouts, newest first: record ID, revision, start, end, and activity type. |
+| `add_coaching_note` | `athlete_id`, `note`, optional `title` | Adds a coaching note. The host writes the signed-in coach as its author. |
+
+Each tool calls the host with the coach's access token, through the npm host client. The host checks the token and the coach's grant on every request. The server never holds a database password, so it can do only what the grant allows.
+
+## Before you start
+
+- A running host, and an athlete who shared with the coach. See [Ask for access](/developers/host/ask-for-access).
+- An access token for the coach, issued to the app the athlete named in the offer. See [Sign in from an app](/developers/host/sign-in-from-an-app).
+- Node.js 22 or later, and a copy of the ATH.FIT repository.
+- An MCP client that starts servers over standard input and output, which MCP calls stdio. Many desktop AI tools can.
+
+## Steps
+
+<Steps>
+  <Step title="Build the npm package">
+    The example loads the client from the repository's own build. From the repository root, run:
+
+    ```bash
+    (cd packages/npm && npm ci && npm run build)
+    ```
+  </Step>
+  <Step title="Install the example's packages">
+    ```bash
+    (cd examples/host-mcp && npm ci)
+    ```
+  </Step>
+  <Step title="Save the coach's token in a file">
+    Write the access token to a file that only you can read:
+
+    ```bash
+    (umask 077 && printf '%s' "$COACH_TOKEN" > ~/coach-token)
+    ```
+
+    `umask 077` makes the new file readable by you alone.
+
+    The server reads the file before every request. Another program can then renew the token without restarting the server. You can set `ATH_HOST_TOKEN` to the token itself instead.
+  </Step>
+  <Step title="Add the server to your MCP client">
+    Most clients take this shape in their settings. Use your own paths and host address:
+
+    ```json
+    {
+      "mcpServers": {
+        "athletic-standard-host": {
+          "command": "node",
+          "args": ["/path/to/ath/examples/host-mcp/server.mjs"],
+          "env": {
+            "ATH_HOST_URL": "https://records.example.org",
+            "ATH_HOST_TOKEN_FILE": "/Users/you/coach-token"
+          }
+        }
+      }
+    }
+    ```
+
+    Restart the client so it starts the server.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Ask the AI tool which tools it has, then ask it to list an athlete's workouts and add a note. A test MCP client connected to a test host gets these answers from the server:
+
+```text
+[ 'list_workout_summaries', 'add_coaching_note' ]
+2026-08-10T17:25:00.000Z to 2026-08-10T17:48:00.000Z: crossfit (record 01890f3e-e7d3-7cc0-88c8-00000000000a, revision 1)
+Added the note to athlete ath_2e34aa5846334c218d99186c013ddcd8 as record 01a27139-26d9-749c-8220-236cfcfaff5d.
+```
+
+The workout is from the invented demo record. Your IDs will be different.
+
+The example has its own tests. They start a real host, sign tokens with a test key, and call both tools:
+
+```bash
+(cd examples/host-mcp && npm test)
+```
+
+The summary at the end reads:
+
+```text
+ℹ tests 7
+ℹ pass 7
+ℹ fail 0
+```
+
+The tests use the host that `cargo build` makes at the repository root, or the one `ATH_HOST_EXECUTABLE` names.
+
+## How the server handles refusals and retries
+
+When the host refuses a request, the tool returns an error result in plain words, so the AI tool can tell the person. An athlete who never shared and an athlete who revoked access get the same answer, because the host answers both with `not_found`:
+
+```text
+Athlete ath_00000000000000000000000000000000 has not shared a record with this app, or revoked access.
+```
+
+Each `add_coaching_note` call makes a new request key, the `Idempotency-Key` header. If no answer arrives, the server sends the note once more with the same key. The host then returns the first result instead of writing a second note.
+
+## Serve remote MCP clients
+
+The example serves stdio only. A server that MCP clients reach over the web must follow the [MCP authorization rules](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization):
+
+1. The host names its sign-in provider at `/.well-known/oauth-protected-resource`. Your MCP server publishes the same kind of metadata for itself, naming the same provider.
+2. The MCP client signs the person in, with PKCE, and asks for a token meant for your MCP server.
+3. Your MCP server must not pass that token on to the host. The MCP rules forbid it. It gets a second token for the same person, meant for the host, for example through the provider's token exchange where the provider offers one.
+4. The athlete grants your MCP server's own app, because the host matches each grant to the app the host token was issued to.
+
+## What can go wrong
+
+**`Set ATH_HOST_URL, and ATH_HOST_TOKEN or ATH_HOST_TOKEN_FILE. See README.md.`** The server started without its settings, and stopped with exit status 2. Add the `env` block to the client's settings.
+
+**`The host did not accept the access token: The access token was refused: ExpiredSignature`.** The token ran out. Renew it and write the new one to the token file.
+
+**`Athlete … has not shared a record with this app, or revoked access.`** The athlete ID is wrong, the athlete revoked the grant, or the token was issued to another app. A grant works only through the app it names.
+
+**`Athlete … did not grant this app that permission.`** The grant lacks the category the tool needs: `completed_workouts` to list workouts, or `add` on `coaching_notes` to add a note.
+
+**The client shows no tools.** The client did not start the server. Check the path in `args`, and run `node /path/to/ath/examples/host-mcp/server.mjs` in a terminal to see its message.
+
+## Next steps
+
+- [Write as a coach](/developers/host/write-as-a-coach)
+- [Read shared data](/developers/host/read-shared-data)
+- [Docs for your coding agent](/developers/ai/docs-for-your-coding-agent)

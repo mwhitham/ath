@@ -145,15 +145,51 @@ fn every_configuration_example_on_the_host_pages_is_checked() {
     }
 }
 
-/// Section 7 of the guide lists every operation the host serves (D266).
+/// The Host API reference page for an operation, as Mintlify names it from the
+/// operation's tag and its ID in kebab case.
+fn reference_page(tag: &str, id: &str) -> String {
+    let mut slug = String::new();
+    for character in id.chars() {
+        if character.is_ascii_uppercase() {
+            slug.push('-');
+        }
+        slug.push(character.to_ascii_lowercase());
+    }
+    format!("/api-reference/{tag}/{slug}")
+}
+
+/// The host pages name every operation the host serves, each linked to its page
+/// in the Host API reference that Mintlify builds from docs/api/host-api.json
+/// (D266). Every link into that reference names a page that exists.
 #[test]
-fn the_hosting_guide_lists_every_operation() {
-    let guide = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/hosting.md")).unwrap();
+fn the_host_pages_link_every_operation() {
+    let pages: Vec<(String, String)> = host_pages()
+        .into_iter()
+        .map(|page| {
+            let text = std::fs::read_to_string(&page).unwrap();
+            (page.file_name().unwrap().to_string_lossy().into_owned(), text)
+        })
+        .collect();
+    let mut known = std::collections::BTreeSet::new();
     for route in ath_host::operations::routes() {
-        let start = format!("`{} {}", route.operation.method, route.operation.path);
-        let listed = guide
-            .match_indices(&start)
-            .any(|(index, _)| matches!(guide[index + start.len()..].chars().next(), Some('`') | Some('?')));
-        assert!(listed, "docs/hosting.md does not list {start}`");
+        let operation = &route.operation;
+        let page = reference_page(operation.tag, operation.id);
+        let start = format!("[`{} {}", operation.method, operation.path);
+        let linked = pages.iter().any(|(_, text)| {
+            text.match_indices(&start).any(|(index, _)| {
+                let rest = &text[index + start.len()..];
+                matches!(rest.chars().next(), Some('`') | Some('?'))
+                    && rest.split_once("`](").is_some_and(|(_, link)| link.starts_with(&format!("{page})")))
+            })
+        });
+        assert!(linked, "no page in docs/developers/host/ links `{} {}` to {page}", operation.method, operation.path);
+        known.insert(page);
+    }
+    for (name, text) in &pages {
+        for (index, _) in text.match_indices("](/api-reference/") {
+            let link = &text[index + 2..];
+            let link = &link[..link.find(')').expect("a closed link")];
+            assert!(known.contains(link), "{name} links {link}, which is not a Host API page");
+        }
     }
 }

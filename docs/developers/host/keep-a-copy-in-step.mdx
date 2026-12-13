@@ -1,0 +1,198 @@
+---
+title: "Keep a copy in step"
+description: "Keep a local copy of a record on ath-host in step with the host: receive the host's changes, send your own, and settle a record that changed on both sides."
+keywords: ["sync", "offline copy", "local copy", "ath host sync", "changes", "partial package", "merge", "conflict", "export"]
+---
+
+This guide keeps a copy of an athlete's record on their own computer in step with the copy on an `ath-host` server. Both copies take changes, even offline. A sync then sends each side's changes to the other, so both end with the same records and history.
+
+The athlete's `ath` command does all of this with [`ath host`](/cli/host). The second half of the page explains the routes underneath, for an app that keeps its own copy. You need a host and an athlete's record on it. See [How apps use a host](/developers/host/how-apps-use-a-host).
+
+## How a sync works
+
+A sync has two halves:
+
+1. **Receive.** Ask the host what changed since the last sync. If something did, download those records as a partial package and merge them into the local copy. A package is the portable copy of a record that `ath export` writes. A partial package holds only the records that changed, each with its complete history.
+2. **Send.** Find the local records that changed since the last sync, export them as a partial package, and send it to the host to merge.
+
+A merge adds new records, and adds the later revisions of a record whose history the other side already has. It deletes and erases as the other copy did. A record that changed on both copies is a conflict. The host refuses it, and the local copy keeps the record until the person chooses which version to keep.
+
+## Keep a copy with ath
+
+<Steps>
+  <Step title="Connect a new local copy">
+    In an empty folder, run [`ath host connect`](/cli/host) with the host's address and the client ID the host's sign-in provider gave `ath`:
+
+    ```bash
+    ath host connect https://records.example.org --client-id ath-cli
+    ```
+
+    `ath` prints `ath: opening your browser to sign in to the host.` and waits while the person signs in. It then downloads the record into a new `athlete.ath.sqlite`:
+
+    ```text
+    connected /Users/you/my-training/athlete.ath.sqlite to record ath_2e34aa5846334c218d99186c013ddcd8 on https://records.example.org
+    32 records at database revision 6. Every ath command now works on this copy, offline too; run ath host sync to send and receive changes.
+    ```
+
+    `ath` keeps the sign-in in the computer's [password store](/reference/help/glossary#p). A script can set an access token in `ATH_HOST_TOKEN` instead, and `ath` then skips the browser. The operator registers `ath` with the provider as a public client with the redirect `http://127.0.0.1/callback`, on any port.
+  </Step>
+  <Step title="Work on the copy">
+    Every `ath` command works on the local copy. Here the athlete logs a soreness rating, while a coach adds a note on the host:
+
+    ```bash
+    ath log sore quads 4/5 --yes
+    ```
+
+    Its output ends with the record it wrote:
+
+    ```text
+    wrote 1 record at database revision 7
+      01a2713b-f085-75e4-a885-6550882da78a  athlete_report
+    ```
+
+    `ath host status` shows what waits to be sent:
+
+    ```bash
+    ath host status
+    ```
+
+    ```text
+    record ath_2e34aa5846334c218d99186c013ddcd8 on https://records.example.org
+    received up to host database revision 6
+    changed here and not sent yet: 1 records
+    ```
+  </Step>
+  <Step title="Sync">
+    ```bash
+    ath host sync
+    ```
+
+    ```text
+    received 1 changed records; sent 1
+    ```
+
+    The coach's note is now in the local copy, and the soreness rating is on the host. `ath host status` then shows `changed here and not sent yet: 0 records`.
+  </Step>
+</Steps>
+
+Your IDs, paths, and revision numbers will be different.
+
+### Settle a conflict
+
+When the same record changed on both copies, the sync keeps the local version and sends nothing for that record:
+
+```text
+received 0 changed records; sent 0
+record 01a2713b-f085-75e4-a885-6550882da78a changed here and on the host. It stays as it is here and is not sent. Choose with ath host resolve 01a2713b-f085-75e4-a885-6550882da78a --keep host, or --keep mine
+```
+
+Choose with [`ath host resolve`](/cli/host). `--keep host` takes the host's version. `--keep mine` keeps the host's history and adds the local version on top:
+
+```bash
+ath host resolve 01a2713b-f085-75e4-a885-6550882da78a --keep mine
+ath host sync
+```
+
+```text
+record 01a2713b-f085-75e4-a885-6550882da78a holds the host's history with your version on top; the next ath host sync sends it
+received 0 changed records; sent 1
+```
+
+## Keep a copy from your own app
+
+These routes need the owner through a main app. The JavaScript client calls them as shown.
+
+**Find what changed.** [`GET /v1/athletes/{id}/changes?since=<revision>`](/api-reference/records/list-changes) lists each change after a database revision, in order. The database revision is a counter that goes up by one each time the record changes:
+
+```js
+console.log(await host.changes(athleteId, 23));
+```
+
+```text
+{
+  from: 23,
+  to: 25,
+  complete: true,
+  changes: [
+    {
+      database_revision: 24,
+      record_id: '01a27142-60a6-7156-8f6b-5b67b4b32bdd',
+      record_revision: 0,
+      kind: 'erasure'
+    },
+    {
+      database_revision: 24,
+      record_id: '01a27142-60b0-706a-9483-b84f0305b6a2',
+      record_revision: 0,
+      kind: 'erasure'
+    },
+    {
+      database_revision: 25,
+      record_id: '01a27142-60d8-74c8-a160-0ed79f74d00b',
+      record_revision: 1,
+      kind: 'revision'
+    }
+  ]
+}
+```
+
+`kind` is `revision`, `deletion`, or `erasure`. An erasure has `record_revision` 0.
+
+Use `to` as the next `since`. When `complete` is `false`, the list no longer reaches back that far, so download the complete package instead. A `since` beyond the current revision gets `409 stale`.
+
+**Receive.** [`GET /v1/athletes/{id}/export`](/api-reference/records/export-package) returns the complete package as a zip. With `since`, it returns the partial package of what changed after that revision. The `x-manifest-digest` header holds the SHA-256 fingerprint of the package's manifest file, so you can check the download:
+
+```js
+const partial = await host.exportChanges(athleteId, 23);
+const complete = await host.exportPackage(athleteId);
+console.log(partial.bytes.length, partial.manifestDigest);
+```
+
+```text
+2139 c7918c52a58dda95111209541e1569bff6898991d6717b81dfdae35dec459e81
+```
+
+`bytes` is the zip, here 2,139 bytes.
+
+**Send.** [`POST /v1/athletes/{id}/merge`](/api-reference/records/merge-changes) takes a zip of a partial package of the owner's changes. When `from_revision` in the answer equals the revision you last received, nothing else changed in between. The answer's `database_revision` is then your next `since`.
+
+A record that changed on the host too gets `409 stale`, and nothing changes. The same package sent again changes nothing.
+
+In this version, only `ath` merges a partial package into a local record. The npm package downloads and sends packages, but it cannot merge one into a local record yet. A JavaScript app can run `ath host sync` with the person's token in `ATH_HOST_TOKEN`, or keep no local copy and read through the host.
+
+## Put an existing record on a host
+
+An athlete who already keeps a record on their computer can move it to a host. Create an empty record with [`POST /v1/athletes`](/api-reference/athletes/create-athlete), then send the complete package to [`PUT /v1/athletes/{id}/package`](/api-reference/records/restore-package):
+
+```bash
+ath export ./my-package
+(cd my-package && zip -qr ../my-package.zip .)
+```
+
+```js
+const created = await host.createAthlete({ display_name: "Demo athlete" });
+const zip = new Uint8Array(readFileSync("my-package.zip"));
+console.log(await host.putPackage(created.athlete_id, zip));
+```
+
+```text
+{ database_revision: 4 }
+```
+
+The package files must sit at the root of the zip. Only an empty record takes a package. A record that holds anything gets `422 refused`.
+
+## What can go wrong
+
+**`409 stale` from the merge.** A record you send changed on the host too. Receive first, settle the conflict, then send again. `ath host sync` does this for you.
+
+**`422 refused` from the merge.** The package holds a coach's revision or deletion, or a coach's authorship the host does not already have. An owner's copy can send only the owner's own changes.
+
+**`complete: false` in the change list.** The change list no longer reaches back to your `since`. Download the complete package and start again from its revision.
+
+**`409 host_moving`.** The record is moving to another host and takes no writes. Receive still works.
+
+## Next steps
+
+- [Write as the owner](/developers/host/write-as-the-owner)
+- [Move records between hosts](/developers/host/move-records-between-hosts)
+- [`ath host`](/cli/host), every option

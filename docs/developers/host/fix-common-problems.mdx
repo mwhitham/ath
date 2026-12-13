@@ -1,0 +1,84 @@
+---
+title: "Fix common problems"
+description: "Find the cause of common ath-host problems from the message you see: a host that will not start, refused tokens, internal errors, and refused commands."
+keywords: ["ath-host troubleshooting", "ath-host errors", "sign_in_required", "500 internal", "host will not start", "InvalidAudience", "ExpiredSignature", "data folder locked"]
+---
+
+This page lists the problems operators of an `ath-host` server meet most, by the message they see. Each entry says what the message means and what to do. Every message here is one the host really prints.
+
+The host writes its own messages to standard error. With systemd, read them with `journalctl -u ath-host`. An app sees only the error code and a short message, so check the host's log for an `internal` error.
+
+## Why will the host not start?
+
+**``ath-host: /etc/ath-host/ath-host.json is not a valid configuration: unknown field `open_enrolment`, expected one of …``** A field in the configuration file is misspelled or unknown. The host refuses unknown fields instead of ignoring them. Fix the name the message gives, here `open_enrollment`. [Install and start ath-host](/developers/host/install-and-start) lists every field.
+
+**`ath-host: cannot read /etc/ath-host/ath-host.json: No such file or directory (os error 2)`.** The path after `--config` is wrong, or the host's user cannot read the file.
+
+**`ath-host: the environment variable ATH_HOST_DATABASE_TOKEN is not set`.** A field whose name ends in `_env` names a variable that the host's environment does not hold. Set it in the service's environment file, such as systemd's `EnvironmentFile`.
+
+**`ath-host: another ath-host is using this data folder`.** A host already serves from this data folder. Only one may. Stop the other one, or give each copy its own data folder, as libSQL storage allows.
+
+**`ath-host: cannot listen on 127.0.0.1:8080: Address already in use (os error 48)`.** Another program uses the port in `listen`. Stop it, or choose another port and point the HTTPS proxy at it. The error number differs between systems.
+
+## Why does every app get 401 sign_in_required?
+
+The host checks every token, and the message says which check failed:
+
+| Message | What to do |
+| --- | --- |
+| `Sign in and send the access token as a Bearer token` | The request had no `Authorization: Bearer` header. Check that the HTTPS proxy passes the header on. |
+| `The access token cannot be read` | What came in is not a token. Check that the app sends the access token, not the ID token or the refresh token. |
+| `The access token was refused: InvalidAudience` | The token is meant for another address. Make `sign_in.audience` and `public_url` the same value, and set the provider to put that value in `aud`. |
+| `The access token was refused: InvalidIssuer` | `sign_in.issuer` differs from the `iss` in the token. Copy the issuer exactly as the token has it. Even one extra `/` at the end makes them differ. |
+| `The access token was refused: ExpiredSignature` | The token ran out. The app must renew it. Check the server's clock too: the host allows only 30 seconds of difference. |
+| `The access token was signed with a key this host does not know` | The provider changed its signing key, or `jwks_uri` points elsewhere. The host reads the keys again at most every 30 seconds. |
+| `The access token uses a signature this host does not accept` | The provider signs with a shared secret. Switch it to a public-key signature, such as RS256. |
+| `The access token does not name the app it was issued to` | The token has no `azp` or `client_id`. Change the provider's token settings. |
+| `This host does not accept tokens issued to this app` | The app is not in `allowed_clients`. Add it, and restart the host. |
+| `A service's token must name its client ID as the subject` | A client in `service_clients` sent a token for a person. Services sign in as themselves. |
+
+Every 401 answer carries a `WWW-Authenticate` header that names the host's sign-in metadata, so a client can find the provider. The [sign-in pages](/developers/host/sign-in-with-another-provider) explain each setting.
+
+## Why does a request get 500 internal?
+
+The app sees only `The host could not finish this request`. The host's log has one line that names the step that failed:
+
+**`ath-host: reading signing keys: http://… Connect error: Connection refused`.** The host cannot reach the provider to read its signing keys. Every signed-in request fails until it can. Check the provider's address, the server's outgoing network, and `jwks_uri`.
+
+**`ath-host: library: Database SQL schema 9 must be upgraded to 10 before other commands can run. Run ath migrate.`** A record is older than this version of the host. Stop the host and run `ath-host migrate`. See [Upgrade a host](/developers/host/upgrade-a-host).
+
+**`ath-host: verifying a move: …`.** A destination host could not reach the source during a move. See [Move records between hosts](/developers/host/move-records-between-hosts).
+
+## Why can nobody create a record?
+
+**`422 refused`: `Refusing to use path through a symbolic link: /tmp`.** The data folder's path passes through a symbolic link. The host starts, but the library refuses to create a database there. Give the real path in `data_directory`, such as `/private/tmp/…` on macOS rather than `/tmp/…`.
+
+**`403 permission_denied`: `This host needs an invitation to create a record`.** The host has no open enrollment, and the request had no unused invitation. Make one with `ath-host invite`. See [Invite people and apps](/developers/host/invite-people-and-apps).
+
+## Why does an athlete see no records after signing in?
+
+- **The first owner was set up with another issuer.** `ath-host setup` does not compare `--issuer` with the configuration file. A different issuer, even with an extra `/`, creates an owner who can never sign in. You cannot change it afterwards, so set up a new host or move the record.
+- **The provider or issuer changed.** The host knows people by issuer and subject. After a change, everyone arrives as someone new.
+- **The athlete disconnected this app.** The app gets `403 app_disconnected`. The athlete connects it again from another app.
+
+## Why does a command refuse to run?
+
+**`ath-host: stop ath-host before restoring: it is using this data folder`**, or the same for `migrating`. `restore` and `migrate` need the host stopped. Stop it, run the command, then start it again. `backup`, `setup`, and `invite` can run while the host serves.
+
+**`ath-host: this host already has its first owner; use ath-host invite for more athletes`.** `setup` runs once per host. Invite everyone else.
+
+## What can go wrong for apps?
+
+**`413 limit_reached`.** The request is larger than `limits.body_bytes`, 64 MiB by default. Raise the limit for large packages, and size the machine's memory to match.
+
+**`400 invalid`: `There is no upload …`.** Uploads are removed one hour after they arrive, used or not, and every time the host starts. Upload the file again.
+
+**`404 not_found` for a staged write, with libSQL storage.** Pieces wait on the disk of the copy of the host that received them. Send every piece and the commit to the same copy, for example with sticky sessions in the load balancer.
+
+**`409 request_conflict` for a request that worked before.** The directory was replaced, so the host has a new receipt key and cannot match the retry to its first answer. Treat it as a new request with a new key.
+
+## Related pages
+
+- [Security checklist](/developers/host/security-checklist)
+- [How apps use a host](/developers/host/how-apps-use-a-host), for every error code
+- [Back up and restore](/developers/host/back-up-and-restore)

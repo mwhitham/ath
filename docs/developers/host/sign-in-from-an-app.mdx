@@ -1,0 +1,208 @@
+---
+title: "Sign in from an app"
+description: "Sign a person in to an ath-host server through the system browser, with PKCE, and get an access token your app sends with every request."
+keywords: ["sign in", "OAuth", "PKCE", "authorization code flow", "access token", "refresh token", "native app sign-in", "loopback redirect", "RFC 8252"]
+---
+
+This guide signs a person in to an `ath-host` server from a native, desktop, or command-line app. When you finish, your app holds an access token for the host, and a refresh token to get a new one when it runs out.
+
+The person signs in on the sign-in provider's own page, in their browser. Your app never sees their password. The steps use plain `fetch` in Node.js, so you can follow them in any language.
+
+## How browser sign-in works
+
+The host does not sign people in itself. It trusts one sign-in provider, such as WorkOS or Keycloak, and checks the tokens that provider issues. Your app uses the authorization code flow with PKCE, the standard sign-in for apps that cannot keep a secret:
+
+1. Your app makes a one-time secret, called the verifier. It keeps the verifier and sends only a scrambled copy of it, called the challenge.
+2. The browser opens the provider's sign-in page. The person signs in there.
+3. The provider sends the browser back to your app with a one-time code.
+4. Your app sends the code and the verifier to the provider, and gets the tokens back.
+
+PKCE, short for Proof Key for Code Exchange, is the verifier and challenge in steps 1 and 4. Someone who steals the code in step 3 cannot use it, because they do not have the verifier. [OAuth](/reference/help/glossary#o) is the standard this flow belongs to.
+
+On a phone, the iPhone and Android libraries do these steps for you. See [Sign in to a host on iPhone](/developers/mobile/iphone/sign-in-to-a-host) and [Sign in to a host on Android](/developers/mobile/android/sign-in-to-a-host). On the command line, [`ath host connect`](/cli/host) does them for the athlete's own copy.
+
+## Before you start
+
+- The host's address, such as `https://records.example.org`.
+- Your app registered with the host's sign-in provider as a public client, one with no client secret, with PKCE required. Give it the redirect address `http://127.0.0.1/callback` on any port, or a private-use scheme that belongs to your app, such as `org.example.coach:/callback`. The provider gives you a client ID. The sign-in pages for [WorkOS](/developers/host/sign-in-with-workos), [Keycloak](/developers/host/sign-in-with-keycloak), and [other providers](/developers/host/sign-in-with-another-provider) show where to do this.
+- If the operator limits which apps the host accepts, your client ID on that list. See [Invite people and apps](/developers/host/invite-people-and-apps).
+- Node.js 22 or later for the examples.
+
+## Steps
+
+<Steps>
+  <Step title="Find the sign-in provider">
+    The host names its provider at a fixed address, its protected-resource metadata. No token is needed:
+
+    ```js
+    const hostUrl = "https://records.example.org";
+    const clientId = "your-client-id"; // from the provider
+    const metadata = await (await fetch(`${hostUrl}/.well-known/oauth-protected-resource`)).json();
+    console.log(metadata);
+    ```
+
+    Against a test host on this computer, it prints:
+
+    ```text
+    {
+      resource: 'http://127.0.0.1:18612',
+      authorization_servers: [ 'http://127.0.0.1:18611' ],
+      bearer_methods_supported: [ 'header' ],
+      resource_name: 'Athletic Standard host'
+    }
+    ```
+
+    `resource` is the host's own address, and `authorization_servers` names the provider. See [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource).
+
+    Then ask the provider for its sign-in address and token address. Most providers publish them as OpenID Connect discovery. If that address answers 404, try `/.well-known/oauth-authorization-server` instead.
+
+    ```js
+    const resource = metadata.resource;
+    const issuer = metadata.authorization_servers[0];
+    const provider = await (await fetch(`${issuer}/.well-known/openid-configuration`)).json();
+    // provider.authorization_endpoint and provider.token_endpoint
+    ```
+  </Step>
+  <Step title="Make the one-time secret">
+    Make the verifier, its challenge, and a `state` value that ties the answer to this sign-in:
+
+    ```js
+    import { createHash, randomBytes } from "node:crypto";
+
+    const base64url = (bytes) => Buffer.from(bytes).toString("base64url");
+    const verifier = base64url(randomBytes(32));
+    const challenge = base64url(createHash("sha256").update(verifier).digest());
+    const state = base64url(randomBytes(16));
+    ```
+
+    Keep the verifier in memory only. Never send it until step 4.
+  </Step>
+  <Step title="Open the browser and wait for the code">
+    Start a small web server on `127.0.0.1`, on any free port. Then open the provider's sign-in page in the person's browser. When they finish, the browser comes back to the server with the code:
+
+    ```js
+    import { createServer } from "node:http";
+
+    const { redirectUri, code } = await new Promise((resolve, reject) => {
+      const server = createServer((request, response) => {
+        const url = new URL(request.url, "http://127.0.0.1");
+        if (url.pathname !== "/callback") return response.writeHead(404).end();
+        response.end("Signed in. You can close this window.");
+        server.close();
+        if (url.searchParams.get("state") !== state) return reject(new Error("The sign-in did not match"));
+        if (url.searchParams.get("error")) return reject(new Error(`Sign-in failed: ${url.searchParams.get("error")}`));
+        resolve({ redirectUri: server.redirectUri, code: url.searchParams.get("code") });
+      });
+      server.listen(0, "127.0.0.1", () => {
+        server.redirectUri = `http://127.0.0.1:${server.address().port}/callback`;
+        const authorize = new URL(provider.authorization_endpoint);
+        authorize.search = new URLSearchParams({
+          response_type: "code",
+          client_id: clientId,
+          redirect_uri: server.redirectUri,
+          scope: "openid offline_access",
+          state,
+          code_challenge: challenge,
+          code_challenge_method: "S256",
+          resource,
+        }).toString();
+        openBrowser(authorize.toString());
+      });
+    });
+    ```
+
+    `openBrowser` is your app's way to open a web address in the system browser, such as the `open` package in Node.js. Use the system browser, not a web view inside your app, so the person can see they are on the provider's real page.
+
+    `resource` asks the provider for a token meant for this host. The host refuses a token meant for anything else. `offline_access` asks for a refresh token.
+  </Step>
+  <Step title="Trade the code for tokens">
+    Send the code and the verifier to the provider's token address:
+
+    ```js
+    const answer = await fetch(provider.token_endpoint, {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        client_id: clientId,
+        code_verifier: verifier,
+        resource,
+      }),
+    });
+    if (!answer.ok) throw new Error(`The provider refused the code: ${await answer.text()}`);
+    const tokens = await answer.json();
+    console.log(Object.keys(tokens), tokens.expires_in);
+    ```
+
+    With the test provider, it prints:
+
+    ```text
+    [ 'access_token', 'token_type', 'expires_in', 'refresh_token' ] 3600
+    ```
+
+    `expires_in` is the access token's life in seconds. Keep the refresh token in the computer's [password store](/reference/help/glossary#p), never in a plain file.
+  </Step>
+  <Step title="Call the host with the token">
+    Give the access token to the host client:
+
+    ```js
+    import { connectHost } from "athleticstandard";
+
+    const host = connectHost({ url: hostUrl, token: tokens.access_token });
+    console.log(await host.me());
+    ```
+
+    The answer names the person, the app, and the records they own. [How apps use a host](/developers/host/how-apps-use-a-host) shows a real one.
+  </Step>
+</Steps>
+
+## Renew the token
+
+An access token runs out, often after an hour. Before it does, trade the refresh token for a new pair:
+
+```js
+async function refresh(refreshToken) {
+  const answer = await fetch(provider.token_endpoint, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: clientId,
+      resource,
+    }),
+  });
+  if (!answer.ok) throw new Error(`The provider refused the refresh: ${await answer.text()}`);
+  return answer.json();
+}
+```
+
+Many providers, like the test provider, give a new refresh token each time and refuse the old one after that. Save the new one at once. Pass `connectHost` a function as `token`, so the client asks for a current token before every request.
+
+## Check that it worked
+
+Call [`GET /v1/me`](/api-reference/discovery/get-me) with the token, as step 5 does. A `client_id` in the answer that matches your app's client ID means the host accepted the token and read the app from it.
+
+## What can go wrong
+
+The host answers every refused token with `401 sign_in_required`. The message says which check failed.
+
+**`The access token was refused: InvalidAudience`.** The token is meant for another address. Send `resource` set to the host's `resource` value, in both the sign-in address and the token request. Some providers ignore `resource` and set the audience in their own settings instead. The sign-in pages say how for each provider.
+
+**`The access token was refused: ExpiredSignature`.** The token ran out. Renew it with the refresh token. The host allows 30 seconds for clocks that differ.
+
+**`The access token does not name the app it was issued to`.** The token has neither an `azp` nor a `client_id` claim, the fields that name the app. The host needs one of them, because grants name an app as well as a person. Check the provider's token settings.
+
+**`This host does not accept tokens issued to this app`.** The operator limits the apps the host accepts, and your client ID is not on the list. Ask the operator to add it.
+
+**`The access token uses a signature this host does not accept`.** The provider signed the token with a shared secret, such as HS256. The host accepts only signatures made with a public key, such as RS256 or ES256. Change the provider's signing setting.
+
+**The provider answers `invalid_grant`.** The code was used already, the verifier does not match the challenge, or `redirect_uri` differs from the one in the sign-in address. Start the sign-in again from step 2.
+
+**The person signs in, then sees an error page from the provider.** The redirect address registered with the provider does not match the one your app sent. Register it exactly as your app sends it, with `127.0.0.1` rather than `localhost`.
+
+## Next steps
+
+- [Ask for access](/developers/host/ask-for-access) to the athlete's data categories.
+- [Read shared data](/developers/host/read-shared-data) as a coach or an app.
+- [Connect an MCP client](/developers/host/connect-an-mcp-client) with a token from this flow.

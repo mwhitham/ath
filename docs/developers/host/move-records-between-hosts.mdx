@@ -1,0 +1,162 @@
+---
+title: "Move records between hosts"
+description: "Move an athlete's record from one ath-host server to another, with one host taking writes at every step and a check that the copy arrived whole."
+keywords: ["move record", "transfer", "migrate between hosts", "change host", "freeze", "retire", "activate", "recovery copy", "data portability"]
+---
+
+This guide moves an athlete's record from one `ath-host` server, the source, to another, the destination. When you finish, the destination holds the same record with the same history, and the source has retired its copy.
+
+Exactly one host takes writes at every step, so no change is lost or made twice. The athlete's main app drives the move, with a token for each host. It takes a few minutes for most records.
+
+## Before you start
+
+- An access token for the athlete on each host, issued to a main app. See [Sign in from an app](/developers/host/sign-in-from-an-app).
+- An invitation for the destination, unless it lets anyone join. The destination's operator makes it with `ath-host invite`. See [Invite people and apps](/developers/host/invite-people-and-apps).
+- A network path from the destination to the source. In step 4, the destination calls the source to check the move.
+
+The move routes are not in the JavaScript client yet, so the examples call them with `fetch` through this helper:
+
+```js
+async function move(hostUrl, token, path, body) {
+  const response = await fetch(`${hostUrl}${path}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      "idempotency-key": crypto.randomUUID(),
+    },
+    body: JSON.stringify(body),
+  });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(`${response.status} ${answer.error.code}: ${answer.error.message}`);
+  return answer;
+}
+```
+
+`source` and `destination` below are `connectHost` clients for the two hosts. The outputs come from a move between two test hosts on one computer.
+
+## Steps
+
+<Steps>
+  <Step title="Freeze the source">
+    Send the destination's public address to [`POST /v1/athletes/{id}/move/freeze`](/api-reference/moves/freeze-for-move) on the source:
+
+    ```js
+    const frozen = await move(sourceUrl, sourceToken, `/v1/athletes/${athleteId}/move/freeze`, {
+      destination: destinationUrl,
+    });
+    console.log(frozen);
+    ```
+
+    ```text
+    {
+      transfer_id: 'transfer_4901488ab792452cb77d864b05676b0b',
+      manifest_digest: '2804760b6300f0a418586ca5a59888290c9492855a206ed0280e62feab4c99c3'
+    }
+    ```
+
+    The source stops taking writes. A write now gets `409 host_moving`. Reads still work, so coaches can still read.
+
+    `manifest_digest` is the fingerprint of the final package. A repeat returns the same transfer.
+  </Step>
+  <Step title="Copy the package to the destination">
+    Download the package from the source, create an incoming record on the destination, and send the package to it:
+
+    ```js
+    const exported = await source.exportPackage(athleteId);
+    console.log(exported.manifestDigest === frozen.manifest_digest);
+
+    const incoming = await destination.createAthlete({ invitation, incoming: true });
+    await destination.putPackage(incoming.athlete_id, exported.bytes);
+    console.log((await destination.athlete(incoming.athlete_id)).state);
+    ```
+
+    ```text
+    true
+    staged
+    ```
+
+    This uses [`GET /v1/athletes/{id}/export`](/api-reference/records/export-package), [`POST /v1/athletes`](/api-reference/athletes/create-athlete) with `incoming`, and [`PUT /v1/athletes/{id}/package`](/api-reference/records/restore-package). A staged record takes no other write, and no coach can see it.
+  </Step>
+  <Step title="Retire the source">
+    [`POST /v1/athletes/{id}/move/retire`](/api-reference/moves/retire-for-move) on the source retires its copy and returns a single-use activation code:
+
+    ```js
+    const retired = await move(sourceUrl, sourceToken, `/v1/athletes/${athleteId}/move/retire`, {
+      transfer_id: frozen.transfer_id,
+    });
+    console.log(retired);
+    ```
+
+    ```text
+    {
+      transfer_id: 'transfer_4901488ab792452cb77d864b05676b0b',
+      activation: '90a952d8340e4e68b4589368ac2bede526e72b27102c41bab4cf02c9c4c79bf8',
+      manifest_digest: '2804760b6300f0a418586ca5a59888290c9492855a206ed0280e62feab4c99c3'
+    }
+    ```
+
+    From now on, the source cannot reopen the record by itself. If the answer is lost, call `retire` again. It makes a new code, and only the newest code works.
+  </Step>
+  <Step title="Activate the destination">
+    Send the source's address, the transfer ID, and the code to [`POST /v1/athletes/{id}/move/activate`](/api-reference/moves/activate-move) on the destination:
+
+    ```js
+    const activated = await move(destinationUrl, destinationToken, `/v1/athletes/${incoming.athlete_id}/move/activate`, {
+      source: sourceUrl,
+      transfer_id: frozen.transfer_id,
+      activation: retired.activation,
+    });
+    console.log(activated);
+    ```
+
+    ```text
+    {
+      state: 'active',
+      manifest_digest: '2804760b6300f0a418586ca5a59888290c9492855a206ed0280e62feab4c99c3'
+    }
+    ```
+
+    The destination asks the source to confirm with [`POST /v1/transfers/{transfer_id}/verify`](/api-reference/moves/verify-transfer). The source confirms once, and only when the code, the destination's address, and the package fingerprint all match. The destination then takes writes.
+  </Step>
+  <Step title="Reconnect apps and coaches">
+    Point the athlete's apps and devices at the destination and the new athlete ID. Grants do not move, so the athlete makes new offers to their coaches there. Coach IDs in old notes give no access on the new host.
+  </Step>
+</Steps>
+
+Your IDs, codes, and fingerprints will be different.
+
+## Check that it worked
+
+On the destination, `destination.athlete(newId)` answers with `state: 'active'`. On the source, the old ID now answers `404 not_found`, and the athlete's list of records no longer shows it. The two packages have the same fingerprint, so the records, revisions, and attachments arrived unchanged.
+
+## Stop a move
+
+Before step 3, the athlete can stop the move with [`POST /v1/athletes/{id}/move/abort`](/api-reference/moves/abort-move) on the source, with the `transfer_id`. The source takes writes again. After step 3, only activation takes the record forward.
+
+## What the source keeps
+
+The source keeps the retired record. The owner can download it as a package with [`GET /v1/athletes/{id}/move/recovery-copy`](/api-reference/moves/get-recovery-copy). The host has no command to remove a retired record yet. After the athlete confirms the move, the operator can remove the record's folder, `athletes/<athlete id>/`, in folder mode, or its database with libSQL storage.
+
+## When the source cannot be reached
+
+A move cannot finish without the source's confirmation. Instead, the athlete can create an ordinary record on the new host. Then they send a package they hold: an export from `ath`, a host backup, or a copy from their device.
+
+See [Keep a copy in step](/developers/host/keep-a-copy-in-step#put-an-existing-record-on-a-host). If the old host comes back, it may still take writes for the old record, so tell the people who use it.
+
+## What can go wrong
+
+**`403 permission_denied`: `The source host did not confirm this move for this host and this package`.** The code is not the newest one, or the `destination` from step 1 differs from the destination's public address. Only a trailing `/` may differ. Call `retire` again for a new code, and check the address.
+
+**`500 internal` from activate.** The destination could not reach the source. Its log says `verifying a move`, with the network error. Open the path from the destination to the source, then activate again.
+
+**`409 host_moving` from freeze.** The record is not active: it is already frozen for another move, or staged.
+
+**`409 stale`: `This move can no longer be stopped: the source has retired its writer`.** Abort works only before step 3. Finish the move instead.
+
+**`409 stale`: `Only a staged incoming record can be activated`.** Create the destination record with `incoming: true`, as step 2 shows.
+
+## Next steps
+
+- [Back up and restore](/developers/host/back-up-and-restore)
+- [Keep a copy in step](/developers/host/keep-a-copy-in-step)

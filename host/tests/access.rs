@@ -302,24 +302,29 @@ fn gap_6_windows_and_end_dates() {
 }
 
 /// Gap 7: SPEC.md section 9 and the hosting guide described coach access
-/// differently from the code. Both now name the categories and the conversion.
+/// differently from the code. SPEC.md and the host pages now name the categories,
+/// and the upgrade page gives the conversion of each 3.0.0 permission name.
 #[test]
 fn gap_7_the_documents_describe_the_categories() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let guide = std::fs::read_to_string(root.join("docs/hosting.md")).unwrap();
-    let spec = std::fs::read_to_string(root.join("SPEC.md")).unwrap();
-    for document in [&guide, &spec] {
-        assert!(
-            document.contains("docs/reference/format/data-categories.mdx"),
-            "a document does not point to the category list"
-        );
+    let read = |path: &str| {
+        std::fs::read_to_string(root.join(path)).unwrap_or_else(|error| panic!("cannot read {path}: {error}"))
+    };
+    let spec = read("SPEC.md");
+    assert!(spec.contains("docs/reference/format/data-categories.mdx"), "SPEC.md does not point to the category list");
+    let upgrade = read("docs/developers/host/upgrade-a-host.mdx");
+    for (path, page) in [
+        ("docs/developers/host/manage-access.mdx", read("docs/developers/host/manage-access.mdx")),
+        ("docs/developers/host/upgrade-a-host.mdx", upgrade.clone()),
+    ] {
+        assert!(page.contains("](/reference/format/data-categories)"), "{path} does not link to the category list");
     }
     for name in athleticstandard::access::LEGACY_PERMISSIONS {
         let converted = athleticstandard::access::legacy_permission(name).unwrap();
-        let row = guide
+        let row = upgrade
             .lines()
             .find(|line| line.starts_with(&format!("| `{name}`")))
-            .unwrap_or_else(|| panic!("docs/hosting.md has no conversion row for {name}"));
+            .unwrap_or_else(|| panic!("docs/developers/host/upgrade-a-host.mdx has no conversion row for {name}"));
         for permission in converted {
             assert!(row.contains(&format!("`{}`", permission.category)), "{name}: {row}");
         }
