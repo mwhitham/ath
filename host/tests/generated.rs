@@ -3,12 +3,15 @@
 //! generated-file checks, and `ATH_WRITE_GENERATED=1 cargo test --test generated`
 //! rewrites the committed copies: `schema/<version>/host-api.json`, and
 //! `docs/api/host-api.json`, the copy the docs site builds its API pages from
-//! (D365), because the site reads only files inside `docs/`.
+//! (D365), because the site reads only files inside `docs/`. The docs copy has the
+//! record schemas copied in, because the site follows only references inside one
+//! file. The published description keeps pointing at the published schemas.
 
 use std::fs;
 use std::path::PathBuf;
 
-use ath_host::description::{generate, generated_path};
+use ath_host::description::{bundled, generate, generate_bundled, generated_path, record_schemas};
+use serde_json::Value;
 
 fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().expect("the repository folder").to_path_buf()
@@ -41,8 +44,62 @@ fn the_api_description_matches_the_operations() {
 }
 
 #[test]
-fn the_docs_site_copy_matches_the_api_description() {
-    check_text(DOCS_COPY, &generate());
+fn the_docs_site_copy_matches_the_bundled_description() {
+    check_text(DOCS_COPY, &generate_bundled());
+}
+
+/// Every `$ref` text in `value`, with where it is.
+fn references(value: &Value, at: String, out: &mut Vec<(String, String)>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                match (key.as_str(), child) {
+                    ("$ref", Value::String(reference)) => out.push((at.clone(), reference.clone())),
+                    _ => references(child, format!("{at}/{key}"), out),
+                }
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                references(item, format!("{at}/{index}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn the_docs_site_copy_points_only_inside_itself() {
+    let document = bundled();
+    let mut found = Vec::new();
+    references(&document, String::new(), &mut found);
+    let mut problems = Vec::new();
+    for (at, reference) in &found {
+        if !reference.starts_with("#/") {
+            problems.push(format!("{at}: {reference} does not start with #/"));
+        } else if document.pointer(&reference[1..]).is_none() {
+            problems.push(format!("{at}: {reference} points at nothing"));
+        }
+    }
+    assert!(problems.is_empty(), "the docs copy has references it cannot follow:\n{}", problems.join("\n"));
+    // The record schemas are copied in, not pointed at.
+    let schemas = &document["components"]["schemas"];
+    for name in ["CurrentRecord", "RecordRevision"] {
+        let options = schemas[name]["anyOf"].as_array().unwrap();
+        assert_eq!(options.len(), 2, "{name}");
+        assert!(options.iter().all(|option| option.get("$ref").is_none()), "{name} still points elsewhere");
+    }
+    assert!(found.iter().any(|(_, reference)| reference.starts_with("#/components/schemas/athleticstandard.")));
+}
+
+#[test]
+fn the_docs_site_copy_uses_the_published_record_schemas() {
+    let folder = repository().join(generated_path()).parent().unwrap().to_path_buf();
+    for (file, document) in record_schemas() {
+        let published = fs::read_to_string(folder.join(&file)).unwrap();
+        let built = athleticstandard::json::to_pretty(&document) + "\n";
+        assert!(published == built, "{file} differs from the record schema the docs copy is built from");
+    }
 }
 
 #[test]

@@ -1,8 +1,15 @@
 //! The API description of host API version 1, generated from the operation table and
 //! the body shapes (D266). `host/tests/generated.rs` compares it with the committed
 //! copy, and `ATH_WRITE_GENERATED=1 cargo test --test generated` rewrites it.
+//!
+//! The docs site's copy is [`bundled`]: the same description with the record schemas
+//! it points at copied in, because the site follows only references inside one file
+//! (D365).
 
-use athleticstandard::model::json_schema::Components;
+use std::collections::{BTreeMap, BTreeSet};
+
+use athleticstandard::model::json_schema::{self, Components};
+use athleticstandard::model::package::{self, ATHLETIC_STANDARD_VERSION};
 use athleticstandard::model::record_id;
 use athleticstandard::model::schema::SchemaRef;
 use serde_json::{json, Map, Value};
@@ -14,7 +21,7 @@ use crate::shapes;
 /// repository: beside the version's record schemas (D324). A released copy,
 /// such as `schema/host-api/1/openapi.json` from 2.1.3, never changes.
 pub fn generated_path() -> String {
-    format!("schema/{}/host-api.json", athleticstandard::model::package::ATHLETIC_STANDARD_VERSION)
+    format!("schema/{ATHLETIC_STANDARD_VERSION}/host-api.json")
 }
 
 const PREFIX: &str = "#/components/schemas/";
@@ -325,6 +332,233 @@ fn path_schema(name: &str, components: &mut Components) -> Value {
     }
 }
 
+/// The docs site's copy of the description as JSON text, ending with a newline.
+pub fn generate_bundled() -> String {
+    let mut text = athleticstandard::json::to_pretty(&bundled());
+    text.push('\n');
+    text
+}
+
+/// The description with the record schemas it points at copied in, so it needs no
+/// other file. The docs site builds its API pages from this copy, because it follows
+/// only references inside one file (D365). The published description in
+/// `schema/<version>/` keeps pointing at the published schemas.
+pub fn bundled() -> Value {
+    bundle(&description(), &record_schemas()).expect("the description's references to the record schemas resolve")
+}
+
+/// The record schemas the description points at, by file name. They are built from
+/// the model in the same way as the published files beside the description.
+pub fn record_schemas() -> Vec<(String, Value)> {
+    let document = |schema: SchemaRef, file: &str, title: &str| {
+        let id = format!("https://athleticstandard.ai/schema/{ATHLETIC_STANDARD_VERSION}/{file}");
+        (file.to_string(), json_schema::document(schema, &id, title))
+    };
+    vec![
+        document(package::package_schema(), shapes::PACKAGE_SCHEMA_FILE, "Athletic Standard portable package document"),
+        document(
+            package::measurement_series_file_schema(),
+            shapes::SERIES_SCHEMA_FILE,
+            "Athletic Standard measurement-series file",
+        ),
+    ]
+}
+
+/// Where a JSON Schema document's references to its own definitions start.
+const DEFINITIONS: &str = "#/$defs/";
+
+/// The component name of each copied definition: file, then definition name.
+type Names = BTreeMap<String, BTreeMap<String, String>>;
+
+/// One OpenAPI document with no reference to another file.
+///
+/// `documents` are the JSON Schema documents that `description` points into, by the
+/// file name its references use. Each reference to another file is replaced by the
+/// content it points at. The definitions (`$defs`) of each referenced document are
+/// copied into `components/schemas` as `<file name up to its first dot>.<name>`, such
+/// as `athleticstandard.__schema0`, and the copied content points at them there.
+/// A definition that an earlier document also has is copied once, under the earlier
+/// document's name, when its text and the text of every definition it reaches are
+/// the same in both. Keys keep their order, and the copied definitions follow the
+/// existing ones in the order of `documents`, so the result is the same on every run.
+///
+/// An error names a reference that cannot be placed: one into a file not given, one
+/// that points at nothing, or a copied name that another definition already has.
+pub fn bundle(description: &Value, documents: &[(String, Value)]) -> Result<Value, String> {
+    let mut references = Vec::new();
+    references_in(description, &mut references);
+    let mut files = BTreeSet::new();
+    for reference in &references {
+        if let Some(file) = file_of(reference) {
+            if !documents.iter().any(|(known, _)| known == file) {
+                return Err(format!("{reference} points into a file that was not given"));
+            }
+            files.insert(file);
+        }
+    }
+
+    let existing = description
+        .pointer("/components/schemas")
+        .and_then(Value::as_object)
+        .ok_or("the description has no components/schemas")?;
+    let mut names = Names::new();
+    let mut copies: Vec<(String, &str, &Value)> = Vec::new();
+    // A copied definition by its name and the text of everything it reaches.
+    let mut kept: BTreeMap<(&str, BTreeMap<&str, String>), String> = BTreeMap::new();
+    for (file, document) in documents.iter().filter(|(file, _)| files.contains(file.as_str())) {
+        let Some(definitions) = document.get("$defs") else { continue };
+        let definitions = definitions.as_object().ok_or_else(|| format!("$defs in {file} is not an object"))?;
+        let stem = file.split('.').next().unwrap_or(file);
+        for (name, body) in definitions {
+            let key = (name.as_str(), reach(definitions, name, file)?);
+            let component = match kept.get(&key) {
+                Some(component) => component.clone(),
+                None => {
+                    let component = format!("{stem}.{name}");
+                    let allowed = component.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+                    if !allowed {
+                        return Err(format!("{component} is not a name OpenAPI allows for a schema"));
+                    }
+                    if existing.contains_key(&component) || kept.values().any(|known| *known == component) {
+                        return Err(format!("{component} would replace another definition"));
+                    }
+                    copies.push((component.clone(), file.as_str(), body));
+                    kept.insert(key, component.clone());
+                    component
+                }
+            };
+            names.entry(file.clone()).or_default().insert(name.clone(), component);
+        }
+    }
+
+    let mut out = description.clone();
+    replace_outside(&mut out, documents, &names)?;
+    let schemas = out.pointer_mut("/components/schemas").and_then(Value::as_object_mut).expect("checked above");
+    for (component, file, body) in copies {
+        let mut body = body.clone();
+        point_inside(&mut body, file, &names)?;
+        schemas.insert(component, body);
+    }
+    let unresolved = unresolved_references(&out);
+    if !unresolved.is_empty() {
+        return Err(format!("these references do not resolve: {}", unresolved.join(", ")));
+    }
+    Ok(out)
+}
+
+/// The references in a document that do not start with `#/` or that point at nothing
+/// in it, each once, sorted. A file the docs site can read has none.
+pub fn unresolved_references(document: &Value) -> Vec<String> {
+    let mut references = Vec::new();
+    references_in(document, &mut references);
+    let unresolved: BTreeSet<&str> = references
+        .into_iter()
+        .filter(|reference| !reference.starts_with("#/") || document.pointer(&reference[1..]).is_none())
+        .collect();
+    unresolved.into_iter().map(str::to_string).collect()
+}
+
+/// Every `$ref` text in `value`, in document order.
+fn references_in<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                match (key.as_str(), child) {
+                    ("$ref", Value::String(reference)) => out.push(reference),
+                    _ => references_in(child, out),
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| references_in(item, out)),
+        _ => {}
+    }
+}
+
+/// The file a reference points into, or `None` for a reference inside the document.
+fn file_of(reference: &str) -> Option<&str> {
+    (!reference.starts_with('#')).then(|| reference.split('#').next().unwrap_or(reference))
+}
+
+/// The definition a reference inside a JSON Schema document points at, if any.
+fn definition_name(reference: &str) -> Option<&str> {
+    reference.strip_prefix(DEFINITIONS).map(|rest| rest.split('/').next().unwrap_or(rest))
+}
+
+/// The text of a definition and of every definition it reaches, by name.
+fn reach<'a>(
+    definitions: &'a Map<String, Value>,
+    start: &'a str,
+    file: &str,
+) -> Result<BTreeMap<&'a str, String>, String> {
+    let mut found = BTreeMap::new();
+    let mut waiting = vec![start];
+    while let Some(name) = waiting.pop() {
+        if found.contains_key(name) {
+            continue;
+        }
+        let body = definitions.get(name).ok_or_else(|| format!("{file} points at the missing definition {name}"))?;
+        found.insert(name, body.to_string());
+        let mut inner = Vec::new();
+        references_in(body, &mut inner);
+        waiting.extend(inner.into_iter().filter_map(definition_name));
+    }
+    Ok(found)
+}
+
+/// Replace each reference to another file with a copy of the content it points at.
+fn replace_outside(value: &mut Value, documents: &[(String, Value)], names: &Names) -> Result<(), String> {
+    if let Some(reference) = value.get("$ref").and_then(Value::as_str).filter(|reference| file_of(reference).is_some())
+    {
+        let reference = reference.to_string();
+        if value.as_object().map_or(0, Map::len) > 1 {
+            return Err(format!("{reference} has other keys beside it, which a bundle cannot keep"));
+        }
+        let (file, pointer) = reference.split_once('#').unwrap_or((reference.as_str(), ""));
+        if pointer.is_empty() {
+            return Err(format!("{reference} points at a whole file instead of a part of one"));
+        }
+        let document = documents.iter().find(|(known, _)| known == file).map(|(_, document)| document);
+        let mut content = document
+            .and_then(|document| document.pointer(pointer))
+            .ok_or_else(|| format!("{reference} points at nothing"))?
+            .clone();
+        point_inside(&mut content, file, names)?;
+        *value = content;
+        return Ok(());
+    }
+    match value {
+        Value::Object(map) => map.values_mut().try_for_each(|child| replace_outside(child, documents, names)),
+        Value::Array(items) => items.iter_mut().try_for_each(|item| replace_outside(item, documents, names)),
+        _ => Ok(()),
+    }
+}
+
+/// Point the references in content copied from `file` at the copied definitions.
+fn point_inside(value: &mut Value, file: &str, names: &Names) -> Result<(), String> {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map.iter_mut() {
+                if let ("$ref", Value::String(reference)) = (key.as_str(), &mut *child) {
+                    let name = definition_name(reference).ok_or_else(|| {
+                        format!("{file} has the reference {reference}, which is not to one of its definitions")
+                    })?;
+                    let component = names
+                        .get(file)
+                        .and_then(|names| names.get(name))
+                        .ok_or_else(|| format!("{file} points at the missing definition {name}"))?;
+                    let tail = &reference[DEFINITIONS.len() + name.len()..];
+                    *reference = format!("{PREFIX}{component}{tail}");
+                } else {
+                    point_inside(child, file, names)?;
+                }
+            }
+            Ok(())
+        }
+        Value::Array(items) => items.iter_mut().try_for_each(|item| point_inside(item, file, names)),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,5 +589,70 @@ mod tests {
             let name: String = rest.chars().take_while(|c| *c != '"').collect();
             assert!(schemas.contains_key(&name), "{name} is referenced but not defined");
         }
+    }
+
+    /// Two small schema files. `same` has the same text in both and reaches only
+    /// itself. `differs` does not. `wraps` has the same text in both, but it reaches
+    /// `differs`, so its meaning is not the same.
+    fn two_files() -> Vec<(String, Value)> {
+        let file = |kind: &str| {
+            json!({
+                "properties": {
+                    "same": { "$ref": "#/$defs/same" },
+                    "wraps": { "$ref": "#/$defs/wraps" }
+                },
+                "$defs": {
+                    "same": { "type": "array", "items": { "$ref": "#/$defs/same" } },
+                    "differs": { "type": kind },
+                    "wraps": { "type": "array", "items": { "$ref": "#/$defs/differs" } }
+                }
+            })
+        };
+        vec![("a.schema.json".to_string(), file("string")), ("b.schema.json".to_string(), file("number"))]
+    }
+
+    fn openapi(references: &[&str]) -> Value {
+        let options: Vec<Value> = references.iter().map(|reference| json!({ "$ref": reference })).collect();
+        json!({ "openapi": "3.1.0", "components": { "schemas": { "Both": { "anyOf": options } } } })
+    }
+
+    #[test]
+    fn a_bundle_copies_a_shared_definition_once_and_keeps_different_ones_apart() {
+        let bundled = bundle(
+            &openapi(&[
+                "a.schema.json#/properties/same",
+                "b.schema.json#/properties/same",
+                "b.schema.json#/properties/wraps",
+            ]),
+            &two_files(),
+        )
+        .unwrap();
+        let schemas = bundled["components"]["schemas"].as_object().unwrap();
+        let names: Vec<&str> = schemas.keys().map(String::as_str).collect();
+        assert_eq!(names, ["Both", "a.same", "a.differs", "a.wraps", "b.differs", "b.wraps"]);
+        assert_eq!(
+            bundled["components"]["schemas"]["Both"]["anyOf"],
+            json!([
+                { "$ref": "#/components/schemas/a.same" },
+                { "$ref": "#/components/schemas/a.same" },
+                { "$ref": "#/components/schemas/b.wraps" }
+            ])
+        );
+        assert_eq!(schemas["b.wraps"]["items"], json!({ "$ref": "#/components/schemas/b.differs" }));
+        assert_eq!(schemas["a.same"]["items"], json!({ "$ref": "#/components/schemas/a.same" }));
+        assert!(unresolved_references(&bundled).is_empty());
+    }
+
+    #[test]
+    fn a_bundle_refuses_what_it_cannot_place() {
+        let files = two_files();
+        assert!(bundle(&openapi(&["c.schema.json#/properties/same"]), &files).unwrap_err().contains("not given"));
+        assert!(bundle(&openapi(&["a.schema.json#/properties/none"]), &files)
+            .unwrap_err()
+            .contains("points at nothing"));
+        assert!(bundle(&openapi(&["a.schema.json"]), &files).unwrap_err().contains("whole file"));
+        let mut taken = openapi(&["a.schema.json#/properties/same"]);
+        taken["components"]["schemas"]["a.same"] = json!({});
+        assert!(bundle(&taken, &files).unwrap_err().contains("would replace another definition"));
     }
 }
