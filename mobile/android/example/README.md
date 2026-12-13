@@ -1,8 +1,9 @@
 # Android example
 
 A small Android app that uses the Athletic Standard library. It is a starting point:
-copy it and change it. The [Android guide](../README.md) explains each part, with the
-same code.
+copy it and change it. The
+[Android guide](https://ath.fit/docs/developers/mobile/android/add-the-library) explains
+each part, with the same code.
 
 | File in `app/src/main/kotlin/ai/athleticstandard/example/` | What it does |
 |---|---|

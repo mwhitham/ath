@@ -1,0 +1,115 @@
+---
+title: "Sign in to a host from an iPhone app"
+sidebarTitle: "Sign in to a host"
+description: "Sign an athlete in to an ath-host server from an iPhone app through the system browser, then read and write their record on the host."
+keywords: ["AthleticStandardHost", "ath-host", "OAuth", "ASWebAuthenticationSession", "Keychain", "sign in", "HostClient", "iOS", "shared record", "coach"]
+---
+
+This guide signs a person in to a host from your iPhone app, then reads and adds records there. A host is a server that runs `ath-host` and keeps a copy of an athlete's record. The athlete can share it with a coach and use it from several devices. Sign-in happens in the system browser, and the app never sees the password.
+
+The host client is optional. An app that only uses a file on the phone does not need it. Signing in never uploads the phone's file, and the library does not keep a phone file and a host in step.
+
+## Before you start
+
+- The `AthleticStandard` package added to your app. See [Add the package](/developers/mobile/iphone/add-the-package).
+- A host running `ath-host`. See [Install and start ath-host](/developers/host/install-and-start).
+- A sign-in provider set up for the host, such as WorkOS. See [Sign in with WorkOS](/developers/host/sign-in-with-workos).
+- Your app registered with the sign-in provider as a public application, with its exact callback address, such as `org.example.athlete:/oauth/callback`. The provider gives you a client ID. See [Sign in from an app](/developers/host/sign-in-from-an-app).
+
+The host tells apps apart by client ID. If your iPhone and Android apps have different client IDs, they are two apps to the host. A coach grant names one client ID, so a coach who uses both apps needs a grant for each.
+
+## Steps
+
+<Steps>
+  <Step title="Add the host library">
+    In Xcode, open your project's **Package Dependencies**, and add the `AthleticStandardHost` product of the `ath` package to your app's target. Then add `import AthleticStandardHost` to the files that use it.
+
+    You do not need an `Info.plist` entry for the callback address. The sign-in sheet receives the callback itself.
+  </Step>
+  <Step title="Sign the person in">
+    `HostSignIn` signs in through `ASWebAuthenticationSession`, the system browser sheet, and keeps the tokens in the Keychain. It needs the host's address, your app's client ID, and its callback address.
+
+    {/* example: mobile/swift/Examples/AthleticStandardExample/HostConnection.swift#host-sign-in */}
+    ```swift HostConnection.swift
+    /// Sign in through the system browser, once. Later launches reuse the saved
+    /// session from the Keychain.
+    @MainActor
+    static func signIn(hostURL: URL, clientID: String, redirectURI: URL, anchor: @escaping () -> ASPresentationAnchor)
+        async throws -> HostClient
+    {
+        let configuration = HostSignInConfiguration(hostURL: hostURL, clientID: clientID, redirectURI: redirectURI)
+        let signIn = HostSignIn(configuration: configuration, store: KeychainTokenStore(configuration: configuration))
+        if try await !signIn.isSignedIn() {
+            try await signIn.signIn(browser: SystemBrowser(anchor: anchor))
+        }
+        return signIn.client()
+    }
+    ```
+
+    `anchor` returns the window that shows the sign-in sheet. The `HostClient` that `client()` returns gets a fresh token before each request, and renews it when it is about to expire.
+  </Step>
+  <Step title="Read and write the record on the host">
+    The host client takes the same record types as the file on the phone. The example reads the person's record, creates one if they have none, and adds a source.
+
+    {/* example: mobile/swift/Examples/AthleticStandardExample/HostConnection.swift#host-records */}
+    ```swift HostConnection.swift
+    /// Read the person's record on the host, and add a source to it.
+    static func addSource(_ host: HostClient) async throws -> String {
+        let athleteID: String
+        if let first = try await host.athletes().first {
+            athleteID = first.athleteID
+        } else {
+            athleteID = try await host.createAthlete(displayName: "Example athlete").athleteID
+        }
+        let count = try await host.records(athleteID: athleteID).count
+        let source = SourceData(sourceType: .manual, dataWriter: "Example app", dataRoute: "manual_entry")
+        // Keep `write` with the unsent edit. After a lost reply, send the same write
+        // again: the host answers with the first result and writes nothing new.
+        let write = try host.prepareRecordCreation(athleteID: athleteID, data: .source(source))
+        let saved = try await host.send(write)
+        return "\(count) records; saved \(saved.records.first?.recordID ?? "") at revision \(saved.databaseRevision)"
+    }
+    ```
+
+    A prepared write carries a key that makes it safe to send twice. If the network drops before the host answers, send the same write again. The host returns its first answer and writes nothing new.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+After the steps, `addSource` returns one line of text. It gives the number of records the host held before the write, the new source's record ID, and the database revision after the write. The values depend on the host. Call `addSource` again, and the number of records goes up by one.
+
+## Change records and sign out
+
+- `prepareCorrection(athleteID:record:data:)` corrects a record at the revision the person edited. If the record changed since, the host answers with the code `stale` and writes nothing. Keep the person's edit and show them both versions.
+- `signOut()` forgets the stored tokens. Files on the phone are not touched.
+- If your app already has its own session for this host, skip `HostSignIn`. Make a `HostClient` with a function that returns a current access token.
+
+## If your app is not a main app
+
+The app that creates a record is its first main app, and it has the whole record. Any other app the athlete signs in with sees only the [data categories](/reference/format/data-categories/index) the athlete approved for it. Until the athlete approves, `records(athleteID:)` and the other owner calls fail with the host code `appLimited`.
+
+- `requestAppAccess(athleteID:access:)` asks the athlete for categories. `checkAppPermissions(permissions:)` finds a request the host would refuse before you send it.
+- An approved app reads with `sharedRecordsJSON(athleteID:)` and writes with `prepareSharedRecordCreation`. A shared record leaves out every part the app may not see, so it can lack fields a full record needs. For that reason, the shared reads return the host's JSON rather than record types.
+
+A main app can do more. It can approve other apps, share with a coach by category, and run the yearly access review. It can also set up a guardian for a young athlete. [Ask for access](/developers/host/ask-for-access) explains the flow, and the [host client reference](/developers/api/phone#host-client) lists every call.
+
+## What can go wrong
+
+The host client throws `HostError` when the host answers with an error. Its `code` is the host's own code. A request that does not reach the host throws `URLError`.
+
+**`HostSignInError.cancelled`.** The person closed the sign-in sheet, or the provider refused. Nothing changed. Offer to sign in again.
+
+**`HostSignInError.callbackMismatch`.** The provider sent the person back to an address that is not the registered callback address. Check that `redirectURI` matches the address registered with the provider exactly.
+
+**`HostSignInError.signInRequired`.** Nobody is signed in, or the provider no longer accepts the saved sign-in. Call `signIn(browser:)` again.
+
+**`HostError` with the code `appLimited`.** Your app is not a main app for this record. Ask for access by category, as described above.
+
+**`HostError` with the code `stale`.** The record changed since the revision your write names. Nothing was written. Read the record again.
+
+## Next steps
+
+- [How apps use a host](/developers/host/how-apps-use-a-host)
+- [Run calculations](/developers/mobile/iphone/run-calculations) on records read from the host
+- [Host client reference](/developers/api/phone#host-client)

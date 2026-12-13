@@ -1,0 +1,129 @@
+---
+title: "Add the ATH library to an Android app"
+sidebarTitle: "Add the library"
+description: "Add the ATH.FIT Android library to an app with Gradle, keep its two 64-bit ABIs, then create the athlete's record file to check that it works."
+keywords: ["Android", "Gradle", "Maven Central", "Kotlin", "ai.athleticstandard", "install Android library", "abiFilters", "arm64-v8a", "Android SDK"]
+---
+
+This guide adds the ATH.FIT library to your Android app. When you finish, your app creates the athlete's record file, `athlete.ath.sqlite`, in its own storage. The record file is a SQLite database that holds one athlete's training and recovery data.
+
+It takes about 10 minutes. Gradle downloads the library from Maven Central already built, so you do not need Rust or the Android NDK.
+
+## Before you start
+
+- Android Studio, and JDK 17 or later for the build.
+- An app with `minSdk` 24 or higher. The library runs on Android 7.0 (API level 24) and later.
+- `mavenCentral()` in the `repositories` block of your project's `settings.gradle.kts`. New Android Studio projects have it.
+- An idea of what the library does and leaves out. See [What the phone library includes](/developers/mobile/what-the-phone-library-includes).
+
+## Steps
+
+<Steps>
+  <Step title="Add the dependency">
+    In your app module's `build.gradle.kts`, add the library to `dependencies`:
+
+    {/* names the version */}
+    ```kotlin build.gradle.kts
+    dependencies {
+        implementation("ai.athleticstandard:athleticstandard:3.2.1")
+    }
+    ```
+
+    Use version 3.2.1 or later. The Android library was first published at 3.2.1, so no version 3.2.0 exists to download.
+
+    The library brings JNA (Java Native Access), which the library's Kotlin code uses to call its native code. It also carries its own shrinker rules, so a release build with R8 needs no extra rule for it.
+  </Step>
+  <Step title="Keep only the library's two ABIs">
+    The library has native code for two ABIs, the processor types an Android app is built for: `arm64-v8a` and `x86_64`. JNA carries native code for more. In the same file, inside `android { defaultConfig { … } }`, keep only the library's two:
+
+    {/* example: mobile/android/example/app/build.gradle.kts#abi-filters */}
+    ```kotlin build.gradle.kts
+    // The library ships these two ABIs. JNA carries more, which the app leaves out.
+    ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
+    ```
+
+    `arm64-v8a` runs on current Android phones and on emulators on Apple silicon Macs. `x86_64` runs on emulators on Intel and AMD computers. With this filter, your app is not offered to 32-bit phones, where the library cannot load.
+
+    Sync the project with Gradle.
+  </Step>
+  <Step title="Open the athlete's file">
+    This function, from the example app, opens the athlete's file in a folder. It creates the file the first time.
+
+    {/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#open-file */}
+    ```kotlin Records.kt
+    /** Open the athlete's file in [folder], or create it the first time. */
+    fun openFile(folder: File): Database {
+        val file = File(folder, "athlete.ath.sqlite")
+        if (file.exists()) return Database.open(file.path, OpenDatabaseOptions())
+        return Database.create(file.path, CreateDatabaseOptions())
+    }
+    ```
+
+    Pass it `FileLocationAdvice.localFolder(context)`, a folder in your app's own storage that the library creates if needed. A file there opens in place. `Database`, `OpenDatabaseOptions`, and the other calls are in the package `ai.athleticstandard`.
+
+    Call it away from the main thread, for example with `withContext(Dispatchers.IO)`. A `Database` call reads and writes the file on the thread that calls it, so it would block your screen.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Call `info()` on the `Database` that `openFile` returned. It returns a `DatabaseInfo` with these values for a new file:
+
+- `databaseRevision` is `0uL`. The database revision counts every change to the file, and nothing has changed it yet.
+- `athleticstandardVersion` is `"3.2.0"`, the record format version.
+- `writable` is `true`.
+
+When your app is done with the file, call `closeDatabase()` to close the file, then `close()` to free the object's native memory. Each change is already in the file when the call that made it returns.
+
+<Note>
+  The library uses the MIT license. Keep its license notice in your app, such as on an open source licenses screen.
+</Note>
+
+## Update to a newer version
+
+Each release raises the version of the Android library, the Swift package, and the desktop `ath` together. To update, change the version in the `implementation` line. Read the [release notes](/reference/help/release-notes) first.
+
+A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#m) upgrades an older file to the new layout. The newer library refuses to open an older file until it is migrated, and throws `AthleticStandardException.MigrationRequired`. This function, from the example app, handles that:
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#open-outdated */}
+```kotlin Records.kt
+/**
+ * Open a file an older version wrote. The library refuses to open it until it is
+ * migrated, and migrates only after it makes a verified backup.
+ */
+fun openOlderFile(path: String, backupFolder: File): Database {
+    try {
+        return Database.open(path, OpenDatabaseOptions())
+    } catch (error: AthleticStandardException.MigrationRequired) {
+        // Show `error.preview.compatibilityEffect` and ask the person before going on.
+        val outdated = Database.open(path, OpenDatabaseOptions(allowOutdatedSchema = true))
+        val backup = File(backupFolder, "before-step-${error.preview.targetSqlSchemaVersion}.ath.sqlite")
+        outdated.migrate(backup.path)
+        outdated.closeDatabase()
+        return Database.open(path, OpenDatabaseOptions())
+    }
+}
+```
+
+The exception carries a `MigrationPreview`, which says what the migration will do. Show its `compatibilityEffect` to the person and ask them before you migrate. `migrate` makes a checked backup of the file first, and does not migrate without one.
+
+## What can go wrong
+
+**Gradle cannot find the library at version 3.2.0.** That version was never published for Android. Use 3.2.1 or later, and check that `mavenCentral()` is in your repositories.
+
+**The build says `minSdkVersion` cannot be smaller than version 24.** Your app supports Android versions older than 7.0. Raise `minSdk` to 24.
+
+**`UnsatisfiedLinkError` on a phone or emulator.** The device runs a 32-bit ABI, which the library does not support. Use a 64-bit emulator image, and keep the ABI filter from step 2.
+
+**`Refusing to replace existing database: …`.** `Database.create` found a file at that path. It never replaces a file. Open the file with `Database.open` instead.
+
+**`No database file at …`.** `Database.open` found no file at that path. Check the folder, or create the file with `Database.create`.
+
+**The app stops responding while the file opens.** The call ran on the main thread. Run `Database` calls on a background thread instead.
+
+## Next steps
+
+- [Read and write records](/developers/mobile/android/read-and-write-records)
+- [Run calculations](/developers/mobile/android/run-calculations)
+- [Open a file the person picks](/developers/mobile/android/open-a-file-the-person-picks)
+- Start a new app from the [example app](https://github.com/mwhitham/ath/tree/main/mobile/android/example), which runs every sample in these guides.

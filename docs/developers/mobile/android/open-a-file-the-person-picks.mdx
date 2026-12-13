@@ -1,0 +1,77 @@
+---
+title: "Open a record file the person picks on Android"
+sidebarTitle: "Open a file the person picks"
+description: "Open an ATH.FIT record file the person picks from Google Drive or another document provider, edit it safely through a private copy, and save it back."
+keywords: ["PickedDocument", "ACTION_OPEN_DOCUMENT", "Storage Access Framework", "Google Drive", "document provider", "content URI", "save back", "sync conflict"]
+---
+
+This guide opens a record file that the person picks with the system file picker, such as one on Google Drive. It then saves your app's changes back to that file. The library edits a private copy and saves only if nobody changed the file in the meantime, so a sync service cannot lose an edit.
+
+You need the library added. See [Add the library](/developers/mobile/android/add-the-library). The person might bring a file they made on a computer with the desktop `ath`, for example after a [Garmin import](/guides/add-data/import-garmin).
+
+## Choose where the file lives
+
+Recommend that the person keeps their working file in your app's own storage, and keep other locations available. Show a short note next to the file picker, such as:
+
+> We recommend keeping your working file on this device. Editing the same file on two devices through Google Drive can cause sync conflicts.
+
+The library's own suggested wording, `FileLocationAdvice.RECOMMENDATION`, names iCloud Drive in version 3.2.1, so write your own for Android.
+
+A file in your app's own storage, such as the folder `FileLocationAdvice.localFolder(context)` gives, opens in place with `Database.open`. It does not need `PickedDocument`.
+
+A file from another location needs more care. SQLite keeps recent changes in a separate log file next to the database. A sync service can replace the database file without its log, and lose those changes. So the library never edits a picked file in place.
+
+## Open a picked file and save it back
+
+Let the person pick a file with `ACTION_OPEN_DOCUMENT`. Then call `takePersistableUriPermission` on the returned content URI, so your app can still reach the file after a restart.
+
+`PickedDocument.open(context, uri)` copies the picked file into your app's storage and opens the copy. The library records a fingerprint of what it copied, a SHA-256 digest. `save()` replaces the picked file only if it still has that fingerprint.
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Documents.kt#picked-document */}
+```kotlin Documents.kt
+/**
+ * Add a reading to a file the person picked, then save it back. The library edits
+ * a private copy, and saves only if nobody changed the file meanwhile. Take a
+ * persistable permission for [uri] first.
+ */
+fun addReading(context: Context, uri: Uri, milliseconds: Double): String =
+    PickedDocument.open(context, uri).use { picked ->
+        val sourceId = Records.sourceId(picked.database, Records.strap)
+        Records.addReading(picked.database, sourceId, milliseconds, Clock.now())
+        try {
+            picked.save()
+            "Saved to $uri."
+        } catch (error: DocumentChangedElsewhereException) {
+            // Keep the person's edit: offer to save it as a new file instead.
+            "$uri changed on another device. Your reading is kept on this device."
+        }
+    }
+```
+
+`Records.sourceId` and `Records.addReading` are the example's own functions, from [Read and write records](/developers/mobile/android/read-and-write-records). `Clock.now()` is the example's helper for the current time as text, such as `2026-12-08T07:05:00.000Z`.
+
+Two separate facts matter to the person. An edit is safe on the phone as soon as the call that made it returns. The picked file has the edit only after `save()` succeeds. `hasUnsavedEdits()` says whether the picked file is behind the copy.
+
+## Save a copy, and keep edits across a restart
+
+- `saveCopy(target)` writes the edits to a new file and leaves the picked file alone. Use it with a file the person names through `ACTION_CREATE_DOCUMENT`.
+- `state` holds what your app needs to reopen the private copy, with its unsaved edits, after it restarts. Keep it with your app's settings, never inside an athlete's file. `PickedDocument.resume(context, state)` reopens the copy from it.
+- `close()` closes the copy and removes it. Unsaved edits are lost, so save first.
+
+## What can go wrong
+
+**`DocumentChangedElsewhereException`.** The picked file changed after your app copied it, for example on another device. `save()` did not replace it. The person's edits are still in the private copy. Offer to save them as a new file with `saveCopy(target)`, or open the picked file again.
+
+**`save()` throws another exception.** The document provider could not be written, for example because the device is offline. The edits stay in the private copy. Call `save()` again later.
+
+**`SecurityException` after the app restarts.** Your app no longer has permission to the content URI. Call `takePersistableUriPermission` when the person first picks the file.
+
+**`AthleticStandardException.MigrationRequired`.** An older version of ATH wrote the picked file. Ask the person to upgrade it with [`ath migrate`](/cli/migrate) on their computer, or follow [Update to a newer version](/developers/mobile/android/add-the-library#update-to-a-newer-version) for a file in your app's storage.
+
+**Photos and other attachment files are missing from the saved file.** A single-file save carries only the database, not attachment files. To move attachments, the person makes a complete package with [`ath export`](/cli/export) on a computer.
+
+## Next steps
+
+- [Read and write records](/developers/mobile/android/read-and-write-records)
+- [Run calculations](/developers/mobile/android/run-calculations)
+- [Phone library reference](/developers/api/phone#picked-documents)

@@ -1,0 +1,142 @@
+---
+title: "Run calculations in an Android app"
+sidebarTitle: "Run calculations"
+description: "Run ATH.FIT calculation skills and range calculations, such as an HRV change or a weekly summary, on a record file or on records in memory in Kotlin."
+keywords: ["Kotlin", "Android", "calculations", "hrv-change", "weekly summary", "baseline", "trend", "RecordSnapshot", "calculation skill", "ApplyResult", "CalculationReceipt"]
+---
+
+This guide runs ATH.FIT calculations from an Android app. Your app gets the same answers as the desktop `ath apply` and `ath calculate`, because the same Rust code runs them. Each answer names the method it used and every field it read, so your app can show where a number came from.
+
+You need records to calculate on. See [Read and write records](/developers/mobile/android/read-and-write-records). Run each calculation away from the main thread.
+
+## Run a calculation on one record
+
+`apply` runs one [calculation skill](/reference/skills/index) on one record. A calculation skill is a short text file that names one of the library's methods and its settings. The example runs the shipped `hrv-change` skill. It compares one heart rate variability (HRV) reading with the athlete's readings from the 28 days before it.
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Calculations.kt#apply */}
+```kotlin Calculations.kt
+/**
+ * How one reading compares with the athlete's recent readings, with the shipped
+ * `hrv-change` method. The answer names every field it read.
+ */
+fun hrvChange(database: Database, readingId: String): Double? {
+    val answer = database.apply(readingId, CalculationSkill.Shipped("hrv-change"))
+    return (answer.result as? OneRecordResult.QuantityChange)?.change
+}
+```
+
+The answer is an `ApplyResult`. `applyResultToJson` turns it into the JSON that [`ath apply --json`](/cli/apply) prints. On the demo record, which holds one HRV reading, the answer looks like this:
+
+```json
+{
+  "calculation": "hrv-change",
+  "operation": "earlier_window_change",
+  "record_id": "01890f3e-e7d3-7cc0-88c8-000000000007",
+  "fields_read": [
+    {
+      "field": "quantity",
+      "present": true,
+      "value": "hrv_rmssd"
+    },
+    {
+      "field": "value.standard_value",
+      "present": true
+    },
+    {
+      "field": "recorded_at",
+      "present": true
+    }
+  ],
+  "missing": [
+    "found 0 earlier days of hrv_rmssd in the 28 days before 2026-08-09, need 7"
+  ],
+  "result": null,
+  "exclusions": [
+    "other sources, record types, and quantities are not compared",
+    "readings after this one are excluded"
+  ]
+}
+```
+
+The `result` is empty because the method needs readings on at least 7 earlier days. In Kotlin, `result` is `null`, and `missing` says what was not found. Show `missing` to the person, so they know why there is no number. With enough readings, `result` holds the change.
+
+## Run a range calculation
+
+`calculate` runs one of the eight range calculations over many records: `SUMMARY`, `BASELINE`, `TREND`, `COVERAGE`, `COMPARE_SOURCES`, `CORRELATION`, `WORKOUT_DRIFT`, and `PROVIDER_PERIOD_SUMMARY`. `RangeRequest` takes the same options as [`ath calculate`](/cli/calculate). Each source keeps its own answer, because calculations never pool two sources.
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Calculations.kt#range */}
+```kotlin Calculations.kt
+/**
+ * The weekly mean of every reading, for each source. Weeks follow the time zone
+ * given here, never the phone's own setting.
+ */
+fun weeklyMeans(database: Database, timeZone: String): List<Pair<String, Double>> {
+    val request = RangeRequest(
+        operation = CalculationOperation.SUMMARY,
+        quantity = "hrv_rmssd",
+        recordKind = CalculationRecordKind.MEASUREMENT,
+        timeZone = timeZone,
+        group = CalculationGroup.WEEK,
+    )
+    val sources = (database.calculate(request).result as? CalculationResult.Summaries)?.v1 ?: return emptyList()
+    return sources.filterIsInstance<SourceSummary.Grouped>().flatMap { source ->
+        source.groups.map { it.period to it.summary.mean }
+    }
+}
+```
+
+Pass the athlete's time zone by its IANA name, such as `Europe/London`. The calculation never reads the phone's own time zone setting, so the same request gives the same answer on every device.
+
+## Calculate on records in memory
+
+The same calculations run on records your app holds in memory, such as records it read from a host. A `RecordSnapshotBuilder` collects them, and `finish()` gives a `RecordSnapshot`. A snapshot cannot change, so several threads can calculate on it at once. Both are native objects, so `use { }` frees them when the block ends.
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Calculations.kt#memory */}
+```kotlin Calculations.kt
+/**
+ * The same calculation on records the app holds, such as records read from a
+ * host. Give it the sources and the athlete profile too.
+ */
+fun weeklyMeans(records: List<CurrentRecord>, timeZone: String): CalculationReceipt {
+    val request = RangeRequest(
+        operation = CalculationOperation.SUMMARY,
+        quantity = "hrv_rmssd",
+        recordKind = CalculationRecordKind.MEASUREMENT,
+        timeZone = timeZone,
+        group = CalculationGroup.WEEK,
+    )
+    return RecordSnapshotBuilder().use { builder ->
+        builder.addRecords(records)
+        builder.finish().use { snapshot -> snapshot.calculate(request) }
+    }
+}
+```
+
+Add the source records and the athlete profile along with the readings. Some methods read them.
+
+## Change a calculation's settings
+
+- `shippedCalculationNames()` lists the shipped calculation skills. `shippedSkillText(name)` returns one skill's text.
+- To run a method with other settings, edit a copy of the text and pass it as `CalculationSkill.Text(text)`. For example, change `window_days: 28` to `window_days: 14` in the `hrv-change` text.
+- `applyWith(recordId, skill, parameters)` takes the options of `ath apply --set`, such as a threshold method's `operation` and `end_date`.
+- `calculationReceiptToJson` turns a range answer into the JSON that `ath calculate --json` prints.
+
+A new method is new code in the library itself. [Add a calculation skill](/project/contribute/add-a-calculation-skill) explains how.
+
+## What can go wrong
+
+**"reads device recordings and intensity references, which a record snapshot does not hold; run it on a database".** A snapshot holds no device recordings, such as second-by-second heart rate. So it refuses the methods that read them: `heart-rate-zones`, `power-zones`, `best-efforts`, `training-load-heart-rate`, `work-capacity-balance`, `plan-against-result`, and the threshold methods, such as `critical-power`. Run these on a `Database` instead.
+
+**`result` is `null`.** The method did not find what it needs. `missing` says what it looked for, such as too few earlier readings.
+
+**`AthleticStandardException.NotFound` with "no calculation skill named …".** No shipped skill has that name. Check the name against `shippedCalculationNames()`. A record ID that is not in the file also gives `NotFound`.
+
+## Next steps
+
+- [Calculation skills](/reference/skills/index), with what each one reads and returns
+- [Sign in to a host](/developers/mobile/android/sign-in-to-a-host), to calculate on records from a host
+- [Phone library reference](/developers/api/phone#calculations)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what devices measured. Talk to a doctor about any health concern.
+</Note>

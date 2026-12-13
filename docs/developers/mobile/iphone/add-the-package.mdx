@@ -1,0 +1,119 @@
+---
+title: "Add the ATH package to an iPhone app"
+sidebarTitle: "Add the package"
+description: "Add the ATH.FIT Swift package to an iPhone app with Xcode or Package.swift, then create the athlete's record file to check that it works."
+keywords: ["Swift Package Manager", "SPM", "Xcode", "iOS", "AthleticStandard", "install Swift package", "Package.swift", "iPhone SDK"]
+---
+
+This guide adds the ATH.FIT Swift package to your iPhone app. When you finish, your app creates the athlete's record file, `athlete.ath.sqlite`, in its own storage. The record file is a SQLite database that holds one athlete's training and recovery data.
+
+It takes about 10 minutes. Swift Package Manager downloads a library that is already built, so you do not need Rust or any other tool.
+
+## Before you start
+
+- Xcode 16 or later, which brings Swift 6.
+- An app project that targets iOS 17 or later. The package also runs on macOS 14 and later.
+- An idea of what the package does and leaves out. See [What the phone library includes](/developers/mobile/what-the-phone-library-includes).
+
+## Steps
+
+<Steps>
+  <Step title="Add the package">
+    In Xcode, choose **File > Add Package Dependencies**. Enter `https://github.com/mwhitham/ath`, set the version rule to **Up to Next Major Version** from `3.2.1`, and click **Add Package**.
+
+    When Xcode asks which products to add, add `AthleticStandard` to your app's target. Add `AthleticStandardHost` too only if your app will connect to a host, a server that keeps a copy of a record to share.
+
+    If your project has a `Package.swift` file instead, add the package there:
+
+    {/* names the version */}
+    ```swift Package.swift
+    dependencies: [.package(url: "https://github.com/mwhitham/ath", from: "3.2.1")],
+    targets: [
+        .target(name: "MyApp", dependencies: [.product(name: "AthleticStandard", package: "ath")]),
+    ],
+    ```
+
+    Swift Package Manager downloads the repository and the release's built library. It checks the library against the checksum in the release's `Package.swift`, so your app gets the same file that was tested.
+  </Step>
+  <Step title="Import the module">
+    Add `import AthleticStandard` at the top of each Swift file that uses the package. The record types and the library's calls are all in this one module.
+  </Step>
+  <Step title="Open the athlete's file">
+    This function, from the example app, opens the athlete's file in a folder. It creates the file the first time.
+
+    {/* example: mobile/swift/Examples/AthleticStandardExample/Records.swift#open-file */}
+    ```swift Records.swift
+    /// Open the athlete's file in `folder`, or create it the first time.
+    static func openFile(in folder: URL) throws -> Database {
+        let file = folder.appendingPathComponent("athlete.ath.sqlite")
+        if FileManager.default.fileExists(atPath: file.path) {
+            return try Database.open(path: file.path, options: OpenDatabaseOptions())
+        }
+        return try Database.create(path: file.path, options: CreateDatabaseOptions())
+    }
+    ```
+
+    Pass it `FileLocationAdvice.localFolder()`, a folder in your app's own storage that the library creates if needed. A file there opens in place.
+
+    Call it away from the main thread. A `Database` call reads and writes the file on the thread that calls it, so it would block your screen.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Call `info()` on the `Database` that `openFile` returned. It returns a `DatabaseInfo` with these values for a new file:
+
+- `databaseRevision` is `0`. The database revision counts every change to the file, and nothing has changed it yet.
+- `athleticstandardVersion` is `3.2.0`, the record format version.
+- `writable` is `true`.
+
+Call `close()` when your app is done with the file. Each change is already in the file when the call that made it returns.
+
+<Note>
+  The package uses the MIT license. Keep its license notice in your app, such as on an acknowledgements screen.
+</Note>
+
+## Update to a newer version
+
+Each release raises the version of the Swift package, the Android library, and the desktop `ath` together. To update, change the version in your project's **Package Dependencies** in Xcode. Read the [release notes](/reference/help/release-notes) first.
+
+A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#m) upgrades an older file to the new layout. The newer library refuses to open an older file until it is migrated, and throws `AthleticStandardError.MigrationRequired`. This function, from the example app, handles that:
+
+{/* example: mobile/swift/Examples/AthleticStandardExample/Records.swift#open-outdated */}
+```swift Records.swift
+/// Open a file an older version wrote. The library refuses to open it until it is
+/// migrated, and migrates only after it makes a verified backup.
+static func openOlderFile(at path: String, backupFolder: URL) throws -> Database {
+    do {
+        return try Database.open(path: path, options: OpenDatabaseOptions())
+    } catch AthleticStandardError.MigrationRequired(_, let preview) {
+        // Show `preview.compatibilityEffect` and ask the person before going on.
+        let outdated = try Database.open(path: path, options: OpenDatabaseOptions(allowOutdatedSchema: true))
+        let backup = backupFolder.appendingPathComponent("before-step-\(preview.targetSqlSchemaVersion).ath.sqlite")
+        _ = try outdated.migrate(backupPath: backup.path)
+        try outdated.close()
+        return try Database.open(path: path, options: OpenDatabaseOptions())
+    }
+}
+```
+
+The error carries a `MigrationPreview`, which says what the migration will do. Show its `compatibilityEffect` to the person and ask them before you migrate. `migrate(backupPath:)` makes a checked backup of the file first, and does not migrate without one.
+
+## What can go wrong
+
+**Xcode says the package needs iOS 17.0.** Your app targets an iOS version older than 17. Raise the app target's minimum deployment to iOS 17.
+
+**`No such module 'AthleticStandard'`.** The product is not added to the target that holds this file. In the target's **General** settings, add `AthleticStandard` under **Frameworks, Libraries, and Embedded Content**.
+
+**`Refusing to replace existing database: …`.** `Database.create` found a file at that path. It never replaces a file. Open the file with `Database.open` instead.
+
+**`No database file at …`.** `Database.open` found no file at that path. Check the folder, or create the file with `Database.create`.
+
+**The screen stops responding while the file opens.** The call ran on the main thread. Run `Database` calls on a background task instead.
+
+## Next steps
+
+- [Read and write records](/developers/mobile/iphone/read-and-write-records)
+- [Run calculations](/developers/mobile/iphone/run-calculations)
+- [Open a file the person picks](/developers/mobile/iphone/open-a-file-the-person-picks)
+- Start a new app from the [example app](https://github.com/mwhitham/ath/tree/main/mobile/swift/Examples/AthleticStandardExample), which runs every sample in these guides.
