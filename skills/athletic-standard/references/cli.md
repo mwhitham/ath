@@ -157,7 +157,7 @@ Options:
 
 Examples:
 
-  Answer three questions, then create your record:
+  Answer four questions, then create your record:
     $ ath init
 
   Skip the questions:
@@ -981,8 +981,8 @@ Examples:
   One row per day:
     $ ath series heart_rate
 
-  One month, from one device:
-    $ ath series hrv_beats --from 2026-08-01 --to 2026-08-31 --source whoop-1
+  One month, from one device (ath stats lists each source's ID):
+    $ ath series hrv_beats --from 2026-08-01 --to 2026-08-31 --source <source-id>
 
   Every reading, not a daily summary:
     $ ath series heart_rate --raw --from 2026-08-14 --to 2026-08-14

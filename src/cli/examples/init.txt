@@ -1,6 +1,6 @@
 Examples:
 
-  Answer three questions, then create your record:
+  Answer four questions, then create your record:
     $ ath init
 
   Skip the questions:

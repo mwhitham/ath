@@ -46,10 +46,10 @@ One row per day.
 ath series heart_rate
 ```
 
-One month, from one device.
+One month, from one device (ath stats lists each source's ID).
 
 ```bash
-ath series hrv_beats --from 2026-08-01 --to 2026-08-31 --source whoop-1
+ath series hrv_beats --from 2026-08-01 --to 2026-08-31 --source <source-id>
 ```
 
 Every reading, not a daily summary.
