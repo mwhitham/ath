@@ -1,0 +1,137 @@
+---
+title: "Log how you feel"
+description: "Use ath log to record soreness, energy, stress, mood, or a note in your ATH record, kept as your own report and apart from device data."
+keywords: ["ath log", "athlete report", "how I feel", "soreness", "energy", "stress", "mood", "wellness", "subjective", "readiness"]
+---
+
+This guide records how you feel, such as soreness, energy, stress, or mood, in your ATH.FIT record. ATH stores it as an [athlete report](/reference/help/glossary): a record of what you said, kept apart from what your devices measured.
+
+`ath log` shows you what it will write and asks before it writes anything. Each entry takes under a minute. The examples use the demo record, an invented athlete that comes with the ATH source code.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+
+## Steps
+
+<Steps>
+  <Step title="Open a terminal in your training folder">
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Type how you feel, with a rating">
+    Type `ath log`, a few words, and a rating such as `4/5`. You do not need quotation marks:
+
+    ```bash
+    ath log sore quads 4/5
+    ```
+
+    ATH shows the report it will write, then asks:
+
+    ```text
+    understood: soreness athlete report
+    records to write: 1
+      01a27120-9c45-77e9-a1cd-c35c4ae512e8  athlete_report
+        {
+          "report_type": "soreness",
+          "reported_at": "2026-12-13T20:38:12.292Z",
+          "input_reported_at": {
+            "timestamp_text": "2026-12-13T20:38:12.292Z",
+            "utc_offset_text": "Z",
+            "utc_offset_meaning": "documented_recording_offset",
+            "timestamp_basis": "source_instant"
+          },
+          "reported_via": "text",
+          "rating": 4,
+          "rating_scale": "1-5",
+          "note": "sore quads 4/5"
+        }
+    Write these records? [y] yes  [n] no
+    ```
+
+    The first line says what kind of report ATH made. Your exact words stay in `note`, and the rating is saved with its scale, here 1 to 5.
+  </Step>
+  <Step title="Confirm">
+    Type `y` and press Enter:
+
+    ```text
+    wrote 1 record at database revision 5
+      01a27120-9c45-77e9-a1cd-c35c4ae512e8  athlete_report
+    ```
+
+    The long code is the report's record ID. Yours will be different, and so will the time.
+  </Step>
+</Steps>
+
+## How ATH reads what you type
+
+ATH chooses the kind of report from the words before the rating. These are the real interpretations ATH prints:
+
+| You type | ATH makes |
+| --- | --- |
+| `ath log sore quads 4/5` | `soreness athlete report` |
+| `ath log energy 6/10` | `energy athlete report`, on a scale of 1 to 10 |
+| `ath log stress 4/5` | `stress athlete report` |
+| `ath log mood 3/5` | `mood athlete report` |
+| `ath log legs heavy 3/5` | `note athlete report`, with the rating |
+| `ath log slept badly, about 5 hours` | `athlete note`, with no rating |
+
+An injury or an illness, such as `left knee pain since Tuesday`, also becomes a report. ATH then asks a few questions about it. See [Answer follow-up questions](/guides/log/follow-up-questions).
+
+A number you measured yourself is different. `ath log resting heart rate 52 bpm`, in beats per minute, saves a measurement marked as entered by hand, not a report. ATH keeps it out of the normal values it works out for your devices.
+
+For heart rate variability, name the way it was measured: RMSSD or SDNN, the two common ways to measure it. For example, type `ath log RMSSD 61 ms`. ATH never mixes the two.
+
+To log a feeling from earlier, add `--at` and the time in UTC (Coordinated Universal Time), such as `--at 2026-12-08T06:45:00.000Z`.
+
+## Why a report cannot name a device
+
+ATH keeps what a device measured apart from what you report. This rule is called the two-tier wall. A measured record must name the device or app it came from, and an athlete report has no place to name one.
+
+So a feeling is never counted as a device reading, and it never changes the normal values ATH works out for your devices. A device reading is never mistaken for your own words either. If an agent tries to give a report a device, ATH refuses it and writes nothing:
+
+```text
+ath: structured log item 1 is invalid: data: Unrecognized key: "source_id"
+```
+
+Here `source_id` is the field that names a device. [How your record works](/start/how-it-works) explains more.
+
+## Check that it worked
+
+Run [`ath records list`](/cli/records) with the record type:
+
+```bash
+ath records list --type athlete_report
+```
+
+It lists your reports, with their kind in the summary column:
+
+```text
+record ID                             revision  type                         summary
+01a27120-9c45-77e9-a1cd-c35c4ae512e8         1  athlete_report               soreness
+```
+
+## What can go wrong
+
+**`ath: HRV is ambiguous. Say RMSSD or SDNN so the two statistics never share a baseline.`** You typed `HRV` with a number. Name the way your app measured it, such as `ath log RMSSD 61 ms`. If you are not sure, check the app's help pages.
+
+**`ath: body_weight must be logged in kg; 'lb' is not converted by plain-text log`.** Plain text takes each measurement in one unit only. Convert the number first, or ask your agent to log it in the structured form.
+
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** The command ran where it cannot ask you, such as in a script. Check the preview, then run the command again with `--yes`.
+
+**ATH made a note when you meant soreness.** Start with the word ATH looks for: `sore`, `energy`, `stress`, or `mood`. To fix a report you already wrote, see [Correct a record](/guides/fix/correct-a-record).
+
+## Next steps
+
+- [Answer follow-up questions](/guides/log/follow-up-questions)
+- [Log a workout or a result](/guides/log/workout-or-result)
+- [Use ATH with your AI agent](/guides/ai/set-up-your-agent), so your agent can log reports when you tell it how you feel.
+
+<Note>
+  ATH.FIT is not medical advice. It stores what you report and what your devices measured. Talk to a doctor about any health concern.
+</Note>

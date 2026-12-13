@@ -1,0 +1,87 @@
+---
+title: "Ways to add your data"
+sidebarTitle: "Ways to add data"
+description: "Compare the ways to add data to your ATH record, by importing a file, connecting a provider, or logging it yourself, and see which providers allow which."
+keywords: ["add data", "import", "connect", "sync", "log", "providers", "Strava", "Oura", "Garmin", "WHOOP", "Apple Health", "export file"]
+---
+
+You can add data to your ATH.FIT record in three ways: import an export file, connect a provider, or log it yourself. You can use more than one, such as a watch connection for workouts and `ath log` for benchmark results.
+
+Every way shows you a preview first. Nothing in your record changes until you confirm.
+
+## The three ways compared
+
+A [provider](/reference/help/glossary) is a company whose device or app records your data, such as Garmin, WHOOP, or Oura. An export file is a copy of your data that the provider lets you download.
+
+| Topic | Import a file | Connect a provider | Log it yourself |
+| --- | --- | --- | --- |
+| What you do | Download an export from the provider, then run [`ath import`](/cli/import). | Sign in once with [`ath connect`](/cli/connect), then run [`ath pull`](/cli/pull) to get new data. | Type it with [`ath log`](/cli/log), or let your AI agent write it. |
+| Best for | Years of history at once, and providers that do not allow a connection. | Staying up to date without downloading files. | Benchmark results, how you feel, and anything no device measured. |
+| What you need | The export file. | Your own developer app or key, which you register with the provider. | Nothing more. |
+| How you get new data | Make a fresh export and import it again. | Run `ath pull`, or turn on pulls on a schedule with [`ath sync`](/cli/sync). | Log each entry when it happens. |
+| What leaves your computer | Nothing. ATH reads the file on your computer. | Your computer asks the provider for your data, using your own sign-in. | Nothing. |
+
+If you import the same export twice, or pull the same days twice, ATH does not store those records again. A file import and a connection are two separate sources, even for one provider. If both cover the same days, those days appear once from each source.
+
+## Which providers allow which
+
+Each provider decides what it allows. The table shows what ATH can do with each one.
+
+| Provider | Import a file | Connect for new data |
+| --- | --- | --- |
+| [Apple Health](/guides/add-data/import-apple-health) | Yes: the export from the Health app | No. The data lives only on the iPhone. |
+| [Garmin](/guides/add-data/import-garmin) | Yes: activity files | Yes, with your own Garmin key. [Connect Garmin](/guides/connect/garmin) |
+| [WHOOP](/guides/add-data/import-whoop) | Yes: the export from the WHOOP app | Yes, with your own WHOOP developer app. [Connect WHOOP](/guides/connect/whoop) |
+| [Oura](/guides/add-data/import-oura) | Yes: the export from the Membership Hub | No. Oura's terms do not allow it. |
+| [Strava](/guides/add-data/import-strava) | Yes: the export of your whole account | No. Strava's terms do not allow it. |
+| Polar | No | Yes, with your own Polar developer app. [Connect Polar](/guides/connect/polar) |
+| Withings | No | Yes, with your own Withings developer app. [Connect Withings](/guides/connect/withings) |
+| Ultrahuman | No | Yes, with your own Ultrahuman developer app. [Connect Ultrahuman](/guides/connect/ultrahuman) |
+| Google Health, which replaced the Fitbit connection | No | Yes, with your own Google Cloud project. [Connect Google Health](/guides/connect/google-health) |
+| COROS and Suunto | Yes: [FIT files](/guides/add-data/import-gpx-and-fit) | No. They give no access to individuals. |
+| Health Connect and Samsung Health | No | No. The data lives only on the phone. |
+| Open Wearables and Junction | Yes: [JSON files, with a mapping file](/guides/add-data/import-other-apps) | No |
+
+A Garmin connection gets more than Garmin's activity files hold. It also reads daily summaries, sleep, stress, overnight heart rate variability, and Body Battery, Garmin's estimate of your energy. [Which providers sync](/reference/providers/sync) lists what each connection reads.
+
+## Why can't ATH connect to Strava or Oura?
+
+Both companies changed their developer terms in June 2026. Strava's agreement from 1 June 2026 bans using data from its connection with AI models, even when the athlete agrees. It also bans services that combine data from many sources.
+
+Oura's agreement from 8 June 2026 bans giving data from its connection to any AI model, even with the athlete's consent.
+
+ATH exists so that AI agents can read your record. So ATH does not connect to Strava or Oura, even if you agree to it.
+
+Both companies still let you download a copy of your own data as an export file. ATH reads that file on your computer, the same way it reads any other export.
+
+## Why you use your own developer app
+
+A connection signs in with a developer app or key that you register yourself. ATH saves it in your computer's password store and never prints it.
+
+Garmin calls its key a Personal API key. API is short for application programming interface, the way one program asks another for data. The other providers call theirs a developer app.
+
+ATH never uses one shared app for everyone. With a shared app, one company would hold every athlete's sign-in, and everyone would depend on that company's approval from the provider. With your own app, you read your own data with your own sign-in.
+
+[How connections work](/guides/connect/how-connections-work) walks through the steps.
+
+## How ATH keeps each source apart
+
+Whichever way your data comes in, ATH labels where it came from. An import or a connection writes measured records, and each one names the device or app that measured it.
+
+When you log a number yourself, ATH marks it as entered by hand. When you log how you feel, ATH stores it as your own report, which has no place to name a device.
+
+This rule is called the two-tier wall: what a device measured and what you report are never mixed. The normal values ATH works out for each device use only that device's readings. So a number you typed never changes them.
+
+[How your record works](/start/how-it-works) explains more.
+
+## Related pages
+
+- [Import an Apple Health export](/guides/add-data/import-apple-health)
+- [How connections work](/guides/connect/how-connections-work)
+- [Log a workout or a result](/guides/log/workout-or-result)
+- [What leaves your computer](/guides/privacy/what-leaves-your-computer)
+- [Which providers sync](/reference/providers/sync)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

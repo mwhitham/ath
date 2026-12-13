@@ -1,0 +1,185 @@
+---
+title: "Import a WHOOP export"
+sidebarTitle: "Import WHOOP"
+description: "Export your data from the WHOOP app and add it to your ATH record, after a preview that shows what ATH will add."
+keywords: ["WHOOP", "WHOOP export", "WHOOP data export", "WHOOP CSV", "physiological_cycles.csv", "recovery", "strain", "import WHOOP data"]
+---
+
+This guide copies the data from your WHOOP export into your ATH.FIT record. When you finish, your record holds your WHOOP recovery data, sleep, workouts, and journal answers, each one labeled as coming from WHOOP.
+
+ATH shows you what it will add before it writes anything. Nothing in your record changes until you confirm.
+
+The import takes a few minutes once you have the file. WHOOP can take up to a day to send it.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+- You have the WHOOP app on your phone, and the email address your WHOOP account uses.
+
+## Steps
+
+<Steps>
+  <Step title="Ask WHOOP for your data">
+    On your phone:
+
+    1. Open the WHOOP app.
+    2. Tap **More**. If you see a **Profile** icon instead, tap it, then tap the three bars at the top.
+    3. Tap **App Settings**, then **Data Export**. In some versions of the app, **Data Export** sits under **More** itself.
+    4. Check the email address. If the app asks for a date range, choose your whole history.
+    5. Tap **Create Export**. In some versions the button says **Export**.
+
+    WHOOP emails you a download link. It often arrives within minutes, but a full history can take up to 24 hours.
+
+    Download the file to your computer. This guide calls it `whoop-export.zip`; yours will have a different name.
+
+    <Warning>
+      The export holds your health data. Keep it somewhere private, and delete it once the import has worked.
+    </Warning>
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Preview the import">
+    Type `ath import`, then the path to the file:
+
+    ```bash
+    ath import ~/Downloads/whoop-export.zip
+    ```
+
+    You can also pass the unzipped folder. ATH reads the file and prints a preview. With the invented export used for this guide, it prints:
+
+    ```text
+    WHOOP export preview
+      destination revision: 1
+      new records:         26
+      matching records:    0
+      changed records:     0
+      conflicts:           0
+      skipped rows:        0
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    Your numbers will be different. Here is what each line means:
+
+    - **New records** are readings, sleeps, workouts, and journal answers that are not in your record yet.
+    - **Matching records** are already in your record, so ATH will not store them twice.
+    - **Changed records** are in your record, but the export now has a different value. ATH keeps the old value in the record's history.
+    - **Conflicts** stay at 0 for a WHOOP export. They come up only when you restore a complete backup.
+    - **Skipped rows** are rows or files ATH does not keep. Each one is listed with the reason.
+
+    The last line, `nothing written`, confirms that your record has not changed.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath import ~/Downloads/whoop-export.zip --yes
+    ```
+
+    ATH prints the preview again, then one line that says what it wrote:
+
+    ```text
+    imported WHOOP export: 26 new, 0 changed, 0 matching at database revision 2
+    ```
+
+    The database revision is a counter. It goes up by one each time your record changes.
+  </Step>
+</Steps>
+
+## What ATH keeps and what it leaves out
+
+The WHOOP export holds four CSV files. A CSV file, short for comma-separated values, is a table saved as plain text. ATH reads each one this way:
+
+| WHOOP file | What ATH keeps |
+| --- | --- |
+| `physiological_cycles.csv` | Heart rate variability, resting heart rate, breathing rate, skin temperature, and blood oxygen, each at the time you woke. WHOOP's recovery and day strain scores. |
+| `sleeps.csv` | Each sleep, with time asleep, time in bed, light, deep, REM (rapid eye movement), and awake time, and sleep efficiency. |
+| `workouts.csv` | Each workout, with the activity name, average and maximum heart rate, energy, and distance. WHOOP's strain score for the workout. |
+| `journal_entries.csv` | Your answers to WHOOP's journal questions, as your own reports. Answers about food and drink, such as alcohol or caffeine, become nutrition entries. |
+
+A few WHOOP words need explaining:
+
+- WHOOP groups your data into physiological cycles. A cycle runs from when you fall asleep one night to when you fall asleep the next. A cycle is not a calendar day, so ATH keeps each value's cycle with it.
+- Heart rate variability (HRV) is the small change in time between heartbeats. The export does not say how WHOOP measured it. WHOOP's own documents say it uses RMSSD, one common way to measure HRV, so ATH stores it as RMSSD.
+- Recovery and strain are scores WHOOP calculates its own way. ATH keeps them as WHOOP's scores, apart from the readings the strap measured.
+
+ATH does not keep some columns: the heart rate zone percentages for each workout, sleep performance, sleep need, sleep debt, and sleep consistency. The preview does not list these, because it counts skipped rows and files, not columns. Any other CSV file in the export shows as a skipped row named `unrecognized WHOOP file`.
+
+## Check that it worked
+
+Run [`ath stats`](/cli/stats) to see what your record now holds:
+
+```bash
+ath stats
+```
+
+The first part of the output counts your records by type, then lists where they came from:
+
+```text
+unnamed athlete · Athletic Standard 3.2.0
+database revision: 2
+
+current records: 35
+  athlete_profile: 1
+  athlete_report: 3
+  benchmark_definition: 7
+  nutrition_entry: 2
+  point_measurement: 10
+  provider_score: 6
+  sleep_session: 2
+  source: 2
+  workout_session: 2
+
+sources: 2
+  01a27121-dbf2-701f-b077-ab1340176efe: WHOOP via whoop_csv (export_file) — 20 records, 2026-08-09 → 2026-08-10
+  01a27121-dbcc-707c-85fb-425b7ed33460: ath via manual_entry (manual) — 0 records
+```
+
+This is a shortened copy. The long codes are record IDs, and yours will be different.
+
+WHOOP is listed with 20 records, not 26. The 3 athlete reports and 2 nutrition entries come from your journal answers. They are your own words, so ATH does not count them as WHOOP measurements.
+
+[How your record works](/start/how-it-works) explains why.
+
+## Import again later
+
+To add new data, make a fresh export in the WHOOP app and run the same two commands. Data already in your record shows as matching and is not stored twice:
+
+```text
+WHOOP export preview
+  destination revision: 2
+  new records:         0
+  matching records:    26
+  changed records:     0
+  conflicts:           0
+  skipped rows:        0
+nothing written; pass --yes after reviewing this preview
+```
+
+## What can go wrong
+
+**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+
+**`ath: … looks like WHOOP's older privacy-portal archive, which stores sleep in a different shape`.** You passed the archive from WHOOP's privacy request, which ATH does not read. Use the export from **Data Export** in the WHOOP app. It holds `physiological_cycles.csv`.
+
+**`skipped 1 — cycle rows with an unreadable timestamp`.** A row in the export has no time zone, so ATH cannot tell when it happened. ATH leaves that row out and never guesses the time. The rest of the export still imports.
+
+**The preview shows `changed records: 1` when nothing changed.** You imported the zip file one time and the unzipped folder another time. The changed record is the WHOOP source, which notes how the export was packed. Your readings are not affected.
+
+**`ath: warning: Sensitive athlete data path is readable by other local users`.** Other accounts on this computer can open your training folder. On a Mac or Linux, make the folder private to you with `chmod 700 ~/my-training`. The import still runs.
+
+## Next steps
+
+- [Connect WHOOP](/guides/connect/whoop) to get new data without making an export each time.
+- [See what's in your record](/guides/look/whats-in-your-record)
+- [Log how you feel](/guides/log/how-you-feel)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

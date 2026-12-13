@@ -1,0 +1,151 @@
+---
+title: "Import data from other apps with a mapping file"
+sidebarTitle: "Import other apps"
+description: "Import a JSON file from Open Wearables, Junction, or another app into your ATH record, using a mapping file that says where each field goes."
+keywords: ["mapping file", "ath import --mapping", "Open Wearables", "Junction", "JSON import", "other apps", "custom import"]
+---
+
+This guide imports a JSON file from another app into your ATH.FIT record. JSON is a text format that programs use to pass data to each other.
+
+ATH reads the file through a mapping file. A mapping file is a short text file that says where each field in the other app's file goes in your record.
+
+ATH comes with two mapping files:
+
+- **`open-wearables`**, for Open Wearables, a free, open-source server you run yourself. It collects data from many wearables.
+- **`junction`**, for Junction, a service that collects data from many wearables for apps. Its mapping file reads sleep only.
+
+ATH does not connect to either one. You save the data as a JSON file, then import it. As with every import, ATH shows a preview first, and nothing changes until you confirm.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+- You have a JSON file from Open Wearables or Junction. Whoever runs the server or app can save one for you, or your AI agent can.
+
+## Steps
+
+<Steps>
+  <Step title="Check the shape of the file">
+    The file must hold one JSON object. Inside it, sleep goes in a list named `sleep`, and workouts in a list named `workout`.
+
+    Open Wearables sends its data in pages. A page of readings over time, such as heart rate variability, can be imported as it is. For a page of sleep or workouts, put its `data` list under `sleep` or `workout`.
+
+    This guide uses an invented file called `open-wearables.json`.
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Preview the import">
+    Type `ath import`, the path to the file, then `--mapping` and the mapping file's name:
+
+    ```bash
+    ath import ~/Downloads/open-wearables.json --mapping open-wearables
+    ```
+
+    ATH reads the file and prints a preview. With the invented file, it prints:
+
+    ```text
+    open-wearables import
+    understood: avg_heart_rate_bpm, distance_meters, elevation_gain_meters, max_heart_rate_bpm, name, sleep_duration_seconds, stages.awake_minutes, stages.deep_minutes, stages.light_minutes, time_in_bed_seconds, type, type.garmin_body_battery, type.garmin_stress_level, type.heart_rate_recovery_one_minute, type.heart_rate_variability_rmssd, type.heart_rate_variability_sdnn, type.oxygen_saturation, type.respiratory_rate, type.resting_heart_rate, type.skin_temperature, type.vo2_max
+    kept under original names: calories_kcal, duration_seconds, efficiency_percent, hr_zones, intensity, is_nap, start_latitude, start_longitude, zone_offset
+    left out: workout ow-workout-manual: entry_source manual is a personal report
+    left out: timeseries garmin_stress_level 2026-08-09T06:14:00.000Z: window_seconds present without resolution: cannot confirm raw
+    left out: timeseries garmin_stress_level 2026-08-09T06:15:00.000Z: aggregate row, not a raw sample
+    left out: timeseries dietary_caffeine 2026-08-09T06:12:00.000Z: unmapped type dietary_caffeine
+    left out: timeseries workout_effort_score 2026-08-09T06:12:00.000Z: unmapped type workout_effort_score
+    left out: timeseries skin_temperature_deviation 2026-08-09T06:12:00.000Z: unmapped type skin_temperature_deviation
+    left out: timeseries heart_rate_variability_rmssd 2026-08-09T07:00:00.000Z: unit bpm does not match ms
+    outcome: 22 new, 0 changed, 0 unchanged
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    Here is what each line means:
+
+    - **understood** lists the fields the mapping file sent to ATH's own named fields.
+    - **kept under original names** lists fields the mapping file does not name. ATH still keeps them, under the name the file used.
+    - **left out** names each item ATH did not store, and why. Here, one workout was typed in by hand, so it is not a device measurement. Some readings were averages, or ATH could not tell that they were single readings. Some kinds of data have no line in the mapping file. One reading had the wrong unit.
+    - **outcome** counts the records that are new, changed, or already in your record.
+
+    The last line, `nothing written`, confirms that your record has not changed.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath import ~/Downloads/open-wearables.json --mapping open-wearables --yes
+    ```
+
+    ATH prints the preview again. The last two lines say what it wrote:
+
+    ```text
+    outcome: 22 new, 0 changed, 0 unchanged
+    records: 22. Pass --json to list their IDs.
+    ```
+  </Step>
+</Steps>
+
+For a Junction file, use `--mapping junction` in the same commands.
+
+## Use your own mapping file
+
+You can write a mapping file for another app that gives you JSON. It is a Markdown file, a plain text file with simple formatting, with one block of lines inside.
+
+Each line names a field in the other app's file, the field in your record, and the two units. This line from the `junction` mapping file sends Junction's resting heart rate to your record:
+
+```text
+hr_resting: resting_heart_rate bpm bpm
+```
+
+Save your file in the folder `.agents/mappings` inside your training folder, such as `.agents/mappings/my-app.md`. Then pass its name: `--mapping my-app`. You can also pass a path, such as `--mapping ./my-app.md`.
+
+[`ath init`](/cli/init) copies the two shipped mapping files into `.agents/mappings` when it installs the agent skills. You can start from one of them.
+
+ATH checks every mapping file before it reads anything. For example, it stops when a line sends a field named only `hrv` to RMSSD, one of two common ways to measure heart rate variability:
+
+```text
+ath: refusing to map hrv onto hrv_rmssd; the field does not name the statistic
+```
+
+The other way is SDNN. The two give different numbers, so ATH never mixes them. [Mapping files](/reference/format/mapping-files) lists every rule.
+
+## Check that it worked
+
+Run [`ath stats`](/cli/stats). The `sources` part lists each device the file named:
+
+```text
+sources: 5
+  01a27125-162f-7564-8935-4f308032ce34: apple via open_wearables (export_file) — 2 records, 2026-08-09 → 2026-08-09
+  01a27125-1630-7493-9c6e-d61471553ee9: apple via open_wearables (export_file) — 1 record, 2026-08-09 → 2026-08-09
+  01a27124-edc4-7796-9525-48d638b52558: ath via manual_entry (manual) — 0 records
+  01a27125-162e-74c7-8248-802bae9213b0: garmin via open_wearables (export_file) — 5 records, 2026-01-02 → 2026-08-09
+  01a27125-162d-730a-8c50-3a858c26586f: oura via open_wearables (export_file) — 10 records, 2026-08-09 → 2026-08-09
+```
+
+This is a shortened copy, and your IDs will be different. One file held data from an Oura ring, a Garmin watch, and two Apple devices. ATH keeps each device apart, so a reading always says which device measured it.
+
+## What can go wrong
+
+**A long merge preview that ends `nothing written; every unknown field and unrepresentable record must be resolved`.** You left out `--mapping`. Without it, ATH reads a JSON file as an ATH backup. Run the command again with `--mapping` and the mapping file's name.
+
+**`ath: no mapping file named openwearables`.** The name is wrong. The shipped names are `open-wearables` and `junction`.
+
+**`left out: sleep jn-sleep-1: missing start_time`.** You used the wrong mapping file for this file. Here, a Junction file was read with `--mapping open-wearables`. Use the mapping file for the app the data came from.
+
+**`left out: envelope is not a timeseries page: pass its data array under workout or sleep`.** You passed an Open Wearables page of sleep or workouts as it is. Put its `data` list under `sleep` or `workout`, as in the first step.
+
+**`ath: the input must be a JSON object`.** The file holds a list or a single value, not an object. Put the list under `sleep` or `workout` inside an object.
+
+## Next steps
+
+- [Mapping files](/reference/format/mapping-files), for every rule a mapping file can use.
+- [See what's in your record](/guides/look/whats-in-your-record)
+- [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit), if your app exports workout files.
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

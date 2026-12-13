@@ -1,0 +1,158 @@
+---
+title: "Import a Strava export"
+sidebarTitle: "Import Strava"
+description: "Download your whole Strava account as an export file and add your activities to your ATH record, after a preview of what ATH will add."
+keywords: ["Strava", "Strava export", "Strava bulk export", "Download your account", "activities.csv", "import Strava data"]
+---
+
+This guide adds the activities from your Strava account to your ATH.FIT record. When you finish, each activity is a workout in your record, with its route and heart rate where Strava kept the original file.
+
+ATH shows you what it will add before it writes anything. Nothing in your record changes until you confirm.
+
+The import takes a few minutes once you have the file. Strava can take a few hours to send it.
+
+ATH cannot connect to Strava to get new activities by itself. Strava's developer terms ban using its data with AI models, even when you agree, and ATH is built to be read by AI agents. [Ways to add your data](/guides/add-data/ways-to-add-data) explains more.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+- You can sign in to Strava on the web, and you can read the email address on your Strava account.
+
+## Steps
+
+<Steps>
+  <Step title="Ask Strava for your data">
+    Strava offers its export only on the website, not in the phone app. In a web browser:
+
+    1. Sign in to Strava.
+    2. Open the menu under your name in the top-right corner, and choose **Settings**.
+    3. Choose **My Account** on the left.
+    4. Under **Download your account**, choose **Get Started**.
+    5. On the next page, choose **Request download**.
+
+    Strava emails a download link to the address on your account. This may take a few hours.
+
+    Download the zip file to your computer. This guide calls it `export_12345678.zip`; yours will have a different name.
+
+    <Warning>
+      The export holds your activities, routes, and photos. Keep it somewhere private, and delete it once the import has worked.
+    </Warning>
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Preview the import">
+    Type `ath import`, then the path to the zip file:
+
+    ```bash
+    ath import ~/Downloads/export_12345678.zip
+    ```
+
+    You can also pass the unzipped folder. ATH reads the export and prints a preview. With the invented export used for this guide, it prints:
+
+    ```text
+    strava import
+    understood: activity_type, end_at, heart_rate_samples, name, route, start_at
+    kept under original names: Gear
+    left out: profile.csv: not a training or recovery file
+    left out: media/photo.jpg: not a training or recovery file
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    Here is what each line means:
+
+    - **understood** lists the parts of the export that ATH stored in its own named fields.
+    - **kept under original names** lists columns ATH has no place for yet. It still keeps them, under the name Strava used.
+    - **left out** names each file ATH did not read, and why. A real export holds many files that are not activities, such as your profile and photos, so expect many of these lines.
+
+    This preview does not count new and matching records. The last line, `nothing written`, confirms that your record has not changed.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath import ~/Downloads/export_12345678.zip --yes
+    ```
+
+    ATH prints one line that lists what it wrote, with the ID of each record:
+
+    ```text
+    imported strava: {"source":"strava","record_ids":["01a27123-9502-71e6-930f-cb755f344ca4","01a27123-9503-743e-83a2-3c28d9210758","01a27123-9502-71e6-930f-cb76fcfd349c"],"understood":["activity_type","end_at","heart_rate_samples","name","route","start_at"],"preserved":["Gear"],"left_out":["profile.csv: not a training or recovery file","media/photo.jpg: not a training or recovery file"]}
+    ```
+
+    Your IDs will be different.
+  </Step>
+</Steps>
+
+## What ATH keeps and what it leaves out
+
+The export holds a table called `activities.csv`, with one row for each activity, and a folder of the files you uploaded. A CSV file, short for comma-separated values, is a table saved as plain text.
+
+For each row, ATH saves a workout with its name, type, start, and length, and your description. Every other column, such as distance or gear, stays in the workout under the name Strava gave it.
+
+Then ATH reads the activity's own file, when the row names one:
+
+- **A FIT file**, including one compressed as `.fit.gz`: ATH reads every reading, lap, and total in it, as it does for a [Garmin file](/guides/add-data/import-garmin). FIT is the file format most watches record in.
+- **A GPX file**: ATH adds the heart rate and the route, which it stores as a series of positions. GPX is a common file format for GPS tracks.
+- **A TCX file, or a GPX file compressed as `.gpx.gz`**: ATH does not read these. The workout still comes in from `activities.csv`, without its route or heart rate. The preview does not list these files.
+
+ATH takes power totals only from the original FIT file, not from `activities.csv`. Strava can estimate power for a ride without a power meter, and the table does not say when it did.
+
+## Check that it worked
+
+Run [`ath stats`](/cli/stats) to see what your record now holds:
+
+```bash
+ath stats
+```
+
+With the invented export, it prints:
+
+```text
+unnamed athlete · Athletic Standard 3.2.0
+database revision: 2
+
+current records: 13
+  athlete_profile: 1
+  benchmark_definition: 7
+  device_recording: 1
+  source: 2
+  workout_session: 2
+
+sources: 2
+  01a27123-94d7-75f4-b09b-d5dd3d91f227: ath via manual_entry (manual) — 0 records
+  01a27123-9502-71e6-930f-cb7452b2153c: strava via strava_bulk (export_file) — 2 records, 2026-01-03 → 2026-01-05
+
+benchmarks defined: 7 · results recorded: 0
+predictions: 0 · grades: 0
+```
+
+The two activities became two workouts. The ride's GPX route became one device recording, a series of readings over time. The run's file was a TCX file, so it has no recording.
+
+To add new activities later, request a fresh export and run the same two commands. ATH finds the activities it already has by their Strava activity ID, and does not store them twice.
+
+## What can go wrong
+
+**`left out: activities/4004.fit.gz: named in activities.csv and not in the export`.** A row names a file that is not in the export. ATH still saves the workout from the row, without the file's readings.
+
+**`ath: could not read Activity Date 3 janv. 2026, 16:00:00`.** ATH reads dates written like `Jan 3, 2026, 4:00:00 PM`, or like `2026-01-03T16:00:00.000Z`. Your export writes them another way, so ATH stops and writes nothing.
+
+**`ath: … is a zip, but not one we recognize`.** The zip file holds no `activities.csv` and no activity files. Check that you downloaded the export from **Download your account**.
+
+**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+
+## Next steps
+
+- [Look at recordings and routes](/guides/look/recordings-and-routes)
+- [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit) for one activity at a time.
+- [See what's in your record](/guides/look/whats-in-your-record)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

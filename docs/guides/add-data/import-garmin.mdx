@@ -1,0 +1,159 @@
+---
+title: "Import Garmin activity files"
+sidebarTitle: "Import Garmin"
+description: "Download your workouts from Garmin Connect as FIT files, then add them to your ATH record with every reading the watch took."
+keywords: ["Garmin", "Garmin Connect", "Garmin export", "FIT file", "Export File", "Garmin account export", "import Garmin data"]
+---
+
+This guide adds your Garmin workouts to your ATH.FIT record from the files Garmin Connect gives you. When you finish, each workout has its sport, its laps, and every reading the watch took, such as heart rate and GPS position.
+
+ATH shows you what it will add before it writes anything. Nothing in your record changes until you confirm. Each file takes a minute or two.
+
+Activity files hold workouts only. To also get daily summaries, sleep, stress, overnight heart rate variability, and Body Battery, [connect Garmin](/guides/connect/garmin) with your own Garmin key. Body Battery is Garmin's estimate of your energy.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+- You can sign in to Garmin Connect on the web.
+
+## Steps
+
+<Steps>
+  <Step title="Download the activity from Garmin Connect">
+    In a web browser:
+
+    1. Sign in to Garmin Connect and open the activity.
+    2. Click the gear icon in the top-right corner.
+    3. Choose **Export File**.
+
+    Garmin Connect downloads a zip file that holds the original FIT file from your watch. FIT is the file format Garmin devices record in, and it keeps every reading. This guide calls the zip file `1234567890.zip`; yours has your activity's number.
+
+    The same menu offers **Export to GPX**. GPX is a common file format for GPS tracks, and it holds much less. Choose **Export File** when you can.
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Preview the import">
+    Type `ath import`, then the path to the zip file:
+
+    ```bash
+    ath import ~/Downloads/1234567890.zip
+    ```
+
+    You do not need to unzip it. ATH reads the file and prints a preview. With the invented file used for this guide, it prints:
+
+    ```text
+    garmin import
+    understood: heart_rate_samples, name, route
+    kept under original names: none
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    Here is what each line means:
+
+    - **understood** lists the parts of the file that ATH stored in its own named fields.
+    - **kept under original names** lists fields ATH has no place for yet. It still keeps them, under the name the file used.
+    - **left out** lines, when there are any, name what ATH did not store and why.
+
+    This preview does not count new and matching records. The last line, `nothing written`, confirms that your record has not changed.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath import ~/Downloads/1234567890.zip --yes
+    ```
+
+    ATH prints one line that lists what it wrote, with the ID of each record:
+
+    ```text
+    imported garmin: {"source":"garmin","record_ids":["01a27120-1bfd-71c1-ba36-ac23824e1bc4","01a27120-1bfd-71c1-ba36-ac246b913e62","01a27120-1bfe-76c6-af01-3d4495d14c9f"],"understood":["heart_rate_samples","name","route"],"preserved":[],"left_out":[]}
+    ```
+
+    The three record IDs are the workout and two recordings. Your IDs will be different.
+  </Step>
+</Steps>
+
+To get your whole history at once, ask Garmin for an account export. In your Garmin account on the web, find **Export Your Data** and request the export. Garmin emails a download link, usually within 48 hours, though it can take up to 30 days.
+
+Inside the account export, the original activity files sit in zip files in the folder `DI_CONNECT/DI-Connect-Uploaded-Files`. Import each of those zip files, not the whole export.
+
+## What ATH keeps and what it leaves out
+
+From each FIT file, ATH keeps:
+
+- **One workout for each session** in the file, with its sport, the watch's totals, and each lap. Where there is a machine, such as a treadmill, ATH keeps that too.
+- **One device recording for each kind of reading**: heart rate, GPS position, power, pedalling or step rate, speed, distance, altitude, and temperature. A device recording is a series of readings over time, such as one heart rate value each second.
+- **Kilometre splits and total climb**, worked out from the position and altitude readings. ATH uses them only where the watch did not record its own laps or climb.
+- **The heart rate and power zones the watch used**, saved again only when the watch's own values change.
+
+ATH leaves out beat-to-beat heart timing, running and cycling form readings, and fields that an app added without saying what they are. Each one is named in a **left out** line in the preview.
+
+Every workout is labeled with its source, `garmin`. That way a reading always says where it came from.
+
+## Check that it worked
+
+Run [`ath stats`](/cli/stats) to see what your record now holds:
+
+```bash
+ath stats
+```
+
+With the invented file, it prints:
+
+```text
+unnamed athlete · Athletic Standard 3.2.0
+database revision: 2
+
+current records: 13
+  athlete_profile: 1
+  benchmark_definition: 7
+  device_recording: 2
+  source: 2
+  workout_session: 1
+
+sources: 2
+  01a27120-1bb7-710f-b4f3-f1f14f83dc95: ath via manual_entry (manual) — 0 records
+  01a27120-1bfd-71c1-ba36-ac220f400b7e: garmin via garmin_account_export (export_file) — 1 record, 2026-08-09 → 2026-08-09
+
+benchmarks defined: 7 · results recorded: 0
+predictions: 0 · grades: 0
+```
+
+To list the recordings, run [`ath records list`](/cli/records) with `--type device_recording`:
+
+```text
+record ID                             revision  type                         summary
+01a27120-1bfd-71c1-ba36-ac246b913e62         1  device_recording             heart_rate from 2026-08-09T15:00:00.000Z, 1 readings
+01a27120-1bfe-76c6-af01-3d4495d14c9f         1  device_recording             position from 2026-08-09T15:00:10.000Z, 1 readings
+```
+
+A real workout has thousands of readings. [Look at recordings and routes](/guides/look/recordings-and-routes) shows how to read them.
+
+Import the same file again and ATH finds the same records. It prints the same record IDs, and the database revision stays at 2, because nothing new was written.
+
+## What can go wrong
+
+**`ath: activity is missing startTimeGMT`.** You passed a folder or zip file that holds JSON files other than activities, such as the whole Garmin account export. Import the activity files instead: the zip from **Export File**, or the zip files in `DI-Connect-Uploaded-Files`.
+
+**`ath: … does not look like an Apple Health, WHOOP, or Oura export`.** You passed a folder, and ATH found no FIT or GPX files directly inside it. ATH does not look in folders inside that folder. Move the files up one level, or put them in a zip file and import that.
+
+**`left out: 1234567890_ACTIVITY.fit: FIT header is not readable`.** The file is damaged or is not a FIT file. Download it again from Garmin Connect.
+
+**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+
+## Next steps
+
+- [Connect Garmin](/guides/connect/garmin) to get daily data and new workouts without downloading files.
+- [Look at recordings and routes](/guides/look/recordings-and-routes)
+- [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit) from other watches and apps.
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

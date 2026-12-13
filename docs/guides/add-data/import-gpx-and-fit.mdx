@@ -1,0 +1,143 @@
+---
+title: "Import GPX and FIT files"
+sidebarTitle: "Import GPX and FIT"
+description: "Add a workout file from a watch, bike computer, or app to your ATH record, with its route, heart rate, and other readings."
+keywords: ["GPX", "FIT", "FIT file", "GPX file", "COROS", "Suunto", "bike computer", "workout file", "activity file", "import a route"]
+---
+
+This guide adds a workout file to your ATH.FIT record. It works for GPX and FIT files from watches, bike computers, and apps, such as COROS, Suunto, or Strava. When you finish, the workout is in your record with its route, heart rate, and the other readings the file holds.
+
+ATH shows you what it will add before it writes anything. Nothing in your record changes until you confirm. Each file takes a minute or two.
+
+The two file types hold different amounts:
+
+- **FIT** is the file format most watches and bike computers record in. It keeps every reading the device took, the laps, and the device's totals.
+- **GPX**, short for GPS Exchange Format, is a common file for GPS tracks. It holds the route, with times, and often heart rate and altitude. It holds much less than a FIT file.
+
+Choose the FIT file when an app offers both.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+
+## Steps
+
+<Steps>
+  <Step title="Get the file from your app">
+    Many apps let you export one workout at a time:
+
+    | App | How to get the file |
+    | --- | --- |
+    | COROS app | Open the activity, tap the three dots in the top-right corner, choose **Export**, then choose the FIT file. |
+    | COROS Training Hub, on the web | Open **Activity List**, choose **Export Data**, and choose FIT. COROS emails you the files for your whole history. |
+    | Suunto app | Open the workout, tap the three-dot menu, and choose the FIT file. |
+    | Strava, on the web | Open the activity, open the menu with three dots, and choose **Export Original**. **Export GPX** gives a GPX file instead. |
+    | Garmin Connect | See [Import Garmin activity files](/guides/add-data/import-garmin). |
+
+    Move the file to your computer. This guide uses an invented GPX file called `morning-run.gpx`.
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Preview the import">
+    Type `ath import`, then the path to the file:
+
+    ```bash
+    ath import ~/Downloads/morning-run.gpx
+    ```
+
+    ATH reads the file and prints a preview. With the invented file, it prints:
+
+    ```text
+    garmin import
+    understood: altitude, end_at, heart_rate_samples, name, route, start_at
+    kept under original names: none
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    Here is what each line means:
+
+    - **understood** lists the parts of the file that ATH stored in its own named fields. Here that is the start and end, the name, heart rate, the route, and altitude.
+    - **kept under original names** lists fields ATH has no place for yet. It still keeps them, under the name the file used.
+    - **left out** lines, when there are any, name what ATH did not store and why.
+
+    The first line says `garmin import` for every GPX and FIT file. The next section explains why. The last line, `nothing written`, confirms that your record has not changed.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath import ~/Downloads/morning-run.gpx --yes
+    ```
+
+    ATH prints one line that lists what it wrote, with the ID of each record:
+
+    ```text
+    imported garmin: {"source":"garmin","record_ids":["01a27124-3c13-76ba-9234-c437a6632ae7","01a27124-3c13-76ba-9234-c4382d1bb05a","01a27124-3c13-76ba-9234-c439b500dfcc"],"understood":["altitude","end_at","heart_rate_samples","name","route","start_at"],"preserved":[],"left_out":[]}
+    ```
+
+    Your IDs will be different.
+  </Step>
+</Steps>
+
+To import many files at once, put them directly in one folder and pass the folder, such as `ath import ~/Downloads/workouts`. ATH does not look in folders inside that folder. You can also put the files in a zip file and pass that.
+
+## What ATH keeps and what it leaves out
+
+From a GPX file, ATH saves one workout. It keeps:
+
+- the track's name, or the file name when the track has none;
+- the heart rate, when the file has it;
+- the route, as a device recording of GPS positions. A device recording is a series of readings over time;
+- altitude and speed, each as its own device recording, when the file has them;
+- the kilometre splits and total climb, which ATH works out from the positions and altitude.
+
+A track point with no time is left out, and the preview counts it. From a FIT file, ATH keeps every reading, lap, and total, as described in [Import Garmin activity files](/guides/add-data/import-garmin).
+
+ATH reads every GPX and FIT file the way it reads Garmin's files. So the source in your record is named `garmin`, even for a file from another watch or app. Keep this in mind when you compare sources.
+
+## Check that it worked
+
+Run [`ath records list`](/cli/records) with `--type device_recording` to see the recordings:
+
+```bash
+ath records list --type device_recording
+```
+
+With the invented file, it prints:
+
+```text
+record ID                             revision  type                         summary
+01a27124-3c13-76ba-9234-c4382d1bb05a         1  device_recording             position from 2026-12-06T07:30:00.000Z, 8 readings
+01a27124-3c13-76ba-9234-c439b500dfcc         1  device_recording             altitude from 2026-12-06T07:30:00.000Z, 8 readings
+```
+
+The run became a route of 8 GPS positions and 8 altitude readings. [Look at recordings and routes](/guides/look/recordings-and-routes) shows how to read them.
+
+## What can go wrong
+
+**`ath: route-only.gpx has no timed track points; 2 had no time`.** The file is a planned route, not a recorded workout. Its points have no times, so ATH cannot place the workout. Export the recorded activity instead.
+
+**`ath: 2026-12-06T07:30:00 is not a UTC timestamp`.** The file gives times with no time zone, so ATH cannot tell when the workout happened. ATH never guesses the time zone, so it stops and writes nothing. Export the FIT file instead, if your app offers one.
+
+**`ath: run.tcx is not a supported export`.** TCX is another workout file format, and ATH does not read it. Export a FIT or GPX file instead.
+
+**`left out: broken.fit: FIT header is not readable`.** The file is damaged or is not a FIT file. Export it again from your app.
+
+**`ath: … does not look like an Apple Health, WHOOP, or Oura export`.** You passed a folder, and ATH found no GPX or FIT files directly inside it. Move the files up one level, or put them in a zip file and import that.
+
+## Next steps
+
+- [Look at recordings and routes](/guides/look/recordings-and-routes)
+- [Link a result to its session](/guides/log/link-a-result), when the workout was a benchmark.
+- [See what's in your record](/guides/look/whats-in-your-record)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>
