@@ -102,6 +102,13 @@ publishing {
                         url.set("https://github.com/mwhitham/ath/blob/main/LICENSE")
                     }
                 }
+                developers {
+                    developer {
+                        id.set("mwhitham")
+                        name.set("ATH.FIT contributors")
+                        url.set("https://github.com/mwhitham")
+                    }
+                }
                 scm {
                     url.set("https://github.com/mwhitham/ath")
                     connection.set("scm:git:https://github.com/mwhitham/ath.git")
