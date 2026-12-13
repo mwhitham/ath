@@ -1,0 +1,165 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "ATH.FIT",
+  "description": "ATH.FIT keeps an athlete's training and recovery data in one open file. Use it with your AI agent, or build fitness apps on it.",
+  "colors": {
+    "primary": "#C42B28"
+  },
+  "seo": {
+    "metatags": {
+      "canonical": "https://ath.fit/docs"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/mwhitham/ath"
+      }
+    ]
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Get started",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "index"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Athlete guides",
+        "groups": [
+          {
+            "group": "Add your data",
+            "pages": [
+              "guides/add-data/import-apple-health"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Run a host",
+        "groups": [
+          {
+            "group": "Run a host",
+            "pages": [
+              "hosting"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "Command line",
+            "pages": [
+              "cli/index",
+              {
+                "group": "Set up",
+                "pages": [
+                  "cli/init",
+                  "cli/skill",
+                  "cli/migrate",
+                  "cli/repair",
+                  "cli/key",
+                  "cli/models"
+                ]
+              },
+              {
+                "group": "Get your data in",
+                "pages": [
+                  "cli/import",
+                  "cli/conflicts",
+                  "cli/export",
+                  "cli/host",
+                  "cli/log",
+                  "cli/link",
+                  "cli/correct",
+                  "cli/delete",
+                  "cli/erase",
+                  "cli/connect",
+                  "cli/disconnect",
+                  "cli/pull",
+                  "cli/sync"
+                ]
+              },
+              {
+                "group": "Read your data",
+                "pages": [
+                  "cli/check",
+                  "cli/apply",
+                  "cli/calculate",
+                  "cli/series",
+                  "cli/recordings",
+                  "cli/stats",
+                  "cli/records",
+                  "cli/lookup"
+                ]
+              },
+              {
+                "group": "Predict and grade",
+                "pages": [
+                  "cli/predict",
+                  "cli/backtest",
+                  "cli/share",
+                  "cli/grade"
+                ]
+              }
+            ]
+          },
+          {
+            "group": "Record format",
+            "pages": [
+              "what-goes-in-the-record",
+              "data-categories"
+            ]
+          },
+          {
+            "group": "Providers and skills",
+            "pages": [
+              "sync",
+              "skills"
+            ]
+          },
+          {
+            "group": "Upgrade guides",
+            "pages": [
+              "upgrading-to-3-2-0",
+              "upgrading-to-3-0-0",
+              "upgrading-to-2-1-2",
+              "upgrading-to-2-1-1"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Project",
+        "groups": [
+          {
+            "group": "Research",
+            "pages": [
+              "connections",
+              "architecture"
+            ]
+          },
+          {
+            "group": "Contribute",
+            "pages": [
+              "project/contribute/writing-docs",
+              "contributing-a-calculation",
+              "coaching-skill-standard",
+              "publishing-skills"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,173 @@
+---
+title: "Import an Apple Health export"
+sidebarTitle: "Import Apple Health"
+description: "Export your data from the Health app on an iPhone, then add it to your ATH record. ATH shows what it will add before it writes anything."
+keywords: ["Apple Health", "Apple Watch", "iPhone health data", "HealthKit", "export.zip", "import health data"]
+---
+
+This guide copies the data in the Health app on your iPhone into your ATH.FIT record. When you finish, your record holds your workouts, heart rate, sleep, and other readings, each one labeled with the device that measured it.
+
+ATH shows you what it will add before it writes anything. Nothing in your record changes until you confirm. Most people finish in about 10 minutes, plus the time the iPhone takes to make the export.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/set-up/install).
+- You have a record in the folder you work in. See [Create your record](/guides/set-up/create-record).
+- You have an iPhone with the Health app, and a way to move a file to your computer, such as AirDrop, iCloud Drive, or a cable.
+
+## Steps
+
+<Steps>
+  <Step title="Export your data from the Health app">
+    On your iPhone:
+
+    1. Open the Health app.
+    2. Tap your picture or initials in the top-right corner.
+    3. Scroll to the bottom and tap **Export All Health Data**, then tap **Export**.
+    4. Wait while the iPhone makes a file called `export.zip`. With years of data, this can take several minutes.
+    5. Send `export.zip` to your computer. AirDrop on a Mac puts it in your Downloads folder.
+
+    <Warning>
+      `export.zip` holds all of your health data. Keep it somewhere private, and delete it once the import has worked.
+    </Warning>
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    A terminal is the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
+
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Preview the import">
+    Type `ath import`, then the path to the file:
+
+    ```bash
+    ath import ~/Downloads/export.zip
+    ```
+
+    ATH reads the file and prints a preview. With the invented export used for this guide, it prints:
+
+    ```text
+    Apple Health export preview
+      destination revision: 1
+      new records:         165
+      matching records:    0
+      changed records:     0
+      conflicts:           0
+      skipped rows:        7
+        skipped 1 — clinical records (out of scope)
+        skipped 1 — ECG recordings not in sinus rhythm, where variability does not describe recovery (example: ecg_2026-08-07.csv: classified "Atrial Fibrillation", where beat-to-beat variation does not describe recovery)
+        skipped 1 — HRV beat windows too short or sparse for RMSSD
+        skipped 1 — series samples in a unit we do not recognize (example: RunningPower in "horsepower")
+        skipped 1 — unmapped HealthKit type: AtrialFibrillationBurden
+        skipped 1 — unmapped HealthKit type: DietaryCaffeine
+        skipped 1 — unmapped HealthKit type: HeadphoneAudioExposure
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    Your numbers will be different. Here is what each line means:
+
+    - **New records** are readings and workouts that are not in your record yet.
+    - **Matching records** are already in your record, so ATH will not store them twice.
+    - **Changed records** are in your record, but the export now has a different value. ATH keeps the old value in the record's history.
+    - **Conflicts** stay at 0 for an Apple Health export. They come up only when you restore a complete backup.
+    - **Skipped rows** are data ATH does not keep. Each line gives the reason.
+
+    The reasons use a few Apple and health words:
+
+    - HealthKit is Apple's name for the health data store on the iPhone. An "unmapped HealthKit type" is a kind of Apple data that ATH has no place for.
+    - An ECG, or electrocardiogram, is the heart-rhythm recording an Apple Watch can take. ATH skips an ECG whose rhythm is not sinus rhythm, the normal rhythm. With an irregular rhythm, the gaps between beats say nothing about how well you have recovered.
+    - Heart rate variability (HRV) is the small change in time between heartbeats. RMSSD is one way to measure it. ATH skips a set of beats too short to measure it fairly.
+
+    The last line, `nothing written`, confirms that your record has not changed.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath import ~/Downloads/export.zip --yes
+    ```
+
+    ATH prints the preview again, then one line that says what it wrote:
+
+    ```text
+    imported Apple Health export: 165 new, 0 changed, 0 matching at database revision 2
+    ```
+
+    The database revision is a counter. It goes up by one each time your record changes, so you can tell one version of your record from the next.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath stats` to see what your record now holds:
+
+```bash
+ath stats
+```
+
+The first part of the output counts your records by type, then lists where they came from:
+
+```text
+unnamed athlete · Athletic Standard 3.2.0
+database revision: 2
+
+current records: 174
+  athlete_profile: 1
+  benchmark_definition: 7
+  measurement_sample: 131
+  point_measurement: 15
+  provider_summary: 6
+  sleep_session: 2
+  source: 9
+  source_device: 1
+  workout_session: 2
+
+sources: 9
+  01a2709b-bb7d-7019-adab-270397b03fdf: Apple Health via apple_health (export_file) — 6 records
+  01a2709b-bb7a-755c-beed-695eb91ad578: Apple Watch via apple_health (export_file) — 100 records, 2026-08-09 → 2026-08-10
+  01a2709b-bb7c-730b-9b67-1974c433ef85: Oura via apple_health (export_file) — 3 records, 2026-08-09 → 2026-08-10
+  01a2709b-bb7c-730b-9b67-196ec612860a: Withings via apple_health (export_file) — 3 records, 2026-08-09 → 2026-08-09
+```
+
+This is a shortened copy. The long codes are record IDs, and yours will be different.
+
+Each device is its own source. Apple Health also stores data from other apps, such as Oura or a Withings scale. ATH keeps each of those apart, so a reading always says which device measured it. [How your record works](/start/how-it-works) explains why.
+
+## Import again later
+
+To add new data, make a fresh export on your iPhone and run the same two commands. Readings that are already in your record show as matching and are not stored twice. Only new and changed readings are written.
+
+```text
+Apple Health export preview
+  destination revision: 2
+  new records:         0
+  matching records:    165
+  changed records:     0
+  conflicts:           0
+```
+
+## What can go wrong
+
+**`ath: no athlete.ath.sqlite in … — run ath init to create one, or pass --file`.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+
+**`ath: notes.txt is not a supported export`.** The message names the file you passed, and that file is not an Apple Health export. Check that you chose the `export.zip` file from the Health app. If you already unzipped it, you can pass the `apple_health_export` folder, or the `export.xml` file inside it, instead.
+
+**`ath: no such file or directory`.** The path to the file is wrong. On a Mac, type `ath import ` with a space at the end, then drag the file from Finder into the Terminal window. The full path appears for you.
+
+**`ath: warning: Sensitive athlete data path is readable by other local users`.** Other accounts on this computer can open your training folder. On a Mac or Linux, make the folder private to you with `chmod 700 ~/my-training`. The import still runs.
+
+**The iPhone takes a long time to make the export.** This is normal with years of data. Keep the Health app open until the share sheet appears.
+
+## Next steps
+
+- [See what's in your record](/guides/look/whats-in-your-record)
+- [Read daily summaries and samples](/guides/look/daily-summaries)
+- [Use ATH with your AI agent](/start/ai-agents)
+- Add data from another source: [WHOOP](/guides/add-data/import-whoop), [Oura](/guides/add-data/import-oura), or [Garmin](/guides/add-data/import-garmin)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

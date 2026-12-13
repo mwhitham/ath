@@ -1,0 +1,66 @@
+---
+title: "ATH.FIT documentation"
+sidebarTitle: "Welcome"
+description: "ATH.FIT keeps an athlete's training and recovery data in one open file. Use it with your AI agent, or build fitness apps on it."
+keywords: ["ATH", "ATH.FIT", "Athletic Standard", "training log", "training data", "fitness data format", "workout data", "recovery data", "health data export"]
+---
+
+ATH.FIT keeps your training and recovery history in one file that you own. Your workouts, benchmark results, sleep, and device readings sit together, and each one says where it came from. It is free and open source, and you do not need an account to use it.
+
+Start with the path that fits you. Many people use both.
+
+<CardGroup cols={2}>
+  <Card title="Keep your own training record" icon="person-running" href="/start/quickstart">
+    Bring in your data from Apple Health, Garmin, WHOOP, Oura, Strava, and more. Log your workouts and results. Then ask your AI agent what your training shows.
+  </Card>
+  <Card title="Build on ATH" icon="code" href="/start/quickstart-app">
+    Read and write ATH records from JavaScript, an iPhone app, an Android app, or a shared host. The record checks and the calculations come built in.
+  </Card>
+</CardGroup>
+
+## What ATH.FIT does
+
+Training data is spread across devices and apps. Your watch records a 23-minute session. You remember that the Fran inside it took 5:00. Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and pull-ups. A sleep tracker holds the night before.
+
+ATH brings those pieces into one record, called your ATH record:
+
+- **It keeps what a device measured apart from what you report.** A heart rate reading always names the device that measured it. A note about how you felt is marked as yours. The two never mix.
+- **It keeps history.** When a value changes, the old value stays in the record's history.
+- **It lives where you choose.** The record is a file on your computer. You can also share it with a coach through a host, a server that keeps a copy.
+- **It works with any AI agent.** Your agent reads the record through the `ath` command and the skills that come with it.
+
+ATH is not an app, not a coach, and not medical advice. It stores and calculates. You, your coach, and your agent decide what the numbers mean. [What ATH.FIT is](/start/what-is-ath) says more.
+
+## Find your way around
+
+<CardGroup cols={3}>
+  <Card title="Athlete guides" icon="list-check" href="/guides/add-data/ways-to-add-data">
+    Step-by-step help for every task with the `ath` command.
+  </Card>
+  <Card title="Build apps" icon="mobile" href="/build/ways-to-build">
+    Use ATH in Node, in the browser, on iPhone and Android, or through a host.
+  </Card>
+  <Card title="Run a host" icon="server" href="/host/what-ath-host-does">
+    Set up `ath-host` to share records with coaches and apps.
+  </Card>
+  <Card title="Command reference" icon="terminal" href="/cli">
+    Every `ath` command, with its options and examples.
+  </Card>
+  <Card title="Record format" icon="file-lines" href="/reference/format/overview">
+    Every record type and field in an ATH record.
+  </Card>
+  <Card title="Common questions" icon="circle-question" href="/start/faq">
+    Short answers about privacy, devices, and cost.
+  </Card>
+</CardGroup>
+
+## For AI agents
+
+These docs are available in forms that AI tools can read directly:
+
+- [`https://ath.fit/docs/llms.txt`](https://ath.fit/docs/llms.txt) lists every page with a one-line summary.
+- [`https://ath.fit/docs/llms-full.txt`](https://ath.fit/docs/llms-full.txt) holds every page in one file.
+- Add `.md` to the end of any page's address to get that page as plain Markdown.
+- `https://ath.fit/docs/mcp` is an MCP server for these docs. MCP, the Model Context Protocol, is a standard way for AI tools to search a site. Add the address to your agent's MCP settings.
+
+To set up ATH itself for your agent, see [Use ATH with your AI agent](/start/ai-agents).
