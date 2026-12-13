@@ -1,0 +1,89 @@
+---
+title: "Disconnect a provider"
+sidebarTitle: "Disconnect"
+description: "Stop ATH.FIT from reading a provider: cancel the sign-in, delete it from your computer, and switch off its scheduled pulls with ath disconnect."
+keywords: ["ath disconnect", "disconnect provider", "revoke access", "remove connection", "stop sync", "delete Garmin key", "remove app access"]
+---
+
+This guide stops ATH.FIT from reading a provider. [`ath disconnect`](/cli/disconnect) cancels your sign-in at the provider where it can, deletes your sign-in details from this computer, and switches off the provider's scheduled pulls.
+
+The records you already pulled stay in your record. Disconnecting takes a minute, and you can connect again later.
+
+## Before you start
+
+- ATH is installed, and you connected the provider on this computer. See [How connections work](/guides/connect/how-connections-work).
+- You have a terminal open. On a Mac, open the Terminal app. On Windows, open PowerShell. Any folder works, because your sign-in details belong to the computer, not to one record.
+
+## Steps
+
+<Steps>
+  <Step title="Disconnect the provider">
+    Type `ath disconnect`, then the provider's name. The names are `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, and `google`. This example uses Polar:
+
+    ```bash
+    ath disconnect polar
+    ```
+
+    For Polar, ATH cancels your sign-in at Polar, then deletes it here:
+
+    ```text
+    cancelled the Polar login at Polar.
+    deleted the Polar login from the password store. Records already pulled stay.
+    ```
+
+    ATH can cancel the sign-in itself at Polar, WHOOP, Ultrahuman, and Google Health. Garmin and Withings give apps no way to do that.
+
+    For Garmin and Withings, ATH deletes the sign-in here and tells you to finish at the provider. With a Withings scheduled pull switched on, it prints:
+
+    ```text
+    Withings gives no way for an app to cancel a login. Remove it in your Withings account settings.
+    deleted the Withings login from the password store. Records already pulled stay.
+    switched off 1 scheduled pull(s) of Withings.
+    ```
+  </Step>
+  <Step title="Finish at Garmin or Withings">
+    Skip this step for Polar, WHOOP, Ultrahuman, and Google Health.
+
+    - **Garmin:** sign in at [connect.garmin.com](https://connect.garmin.com) and open the Personal API Key page in your account settings. Delete your key. Garmin then stops the key and every sign-in made with it.
+    - **Withings:** open your Withings account settings, find your app in the list of apps that can read your data, and remove it.
+  </Step>
+  <Step title="Delete your developer app, if you will not connect again">
+    This step is optional. Your developer app can read nothing on its own, but you can delete it to tidy up. Open the developer site where you made it, find the app, and delete it.
+
+    Keep the app if you might connect again. Then you can reuse its client ID and client secret.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath connect status`. The provider's line says `not connected`:
+
+```text
+garmin      not connected
+polar       not connected
+whoop       not connected
+withings    not connected
+ultrahuman  not connected
+google      not connected
+No key, token, or secret is printed.
+```
+
+Then run `ath sync status`. If you had no other scheduled pulls, it prints:
+
+```text
+No scheduled pulls. They stay off until you run ath sync on <provider>.
+```
+
+## What can go wrong
+
+**`the login was not cancelled at Polar (…). Remove it in your Polar account settings.`** ATH could not reach the provider, for example because the computer was offline. It still deleted the sign-in here. Remove your app's access in the provider's account settings, or connect and disconnect again later.
+
+**`ath: strava is not a provider ath connects to. Name one of garmin, polar, whoop, withings, ultrahuman, or google, or see ath connect list`.** ATH never connects to that provider, so there is nothing to disconnect. Files you imported from it stay in your record.
+
+**You want the pulled records gone, too.** Disconnecting keeps them. To remove records, see [Erase a record](/guides/fix/erase-a-record). Erasing removes data for good, so read that guide first.
+
+## Next steps
+
+- [Erase a record](/guides/fix/erase-a-record), if you want pulled data removed.
+- Connect again later: [Garmin](/guides/connect/garmin), [Polar](/guides/connect/polar), [WHOOP](/guides/connect/whoop), [Withings](/guides/connect/withings), [Ultrahuman](/guides/connect/ultrahuman), or [Google Health](/guides/connect/google-health).
+- [Where your data lives](/guides/privacy/where-your-data-lives).

@@ -1,0 +1,160 @@
+---
+title: "Connect Polar"
+description: "Register your own Polar AccessLink app, connect it with ath connect polar, and pull your Polar exercises, sleep, and Nightly Recharge into your ATH.FIT record."
+keywords: ["Polar", "Polar Flow", "Polar AccessLink", "AccessLink client", "Polar sync", "ath connect polar", "ath pull polar", "Nightly Recharge", "cardio load"]
+---
+
+This guide connects Polar to your ATH.FIT record through Polar AccessLink, Polar's service for apps, using your own app. When you finish, [`ath pull polar`](/cli/pull) reads your exercises, sleep, Nightly Recharge, daily activity, cardio load, and the settings in your Polar account.
+
+Exercises come with heart rate samples, heart rate zones, and routes. The settings include your maximum heart rate, thresholds, weight, and VO2max, an estimate of the most oxygen your body can use.
+
+Nightly Recharge is Polar's overnight recovery check. It includes your heart rate variability (HRV), the small change in time from one heartbeat to the next.
+
+Polar keeps only recent data for apps: 30 days of exercises and 28 days of sleep. Polar also gives an app only the exercises you upload after you connect it. So connect soon, then pull at least every few weeks.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You have a Polar Flow account, the account the Polar Flow app uses. You can create one at [flow.polar.com](https://flow.polar.com).
+- You have a web browser on the computer where you run ATH.
+
+## Steps
+
+<Steps>
+  <Step title="Register your own app on Polar AccessLink">
+    Polar calls a developer app a client. In a web browser:
+
+    1. Go to [admin.polaraccesslink.com](https://admin.polaraccesslink.com) and sign in with your Polar Flow account.
+    2. Start a new client, and fill in the details about your app. Any name works, such as `My ATH record`.
+    3. Add this redirect address, exactly as written:
+
+       ```text
+       http://127.0.0.1:48120/callback
+       ```
+
+       The redirect address is where Polar sends your browser after you sign in. This one points at ATH on your own computer. [How connections work](/guides/connect/how-connections-work) explains why.
+    4. Create the client.
+    5. Copy the client ID and the client secret. The client secret works like a password for your app, so keep it private.
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    A [terminal](/guides/basics/use-the-terminal) is the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
+
+    Move into the folder that holds your record:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Start the connection">
+    Type `ath connect polar` with your client ID in place of `<your client ID>`:
+
+    ```bash
+    ath connect polar --client-id <your client ID>
+    ```
+
+    ATH prints two notes, then asks for the client secret:
+
+    ```text
+    ath: Register your own app at admin.polaraccesslink.com with the redirect address http://127.0.0.1:48120/callback.
+    ath: Polar serves 30 days of exercises and 28 days of sleep, so ath reads Polar at least every few weeks.
+    Paste your Polar client secret:
+    ```
+
+    Paste the secret and press Enter. The secret does not appear on the screen.
+
+    ATH then opens Polar's sign-in page in your browser. It also prints the page's address, in case the browser does not open:
+
+    ```text
+    ath: opening your browser to sign in to Polar.
+    ath: if the browser does not open, visit this address:
+    https://flow.polar.com/oauth2/authorization?response_type=code&client_id=example-client-id&redirect_uri=http%3A%2F%2F127.0.0.1%3A48120%2Fcallback&scope=accesslink.read_all&state=…
+    ```
+
+    This guide used the invented client ID `example-client-id`. Your address holds your own client ID. It ends in a long random code that changes each time, shortened here to `…`.
+  </Step>
+  <Step title="Sign in to Polar and allow access">
+    In the browser, sign in with your Polar Flow account. Allow your app to read your data, and accept the consents Polar asks for.
+
+    The browser then shows this message:
+
+    ```text
+    You are signed in. You can close this window and go back to the terminal.
+    ```
+
+    In the terminal, ATH saves your client ID, secret, and sign-in in your computer's password store, such as Keychain on a Mac. Then it prints:
+
+    ```text
+    connected Polar. Nothing was read yet: run ath pull polar. Scheduled pulls stay off until you run ath sync on polar.
+    ```
+
+    ATH waits 5 minutes for you to finish in the browser.
+  </Step>
+  <Step title="Preview the first pull">
+    Type:
+
+    ```bash
+    ath pull polar
+    ```
+
+    ATH reads what Polar keeps and prints a preview. It writes nothing yet:
+
+    - The first line is `polar pull`.
+    - Then comes one line for each kind of data: `exercises`, `sleep`, `nightly_recharge`, `activity`, `cardio_load`, and `physical_info`. Each line gives the first and last day read, and how many records are new, changed, and unchanged.
+    - A line that starts with `left out:` names data ATH did not keep, and says why.
+    - The last line is `nothing written; pass --yes after reviewing this preview`.
+
+    New records are not in your record yet. Changed records are in your record, but Polar now sends a different value. Unchanged records are already in your record, so ATH will not store them twice.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath pull polar --yes
+    ```
+
+    ATH reads the same days again and writes them. The last line says `written`.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath connect status`. The `polar` line says `connected`:
+
+```text
+garmin      not connected
+polar       connected
+whoop       not connected
+withings    not connected
+ultrahuman  not connected
+google      not connected
+No key, token, or secret is printed.
+```
+
+Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that end in `via polar_accesslink (connector)`, each with a count of records.
+
+## What can go wrong
+
+**`ath: name your own Polar app's client ID with --client-id`.** You left out `--client-id`. Copy the client ID from the AccessLink admin page, and run the command again with it.
+
+**Polar's page says the redirect address is wrong.** The redirect address in your client must match ATH's exactly. Open your client on the AccessLink admin page, and check that it reads `http://127.0.0.1:48120/callback`.
+
+**`ath: Polar refused the sign-in code (status 401). Check the client ID, the secret, and the redirect address, then try again`.** The status number can differ. Check that you pasted the secret that belongs to this client ID. The browser may still say you are signed in, because ATH answers the browser before it checks the code with Polar.
+
+**`ath: the sign-in was not finished in the browser in time. Nothing was saved`.** ATH waits 5 minutes for you to sign in. Run the same `ath connect` command again, and finish in the browser within 5 minutes.
+
+**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using the port ATH listens on. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
+
+**`ath: that address does not belong to this sign-in, so nothing was saved. Start again with ath connect`.** The browser came back from an older sign-in, such as a tab left open. Close the old tabs, and run the same `ath connect` command again.
+
+**The first pull has no exercises.** Polar gives an app only the exercises you upload after you connect it, from the last 30 days. Sync your watch with the Polar Flow app after a workout, then pull again.
+
+## Next steps
+
+- [Pull new data](/guides/connect/pull-new-data) whenever you want what is new.
+- [Pull on a schedule](/guides/connect/pull-on-a-schedule), so you never miss what Polar drops after 30 days.
+- [See what's in your record](/guides/look/whats-in-your-record).
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

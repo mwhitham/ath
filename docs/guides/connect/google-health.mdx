@@ -1,0 +1,192 @@
+---
+title: "Connect Google Health"
+description: "Set up your own Google Cloud project with the Google Health API, connect it with ath connect google, and pull your Fitbit and Google Health data."
+keywords: ["Google Health", "Google Health API", "Fitbit", "Fitbit Web API replacement", "Google Cloud project", "Desktop app client", "ath connect google", "ath pull google"]
+---
+
+This guide connects Google Health to your ATH.FIT record with your own Google Cloud project. Google Health is where Fitbit data now lives. It replaced the Fitbit service for developers, which Fitbit shut on 2 November 2026.
+
+When you finish, [`ath pull google`](/cli/pull) reads your sleep, exercise sessions, daily steps and distance, and daily resting heart rate. It also reads heart rate variability (HRV), breathing rate, blood oxygen, sleep temperature, VO2max, weight, and body fat.
+
+HRV is the small change in time from one heartbeat to the next. VO2max is an estimate of the most oxygen your body can use.
+
+Google's setup has more steps than other providers. Most people finish in about 30 minutes.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You have a Google account, and the phone app that syncs your device.
+- You have a web browser on the computer where you run ATH.
+
+<Note>
+  Google signs out an app in testing mode every 7 days. Your own app stays in testing mode, so plan to run `ath connect google` again each week.
+</Note>
+
+## Steps
+
+<Steps>
+  <Step title="Link your Google account in the Google Health app">
+    On your phone, open the Google Health app and sign in with the Google account you will use. If you have a Fitbit account, follow the app's steps to move it to your Google account.
+
+    Google gives an app no data until this link exists.
+  </Step>
+  <Step title="Create a Google Cloud project and turn on the Google Health API">
+    A Google Cloud project is a folder in Google's developer tools that holds your app's settings. An API is the way one program asks another for data. In a web browser:
+
+    1. Go to [console.cloud.google.com](https://console.cloud.google.com) and sign in with the same Google account.
+    2. Open the project list at the top of the page, and create a new project. Any name works, such as `my-ath-record`.
+    3. In the menu, open **APIs & Services**, then **Library**.
+    4. Search for `Google Health API`, open it, and select **Enable**.
+  </Step>
+  <Step title="Set up the sign-in screen and add yourself as a test user">
+    Google shows a sign-in screen when your app asks for your data. Set it up in **Google Auth Platform**, in the menu:
+
+    1. Start the setup. Give the app a name, such as `My ATH record`, and choose your email address for support.
+    2. For the audience, choose **External**. This lets an ordinary Google account use the app.
+    3. Give your email address as the contact, accept Google's terms, and finish.
+    4. Open **Audience**. Check that the publishing status is **Testing**.
+    5. Under **Test users**, select **Add users**, enter your own Google account's email address, and save.
+  </Step>
+  <Step title="Choose the data your app may read">
+    Still in **Google Auth Platform**, open **Data Access**:
+
+    1. Select **Add or remove scopes**. A scope is one kind of data your app may read.
+    2. Search for `Google Health API`.
+    3. Tick these three scopes. Each name starts with `https://www.googleapis.com/auth/googlehealth`, and each ends in `.readonly`, which means read only:
+       - `.activity_and_fitness.readonly`
+       - `.health_metrics_and_measurements.readonly`
+       - `.sleep.readonly`
+    4. Select **Update**, then **Save**.
+  </Step>
+  <Step title="Create a Desktop app client">
+    Google calls your app's sign-in details a client. Still in **Google Auth Platform**:
+
+    1. Open **Clients**, and select **Create client**.
+    2. For the application type, choose **Desktop app**.
+    3. Give it any name, such as `ath`, and select **Create**.
+    4. Copy the client ID and the client secret. The client secret works like a password for your app, so keep it private.
+
+    A Desktop app client lets ATH receive the sign-in on your own computer, at `http://127.0.0.1:48120/callback`. [How connections work](/guides/connect/how-connections-work) explains why.
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    A [terminal](/guides/basics/use-the-terminal) is the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
+
+    Move into the folder that holds your record:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Start the connection">
+    Type `ath connect google` with your client ID in place of `<your client ID>`:
+
+    ```bash
+    ath connect google --client-id <your client ID>
+    ```
+
+    ATH prints two notes, then asks for the client secret:
+
+    ```text
+    ath: Create your own Google Cloud project with the Google Health API and a Desktop app client.
+    ath: Google signs out an app in testing mode every 7 days, so ath connect google is needed again after that.
+    Paste your Google Health client secret:
+    ```
+
+    Paste the secret and press Enter. The secret does not appear on the screen.
+
+    ATH then opens Google's sign-in page in your browser. It also prints the page's address, in case the browser does not open. The address is long, so it is shortened here:
+
+    ```text
+    ath: opening your browser to sign in to Google Health.
+    ath: if the browser does not open, visit this address:
+    https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=example-client-id&redirect_uri=http%3A%2F%2F127.0.0.1%3A48120%2Fcallback&scope=…
+    ```
+
+    This guide used the invented client ID `example-client-id`. Your address holds your own client ID.
+  </Step>
+  <Step title="Sign in to Google and allow access">
+    In the browser, choose the Google account you added as a test user. Google may say that it has not verified the app. That is expected, because the app is your own and only you use it.
+
+    Continue, then allow the app to read your activity, health measurements, and sleep.
+
+    The browser then shows this message:
+
+    ```text
+    You are signed in. You can close this window and go back to the terminal.
+    ```
+
+    In the terminal, ATH saves your client ID, secret, and sign-in in your computer's password store, such as Keychain on a Mac. Then it prints:
+
+    ```text
+    connected Google Health. Nothing was read yet: run ath pull google. Scheduled pulls stay off until you run ath sync on google.
+    ```
+
+    ATH waits 5 minutes for you to finish in the browser.
+  </Step>
+  <Step title="Preview the first pull">
+    Type:
+
+    ```bash
+    ath pull google
+    ```
+
+    The first pull reads the last 90 days. ATH prints a preview and writes nothing yet:
+
+    - The first line is `google pull`.
+    - Then comes one line for each kind of data: `daily_activity`, `daily_heart`, `hrv`, `vitals`, `body`, `sleep`, and `exercise`. Each line gives the first and last day read, and how many records are new, changed, and unchanged.
+    - A line that starts with `left out:` names data ATH did not keep, and says why.
+    - The last line is `nothing written; pass --yes after reviewing this preview`.
+
+    Google gives HRV two ways, RMSSD and SDNN. ATH keeps them apart, because they are different measures.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath pull google --yes
+    ```
+
+    ATH reads the same days again and writes them. The last line says `written`.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath connect status`. The `google` line says `connected`:
+
+```text
+garmin      not connected
+polar       not connected
+whoop       not connected
+withings    not connected
+ultrahuman  not connected
+google      connected
+No key, token, or secret is printed.
+```
+
+Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that end in `via google_health_api (connector)`, each with a count of records.
+
+## What can go wrong
+
+**`stopped: the Google Health login no longer works. Sign in again with ath connect google`.** Google signs your own app out every 7 days. Run `ath connect google` again, and sign in in the browser: ATH remembers your client ID and secret. `ath connect status` shows this problem as `google      sign in again: run ath connect google`.
+
+**Google's page says you do not have access, or that the app is blocked.** The Google account you chose is not a test user. Add its email address under **Audience**, then **Test users**, and try again.
+
+**`ath: the provider did not finish the sign-in (access_denied). Nothing was saved`.** You chose not to allow access on Google's page. Run the same `ath connect` command again, and allow access.
+
+**Every line of the pull says `not read:`, with status 400.** Your Google account may not be linked in the Google Health app yet. Open the app, sign in, and finish the link. Then pull again.
+
+**`ath: the sign-in was not finished in the browser in time. Nothing was saved`.** ATH waits 5 minutes for you to sign in. Run the same `ath connect` command again, and finish in the browser within 5 minutes.
+
+**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using the port ATH listens on. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
+
+## Next steps
+
+- [Pull new data](/guides/connect/pull-new-data) whenever you want what is new.
+- [Pull on a schedule](/guides/connect/pull-on-a-schedule). Remember to sign in again each week.
+- [See what's in your record](/guides/look/whats-in-your-record).
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

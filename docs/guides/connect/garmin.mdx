@@ -1,0 +1,136 @@
+---
+title: "Connect Garmin"
+description: "Make your own Garmin Personal API key, save it with ath connect garmin, and pull your Garmin data into your ATH.FIT record."
+keywords: ["Garmin", "Garmin Connect", "Garmin Personal API", "Personal API key", "Garmin sync", "ath connect garmin", "ath pull garmin", "Body Battery", "Garmin HRV"]
+---
+
+This guide connects your Garmin account to your ATH.FIT record with your own Garmin Personal API key. When you finish, [`ath pull garmin`](/cli/pull) reads your daily summaries, sleep, stress and Body Battery, overnight heart rate variability (HRV), and activities with their FIT files.
+
+HRV is the small change in time from one heartbeat to the next. Body Battery is Garmin's score for your energy reserve. A FIT file is the detailed file a device saves for each activity.
+
+Connecting reads no data, and the first pull shows a preview before it writes anything. Most people finish in about 15 minutes, and the first pull adds several minutes more.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You have a Garmin Connect account, and your Garmin device syncs to it.
+- You can open the Garmin Connect website in a web browser. You make the key there, not in the phone app.
+
+## Steps
+
+<Steps>
+  <Step title="Create a Personal API key on Garmin Connect">
+    An API is the way one program asks another for data. Garmin's Personal API key lets a program you use read your own Garmin data. In a web browser:
+
+    1. Sign in at [connect.garmin.com](https://connect.garmin.com).
+    2. Open the Personal API Key page in your account settings. Its address is `https://connect.garmin.com/app/settings/personalApiToken`.
+    3. Select **Create Key**.
+    4. Read Garmin's terms, and accept them.
+    5. Choose how long the key lasts: 30 days, 90 days, 180 days, or one year.
+    6. Select **Create**.
+    7. Copy the key now, because Garmin shows it only once. Then select **Done**.
+
+    Garmin's terms allow a Personal API key only in tools you use for your own data. ATH reads Garmin from your own computer, for you alone, which fits those terms.
+
+    <Warning>
+      The key opens your Garmin data. Treat it as a password. Do not paste it into a chat, an email, or a message to your AI agent.
+    </Warning>
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    A [terminal](/guides/basics/use-the-terminal) is the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
+
+    Move into the folder that holds your record:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Save the key">
+    Type:
+
+    ```bash
+    ath connect garmin
+    ```
+
+    ATH prints two notes, then asks for the key:
+
+    ```text
+    ath: Garmin's Personal API terms limit a key to tools you use for your own purposes, so ath reads Garmin from your own computer.
+    ath: Create a Personal API key in Garmin Connect's developer settings, then paste it here.
+    Paste your Garmin personal API key:
+    ```
+
+    Paste the key and press Enter. The key does not appear on the screen, so nobody can read it over your shoulder.
+
+    ATH checks the key with Garmin. Then it saves the key in your computer's password store, such as Keychain on a Mac, and prints:
+
+    ```text
+    connected Garmin. Nothing was read yet: run ath pull garmin. Scheduled pulls stay off until you run ath sync on garmin.
+    ```
+  </Step>
+  <Step title="Preview the first pull">
+    Type:
+
+    ```bash
+    ath pull garmin
+    ```
+
+    The first pull reads the last 90 days. ATH asks Garmin for at most one thing a second, and most kinds of data come one day at a time. So this can take several minutes.
+
+    When it finishes, ATH prints a preview and writes nothing:
+
+    - The first line is `garmin pull`.
+    - Then comes one line for each kind of data: `daily`, `sleep`, `stress`, `hrv`, and `activities`. Each line gives the first and last day read, and how many records are new, changed, and unchanged.
+    - A line that starts with `left out:` names data ATH did not keep, and says why.
+    - The last line is `nothing written; pass --yes after reviewing this preview`.
+
+    New records are not in your record yet. Changed records are in your record, but Garmin now sends a different value. Unchanged records are already in your record, so ATH will not store them twice.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath pull garmin --yes
+    ```
+
+    ATH reads the same days from Garmin again, so this takes as long as the preview. It writes the records, and the last line says `written`.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath connect status`. The `garmin` line says `connected`:
+
+```text
+garmin      connected
+polar       not connected
+whoop       not connected
+withings    not connected
+ultrahuman  not connected
+google      not connected
+No key, token, or secret is printed.
+```
+
+Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that end in `via garmin_api (connector)`, each with a count of records. A connector is a live connection to a provider, as opposed to an imported file.
+
+## What can go wrong
+
+**`ath: Garmin did not accept the key, so nothing was saved: …`.** Garmin refused the key, and the rest of the message gives Garmin's reason. Check that you copied the whole key. If you lost the key, delete it on the Personal API Key page and make a new one.
+
+**Pulls stop working after some weeks or months.** Your key has expired. Garmin emails you about a week before that day. Make a new key on the Personal API Key page, then run `ath connect garmin` again.
+
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** You ran `ath pull` in a folder that has no record. Move into your training folder with `cd`, or create a record with [`ath init`](/cli/init).
+
+**The first pull takes a long time.** This is expected with 90 days to read. Later pulls start 3 days before your newest Garmin record, so they are much quicker.
+
+## Next steps
+
+- [Pull new data](/guides/connect/pull-new-data) whenever you want what is new.
+- [Pull on a schedule](/guides/connect/pull-on-a-schedule), so your computer reads Garmin every 6 hours.
+- For history older than 90 days, [import your Garmin export](/guides/add-data/import-garmin) once.
+- [See what's in your record](/guides/look/whats-in-your-record).
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>
