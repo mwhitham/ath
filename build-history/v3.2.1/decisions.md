@@ -58,16 +58,20 @@ Rejected alternatives:
 ## D365. One docs site at ath.fit/docs, organized by task, with generated reference pages
 
 The docs are one Mintlify site, built from `docs/` in this repository and served at
-`ath.fit/docs`. `docs.ath.fit` redirects there permanently. The menu has six tabs:
+`ath.fit/docs`. `docs.ath.fit` redirects there permanently.
 
-1. Get started: a front page with two equal paths, one for athletes and one for app
-   builders, plus the quickstarts and the main ideas.
-2. Athlete guides: how-to pages for every task with the `ath` command.
-3. Build apps: the JavaScript, WebAssembly, iPhone, Android, and host clients.
-4. Run a host: setting up and running `ath-host`.
-5. Reference: one page per command, the record format, providers, skills, the APIs,
-   the glossary, and releases.
-6. Project: principles, the research studies, and how to contribute.
+A switch at the top of every page chooses one of two sides, built with Mintlify's
+navigation versions:
+
+- **For athletes**: Get started, Add your data, Use your data, Share and protect, and
+  Reference (the command pages, the calculation skills, the providers, and help).
+- **For developers**: Get started, JavaScript, Mobile, Host, API reference, Format
+  reference, and Contribute.
+
+The front page appears on both sides and offers both paths equally. Inside a tab, the left
+menu holds groups of three to nine short pages, and each page does one job. A topic that
+needs more than about six sections becomes several pages, so the menu, not one long page,
+shows how the topic is organized.
 
 Reference pages that a program can write are generated, so they cannot drift from the
 code:
@@ -104,6 +108,13 @@ Rejected alternatives:
   lines, and readers look for the command they typed first.
 - Tabs for the four page types (tutorials, how-to, reference, explanation). Rejected
   because readers arrive with a task, not a page type. Each page still has one type.
+- One menu for both readers, with six tabs. Rejected because athletes and developers
+  look for different things, and a mixed menu made each of them read past the other's
+  pages. A switch keeps each side's menu short, and the AI index lists the two sides
+  separately, so an agent can tell which half answers its question.
+- Long pages with numbered sections, as the earlier hosting guide was. Rejected because a
+  reader has to scroll a single page to find one task, and search results and AI tools
+  land on the whole page instead of the answer.
 - Keep publishing the research studies with their decision numbers and appendix links.
   Rejected because a reader cannot follow them. The studies stay on the site, cleaned
   up, with their sources listed at the end.

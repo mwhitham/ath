@@ -20,209 +20,522 @@
     ]
   },
   "navigation": {
-    "tabs": [
+    "versions": [
       {
-        "tab": "Get started",
-        "groups": [
+        "version": "For athletes",
+        "default": true,
+        "tabs": [
           {
-            "group": "Get started",
-            "pages": [
-              "index"
+            "tab": "Get started",
+            "groups": [
+              {
+                "group": "Start",
+                "pages": [
+                  "index",
+                  "start/what-is-ath",
+                  "start/quickstart",
+                  "start/how-it-works"
+                ]
+              },
+              {
+                "group": "Use it with AI",
+                "pages": [
+                  "guides/ai/set-up-your-agent",
+                  "guides/ai/add-the-skills",
+                  "guides/ai/questions-to-ask",
+                  "guides/ai/crossfit",
+                  "guides/ai/hyrox"
+                ]
+              },
+              {
+                "group": "Basics",
+                "pages": [
+                  "guides/basics/install",
+                  "guides/basics/use-the-terminal",
+                  "guides/basics/create-your-record",
+                  "guides/basics/keep-ath-up-to-date"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Add your data",
+            "groups": [
+              {
+                "group": "Overview",
+                "pages": [
+                  "guides/add-data/ways-to-add-data"
+                ]
+              },
+              {
+                "group": "Import a file",
+                "pages": [
+                  "guides/add-data/import-apple-health",
+                  "guides/add-data/import-whoop",
+                  "guides/add-data/import-oura",
+                  "guides/add-data/import-garmin",
+                  "guides/add-data/import-strava",
+                  "guides/add-data/import-gpx-and-fit",
+                  "guides/add-data/import-other-apps"
+                ]
+              },
+              {
+                "group": "Connect a provider",
+                "pages": [
+                  "guides/connect/how-connections-work",
+                  "guides/connect/garmin",
+                  "guides/connect/polar",
+                  "guides/connect/whoop",
+                  "guides/connect/withings",
+                  "guides/connect/ultrahuman",
+                  "guides/connect/google-health",
+                  "guides/connect/pull-new-data",
+                  "guides/connect/pull-on-a-schedule",
+                  "guides/connect/disconnect"
+                ]
+              },
+              {
+                "group": "Log it yourself",
+                "pages": [
+                  "guides/log/workout-or-result",
+                  "guides/log/how-you-feel",
+                  "guides/log/follow-up-questions",
+                  "guides/log/link-a-result"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Use your data",
+            "groups": [
+              {
+                "group": "Look",
+                "pages": [
+                  "guides/look/whats-in-your-record",
+                  "guides/look/daily-summaries",
+                  "guides/look/recordings-and-routes",
+                  "guides/look/find-a-record",
+                  "guides/look/check-your-record"
+                ]
+              },
+              {
+                "group": "Calculate",
+                "pages": [
+                  "guides/calculate/run-a-calculation-skill",
+                  "guides/calculate/quick-calculations"
+                ]
+              },
+              {
+                "group": "Predict",
+                "pages": [
+                  "guides/predict/choose-a-model",
+                  "guides/predict/predict-a-benchmark",
+                  "guides/predict/grade-a-prediction",
+                  "guides/predict/test-predictions"
+                ]
+              },
+              {
+                "group": "Fix",
+                "pages": [
+                  "guides/fix/correct-a-record",
+                  "guides/fix/hide-a-record",
+                  "guides/fix/erase-a-record",
+                  "guides/fix/settle-import-conflicts"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Share and protect",
+            "groups": [
+              {
+                "group": "Back up",
+                "pages": [
+                  "guides/back-up/back-up-your-record",
+                  "guides/back-up/move-to-a-new-computer",
+                  "guides/back-up/upgrade-your-record",
+                  "guides/back-up/repair-old-imports"
+                ]
+              },
+              {
+                "group": "Share",
+                "pages": [
+                  "guides/share/share-part-of-your-record",
+                  "guides/share/work-with-a-coach",
+                  "guides/share/what-a-coach-or-app-sees"
+                ]
+              },
+              {
+                "group": "Privacy",
+                "pages": [
+                  "guides/privacy/where-your-data-lives",
+                  "guides/privacy/what-leaves-your-computer",
+                  "guides/privacy/not-medical-advice"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Reference",
+            "groups": [
+              {
+                "group": "Commands",
+                "pages": [
+                  "cli/index",
+                  {
+                    "group": "Set up",
+                    "pages": [
+                      "cli/init",
+                      "cli/skill",
+                      "cli/key",
+                      "cli/models"
+                    ]
+                  },
+                  {
+                    "group": "Add your data",
+                    "pages": [
+                      "cli/import",
+                      "cli/connect",
+                      "cli/disconnect",
+                      "cli/pull",
+                      "cli/sync",
+                      "cli/log",
+                      "cli/link"
+                    ]
+                  },
+                  {
+                    "group": "Look at your data",
+                    "pages": [
+                      "cli/stats",
+                      "cli/series",
+                      "cli/recordings",
+                      "cli/records",
+                      "cli/lookup",
+                      "cli/check"
+                    ]
+                  },
+                  {
+                    "group": "Calculate and predict",
+                    "pages": [
+                      "cli/apply",
+                      "cli/calculate",
+                      "cli/predict",
+                      "cli/grade",
+                      "cli/backtest",
+                      "cli/share"
+                    ]
+                  },
+                  {
+                    "group": "Fix your data",
+                    "pages": [
+                      "cli/correct",
+                      "cli/delete",
+                      "cli/erase",
+                      "cli/conflicts"
+                    ]
+                  },
+                  {
+                    "group": "Share and back up",
+                    "pages": [
+                      "cli/export",
+                      "cli/host",
+                      "cli/migrate",
+                      "cli/repair"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Calculation skills",
+                "pages": [
+                  "reference/skills/index",
+                  {
+                    "group": "Recovery",
+                    "pages": [
+                      "reference/skills/hrv-change",
+                      "reference/skills/resting-heart-rate-change",
+                      "reference/skills/sleep-change",
+                      "reference/skills/resting-heart-rate",
+                      "reference/skills/heart-rate-recovery"
+                    ]
+                  },
+                  {
+                    "group": "Sleep",
+                    "pages": [
+                      "reference/skills/sleep-duration",
+                      "reference/skills/sleep-efficiency",
+                      "reference/skills/sleep-stages",
+                      "reference/skills/sleep-interruptions",
+                      "reference/skills/sleep-timing",
+                      "reference/skills/sleep-regularity"
+                    ]
+                  },
+                  {
+                    "group": "Training",
+                    "pages": [
+                      "reference/skills/training-load-effort",
+                      "reference/skills/training-load-heart-rate",
+                      "reference/skills/heart-rate-zones",
+                      "reference/skills/strength-volume",
+                      "reference/skills/workout-drift",
+                      "reference/skills/hyrox-race-splits"
+                    ]
+                  },
+                  {
+                    "group": "Power and intensity",
+                    "pages": [
+                      "reference/skills/best-efforts",
+                      "reference/skills/critical-power",
+                      "reference/skills/critical-speed",
+                      "reference/skills/maximum-heart-rate",
+                      "reference/skills/power-zones",
+                      "reference/skills/work-capacity-balance",
+                      "reference/skills/plan-against-result"
+                    ]
+                  },
+                  {
+                    "group": "Summaries",
+                    "pages": [
+                      "reference/skills/summary",
+                      "reference/skills/baseline",
+                      "reference/skills/trend",
+                      "reference/skills/coverage",
+                      "reference/skills/compare-sources",
+                      "reference/skills/correlation",
+                      "reference/skills/provider-period-summary"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Providers",
+                "pages": [
+                  "reference/providers/what-each-provider-gives-you",
+                  "reference/providers/sync"
+                ]
+              },
+              {
+                "group": "Help",
+                "pages": [
+                  "reference/help/glossary",
+                  "reference/help/common-questions",
+                  "reference/help/release-notes"
+                ]
+              },
+              {
+                "group": "Upgrade guides",
+                "pages": [
+                  "reference/upgrades/upgrade-to-3-2-0",
+                  "reference/upgrades/upgrade-to-3-0-0",
+                  "reference/upgrades/upgrade-to-2-1-2",
+                  "reference/upgrades/upgrade-to-2-1-1"
+                ]
+              }
             ]
           }
         ]
       },
       {
-        "tab": "Athlete guides",
-        "groups": [
+        "version": "For developers",
+        "tabs": [
           {
-            "group": "Add your data",
-            "pages": [
-              "guides/add-data/import-apple-health"
+            "tab": "Get started",
+            "groups": [
+              {
+                "group": "Start",
+                "pages": [
+                  "index",
+                  "developers/start/what-you-can-build",
+                  "developers/start/quickstart",
+                  "developers/start/choose-your-platform"
+                ]
+              },
+              {
+                "group": "Build with AI",
+                "pages": [
+                  "developers/ai/docs-for-your-coding-agent",
+                  "developers/ai/the-ath-agent-skill"
+                ]
+              },
+              {
+                "group": "Concepts",
+                "pages": [
+                  "developers/concepts/how-a-record-is-organized",
+                  "developers/concepts/measured-data-and-athlete-reports",
+                  "developers/concepts/revisions-and-ids",
+                  "developers/concepts/data-categories-and-permissions",
+                  "developers/concepts/extensions",
+                  "developers/concepts/versions-and-compatibility"
+                ]
+              }
             ]
-          }
-        ]
-      },
-      {
-        "tab": "Run a host",
-        "groups": [
+          },
           {
-            "group": "Run a host",
-            "pages": [
-              "hosting"
+            "tab": "JavaScript",
+            "groups": [
+              {
+                "group": "Node",
+                "pages": [
+                  "developers/javascript/install",
+                  "developers/javascript/open-or-create-a-record",
+                  "developers/javascript/read-records",
+                  "developers/javascript/write-records",
+                  "developers/javascript/import-provider-files",
+                  "developers/javascript/run-calculations",
+                  "developers/javascript/export-and-import-packages",
+                  "developers/javascript/check-data-with-schemas",
+                  "developers/javascript/handle-errors"
+                ]
+              },
+              {
+                "group": "Browser and edge",
+                "pages": [
+                  "developers/javascript/load-the-webassembly-core",
+                  "developers/javascript/what-the-core-can-do"
+                ]
+              }
             ]
-          }
-        ]
-      },
-      {
-        "tab": "Reference",
-        "groups": [
+          },
           {
-            "group": "Command line",
-            "pages": [
-              "cli/index",
+            "tab": "Mobile",
+            "groups": [
+              {
+                "group": "Overview",
+                "pages": [
+                  "developers/mobile/what-the-phone-library-includes"
+                ]
+              },
+              {
+                "group": "iPhone",
+                "pages": [
+                  "developers/mobile/iphone/add-the-package",
+                  "developers/mobile/iphone/open-a-file-the-person-picks",
+                  "developers/mobile/iphone/read-and-write-records",
+                  "developers/mobile/iphone/run-calculations",
+                  "developers/mobile/iphone/sign-in-to-a-host"
+                ]
+              },
+              {
+                "group": "Android",
+                "pages": [
+                  "developers/mobile/android/add-the-library",
+                  "developers/mobile/android/open-a-file-the-person-picks",
+                  "developers/mobile/android/read-and-write-records",
+                  "developers/mobile/android/run-calculations",
+                  "developers/mobile/android/sign-in-to-a-host"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Host",
+            "groups": [
+              {
+                "group": "Overview",
+                "pages": [
+                  "developers/host/what-ath-host-does",
+                  "developers/host/when-you-need-a-host"
+                ]
+              },
               {
                 "group": "Set up",
                 "pages": [
-                  "cli/init",
-                  "cli/skill",
-                  "cli/migrate",
-                  "cli/repair",
-                  "cli/key",
-                  "cli/models"
+                  "developers/host/install-and-start",
+                  "developers/host/store-records-in-a-folder",
+                  "developers/host/store-records-in-libsql",
+                  "developers/host/store-attachments-in-s3",
+                  "developers/host/sign-in-with-workos",
+                  "developers/host/sign-in-with-keycloak",
+                  "developers/host/sign-in-with-another-provider",
+                  "developers/host/invite-people-and-apps"
                 ]
               },
               {
-                "group": "Get your data in",
+                "group": "Run",
                 "pages": [
-                  "cli/import",
-                  "cli/conflicts",
-                  "cli/export",
-                  "cli/host",
-                  "cli/log",
-                  "cli/link",
-                  "cli/correct",
-                  "cli/delete",
-                  "cli/erase",
-                  "cli/connect",
-                  "cli/disconnect",
-                  "cli/pull",
-                  "cli/sync"
+                  "developers/host/manage-access",
+                  "developers/host/back-up-and-restore",
+                  "developers/host/move-records-between-hosts",
+                  "developers/host/upgrade-a-host",
+                  "developers/host/security-checklist",
+                  "developers/host/fix-common-problems"
                 ]
               },
               {
-                "group": "Read your data",
+                "group": "Build on a host",
                 "pages": [
-                  "cli/check",
-                  "cli/apply",
-                  "cli/calculate",
-                  "cli/series",
-                  "cli/recordings",
-                  "cli/stats",
-                  "cli/records",
-                  "cli/lookup"
-                ]
-              },
-              {
-                "group": "Predict and grade",
-                "pages": [
-                  "cli/predict",
-                  "cli/backtest",
-                  "cli/share",
-                  "cli/grade"
+                  "developers/host/how-apps-use-a-host",
+                  "developers/host/sign-in-from-an-app",
+                  "developers/host/ask-for-access",
+                  "developers/host/read-shared-data",
+                  "developers/host/write-as-a-coach",
+                  "developers/host/connect-an-mcp-client"
                 ]
               }
             ]
           },
           {
-            "group": "Record format",
-            "pages": [
-              "reference/format/record-types",
-              "reference/format/data-categories",
-              "what-goes-in-the-record"
-            ]
-          },
-          {
-            "group": "Providers and skills",
-            "pages": [
-              "reference/providers/sync",
-              "skills"
-            ]
-          },
-          {
-            "group": "Calculation skills",
-            "pages": [
-              "reference/skills/index",
+            "tab": "API reference",
+            "groups": [
               {
-                "group": "Recovery",
-                "pages": [
-                  "reference/skills/hrv-change",
-                  "reference/skills/resting-heart-rate-change",
-                  "reference/skills/sleep-change",
-                  "reference/skills/resting-heart-rate",
-                  "reference/skills/heart-rate-recovery"
-                ]
+                "group": "Host API",
+                "openapi": "api/host-api.json"
               },
               {
-                "group": "Sleep",
+                "group": "Phone API",
                 "pages": [
-                  "reference/skills/sleep-duration",
-                  "reference/skills/sleep-efficiency",
-                  "reference/skills/sleep-stages",
-                  "reference/skills/sleep-interruptions",
-                  "reference/skills/sleep-timing",
-                  "reference/skills/sleep-regularity"
-                ]
-              },
-              {
-                "group": "Training",
-                "pages": [
-                  "reference/skills/training-load-effort",
-                  "reference/skills/training-load-heart-rate",
-                  "reference/skills/heart-rate-zones",
-                  "reference/skills/strength-volume",
-                  "reference/skills/workout-drift",
-                  "reference/skills/hyrox-race-splits"
-                ]
-              },
-              {
-                "group": "Power and intensity",
-                "pages": [
-                  "reference/skills/best-efforts",
-                  "reference/skills/critical-power",
-                  "reference/skills/critical-speed",
-                  "reference/skills/maximum-heart-rate",
-                  "reference/skills/power-zones",
-                  "reference/skills/work-capacity-balance",
-                  "reference/skills/plan-against-result"
-                ]
-              },
-              {
-                "group": "Summaries",
-                "pages": [
-                  "reference/skills/summary",
-                  "reference/skills/baseline",
-                  "reference/skills/trend",
-                  "reference/skills/coverage",
-                  "reference/skills/compare-sources",
-                  "reference/skills/correlation",
-                  "reference/skills/provider-period-summary"
+                  "developers/api/phone"
                 ]
               }
             ]
           },
           {
-            "group": "Host API",
-            "openapi": "api/host-api.json"
+            "tab": "Format reference",
+            "groups": [
+              {
+                "group": "Record types",
+                "pages": [
+                  "reference/format/record-types"
+                ]
+              },
+              {
+                "group": "Data categories",
+                "pages": [
+                  "reference/format/data-categories"
+                ]
+              },
+              {
+                "group": "Files",
+                "pages": [
+                  "reference/format/json-schema",
+                  "reference/format/database-tables",
+                  "reference/format/mapping-files",
+                  "reference/format/version-rules"
+                ]
+              }
+            ]
           },
           {
-            "group": "Upgrade guides",
-            "pages": [
-              "upgrading-to-3-2-0",
-              "upgrading-to-3-0-0",
-              "upgrading-to-2-1-2",
-              "upgrading-to-2-1-1"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "Project",
-        "groups": [
-          {
-            "group": "Research",
-            "pages": [
-              "connections",
-              "architecture"
-            ]
-          },
-          {
-            "group": "Contribute",
-            "pages": [
-              "project/contribute/writing-docs",
-              "contributing-a-calculation",
-              "coaching-skill-standard",
-              "publishing-skills"
+            "tab": "Contribute",
+            "groups": [
+              {
+                "group": "Contribute",
+                "pages": [
+                  "project/contribute/how-to-contribute",
+                  "project/contribute/add-a-calculation-skill",
+                  "project/contribute/write-a-coaching-skill",
+                  "project/contribute/writing-docs",
+                  "project/contribute/change-the-format",
+                  "project/contribute/how-ath-is-built"
+                ]
+              },
+              {
+                "group": "Research",
+                "pages": [
+                  "project/research/how-each-provider-shares-data",
+                  "project/research/what-goes-in-the-record"
+                ]
+              }
             ]
           }
         ]
