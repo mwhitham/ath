@@ -8,7 +8,9 @@ This page lists every ATH.FIT release, newest first. Each entry says what is new
 
 ## How versions are numbered
 
-ATH has two version numbers. The software version belongs to the `ath` program and its packages. The record format version says how your record is laid out, and your record stores it.
+ATH has three version numbers. The software version belongs to the `ath` program and its packages. The record format version says how your record is laid out, and your record stores it.
+
+The third is the database layout number. It changes when ATH changes how the record file is organized. [`ath migrate`](/cli/migrate) shows it as "SQL schema", and ATH 3.2.1 uses layout 10.
 
 `ath --version` shows the software version. The first line of `ath stats` shows the record format version.
 
