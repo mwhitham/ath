@@ -22,7 +22,7 @@ export const WORKER_ARGUMENT = "__client" as const;
 /** Values the native library defines and the JavaScript exports repeat. */
 export const NATIVE_CONSTANTS = {
   ATHLETIC_STANDARD_VERSION: "3.2.0",
-  SOFTWARE_VERSION: "3.2.0",
+  SOFTWARE_VERSION: "3.2.1",
   SQL_SCHEMA_VERSION: 10,
   SQLITE_APPLICATION_ID: 1096042545,
   SQLITE_APPLICATION_MARKER: "ATH1",

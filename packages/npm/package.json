@@ -1,6 +1,6 @@
 {
   "name": "athleticstandard",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "description": "An open, local-first SQLite format for an athlete's training and recovery data, with complete JSON import and export.",
   "license": "MIT",
   "homepage": "https://ath.fit",

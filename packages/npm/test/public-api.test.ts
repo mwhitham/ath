@@ -117,7 +117,7 @@ describe("public exports", () => {
     expect(database.getRecord).toBe(database.readRecord);
     expect(database.resolveConflict).toBe(database.resolvePackageConflict);
     expect(root.database).toEqual(expect.objectContaining({ openDatabase: database.openDatabase }));
-    expect(root.ATH_PACKAGE_VERSION).toBe("3.2.0");
+    expect(root.ATH_PACKAGE_VERSION).toBe("3.2.1");
     expect(root.ATHLETIC_STANDARD_VERSION).toBe("3.2.0");
     // A patch release changes the software version only (D366).
     expect(root.ATH_PACKAGE_VERSION).toBe(NATIVE_CONSTANTS.SOFTWARE_VERSION);

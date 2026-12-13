@@ -1630,9 +1630,11 @@ backup operation. A closed, checkpointed database may be copied.
 
 ## 13. Version behavior
 
-The program, the record, and the database use one version, `3.2.0` (D152, D184,
-D208, D290). The portable document, generated series files, export manifest, and
-live database metadata all carry that version.
+The record and the database use one version, `3.2.0` (D152, D184, D208, D290). The
+portable document, generated series files, export manifest, and live database
+metadata all carry that version. The program and its packages are version 3.2.1. A
+patch release changes the software version only, so the program's version can be
+higher than the record's (D366).
 
 The version number says what kind of change a release makes (D290):
 
@@ -1648,7 +1650,10 @@ major because new writes refuse two workout fields (D301). Every 2.x record that
 does not use them stays valid 3.0.0 data. Version 3.1.0 is minor: it adds the library
 for iPhone and Android apps and changes no record field, so all 3.0.0 data stays valid
 3.1.0 data (D334). Version 3.2.0 is minor too: it removes and refuses nothing, so all
-3.1.0 data stays valid 3.2.0 data (D337).
+3.1.0 data stays valid 3.2.0 data (D337). Version 3.2.1 is a patch: it fixes how the
+Android library is packaged and keeps the record format at 3.2.0 (D366, D367). It has
+no migration step, so a 3.2.0 database opens in 3.2.1 with no upgrade, and a database
+3.2.1 creates opens in 3.2.0.
 
 `ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, or `3.1.0`
 database to `3.2.0`. Step 10 moves the route of each current, not deleted workout

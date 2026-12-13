@@ -107,7 +107,9 @@ it was made. [`docs/upgrading-to-2-1-2.md`](docs/upgrading-to-2-1-2.md) lists wh
 database moves to 3.1.0 with one step that records the version and changes no table.
 A 3.1.0 database moves to 3.2.0 with step 10, which also moves the routes stored
 inside workouts into position recordings;
-[`docs/upgrading-to-3-2-0.md`](docs/upgrading-to-3-2-0.md) covers 3.2.0.
+[`docs/upgrading-to-3-2-0.md`](docs/upgrading-to-3-2-0.md) covers 3.2.0. Version
+3.2.1 is a packaging fix that writes the same 3.2.0 database, so a 3.2.0 database
+needs no upgrade.
 
 When typed-table columns disagree with the current revision in meaning (for example
 after direct SQL edits), run `ath repair -y --from-revision

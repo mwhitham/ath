@@ -140,6 +140,35 @@ fn every_guide_sample_is_the_example_code() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// Every Android install line names the library's version. The Android library
+/// was never published at 3.2.0, so a line left at an older version would fail
+/// to resolve (D367).
+#[test]
+fn every_android_install_line_names_the_library_version() {
+    let version = athleticstandard_mobile::library_version();
+    let coordinate = "ai.athleticstandard:athleticstandard:";
+    let mut failures = Vec::new();
+    for file in [
+        "README.md",
+        "mobile/README.md",
+        "mobile/android/README.md",
+        "mobile/android/example/README.md",
+        "mobile/android/example/app/build.gradle.kts",
+    ] {
+        let text = read(&repository().join(file));
+        for (index, _) in text.match_indices(coordinate) {
+            let after = &text[index + coordinate.len()..];
+            let named: String = after.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+            let named = named.trim_end_matches('.');
+            // The example app's build file names a Gradle property, not a number.
+            if !named.is_empty() && named != version {
+                failures.push(format!("{file} installs {coordinate}{named}, not {version}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn the_overview_names_the_android_coordinate_and_version() {
     let version = athleticstandard_mobile::library_version();
