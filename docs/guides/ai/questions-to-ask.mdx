@@ -1,0 +1,196 @@
+---
+title: "Questions to ask your agent"
+description: "Good questions to ask your AI agent about your ATH.FIT record, the ath commands it runs to answer them, and what a careful answer says."
+keywords: ["questions for AI agent", "ask about training data", "HRV question", "resting heart rate", "benchmark progress", "AI coach prompts", "example prompts"]
+---
+
+Your AI agent answers a question about your training by running `ath` commands, reading the results, and telling you what they show. This page gives questions that work well, the commands your agent runs for each, and what a careful answer says.
+
+The examples use an invented athlete, Alex, with six weeks of WHOOP data and two Fran results. Record IDs in your record will be different.
+
+Your agent adds `--json` to most commands, which gives the same result as data. This page shows the plain form, which is easier to read.
+
+Three habits make answers better:
+
+- **Name the day.** "On 8 December 2026" is clearer than "recently".
+- **Name the device** when you have more than one, such as "from my WHOOP".
+- **Ask which records it used.** A careful agent names them anyway, and the ATH skill tells it to.
+
+## Ask what is in your record
+
+> What is in my ATH record, and where did it come from?
+
+Your agent runs [`ath stats`](/cli/stats):
+
+```text
+Alex Rivera · Athletic Standard 3.2.0
+database revision: 5
+
+current records: 431
+  athlete_profile: 1
+  athlete_report: 1
+  benchmark_definition: 7
+  benchmark_result: 2
+  point_measurement: 215
+  provider_score: 123
+  sleep_session: 43
+  source: 2
+  workout_session: 37
+
+sources: 2
+  01a2711a-3809-74ba-92f2-65aff0cd2427: WHOOP via whoop_csv (export_file) — 418 records, 2026-10-26 → 2026-12-08
+  01a2711a-376f-7042-903f-5c88443818b2: ath via manual_entry (manual) — 2 records, 2026-11-02 → 2026-12-03
+
+90-day device baselines (each source stays separate):
+  01a2711a-3809-74ba-92f2-65aff0cd2427 hrv_rmssd: 66.1ms (sd 3.5, n=43, 2026-10-27 → 2026-12-08)
+  01a2711a-3809-74ba-92f2-65aff0cd2427 resting_heart_rate: 51bpm (sd 1, n=43, 2026-10-27 → 2026-12-08)
+```
+
+This is a shortened copy. A careful answer says the record holds 37 workouts and 43 nights of sleep from WHOOP, from 26 October to 8 December 2026. It also says two results were typed by hand.
+
+A [baseline](/reference/help/glossary) is the usual level of a reading. Here it is the average, and how much the reading varies (`sd`, the standard deviation), over `n` days.
+
+## Ask how you recovered
+
+[Heart rate variability](/reference/help/glossary) (HRV) is the small change in the time between heartbeats. WHOOP measures it as [RMSSD](/reference/help/glossary), one of two common ways to measure HRV.
+
+> Was my HRV low this morning, 8 December 2026? And my resting heart rate?
+
+Your agent finds the morning's readings with `ath records list`, then runs a calculation skill on each one:
+
+```bash
+ath apply hrv-change --record 01a2711a-382f-73e1-8d2b-8442d8485051
+```
+
+```text
+hrv-change on 01a2711a-382f-73e1-8d2b-8442d8485051
+read quantity: present
+read value.standard_value: present
+read recorded_at: present
+compared with: 28 other records
+left out: other sources, record types, and quantities are not compared
+left out: readings after this one are excluded
+{"quantity":"hrv_rmssd","basis":"provider_documented_rmssd","value":51.2,"target_day_readings":1,"change":-15.35,"change_percent":-23.1,"standardized_change":-5.79,"comparison":{"mean":66.55,"standard_deviation":2.653,"days":28,"from":"2026-11-10","to":"2026-12-07"},"compared_records":28,"time_zone":"Europe/London"}
+```
+
+The same command with `resting-heart-rate-change` and the resting heart rate record gives 56 bpm, against an average of 51 bpm over the same 28 days.
+
+A careful answer says: your RMSSD from WHOOP was 51.2 ms. Over the 28 days before, it averaged 66.55 ms, so this morning was 23.1% lower. Your readings usually sit within about 2.65 ms of that average, so a drop of 15.35 ms is unusual for you.
+
+It adds that your resting heart rate was 5 bpm above its average. It also says what the data cannot tell: why the readings changed. Your agent may mention your soreness report from that morning, but it cannot show that one caused the other.
+
+## Ask about a change over weeks
+
+> Has my HRV gone down over the last month?
+
+Your agent runs a trend over the dates you name, and checks that no days are missing:
+
+```bash
+ath calculate trend hrv_rmssd --from 2026-11-09 --to 2026-12-08
+```
+
+```text
+trend: measurement hrv_rmssd (ms)
+method: ordinary least-squares slope against elapsed days, calculated separately per source
+inputs: 30 records
+sources: 01a2711a-3809-74ba-92f2-65aff0cd2427
+[
+  {
+    "source_id": "01a2711a-3809-74ba-92f2-65aff0cd2427",
+    "count": 30,
+    "slope_per_day": -0.1042,
+    "first_value": 65,
+    "last_value": 51.2,
+    "days_spanned": 29,
+    "slope_standard_error": 0.0791
+  }
+]
+```
+
+Then it runs `ath calculate coverage hrv_rmssd` over the same dates, which reports 30 of 30 days present.
+
+A careful answer says the trend is a fall of about 0.1 ms per day. Its standard error, the uncertainty in that number, is almost as large, so the month shows no clear trend. Most of the drop is the single low reading on the last day.
+
+## Ask about a benchmark result
+
+> Did my Fran get faster?
+
+Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups, done as fast as possible. Your agent lists your benchmark results:
+
+```bash
+ath records list --type benchmark_result --limit 10000 --json
+```
+
+The output holds each result in full. These are the parts that matter here, from a shortened copy:
+
+```text
+"recorded_at": "2026-11-02T17:48:00.000Z",
+"score": { "duration_s": 312 },
+"input_score_text": "5:12",
+"scaling": "rx"
+
+"recorded_at": "2026-12-03T17:48:00.000Z",
+"score": { "duration_s": 289 },
+"input_score_text": "4:49",
+"scaling": "rx"
+```
+
+A careful answer says Fran went from 5:12 on 2 November 2026 to 4:49 on 3 December 2026, 23 seconds faster. Both were Rx, done as prescribed with the standard weight, so the two times can be compared. Both were typed by hand, so no device measured them.
+
+With the [CrossFit coaching skill](/guides/ai/crossfit), your agent also checks the loads and movement standards before it calls a result an improvement.
+
+## Ask your agent to log something
+
+> Log today's Fran: 4:41, Rx.
+
+Your agent asks ATH for a preview first. Nothing is written yet:
+
+```bash
+ath log Fran in 4:41 rx --json
+```
+
+From the preview, your agent shows you what it understood and what it would write. This is a shortened copy:
+
+```json
+{
+  "interpretation": "fran benchmark result",
+  "records": [
+    {
+      "record_type": "benchmark_result",
+      "data": {
+        "score": { "duration_s": 281 },
+        "input_score_text": "4:41",
+        "scaling": "rx"
+      }
+    }
+  ],
+  "write_confirmed": false
+}
+```
+
+When you say yes, it runs the same command with `--yes`. The output ends with the record it wrote:
+
+```text
+wrote 1 record at database revision 6
+  01a27125-ab12-7194-a8ab-484dd9fe9d43  benchmark_result
+```
+
+You can log how you feel the same way, such as "Log sore quads, 3 out of 5". ATH keeps that as your own report, apart from device readings. See [Log a workout or a result](/guides/log/workout-or-result).
+
+## What your agent should not do
+
+- **Diagnose or treat.** ATH and its skills describe data. For pain, illness, or a worrying reading, see a doctor. See [Not medical advice](/guides/privacy/not-medical-advice).
+- **Write a training plan with no coaching skill.** The ATH tool skill gives no training advice. If you ask for a plan, your agent should offer to install the [CrossFit](/guides/ai/crossfit) or [HYROX](/guides/ai/hyrox) coaching skill.
+- **Mix two kinds of HRV.** RMSSD and SDNN are two different measures of HRV. An Apple Watch records SDNN, and WHOOP and Oura record RMSSD. Your agent never averages or compares them.
+- **Treat a missing day as a rest day.** No recorded workout means nothing was recorded. It does not prove you rested.
+- **Write without your yes.** Every write starts with a preview. If your agent writes without showing one, stop it and check with [`ath records`](/cli/records).
+
+## Related pages
+
+- [Set up your AI agent](/guides/ai/set-up-your-agent)
+- [Run a calculation skill](/guides/calculate/run-a-calculation-skill)
+- [Calculation skills](/reference/skills/index)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

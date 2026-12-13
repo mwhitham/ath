@@ -1,0 +1,130 @@
+---
+title: "Add the skills to your agent"
+sidebarTitle: "Add the skills"
+description: "Install the ATH tool skill, the calculation skills, and the CrossFit or HYROX coaching skill into your training folder, and check which ones you have."
+keywords: ["agent skills", "ath skill", "ath skill install", "calculation skills", "coaching skills", "CrossFit skill", "HYROX skill", "SKILL.md"]
+---
+
+This guide puts the ATH.FIT skills in your training folder and adds a coaching skill if you want one. A [skill](/reference/help/glossary) is a folder of instructions that your AI agent reads. When you finish, your agent knows how to read your record, run calculations, and, if you add one, coach your sport.
+
+It takes about 2 minutes. The skills come inside the `ath` program, so nothing is downloaded. Installing skills never changes your record.
+
+## The three kinds of skill
+
+| Kind | Skills | What it does | Installed by |
+| --- | --- | --- | --- |
+| Tool | `athletic-standard` | Teaches your agent the record and every `ath` command, and the rules it must follow, such as asking before it writes. | `ath init` |
+| Calculation | 31 skills, such as `hrv-change`, `sleep-regularity`, and `hyrox-race-splits` | Each one runs one calculation and states its method, the records it read, and its limits. | `ath init` |
+| Coaching | `crossfit` and `hyrox` | Plans and reviews training for one sport, and saves the advice as records after you approve them. | Only when you name it |
+
+The calculation skills come in five groups:
+
+- **Recovery**, such as the change in your resting heart rate.
+- **Sleep**, such as sleep efficiency, the share of time in bed spent asleep.
+- **Training**, such as time in each heart-rate zone.
+- **Power and intensity**, such as critical power from your best cycling or rowing efforts.
+- **Summaries**, such as a trend over several weeks.
+
+[Calculation skills](/reference/skills/index) lists all 31.
+
+Coaching skills are never installed unless you ask. The record and the tool skill describe your data and give no training advice. A coaching skill is the one place advice comes from, so you choose whether to have it.
+
+## Before you start
+
+- ATH is installed. See [Install ATH](/guides/basics/install).
+- You have a training folder, such as `~/my-training`. See [Create your record](/guides/basics/create-your-record).
+
+## Steps
+
+<Steps>
+  <Step title="Move into your training folder">
+    ```bash
+    cd ~/my-training
+    ```
+
+    Skills belong to a folder. ATH installs them in the folder you are in, and your agent reads them when it starts there.
+  </Step>
+  <Step title="See which skills you have">
+    ```bash
+    ath skill
+    ```
+
+    ATH lists every skill it knows and where it is. This is a shortened copy:
+
+    ```text
+    agent skill, version 3.2.0 shipped with this ath
+
+      .agents/skills/athletic-standard         installed (3.2.0)
+      .agents/skills/baseline                  installed (3.2.0)
+      .agents/skills/best-efforts              installed (3.2.0)
+      …
+      .agents/skills/crossfit                  available: coaching, installed only when named
+      …
+      .agents/skills/hyrox                     available: coaching, installed only when named
+      …
+      .agents/skills/workout-drift             installed (3.2.0)
+
+    An older tool or coaching skill is replaced by `ath skill install`. An unedited calculation skill is updated; an edited one is left as it is.
+    Coaching skills are installed only when named, such as `ath skill install crossfit hyrox`.
+    .agents/skills is read by Claude Code, Cursor, Codex, and Gemini CLI.
+    ```
+
+    Each skill shows one of these:
+
+    - `installed`, with its version: the skill is here.
+    - `missing`: the skill should be here but is not.
+    - `available`: a coaching skill you have not installed.
+  </Step>
+  <Step title="Add any missing skills">
+    ```bash
+    ath skill install
+    ```
+
+    ATH adds each missing skill and prints one line for it. With one skill missing, the output is:
+
+    ```text
+    added skill files into /Users/alex/my-training/.agents/skills/sleep-timing
+    version 3.2.0
+    ```
+
+    When nothing is missing or old, it prints `left installed skill files unchanged`.
+  </Step>
+  <Step title="Add a coaching skill, if you want one">
+    Name the skill you want. To add both:
+
+    ```bash
+    ath skill install crossfit hyrox
+    ```
+
+    ```text
+    added skill files into /Users/alex/my-training/.agents/skills/crossfit
+    added skill files into /Users/alex/my-training/.agents/skills/hyrox
+    version 3.2.0
+    ```
+
+    To add only one, name only that one, such as `ath skill install hyrox`. [CrossFit](/guides/ai/crossfit) and [HYROX](/guides/ai/hyrox) explain what each one does.
+  </Step>
+  <Step title="Start a new session in your agent">
+    Most agents read the skills when a session starts. Quit your agent and start it again in your training folder.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath skill` again. Every skill you wanted now shows `installed (3.2.0)`. Then ask your agent "Which ATH skills can you use?" It should name the tool skill and any coaching skill you added.
+
+## What can go wrong
+
+**`ath: the agent skill in .agents/skills is from 3.1.0, older than this ath (3.2.0); run ath skill install to update it`.** This folder still has skills from an older `ath`, so your agent would read old instructions. Run `ath skill install` here.
+
+**A calculation skill shows `installed (3.2.0), edited: kept, runs its own method`.** Someone changed that skill's `SKILL.md` file. ATH never replaces a skill you edited, and the calculation now uses your version. To go back to the version that comes with ATH, delete that skill's folder in `.agents/skills` and run `ath skill install`.
+
+**Your agent does not seem to know the skills.** Some agents read only their own folder, such as `.claude` for Claude Code. Make that folder, run `ath skill install`, and start a new session. [Set up your AI agent](/guides/ai/set-up-your-agent) lists each agent's folder.
+
+**A skill tells your agent that `ath` is missing or too old.** Every skill runs `ath`, version 3.2.0 or later. Install or update it: see [Install ATH](/guides/basics/install) and [Keep ATH up to date](/guides/basics/keep-ath-up-to-date).
+
+## Next steps
+
+- [Questions to ask your agent](/guides/ai/questions-to-ask)
+- [Run a calculation skill](/guides/calculate/run-a-calculation-skill)
+- [Use the CrossFit coaching skill](/guides/ai/crossfit) or [the HYROX coaching skill](/guides/ai/hyrox)

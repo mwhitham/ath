@@ -1,0 +1,216 @@
+---
+title: "Install ATH"
+description: "Install the ath command on macOS, Windows, or Linux, with npm or from a download that needs no Node.js, and check that it works."
+keywords: ["install ATH", "install ath", "npm install athleticstandard", "athleticstandard", "download ath", "macOS", "Windows", "Linux", "Node.js"]
+---
+
+This guide installs the `ath` command, the program that reads and writes your ATH.FIT record. When you finish, you can type `ath` in any terminal window.
+
+It takes about 5 minutes. Installing ATH adds one program to your computer. It does not create a record or read any of your data.
+
+## Before you start
+
+- A terminal, the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+- One of these systems. ATH has no version for any other system, such as a Mac with an Intel processor.
+
+| System | Processor |
+| --- | --- |
+| macOS | Apple silicon, such as M1 or newer |
+| Windows | 64-bit Intel or AMD |
+| Linux | 64-bit Intel or AMD, on Ubuntu 22.04 or newer, or a system of the same age or newer |
+
+There are two ways to install ATH. Use npm if you can, because then [`ath --update`](/guides/basics/keep-ath-up-to-date) can update ATH for you later.
+
+[npm](/reference/help/glossary) is the tool that comes with Node.js, a program many other tools use too. If you do not want Node.js, [install from a download](#install-from-a-download) instead.
+
+## Install with npm
+
+<Tabs>
+  <Tab title="macOS">
+    <Steps>
+      <Step title="Check for Node.js">
+        Open Terminal and type:
+
+        ```bash
+        node --version
+        ```
+
+        If it prints `v22` or a higher number, such as `v24.11.1`, go to the next step. If it prints `command not found`, or a lower number, open [nodejs.org](https://nodejs.org), download the installer marked LTS, and run it. Then close Terminal and open it again.
+      </Step>
+      <Step title="Install ATH">
+        ```bash
+        npm install -g athleticstandard
+        ```
+
+        npm prints one line when it finishes. The time will be different for you:
+
+        ```text
+        added 2 packages in 314ms
+        ```
+
+        If it prints `EACCES`, see [What can go wrong](#what-can-go-wrong).
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Windows">
+    <Steps>
+      <Step title="Install Node.js">
+        Open [nodejs.org](https://nodejs.org), download the Windows installer marked LTS, and run it. Keep the choices it offers as they are.
+      </Step>
+      <Step title="Open PowerShell">
+        Open the Start menu, type `PowerShell`, and open Windows PowerShell. If it was open already, close it and open it again, so it finds Node.js.
+      </Step>
+      <Step title="Install ATH">
+        ```powershell
+        npm install -g athleticstandard
+        ```
+
+        npm prints one line when it finishes, such as `added 2 packages in 314ms`.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Linux">
+    <Steps>
+      <Step title="Check for Node.js">
+        ```bash
+        node --version
+        ```
+
+        If it prints `v22` or a higher number, go to the next step. Many Linux systems offer an older Node.js. If yours is older than 22, or missing, follow the steps for your system on [nodejs.org](https://nodejs.org).
+      </Step>
+      <Step title="Install ATH">
+        ```bash
+        npm install -g athleticstandard
+        ```
+
+        npm prints one line when it finishes, such as `added 2 packages in 314ms`. If it prints `EACCES`, see [What can go wrong](#what-can-go-wrong).
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+<Warning>
+  Type `athleticstandard`, not `ath`. The npm package named `ath` is a different program that has nothing to do with ATH.FIT.
+</Warning>
+
+## Install from a download
+
+Each release of ATH has a download for each system on its [releases page](https://github.com/mwhitham/ath/releases/latest). The download holds one file, the `ath` program. You put that file in a folder where your terminal looks for programs.
+
+The file names include the version number, such as `3.2.1`. If you download a newer version, use its name in the commands below.
+
+<Tabs>
+  <Tab title="macOS">
+    <Steps>
+      <Step title="Download ATH">
+        On the [releases page](https://github.com/mwhitham/ath/releases/latest), download the file whose name ends in `aarch64-apple-darwin.tar.gz`. Your browser saves it in your Downloads folder.
+      </Step>
+      <Step title="Unpack it and move ath into place">
+        In Terminal, type these commands one at a time:
+
+        ```bash
+        cd ~/Downloads
+        tar -xzf ath-3.2.1-aarch64-apple-darwin.tar.gz
+        sudo mkdir -p /usr/local/bin
+        sudo mv ath-3.2.1-aarch64-apple-darwin/ath /usr/local/bin/
+        ```
+
+        `sudo` asks for the password you use to log in to your Mac. Nothing appears on the screen while you type it. Press Enter when you finish.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Windows">
+    <Steps>
+      <Step title="Download ATH">
+        On the [releases page](https://github.com/mwhitham/ath/releases/latest), download the file whose name ends in `x86_64-pc-windows-msvc.zip`. Your browser saves it in your Downloads folder.
+      </Step>
+      <Step title="Unpack it and move ath into place">
+        In PowerShell, type these commands one at a time. They unpack the download and move `ath.exe` into a new folder called `bin` in your home folder:
+
+        ```powershell
+        cd $HOME\Downloads
+        Expand-Archive ath-3.2.1-x86_64-pc-windows-msvc.zip -DestinationPath .
+        New-Item -ItemType Directory -Force $HOME\bin
+        Move-Item ath-3.2.1-x86_64-pc-windows-msvc\ath.exe $HOME\bin\
+        ```
+      </Step>
+      <Step title="Tell Windows where to find ath">
+        This command adds the `bin` folder to the list of folders Windows searches for programs. It changes the list for your account only:
+
+        ```powershell
+        [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$HOME\bin", "User")
+        ```
+
+        Close PowerShell and open it again, so it reads the new list.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Linux">
+    <Steps>
+      <Step title="Download ATH">
+        On the [releases page](https://github.com/mwhitham/ath/releases/latest), download the file whose name ends in `x86_64-unknown-linux-gnu.tar.gz`.
+      </Step>
+      <Step title="Unpack it and move ath into place">
+        These commands put `ath` in the `.local/bin` folder in your home folder:
+
+        ```bash
+        cd ~/Downloads
+        tar -xzf ath-3.2.1-x86_64-unknown-linux-gnu.tar.gz
+        mkdir -p ~/.local/bin
+        mv ath-3.2.1-x86_64-unknown-linux-gnu/ath ~/.local/bin/
+        ```
+
+        Many Linux systems search `~/.local/bin` for programs once you log out and back in. If yours does not, see [What can go wrong](#what-can-go-wrong).
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Check that it worked
+
+Open a new terminal window and type:
+
+```bash
+ath --version
+```
+
+It prints the version you installed:
+
+```text
+3.2.1
+```
+
+Then type `ath` on its own. In a folder with no record yet, it prints a short guide to the first commands:
+
+```text
+ath — Athletic Standard, an open file format for your training and recovery data.
+
+There is no .ath.sqlite file in this folder, so start with one:
+
+  ath init                       make the file, here
+  ath import <export>            load an Apple Health, WHOOP or Oura export into it
+```
+
+This is the start of the output.
+
+## What can go wrong
+
+**The terminal says `command not found`, or on Windows, `The term 'ath' is not recognized`.** The terminal cannot find the program. Close the terminal and open a new one, because a terminal reads the list of program folders only when it starts. If you used a download, check that you moved `ath` into the folder named in the steps.
+
+**`npm.ps1 cannot be loaded because running scripts is disabled on this system`.** Windows PowerShell blocks the small script that starts npm. Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, answer `Y`, and run the install again. This lets PowerShell run scripts made on your computer, and signed scripts from the internet, for your account only.
+
+**`EACCES: permission denied` during `npm install -g`.** Some ways of installing Node.js keep its programs in a folder your account cannot change. Install Node.js with a version manager, as [nodejs.org](https://nodejs.org) describes, then run the install again. Do not add `sudo` to the npm command.
+
+**`athleticstandard has no native ath for darwin-x64`.** The ending names your system, and ATH has no version for it. `darwin-x64` is a Mac with an Intel processor. The systems ATH supports are listed in [Before you start](#before-you-start).
+
+**macOS says it cannot verify the developer of `ath`.** This can happen with a file downloaded in a web browser. Remove the download mark that macOS adds with `xattr -d com.apple.quarantine /usr/local/bin/ath`, then run `ath --version` again.
+
+**`ath --version` prints something other than a version number.** You may have the other npm package called `ath`. Remove it with `npm uninstall -g ath`, then run `npm install -g athleticstandard`.
+
+**On Linux, `ath` is not found after a download.** Your system does not search `~/.local/bin`. Add this line to the end of the `.bashrc` file in your home folder, then open a new terminal: `export PATH="$HOME/.local/bin:$PATH"`.
+
+## Next steps
+
+- [Create your record](/guides/basics/create-your-record)
+- [Quickstart: your first record](/start/quickstart)
+- [Keep ATH up to date](/guides/basics/keep-ath-up-to-date)

@@ -1,0 +1,125 @@
+---
+title: "Use the CrossFit coaching skill"
+sidebarTitle: "CrossFit"
+description: "Add the CrossFit coaching skill so your AI agent can plan training, scale workouts, compare benchmark results such as Fran, and review your week."
+keywords: ["CrossFit", "CrossFit coaching", "AI CrossFit coach", "Fran", "benchmark workout", "scaling", "Rx", "CrossFit Open", "WOD", "training plan"]
+---
+
+The CrossFit coaching skill lets your AI agent coach your CrossFit training from your ATH.FIT record. It can plan your weeks, scale a workout, and fit extra work around your classes. It can also compare benchmark results, prepare you for the CrossFit Open, and review your week.
+
+CrossFit is a training method that mixes weightlifting, gymnastics, and running or rowing, often in classes at a gym. The skill gives advice, which the rest of ATH never does. It saves that advice in your record only after you approve it.
+
+## Words this page uses
+
+The [glossary](/reference/help/glossary) explains more sport and ATH words.
+
+- **Benchmark workout**: a named workout you repeat to measure change.
+- **Fran**: 21, 15, then 9 repetitions of thrusters and pull-ups, for time. A thruster is a front squat that flows into pressing the bar overhead. The standard bar is 43 kg (95 lb) for men and 29 kg (65 lb) for women.
+- **Grace, Helen, and Murph**: three more benchmark workouts. Grace is 30 clean and jerks. Helen is 3 rounds of a 400 m run, 21 kettlebell swings, and 12 pull-ups. Murph is a 1 mile run, 100 pull-ups, 200 push-ups, 300 air squats, and another 1 mile run.
+- **Rx**: the workout as prescribed, with the standard weights and movements.
+- **Scaled**: an easier official version of a workout. "Foundations" is CrossFit's easiest official version.
+- **Stimulus**: what a workout is meant to do, such as how long it should take and what should tire you first.
+- **Time cap**: a time limit. If you reach it before you finish, your score is the repetitions you completed, not a time.
+- **The CrossFit Open**: a yearly competition run by CrossFit, LLC, in which athletes do the same workouts in their own gyms and submit scores.
+
+## Add the skill
+
+In your training folder, run:
+
+```bash
+ath skill install crossfit
+```
+
+```text
+added skill files into /Users/alex/my-training/.agents/skills/crossfit
+version 3.2.0
+```
+
+Then start a new session in your agent, so it reads the new skill. [Add the skills to your agent](/guides/ai/add-the-skills) has more detail.
+
+## What to ask
+
+| You want to | Ask something like |
+| --- | --- |
+| Start with the skill | "Assess me as a CrossFit athlete. Ask me what you need to know." |
+| Plan training | "Plan my next 4 weeks. I go to class Monday, Wednesday, and Friday, and can train alone on Saturday." |
+| Scale a workout | "How should I scale today's workout? Fran took me 12 minutes last time." |
+| Fit extra work around class | "What extra work fits around this week's classes?" |
+| Compare results | "Is my latest Fran a real improvement?" |
+| Prepare for the Open | "Help me prepare for the CrossFit Open." |
+| Review a week | "Review last week and suggest changes for next week." |
+
+Before it writes a plan, the agent asks what it needs to know, one question at a time. That means your goal, training days and time, equipment, how long you have trained, and any pain or injury.
+
+If you skip a question, it can still give a plan. It labels that plan provisional and lists what it assumed.
+
+## How the agent answers
+
+The skill puts one label on every claim, so you know how much to trust it:
+
+| Label | What it means |
+| --- | --- |
+| Observed | What your records show, with the record or calculation named. |
+| Official | CrossFit, LLC guidance or rules, with the document named, and the season for a rule. |
+| Research | A published study, with its size and main limit. |
+| Practice | Common coaching practice that no study or rule confirms. |
+| Hypothesis | The agent's judgment for you, and what result would show it is wrong. |
+
+An answer comes in this order:
+
+1. The answer: the plan, the scaling, or the verdict.
+2. What your records show, with dates.
+3. The evidence, with its label and strength.
+4. The agent's judgment for you, and what would prove it wrong.
+5. What the next session or retest should show.
+6. One question, if something is missing.
+
+The skill compares two benchmark results only when they match: the same version, weights, movement standards, and scoring. Say Fran took 5:00 with a 20 kg bar, then 4:20 with a 15 kg bar. A careful answer says the two times cannot be compared, and suggests the next attempt at the same weight.
+
+## What the skill saves
+
+The skill saves advice as records, never as measurements or as your own reports. Each one names its author and the exact records it relied on.
+
+| Advice | Record type |
+| --- | --- |
+| A goal, such as "Fran under 4:30" | `goal` |
+| A plan of several weeks | `training_plan` |
+| One session in that plan | `planned_session` |
+| An assessment or a decision | `coaching_note` |
+| A review of a week | `saved_training_review` |
+
+Before it saves anything, the agent shows you a preview from `ath log --json` and waits for your yes. Only then does it run `ath log --yes`.
+
+Your benchmark results are measured records. When you type one in, it uses the manual source:
+
+```bash
+ath log Fran in 4:41 rx
+```
+
+ATH shows what it understood, then asks you to confirm. The first lines are:
+
+```text
+understood: fran benchmark result
+records to write: 1
+```
+
+## Safety
+
+The skill is not medical advice. It stops planning and tells you to see a doctor or physiotherapist if you mention any of these:
+
+- chest pain, fainting, dizziness, or unusual shortness of breath during exercise;
+- severe muscle pain with dark or cola-colored urine, nausea, or vomiting after a workout. These are warning signs of rhabdomyolysis, a breakdown of muscle that can harm the kidneys. Get medical help at once;
+- pain that changes how you move, pain that lasts, or a recent injury or surgery;
+- pregnancy or the months after giving birth, eating concerns, heat illness, or any diagnosed medical condition.
+
+It can adapt your training around written guidance from a clinician. It never decides whether you qualify for an adaptive division in competition.
+
+## Related pages
+
+- [Use the HYROX coaching skill](/guides/ai/hyrox)
+- [Log a workout or a result](/guides/log/workout-or-result)
+- [Questions to ask your agent](/guides/ai/questions-to-ask)
+
+<Note>
+  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

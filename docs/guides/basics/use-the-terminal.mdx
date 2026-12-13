@@ -1,0 +1,137 @@
+---
+title: "Use the terminal"
+description: "A first lesson in the terminal for people who have never used one: open it, read the prompt, move between folders, and paste a command."
+keywords: ["terminal", "command line", "command prompt", "PowerShell", "Terminal app", "shell", "cd command", "file path", "beginner"]
+---
+
+This lesson teaches the few terminal skills you need for ATH.FIT. At the end you will have opened a terminal, made a folder for your training data, and moved into it. It takes about 10 minutes, and nothing you do here can harm your files.
+
+A terminal is a window where you type commands instead of clicking. You type one command, press Enter, and the computer prints its answer below it. ATH works this way, and so do the AI agents that use it.
+
+## What you need
+
+- A Mac, a Windows PC, or a Linux PC.
+- About 10 minutes.
+
+## 1. Open the terminal
+
+<Tabs>
+  <Tab title="macOS">
+    Press Command and Space together to open Spotlight search. Type `Terminal` and press Enter. A white or black window opens with a line of text and a cursor.
+  </Tab>
+  <Tab title="Windows">
+    Open the Start menu and type `PowerShell`. Choose **Windows PowerShell**. A window opens with a line that starts with `PS`.
+  </Tab>
+  <Tab title="Linux">
+    On Ubuntu, press Ctrl, Alt, and T together. On other systems, open your list of apps and search for `Terminal`.
+  </Tab>
+</Tabs>
+
+## 2. Read the prompt
+
+The line of text before the cursor is the prompt. It means the terminal is ready for a command, and it shows the folder you are in.
+
+It looks something like this, with your own name in place of `alex`:
+
+<Tabs>
+  <Tab title="macOS">
+    ```text
+    alex@Alexs-MacBook-Air ~ %
+    ```
+
+    The `~` means your home folder, the folder named after you that holds Desktop, Documents, and Downloads.
+  </Tab>
+  <Tab title="Windows">
+    ```text
+    PS C:\Users\alex>
+    ```
+
+    `C:\Users\alex` is your home folder, the folder named after you that holds Desktop, Documents, and Downloads.
+  </Tab>
+  <Tab title="Linux">
+    ```text
+    alex@laptop:~$
+    ```
+
+    The `~` means your home folder, the folder named after you that holds Desktop, Documents, and Downloads.
+  </Tab>
+</Tabs>
+
+These docs never show the prompt in a command. You type only the command, after your own prompt, then press Enter.
+
+Try one now. Type `pwd` and press Enter. It is short for "print working directory", and it prints the folder you are in:
+
+```bash
+pwd
+```
+
+On a Mac it prints a line such as `/Users/alex`. On Linux it prints `/home/alex`, and on Windows it prints `C:\Users\alex` under the heading `Path`.
+
+That line is a [path](/reference/help/glossary): the list of folders from the top of the disk down to the one you are in. On a Mac or Linux the folders are joined with `/`. On Windows they are joined with `\`.
+
+## 3. Make a folder and move into it
+
+Type `ls` and press Enter to list what is in the folder you are in:
+
+```bash
+ls
+```
+
+You see the names of your folders, such as `Desktop`, `Documents`, and `Downloads`. Windows also shows the date each one last changed.
+
+Make a folder for your training data with `mkdir`, short for "make directory". A directory is another word for a folder:
+
+```bash
+mkdir my-training
+```
+
+Move into it with `cd`, short for "change directory":
+
+```bash
+cd my-training
+```
+
+The prompt now shows `my-training`. Every command you type from now on works in this folder, until you move again. Here are the moves you need most:
+
+| Command | What it does |
+| --- | --- |
+| `cd my-training` | Move into the folder `my-training`, inside the folder you are in. |
+| `cd ..` | Move up one level, to the folder that holds the one you are in. |
+| `cd ~` | Move to your home folder, from anywhere. |
+| `cd ~/my-training` | Move to `my-training` in your home folder, from anywhere. |
+
+You can press Tab after typing the first few letters of a name, such as `cd my-t`. The terminal fills in the rest of the name for you.
+
+## 4. Copy and paste a command
+
+Long commands are easier to paste than to type. Every command box on this site has a copy button in its top-right corner. Click it, then paste into the terminal:
+
+| System | Paste | Copy text from the terminal |
+| --- | --- | --- |
+| macOS | Command and V | Select the text, then Command and C |
+| Windows | Ctrl and V, or right-click | Select the text, then Ctrl and C |
+| Linux | Ctrl, Shift, and V | Select the text, then Ctrl, Shift, and C |
+
+Check the command after you paste it, then press Enter. You can also drag a file from your file browser into the terminal window. The terminal types that file's path for you.
+
+If a folder or file name has a space in it, put the whole path in double quotes: `cd "My Training"`.
+
+<Note>
+  On Windows, PowerShell may pass `~` unchanged to programs other than `cd`. When a command such as `ath import` needs a path in your home folder, write `$HOME` in place of `~`: `ath import $HOME\Downloads\export.zip`.
+</Note>
+
+## 5. Stop a command, and other keys
+
+- **Ctrl and C** stops the command that is running. Use it if a command seems stuck, or if you started the wrong one. This works on a Mac too: use Ctrl, not Command.
+- **The Up arrow** brings back the command you typed last. Press it again to go further back. Then edit the command and press Enter.
+- **`clear`** empties the window. Your files do not change.
+- **Passwords do not show.** When a command such as `sudo` asks for your password, nothing appears as you type. Type it and press Enter.
+
+## What you did
+
+You opened a terminal, read the prompt, and found out which folder you were in. You made a folder called `my-training`, moved into it, and learned to paste commands and stop them.
+
+## Next steps
+
+- [Install ATH](/guides/basics/install)
+- [Create your record](/guides/basics/create-your-record) in your new `my-training` folder.
