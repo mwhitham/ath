@@ -1,0 +1,58 @@
+---
+title: "What you can build with ATH.FIT"
+sidebarTitle: "What you can build"
+description: "See what ATH.FIT gives an app builder: an open record format, a local database, the checks, the calculations, and a host that shares by permission."
+keywords: ["ATH SDK", "fitness app library", "training data API", "health data format", "build a fitness app", "open training record", "athleticstandard", "what ATH does not do"]
+---
+
+ATH.FIT gives your app an athlete's training and recovery record, and the code that reads, writes, checks, and calculates on it. You build the screens and the flows. The athlete keeps the record in one file, `athlete.ath.sqlite`, and can open it in any other app that reads the same format.
+
+Everything described here is open source under the MIT License. An app that includes the libraries keeps their license notice, such as on an acknowledgements screen.
+
+## What ATH gives you
+
+| Part | What you get | Read more |
+| --- | --- | --- |
+| An open record format | 29 [record types](/reference/help/glossary), from one heart rate reading to a training plan. A JSON Schema file, generated from the same code that checks records, describes every field. | [Record types](/reference/format/record-types/index) |
+| A local database | Each athlete's record is one SQLite file, a whole database stored in a single file. The library writes each change as a new revision and keeps the old one. | [How a record is organized](/developers/concepts/how-a-record-is-organized) |
+| The checks | Every write passes the same rules wherever it runs. A workout that ends before it starts is refused, and so is an athlete's note that claims a device measured it. | [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) |
+| The calculations | 31 calculation skills, such as time in each heart-rate zone. Another is the change in heart rate variability (HRV), the small changes in the time between heartbeats. There are also range calculations, such as a baseline or a trend, and threshold methods, such as critical power. Each answer names its method and the records it read. | [Calculation skills](/reference/skills/index) |
+| Importers and connections | Readers for Apple Health, WHOOP, Oura, Garmin, and Strava exports, and for GPX and FIT files. The `ath` command also pulls new data from Garmin, Polar, WHOOP, Withings, Ultrahuman, and Google Health, with the athlete's own developer app or key. | [What each provider gives you](/reference/providers/what-each-provider-gives-you) |
+| A host with permissions | `ath-host`, an optional server program you run. It keeps many athletes' records and shares only the [data categories](/reference/help/glossary) each athlete allows. | [What ath-host does](/developers/host/what-ath-host-does) |
+| Agent skills | Instructions that teach an AI agent the record's rules and the `ath` command. | [The ATH agent skill](/developers/ai/the-ath-agent-skill) |
+
+The same Rust code checks every record on every platform. A record your phone app writes gets the same checks and the same error messages as one the `ath` command writes.
+
+## Example apps
+
+These apps are invented, to show how the parts fit together.
+
+| App | What it does with ATH | Platform |
+| --- | --- | --- |
+| A gym's results board | A CrossFit gym logs each member's benchmark results, such as a Fran time, as `benchmark_result` records. Each result links to the workout the member's watch recorded. Fran is a CrossFit benchmark: 21, 15, then 9 repetitions of thrusters and pull-ups. | iPhone and Android libraries |
+| A morning recovery check-in | A phone app keeps the record in its own storage. Each morning it saves the athlete's soreness rating as an athlete report. It runs `hrv-change` on the band's nightly RMSSD, one of two common ways to measure HRV. | iPhone library |
+| A coach's dashboard | A web app signs a coach in to a host. It lists the athletes who shared with that coach, reads their workout summaries, and writes training plans that name the coach as author. | Host, with the JavaScript host client |
+| A history importer | A desktop tool turns an athlete's Garmin FIT files and Apple Health export into one record. It then exports a JSON package for the athlete to keep. | Node.js |
+| A form check in the browser | A web form checks a typed-in workout against the record rules before it sends it to a host. The check needs no server round trip. | WebAssembly core |
+
+## Where it runs
+
+ATH runs in Node.js, in a browser or an edge function through WebAssembly, in iPhone and Android apps, and on a host. Each place includes different parts and needs a different kind of permission from the athlete. [Choose your platform](/developers/start/choose-your-platform) compares them.
+
+## What ATH does not do
+
+- **It has no screens, accounts, or servers you must use.** Local use needs no network. The project does not run a host. Whoever runs one is responsible for it and the records on it.
+- **It gives no training or medical advice.** The record and the libraries describe what the data shows. Training advice comes only from a coaching skill the athlete chooses, and ATH saves that advice as a record that names its author.
+- **It does not encrypt the database file.** Anyone who can read the file can read the record. Keep it in storage the device encrypts, such as a disk with FileVault or BitLocker turned on.
+- **It never merges two sources into one number.** Two devices that measure the same night stay two sources. Your app can show both. A calculation keeps them apart, unless its job is to compare sources.
+- **It includes no AI model.** It gathers the evidence for a prediction from the record. The athlete's agent, a model gateway the athlete sets up, or your own code asks the model.
+- **It has no live connection to Strava or Oura.** Their terms do not allow one, so their data comes in through export files.
+- **The phone libraries do not keep a phone file and a host copy in step.** On a computer, [`ath host`](/cli/host) does this.
+- **It does not store records in the databases that edge platforms offer.** The WebAssembly core checks records there, but a record lives in a SQLite file or on a host.
+
+## Related pages
+
+- [Quickstart: read a workout from Node.js](/developers/start/quickstart)
+- [Choose your platform](/developers/start/choose-your-platform)
+- [How a record is organized](/developers/concepts/how-a-record-is-organized)
+- [Glossary](/reference/help/glossary)

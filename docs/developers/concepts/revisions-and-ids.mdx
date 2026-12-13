@@ -1,0 +1,106 @@
+---
+title: "Revisions and IDs"
+description: "How ATH.FIT names records with UUIDv7 IDs, keeps every change as a revision, counts database revisions, and refuses an edit made from an old copy."
+keywords: ["record ID", "UUIDv7", "revisions", "record history", "database revision", "expected_revision", "ATH_STALE", "optimistic concurrency", "evidence", "record reference"]
+---
+
+Every ATH.FIT record has an ID that never changes, and a revision number that goes up by one with each change. ATH keeps every earlier revision, so a plan or a prediction can point at the exact version of a record it used. The whole database has its own revision counter too, which goes up once with each saved change.
+
+## Record IDs
+
+A record ID is a lowercase UUIDv7, such as `01890f3e-e7d3-7cc0-88c8-00000000000a`. A UUIDv7 is a UUID that begins with the time it was made, so newer IDs sort after older ones.
+
+That time says when the ID was made. It is not when the workout or reading happened, so read event times from the record's own fields.
+
+- The library makes an ID when you leave `record_id` out of a write.
+- `createUuidV7()` makes one yourself, when you need to know the ID before you write.
+- Each database has a database ID of the same kind, in its metadata. The demo's is `01890f3e-e7d3-7cc0-88c8-000000000001`.
+
+A reference from outside the record names all three parts: database, record, and revision. Its text form is `athleticstandard:<database_id>/<record_id>@<revision>`. [`ath lookup`](/cli/lookup) says whether a reference still points at the current version.
+
+## Revisions
+
+A correction keeps the record's ID and adds a revision. Revision 1 has no previous revision, and each later one names the one before it. Each revision stores the complete `data`, who made the change in `changed_by`, and `became_known_at`, the time the database learned it.
+
+Deleting a record hides it and keeps its history. Erasing a record removes its values and history for good, and leaves only a marker with no values in it.
+
+`became_known_at` lets you ask what the database knew at a past time, with `queryRecordsAsOf`. A backtest uses it, so a correction learned later cannot leak into a past prediction.
+
+## Evidence names a revision
+
+In the demo record, an agent wrote the goal "Fran under 4:30", a target time for a CrossFit benchmark workout. The goal's evidence names a heart rate variability (HRV) reading from the athlete's band, at one exact revision. HRV is the small change in the time between heartbeats.
+
+```javascript
+const goal = await readRecord(database, "01890f3e-e7d3-7cc0-88c8-000000000018");
+const [used] = goal.data.authorship.evidence;
+console.log(`"${goal.data.title}" used ${used.record_id} at revision ${used.revision}`);
+
+for (const revision of await readRecordRevisions(database, used.record_id)) {
+  const { standard_value, standard_unit } = revision.data.value;
+  console.log(
+    `revision ${revision.revision}: ${standard_value} ${standard_unit}, known from ${revision.became_known_at}`,
+  );
+}
+```
+
+```text
+"Fran under 4:30" used 01890f3e-e7d3-7cc0-88c8-000000000007 at revision 1
+revision 1: 62 ms, known from 2026-08-09T12:00:00.000Z
+revision 2: 64 ms, known from 2026-08-10T12:00:00.000Z
+```
+
+A later import from the band changed the reading from 62 ms to 64 ms. The goal still points at 62 ms, the value its author read. The `ath` command shows the same thing:
+
+```bash
+npx ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1 --file demo.ath.sqlite
+```
+
+```text
+athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1
+changed since: revision 1 is kept, and revision 2 is current since 2026-08-10T12:00:00.000Z
+```
+
+## Write against the revision you read
+
+A correction or a deletion names the revision you edited, in `expected_revision`. If the record changed since you read it, the library refuses the write and changes nothing. So an edit made on an old copy can never overwrite a newer one.
+
+This script changes the demo athlete's time zone, then tries a second edit from the copy it read before the first one. Here `changed_by` is `{ author_type: "athlete" }`:
+
+```javascript
+const profile = await readRecord(database, profileId);
+const { record, database_revision } = await correctRecord(database, {
+  record_id: profileId,
+  expected_revision: profile.current_revision,
+  data: { ...profile.data, default_time_zone: "America/Denver" },
+  changed_by,
+});
+console.log(`profile at revision ${record.current_revision}, database at revision ${database_revision}`);
+
+// A second edit made from the copy read before the first one.
+await correctRecord(database, {
+  record_id: profileId,
+  expected_revision: profile.current_revision,
+  data: { ...profile.data, display_units: "imperial" },
+  changed_by,
+});
+```
+
+```text
+profile at revision 2, database at revision 5
+ATH_STALE: Record 01890f3e-e7d3-7cc0-88c8-000000000002 is at revision 2, not expected revision 1
+```
+
+The second call throws an error whose `code` is `ATH_STALE`. When you get it, read the record again, show the person the newer version, and let them decide. The phone libraries and the host refuse a stale edit the same way.
+
+## The database revision
+
+The database revision counts the saved changes to the whole file. Each saved write adds one, even when it saves many records at once. The demo starts at revision 4, and the correction above moved it to 5.
+
+An import preview remembers the database revision it was built from. If the database changed before you confirm, the import is refused, so it never applies a plan to data it did not see. Packages and shared copies also name the database revision they were made from.
+
+## Related pages
+
+- [How a record is organized](/developers/concepts/how-a-record-is-organized)
+- [Fields every record has](/reference/format/record-types/fields-every-record-has)
+- [Write records from JavaScript](/developers/javascript/write-records)
+- [Handle errors](/developers/javascript/handle-errors)

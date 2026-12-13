@@ -1,0 +1,111 @@
+---
+title: "Give your coding agent the ATH.FIT docs"
+sidebarTitle: "Docs for your coding agent"
+description: "Point your AI coding agent at the ATH.FIT docs through llms.txt, the full text in one file, any page as Markdown, or the docs MCP server."
+keywords: ["llms.txt", "llms-full.txt", "MCP server", "Model Context Protocol", "Claude Code", "Cursor", "VS Code", "AI coding agent", "Markdown docs", "AGENTS.md"]
+---
+
+Your AI coding agent writes better ATH.FIT code when it reads these docs instead of guessing. The site offers them in four forms that an agent can read, at no cost and with no account.
+
+Below are the four forms, how to add the docs server to your agent, and what to put in your project's instructions.
+
+## Four ways to read the docs
+
+| Form | Address | Use it when |
+| --- | --- | --- |
+| `llms.txt` | `https://ath.fit/docs/llms.txt` | Your agent needs a map of the site. It lists every page with a one-line summary, so the agent can choose what to read. |
+| `llms-full.txt` | `https://ath.fit/docs/llms-full.txt` | Your agent can hold a lot of text, or you want a copy to search offline. It holds every page in one file. |
+| A page as Markdown | Add `.md` to the end of a page's address, such as `https://ath.fit/docs/developers/start/quickstart.md` | Your agent needs one page, without the site's menus. A request with the header `Accept: text/markdown` gets the Markdown too. |
+| The docs MCP server | `https://ath.fit/docs/mcp` | Your agent should search the docs while it works. MCP, the Model Context Protocol, is a standard way for AI tools to call outside tools. |
+
+The site builds all four from the same pages, so they never disagree with what you read here.
+
+## Add the MCP server to your agent
+
+The server lets your agent search the docs and read whole pages. Name it `ath-docs`, so you can refer to it in your instructions.
+
+<Tabs>
+  <Tab title="Claude Code">
+    Run this in your project folder:
+
+    ```bash
+    claude mcp add --transport http ath-docs https://ath.fit/docs/mcp
+    ```
+
+    Then run `claude mcp list` to check that it connects.
+  </Tab>
+  <Tab title="Cursor">
+    Open the command palette, choose **Open MCP settings**, then **Add custom MCP**. Add the server to `mcp.json`:
+
+    ```json mcp.json
+    {
+      "mcpServers": {
+        "ath-docs": {
+          "url": "https://ath.fit/docs/mcp"
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="VS Code">
+    Create `.vscode/mcp.json` in your project:
+
+    ```json .vscode/mcp.json
+    {
+      "servers": {
+        "ath-docs": {
+          "type": "http",
+          "url": "https://ath.fit/docs/mcp"
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Claude">
+    In Claude's settings, open **Connectors** and choose **Add custom connector**. Enter the name `ath-docs` and the address `https://ath.fit/docs/mcp`, then choose **Add**. In a chat, turn the connector on from the attachments menu.
+  </Tab>
+</Tabs>
+
+For another agent, add `https://ath.fit/docs/mcp` as an MCP server that uses HTTP. Its own docs say where.
+
+## Tell your agent where the docs are
+
+Most coding agents read an instructions file in your project, such as `AGENTS.md` or `CLAUDE.md`. Add a short section like this one:
+
+```markdown AGENTS.md
+## ATH.FIT
+
+This project uses the `athleticstandard` package to read and write ATH records.
+Before you write code that touches a record, search the `ath-docs` MCP server,
+or read https://ath.fit/docs/llms.txt and the pages it lists.
+
+- A measured record must name its source. An athlete report never names one.
+- Use the library's calculations. Do not write your own arithmetic for HRV,
+  sleep, training load, or thresholds.
+- Test against a copy of the demo record, never against real health data.
+```
+
+Each rule in that block comes from the record format. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains the first one.
+
+## What else your agent can read
+
+- **The TypeScript declarations.** The package's `dist/*.d.ts` files carry a comment on every exported function and type. Agents read them from `node_modules/athleticstandard/dist/`.
+- **The JSON Schema.** `athleticstandard/json-schema` resolves to the schema of a JSON package, which covers every record type. See [JSON Schema](/reference/format/json-schema).
+- **The tool skill.** It teaches an agent the record's rules and every `ath` command. See [The ATH agent skill](/developers/ai/the-ath-agent-skill).
+- **The demo record.** Your agent can run its code against a copy of `examples/demo-athlete/athlete.ath.sqlite`, as the [quickstart](/developers/start/quickstart) does.
+
+## Check that it worked
+
+Start a new session in your agent and ask:
+
+```text
+Using the ATH docs, which function lists the workouts in a record, and which option includes workouts typed in by hand?
+```
+
+A good answer names `querySessions`, with `session_type: "workout_session"` and `include_manual: true`. If the agent answers without naming the docs, ask it which page it read.
+
+## Related pages
+
+- [The ATH agent skill](/developers/ai/the-ath-agent-skill)
+- [Quickstart: read a workout from Node.js](/developers/start/quickstart)
+- [Connect an MCP client to a host](/developers/host/connect-an-mcp-client), for an agent that reads an athlete's shared data rather than these docs

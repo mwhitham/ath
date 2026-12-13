@@ -1,0 +1,185 @@
+---
+title: "Quickstart: read a workout from Node.js"
+sidebarTitle: "Quickstart"
+description: "Install the athleticstandard package, open a copy of the demo record from Node.js, and print the last workout and the Fran result inside it."
+keywords: ["ATH quickstart", "developer quickstart", "Node.js", "athleticstandard", "npm", "openDatabase", "querySessions", "demo record", "tutorial"]
+---
+
+In this tutorial you write a short Node.js script that opens a copy of the ATH.FIT demo record and prints its last workout. Then you find the benchmark result recorded inside that workout, and see why the two show different times.
+
+It takes about 10 minutes. You need no account. The only network use is the two downloads: the npm package and the demo record.
+
+## What you need
+
+- Node.js 22 or newer. Run `node --version` to check.
+- A computer the package carries the `ath` program for: macOS on Apple silicon, Linux on x64, or Windows on x64.
+- A terminal and a text editor.
+
+## 1. Set up a project
+
+Make a folder for the project and move into it. On macOS and Linux, also make the folder private to you:
+
+```bash
+mkdir ath-quickstart
+cd ath-quickstart
+chmod 700 .
+```
+
+A record holds health data, so ATH warns when other people who use the computer could read the record or its folder. On Windows, skip every `chmod` command in this tutorial.
+
+Install the package:
+
+```bash
+npm install athleticstandard
+```
+
+npm prints a short report. Your time will differ:
+
+```text
+added 2 packages in 352ms
+
+1 package is looking for funding
+  run `npm fund` for details
+```
+
+The two packages are `athleticstandard` and `zod`, which its schemas use. `athleticstandard` holds the native `ath` program for your system, so nothing is compiled.
+
+Now download the demo record, an invented athlete's record that the ATH project keeps for testing:
+
+<CodeGroup>
+```bash macOS and Linux
+curl -fsSL -o demo.ath.sqlite https://raw.githubusercontent.com/mwhitham/ath/main/examples/demo-athlete/athlete.ath.sqlite
+chmod 600 demo.ath.sqlite
+```
+
+```powershell Windows
+curl.exe -fsSL -o demo.ath.sqlite https://raw.githubusercontent.com/mwhitham/ath/main/examples/demo-athlete/athlete.ath.sqlite
+```
+</CodeGroup>
+
+The commands print nothing when they work. The file belongs to "Demo Athlete" and holds 29 invented records, including one CrossFit workout on 10 August 2026. You work on your own copy, because opening a record can change how the file is stored on disk.
+
+## 2. Print the last workout's duration
+
+Save this as `last-workout.mjs`:
+
+```javascript last-workout.mjs
+import {
+  openDatabase,
+  querySessions,
+  releaseLocalDatabase,
+} from "athleticstandard/database";
+
+const database = await openDatabase("demo.ath.sqlite");
+try {
+  const workouts = await querySessions(database, {
+    session_type: "workout_session",
+    include_manual: true,
+  });
+  const workout = workouts.at(-1);
+  const { activity_type, start_at, end_at } = workout.data;
+  const minutes = (Date.parse(end_at) - Date.parse(start_at)) / 60_000;
+  console.log(`${activity_type} workout at ${start_at}: ${minutes} minutes`);
+} finally {
+  await releaseLocalDatabase(database);
+}
+```
+
+Run it:
+
+```bash
+node last-workout.mjs
+```
+
+```text
+crossfit workout at 2026-08-10T17:25:00.000Z: 23 minutes
+```
+
+Here is what each call does:
+
+- `openDatabase` checks the file: its header, its format version, and who can read it. It returns a handle, not an open connection. Each later call opens the file again, through the `ath` program the package carries.
+- `querySessions` returns workout records, sorted by start time, so the last one has the latest start. It returns at most 10,000 by default, so for a long history, pass `from` with a recent UTC time.
+- `include_manual: true` adds workouts someone typed in by hand. Without it, you get only workouts a device or provider recorded.
+- A workout record stores `start_at` and `end_at` as UTC times. It stores no duration field, so the script works out the minutes from the two times.
+- `releaseLocalDatabase` closes the handle and moves recent changes from SQLite's side file back into the main file. Call it when you finish with a record.
+
+## 3. Find the Fran result inside the workout
+
+A benchmark result can name the workout it happened in. The demo has one: a Fran result. Fran is a CrossFit benchmark workout of 21, 15, then 9 repetitions of thrusters and pull-ups, for time.
+
+Replace `last-workout.mjs` with this version. The new part finds every record that points at the workout, and prints the benchmark results among them:
+
+```javascript last-workout.mjs
+import {
+  openDatabase,
+  querySessions,
+  readRecord,
+  readRecordLinks,
+  releaseLocalDatabase,
+} from "athleticstandard/database";
+
+const database = await openDatabase("demo.ath.sqlite");
+try {
+  const workouts = await querySessions(database, {
+    session_type: "workout_session",
+    include_manual: true,
+  });
+  const workout = workouts.at(-1);
+  const { activity_type, start_at, end_at } = workout.data;
+  const minutes = (Date.parse(end_at) - Date.parse(start_at)) / 60_000;
+  console.log(`${activity_type} workout at ${start_at}: ${minutes} minutes`);
+
+  // Records that point at this workout, such as a benchmark result.
+  const links = await readRecordLinks(database, workout.record_id);
+  for (const link of links) {
+    if (link.direction !== "incoming" || link.relation !== "workout_session") continue;
+    const result = await readRecord(database, link.record_id);
+    if (result?.record_type !== "benchmark_result" || result.is_deleted) continue;
+    const benchmark = await readRecord(database, result.data.benchmark_definition_id);
+    const seconds = result.data.score.duration_s;
+    const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    console.log(`  ${benchmark.data.benchmark_key}: ${time}, ${result.data.scaling}`);
+  }
+} finally {
+  await releaseLocalDatabase(database);
+}
+```
+
+```bash
+node last-workout.mjs
+```
+
+```text
+crossfit workout at 2026-08-10T17:25:00.000Z: 23 minutes
+  fran: 5:00, rx
+```
+
+`rx` means the athlete did the workout as prescribed, with the standard weight. The demo record is fixed, so your output matches this one exactly.
+
+### Why the workout says 23 minutes and Fran says 5:00
+
+The two numbers come from two different records, written by two different sources. Each record holds one fact, and neither is worked out from the other:
+
+| What a workout card shows | Record | Fields behind it | Where it came from |
+| --- | --- | --- | --- |
+| 23 minutes | `workout_session` `01890f3e-e7d3-7cc0-88c8-00000000000a` | `end_at` minus `start_at`: 17:48 minus 17:25 UTC | A WHOOP 4.0 band, through a WHOOP export file. Its source record, `01890f3e-e7d3-7cc0-88c8-000000000003`, has `data_route` `whoop_csv`. |
+| Fran 5:00, Rx | `benchmark_result` `01890f3e-e7d3-7cc0-88c8-00000000000b` | `score.duration_s` is `300`, and `scaling` is `rx` | Typed in by hand. Its source record, `01890f3e-e7d3-7cc0-88c8-000000000004`, has `source_type` `manual`. The result's `field_basis.value` is `entered_by_hand`. |
+
+The workout covers the whole session the band recorded. The result covers only the Fran inside it.
+
+The result's `workout_session_id` field names the workout, and that link is what `readRecordLinks` found. The name `fran` comes from a third record, the `benchmark_definition` that `benchmark_definition_id` names.
+
+The workout also holds the band's own view of the Fran. Its first segment, labeled `Fran`, carries a `duration` summary of 300 seconds that the band reported. That number lives in `segments[0].source_reported_summaries`, and it belongs to the band, not to the athlete's result.
+
+So a card should show 23 minutes from the workout and 5:00 from the result, side by side. Do not subtract one from the other, or copy one into the other's record. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains why ATH keeps each source apart.
+
+## What you did
+
+You installed `athleticstandard` and opened a copy of the demo record from Node.js. You read its last workout and the Fran result linked to it. You saw that a session's length and a benchmark score are two records from two sources, joined by a link.
+
+## Next steps
+
+- [Open or create a record](/developers/javascript/open-or-create-a-record) in your own app.
+- [Read records](/developers/javascript/read-records) and [write records](/developers/javascript/write-records).
+- Learn [how a record is organized](/developers/concepts/how-a-record-is-organized).
+- [Choose your platform](/developers/start/choose-your-platform) if your app runs on a phone or in a browser.

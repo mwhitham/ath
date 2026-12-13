@@ -1,0 +1,115 @@
+---
+title: "How a record is organized"
+description: "How an ATH.FIT record is laid out: one SQLite file per athlete, typed records with IDs and revisions, four classes of record, sources, and links."
+keywords: ["ATH data model", "record structure", "athlete.ath.sqlite", "SQLite", "record envelope", "record types", "sources", "record links", "JSON package"]
+---
+
+An ATH.FIT record holds one athlete's training and recovery data in one SQLite file, `athlete.ath.sqlite`. SQLite is a database that keeps all of its tables in a single file.
+
+Inside it, every fact is a record: a JSON object with a stable ID, a revision number, and a record type. The type sets the shape of the record's `data` object.
+
+Records point at each other by ID. A workout names the source that recorded it, and a benchmark result names the workout it happened in. The examples use the invented demo record from the [quickstart](/developers/start/quickstart).
+
+## One file per athlete
+
+- **The live record** is `athlete.ath.sqlite`. Attached files, such as photos, sit in an `attachments/` folder beside it.
+- **One athlete per file.** The file's `database_metadata` table holds its database ID and its record format version. It also holds its SQL schema step, the number of the table layout. The demo's database ID is `01890f3e-e7d3-7cc0-88c8-000000000001`.
+- **A JSON package is a snapshot.** `exportRecords`, or [`ath export`](/cli/export), writes the complete record as `athlete.ath.json` plus files for dense readings, device recordings, and attachments. The package does not change when the database changes. It changes a database only through an import that you confirm.
+
+Work with the file through the library. The library maps each record onto its tables in one place, and runs every check before it saves.
+
+You can also read the tables with your own SQL, as [Database tables](/reference/format/database-tables) describes. Write only through the library, so no check is skipped and the tables stay in agreement.
+
+## Every fact is a record
+
+Each record has the same fields around its `data`. This is the demo's workout, shortened:
+
+```json
+{
+  "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+  "created_at": "2026-08-10T18:00:00.000Z",
+  "current_revision": 1,
+  "is_deleted": false,
+  "record_type": "workout_session",
+  "data": {
+    "source_id": "01890f3e-e7d3-7cc0-88c8-000000000003",
+    "start_at": "2026-08-10T17:25:00.000Z",
+    "end_at": "2026-08-10T17:48:00.000Z",
+    "activity_type": "crossfit",
+    "source_reported_summaries": [
+      { "standard_value": 168, "standard_unit": "bpm", "summary_type": "average_heart_rate" }
+    ]
+  }
+}
+```
+
+There are 29 record types. `record_type` says which one, and the type fixes the fields `data` may hold.
+
+ATH refuses a field the type does not list, so a value the format has no field for goes in the record's `extensions` instead. [Fields every record has](/reference/format/record-types/fields-every-record-has) lists the fields around `data`, and [Record types](/reference/format/record-types/index) lists each type's fields.
+
+All times are UTC, written with milliseconds, such as `2026-08-10T17:25:00.000Z`. A record also keeps the time text its source sent, such as `2026-08-10T12:25:00-05:00`, in a separate field.
+
+## Four classes of record
+
+Every record type belongs to one of four classes. The class says who can stand behind the record.
+
+| Class | What it is | Example in the demo |
+| --- | --- | --- |
+| Measured data | A device or a provider's service measured it. It must name its source. | The `workout_session` above, and a `point_measurement` of `hrv_rmssd`, 64 ms, from the same band |
+| Athlete reports | The athlete said it. It can never name a source. | A `nutrition_entry`: "Chicken, rice, and vegetables" |
+| Authored work | Someone wrote it, such as a plan, a goal, or a saved calculation. It names its author and the exact records it used. | A `goal`, "Fran under 4:30", written by an agent |
+| Reference records | It describes the athlete, or where measured data came from. | The `athlete_profile`, and two `source` records |
+
+Keeping the first two apart is the two-tier wall: a measured record needs a source, and an athlete report cannot have one. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains it.
+
+## Sources
+
+A `source` record says who wrote the data, in `data_writer`, and the route it took, in `data_route`. Its `source_type` is `wearable`, `export_file`, `connector`, or `manual`. An optional `source_device` record names the device model.
+
+The demo has two sources:
+
+- `01890f3e-e7d3-7cc0-88c8-000000000003`: WHOOP, by the route `whoop_csv`. A `source_device` record says it is a WHOOP 4.0 band.
+- `01890f3e-e7d3-7cc0-88c8-000000000004`: `ath`, by the route `manual_entry`. Values the athlete types in use it.
+
+Each device, export, or form your app writes from gets its own source. Two devices that measure the same night stay two sources, and a calculation never pools them.
+
+## Links between records
+
+Records link in two ways:
+
+- **To the current record, by ID.** Fields such as `source_id`, `workout_session_id`, and `benchmark_definition_id` hold a record ID.
+- **To one exact version, by ID and revision.** Evidence in authored work is a pair, such as `{ "record_id": "01890f3e-e7d3-7cc0-88c8-000000000007", "revision": 1 }`. It still points at what the author read after the record changes. [Revisions and IDs](/developers/concepts/revisions-and-ids) shows this.
+
+`readRecordLinks` lists every link into and out of a record. This loop runs in a script like the quickstart's, with `workoutId` set to the demo workout's ID:
+
+```javascript
+for (const link of await readRecordLinks(database, workoutId)) {
+  const other = await readRecord(database, link.record_id);
+  const revision = link.revision === undefined ? "" : ` at revision ${link.revision}`;
+  console.log(`${link.direction} ${link.relation}: ${other.record_type}${revision}`);
+}
+```
+
+```text
+incoming authored_evidence: calculation_result at revision 1
+incoming completed_workout_session: planned_session
+incoming workout_session: benchmark_result
+outgoing source: source
+```
+
+Reading the lines from the top:
+
+- A saved calculation used the workout, at revision 1, as evidence.
+- A planned session says this workout completed it.
+- The result of Fran, a CrossFit benchmark workout, happened inside the workout.
+- The workout names its source.
+
+Link records by ID, never by matching times. Two records with the same start time can be two different workouts.
+
+## Related pages
+
+- [Record types](/reference/format/record-types/index)
+- [Revisions and IDs](/developers/concepts/revisions-and-ids)
+- [Extensions](/developers/concepts/extensions)
+- [Database tables](/reference/format/database-tables)
+- [Glossary](/reference/help/glossary)

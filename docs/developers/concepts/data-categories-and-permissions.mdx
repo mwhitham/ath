@@ -1,0 +1,99 @@
+---
+title: "Data categories and permissions"
+description: "How ATH.FIT decides what a coach, an app, or a service sees: 43 data categories, three detail levels, and one access filter used everywhere."
+keywords: ["data categories", "permissions", "access control", "sharing", "privacy", "coach access", "app access", "service grant", "main app", "access filter", "detail levels"]
+---
+
+Every part of an ATH.FIT record belongs to one of 43 data categories, such as `completed_workouts` or `daily_sleep`. A coach, an app, or a service sees a part only when the athlete's permission includes its category, at a high enough detail level.
+
+One filter in the shared Rust core makes that decision everywhere ATH shares data. So a host and a shared copy file always agree on what a recipient sees.
+
+The athlete, as owner, always sees the whole record.
+
+## What a permission says
+
+A permission answers five questions:
+
+| Question | Answer |
+| --- | --- |
+| Who | One named person, such as a coach; an app; or a service, such as a sync service. |
+| Which data | One data category. |
+| How much detail | `status`: only whether data exists and when it last arrived. `summary`: one value per day or per session. `detail`: every reading. Each level includes the ones before it. |
+| What they may do | `read`, `add`, `change`, or `delete`. |
+| For how long | A data window, from `window_start` to `window_end`, and an end date, `ends_at`. |
+
+In JSON, one category permission looks like this:
+
+```json
+{ "category": "completed_workouts", "detail": "summary", "operations": ["read"] }
+```
+
+The record stores no permissions. Whoever shares it keeps them: a host keeps them in its own directory, and [`ath export --share`](/cli/export) reads them from an access file.
+
+Each category also has a default for coaches, from Allowed to Never shared. [Data categories](/reference/format/data-categories/index) lists every category and its defaults.
+
+## Who sees what
+
+| Recipient | What it sees and does |
+| --- | --- |
+| The athlete | The whole record. |
+| A main app | The whole record. On a host, the app that created the record is its first main app, and the athlete can mark others. |
+| Any other app | Only the categories the athlete approved. It asks for categories first, and sees only when data last arrived until the athlete approves. It is never offered a private category. |
+| A coach | The categories in the grant the coach accepted. With `add`, a coach writes coaching notes, plans, planned sessions, approvals, events, and intensity references. A coach never writes measured data or athlete reports. |
+| A service | It adds measured data in its categories, and changes or deletes only records it added. It reads nothing but when each category last arrived. |
+
+## How the filter decides
+
+The filter classifies each part of a record by its record type, its field, and, for fields that hold names, by the name. Then it applies these rules:
+
+- **Anything unclassified is never shared.** That includes your app's [extensions](/developers/concepts/extensions) and any supplied field the table does not name.
+- **Free text is private.** Workout names, notes, tags, and comments belong to `personal_notes`, which only one named person can be given.
+- **A record built from other records needs all of its inputs.** A saved calculation, a prediction, a review, or an approval shows only when the recipient may see every input's category.
+- **A link to a hidden record is left out.** So a filtered record can lack a field that the full record requires.
+- **Account details are never shared.** Emails, provider account IDs, device serial numbers, and other people's names belong to `account_identity`.
+
+Here is the filter at work on the demo record, in the folder from the [quickstart](/developers/start/quickstart). Save this access file there. It gives an app workout summaries and nothing else:
+
+```json app-access.json
+{
+  "recipient_kind": "app",
+  "permissions": [
+    { "category": "completed_workouts", "detail": "summary", "operations": ["read"] }
+  ]
+}
+```
+
+```bash
+npx ath export ./for-app --share app-access.json --file demo.ath.sqlite
+```
+
+```text
+wrote a shared copy of 4 records at database revision 4 to /Users/you/ath-quickstart/for-app/shared-copy.json
+  it holds only what the access file allows, and it cannot be imported as a record
+```
+
+The path shows your own folder.
+
+The demo holds 29 records, and the app gets 4:
+
+- the workout;
+- the result of Fran, a CrossFit benchmark workout, done inside that workout;
+- the benchmark definition of Fran;
+- a saved calculation of the workout's length.
+
+The calculation shows because its one input, the workout, is visible. The sleep, the heart rate variability readings, the meal, and the plans all stay out.
+
+## Where the filter runs
+
+- **On a host,** for every request a coach, an app, or a service makes. See [How apps use a host](/developers/host/how-apps-use-a-host).
+- **In `ath export --share`,** which writes a shared copy file for one recipient.
+- **In the phone libraries,** which list the categories and build the permission your app asks a host for. The host checks every request again.
+
+The filter is part of the core, which has no file, database, or network access. So every place that shares data uses the same code, and none can drift from the others.
+
+## Related pages
+
+- [Data categories](/reference/format/data-categories/index), every category and its defaults
+- [Ask for access](/developers/host/ask-for-access) from an app
+- [Read shared data](/developers/host/read-shared-data)
+- [Share part of your record](/guides/share/share-part-of-your-record), the athletes' guide
