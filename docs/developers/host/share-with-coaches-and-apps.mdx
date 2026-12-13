@@ -70,7 +70,7 @@ Sending the same request again makes a second offer.
 
 `copy_from_grant` starts from another coach's grant. Offers also take the seven permission names from version 3.0.0, which convert as the table on [Upgrade a host](/developers/host/upgrade-a-host) shows.
 
-**Accept it.** The coach accepts the code in the named app, as [Ask for access](/developers/host/ask-for-access#accept-a-coachs-offer) shows. The code works once.
+**Accept it.** The coach accepts the code in the named app, as [Ask for access](/developers/host/ask-for-access#accept-an-offer-from-a-coach) shows. The code works once.
 
 **Track offers.** [`GET /v1/athletes/{id}/grant-offers/pending`](/api-reference/grants/list-pending-offers) lists offers nobody has accepted, without their codes. [`DELETE /v1/athletes/{id}/grant-offers/{offer_id}`](/api-reference/grants/cancel-grant-offer) cancels one. The JavaScript client has no method for these two yet, so call them with `fetch` and the same token.
 

@@ -153,13 +153,6 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: docs
         run: npx --yes "mint@${MINT_VERSION}" a11y
-      # Reports only. `mint score` reads the published site at ath.fit/docs,
-      # not the pages in this pull request.
-      - name: mint score (report only)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        working-directory: docs
-        run: npx --yes "mint@${MINT_VERSION}" score https://ath.fit/docs
 
   checks-passed:
     name: checks passed

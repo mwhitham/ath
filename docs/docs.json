@@ -677,264 +677,132 @@
       "destination": "/start/how-it-works"
     },
     {
-      "source": "/record.md",
-      "destination": "/start/how-it-works.md"
-    },
-    {
       "source": "/agents",
       "destination": "/guides/ai/set-up-your-agent"
-    },
-    {
-      "source": "/agents.md",
-      "destination": "/guides/ai/set-up-your-agent.md"
     },
     {
       "source": "/update",
       "destination": "/guides/basics/keep-ath-up-to-date"
     },
     {
-      "source": "/update.md",
-      "destination": "/guides/basics/keep-ath-up-to-date.md"
-    },
-    {
       "source": "/commands",
       "destination": "/cli"
-    },
-    {
-      "source": "/commands.md",
-      "destination": "/cli/index.md"
     },
     {
       "source": "/releases",
       "destination": "/reference/help/release-notes"
     },
     {
-      "source": "/releases.md",
-      "destination": "/reference/help/release-notes.md"
-    },
-    {
       "source": "/init",
       "destination": "/cli/init"
-    },
-    {
-      "source": "/init.md",
-      "destination": "/cli/init.md"
     },
     {
       "source": "/skill",
       "destination": "/cli/skill"
     },
     {
-      "source": "/skill.md",
-      "destination": "/cli/skill.md"
-    },
-    {
       "source": "/migrate",
       "destination": "/cli/migrate"
-    },
-    {
-      "source": "/migrate.md",
-      "destination": "/cli/migrate.md"
     },
     {
       "source": "/repair",
       "destination": "/cli/repair"
     },
     {
-      "source": "/repair.md",
-      "destination": "/cli/repair.md"
-    },
-    {
       "source": "/key",
       "destination": "/cli/key"
-    },
-    {
-      "source": "/key.md",
-      "destination": "/cli/key.md"
     },
     {
       "source": "/models",
       "destination": "/cli/models"
     },
     {
-      "source": "/models.md",
-      "destination": "/cli/models.md"
-    },
-    {
       "source": "/import",
       "destination": "/cli/import"
-    },
-    {
-      "source": "/import.md",
-      "destination": "/cli/import.md"
     },
     {
       "source": "/pull",
       "destination": "/cli/pull"
     },
     {
-      "source": "/pull.md",
-      "destination": "/cli/pull.md"
-    },
-    {
       "source": "/conflicts",
       "destination": "/cli/conflicts"
-    },
-    {
-      "source": "/conflicts.md",
-      "destination": "/cli/conflicts.md"
     },
     {
       "source": "/export",
       "destination": "/cli/export"
     },
     {
-      "source": "/export.md",
-      "destination": "/cli/export.md"
-    },
-    {
       "source": "/host",
       "destination": "/cli/host"
-    },
-    {
-      "source": "/host.md",
-      "destination": "/cli/host.md"
     },
     {
       "source": "/log",
       "destination": "/cli/log"
     },
     {
-      "source": "/log.md",
-      "destination": "/cli/log.md"
-    },
-    {
       "source": "/link",
       "destination": "/cli/link"
-    },
-    {
-      "source": "/link.md",
-      "destination": "/cli/link.md"
     },
     {
       "source": "/correct",
       "destination": "/cli/correct"
     },
     {
-      "source": "/correct.md",
-      "destination": "/cli/correct.md"
-    },
-    {
       "source": "/delete",
       "destination": "/cli/delete"
-    },
-    {
-      "source": "/delete.md",
-      "destination": "/cli/delete.md"
     },
     {
       "source": "/erase",
       "destination": "/cli/erase"
     },
     {
-      "source": "/erase.md",
-      "destination": "/cli/erase.md"
-    },
-    {
       "source": "/stats",
       "destination": "/cli/stats"
-    },
-    {
-      "source": "/stats.md",
-      "destination": "/cli/stats.md"
     },
     {
       "source": "/series",
       "destination": "/cli/series"
     },
     {
-      "source": "/series.md",
-      "destination": "/cli/series.md"
-    },
-    {
       "source": "/recordings",
       "destination": "/cli/recordings"
-    },
-    {
-      "source": "/recordings.md",
-      "destination": "/cli/recordings.md"
     },
     {
       "source": "/check",
       "destination": "/cli/check"
     },
     {
-      "source": "/check.md",
-      "destination": "/cli/check.md"
-    },
-    {
       "source": "/records",
       "destination": "/cli/records"
-    },
-    {
-      "source": "/records.md",
-      "destination": "/cli/records.md"
     },
     {
       "source": "/lookup",
       "destination": "/cli/lookup"
     },
     {
-      "source": "/lookup.md",
-      "destination": "/cli/lookup.md"
-    },
-    {
       "source": "/apply",
       "destination": "/cli/apply"
-    },
-    {
-      "source": "/apply.md",
-      "destination": "/cli/apply.md"
     },
     {
       "source": "/calculate",
       "destination": "/cli/calculate"
     },
     {
-      "source": "/calculate.md",
-      "destination": "/cli/calculate.md"
-    },
-    {
       "source": "/predict",
       "destination": "/cli/predict"
-    },
-    {
-      "source": "/predict.md",
-      "destination": "/cli/predict.md"
     },
     {
       "source": "/grade",
       "destination": "/cli/grade"
     },
     {
-      "source": "/grade.md",
-      "destination": "/cli/grade.md"
-    },
-    {
       "source": "/backtest",
       "destination": "/cli/backtest"
     },
     {
-      "source": "/backtest.md",
-      "destination": "/cli/backtest.md"
-    },
-    {
       "source": "/share",
       "destination": "/cli/share"
-    },
-    {
-      "source": "/share.md",
-      "destination": "/cli/share.md"
     },
     {
       "source": "/data-categories",
