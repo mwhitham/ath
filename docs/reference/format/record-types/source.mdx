@@ -1,0 +1,41 @@
+---
+title: "source"
+description: "What a source record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["source", "source record", "reference records", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+Where measured records came from: who wrote the data and by which route. It is a [reference record](/reference/format/record-types#reference-records).
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="source_type" type="one of 4 names" required>
+  The kind of route the data came by. Values: `wearable`, `export_file`, `connector`, `manual`.
+</ResponseField>
+
+<ResponseField name="data_writer" type="text, not empty" required>
+  The device, app, or service that wrote the data, such as `Apple Watch`.
+</ResponseField>
+
+<ResponseField name="data_route" type="text, not empty" required>
+  The path the data took into the record, such as `garmin_account_export` or `manual_entry`. Two routes stay separate sources even when the writer is the same.
+</ResponseField>
+
+<ResponseField name="vendor" type="text, not empty">
+  The company whose app, export, or service delivered the data, such as `garmin`.
+</ResponseField>
+
+<ResponseField name="sensor_type" type="text, not empty">
+  The sensor that measured the data, such as `ecg`, when the source names one. The writer, route, and sensor together identify the source.
+</ResponseField>
+
+<ResponseField name="detail" type="text, not empty">
+  A short description of the source, such as `WHOOP export folder`.
+</ResponseField>
+
+<ResponseField name="supplied_fields" type="object of named values, each any JSON value">
+  Values the source sent that have no typed field, kept under the names they arrived with.
+</ResponseField>

@@ -1,0 +1,120 @@
+---
+title: "ath sync"
+description: "Pull new data from a provider every 6 hours, through this computer's scheduler; it stays off until you switch it on."
+keywords: ["ath sync", "ath sync on", "ath sync off", "ath sync status"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/sync.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/sync.mdx`. */}
+
+import Notes from "/snippets/cli/sync.mdx";
+
+Pull new data from a provider every 6 hours, through this computer's scheduler; it stays off until you switch it on.
+
+<Notes />
+
+## Usage
+
+```bash
+ath sync [options] [command]
+```
+
+## Subcommands
+
+| Subcommand | What it does |
+| --- | --- |
+| [`ath sync on`](#ath-sync-on) | After you confirm, pull new data from a provider into this record every 6 hours. |
+| [`ath sync off`](#ath-sync-off) | Remove every scheduled pull of a provider from this computer. |
+| [`ath sync status`](#ath-sync-status) | List every scheduled pull on this computer, with the command that switches each one off. |
+
+## Examples
+
+Pull from Polar into this folder's record every 6 hours, after you confirm.
+
+```bash
+ath sync on polar
+```
+
+See every scheduled pull on this computer, and how to switch each one off.
+
+```bash
+ath sync status
+```
+
+Switch Polar's scheduled pulls off.
+
+```bash
+ath sync off polar
+```
+
+## Details
+
+Scheduled pulls stay off until you switch them on, one provider at a time. Nothing else switches them on: not ath connect, not ath pull, and not an import.
+
+They run through this computer's own scheduler: launchd on a Mac, a systemd user timer on Linux, or Task Scheduler on Windows. You can see and remove them there too.
+
+They are refused while a sync service already reads the same provider for this record.
+
+## ath sync on
+
+After you confirm, pull new data from a provider into this record every 6 hours.
+
+### Usage
+
+```bash
+ath sync on [options] <provider>
+```
+
+### Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `provider` | The provider to pull from: garmin, polar, whoop, withings, ultrahuman, or google. Required. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | Pull into a record file other than the one in this folder. |
+| `-y, --yes` | Switch it on without asking, once you have read what it does. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath sync off
+
+Remove every scheduled pull of a provider from this computer.
+
+### Usage
+
+```bash
+ath sync off [options] <provider>
+```
+
+### Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `provider` | The provider to stop: garmin, polar, whoop, withings, ultrahuman, or google. Required. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath sync status
+
+List every scheduled pull on this computer, with the command that switches each one off.
+
+### Usage
+
+```bash
+ath sync status [options]
+```
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |

@@ -1,0 +1,146 @@
+---
+title: "How apps use a host"
+description: "How an app talks to ath-host: the web API, sign-in tokens, the roles a caller can have, safe retries, and the error codes every route returns."
+keywords: ["ath-host API", "host API", "REST API", "connectHost", "access token", "Idempotency-Key", "error codes", "host client"]
+---
+
+An app reaches records on `ath-host`, the Athletic Standard host program, through the host's web API, version 1. A web API is a set of web addresses that programs call to read and change data. Each request carries the signed-in person's access token, and the host uses it to decide what that person may do through that app.
+
+This page explains the parts every app needs. The pages after it show each job step by step.
+
+You need a running host to try the code. [Install and start ath-host](/developers/host/install-and-start) sets one up.
+
+## Connect with the JavaScript client
+
+The npm package `athleticstandard` includes a client for the host API. Install it as [Install the JavaScript package](/developers/javascript/install) shows. Then call `connectHost` with the host's address and an access token:
+
+```js
+import { connectHost } from "athleticstandard";
+
+const host = connectHost({
+  url: "https://records.example.org",
+  token: accessToken,
+});
+
+const capabilities = await host.capabilities();
+console.log(capabilities.api_version, capabilities.athleticstandard_version, capabilities.storage);
+console.log(capabilities.operator_disclosure);
+console.log(await host.me());
+```
+
+Against a test host, it prints:
+
+```text
+1 3.2.0 directory
+This host is run by Example Rowing Club on a server the club manages.
+{
+  principal_id: 'p_2138319b00b31fb4d3842cbd12b63eaf',
+  client_id: 'athlete-app',
+  coach_id: '21b66e71-a056-4824-95de-a5a09755289c',
+  athletes: [ 'ath_2e34aa5846334c218d99186c013ddcd8' ]
+}
+```
+
+Your IDs will be different. `operator_disclosure` says who runs the host and its storage, so show it to the person before they connect.
+
+`token` can also be a function that returns a current token. The client calls it before every request, so it can renew a token that is about to run out. [Sign in from an app](/developers/host/sign-in-from-an-app) shows how to get the token.
+
+The iPhone and Android libraries include a host client too. See [Sign in to a host on iPhone](/developers/mobile/iphone/sign-in-to-a-host) and [Sign in to a host on Android](/developers/mobile/android/sign-in-to-a-host).
+
+## Who the caller is
+
+Every request except three needs an access token in the `Authorization: Bearer <token>` header, a named line sent with the request. An access token is a short-lived key that the host's sign-in provider gives an app. The three open routes are [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource), [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities), and [`POST /v1/transfers/{transfer_id}/verify`](/api-reference/moves/verify-transfer), which one host calls on another during a move.
+
+The token names a person and the app it was issued to. [`GET /v1/me`](/api-reference/discovery/get-me) returns both, and the records the person owns. The host gives each caller one role for each record:
+
+- **Owner**: the athlete, through a main app. The owner gets the whole record. The first app the athlete uses with a record, usually the app that creates it, becomes its first main app.
+- **App**: the athlete, through any other app. The app gets only the data categories the athlete approved for it.
+- **Coach**: a person with a grant, through the app the grant names. The coach gets only the categories in the grant.
+- **Service**: a program the host lists as a service, such as a sync service. It adds measured data in its categories, and reads nothing but data freshness.
+- **Guardian**: a parent or guardian of a young athlete. The guardian decides who may see the record, and reads none of it.
+
+A data category is a group of data, such as `daily_sleep` or `location`. [Data categories](/reference/format/data-categories) lists all 43.
+
+A caller with no role for a record gets `404 not_found`, the same answer as for a record that does not exist. So nobody can find out whether a record exists by guessing its ID.
+
+[`GET /v1/athletes`](/api-reference/athletes/list-athletes) lists the records a person owns. [`GET /v1/athletes/{id}`](/api-reference/athletes/get-athlete) gives the caller's role and the record's state.
+
+[`POST /v1/athletes`](/api-reference/athletes/create-athlete) creates an empty record. It needs an invitation unless the host lets anyone join, as [Invite people and apps](/developers/host/invite-people-and-apps) explains.
+
+## Retry a write safely
+
+Send an `Idempotency-Key` header with every request that changes something. It is a key of 1 to 200 characters that you choose.
+
+If the answer is lost, send the same request with the same key. The host returns the first answer and changes nothing.
+
+- Record writes refuse a request without a key, with `400 invalid`.
+- The same key with a different request gets `409 request_conflict`.
+- The host remembers a key for each person and app. Use a new key for each new request.
+- The host remembers only successful answers. A request that failed can be sent again with the same key.
+- Grant offers, guardian invitations, and move steps are not remembered, because their answers hold codes the host shows only once. A repeat makes a second offer or invitation.
+
+The JavaScript client sends a random key when you give none. To retry, pass the key yourself:
+
+```js
+const idempotencyKey = crypto.randomUUID();
+await host.createRecord(athleteId, record, { idempotencyKey });
+```
+
+## Errors
+
+Every error answer is JSON with a code that keeps its meaning within API version 1:
+
+```json
+{ "error": { "code": "not_found", "message": "There is no such resource, or it is not shared with you" } }
+```
+
+- `invalid` (400): the request is malformed, a field is unknown, a required key is missing, or the record data fails its checks. A known route with the wrong method gets status 405 with this code.
+- `sign_in_required` (401): no token, or the host refused it, for example because it expired. The answer names the sign-in metadata in a `WWW-Authenticate` header.
+- `permission_denied` (403): the caller has a role in the record, but this route or category is not theirs.
+- `app_disconnected` (403): the athlete disconnected this app from the record.
+- `app_limited` (403): this app reads only what the athlete approved, so it cannot use a route that needs the whole record.
+- `guardian_control` (403): a guardian decides who may see this record until the day the message names.
+- `not_found` (404): no such record or route, or the caller has no role in it.
+- `stale` (409): an expected revision is out of date, or access changed while a write waited.
+- `request_conflict` (409): the `Idempotency-Key` was used before for a different request.
+- `host_moving` (409): the record is moving to another host and takes no writes.
+- `limit_reached` (413): the request is larger than the host allows.
+- `refused` (422): the checks refused the change, such as a restricted category that was not confirmed.
+- `internal` (500): the host could not finish. The details go to the host's log, never to the answer.
+
+The JavaScript client rejects with a `HostError` that carries `status`, `code`, and, for a write, `idempotencyKey`. It adds two codes of its own: `unreachable`, when no answer arrived, and `unexpected_response`, when the answer was not one the host API sends. [Handle errors](/developers/javascript/handle-errors) shows the pattern:
+
+```js
+import { HostError } from "athleticstandard";
+
+try {
+  await host.getRecord(athleteId, recordId);
+} catch (error) {
+  if (!(error instanceof HostError)) throw error;
+  console.log(error.status, error.code, error.message);
+}
+```
+
+```text
+404 not_found There is no such resource, or it is not shared with you
+```
+
+## Call the host from a server or a native app
+
+The host sends no cross-origin resource sharing (CORS) headers. A browser needs those headers before a web page may read an answer from another address. So a web page on another address cannot call the host directly.
+
+Call the host from your own server, or from a native or command-line app. You can also put a proxy, a web server that passes requests on, in front of the host to add the headers.
+
+The host speaks plain HTTP behind an HTTPS proxy, which encrypts the connection. Always use the `https://` address that the operator, the person who runs the host, publishes.
+
+## What each page covers
+
+- [Sign in from an app](/developers/host/sign-in-from-an-app): get an access token through the browser.
+- [Ask for access](/developers/host/ask-for-access): ask the athlete for data categories, and check what you may see.
+- [Read shared data](/developers/host/read-shared-data): read what the athlete shared, as a coach or an app.
+- [Write as the owner](/developers/host/write-as-the-owner): add, correct, delete, and erase records, upload files, and send large recordings in pieces.
+- [Write as a coach](/developers/host/write-as-a-coach): add notes, plans, and programming.
+- [Keep a copy in step](/developers/host/keep-a-copy-in-step): keep a local copy of the record and sync it.
+- [Connect an MCP client](/developers/host/connect-an-mcp-client): let an AI tool work through the host.
+
+The [Host API reference](/api-reference/discovery/get-capabilities) lists every route with its request and answer.

@@ -80,7 +80,7 @@ pub fn seed_benchmark_records(created_at: &str) -> Vec<NewRecord> {
                 authorship: AuthoredRecordMetadata {
                     author: AuthoredRecordAuthor::Tool {
                         tool: "ath".into(),
-                        tool_version: ATHLETIC_STANDARD_VERSION.into(),
+                        tool_version: SOFTWARE_VERSION.into(),
                         calculation_version: SEED_DEFINITION_CALCULATION_VERSION.into(),
                     },
                     authored_at: created_at.into(),

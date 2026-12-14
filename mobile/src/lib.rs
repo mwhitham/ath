@@ -52,9 +52,11 @@ pub use store::{
 };
 pub use validate::{validate, validate_current_record};
 
-/// The Athletic Standard version this library writes and reports, such as
-/// `3.2.0`. The packages and the desktop program share it (D152).
+/// The software version of this library, such as `3.2.1`. The Swift and
+/// Android packages and the desktop program share it. It is the version an app
+/// installs. The record format version a database declares is in
+/// `DatabaseInfo`, and a patch release leaves that one alone (D366).
 #[uniffi::export]
 pub fn library_version() -> String {
-    athleticstandard_core::model::package::ATHLETIC_STANDARD_VERSION.to_string()
+    athleticstandard_core::model::package::SOFTWARE_VERSION.to_string()
 }

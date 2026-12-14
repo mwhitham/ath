@@ -1,0 +1,93 @@
+---
+title: "ath skill"
+description: "Show where the agent skills are installed here, and whether each copy is up to date; a skill is a folder of instructions an AI agent reads."
+keywords: ["ath skill", "ath skill install"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/skill.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/skill.mdx`. */}
+
+import Notes from "/snippets/cli/skill.mdx";
+
+Show where the agent skills are installed here, and whether each copy is up to date; a skill is a folder of instructions an AI agent reads.
+
+<Notes />
+
+## Usage
+
+```bash
+ath skill [options] [command]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Subcommands
+
+| Subcommand | What it does |
+| --- | --- |
+| [`ath skill install`](#ath-skill-install) | Copy the skills into .agents/skills, and into each AI agent's folder here, such as .claude. |
+
+## Examples
+
+See where the skills are installed.
+
+```bash
+ath skill
+```
+
+Update ath. This replaces an older tool skill, and updates a calculation skill you never edited.
+
+```bash
+ath --update
+```
+
+Add skill files that are missing here, replace an older tool skill, and update a calculation skill you never edited.
+
+```bash
+ath skill install
+```
+
+Install a coaching skill, which ath installs only when you name it.
+
+```bash
+ath skill install hyrox
+```
+
+## Details
+
+A skill is a folder an AI agent reads. The tool skill teaches the agent the record and the commands. Each calculation skill runs one calculation.
+
+A coaching skill plans and reviews training for one sport, such as HYROX, a fitness race of running and workout stations. ath installs it only when you name it.
+
+ath init writes the tool and calculation skills to .agents/skills, and into any AI agent's folder already here. ath replaces an older copy of the tool skill or a coaching skill, so the agent does not keep reading old instructions.
+
+ath updates a calculation skill you never edited to the method that comes with ath. It keeps one you edited, and ath skill marks it edited.
+
+ath copies mapping files into .agents/mappings when a copy is missing. It never replaces a mapping file that is already installed.
+
+## ath skill install
+
+Copy the skills into .agents/skills, and into each AI agent's folder here, such as .claude.
+
+### Usage
+
+```bash
+ath skill install [options] [name...]
+```
+
+### Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `name...` | Install only the skills you name, such as the coaching skill crossfit or hyrox. Optional. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |

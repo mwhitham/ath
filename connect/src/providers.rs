@@ -4,8 +4,9 @@
 //! whether the provider syncs automatically, how, what the athlete needs,
 //! and, if not, why and who decided. The six providers that sync also carry
 //! their connection: addresses, sign-in kind, scopes, the data `ath` reads,
-//! window sizes, history limits, and the rate budget. `docs/sync.md` and
-//! `ath connect list` are both made from this table.
+//! window sizes, history limits, and the rate budget.
+//! `docs/reference/providers/sync.mdx` and `ath connect list` are both made
+//! from this table.
 //!
 //! The field tables and the bug-fix rules behind these rows were adapted
 //! from Open Wearables (MIT); see `NOTICE.md`. The Garmin rows are

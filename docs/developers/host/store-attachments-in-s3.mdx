@@ -1,0 +1,121 @@
+---
+title: "Store attachments in S3"
+description: "Keep athletes' photos and PDF files in an S3-compatible bucket, such as Amazon S3, Cloudflare R2, or MinIO, when ath-host stores records in libSQL."
+keywords: ["S3", "bucket", "attachments", "Cloudflare R2", "Amazon S3", "MinIO", "Supabase Storage", "Railway", "object storage", "path_style"]
+---
+
+When `ath-host`, the Athletic Standard host program, keeps records in [libSQL](/reference/help/glossary#l) databases on a server, it keeps attachment files in a bucket. An attachment is a photo or PDF file linked to a record, such as a picture of a meal. A bucket is a store for files on a cloud service.
+
+S3, short for Amazon Simple Storage Service, is the way programs talk to Amazon's file store. Many other services accept S3 too, so the host works with any of them.
+
+This guide sets up the bucket and the host's `attachments` settings. With records in a folder, you need no bucket: each record's attachments sit beside it. See [Store records in a folder](/developers/host/store-records-in-a-folder).
+
+## Before you start
+
+- The host keeps records in libSQL databases, or you are setting that up. See [Store records in libSQL](/developers/host/store-records-in-libsql).
+- An account with a service that offers S3-compatible buckets.
+
+<Note>
+  The settings for each service on this page come from that service's documentation. The host has been tested only against a stand-in bucket in the automated tests.
+</Note>
+
+## Steps
+
+<Steps>
+  <Step title="Create a bucket">
+    Create one bucket for the host, such as `athlete-attachments`. Keep it private: no public reading and no public listing. Apps never reach the bucket: they download each file through the host, which first checks that the person may see it.
+  </Step>
+  <Step title="Make a key for the host">
+    Make an access key for the bucket on your service. A key has two parts: an access key ID and a secret key. Give it the right to read, write, and delete files in this one bucket only, where your service allows that.
+
+    Put both parts in environment variables for the host, such as `ATH_HOST_BUCKET_ACCESS_KEY` and `ATH_HOST_BUCKET_SECRET_KEY`. Add them to the same secrets file as the database token.
+  </Step>
+  <Step title="Add the bucket to the configuration file">
+    The `attachments` object sits inside `storage`. This example uses Cloudflare R2:
+
+    ```json Part of ath-host.json
+    {
+      "storage": {
+        "kind": "libsql",
+        "url_template": "libsql://{database}-example-org.turso.io",
+        "directory_url": "libsql://ath-host-directory-example-org.turso.io",
+        "token_env": "ATH_HOST_DATABASE_TOKEN",
+        "provision": {
+          "kind": "turso",
+          "organization": "example-org",
+          "group": "athletes",
+          "platform_token_env": "ATH_HOST_TURSO_PLATFORM_TOKEN"
+        },
+        "attachments": {
+          "endpoint": "https://ACCOUNT_ID.r2.cloudflarestorage.com",
+          "bucket": "athlete-attachments",
+          "region": "auto",
+          "access_key_env": "ATH_HOST_BUCKET_ACCESS_KEY",
+          "secret_key_env": "ATH_HOST_BUCKET_SECRET_KEY",
+          "path_style": true
+        }
+      }
+    }
+    ```
+
+    - `endpoint`: the service's address. If it has a path, the host puts that path before every file's address.
+    - `bucket`: the bucket's name.
+    - `region`: the region name the service expects, such as `auto` or `eu-west-1`.
+    - `access_key_env`: the environment variable that holds the access key ID.
+    - `secret_key_env`: the environment variable that holds the secret key.
+    - `path_style` (optional, `true` by default): `true` puts the bucket in the path, as in `endpoint/bucket/file`. `false` puts it in the host name, as in `bucket.endpoint/file`. The next section gives the value for common services.
+  </Step>
+  <Step title="Restart the host">
+    Restart the host so it reads the new settings and variables. The host stops at once with a message if a variable is missing.
+  </Step>
+</Steps>
+
+## Settings for common services
+
+- [Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html)
+  - `endpoint`: `https://s3.<region>.amazonaws.com`
+  - `region`: the bucket's region
+  - `path_style`: `false`
+- [Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/api/)
+  - `endpoint`: `https://<account-id>.r2.cloudflarestorage.com`
+  - `region`: `auto`
+  - `path_style`: `true`
+- [Railway buckets](https://docs.railway.com/storage-buckets)
+  - `endpoint`: `https://t3.storageapi.dev`
+  - `region`: `auto`
+  - `path_style`: `false`. Older buckets may need `true`; the bucket's Credentials tab says which.
+- [Supabase Storage](https://supabase.com/docs/guides/storage/s3/authentication)
+  - `endpoint`: `https://<project-ref>.storage.supabase.co/storage/v1/s3`
+  - `region`: the project's region
+  - `path_style`: `true`
+- [MinIO](https://github.com/minio/minio)
+  - `endpoint`: your server, such as `http://minio.internal:9000`
+  - `region`: `us-east-1`, unless you set another
+  - `path_style`: `true`
+
+Some services cannot limit a key to one bucket. For example, Supabase's S3 keys reach every bucket in the project.
+
+Railway buckets and Supabase Storage keep no earlier versions of a file. A deleted file is gone unless you copied it elsewhere first. See [Back up and restore](/developers/host/back-up-and-restore).
+
+## How the host uses the bucket
+
+- **Where files go.** Each file is stored at `<athlete ID>/attachments/<stored name>`. The athlete ID is the host's name for the athlete's whole record, `ath_` and 32 characters. The stored name holds the ID of the attachment record, so two files never share an address.
+- **Signed requests.** The host signs each request to the bucket with the key. Each signature works for 5 minutes.
+- **Adding a file.** The host stores the file at its final address, then saves the record that names it.
+- **Erasing a file.** When an athlete erases an attachment, the host removes the file after it saves the erasure.
+- **Files nobody names.** If saving the record fails after the upload, the file stays in the bucket with no record naming it. The host has no cleanup job for such files yet.
+
+To check that it works, add a photo to a report through an app. Then list the bucket: a new file appears under the athlete ID.
+
+## What can go wrong
+
+**`ath-host: the environment variable ATH_HOST_BUCKET_ACCESS_KEY is not set`.** The host stops when a variable that the file names is missing. Add it to the secrets file, and restart.
+
+**`ath-host: the bucket endpoint is not a URL`.** `endpoint` must be a full address, starting with `https://` or `http://`.
+
+**Saving a record with an attachment fails with `500 internal`.** The host keeps an upload on its own disk until a record names it. It sends the file to the bucket only when it saves that record. Its log gives the service's answer after `storing an attachment`. Check the key's rights, the region, and `path_style`.
+
+## Next steps
+
+- [Back up and restore](/developers/host/back-up-and-restore)
+- [Security checklist](/developers/host/security-checklist)

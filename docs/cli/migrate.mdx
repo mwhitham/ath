@@ -1,0 +1,60 @@
+---
+title: "ath migrate"
+description: "Update a record made by an older ath to the layout this version uses; shows a preview, then makes a checked backup before it changes anything."
+keywords: ["ath migrate"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/migrate.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/migrate.mdx`. */}
+
+import Notes from "/snippets/cli/migrate.mdx";
+
+Update a record made by an older ath to the layout this version uses; shows a preview, then makes a checked backup before it changes anything.
+
+<Notes />
+
+## Usage
+
+```bash
+ath migrate [options] [file]
+```
+
+## Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `file` | The record file to update; without it, the one in this folder. Optional. |
+
+## Options
+
+- `--file <path>`: Update a record file other than the one in this folder.
+- `--confirm-migration <database-id>`: The record's database ID from the preview, typed exactly, to confirm from a script.
+- `-y, --yes`: Make the update the preview shows, after you read it.
+- `--dry-run`: Show the preview, and change nothing.
+- `--json`: Print the preview as JSON, for an agent or a script; it never updates the record.
+- `-h, --help`: Show this help in the terminal.
+
+## Examples
+
+Preview the update.
+
+```bash
+ath migrate
+```
+
+Make the update after you check the preview.
+
+```bash
+ath migrate -y --confirm-migration <database-id>
+```
+
+Print the preview as JSON, for an agent.
+
+```bash
+ath migrate --json
+```
+
+## Details
+
+A newer ath can store your record in a newer layout. `ath migrate` moves a record made by an older ath to that layout. Before its first change, it makes a backup of the database and checks the backup.
+
+The update never runs on its own. In a terminal, another command that finds an older record offers to update it first. When it cannot ask you, it stops and points you here.

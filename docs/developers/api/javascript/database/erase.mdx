@@ -1,0 +1,237 @@
+---
+title: "Erase records"
+description: "Preview and permanently erase a record, the records that depend on it, and their attachments from an Athletic Standard database."
+keywords: ["erase record", "privacy erasure", "delete permanently", "ath erase"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+Erasing removes a record's values for good, with every saved revision and every record that depends on it. It cannot be undone. Preview the erasure first, then pass the preview to `eraseRecord`. The [`ath erase`](/cli/erase) command runs the same code.
+
+```ts
+import { previewRecordErasure, eraseRecord } from "athleticstandard/database";
+```
+
+## previewRecordErasure()
+
+```ts
+function previewRecordErasure(
+   database, 
+   recordId, 
+   expectedRevision
+): Promise<ErasurePreview>;
+```
+
+Lists everything an erasure would remove: the record, every record that
+depends on it, and their attachment files.
+
+This function only reads. Pass the preview to [eraseRecord](/developers/api/javascript/database/erase#eraserecord).
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`recordId`**
+
+`string`
+
+**`expectedRevision`**
+
+`number`
+
+The record's current revision, as you reviewed it.
+
+### Returns
+
+`Promise`\<[`ErasurePreview`](/developers/api/javascript/database/erase#erasurepreview)\>
+
+### Throws
+
+An error whose `code` is `ATH_STALE` when the record is not at
+`expectedRevision`.
+
+When the record does not exist or was already erased.
+
+## eraseRecord()
+
+```ts
+function eraseRecord(database, input): Promise<{
+  erased_record_ids: string[];
+  erased_attachment_count: number;
+  database_revision: number;
+}>;
+```
+
+Permanently erases everything an erasure preview lists.
+
+It removes the records, all their revisions, and their attachment files.
+Each erased record leaves only a marker with its ID, the time, and the
+reason code. This cannot be undone from the database. It matches
+`ath erase`.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`input`**
+
+[`EraseRecordInput`](/developers/api/javascript/database/erase#eraserecordinput)
+
+### Returns
+
+`Promise`\<\{
+  `erased_record_ids`: `string`[];
+  `erased_attachment_count`: `number`;
+  `database_revision`: `number`;
+\}\>
+
+The erased record IDs, the number of attachment files removed, and
+the database revision after the erasure.
+
+### Throws
+
+An error whose `code` is `ATH_STALE` when the database changed after
+the preview.
+
+## ErasurePreview
+
+What an erasure would remove, from [previewRecordErasure](/developers/api/javascript/database/erase#previewrecorderasure).
+
+Pass it unchanged to [eraseRecord](/developers/api/javascript/database/erase#eraserecord).
+
+### Properties
+
+**`root_record_id`**
+
+```ts
+root_record_id: string;
+```
+
+The ID of the record you asked to erase.
+
+**`root_expected_revision`**
+
+```ts
+root_expected_revision: number;
+```
+
+The revision of that record the preview was built for.
+
+**`database_revision`**
+
+```ts
+database_revision: number;
+```
+
+The database revision the preview was built at. The erasure is refused
+when the database changed after it.
+
+**`records`**
+
+```ts
+records: ErasureRecord[];
+```
+
+Every record the erasure removes: the record you named, and each record that depends on it.
+
+**`attachments`**
+
+```ts
+attachments: ErasureAttachment[];
+```
+
+Every attachment file the erasure removes.
+
+## ErasureRecord
+
+One record an erasure removes.
+
+### Properties
+
+**`record_id`**
+
+```ts
+record_id: string;
+```
+
+The record's ID.
+
+**`record_type`**
+
+```ts
+record_type: CurrentRecordT["record_type"];
+```
+
+The record's type.
+
+**`current_revision`**
+
+```ts
+current_revision: number;
+```
+
+The record's revision when the preview was built.
+
+## ErasureAttachment
+
+One attachment file an erasure removes.
+
+### Properties
+
+**`record_id`**
+
+```ts
+record_id: string;
+```
+
+The ID of the attachment record that names the file.
+
+**`path`**
+
+```ts
+path: string;
+```
+
+The file's path, in the `attachments` folder beside the database.
+
+**`present`**
+
+```ts
+present: boolean;
+```
+
+True when the file exists now.
+
+## EraseRecordInput
+
+The input of [eraseRecord](/developers/api/javascript/database/erase#eraserecord).
+
+### Properties
+
+**`preview`**
+
+```ts
+preview: ErasurePreview;
+```
+
+The preview from [previewRecordErasure](/developers/api/javascript/database/erase#previewrecorderasure), unchanged.
+
+**`reason_code`**
+
+```ts
+reason_code: "athlete_request" | "legal_requirement" | "recorded_in_error" | "other";
+```
+
+Why the records are erased. The marker each erased record leaves keeps this code.
+
+**`erased_at?`**
+
+```ts
+erased_at?: string;
+```
+
+When the erasure happened, a UTC instant. Defaults to now.

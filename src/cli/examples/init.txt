@@ -1,20 +1,23 @@
 Examples:
 
-  Answer three questions, then write the file:
+  Answer four questions, then create your record:
     $ ath init
 
   Skip the questions:
     $ ath init -y --name "Sam Reyes" --birth-year 1991 --sex female
 
-The file is created here, called athlete.ath.sqlite, with the well-known
-benchmarks already defined. Nothing leaves your machine.
-
-For a complete v1 package restore, create an empty destination:
+  Create an empty record, then restore a package that `ath export` wrote:
     $ ath init -y --empty
     $ ath import ./saved-package
     $ ath import ./saved-package --yes
 
-The agent skill is written to .agents/skills, which Claude Code, Cursor,
-Codex, and Gemini CLI read, and into any of .claude, .cursor, .codex,
-.gemini, or .github already here. An agent in this folder then knows how
-to read and write the file. Pass --no-skill to skip that.
+ath creates your record here, in a file called athlete.ath.sqlite. It comes
+with well-known benchmark workouts, such as Fran, already defined. Nothing
+leaves your computer.
+
+ath also installs the agent skill: files that teach an AI agent how to read
+and write your record. Pass --no-skill to skip this.
+
+ath writes the skill to .agents/skills, which Claude Code, Cursor, Codex, and
+Gemini CLI read. It also writes it into any of .claude, .cursor, .codex,
+.gemini, or .github that is already here.

@@ -1,0 +1,505 @@
+---
+title: "Write and change records"
+sidebarTitle: "Write records"
+description: "Add records, correct them, and delete them in an Athletic Standard database, with checks that nothing changed underneath."
+keywords: ["writeRecords", "correctRecord", "deleteRecord", "record revision", "UUIDv7"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These functions add new records and change existing ones. A new record starts at revision 1. A correction keeps the record's ID and saves the next revision, so the earlier versions stay. Each call that writes raises the database revision by one, however many records it writes.
+
+```ts
+import { writeRecords, writeRecord, writeRecordChanges } from "athleticstandard/database";
+```
+
+## writeRecords()
+
+```ts
+function writeRecords(
+   database, 
+   inputs, 
+   options?
+): Promise<{
+  records: CurrentRecordT[];
+  database_revision: number;
+}>;
+```
+
+Writes new records to the database as one change.
+
+Each input is checked as a complete record before anything is saved. All
+the records save together, or none do. A measured record must name its
+source in `data.source_id`, and an athlete report cannot name one.
+
+Inside [withPreparedAttachmentFiles](/developers/api/javascript/database/log-and-attach#withpreparedattachmentfiles), a prepared attachment record
+saves together with its file.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`inputs`**
+
+readonly [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)[]
+
+**`options?`**
+
+[`WriteRecordsOptions`](/developers/api/javascript/database/write-records#writerecordsoptions) = `{}`
+
+### Returns
+
+`Promise`\<\{
+  `records`: [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[];
+  `database_revision`: `number`;
+\}\>
+
+The saved records, in input order, and the database revision after
+the write.
+
+### Throws
+
+`ZodError` when an input is not a valid record.
+
+An error whose `code` is `ATH_STALE` when a record in
+`expected_current_revisions` is deleted or not at the expected revision.
+
+## writeRecord()
+
+```ts
+function writeRecord(database, input): Promise<{
+  record: CurrentRecordT;
+  database_revision: number;
+}>;
+```
+
+Writes one new record. It calls [writeRecords](/developers/api/javascript/database/write-records#writerecords) with a single input.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`input`**
+
+[`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)
+
+### Returns
+
+`Promise`\<\{
+  `record`: [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt);
+  `database_revision`: `number`;
+\}\>
+
+The saved record and the database revision after the write.
+
+## writeRecordChanges()
+
+```ts
+function writeRecordChanges(database, input): Promise<{
+  records: CurrentRecordT[];
+  database_revision: number;
+}>;
+```
+
+Writes corrections to existing records, and new records, as one change.
+
+All the changes save together, or none do. Each correction replaces a
+record's `data` and keeps its `extensions`. New records in this call save
+without their `extensions`. Inside [withPreparedAttachmentFiles](/developers/api/javascript/database/log-and-attach#withpreparedattachmentfiles), a
+prepared attachment record saves together with its file.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`input`**
+
+[`WriteRecordChangesInput`](/developers/api/javascript/database/write-records#writerecordchangesinput)
+
+### Returns
+
+`Promise`\<\{
+  `records`: [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[];
+  `database_revision`: `number`;
+\}\>
+
+The saved records and the database revision after the write.
+
+### Throws
+
+An error whose `code` is `ATH_STALE` when a corrected record, or a
+record in `expected_current_revisions`, changed after you read it.
+
+## correctRecord()
+
+```ts
+function correctRecord(database, input): Promise<{
+  record: CurrentRecordT;
+  database_revision: number;
+}>;
+```
+
+Saves a new revision of an existing record with new `data`.
+
+The record keeps its ID, and its earlier revisions stay. Leave out
+`extensions` to keep the record's current extension values.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`input`**
+
+[`CorrectRecordInput`](/developers/api/javascript/database/write-records#correctrecordinput)
+
+### Returns
+
+`Promise`\<\{
+  `record`: [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt);
+  `database_revision`: `number`;
+\}\>
+
+The corrected record and the database revision after the write.
+
+### Throws
+
+An error whose `code` is `ATH_STALE` when the record is not at
+`expected_revision`.
+
+When the record does not exist or is deleted.
+
+## deleteRecord()
+
+```ts
+function deleteRecord(database, input): Promise<{
+  record_id: string;
+  record_revision: number;
+  database_revision: number;
+}>;
+```
+
+Deletes a record and keeps its history.
+
+A deleted record is left out of current views and queries. Its data and
+revisions stay in the database. To remove a record's values for good, use
+[previewRecordErasure](/developers/api/javascript/database/erase#previewrecorderasure) and [eraseRecord](/developers/api/javascript/database/erase#eraserecord) instead.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`input`**
+
+[`DeleteRecordInput`](/developers/api/javascript/database/write-records#deleterecordinput)
+
+### Returns
+
+`Promise`\<\{
+  `record_id`: `string`;
+  `record_revision`: `number`;
+  `database_revision`: `number`;
+\}\>
+
+The record ID, the revision that was deleted, and the database
+revision after the write.
+
+### Throws
+
+An error whose `code` is `ATH_STALE` when the record is not at
+`expected_revision`.
+
+## createUuidV7()
+
+```ts
+function createUuidV7(now?): string;
+```
+
+Makes a new UUIDv7, the lowercase ID form used for records and databases.
+
+A UUIDv7 is a UUID that begins with the time it was made, so newer IDs sort
+after older ones.
+
+### Parameters
+
+**`now?`**
+
+`number`
+
+The time to put in the ID, in whole milliseconds since
+1970-01-01 UTC. Defaults to the current time.
+
+### Returns
+
+`string`
+
+### Throws
+
+When `now` is negative, not a whole number, or too large for the
+ID's 48-bit time field.
+
+## WriteRecordInput
+
+One new record for [writeRecords](/developers/api/javascript/database/write-records#writerecords).
+
+### Properties
+
+**`record_type`**
+
+```ts
+record_type: RecordTypeT;
+```
+
+The record type. It sets the shape of `data`.
+
+**`data`**
+
+```ts
+data: unknown;
+```
+
+The record's data. A measured record must name its source in `source_id`.
+An athlete report cannot name a source.
+
+**`changed_by`**
+
+```ts
+changed_by: RecordActorT;
+```
+
+Who wrote the record: the athlete, an agent, a tool, or a coach.
+
+**`extensions?`**
+
+```ts
+extensions?: RecordExtensionsT;
+```
+
+The record's extension values.
+
+**`record_id?`**
+
+```ts
+record_id?: string;
+```
+
+The record ID, a lowercase UUIDv7. A new one is made by default.
+
+**`created_at?`**
+
+```ts
+created_at?: string;
+```
+
+When the record was created, a UTC instant. Defaults to now.
+
+**`became_known_at?`**
+
+```ts
+became_known_at?: string;
+```
+
+When the database learned the record, a UTC instant. Defaults to `created_at`.
+
+**`became_known_at_basis?`**
+
+```ts
+became_known_at_basis?: "local_write" | "provider_import";
+```
+
+How the record arrived. Defaults to `local_write`.
+
+## WriteRecordsOptions
+
+The options for [writeRecords](/developers/api/javascript/database/write-records#writerecords).
+
+### Extended by
+
+- [`WriteRecordChangesInput`](/developers/api/javascript/database/write-records#writerecordchangesinput)
+
+### Properties
+
+**`expected_current_revisions?`**
+
+```ts
+expected_current_revisions?: readonly ExpectedCurrentRevision[];
+```
+
+Records that must still be at these revisions when the write saves. Otherwise nothing is saved.
+
+## WriteRecordChangesInput
+
+The changes for [writeRecordChanges](/developers/api/javascript/database/write-records#writerecordchanges). Give at least one correction or
+one new record.
+
+### Extends
+
+- [`WriteRecordsOptions`](/developers/api/javascript/database/write-records#writerecordsoptions)
+
+### Properties
+
+**`corrections?`**
+
+```ts
+corrections?: readonly CorrectRecordInput[];
+```
+
+Corrections to existing records. Each keeps the record's extension values.
+
+**`records?`**
+
+```ts
+records?: readonly WriteRecordInput[];
+```
+
+New records to create. Their `extensions` are not saved.
+
+**`expected_current_revisions?`**
+
+```ts
+expected_current_revisions?: readonly ExpectedCurrentRevision[];
+```
+
+Records that must still be at these revisions when the write saves. Otherwise nothing is saved.
+
+##### Inherited from
+
+[`WriteRecordsOptions`](/developers/api/javascript/database/write-records#writerecordsoptions).[`expected_current_revisions`](/developers/api/javascript/database/write-records#writerecordsoptions)
+
+## CorrectRecordInput
+
+New data for an existing record, for [correctRecord](/developers/api/javascript/database/write-records#correctrecord) or
+[writeRecordChanges](/developers/api/javascript/database/write-records#writerecordchanges).
+
+### Properties
+
+**`record_id`**
+
+```ts
+record_id: string;
+```
+
+The ID of the record to correct.
+
+**`expected_revision`**
+
+```ts
+expected_revision: number;
+```
+
+The record's current revision, as you last read it. The correction is
+refused when the record is at a different revision.
+
+**`data`**
+
+```ts
+data: unknown;
+```
+
+The complete new `data` of the record. It replaces the old data as a whole.
+
+**`extensions?`**
+
+```ts
+extensions?: RecordExtensionsT;
+```
+
+New extension values. Leave this out to keep the record's current ones.
+[writeRecordChanges](/developers/api/javascript/database/write-records#writerecordchanges) always keeps them.
+
+**`changed_by`**
+
+```ts
+changed_by: RecordActorT;
+```
+
+Who made the correction: the athlete, an agent, a tool, or a coach.
+
+**`became_known_at?`**
+
+```ts
+became_known_at?: string;
+```
+
+When the database learned the new state, a UTC instant. Defaults to now.
+It cannot be earlier than the revision before it.
+
+**`became_known_at_basis?`**
+
+```ts
+became_known_at_basis?: "local_write" | "provider_import" | "package_merge";
+```
+
+How the new state arrived. Defaults to `local_write`.
+
+## DeleteRecordInput
+
+The record to delete with [deleteRecord](/developers/api/javascript/database/write-records#deleterecord).
+
+### Properties
+
+**`record_id`**
+
+```ts
+record_id: string;
+```
+
+The ID of the record to delete.
+
+**`expected_revision`**
+
+```ts
+expected_revision: number;
+```
+
+The record's current revision, as you last read it. The deletion is
+refused when the record is at a different revision.
+
+**`deleted_by`**
+
+```ts
+deleted_by: RecordActorT;
+```
+
+Who deleted the record. A coach cannot delete a record.
+
+**`deleted_at?`**
+
+```ts
+deleted_at?: string;
+```
+
+When the record was deleted, a UTC instant. Defaults to now.
+
+## ExpectedCurrentRevision
+
+A record that must still be at a given revision when a write saves.
+
+Otherwise the write is refused, and nothing is saved.
+
+### Properties
+
+**`record_id`**
+
+```ts
+record_id: string;
+```
+
+The record's ID.
+
+**`revision`**
+
+```ts
+revision: number;
+```
+
+The revision the record must be at. The record must also not be deleted.

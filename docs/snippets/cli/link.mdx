@@ -1,0 +1,15 @@
+## What it does
+
+`ath link` records which workout session a benchmark result was part of. Use it when you logged a result, such as a Fran time, and a device recorded the whole workout around it. The link lets you, or your agent, read the workout's heart rate or power next to your score.
+
+The session does not change. To see the link from either side, run [`ath records show`](/cli/records) with `--links` and the ID of the result or the session. [Link a result to its session](/guides/log/link-a-result) walks through finding both IDs.
+
+## What can go wrong
+
+**`ath: Record … is at revision 2, not expected revision 1`.** The result changed after you looked, for example because you linked it already. List the results again with `ath records list --type benchmark_result`, and use the current revision.
+
+**`ath: … is not a current benchmark result`.** The first ID is not a result, or the result is hidden. Put the result's ID first and the session's ID second.
+
+**`ath: … is not a current workout session`.** The second ID is not a workout session. Copy it from `ath records list --type workout_session`.
+
+**`error: required option '--revision <number>' not specified`.** Add `--revision` with the result's current revision from `ath records list`.

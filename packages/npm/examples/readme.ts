@@ -1,5 +1,5 @@
 /**
- * The README imports, used the way a caller uses them: create a database,
+ * The package's main imports, used the way a caller uses them: create a database,
  * write a device measurement, query it back, export the complete package,
  * and check the package document with the published Zod schema.
  *

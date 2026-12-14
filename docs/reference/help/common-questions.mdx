@@ -1,0 +1,114 @@
+---
+title: "Common questions"
+description: "Short answers about Athletic Standard: privacy, where your data lives, cost, devices, phones, deleting data, medical advice, AI agents, and coaches."
+keywords: ["FAQ", "frequently asked questions", "privacy", "is Athletic Standard free", "open source", "which devices", "phone app", "delete my data", "medical advice", "without AI", "share with a coach"]
+---
+
+These are short answers to the questions people ask most about Athletic Standard. Each answer links to the page with the full steps.
+
+## Your data and privacy
+
+### Where is my data kept?
+
+Athletic Standard keeps your data on your own computer, in one file called `athlete.ath.sqlite`. It sits in the folder where you created your record. Photos and other attached files sit beside it, in a folder called `attachments`.
+
+Your provider keys and sign-ins stay in your computer's password store: Keychain on a Mac, Credential Manager on Windows, or the Secret Service on Linux. `ath` never writes them into your record. See [Where your data lives](/guides/privacy/where-your-data-lives).
+
+### Does Athletic Standard send my data anywhere?
+
+Not on its own. Athletic Standard has no account, and `ath` sends nothing in the background. Your data leaves your computer only when you do one of these things:
+
+- **Use an AI agent.** The company that runs your agent receives what the agent reads from your record, under that company's terms.
+- **Connect a provider.** `ath` asks the provider's servers for your data, with your own [developer app](/reference/help/glossary#d) or key. A developer app is an app you register with the provider so that `ath` can sign in to your account.
+- **Share your record.** You put it on a host, a server that keeps a copy for your coach, or you send someone a shared copy.
+- **Ask for a prediction in a terminal.** `ath predict` and `ath backtest` send the evidence to the AI model service you chose.
+- **Update Athletic Standard.** `ath --update` asks npm, the package service, for the newest version.
+
+See [What leaves your computer](/guides/privacy/what-leaves-your-computer).
+
+### Is my record encrypted?
+
+No, `ath` does not encrypt the file, so anyone who can open it can read your record. `ath` does make the file readable only by your user account, where your computer allows it. Turn on your computer's disk encryption, which scrambles everything on the disk, such as FileVault on a Mac or BitLocker on Windows.
+
+### How do I delete my data?
+
+It depends on how much you want to remove:
+
+- **Hide one record and keep its history:** [`ath delete`](/cli/delete). See [Hide a record](/guides/fix/hide-a-record).
+- **Remove one record for good:** [`ath erase`](/cli/erase), which also removes the record's history and the records that depend on it. You cannot undo it. See [Erase a record](/guides/fix/erase-a-record).
+- **Remove everything:** delete `athlete.ath.sqlite`, its `attachments` folder, and every backup and export you made.
+
+Backups and exports are separate copies, so erasing a record does not change them. If you connected a provider, run [`ath disconnect`](/cli/disconnect) as well. Your data at the provider itself stays there.
+
+## Cost and accounts
+
+### Does Athletic Standard cost anything?
+
+No. Athletic Standard is free and open source, under the MIT License. You can read the code, change it, and share it, on [GitHub](https://github.com/mwhitham/ath).
+
+### Do I need an account?
+
+No. Athletic Standard works on your computer with no account and no internet connection. Some optional steps use an account elsewhere: a provider account, a host account to share with a coach, or your AI agent's account.
+
+## Devices, apps, and phones
+
+### Which devices and apps work with Athletic Standard?
+
+There are three ways to add data:
+
+- **Connect a provider.** `ath` reads new data from Garmin, Polar, WHOOP, Withings, Ultrahuman, and Google Health, which now holds Fitbit data. See [How connections work](/guides/connect/how-connections-work).
+- **Import a file.** `ath import` reads exports from Apple Health, Oura, Strava, Garmin, and WHOOP. It also reads FIT and GPX files, the workout files that watches and bike computers save, such as those from Suunto and COROS.
+- **Log it yourself.** Type a workout, a result, or how you feel with [`ath log`](/cli/log).
+
+`ath` cannot read Health Connect, the health data store on Android phones, or Samsung Health, because their data lives only on the phone. [Ways to add data](/guides/add-data/ways-to-add-data) compares the three ways. [What each provider gives you](/reference/providers/what-each-provider-gives-you) lists what reaches your record from each one.
+
+### Is there a phone app?
+
+No. The `ath` command runs on a computer: a Mac with Apple silicon, or a Windows or Linux computer with an Intel or AMD processor. To add data from an iPhone, export it from the Health app and [import the file](/guides/add-data/import-apple-health).
+
+Developers can build iPhone and Android apps that read and write Athletic Standard records with the phone library. See [What the phone library includes](/developers/mobile/what-the-phone-library-includes).
+
+## Using Athletic Standard
+
+### Do I need an AI agent?
+
+No. Every `ath` command works on its own in a [terminal](/guides/basics/use-the-terminal), the window where you type commands. You can import data, log a workout, look at your record, and run calculations by typing the commands in the [command reference](/cli).
+
+An agent lets you ask questions in plain words instead. Only predictions need an AI model. In a terminal, [`ath predict`](/cli/predict) calls an AI model service with a key you save with [`ath key`](/cli/key).
+
+### Which AI agents work with Athletic Standard?
+
+Any AI agent that can run commands on your computer and read agent skills, such as Claude Code, Codex, or Cursor. A skill is a set of instructions that teaches the agent to use `ath`. [`ath init`](/cli/init) installs the skills in your training folder.
+
+A chat app that cannot run commands on your computer cannot read your record. See [Set up your agent](/guides/ai/set-up-your-agent).
+
+### Is Athletic Standard medical advice?
+
+No. Athletic Standard stores what your devices measured and what you reported. It works out numbers with methods it names, and it says what each number leaves out.
+
+Athletic Standard does not diagnose or treat anything, or tell you what a number means for your health. The coaching skills for CrossFit and HYROX, two kinds of fitness training and racing, give training advice only.
+
+Talk to a doctor about any health concern. See [Not medical advice](/guides/privacy/not-medical-advice).
+
+## Coaches and sharing
+
+### Can I share my record with a coach?
+
+Yes. You choose what they see by data category, a group of data such as `completed_workouts` or `daily_sleep`. Private categories, such as your notes and medical data, stay off unless you share them on purpose.
+
+There are two ways to share:
+
+- **Send a shared copy.** [`ath export --share`](/cli/export) writes a copy with only the categories you allow.
+- **Use a host.** A host is a server that runs `ath-host` and keeps a copy of your record. Your coach signs in and sees only what you allowed, until you stop it.
+
+[Share part of your record](/guides/share/share-part-of-your-record) and [Work with a coach](/guides/share/work-with-a-coach) give the steps. [What a coach or app sees](/guides/share/what-a-coach-or-app-sees) explains each category.
+
+### Can a coach change my data?
+
+A coach on a host can add coaching notes, plans, planned sessions, approvals, events, and intensity references, the values that training is measured against. They can add them only in the categories you allow. They can change or withdraw only what they wrote, and the record keeps every version.
+
+A coach can never change what your devices measured or what you reported yourself.
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

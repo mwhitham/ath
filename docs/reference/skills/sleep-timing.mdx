@@ -1,0 +1,93 @@
+---
+title: "Sleep timing"
+description: "Gives when one sleep session started, its midpoint, and when it ended, in the athlete's own time zone."
+keywords: ["sleep-timing", "ath apply sleep-timing", "Sleep timing", "sleep_clock_times", "calculation skill"]
+---
+
+{/* Generated from `skills/sleep-timing/SKILL.md` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change that file. */}
+
+This skill gives when one sleep session started, its midpoint, and when it ended, in the athlete's own time zone.
+
+The start, midpoint, and end of one sleep session, in UTC and on the athlete's
+local clock.
+
+`sleep-timing` is a calculation skill: a file that tells the `ath` program how to work out one result from your training record, the same way every time. Athletic Standard is not medical advice.
+
+- **Run it with:** `ath apply sleep-timing --record <sleep-session-id>`
+- **Operation:** `sleep_clock_times`
+- **Group:** [Sleep](/reference/skills#sleep)
+
+## Run it
+
+```sh
+ath apply sleep-timing --record <sleep-session-id> --json
+```
+
+## Method
+
+Operation `sleep_clock_times`.
+
+1. Read `start_at` and `end_at` (UTC). The midpoint is halfway between them.
+2. Local clock times use, in order: the athlete profile's `default_time_zone`; else
+   the UTC offset the source wrote for the start; else UTC. `time_zone_basis` says
+   which.
+3. `duration_hours` is the session span, which includes time awake.
+
+## Reading the result
+
+- `start_at`, `midpoint_at`, `end_at`: UTC instants.
+- `local_start`, `local_midpoint`, `local_end`: The same instants with the local offset.
+- `time_zone`, `time_zone_basis`: The zone used and why.
+- `duration_hours`: The session's span.
+
+How to describe it:
+
+- Use the local times. "You fell asleep at 23:30 and woke at 07:30."
+- The midpoint is a steady marker of sleep timing. A midpoint that moves by an
+  hour or more from night to night is a sign of irregular timing; `sleep-regularity`
+  measures that across a week or two.
+- After travel the profile's time zone may no longer be where the athlete slept.
+  Say which zone you used.
+
+## Limits
+
+- The session's start is when the device decided sleep began, not when the
+  athlete went to bed.
+
+## Worked example
+
+Each example lists invented records in a short form, the calculation to run, and the result. The project's tests run every example and check the result shown here.
+
+An athlete in Chicago slept from 04:30 to 12:30 UTC on 3 October. With the profile
+time zone `America/Chicago` (UTC−5 in October), that is 23:30 on 2 October to 07:30
+on 3 October, with a midpoint of 03:30.
+
+```json
+{
+  "records": [
+    { "id": "me", "record_type": "athlete_profile", "default_time_zone": "America/Chicago" },
+    { "id": "night", "record_type": "sleep_session", "start": "2026-10-03T04:30:00.000Z", "end": "2026-10-03T12:30:00.000Z" }
+  ],
+  "apply": "night",
+  "result": {
+    "start_at": "2026-10-03T04:30:00.000Z", "midpoint_at": "2026-10-03T08:30:00.000Z", "end_at": "2026-10-03T12:30:00.000Z",
+    "local_start": "2026-10-02T23:30:00-05:00", "local_midpoint": "2026-10-03T03:30:00-05:00", "local_end": "2026-10-03T07:30:00-05:00",
+    "time_zone": "America/Chicago", "time_zone_basis": "athlete_profile.default_time_zone", "duration_hours": 8
+  }
+}
+```
+
+## Related skills
+
+[`sleep-regularity`](/reference/skills/sleep-regularity) for consistency across days, [`sleep-duration`](/reference/skills/sleep-duration) for how long.
+
+## Calculation settings
+
+The skill file ends with this block. `ath` reads the operation and its settings from it. `ath apply` first reads the copy in `.agents/skills/` inside the folder where you run it, so you can change a setting there. `ath skill install` keeps a copy you changed.
+
+```text
+name: sleep-timing
+use: sleep_clock_times
+start_field: start_at
+end_field: end_at
+```

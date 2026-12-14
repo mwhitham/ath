@@ -1,20 +1,22 @@
 Examples:
 
-  Preview what Polar has since the newest stored record, then write it:
+  See what Polar has that your record does not, then write it:
     $ ath pull polar
     $ ath pull polar --yes
 
-  Read chosen days from WHOOP:
+  Read only the days you choose from WHOOP:
     $ ath pull whoop --from 2026-01-01 --to 2026-01-31 --yes
 
-  Pull every connected provider:
+  Read from every provider you connected:
     $ ath pull --all --yes
 
-  Read one day from Garmin's personal connection, as 2.1.0 did:
+  Read one day from Garmin the way version 2.1.0 did:
     $ ath key set garmin
     $ ath pull garmin --date 2026-01-02
 
-The first pull reads 90 days, or fewer where the provider keeps less. Each
-later pull starts 3 days before the newest stored record, so late nights and
-re-scored sleep arrive. A record read twice is matched, not stored twice.
-Keys and tokens stay in the password store and are never printed.
+The first pull reads the last 90 days, or less where the provider keeps
+less. Each later pull starts 3 days before your newest record from that
+provider. That way a late night, or sleep the provider scores again, still
+arrives. A reading that arrives twice is matched with the one you have, not
+stored twice. Keys and sign-ins stay in your computer's password store, and
+ath never prints them.

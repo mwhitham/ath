@@ -1,0 +1,225 @@
+---
+title: "Upgrade from version 1 through 2.1.2"
+sidebarTitle: "Upgrade to 2.1.2"
+description: "Move an Athletic Standard 1.x record past 2.1.2 safely, refresh your agent skills, and learn which calculation skills changed their method."
+keywords: ["upgrade", "update", "ath migrate", "2.1.2", "1.1.0", "version 1", "calculation repairs", "ath skill install", "session effort", "coaching skills"]
+---
+
+This guide is for you if your `ath` program is version 1, such as 1.1.0, or older. It says what changed in 2.1.2, then walks you through a safe upgrade to the current version.
+
+Version 2.1.2 was never published on its own. Its changes first reached npm, the public store of JavaScript packages, inside version 2.1.3, on 24 November 2026.
+
+Today you install Athletic Standard 3.2.1, and one upgrade runs every step from your version to the 3.2.0 record. It takes about 15 minutes.
+
+## What changes in 2.1.2
+
+**Athletic Standard repaired its calculations.** Before 2.1.2, several calculation skills, the files that each describe one calculation, gave wrong answers. Each repaired method has a new name, so a saved result always says which method made it.
+
+- **Heart rate variability (HRV) change, and resting heart rate change**: compare the day only with earlier days, over 28 days, using each day's average. SDNN readings, one of two common measures of HRV, now work.
+- **Sleep change**: compares main sleeps only. Naps are left out.
+- **Heart-rate recovery**: measures from the end of the effort. Before, it could never give a result.
+- **Sleep regularity**: uses the Sleep Regularity Index, a score of how alike your sleep timing is from day to day. Identical nights now score 100.
+- **Strength volume**: converts pounds to kilograms. Multiplies a load given for each dumbbell or kettlebell by how many there are.
+- **Training load from effort**: reads only session effort reports.
+- **Training load from heart rate**: uses the separate weights for men and women in Banister's training impulse formula. Counts only time with readings.
+- **Heart-rate zones**: counts only time with readings.
+- **Resting heart rate**: uses the lowest 5-minute average. On a sleep session, it reads that night's readings.
+- **Sleep efficiency, stages, and timing**: check the total they divide by, keep awake minutes apart, and give times on your local clock.
+
+**A skill you edited keeps its old method.** Updating replaces only the calculation skills you never edited. An edited copy still runs, but its result carries a `method_notice` that names the replacement.
+
+**New things you can record.** A session effort report says how hard a whole session felt, with the scale and the minutes. A report can name the workout it is about.
+
+A strength set can name its movement. It can also say whether its load is the total or the load of each dumbbell or kettlebell.
+
+**Coaching skills arrived.** The CrossFit and HYROX coaching skills help an AI agent plan and review training. `ath` installs them only when you name them: `ath skill install crossfit` or `ath skill install hyrox`.
+
+CrossFit mixes weightlifting, gymnastics, and short hard workouts. HYROX is an indoor race of 8 runs of 1 km, each followed by a workout station.
+
+**The file gains one empty column.** The upgrade adds the link from a report to its workout. No existing record changes.
+
+## Before you start
+
+- Version 1 or older of the `ath` command is installed. Check with `ath --version`.
+- Node.js 22 or later, if you install with npm. See [Install Athletic Standard](/guides/basics/install) for other ways.
+- About 15 minutes, and free disk space for two more copies of your record.
+- No AI agent or other `ath` command is using your record while you upgrade.
+
+<Warning>
+  You cannot upgrade a record from version 0.x, any version that starts with 0. Versions 1.0.0 and later do not read 0.x files. Create a new record with [`ath init`](/cli/init), then import your device exports again.
+</Warning>
+
+## Steps
+
+<Steps>
+  <Step title="Open a terminal in your training folder">
+    A terminal is the window where you type commands. Move into the folder that holds your record. If it is called `my-training`, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Back up your record with the version of ath you have now">
+    The new program cannot export a record until you upgrade it, so export a complete copy first:
+
+    ```bash
+    ath export ~/ath-backup-before-upgrade
+    ```
+
+    Version 1.1.0 of `ath` prints:
+
+    ```text
+    exported database revision 2 to /Users/you/ath-backup-before-upgrade
+      athlete.ath.json
+      export-manifest.json
+    ```
+
+    The folder name must be new. The copy holds all of your health data, so keep it somewhere private.
+  </Step>
+  <Step title="Update Athletic Standard">
+    From 0.4.3, 1.0.0, or 1.1.0, run:
+
+    ```bash
+    ath --update
+    ```
+
+    An older version has no `--update`. Run `npm install -g athleticstandard@latest` instead. Either way, check the version afterwards:
+
+    ```bash
+    ath --version
+    ```
+
+    ```text
+    3.2.1
+    ```
+  </Step>
+  <Step title="Refresh your agent skills">
+    An update from version 1 cannot replace the agent skills in your folders. An agent skill is a folder of instructions that your AI agent reads. Run this in each folder where your AI agent uses `ath`:
+
+    ```bash
+    ath skill install
+    ```
+
+    The command adds the current skills, and the mapping files that tell `ath` how to read other apps' files. The output is long, and it starts and ends like this:
+
+    ```text
+    added mapping file /Users/you/my-training/.agents/mappings/junction.md
+    added mapping file /Users/you/my-training/.agents/mappings/open-wearables.md
+    added skill files into /Users/you/my-training/.agents/skills/athletic-standard
+    …
+    added skill files into /Users/you/my-training/.agents/skills/workout-drift
+    version 3.2.0
+    ```
+
+    The skills carry the record version, 3.2.0, not the program version.
+  </Step>
+  <Step title="Preview the upgrade">
+    ```bash
+    ath migrate
+    ```
+
+    The command reads your record, changes nothing, and prints the plan. A record from 1.1.0 needs eight steps, one for each version it missed. This is a shortened copy:
+
+    ```text
+    {
+      "file": "/Users/you/my-training/athlete.ath.sqlite",
+      "migration_needed": true,
+      "source_sql_schema_version": 2,
+      "target_sql_schema_version": 10,
+      "database_id": "01a2711f-ef54-79ff-9894-a650bcdf4e60",
+      "planned_steps": [
+        {
+          "target_sql_schema_version": 3,
+          "migration_file": "migrations/003-version-2.sql",
+          "description": "Upgrade the database to software version 2.0.0. Adds workout names, text, and route points. History, links, attachments, and deletion records stay."
+        },
+        …
+        {
+          "target_sql_schema_version": 6,
+          "migration_file": "migrations/006-version-2-1-2.sql",
+          "description": "Upgrade the database to software version 2.1.2. Adds the nullable athlete_reports.workout_session_id link to a workout session. No existing row changes."
+        },
+        …
+      ],
+      "planned_backup_path": "/Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203731.463Z-1.sqlite",
+      "compatibility_effect": "The database will be upgraded in place after a verified SQLite backup. Older direct-SQL clients may need the sql_vN_* views documented for the new schema version.",
+      "write_confirmed": false
+    }
+    nothing migrated; pass --yes after reviewing this preview
+    ```
+
+    The SQL schema number counts changes to how the file is laid out. Step 6 belongs to 2.1.2.
+
+    `database_id` is your record's ID, which you type to confirm. `planned_backup_path` is where `ath` saves its own backup. Your ID, times, and folder will be different.
+  </Step>
+  <Step title="Confirm the upgrade">
+    ```bash
+    ath migrate --yes
+    ```
+
+    The command prints the preview again, then asks:
+
+    ```text
+    Type the database ID 01a2711f-ef54-79ff-9894-a650bcdf4e60 to confirm migration:
+    ```
+
+    Type or paste the ID from your preview, then press Enter. `ath` makes its backup, checks it, and runs every step at once. If anything fails, your record stays as it was.
+
+    When it finishes, it prints:
+
+    ```text
+    migrated SQL schema 2 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203742.744Z-1.sqlite
+    ```
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run [`ath check`](/cli/check), which tests the record against every rule of the format:
+
+```bash
+ath check
+```
+
+```text
+/Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (174 records)
+```
+
+Then run [`ath skill`](/cli/skill) to see the skills in this folder. Each installed skill should show version 3.2.0:
+
+```text
+agent skill, version 3.2.0 shipped with this ath
+
+  .agents/skills/athletic-standard         installed (3.2.0)
+  .agents/skills/baseline                  installed (3.2.0)
+  .agents/skills/best-efforts              installed (3.2.0)
+```
+
+This is the start of the list. Keep the backup file from `ath migrate` until you are sure everything works, then delete it.
+
+## What can go wrong
+
+**`ath: the agent skill in .agents/skills is from 1.1.0, older than this ath (3.2.0); run ath skill install to update it`.** The folder still has the old skills, so your agent reads old instructions. Run `ath skill install` in that folder.
+
+**`ath: Database SQL schema 2 must be upgraded to 10 before other commands can run. Run ath migrate.`** You updated `ath`, but you have not upgraded the record yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
+
+**`ath: database metadata is invalid during export`.** The new version of `ath` cannot export a record until you upgrade it. To back up before the upgrade, copy your training folder, with `athlete.ath.sqlite` and its `attachments` folder.
+
+**`ath: Athletic Standard 0.4.3 is a prerelease JSON format. v1 does not import 0.x files.`** The file is from version 0.x, which `ath` no longer reads. Create a new record and import your device exports again.
+
+**A calculation result has a `method_notice`.** You edited that calculation skill, so it still runs the old method. To use the repaired method, compare your copy with the new file, then copy your changes across.
+
+**`ath: second confirmation is required in non-interactive use; pass --confirm-migration …`**, followed by your database ID. The command had no terminal to ask in, for example because an AI agent ran it. Run `ath migrate --yes` yourself in a terminal.
+
+**You need to undo the upgrade.** Work you did after the upgrade is not in the backup, so save it elsewhere first. Then:
+
+1. Make sure no AI agent or `ath` command is using the record.
+2. Move `athlete.ath.sqlite` out of your training folder. Move `athlete.ath.sqlite-wal` and `athlete.ath.sqlite-shm` too, if they are there.
+3. Copy the backup file that `ath migrate` named into the folder, and rename the copy to `athlete.ath.sqlite`.
+4. Install the version you had, such as `npm install -g athleticstandard@1.1.0`.
+
+## Next steps
+
+- [Calculation skills](/reference/skills), for every repaired method
+- [Add the skills to your agent](/guides/ai/add-the-skills)
+- [Upgrade your record to 3.0.0](/reference/upgrades/upgrade-to-3-0-0), for what came after

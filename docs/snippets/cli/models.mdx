@@ -1,0 +1,19 @@
+## What it does
+
+`ath models` asks your AI [gateway](/reference/help/glossary) which models it offers today, and lists the ones that can reason through a prediction. A gateway is a service that passes your request to models from many AI companies with one key, such as Vercel AI Gateway or OpenRouter. The request sends your gateway key, and nothing from your record.
+
+Use the full name from the list, with the part before the slash, such as `openai/gpt-oss-120b`. [`ath predict`](/cli/predict) and [`ath backtest`](/cli/backtest) use the model you save with `--default` when you name none. To clear it, delete the file `athlete.ath.model`.
+
+You need this command only to predict from a plain terminal. Inside an AI agent, the agent's own model makes the prediction. See [Choose a model for predictions](/guides/predict/choose-a-model).
+
+## What can go wrong
+
+**`ath: A prediction needs a model, and this terminal has no gateway key.`** No key is saved, and none is set in this terminal. Save one with [`ath key set`](/cli/key). The full message also lists the commands to run.
+
+**`ath: both vercel and openrouter keys are available. Pass --gateway vercel or --gateway openrouter.`** You saved keys for both gateways. Add `--gateway` to choose one.
+
+**``ath: no model called 'gpt-oss' on the live list of text models that can reason. Closest: openai/gpt-oss-120b. See them all with `ath models`.``** The name is not on the gateway's list, or it is not complete. Copy the full name from `ath models`. When `ath` finds names that are close, it lists them after `Closest:`.
+
+**``ath: the vercel gateway refused the call (401). … Check the key with `ath key`.``** The gateway did not accept your key. A status of 401 or 403 means the key is wrong, expired, or deleted. Make a new key in your gateway account, and save it with `ath key set`.
+
+**A message that starts with the gateway's address and says `Dns Failed` or `Connection Failed`.** The command could not reach the gateway. Check your internet connection, then try again.

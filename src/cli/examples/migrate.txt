@@ -1,14 +1,18 @@
 Examples:
 
-  Preview the SQL schema migration plan:
+  Preview the update:
     $ ath migrate
 
-  Apply after reviewing the preview:
+  Make the update after you check the preview:
     $ ath migrate -y --confirm-migration <database-id>
 
-  Return the preview as JSON for an agent:
+  Print the preview as JSON, for an agent:
     $ ath migrate --json
 
-Migration never runs silently. A verified SQLite backup is created before the
-first schema write. Non-interactive commands refuse an outdated database and
-point here.
+A newer ath can store your record in a newer layout. `ath migrate` moves a
+record made by an older ath to that layout. Before its first change, it
+makes a backup of the database and checks the backup.
+
+The update never runs on its own. In a terminal, another command that finds
+an older record offers to update it first. When it cannot ask you, it stops
+and points you here.

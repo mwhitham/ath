@@ -1,8 +1,9 @@
 # Android example
 
 A small Android app that uses the Athletic Standard library. It is a starting point:
-copy it and change it. The [Android guide](../README.md) explains each part, with the
-same code.
+copy it and change it. The
+[Android guide](https://ath.fit/docs/developers/mobile/android/add-the-library) explains
+each part, with the same code.
 
 | File in `app/src/main/kotlin/ai/athleticstandard/example/` | What it does |
 |---|---|
@@ -39,7 +40,7 @@ tests on every connected device.
    has the library.
 3. In `app/build.gradle.kts`:
    - name the version, such as
-     `implementation("ai.athleticstandard:athleticstandard:3.2.0")`;
+     `implementation("ai.athleticstandard:athleticstandard:3.2.1")`;
    - remove the `androidTest` source set lines that add the library's tests and
      fixtures, and the `instrumentedBuild` setting;
    - change `namespace`, `applicationId`, and `redirectScheme` to the app's own;
