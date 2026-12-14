@@ -1,15 +1,17 @@
 Examples:
 
-  Read the current revision and complete data:
+  Read the record's current revision and all of its data:
     $ ath records show <record-id> --history --json
 
-  Preview a complete replacement:
+  Preview the new version:
     $ ath correct <record-id> --revision 2 --data '{"...":"..."}' --json
 
-  Write after review:
+  Write it after you check the preview:
     $ ath correct <record-id> --revision 2 --data '{"...":"..."}' --yes
 
-Correction keeps the stable ID and complete earlier revisions. The
-expected revision prevents a stale preview from overwriting newer data.
-Use --attachment while correcting an athlete report or nutrition entry to
-create and link a supported file in the same database revision.
+A correction keeps the record's ID, and every earlier version stays in its
+history. Each saved version has a number, its revision. You give the current
+revision, so that an old preview cannot overwrite a change made since.
+
+When you correct an athlete report or a nutrition entry, --attachment adds a
+file to it in the same change.

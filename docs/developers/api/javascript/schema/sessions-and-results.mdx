@@ -1,0 +1,114 @@
+---
+title: "Sessions, results, and recordings"
+sidebarTitle: "Sessions and results"
+description: "The Zod schemas for sleep and workout sessions, benchmark results, provider summaries and scores, and device recordings."
+keywords: ["sleep session", "workout session", "benchmark result", "provider score", "device recording"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These schemas check the `data` of the measured records that cover a span of time, such as a night of sleep or a workout, and the scores and summaries a provider calculates.
+
+```ts
+import { SleepSessionData, WorkoutSessionSegment, WorkoutSessionData } from "athleticstandard/schema";
+```
+
+## SleepSessionData
+
+```ts
+const SleepSessionData: ZodObject;
+```
+
+Checks the `data` of a `sleep_session` record: one sleep, with its start, end, and the totals the
+source reported. It is measured data, so it must name its source in `source_id`. `end_at` cannot
+be before `start_at`.
+
+The [`sleep_session` record type](/reference/format/record-types/sleep-session) page lists every field.
+
+## WorkoutSessionSegment
+
+```ts
+const WorkoutSessionSegment: ZodObject;
+```
+
+Checks one part of a workout, such as a lap, with its own totals. [WorkoutSessionData](/developers/api/javascript/schema/sessions-and-results#workoutsessiondata)
+lists them in `segments`.
+
+## WorkoutSessionData
+
+```ts
+const WorkoutSessionData: ZodObject;
+```
+
+Checks the `data` of a `workout_session` record: one workout, with its start, end, and the totals
+the source reported. It is measured data, so it must name its source in `source_id`. `machine` is
+required with `sport`, and device totals such as `average_power` must use their standard units.
+
+The [`workout_session` record type](/reference/format/record-types/workout-session) page lists every field.
+
+## BenchmarkResultSegment
+
+```ts
+const BenchmarkResultSegment: ZodObject;
+```
+
+Checks one part of a benchmark result, such as one round, with its own score.
+[BenchmarkResultData](/developers/api/javascript/schema/sessions-and-results#benchmarkresultdata) lists them in `segments`.
+
+## BenchmarkResultData
+
+```ts
+const BenchmarkResultData: ZodObject;
+```
+
+Checks the `data` of a `benchmark_result` record: the measured score of one attempt at a
+benchmark. It is measured data, so it must name its source in `source_id`. A result the athlete
+typed in uses a `manual` source.
+
+The [`benchmark_result` record type](/reference/format/record-types/benchmark-result) page lists every field.
+
+## ProviderSummaryData
+
+```ts
+const ProviderSummaryData: ZodObject;
+```
+
+Checks the `data` of a `provider_summary` record: a total or duration a source reported, such as
+Apple active energy. It is measured data, so it must name its source in `source_id`. It needs
+`recorded_at` or at least one provider reporting period.
+
+The [`provider_summary` record type](/reference/format/record-types/provider-summary) page lists every field.
+
+## ProviderScoreData
+
+```ts
+const ProviderScoreData: ZodObject;
+```
+
+Checks the `data` of a `provider_score` record: a composite score from a provider, such as
+recovery, strain, or readiness. It is measured data, so it must name its source in `source_id`.
+It needs `recorded_at` or at least one provider reporting period.
+
+The [`provider_score` record type](/reference/format/record-types/provider-score) page lists every field.
+
+## RecordingBlockRef
+
+```ts
+const RecordingBlockRef: ZodObject;
+```
+
+Checks one block of a device recording. It names the window and part it covers, the revision that
+wrote it, its reading count, and the SHA-256 hash of its readings. [DeviceRecordingData](/developers/api/javascript/schema/sessions-and-results#devicerecordingdata)
+lists blocks in `blocks`.
+
+## DeviceRecordingData
+
+```ts
+const DeviceRecordingData: ZodObject;
+```
+
+Checks the `data` of a `device_recording` record: one device's recording of one quantity, such as
+a power meter's power or a GPS route as `position`. It is measured data, so it must name its
+source in `source_id`. `reading_count` must equal the sum of the blocks' reading counts.
+
+The [`device_recording` record type](/reference/format/record-types/device-recording) page lists every field.

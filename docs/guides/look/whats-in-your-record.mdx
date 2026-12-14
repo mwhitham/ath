@@ -1,0 +1,159 @@
+---
+title: "See what's in your record"
+sidebarTitle: "What's in your record"
+description: "Use ath stats to count your records, see which devices and apps they came from, and read your normal value for each measurement."
+keywords: ["ath stats", "record summary", "overview", "what data do I have", "sources", "baselines", "record count"]
+---
+
+The `ath stats` command prints a one-page summary of your record. It counts your records by type, lists the devices and apps they came from, and shows your recent normal value for each measurement.
+
+The command only reads your record. It never changes anything, so you can run it as often as you like.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a terminal, the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+
+## Steps
+
+<Steps>
+  <Step title="Open a terminal in your training folder">
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Run ath stats">
+    ```bash
+    ath stats
+    ```
+
+    The examples on this page use the demo record, an invented athlete that comes with the Athletic Standard source code. For the demo record, it prints:
+
+    ```text
+    Demo Athlete · Athletic Standard 3.2.0
+    database revision: 4
+
+    current records: 29
+      approval: 1
+      athlete_profile: 1
+      attachment: 1
+      benchmark_definition: 1
+      benchmark_result: 1
+      calculation_result: 1
+      coaching_note: 1
+      device_recording: 1
+      event: 1
+      goal: 1
+      intensity_reference: 1
+      measurement_sample: 1
+      nutrition_entry: 1
+      nutrition_model_interpretation: 1
+      planned_session: 1
+      point_measurement: 1
+      prediction: 1
+      prediction_error_analysis: 1
+      prediction_grade: 1
+      prediction_result_link: 1
+      provider_score: 1
+      provider_summary: 1
+      saved_training_review: 1
+      sleep_session: 1
+      source: 2
+      source_device: 1
+      training_plan: 1
+      workout_session: 1
+
+    sources: 2
+      01890f3e-e7d3-7cc0-88c8-000000000003: WHOOP via whoop_csv (wearable) — 6 records, 2026-08-09 → 2026-08-10
+      01890f3e-e7d3-7cc0-88c8-000000000004: ath via manual_entry (manual) — 1 record, 2026-08-10 → 2026-08-10
+
+    90-day device baselines (each source stays separate):
+      01890f3e-e7d3-7cc0-88c8-000000000003 hrv_rmssd: 64ms (sd 0, n=1, 2026-08-09 → 2026-08-09)
+
+    sample series:
+      01890f3e-e7d3-7cc0-88c8-000000000003 heart_rate: 1 samples, 2026-08-09T11:12:00.000Z → 2026-08-09T11:12:00.000Z
+
+    benchmarks defined: 1 · results recorded: 1
+    predictions: 1 · grades: 1
+      ath-reference-agent running fixture-model: 1
+    ```
+
+    Your numbers, dates, and IDs will be different. The demo record holds one of almost every kind of record, so most counts are 1.
+  </Step>
+</Steps>
+
+## What each part means
+
+**The first two lines.** The first line gives the athlete's name and the version of the record format, 3.2.0. The [database revision](/reference/help/glossary#d) is a counter. It goes up by one each time your record changes.
+
+**Current records.** This is the number of records you can see now. A record you hid with [`ath delete`](/cli/delete) is not counted.
+
+Each line below it counts one record type. For example, `workout_session` is one workout, `sleep_session` is one night of sleep, and `point_measurement` is one reading, such as your resting heart rate. [Record types](/reference/format/record-types) explains every type.
+
+**Sources.** A [source](/reference/help/glossary#s) is the device or app that wrote the data, plus the way the data reached your record. `WHOOP via whoop_csv (wearable)` means a WHOOP band measured it, and it came in from WHOOP's export files.
+
+`ath via manual_entry (manual)` means you typed it yourself with [`ath log`](/cli/log). Each line ends with the number of records and the first and last day they cover.
+
+The long code at the start of each source line is the source's ID. Other commands take it with `--source`, when you want readings from one device only.
+
+**Baselines.** A [baseline](/reference/help/glossary#b) is your normal value for one measurement. `ath stats` works it out for each source on its own, over the 90 days up to that source's newest reading:
+
+- `hrv_rmssd` is heart rate variability (HRV), the small changes in the time between heartbeats. RMSSD is one of two common ways to measure it.
+- `64ms` is the average.
+- `sd 0` is the standard deviation, how far the readings usually sit from the average.
+- `n=1` is the number of readings. One reading is too few to call a normal, so treat this baseline with care.
+
+Athletic Standard never averages two devices together. Two devices that measure the same thing give two different answers, so each keeps its own baseline.
+
+**Sample series.** A sample series is a run of many readings, such as heart rate every few minutes. Read one back with [`ath series`](/cli/series). See [Read daily summaries and samples](/guides/look/daily-summaries).
+
+**Benchmarks and predictions.** A benchmark is a fixed workout you repeat to test your fitness. Fran is one: 21, 15, and 9 repetitions of thrusters and pull-ups, done as fast as you can. A thruster is a front squat that flows into an overhead press.
+
+The last lines count benchmark results, predictions, and grades. `ath stats` counts predictions by the agent and model that made them, so you can see whose predictions you have.
+
+## Give the summary to your agent
+
+Add `--json` to get the same summary as structured data, the form an AI agent reads.
+
+```bash
+ath stats --json
+```
+
+The output starts like this:
+
+```json
+{
+  "athleticstandard_version": "3.2.0",
+  "database_id": "01890f3e-e7d3-7cc0-88c8-000000000001",
+  "database_revision": 4,
+  "athlete": {
+    "name": "Demo Athlete",
+    "birth_year": 1990,
+    "sex": "female",
+    "display_units": "metric",
+    "default_time_zone": "America/Chicago"
+  },
+```
+
+This is a shortened copy. The rest holds the same counts, sources, baselines, and series as the text.
+
+## What can go wrong
+
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** The folder you are in has no record. Move into your training folder with `cd`. To read a record somewhere else, name it: `ath stats ~/training/athlete.ath.sqlite`.
+
+**`ath: warning: Sensitive athlete data path is readable by other local users`.** Other accounts on this computer can open your training folder. On a Mac or Linux, make the folder private to you with `chmod 700 ~/my-training`. The summary still prints.
+
+**A source you expected is missing.** `ath stats` lists only sources that wrote records into this file. Check that the import finished: it ends with a line that starts with `imported`. See [Ways to add your data](/guides/add-data/ways-to-add-data).
+
+## Next steps
+
+- [Read daily summaries and samples](/guides/look/daily-summaries)
+- [Find a record](/guides/look/find-a-record)
+- [Check your record for problems](/guides/look/check-your-record)
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

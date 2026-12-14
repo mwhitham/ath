@@ -1,0 +1,101 @@
+---
+title: "Benchmarks, predictions, and calculation results"
+sidebarTitle: "Benchmarks and predictions"
+description: "The Zod schemas for benchmark definitions, predictions, their links, grades, and error analyses, and saved calculation results."
+keywords: ["benchmark definition", "prediction", "prediction grade", "calculation result"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These schemas check the `data` of authored work about benchmarks: what a benchmark is, a forecast of its result, the grade once the result is in, and a saved calculation.
+
+```ts
+import { BenchmarkDefinitionData, Confidence, PredictionData } from "athleticstandard/schema";
+```
+
+## BenchmarkDefinitionData
+
+```ts
+const BenchmarkDefinitionData: ZodObject;
+```
+
+Checks the `data` of a `benchmark_definition` record: a named test, and how its score is
+measured. It is authored work. A `power`, `distance`, or `energy` score type needs
+`score_duration_s`, and other score types cannot have it.
+
+The [`benchmark_definition` record type](/reference/format/record-types/benchmark-definition) page lists every field.
+
+## Confidence
+
+```ts
+const Confidence: ZodEnum;
+```
+
+How sure the author of a prediction is: `low`, `moderate`, or `high`.
+
+## PredictionData
+
+```ts
+const PredictionData: ZodObject;
+```
+
+Checks the `data` of a `prediction` record: a predicted score for a benchmark, with a confidence
+and the reasoning. It is authored work.
+
+The [`prediction` record type](/reference/format/record-types/prediction) page lists every field.
+
+## PredictionResultLinkData
+
+```ts
+const PredictionResultLinkData: ZodObject;
+```
+
+Checks the `data` of a `prediction_result_link` record: a link from an exact prediction revision
+to an exact benchmark result revision. It is authored work, with its author in `created_by`
+instead of `authorship`.
+
+The [`prediction_result_link` record type](/reference/format/record-types/prediction-result-link) page lists every field.
+
+## PredictionGradeData
+
+```ts
+const PredictionGradeData: ZodObject;
+```
+
+Checks the `data` of a `prediction_grade` record: a tool's grade of a prediction against its
+actual result. It is authored work. It holds the signed error, the error as a percentage, and
+copies of both scores.
+
+The [`prediction_grade` record type](/reference/format/record-types/prediction-grade) page lists every field.
+
+## PredictionErrorCause
+
+```ts
+const PredictionErrorCause: ZodObject;
+```
+
+Checks one recorded reason that may explain why a prediction missed, with the record revision
+that supports it. [PredictionErrorAnalysisData](/developers/api/javascript/schema/benchmarks-and-predictions#predictionerroranalysisdata) lists them in `causes`.
+
+## PredictionErrorAnalysisData
+
+```ts
+const PredictionErrorAnalysisData: ZodObject;
+```
+
+Checks the `data` of a `prediction_error_analysis` record: why a graded prediction missed, with
+evidence for each cause. It is authored work. With no causes, `unexplained` must be `true`.
+
+The [`prediction_error_analysis` record type](/reference/format/record-types/prediction-error-analysis) page lists every field.
+
+## CalculationResultData
+
+```ts
+const CalculationResultData: ZodObject;
+```
+
+Checks the `data` of a `calculation_result` record: one saved calculation result, with the record
+revisions it read. It is authored work. It needs at least one result, and `authorship.evidence`
+lists every record revision it read, so it cannot be empty.
+
+The [`calculation_result` record type](/reference/format/record-types/calculation-result) page lists every field.

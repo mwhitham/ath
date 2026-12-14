@@ -1,0 +1,215 @@
+---
+title: "Log a workout or a result"
+sidebarTitle: "Log a workout or result"
+description: "Use ath log to add a benchmark result, such as your Fran time, or a whole workout to your record by hand."
+keywords: ["ath log", "log a workout", "log a result", "benchmark result", "Fran", "Rx", "scaled", "manual entry", "training log"]
+---
+
+This guide adds a benchmark result, such as your time for Fran, and a whole workout to your record with the `ath log` command. When you finish, both are in your record and marked as entered by hand.
+
+Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and pull-ups, done as fast as you can. A thruster is a front squat that flows straight into an overhead press. A [benchmark](/reference/help/glossary) is a workout you repeat in the same way, so you can compare your scores over time.
+
+`ath log` shows you what it will write and asks before it writes anything. A result takes about a minute. The examples use the demo record, an invented athlete that comes with the Athletic Standard source code.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+
+## Log a benchmark result
+
+<Steps>
+  <Step title="Open a terminal in your training folder">
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Type the result">
+    Type `ath log`, the workout's name, `in`, and your time as minutes and seconds. You do not need quotation marks.
+
+    Add `rx` or `scaled` at the end if you like. Rx means you did the workout as written. Scaled means you changed the weight or the movements.
+
+    ```bash
+    ath log Fran in 4:41 rx
+    ```
+
+    The command shows the record it will write, then asks:
+
+    ```text
+    understood: fran benchmark result
+    records to write: 1
+      01a27127-4709-76f1-8773-183c8e26c251  benchmark_result
+        {
+          "source_id": "01890f3e-e7d3-7cc0-88c8-000000000004",
+          "received_at": "2026-12-13T20:45:29.225Z",
+          "received_at_basis": "local_write_time",
+          "field_basis": {
+            "value": "entered_by_hand"
+          },
+          "benchmark_definition_id": "01890f3e-e7d3-7cc0-88c8-000000000006",
+          "recorded_at": "2026-12-13T20:45:29.225Z",
+          "input_timestamp": {
+            "timestamp_text": "2026-12-13T20:45:29.225Z",
+            "utc_offset_text": "Z",
+            "utc_offset_meaning": "documented_recording_offset",
+            "timestamp_basis": "source_instant"
+          },
+          "score": {
+            "duration_s": 281
+          },
+          "input_score_text": "4:41",
+          "scaling": "rx"
+        }
+    Write these records? [y] yes  [n] no
+    ```
+
+    Check the first line. `fran benchmark result` means `ath log` read it as your Fran score. It stores the score in seconds: 4:41 is 281 seconds.
+  </Step>
+  <Step title="Confirm">
+    Type `y` and press Enter:
+
+    ```text
+    wrote 1 record at database revision 5
+      01a27127-4709-76f1-8773-183c8e26c251  benchmark_result
+    ```
+
+    The long code is the result's record ID. The database revision counts every change to your record. Your ID, revision, and times will be different.
+  </Step>
+</Steps>
+
+`ath log` saves the result at the time you run the command. To log a result from an earlier day, add `--at` and the time you finished.
+
+Write the time in UTC (Coordinated Universal Time, the world's reference clock), with seconds and milliseconds. For example, 1:30 PM in New York in December is 18:30 UTC:
+
+```bash
+ath log Fran in 4:41 rx --at 2026-12-08T18:30:00.000Z
+```
+
+`ath log` knows the benchmarks your record defines. A new record starts with seven: `fran`, `grace`, `helen`, `murph`, `5k-run`, `1-mile-run`, and `hyrox-full`.
+
+If you log a name it does not know, such as `ath log 2k row in 7:05`, it also creates a new benchmark called `2k-row`. The preview then shows 2 records to write.
+
+Plain text works for results scored by time. For a score in repetitions or weight, ask your [AI agent](/reference/help/glossary) to log it in the structured form below.
+
+If you saved a prediction for this benchmark, and it is the only open one, `ath log` grades it in the same step. The preview then shows the extra records. See [Grade a prediction](/guides/predict/grade-a-prediction).
+
+## Log a whole workout
+
+Plain text creates a workout only for a one-rep max lift, the most weight you can lift once. [Answer follow-up questions](/guides/log/follow-up-questions) shows how. To log a whole session, write it as [JSON](/reference/help/glossary), a text format that names every value, and `ath log` checks each field.
+
+You can ask your AI agent to write it for you. This section shows what the agent writes, so you can check it.
+
+<Steps>
+  <Step title="Find your hand-entry source">
+    Every workout names a source, which says where the record came from. For a workout you log yourself, that is your record's hand-entry source. List the sources:
+
+    ```bash
+    ath records list --type source
+    ```
+
+    In the demo record, it prints:
+
+    ```text
+    record ID                             revision  type                         summary
+    01890f3e-e7d3-7cc0-88c8-000000000003         1  source                       WHOOP via whoop_csv
+    01890f3e-e7d3-7cc0-88c8-000000000004         1  source                       ath via manual_entry
+    ```
+
+    The line `ath via manual_entry` is the hand-entry source. Copy its record ID.
+  </Step>
+  <Step title="Write the workout in a file">
+    Save this text in a file called `class.json` in your training folder. Put your own source ID, times, and name in it:
+
+    ```json
+    {
+      "record_type": "workout_session",
+      "data": {
+        "source_id": "01890f3e-e7d3-7cc0-88c8-000000000004",
+        "received_at": "2026-12-08T19:00:00.000Z",
+        "received_at_basis": "local_write_time",
+        "start_at": "2026-12-08T17:30:00.000Z",
+        "end_at": "2026-12-08T18:30:00.000Z",
+        "input_start_timestamp": {
+          "timestamp_text": "2026-12-08T17:30:00.000Z",
+          "utc_offset_text": "Z",
+          "utc_offset_meaning": "documented_recording_offset",
+          "timestamp_basis": "source_instant"
+        },
+        "input_end_timestamp": {
+          "timestamp_text": "2026-12-08T18:30:00.000Z",
+          "utc_offset_text": "Z",
+          "utc_offset_meaning": "documented_recording_offset",
+          "timestamp_basis": "source_instant"
+        },
+        "name": "CrossFit class",
+        "sport": "functional_fitness",
+        "machine": "none",
+        "source_reported_summaries": []
+      }
+    }
+    ```
+
+    `start_at` and `end_at` are the start and end of the session, in UTC. `received_at` is when you write it down. `source_reported_summaries` holds totals, such as distance; leave it as `[]` when you have none.
+  </Step>
+  <Step title="Log the file">
+    Pass the file to `ath log`. The `<` sign sends the file's text to the command:
+
+    ```bash
+    ath log < class.json
+    ```
+
+    The command checks every field, shows the record, and asks before it writes. The end of the output looks like this:
+
+    ```text
+          "name": "CrossFit class",
+          "source_reported_summaries": [],
+          "sport": "functional_fitness",
+          "machine": "none"
+        }
+    Write these records? [y] yes  [n] no y
+    wrote 1 record at database revision 6
+      01a27127-607f-7221-a7bd-d776d92d4452  workout_session
+    ```
+
+    `ath log` added `"field_basis": {"value": "entered_by_hand"}` to the record, so it always shows that you typed it.
+  </Step>
+</Steps>
+
+To log the result inside this session, log it as above, then [link the result to the session](/guides/log/link-a-result).
+
+## Check that it worked
+
+Run [`ath records list`](/cli/records) with the record type:
+
+```bash
+ath records list --type benchmark_result
+```
+
+The demo record had one Fran result. Now it has two:
+
+```text
+record ID                             revision  type                         summary
+01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result             
+01a27127-4709-76f1-8773-183c8e26c251         1  benchmark_result             
+```
+
+To see one in full, run [`ath records show`](/cli/records) with its record ID.
+
+## What can go wrong
+
+**`ath: record: Invalid ISO datetime`.** The time after `--at` is not in the form `ath log` needs. Write the full time in UTC, with milliseconds and a `Z` at the end: `2026-12-08T18:30:00.000Z`.
+
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** The command ran where it cannot ask you, such as in a script. Check the preview, then run the command again with `--yes`.
+
+**`ath: structured log item 1 is invalid: data.source_reported_summaries: Invalid input: expected array, received undefined`.** A field the workout needs is missing, and the message names it. Add it and log the file again. `ath log` wrote nothing.
+
+**You logged the wrong time or score.** Do not log the result again, because that adds a second result. Fix the one you have with [Correct a record](/guides/fix/correct-a-record).
+
+## Next steps
+
+- [Link a result to its session](/guides/log/link-a-result)
+- [Answer follow-up questions](/guides/log/follow-up-questions), which `ath log` asks for a one-rep max or an injury.
+- [Log how you feel](/guides/log/how-you-feel)

@@ -1,0 +1,110 @@
+---
+title: "How your record works"
+description: "How an Athletic Standard record works: one file, a source for every reading, your own reports kept apart, full history, and categories for sharing."
+keywords: ["how Athletic Standard works", "Athletic Standard record", "athlete.ath.sqlite", "two-tier wall", "data sources", "record history", "revisions", "data categories", "SQLite"]
+---
+
+Your Athletic Standard record is one file that holds your training and recovery history. Every reading in it says which device or app it came from.
+
+Athletic Standard keeps what you report yourself apart from what a device measured. When a value changes, the earlier value stays in the record's history.
+
+This page uses the invented demo record that comes with the Athletic Standard source code. It belongs to "Demo Athlete", who did a CrossFit workout on 10 August 2026.
+
+## One file you keep
+
+Your record is a file called `athlete.ath.sqlite`, in a folder you choose, such as `my-training`. It is a [SQLite](/reference/help/glossary) database: a whole database stored in one file. The `ath` command reads and writes it, and nothing else needs to run.
+
+- **It stays on your computer.** Athletic Standard keeps no copy anywhere else. Data leaves only when you send a copy, share one, ask an AI model for a prediction, or let an AI agent read it.
+- **`ath` does not encrypt it.** Anyone who can open the file can read your record. Turn on disk encryption, which locks your disk to your password: FileVault on a Mac, or BitLocker on Windows.
+- **You can move it.** [`ath export`](/cli/export) writes the whole record as JSON files, a plain text format other programs can read. Use it for a backup or to move to a new computer.
+
+## Sources: every reading names its device
+
+A measured record always names its [source](/reference/help/glossary): the device or app that produced it, and the way it reached your record. Athletic Standard never mixes two sources into one number. Two devices that measure the same thing often give two different answers, and you need to know which answer is which.
+
+In the demo record, one workout and one result describe the same 23 minutes:
+
+- **The workout**, a `workout_session` record
+  - What it holds: 10 August 2026, 23 minutes, average heart rate 168 beats per minute (bpm), and a part labeled "Fran" that lasted 300 seconds.
+  - Source: a WHOOP 4.0 band, imported from a WHOOP export file.
+- **The Fran result**, a `benchmark_result` record
+  - What it holds: Fran in 5:00, Rx, linked to the workout above.
+  - Source: typed by hand, so it uses the manual source.
+
+Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups. A thruster is a front squat that goes straight into pressing the bar overhead. Rx means the athlete did it as prescribed, with the standard weight.
+
+The workout and the result are separate records. A link from the result to the workout says the Fran happened inside that session.
+
+The same rule applies to everyday readings. An invented Apple Health export holds two resting heart rates, your heart rate at full rest, for one morning. One is 51 bpm from an Apple Watch, and the other is 49 bpm from a WHOOP band.
+
+Your record keeps both, each with its own source. A calculation works out a separate baseline, the usual level, for each device.
+
+## Your own reports stay apart from measurements
+
+The two-tier wall is the rule that keeps measured records and your own reports apart. A measured record must name a source. Your own report, such as how you feel, a note, or an effort rating, has no source and cannot claim one.
+
+Here is what `ath` writes for `ath log sore quads 4/5`. It is an `athlete_report`, and it has no `source_id`:
+
+```json
+{
+  "report_type": "soreness",
+  "reported_via": "text",
+  "rating": 4,
+  "rating_scale": "1-5",
+  "note": "sore quads 4/5"
+}
+```
+
+This is a shortened copy of the record. A number you type yourself, such as the Fran result above, is a measured record with the manual source. Athletic Standard never counts the manual source as a device, so a typed number cannot change a device's baseline.
+
+The wall matters because a device reading and your own words mean different things. A calculation never treats your words as a device reading. Your agent follows the same rule and tells you which is which.
+
+Advice and calculations are a third kind of record. Each one names its author and the exact records it used. In the demo, a calculation result says the workout lasted 1,380 seconds, and it names the workout record it read.
+
+## History and revisions
+
+Every record has an ID that never changes, and a [revision](/reference/help/glossary) number that goes up by one each time the record changes. The old value stays in the record's history.
+
+In the demo, WHOOP reported a [heart rate variability](/reference/help/glossary) (HRV) of 62 milliseconds (ms) on 9 August 2026. HRV is the small change in time between heartbeats. WHOOP measures it as RMSSD, one of two common ways to measure HRV.
+
+A later import from WHOOP gave 64 ms for the same night. Your record kept both:
+
+```bash
+ath records show 01890f3e-e7d3-7cc0-88c8-000000000007 --history
+```
+
+The end of the output lists the two revisions:
+
+```text
+history:
+  revision 1 — 2026-08-09T12:00:00.000Z (provider_import)
+  revision 2 — 2026-08-10T12:00:00.000Z (provider_import)
+```
+
+The record as a whole has a revision too, called the database revision. It goes up by one with every change, so you can tell one state of your record from the next.
+
+Two commands remove things, and they work differently. [`ath delete`](/cli/delete) hides a record but keeps its history. [`ath erase`](/cli/erase) removes a record and everything that depends on it for good, and it cannot be undone.
+
+## Data categories for sharing
+
+Every part of a record belongs to a data category, such as `completed_workouts`, `daily_sleep`, or `nutrition`. When you share with a coach or an app, you choose the categories, and how much of each they see:
+
+- `status`: only whether data exists and when it last arrived;
+- `summary`: one value per day or per session;
+- `detail`: every reading.
+
+For example, you can share your workouts and nightly sleep totals with a coach, and keep your minute-by-minute sleep stages private. Some categories are off unless you switch them on, because they reveal more, such as your heart rate through the whole day.
+
+You always see your whole record. [Data categories](/reference/format/data-categories) lists every category.
+
+## Related pages
+
+- [What Athletic Standard is](/start/what-is-ath)
+- [See what's in your record](/guides/look/whats-in-your-record)
+- [Share part of your record](/guides/share/share-part-of-your-record)
+- [Where your data lives](/guides/privacy/where-your-data-lives)
+- [Glossary](/reference/help/glossary)
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

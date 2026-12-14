@@ -1,0 +1,3 @@
+# Files in docs/ that are not pages.
+# The coaching skill template is copied into skills, not read on the site.
+templates/

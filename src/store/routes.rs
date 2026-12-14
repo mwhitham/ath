@@ -43,7 +43,7 @@ pub(crate) enum Scope<'a> {
 
 /// The actor of a move: the `ath` tool.
 fn actor() -> RecordActor {
-    RecordActor::Tool { tool: "ath".into(), tool_version: ATHLETIC_STANDARD_VERSION.into() }
+    RecordActor::Tool { tool: "ath".into(), tool_version: SOFTWARE_VERSION.into() }
 }
 
 /// The current, not deleted workouts in scope whose current revision has

@@ -144,10 +144,14 @@ fn the_skill_names_the_version_it_ships() {
     assert!(skill_text().contains(&version));
 }
 
+/// A skill names the record format version it is written for. A patch release
+/// changes neither the record nor the commands a skill uses, so it ships the
+/// same skills (D366).
 #[test]
-fn the_skill_names_this_program_version() {
-    assert!(skill_text().contains(athleticstandard::model::package::ATHLETIC_STANDARD_VERSION));
-    assert_eq!(shipped_skill_version(), env!("CARGO_PKG_VERSION"));
+fn the_skill_names_the_record_format_version() {
+    let format = athleticstandard::model::package::ATHLETIC_STANDARD_VERSION;
+    assert!(skill_text().contains(format));
+    assert_eq!(shipped_skill_version(), format);
 }
 
 #[test]

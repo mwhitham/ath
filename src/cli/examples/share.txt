@@ -1,7 +1,7 @@
 Examples:
 
-  Name the latest backtest report:
+  Name your latest backtest report:
     $ ath share
 
-Not built yet. The shareable part of a backtest is the summary in the
-report file this names.
+ath share is not built yet. The part of a backtest you will be able to share
+is the summary in the report file it names.

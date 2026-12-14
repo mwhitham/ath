@@ -1,0 +1,93 @@
+---
+title: "point_measurement"
+description: "What a point_measurement record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["point_measurement", "point measurement record", "measured data", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One measured value, such as resting heart rate or body weight. It is [measured data](/reference/format/record-types#measured-data), so it must name its source in `source_id`.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="source_id" type="record ID" required>
+  The record ID of the source this value came from.
+</ResponseField>
+
+<ResponseField name="provider_record_id" type="text, not empty">
+  The source's own ID for this value. Absent when the source gave none.
+</ResponseField>
+
+<ResponseField name="provider_reporting_periods" type="list of ProviderReportingPeriod">
+  The periods the provider assigned this value to, such as a WHOOP cycle or an Oura day. [`ProviderReportingPeriod`](/reference/format/record-types/shared-objects#providerreportingperiod) lists its fields.
+</ResponseField>
+
+<ResponseField name="received_at" type="UTC time" required>
+  When this value reached the software, a UTC instant such as `2026-01-02T03:04:05.678Z`. `received_at_basis` says which clock gave it.
+</ResponseField>
+
+<ResponseField name="received_at_basis" type="one of 5 names" required>
+  Which time `received_at` holds, such as the provider's own time or the import time. Values: `provider_supplied`, `connector_received_time`, `file_modified_time`, `import_time`, `local_write_time`.
+</ResponseField>
+
+<ResponseField name="supplied_fields" type="object of named values, each any JSON value">
+  Values the source sent that have no typed field, kept under the names they arrived with.
+</ResponseField>
+
+<ResponseField name="field_basis" type="FieldBasis">
+  The basis on which the software stored the values, such as calculated on import or entered by hand. The source did not send it. [`FieldBasis`](/reference/format/record-types/shared-objects#fieldbasis) lists its fields.
+</ResponseField>
+
+<ResponseField name="quantity" type="one of 18 names" required>
+  What was measured. It sets the standard unit of `value`. Values: `hrv_rmssd`, `hrv_sdnn`, `resting_heart_rate`, `body_weight`, `respiratory_rate`, `vo2_max`, `hr_recovery`, `walking_heart_rate`, `oxygen_saturation`, `body_temperature`, `skin_temperature`, `wrist_temperature_sleeping`, `temperature_deviation`, `height`, `lean_body_mass`, `body_fat_percentage`, `blood_pressure_systolic`, `blood_pressure_diastolic`.
+</ResponseField>
+
+<ResponseField name="recorded_at" type="UTC time">
+  When the value was measured, a UTC instant such as `2026-01-02T03:04:05.678Z`. Absent when the source tied the value only to a provider reporting period.
+</ResponseField>
+
+<ResponseField name="input_timestamp" type="InputTimestampReceipt" required>
+  The time text the source wrote for this value, and how it was read. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="value" type="SourceValue" required>
+  The value in the quantity's standard unit, with the value and unit the source wrote. Greater than zero, except for `temperature_deviation`. [`SourceValue`](/reference/format/record-types/shared-objects#sourcevalue) lists its fields.
+</ResponseField>
+
+<ResponseField name="calculations" type="list of object">
+  How the software calculated the value from other data. Absent when the source reported the value itself.
+</ResponseField>
+
+<ResponseField name="calculations[].from_quantity" type="text, not empty" required>
+  The quantity the value was calculated from, such as `hrv_beats` or `ecg_beats`.
+</ResponseField>
+
+<ResponseField name="calculations[].method" type="text, not empty" required>
+  The name of the calculation, such as `rmssd`.
+</ResponseField>
+
+<ResponseField name="calculations[].calculation_version" type="text, not empty" required>
+  The version of the calculation, such as `provider-parser-v1`.
+</ResponseField>
+
+<ResponseField name="calculations[].window_s" type="number, above 0">
+  How much data the calculation covered, in seconds. Greater than zero.
+</ResponseField>
+
+<ResponseField name="calculations[].usable_sample_count" type="whole number, above 0">
+  How many samples the calculation used, such as heartbeat intervals.
+</ResponseField>
+
+<ResponseField name="calculations[].dropped_sample_count" type="whole number, 0 or more">
+  How many samples the calculation left out as implausible, such as heartbeat intervals outside a believable range.
+</ResponseField>
+
+<ResponseField name="calculations[].signal_quality" type="number, 0 or more">
+  A signal quality number the calculation reports, zero or more. For an ECG it says how far the beats stood above background noise.
+</ResponseField>
+
+<ResponseField name="calculations[].input_records" type="list of EvidenceReference" required>
+  The records the calculation read, each at its exact revision. Empty when the inputs were not stored as records. [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) lists its fields.
+</ResponseField>

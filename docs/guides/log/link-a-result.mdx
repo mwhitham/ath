@@ -1,0 +1,146 @@
+---
+title: "Link a result to its session"
+sidebarTitle: "Link a result"
+description: "Use ath link to attach a benchmark result, such as your Fran time, to the workout session it happened in, so the score and the session's readings sit together."
+keywords: ["ath link", "link a result", "benchmark result", "workout session", "attach result", "Fran", "connect score to workout"]
+---
+
+This guide attaches a [benchmark result](/reference/help/glossary) to the workout session it happened in, with the `ath link` command. When you finish, your record knows that your time of 4:41 for Fran, a CrossFit benchmark workout, came from that evening's class. Your AI agent can then look at the score next to the session's readings, such as heart rate.
+
+You need two record IDs, the long codes that name each record: one for the result and one for the session. `ath link` shows the change and asks before it writes. It takes about 5 minutes.
+
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. Before the steps below, the examples log a Fran result with `--at 2026-12-08T18:30:00.000Z`. They also add the CrossFit class from [Log a workout or a result](/guides/log/workout-or-result).
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+- The result is in your record. See [Log a workout or a result](/guides/log/workout-or-result).
+- The session is in your record, from a device import or logged by hand. See [Ways to add your data](/guides/add-data/ways-to-add-data).
+
+## Steps
+
+<Steps>
+  <Step title="Find the result and its revision">
+    In your training folder, list your benchmark results:
+
+    ```bash
+    ath records list --type benchmark_result
+    ```
+
+    ```text
+    record ID                             revision  type                         summary
+    01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
+    01a2711d-afe7-7000-ae1b-54bb2b0d9caf         1  benchmark_result
+    ```
+
+    The new Fran result is the second line. Note its record ID and its revision, here 1. The revision is the record's version number, which goes up each time the record changes.
+  </Step>
+  <Step title="Find the session">
+    List your workout sessions:
+
+    ```bash
+    ath records list --type workout_session
+    ```
+
+    ```text
+    record ID                             revision  type                         summary
+    01890f3e-e7d3-7cc0-88c8-00000000000a         1  workout_session
+    01a2711d-aff1-72b2-92a2-6a2a822d26ff         1  workout_session
+    ```
+
+    This list does not show dates. To check a session's times, show it:
+
+    ```bash
+    ath records show 01a2711d-aff1-72b2-92a2-6a2a822d26ff
+    ```
+
+    This is the start of the output:
+
+    ```text
+    01a2711d-aff1-72b2-92a2-6a2a822d26ff
+    type: workout_session
+    created: 2026-12-13T20:35:00.721Z
+    current revision: 1
+    deleted: no
+
+    {
+      "source_id": "01890f3e-e7d3-7cc0-88c8-000000000004",
+      "received_at": "2026-12-08T19:00:00.000Z",
+      "received_at_basis": "local_write_time",
+      "field_basis": {
+        "value": "entered_by_hand"
+      },
+      "start_at": "2026-12-08T17:30:00.000Z",
+      "end_at": "2026-12-08T18:30:00.000Z",
+    ```
+
+    The session ran from 17:30 to 18:30 UTC on 8 December 2026, and you logged the result at 18:30. UTC is Coordinated Universal Time, the world's reference clock. With many sessions, ask your agent to find the one on the right day.
+  </Step>
+  <Step title="Link them">
+    Type `ath link`, the result's ID, the session's ID, and `--revision` with the result's revision:
+
+    ```bash
+    ath link 01a2711d-afe7-7000-ae1b-54bb2b0d9caf 01a2711d-aff1-72b2-92a2-6a2a822d26ff --revision 1
+    ```
+
+    The command shows the change, then asks:
+
+    ```text
+    result 01a2711d-afe7-7000-ae1b-54bb2b0d9caf revision 1
+      workout session: none → 01a2711d-aff1-72b2-92a2-6a2a822d26ff
+    Write this link as a correction? [y] yes  [n] no
+    ```
+
+    `none →` means the result had no session before.
+  </Step>
+  <Step title="Confirm">
+    Type `y` and press Enter:
+
+    ```text
+    linked 01a2711d-afe7-7000-ae1b-54bb2b0d9caf to 01a2711d-aff1-72b2-92a2-6a2a822d26ff at revision 2
+    ```
+
+    The link is part of the result. `ath link` saved it as revision 2 of the result, and kept revision 1 in the record's history.
+  </Step>
+</Steps>
+
+`ath link` does not check that the result's time falls inside the session. Check the session's start and end before you link. To move a link to another session, run `ath link` again with the new session's ID and the result's current revision.
+
+## Check that it worked
+
+Show the result with its links:
+
+```bash
+ath records show 01a2711d-afe7-7000-ae1b-54bb2b0d9caf --links
+```
+
+The end of the output lists what the result points to:
+
+```text
+  "workout_session_id": "01a2711d-aff1-72b2-92a2-6a2a822d26ff"
+}
+
+links:
+  outgoing benchmark_definition: 01890f3e-e7d3-7cc0-88c8-000000000006
+  outgoing source: 01890f3e-e7d3-7cc0-88c8-000000000004
+  outgoing workout_session: 01a2711d-aff1-72b2-92a2-6a2a822d26ff
+```
+
+The last line is the new link. The other two lines point to the Fran benchmark and to your hand-entry source.
+
+## What can go wrong
+
+**`ath: Record 01a2711d-afe7-7000-ae1b-54bb2b0d9caf is at revision 2, not expected revision 1`.** The result changed after you looked, for example because you already linked it. `ath link` refuses, so it never overwrites a newer change. List the results again and use the current revision.
+
+**`ath: 01890f3e-e7d3-7cc0-88c8-00000000000b is not a current workout session`.** The second ID is not a session. Check that the result's ID comes first and the session's ID second.
+
+**`ath: 01a2711d-aff1-72b2-92a2-6a2a822d26ff is not a current benchmark result`.** The first ID is not a result. Put the result's ID first.
+
+**`error: required option '--revision <number>' not specified`.** Add `--revision` and the result's current revision from `ath records list`.
+
+## Next steps
+
+- [Grade a prediction](/guides/predict/grade-a-prediction) against the result.
+- [Look at recordings and routes](/guides/look/recordings-and-routes) from the session.
+- [Correct a record](/guides/fix/correct-a-record), to change the score itself.

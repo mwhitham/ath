@@ -1,0 +1,75 @@
+---
+title: "Athlete reports, nutrition, and attachments"
+sidebarTitle: "Athlete reports"
+description: "The Zod schemas for what the athlete reports: notes, how they feel, injuries, food and drink, and attached files."
+keywords: ["athlete report", "nutrition entry", "attachment", "soreness", "RPE"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These schemas check the `data` of the records the athlete reports in their own words. An athlete report can never name a source, because no device measured it.
+
+```ts
+import { AthleteReportType, AthleteReportData, ReportedNutrient } from "athleticstandard/schema";
+```
+
+## AthleteReportType
+
+```ts
+const AthleteReportType: ZodEnum;
+```
+
+What an athlete report is about, such as `soreness`, `session_effort`, or `injury`. An `injury`
+or `illness` report records what the athlete said, not a diagnosis.
+
+## AthleteReportData
+
+```ts
+const AthleteReportData: ZodObject;
+```
+
+Checks the `data` of an `athlete_report` record: what the athlete said, such as sleep quality,
+soreness, effort, or an injury. It is an athlete report, so it cannot name a source. A `rating`
+needs `rating_scale`, and the injury fields are allowed only on `injury` or `illness` reports.
+
+The [`athlete_report` record type](/reference/format/record-types/athlete-report) page lists every field.
+
+## ReportedNutrient
+
+```ts
+const ReportedNutrient: ZodObject;
+```
+
+Checks one nutrient amount in a food or drink, such as its protein, with the amount's unit.
+
+## ReportedNutritionItem
+
+```ts
+const ReportedNutritionItem: ZodObject;
+```
+
+Checks one food or drink, with any amount and nutrients given for it. Nutrition entries and
+nutrition model interpretations list these.
+
+## NutritionEntryData
+
+```ts
+const NutritionEntryData: ZodObject;
+```
+
+Checks the `data` of a `nutrition_entry` record: what the athlete said they ate or drank, in
+their own words. It is an athlete report, so it cannot name a source.
+
+The [`nutrition_entry` record type](/reference/format/record-types/nutrition-entry) page lists every field.
+
+## AttachmentData
+
+```ts
+const AttachmentData: ZodObject;
+```
+
+Checks the `data` of an `attachment` record: a file the athlete attached, such as a photo. It
+holds the file's name, media type, size, and SHA-256 hash, and the bytes are kept outside the
+data. It is an athlete report, so it cannot name a source.
+
+The [`attachment` record type](/reference/format/record-types/attachment) page lists every field.

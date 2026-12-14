@@ -1,0 +1,22 @@
+## What it does
+
+`ath grade` compares a saved prediction with the result you got, and saves the comparison as a grade. The grade says `hit` or `miss`, and gives two errors:
+
+- The signed error shows how far off the prediction was, and in which direction.
+- The absolute error shows the size of the miss, as a percentage of your result.
+
+Over time, your grades show how well each agent and model predicts you. [`ath stats`](/cli/stats) counts them. [Grade a prediction](/guides/predict/grade-a-prediction) walks through a first grade.
+
+## What can go wrong
+
+**`error: required option '--result <record-id>' not specified`.** Add `--result` with the result's ID from `ath records list --type benchmark_result`.
+
+**`ath: … is not a prediction`.** The first ID is not a prediction. Copy it from `ath records list --type prediction`.
+
+**`ath: … is not a benchmark result`.** The ID after `--result` belongs to another kind of record. Copy it from `ath records list --type benchmark_result`.
+
+**`ath: prediction and result use different benchmark definitions`.** The prediction was for one benchmark, such as Fran, and the result is for another. Choose a result for the same benchmark.
+
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** An AI agent or a script ran the command, and nobody could answer its question. Read the preview, then run the command again with `--yes`.
+
+**You graded the same pair twice.** The command does not stop you, and saves a second grade with the same numbers. Hide the extra grade with [`ath delete`](/cli/delete).

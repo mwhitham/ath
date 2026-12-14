@@ -1,0 +1,73 @@
+---
+title: "Where your data lives"
+description: "Every place Athletic Standard keeps your training data: the record file and the files beside it, the computer's password store, and the copies you make."
+keywords: ["where is my data", "data storage", "local-first", "athlete.ath.sqlite", "privacy", "password store", "Keychain", "encryption"]
+---
+
+Your record is one file on your computer, `athlete.ath.sqlite`, in the folder where you created it. Athletic Standard has no account and no server of its own. Your data stays on your computer unless you run a command that sends it, or you send a file yourself.
+
+This page lists every place Athletic Standard keeps something: your training folder, a few places outside it, and the copies you choose to make. [What leaves your computer](/guides/privacy/what-leaves-your-computer) covers the commands that send data.
+
+## Your training folder
+
+The `ath` command keeps your record and a few working files in the folder where you ran [`ath init`](/cli/init). Most of them appear only after you use a feature. Each item says what the file or folder holds, then when it appears:
+
+- `athlete.ath.sqlite`: your record. It holds every workout, reading, report, and result, with its history. It is always there.
+- `athlete.ath.sqlite-wal` and `athlete.ath.sqlite-shm`: working files that SQLite, the database program inside `ath`, uses while the record is open. They belong with the record. They appear while `ath` uses the record.
+- `attachments/`: photos and PDF files attached to your reports. It appears when you attach a file.
+- `athlete.ath.sqlite.migration-backup.<time>.sqlite`: a full copy of your record from before an upgrade. It appears after [`ath migrate`](/cli/migrate).
+- `athlete.ath.sqlite.repair-backup.<time>.sqlite`: a full copy of your record from before a repair. It appears after [`ath repair`](/cli/repair).
+- `athlete.ath.sqlite.import-conflicts.json`: records in a backup that disagree with your record, waiting for your choice. It appears when an import finds conflicts.
+- `athlete.ath.sqlite.host.json`: the address of your host, a server that shares your record, and how far the last sync got. It holds no password. It appears after [`ath host connect`](/cli/host).
+- `held/`: records changed both here and on the host, waiting for your choice. It appears when a sync finds one.
+- `athlete.ath.model`: the name of your usual model for predictions. It holds no key. It appears after [`ath models --default`](/cli/models).
+- `backtest-<time>.json`: a report from a prediction test. It appears after [`ath backtest`](/cli/backtest).
+- `.agents/`: agent skills and mapping files. It holds no training data. It appears after `ath init` or [`ath skill install`](/cli/skill).
+
+The backup files from an upgrade or a repair are complete copies of your health data. Keep them until you are sure the new record works, then delete them.
+
+## Outside your training folder
+
+A few things live elsewhere on your computer, because they belong to the computer, not to the record:
+
+- **Keys and sign-ins** go in the computer's password store: Keychain on a Mac, Credential Manager on Windows, and the Secret Service on Linux. This covers keys for AI model gateways, sign-ins to providers such as Polar, your Garmin key, and your host sign-in. The operating system encrypts them.
+- **Scheduled pulls** are entries in the computer's own scheduler. On a Mac that is a file in `~/Library/LaunchAgents`, on Linux a timer in `~/.config/systemd/user`, and on Windows a Task Scheduler task. Each entry holds the provider name and the path to your record, not your data.
+- **A lock file** sits in the system's temporary folder while `ath` refreshes a provider sign-in, so two pulls never refresh it at once. It holds no data.
+
+If a computer has no password store, `ath` refuses to save a key rather than write it to a file.
+
+## Copies you make
+
+Your data is also wherever you put a copy:
+
+- **Backups** you make with [`ath export`](/guides/back-up/back-up-your-record), in the folder you name.
+- **Shared copies** you make with [`ath export --share`](/guides/share/share-part-of-your-record), and anyone you sent one to.
+- **A host**, if you use one. The host keeps a full copy of your record. [Work with a coach](/guides/share/work-with-a-coach) explains how it stays in step.
+- **Your AI agent's conversation.** When an agent reads your record, what it reads becomes part of the conversation. Most agents send that conversation to the company that runs their model.
+
+## Keep your record private
+
+Athletic Standard does not encrypt your record, so anyone who can open the file can read your health data.
+
+Turn on disk encryption, which locks your disk to your password: FileVault on a Mac, or BitLocker on Windows. Then a lost or stolen computer does not expose your record.
+
+On a Mac or Linux, `ath` makes its files readable only by you. If other accounts on the computer can open your record or its folder, it warns you each time it opens the record:
+
+```text
+ath: warning: Sensitive athlete data path is readable by other local users: /Users/you/my-training/athlete.ath.sqlite
+ath: warning: Sensitive athlete data path is readable by other local users: /Users/you/my-training
+```
+
+Make the folder and every record file in it private to you with:
+
+```bash
+chmod 700 ~/my-training
+chmod 600 ~/my-training/athlete.ath.sqlite*
+```
+
+## Related pages
+
+- [What leaves your computer](/guides/privacy/what-leaves-your-computer)
+- [Back up your record](/guides/back-up/back-up-your-record)
+- [Move to a new computer](/guides/back-up/move-to-a-new-computer)
+- [Athletic Standard is not medical advice](/guides/privacy/not-medical-advice)

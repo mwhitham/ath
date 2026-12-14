@@ -1,0 +1,85 @@
+---
+title: "What the phone library includes"
+sidebarTitle: "What's included"
+description: "Learn what the Athletic Standard library for iPhone and Android apps does and leaves out, which phones it supports, and how an app gets data into a record."
+keywords: ["iOS library", "Android library", "Swift package", "Kotlin library", "mobile SDK", "phone app", "UniFFI", "supported devices", "minimum iOS version", "minimum Android version"]
+---
+
+The Athletic Standard phone library lets an iPhone or Android app keep an athlete's training record on the phone, check it, and calculate from it. It is the same library, written in the Rust programming language, that runs the desktop `ath` command. Your app gets the same record checks, error messages, and calculations as the desktop program.
+
+Your app calls the library from Swift or Kotlin. A tool called UniFFI makes that Swift and Kotlin code from the Rust library, so each record is a normal Swift or Kotlin type.
+
+The library handles the record and its rules. Your app handles everything else: its screens, how the athlete enters data, and the data it adds.
+
+## What the library includes
+
+- **Records and their checks.** Each [record type](/reference/format/record-types/index), such as a workout or a heart rate reading, has a Swift type and a Kotlin type. The library checks every record before it writes it, and refuses one that breaks a rule. A form can run the same checks before the person saves.
+- **The record file.** The library creates and opens `athlete.ath.sqlite`, the same file that the desktop `ath` uses. It is a SQLite database: a database kept in one file. The library adds, corrects, and deletes records, and keeps each earlier [revision](/reference/help/glossary#r), a saved version of a record. It upgrades a file that an older version wrote, after it makes a checked backup.
+- **Every calculation.** The library runs every shipped [calculation skill](/reference/skills/index), such as `hrv-change`, and the eight range calculations, such as a weekly summary or a baseline. They all run on an open file. Most also run on records your app holds in memory.
+- **Data categories.** The library lists the [data categories](/reference/format/data-categories/index), the groups of data an athlete can share, such as `daily_sleep`. It checks the access your app asks for before you send the request.
+- **Files the person picks.** The library opens a file from iCloud Drive, Google Drive, or another location through a private copy. It saves the file back only if nobody changed it in the meantime.
+- **A host client.** This optional part connects to a [host](/reference/help/glossary#h), a server that runs `ath-host` and keeps a copy of a record to share. It signs the person in through the system browser. On iPhone, it keeps the sign-in in the Keychain, Apple's password store. On Android, it encrypts the sign-in with a key from the Android Keystore, Android's store for secret keys.
+
+The [phone library reference](/developers/api/phone/library-calls) lists every type and function.
+
+## What it leaves out
+
+The phone library leaves out the parts of the desktop program that run commands, read provider files, or call services other than a host:
+
+- **The `ath` command.** There is no command line on a phone.
+- **Provider export importers.** The library does not read an Apple Health `export.zip`, a Garmin export, a WHOOP [CSV file](/reference/help/glossary#c), or any other provider's export file. [`ath import`](/cli/import) does that on a computer.
+- **Live provider connections.** The library does not sign in to Polar, WHOOP, Garmin, or another provider to pull new data. [`ath connect`](/cli/connect) and [`ath pull`](/cli/pull) do that on a computer.
+- **AI predictions.** The library does not gather evidence for a prediction or call an AI model. [`ath predict`](/cli/predict) does that.
+- **Plain-text logging.** The library does not turn a typed note, such as "slept badly, about 5 hours", into records. [`ath log`](/cli/log) does that. Your app writes each record from its own form instead.
+
+The library also does not read Apple HealthKit or Android Health Connect, the health data stores on each phone. Your app reads them with the phone's own calls, then writes what it reads as records.
+
+To ask for something the library does not do, open an issue on [GitHub](https://github.com/mwhitham/ath/issues). A changed copy of the library would need its own build for each phone processor. You would also have to merge every later release into it by hand.
+
+## Phones and tools it supports
+
+- **iPhone**: runs on iOS 17 and later. It also runs on macOS 14 and later, on Apple silicon and Intel Macs. To build your app, you need Xcode 16 or later, with Swift 6.
+- **Android**: runs on Android 7.0 (API level 24) and later, on 64-bit phones and emulators only. An emulator is a program that acts as a phone on a computer. To build your app, you need JDK (Java Development Kit) 17 or later.
+
+On Android, the library holds native code, the part built for the phone's processor. It has native code for two ABIs (application binary interfaces), the processor types an Android app is built for:
+
+- `arm64-v8a` runs on current Android phones, and on emulators on Apple silicon Macs.
+- `x86_64` runs on emulators on Intel and AMD computers.
+
+The library has no native code for 32-bit phones. So your app filters out the 32-bit ABIs, as [Add the library](/developers/mobile/android/add-the-library) shows. The native code is aligned for 16 KB memory pages, which newer Android phones use.
+
+Install the library at version 3.2.1 or later:
+
+- iPhone: the Swift package `https://github.com/mwhitham/ath`, from version 3.2.1.
+- Android: `implementation("ai.athleticstandard:athleticstandard:3.2.1")`.
+
+Version 3.2.1 fixed how the Android library is packaged, so 3.2.1 is the first Android version you can download. Both libraries read and write record format 3.2.0, the same as the desktop `ath` 3.2.1.
+
+## How an app gets data in
+
+An athlete's record lives in one of two places: in a file on the phone, or on a host. Your app can offer both, and they stay separate. Signing in to a host never uploads the phone's file.
+
+Data reaches a record in three ways:
+
+1. **Your app writes it.** Your app reads values from its own sources, such as a Bluetooth heart rate strap, HealthKit, Health Connect, or a form. It writes each value as a record. See [Read and write records](/developers/mobile/iphone/read-and-write-records) for iPhone, or the same page [for Android](/developers/mobile/android/read-and-write-records).
+2. **The athlete brings a file.** The athlete imports their provider data on a computer with `ath`, then opens the record file in your app. See [Open a file the person picks](/developers/mobile/iphone/open-a-file-the-person-picks) for iPhone, or the same page [for Android](/developers/mobile/android/open-a-file-the-person-picks).
+3. **The record is on a host.** The athlete keeps their record on a host, and your app reads and writes it there. On a computer, [`ath host`](/cli/host) keeps a local copy in step with the host. The phone library does not keep a phone file and a host in step. See [Sign in to a host](/developers/mobile/iphone/sign-in-to-a-host) for iPhone, or the same page [for Android](/developers/mobile/android/sign-in-to-a-host).
+
+## Two rules every app follows
+
+Every record your app writes follows two rules. The library refuses a record that breaks the first one.
+
+- **The two-tier wall.** A measured record, such as a watch's heart rate reading, must name its source: the device or app that measured it. An athlete report, such as how the athlete felt, cannot name a source. No record can be both. See [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports).
+- **Sources stay apart.** Each device, export, or form your app writes from is its own source. Calculations never combine two sources. Values a person types in never enter a device calculation.
+
+Data the format does not define goes in a record's extensions: extra values stored under a key your app owns. See [Extensions](/developers/concepts/extensions).
+
+If a value would be useful to every app, propose it as a new field instead. [What goes in the record](/project/research/what-goes-in-the-record) explains how the project decides.
+
+## Related pages
+
+- [Add the package](/developers/mobile/iphone/add-the-package) to an iPhone app
+- [Add the library](/developers/mobile/android/add-the-library) to an Android app
+- [Phone library reference](/developers/api/phone/library-calls)
+- [Choose your platform](/developers/start/choose-your-platform)
+- [What ath-host does](/developers/host/what-ath-host-does)

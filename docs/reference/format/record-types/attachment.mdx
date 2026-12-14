@@ -1,0 +1,33 @@
+---
+title: "attachment"
+description: "What an attachment record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["attachment", "attachment record", "athlete reports", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A file the athlete attached, such as a photo. The bytes are kept outside the data. It is an [athlete report](/reference/format/record-types#athlete-reports), so it cannot name a source.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="file_name" type="text, not empty" required>
+  The file's original name.
+</ResponseField>
+
+<ResponseField name="media_type" type="text, not empty" required>
+  The file's media type, such as `image/jpeg`.
+</ResponseField>
+
+<ResponseField name="byte_count" type="whole number, 0 or more" required>
+  The file's size, in bytes. Zero or more.
+</ResponseField>
+
+<ResponseField name="sha256" type="text" required>
+  The SHA-256 digest of the file's bytes, as 64 lowercase hexadecimal characters.
+</ResponseField>
+
+<ResponseField name="description" type="text, not empty">
+  A description of the file.
+</ResponseField>

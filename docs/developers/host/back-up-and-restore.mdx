@@ -1,0 +1,157 @@
+---
+title: "Back up and restore"
+description: "Back up every athlete's record on ath-host with ath-host backup, back up the directory, and restore one athlete from a backup."
+keywords: ["ath-host backup", "ath-host restore", "backups", "disaster recovery", "restore a record", "host.sqlite", "erasure", "cron"]
+---
+
+This guide backs up every athlete's record on `ath-host`, the Athletic Standard host program, and restores one athlete from a backup. When you finish, you have a checked copy of each record and of the host's directory. You also know how to put one back.
+
+`ath-host backup` runs while the host serves. A restore needs a short stop. Each backup is a complete health record, so keep it as private as the host itself.
+
+## What to keep
+
+A host has two kinds of data, and you need both:
+
+- **Each athlete's record.** `ath-host backup` saves each one as a package, the portable copy of a record that `ath export` writes.
+- **The directory.** The host's own database of people, records, invitations, grants, remembered answers, erasure notes, and the receipt key. Without it, the host cannot tell who owns which record. `ath-host backup` does not save it, so you back it up in its own step.
+
+Where each one lives depends on the storage:
+
+- **Folder**: the records are in `<data folder>/athletes/`, and the directory is `<data folder>/host.sqlite`.
+- **libSQL**: the records are one database per athlete on the server, with attachment files in the bucket, the storage area at a file storage service. The directory is the directory database on the server.
+
+Keep backups where the host's own passwords and keys cannot change them. For example, copy the backup folder to storage that only the backup job can write. Then a fault or an attack on the host cannot remove its backups too.
+
+## Back up every record
+
+<Steps>
+  <Step title="Make a private folder for backups">
+    ```bash
+    sudo install -d -m 700 -o ath-host -g ath-host /srv/ath-host-backups
+    ```
+  </Step>
+  <Step title="Run the backup">
+    ```bash
+    sudo -u ath-host ath-host backup --config /etc/ath-host/ath-host.json --output /srv/ath-host-backups
+    ```
+
+    It prints one line for each athlete: the athlete ID, the fingerprint of the package's manifest, and the file:
+
+    ```text
+    ath_34ed40ad957f4577a74aefc686888761	acb11675cdc86279b504208f5d0b248dff85c95f34cad568362fe4ec39de9448	/srv/ath-host-backups/ath_34ed40ad957f4577a74aefc686888761/20261213T210142Z-acb11675cdc8.zip
+    ath_5295f09496a949b08d39c326f2adb678	8b70c77bebbe6f3de519cffb0745e4a4e9e930a288e198a1ca8637efc6973ff7	/srv/ath-host-backups/ath_5295f09496a949b08d39c326f2adb678/20261213T210142Z-8b70c77bebbe.zip
+    ```
+
+    Before it keeps a file, the command restores the package into an empty database and runs the database check. It keeps only a package that passes, and makes each file readable by its owner only. It skips records that are moving in or have moved away.
+
+    With libSQL storage, give the backup its own data folder. Copy the configuration file, and change `data_directory` in the copy. The backup builds a working copy of each record there, and two programs must not share one.
+  </Step>
+  <Step title="Back up the directory">
+    With folder storage, copy `host.sqlite` with SQLite's own backup command, which is safe while the host runs:
+
+    ```bash
+    sudo -u ath-host sqlite3 /var/lib/ath-host/host.sqlite ".backup /srv/ath-host-backups/host-$(date -u +%Y%m%dT%H%M%SZ).sqlite"
+    ```
+
+    With libSQL storage, use the provider's backup of the directory database.
+  </Step>
+  <Step title="Run it every day">
+    Run both commands on a schedule, such as a systemd timer or a line in the `ath-host` user's crontab. A crontab is the list of commands the system runs for a user at set times. This line runs the backup at 03:15 every day:
+
+    ```text
+    15 3 * * * /usr/local/bin/ath-host backup --config /etc/ath-host/ath-host.json --output /srv/ath-host-backups
+    ```
+
+    The command never deletes an older backup. Remove old files yourself, by the rule you keep for health data.
+  </Step>
+</Steps>
+
+Your IDs, fingerprints, and times will be different.
+
+## Check that it worked
+
+Unzip a backup and restore it into an empty record on any computer, with `ath`:
+
+```bash
+unzip -q /srv/ath-host-backups/ath_5295f09496a949b08d39c326f2adb678/20261213T210142Z-8b70c77bebbe.zip -d package
+ath init --empty --yes --no-skill
+ath import package --yes
+ath check
+```
+
+The last lines are:
+
+```text
+restored package at database revision 10
+/home/you/restore-test/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (36 records)
+```
+
+To check that a host lets each owner download the complete record, run [`ath host test-kit`](/cli/host) as an athlete. It ends with `The host passes: the owner can take the complete record away.` when every required check passes.
+
+## Restore one athlete
+
+`ath-host restore` replaces one athlete's record with a backup. It works with folder storage only.
+
+<Steps>
+  <Step title="Stop the host">
+    The command refuses while a host serves the data folder:
+
+    ```text
+    ath-host: stop ath-host before restoring: it is using this data folder
+    ```
+  </Step>
+  <Step title="Run the restore">
+    ```bash
+    sudo -u ath-host ath-host restore --config /etc/ath-host/ath-host.json \
+      --athlete ath_5295f09496a949b08d39c326f2adb678 \
+      --package /srv/ath-host-backups/ath_5295f09496a949b08d39c326f2adb678/20261213T210142Z-8b70c77bebbe.zip
+    ```
+
+    ```text
+    restored ath_5295f09496a949b08d39c326f2adb678 at database revision 11
+    ```
+
+    The backup was at revision 10. After the backup, the athlete erased one record. The restore applied that erasure again, which made revision 11.
+  </Step>
+  <Step title="Start the host">
+    Start it as before. The athlete's apps and coaches see the restored record on their next request.
+  </Step>
+</Steps>
+
+What a restore does:
+
+- It restores the package into a new folder, then swaps it in. The replaced record stays beside it as `athletes/<athlete id>.replaced-<time>/` until you remove it.
+- It applies again every erasure ever noted for that athlete, oldest first. The host notes each erasure in the directory before it applies it, so a record erased after the backup stays erased.
+- It raises the record's access counter, `access_epoch`, so a coach write that started before the restore cannot finish after it.
+- It changes no other athlete. Grants live in the directory, so a restore neither brings back a revoked grant nor removes a newer one.
+
+## Restore with libSQL storage
+
+`ath-host restore` refuses with libSQL storage. Use the provider's restore of one database to an earlier moment instead.
+
+The host finds a record's database only by its name: `ath-` and 32 characters from `0` to `9` and `a` to `f`. So the restored database must keep that name. Check how your provider does this before you need it.
+
+The host does not apply erasures again after a provider restore by itself. Stop every copy of the host. In the directory database, mark the athlete's erasure notes as unfinished:
+
+```sql
+UPDATE erasure_intents SET completed_at = NULL
+WHERE resource_id = 'ath_0123456789abcdef0123456789abcdef';
+```
+
+Then start one host, and wait for its log line `finished N erasure(s) that an earlier run did not complete`, before you start the others.
+
+This procedure follows from the code. The project has not run it against a real libSQL server.
+
+Copy the bucket with the provider's own tools. Some services keep no earlier versions of a file.
+
+## What a backup does not cover
+
+- **A new directory.** If you lose the directory and start with an empty one, the host gets a new receipt key. That key matches a retried request to its first answer. So a request that an app retries across that change gets `409 request_conflict` instead.
+- **Sign-in sessions.** The host has none of its own. They belong to the sign-in provider.
+- **Continuous copies.** A tool such as Litestream, which copies SQLite changes as they happen, is not supported with the host yet. Litestream needs to decide when SQLite tidies its change log, and the host does that itself each time it closes a record.
+
+## Next steps
+
+- [Upgrade a host](/developers/host/upgrade-a-host)
+- [Move records between hosts](/developers/host/move-records-between-hosts)
+- [Security checklist](/developers/host/security-checklist)

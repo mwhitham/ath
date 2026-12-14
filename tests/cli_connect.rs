@@ -43,7 +43,7 @@ fn setup(root: &str, store: Rc<MemorySecretStore>) -> (common::Folder, Session) 
         connect_waiter: Some(Rc::new(RecordingWaiter::new())),
         connect_callback_port: Some(0),
         connect_now: Some(NOW),
-        prompt_secret: |_| Ok(SECRET.to_string()),
+        prompt_secret: |_, _| Ok(SECRET.to_string()),
         open_browser: follow_redirects,
         ..Services::default()
     };
@@ -265,13 +265,13 @@ fn connect_garmin_checks_the_key_before_saving_it() {
     });
     let store = Rc::new(MemorySecretStore::new());
     let (_folder, mut session) = setup(&server.root, store.clone());
-    session.services.prompt_secret = |_| Ok("a-wrong-key".to_string());
+    session.services.prompt_secret = |_, _| Ok("a-wrong-key".to_string());
     let refused = session.run(&["connect", "garmin"]);
     assert_eq!(refused.status, 1);
     assert!(refused.stderr.contains("Garmin did not accept the key, so nothing was saved"), "{}", refused.stderr);
     assert!(!refused.stderr.contains("a-wrong-key"));
     assert!(store.get("garmin").is_none());
-    session.services.prompt_secret = |_| Ok(GARMIN_KEY.to_string());
+    session.services.prompt_secret = |_, _| Ok(GARMIN_KEY.to_string());
     let output = session.run(&["connect", "garmin"]);
     assert_eq!(output.status, 0, "{}", output.stderr);
     assert_eq!(store.get("garmin").as_deref(), Some(GARMIN_KEY));

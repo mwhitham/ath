@@ -1,0 +1,77 @@
+---
+title: "The Athletic Standard agent skill"
+description: "What the athletic-standard tool skill teaches an AI agent, which reference files come with it, and how an agent that builds on Athletic Standard gets it."
+keywords: ["athletic-standard skill", "agent skill", "SKILL.md", "tool skill", "AI agent", "Claude Code", "Cursor", "Codex", "ath skill install", "agent instructions"]
+---
+
+`athletic-standard` is the Athletic Standard tool skill: a folder of instructions that teaches an AI agent the record's rules and every `ath` command. A skill is a folder with a `SKILL.md` file, in the open [Agent Skills](https://agentskills.io) format. An agent reads it when a task matches the skill's description.
+
+Give it to a coding agent that writes code for Athletic Standard, so the agent knows the rules your code must keep. Give it also to any agent in your product that reads an athlete's record through `ath`.
+
+## What the skill holds
+
+- `SKILL.md`: The rules and the command list. It tells the agent to check `ath --version` first. Before any write, the agent shows a preview and waits for approval, and it asks twice before an erasure. It covers the two-tier wall, the rule that keeps device measurements and the athlete's own reports apart. It also covers stable IDs and revisions, the saved versions of a record, and when to run a calculation skill instead of doing arithmetic.
+- `references/cli.md`: The help text of every `ath` command, about 2,000 lines, generated from the command table. The agent reads the whole command set without running `--help`.
+- `references/format.md`: The fields every record has, the classes of record, such as measured records and athlete reports, sources, and the basis values that say how a stored value was found.
+- `references/logging.md`: How to write records with `ath log`, as plain text or as JSON. It has examples of measured records, strength sets, session effort, authored records, and benchmark results.
+- `references/questions.md`: The follow-up questions `ath log` asks, and how to ask them one at a time.
+- `references/predicting.md`: How to make a benchmark prediction from the evidence `ath predict` returns.
+- `references/grading.md`: How to grade a prediction against a result.
+
+Some of the rules matter to every app, whatever language it is written in:
+
+- A measured record, data a device or provider measured, must name its source. An athlete report, such as a soreness rating, never names one.
+- RMSSD and SDNN are two different measures of heart rate variability (HRV), the small changes in the time between heartbeats. Never compare or average them together.
+- A record links to another by its ID, never by a matching time.
+- A result, such as a calculation, names the exact revision of each record it used.
+
+## When to use it
+
+- **Your coding agent writes records.** `SKILL.md` and `references/format.md` tell it which fields each class of record needs. For example, its code will not try to save a soreness rating with a `source_id`.
+- **Your coding agent tests against a record.** The skill teaches commands such as `ath records show <record-id> --history --links --json`, which let the agent check what your code wrote.
+- **Your product runs an agent for athletes.** For example, a desktop assistant that answers questions about an athlete's training. Install the skill in the athlete's folder, so the agent reads the record through `ath` and follows its rules.
+
+The skill does not teach the JavaScript, Swift, Kotlin, or host APIs. For those, give your agent [the docs](/developers/ai/docs-for-your-coding-agent).
+
+## Get the skill
+
+The skill comes with the `athleticstandard` npm package, in `node_modules/athleticstandard/skills/athletic-standard/`. The package also exports its path as `athleticstandard/skill`. In a project that has the package installed, this prints where `SKILL.md` is:
+
+```bash
+node --input-type=module -e 'console.log(import.meta.resolve("athleticstandard/skill"))'
+```
+
+```text
+file:///Users/you/my-app/node_modules/athleticstandard/skills/athletic-standard/SKILL.md
+```
+
+The path shows your own project folder.
+
+To copy the skill into a folder where your agent finds it, run `ath skill install` with the skill's name in that folder:
+
+```bash
+npx ath skill install athletic-standard
+```
+
+With a `.claude` folder already in the project, the output is:
+
+```text
+added skill files into /Users/you/my-app/.agents/skills/athletic-standard
+added skill files into /Users/you/my-app/.claude/skills/athletic-standard
+version 3.2.0
+```
+
+`ath skill install` always writes `.agents/skills/`, the shared folder that many agents read. It also writes into each of `.claude`, `.cursor`, `.codex`, `.gemini`, and `.github` that already exists in the folder. [`ath init`](/cli/init) installs the same skill, with the calculation skills, when it creates a record.
+
+## Keep it up to date
+
+The skill's version follows the record format, not the software. It is 3.2.0, in `metadata.version` at the top of `SKILL.md`, and it needs `ath` 3.2.0 or later. A patch release, such as 3.2.1, leaves it unchanged.
+
+After you update the package, run `npx ath skill install` again. It replaces an older copy of the tool skill. [`ath skill`](/cli/skill) lists each installed copy and its version.
+
+## Related pages
+
+- [Give your coding agent the Athletic Standard docs](/developers/ai/docs-for-your-coding-agent)
+- [Calculation skills](/reference/skills/index)
+- [Add the skills to your agent](/guides/ai/add-the-skills), the athletes' guide
+- [Versions and compatibility](/developers/concepts/versions-and-compatibility)
