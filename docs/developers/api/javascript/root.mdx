@@ -49,7 +49,7 @@ const { athletes } = await host.roster();
 
 ### Parameters
 
-#### options
+**`options`**
 
 [`HostConnectionOptions`](/developers/api/javascript/root#hostconnectionoptions)
 
@@ -67,7 +67,7 @@ The options for [connectHost](/developers/api/javascript/root#connecthost).
 
 ### Properties
 
-#### url
+**`url`**
 
 ```ts
 url: string | URL;
@@ -76,7 +76,7 @@ url: string | URL;
 The host's address, such as `https://records.example.org`. It must start
 with `https://` or `http://`. The client drops any trailing slash.
 
-#### token
+**`token`**
 
 ```ts
 token: string | (() => string | Promise<string>);
@@ -86,7 +86,7 @@ The signed-in person's OAuth access token, the short-lived key the host's
 sign-in gives an app. Give the token, or a function that returns a current
 one. The function runs before every request, so it can refresh the token.
 
-#### fetch?
+**`fetch?`**
 
 ```ts
 fetch?: typeof fetch;
@@ -101,7 +101,7 @@ The options every write method accepts.
 
 ### Properties
 
-#### idempotencyKey?
+**`idempotencyKey?`**
 
 ```ts
 idempotencyKey?: string;
@@ -119,7 +119,7 @@ The result of a record write: the new database revision and each record written.
 
 ### Properties
 
-#### database\_revision
+**`database_revision`**
 
 ```ts
 database_revision: number;
@@ -127,7 +127,7 @@ database_revision: number;
 
 The database revision after the write.
 
-#### records
+**`records`**
 
 ```ts
 records: object[];
@@ -135,13 +135,13 @@ records: object[];
 
 Each record the write saved, with its ID and its new revision.
 
-##### record\_id
+**`records.record_id`**
 
 ```ts
 record_id: string;
 ```
 
-##### revision
+**`records.revision`**
 
 ```ts
 revision: number;
@@ -187,27 +187,27 @@ catch them.
 
 ##### Parameters
 
-##### status
+**`status`**
 
 `number`
 
-##### code
+**`code`**
 
   \| [`HostErrorCode`](/developers/api/javascript/root#hosterrorcode)
   \| `"unreachable"`
   \| `"unexpected_response"`
 
-##### message
+**`message`**
 
 `string`
 
-##### options?
+**`options?`**
 
-##### idempotencyKey?
+**`idempotencyKey?`**
 
 `string`
 
-##### cause?
+**`cause?`**
 
 `unknown`
 
@@ -221,7 +221,7 @@ catch them.
 
 ### Properties
 
-#### status
+**`status`**
 
 ```ts
 readonly status: number;
@@ -229,7 +229,7 @@ readonly status: number;
 
 The HTTP status of the reply, or `0` when no reply arrived.
 
-#### code
+**`code`**
 
 ```ts
 readonly code: 
@@ -243,7 +243,7 @@ client adds two codes of its own. `unreachable` means no reply arrived.
 `unexpected_response` means the reply was not a host API error, or an
 export lacked its `x-manifest-digest` header.
 
-#### idempotencyKey
+**`idempotencyKey`**
 
 ```ts
 readonly idempotencyKey: string | undefined;

@@ -471,6 +471,92 @@ function raiseHeadings(text, levels) {
     .join("\n");
 }
 
+/** Headings that name a part of an export, such as its parameters or what it returns. */
+const SECTION_HEADINGS = new Set([
+  "Accessors",
+  "Call Signature",
+  "Constructor",
+  "Constructors",
+  "Default Value",
+  "Deprecated",
+  "Example",
+  "Examples",
+  "Extends",
+  "Implementation of",
+  "Implements",
+  "Index Signature",
+  "Inherited from",
+  "Methods",
+  "Overrides",
+  "Parameters",
+  "Properties",
+  "Remarks",
+  "Returns",
+  "See",
+  "Throws",
+  "Type declaration",
+  "Type Parameters",
+]);
+
+/** The sections whose headings each name one item, such as one parameter or one property. */
+const ITEM_SECTIONS = new Set(["Index Signature", "Parameters", "Properties", "Type declaration", "Type Parameters"]);
+
+/**
+ * TypeDoc's list format gives each parameter and property its own heading,
+ * and Mintlify would list every one of them in the page's table of
+ * contents. Inside a Parameters or Properties section, an item's heading
+ * becomes a bold label instead, such as `records.record_id` for a field of
+ * each item of `records`. Section headings, such as Returns, stay headings.
+ */
+function labelListItems(text) {
+  let fence = null;
+  const sections = [];
+  let items = [];
+  return text
+    .split("\n")
+    .map((line) => {
+      const opening = /^\s*(```+|~~~+)/.exec(line);
+      if (fence !== null) {
+        if (opening !== null && opening[1].startsWith(fence)) {
+          fence = null;
+        }
+        return line;
+      }
+      if (opening !== null) {
+        fence = opening[1];
+        return line;
+      }
+      const heading = /^(#{2,6}) (.+)$/.exec(line);
+      if (heading === null) {
+        return line;
+      }
+      const level = heading[1].length;
+      const name = heading[2].trim();
+      while (sections.length > 0 && level < sections.at(-1)) {
+        sections.pop();
+        items = [];
+      }
+      if (SECTION_HEADINGS.has(name)) {
+        while (sections.length > 0 && level <= sections.at(-1)) {
+          sections.pop();
+        }
+        items = [];
+        if (ITEM_SECTIONS.has(name)) {
+          sections.push(level);
+        }
+        return line;
+      }
+      if (sections.length === 0) {
+        return line;
+      }
+      items = items.filter((item) => item.level < level);
+      const plain = name.replace(/\\/g, "").replace(/`/g, "");
+      items.push({ level, name: plain });
+      return `**\`${items.map((item) => item.name).join(".")}\`**`;
+    })
+    .join("\n");
+}
+
 /**
  * Remove what Mintlify shows better without: the HTML anchors TypeDoc puts in
  * table rows, which links no longer use, and the rules between exports.
@@ -612,7 +698,7 @@ export async function generate() {
       problems.push(`TypeDoc wrote no page for ${entry.subpath}`);
       continue;
     }
-    const linked = tidy(rewriteLinks(text, url, targets, problems));
+    const linked = labelListItems(tidy(rewriteLinks(text, url, targets, problems)));
     const sections = linked.split(/^## @@page (.+)@@$/m);
     if (sections[0].trim() !== "") {
       problems.push(`${entry.subpath} has text before its first page: ${sections[0].trim().slice(0, 80)}`);

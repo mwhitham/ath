@@ -19,7 +19,7 @@ What the caller may see and do with one record.
 
 ### Properties
 
-#### role
+**`role`**
 
 ```ts
 role: "owner" | "app" | "coach" | "service" | "guardian";
@@ -27,7 +27,7 @@ role: "owner" | "app" | "coach" | "service" | "guardian";
 
 The caller's role. `owner` is the athlete through a main app. `app` is the athlete through another app.
 
-#### recipient\_kind?
+**`recipient_kind?`**
 
 ```ts
 recipient_kind?: "person" | "app" | "service";
@@ -36,7 +36,7 @@ recipient_kind?: "person" | "app" | "service";
 `person` for a coach, `app` for an app that is not a main app, or
 `service`. It is absent when `full` is true.
 
-#### full
+**`full`**
 
 ```ts
 full: boolean;
@@ -44,7 +44,7 @@ full: boolean;
 
 True for the owner through a main app, which has the whole record.
 
-#### permissions
+**`permissions`**
 
 ```ts
 permissions: HostCategoryPermission[];
@@ -52,7 +52,7 @@ permissions: HostCategoryPermission[];
 
 What the caller may see and do, by data category.
 
-#### ends\_at?
+**`ends_at?`**
 
 ```ts
 ends_at?: string;
@@ -67,7 +67,7 @@ provider connection stands. It names no devices.
 
 ### Properties
 
-#### categories
+**`categories`**
 
 ```ts
 categories: object[];
@@ -75,19 +75,19 @@ categories: object[];
 
 Each category the caller may see, with when its data last arrived, or `null` when it has none.
 
-##### category
+**`categories.category`**
 
 ```ts
 category: string;
 ```
 
-##### last\_arrived\_at
+**`categories.last_arrived_at`**
 
 ```ts
 last_arrived_at: string | null;
 ```
 
-#### connections
+**`connections`**
 
 ```ts
 connections: object[];
@@ -96,25 +96,25 @@ connections: object[];
 Each provider a service fetches for this record. `state` is `working`,
 `needs_reconnecting`, or `failing`, and `reason` may say why.
 
-##### provider
+**`connections.provider`**
 
 ```ts
 provider: string;
 ```
 
-##### state
+**`connections.state`**
 
 ```ts
 state: "working" | "needs_reconnecting" | "failing";
 ```
 
-##### reason
+**`connections.reason`**
 
 ```ts
 reason: string | null;
 ```
 
-##### updated\_at
+**`connections.updated_at`**
 
 ```ts
 updated_at: string;
@@ -126,7 +126,7 @@ One record that shared access with the coach, from the `roster` method of [HostC
 
 ### Properties
 
-#### athlete\_id
+**`athlete_id`**
 
 ```ts
 athlete_id: string;
@@ -134,7 +134,7 @@ athlete_id: string;
 
 The record's athlete ID.
 
-#### display\_name
+**`display_name`**
 
 ```ts
 display_name: string | null;
@@ -142,7 +142,7 @@ display_name: string | null;
 
 The name shown for the record, or `null`.
 
-#### permissions
+**`permissions`**
 
 ```ts
 permissions: HostPermission[];
@@ -150,7 +150,7 @@ permissions: HostPermission[];
 
 The permission names from format version 3.0.0 whose reach the grant fully holds.
 
-#### grant\_id
+**`grant_id`**
 
 ```ts
 grant_id: string;
@@ -158,7 +158,7 @@ grant_id: string;
 
 The ID of the coach's grant for this record.
 
-#### access?
+**`access?`**
 
 ```ts
 access?: HostCategoryPermission[];
@@ -166,7 +166,7 @@ access?: HostCategoryPermission[];
 
 What the coach may see and do, by data category.
 
-#### ends\_at?
+**`ends_at?`**
 
 ```ts
 ends_at?: string;
@@ -182,7 +182,7 @@ be missing.
 
 ### Properties
 
-#### records
+**`records`**
 
 ```ts
 records: Record<string, unknown>[];
@@ -190,7 +190,7 @@ records: Record<string, unknown>[];
 
 The records, oldest first.
 
-#### next
+**`next`**
 
 ```ts
 next: string | null;
@@ -205,7 +205,7 @@ every part the caller may not see.
 
 ### Properties
 
-#### record
+**`record`**
 
 ```ts
 record: Record<string, unknown>;
@@ -213,7 +213,7 @@ record: Record<string, unknown>;
 
 The record's current state.
 
-#### revisions
+**`revisions`**
 
 ```ts
 revisions: Record<string, unknown>[];
@@ -228,7 +228,7 @@ fields.
 
 ### Properties
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string;
@@ -236,7 +236,7 @@ record_id: string;
 
 The workout's record ID.
 
-#### revision
+**`revision`**
 
 ```ts
 revision: number;
@@ -244,7 +244,7 @@ revision: number;
 
 The workout's current revision.
 
-#### start\_at
+**`start_at`**
 
 ```ts
 start_at: string;
@@ -252,7 +252,7 @@ start_at: string;
 
 When the workout started, as a UTC time.
 
-#### end\_at
+**`end_at`**
 
 ```ts
 end_at: string;
@@ -260,7 +260,7 @@ end_at: string;
 
 When the workout ended, as a UTC time.
 
-#### activity\_type
+**`activity_type`**
 
 ```ts
 activity_type: string | null;
@@ -274,7 +274,7 @@ A page of workout summaries, newest start first.
 
 ### Properties
 
-#### workouts
+**`workouts`**
 
 ```ts
 workouts: HostWorkoutSummary[];
@@ -282,7 +282,7 @@ workouts: HostWorkoutSummary[];
 
 The workouts on this page.
 
-#### next
+**`next`**
 
 ```ts
 next: string | null;
@@ -298,7 +298,7 @@ missing.
 
 ### Properties
 
-#### record
+**`record`**
 
 ```ts
 record: CurrentRecordT;
@@ -306,7 +306,7 @@ record: CurrentRecordT;
 
 The workout record.
 
-#### recordings
+**`recordings`**
 
 ```ts
 recordings: HostRecordingSummary[];
@@ -320,7 +320,7 @@ One device recording of a workout, without its readings.
 
 ### Properties
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string;
@@ -328,7 +328,7 @@ record_id: string;
 
 The recording's record ID.
 
-#### revision
+**`revision`**
 
 ```ts
 revision: number;
@@ -336,7 +336,7 @@ revision: number;
 
 The recording's current revision.
 
-#### quantity
+**`quantity`**
 
 ```ts
 quantity: string;
@@ -344,7 +344,7 @@ quantity: string;
 
 What the recording measures, such as `heart_rate`.
 
-#### unit
+**`unit`**
 
 ```ts
 unit: string;
@@ -352,7 +352,7 @@ unit: string;
 
 The unit of the readings, such as `bpm`.
 
-#### start\_at
+**`start_at`**
 
 ```ts
 start_at: string;
@@ -360,7 +360,7 @@ start_at: string;
 
 When the recording starts, as a UTC time.
 
-#### end\_at
+**`end_at`**
 
 ```ts
 end_at: string;
@@ -368,7 +368,7 @@ end_at: string;
 
 When the recording ends, as a UTC time.
 
-#### reading\_count
+**`reading_count`**
 
 ```ts
 reading_count: number;
@@ -382,7 +382,7 @@ A device recording's current readings.
 
 ### Properties
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string;
@@ -390,7 +390,7 @@ record_id: string;
 
 The recording's record ID.
 
-#### revision
+**`revision`**
 
 ```ts
 revision: number;
@@ -398,7 +398,7 @@ revision: number;
 
 The recording's current revision.
 
-#### start\_at
+**`start_at`**
 
 ```ts
 start_at: string;
@@ -406,7 +406,7 @@ start_at: string;
 
 When the recording starts, as a UTC time.
 
-#### offsets\_ms
+**`offsets_ms`**
 
 ```ts
 offsets_ms: number[];
@@ -414,7 +414,7 @@ offsets_ms: number[];
 
 Each reading's time, in milliseconds from `start_at`.
 
-#### values
+**`values`**
 
 ```ts
 values: (number | [number, number])[];
@@ -428,7 +428,7 @@ A coaching note, for the `addNote` method of [HostConnection](/developers/api/ja
 
 ### Properties
 
-#### note
+**`note`**
 
 ```ts
 note: string;
@@ -436,7 +436,7 @@ note: string;
 
 The note's text. It cannot be empty.
 
-#### title?
+**`title?`**
 
 ```ts
 title?: string;
@@ -444,7 +444,7 @@ title?: string;
 
 The note's title.
 
-#### applies\_from?
+**`applies_from?`**
 
 ```ts
 applies_from?: string;
@@ -452,7 +452,7 @@ applies_from?: string;
 
 The first day the note applies to, as `YYYY-MM-DD`.
 
-#### applies\_to?
+**`applies_to?`**
 
 ```ts
 applies_to?: string;
@@ -460,7 +460,7 @@ applies_to?: string;
 
 The last day the note applies to, as `YYYY-MM-DD`.
 
-#### evidence?
+**`evidence?`**
 
 ```ts
 evidence?: object[];
@@ -469,13 +469,13 @@ evidence?: object[];
 The workouts the note is based on. Each must be the current revision of a
 workout the coach may see.
 
-##### record\_id
+**`evidence?.record_id`**
 
 ```ts
 record_id: string;
 ```
 
-##### revision
+**`evidence?.revision`**
 
 ```ts
 revision: number;
@@ -487,7 +487,7 @@ A training plan and its sessions, for the `addProgram` method of [HostConnection
 
 ### Properties
 
-#### plan
+**`plan`**
 
 ```ts
 plan: Record<string, unknown>;
@@ -495,7 +495,7 @@ plan: Record<string, unknown>;
 
 The training plan's data, without `authorship`. The host writes the coach as the author.
 
-#### sessions?
+**`sessions?`**
 
 ```ts
 sessions?: Record<string, unknown>[];
@@ -512,7 +512,7 @@ An intensity reference, an event, or an approval that a coach adds, for the
 
 ### Properties
 
-#### record\_type
+**`record_type`**
 
 ```ts
 record_type: "intensity_reference" | "event" | "approval";
@@ -520,7 +520,7 @@ record_type: "intensity_reference" | "event" | "approval";
 
 `intensity_reference`, such as a threshold; `event`; or `approval` of a training plan or planned session.
 
-#### data
+**`data`**
 
 ```ts
 data: Record<string, unknown>;

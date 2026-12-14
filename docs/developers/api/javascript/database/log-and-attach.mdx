@@ -33,29 +33,29 @@ Pass the plan to [applyLogPlan](/developers/api/javascript/database/log-and-atta
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### input
+**`input`**
 
 `text` is the entry. `actor` is who made it. `created_at` is
 the exact UTC time of the entry, now by default. `benchmark` names the
 workout for a plain-text result.
 
-##### text
+**`input.text`**
 
 `string`
 
-##### actor
+**`input.actor`**
 
 [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort)
 
-##### created_at?
+**`input.created_at?`**
 
 `string`
 
-##### benchmark?
+**`input.benchmark?`**
 
 `string`
 
@@ -80,11 +80,11 @@ revisions. To save attachment files too, call it inside
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### plan
+**`plan`**
 
 [`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan)
 
@@ -126,19 +126,19 @@ Next, call [addAttachmentsToLogPlan](/developers/api/javascript/database/log-and
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### paths
+**`paths`**
 
 readonly `string`[]
 
-#### actor
+**`actor`**
 
 [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort)
 
-#### createdAt
+**`createdAt`**
 
 `string`
 
@@ -167,11 +167,11 @@ function needs no database. It returns a new plan, or the same plan when
 
 ### Parameters
 
-#### plan
+**`plan`**
 
 [`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan)
 
-#### attachments
+**`attachments`**
 
 readonly [`PreparedAttachment`](/developers/api/javascript/database/log-and-attach#preparedattachment)[]
 
@@ -203,21 +203,21 @@ together, or none do. The database must be a local file.
 
 ### Type Parameters
 
-#### T
+**`T`**
 
 `T`
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### attachments
+**`attachments`**
 
 readonly [`PreparedAttachment`](/developers/api/javascript/database/log-and-attach#preparedattachment)[]
 
-#### write
+**`write`**
 
 () =\> `Promise`\<`T`\>
 
@@ -233,7 +233,7 @@ The records a log entry would write, from [planLogEntry](/developers/api/javascr
 
 ### Properties
 
-#### inputs
+**`inputs`**
 
 ```ts
 inputs: WriteRecordInput[];
@@ -241,7 +241,7 @@ inputs: WriteRecordInput[];
 
 The records to create.
 
-#### expected\_current\_revisions
+**`expected_current_revisions`**
 
 ```ts
 expected_current_revisions: ExpectedCurrentRevision[];
@@ -249,7 +249,7 @@ expected_current_revisions: ExpectedCurrentRevision[];
 
 Records the plan depends on, at the revisions the plan saw.
 
-#### interpretation
+**`interpretation`**
 
 ```ts
 interpretation: string;
@@ -266,7 +266,7 @@ them. A field not listed here is refused.
 
 ### Properties
 
-#### record\_type
+**`record_type`**
 
 ```ts
 record_type: string;
@@ -275,7 +275,7 @@ record_type: string;
 The record type. `prediction_result_link` and `prediction_grade` are
 refused; use [planPredictionGrade](/developers/api/javascript/database/predictions#planpredictiongrade) for those.
 
-#### data
+**`data`**
 
 ```ts
 data: unknown;
@@ -283,7 +283,7 @@ data: unknown;
 
 The record's data.
 
-#### record\_id?
+**`record_id?`**
 
 ```ts
 record_id?: string;
@@ -291,7 +291,7 @@ record_id?: string;
 
 The record ID. A new UUIDv7 by default.
 
-#### created\_at?
+**`created_at?`**
 
 ```ts
 created_at?: string;
@@ -299,7 +299,7 @@ created_at?: string;
 
 When the record was created, a UTC instant. Defaults to the entry's time.
 
-#### current\_revision?
+**`current_revision?`**
 
 ```ts
 current_revision?: number;
@@ -307,7 +307,7 @@ current_revision?: number;
 
 Must be `1` when given.
 
-#### is\_deleted?
+**`is_deleted?`**
 
 ```ts
 is_deleted?: boolean;
@@ -315,7 +315,7 @@ is_deleted?: boolean;
 
 Must be `false` when given.
 
-#### extensions?
+**`extensions?`**
 
 ```ts
 extensions?: RecordExtensionsT;
@@ -329,7 +329,7 @@ An attachment file read and checked by [prepareAttachments](/developers/api/java
 
 ### Properties
 
-#### input
+**`input`**
 
 ```ts
 input: WriteRecordInput;
@@ -337,7 +337,7 @@ input: WriteRecordInput;
 
 The `attachment` record to create.
 
-#### bytes
+**`bytes`**
 
 ```ts
 bytes: Buffer;
@@ -345,7 +345,7 @@ bytes: Buffer;
 
 The file's contents.
 
-#### final\_path
+**`final_path`**
 
 ```ts
 final_path: string;

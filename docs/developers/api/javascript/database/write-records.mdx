@@ -37,15 +37,15 @@ saves together with its file.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### inputs
+**`inputs`**
 
 readonly [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)[]
 
-#### options?
+**`options?`**
 
 [`WriteRecordsOptions`](/developers/api/javascript/database/write-records#writerecordsoptions) = `{}`
 
@@ -79,11 +79,11 @@ Writes one new record. It calls [writeRecords](/developers/api/javascript/databa
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### input
+**`input`**
 
 [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)
 
@@ -114,11 +114,11 @@ prepared attachment record saves together with its file.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### input
+**`input`**
 
 [`WriteRecordChangesInput`](/developers/api/javascript/database/write-records#writerecordchangesinput)
 
@@ -152,11 +152,11 @@ The record keeps its ID, and its earlier revisions stay. Leave out
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### input
+**`input`**
 
 [`CorrectRecordInput`](/developers/api/javascript/database/write-records#correctrecordinput)
 
@@ -194,11 +194,11 @@ revisions stay in the database. To remove a record's values for good, use
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### input
+**`input`**
 
 [`DeleteRecordInput`](/developers/api/javascript/database/write-records#deleterecordinput)
 
@@ -231,7 +231,7 @@ after older ones.
 
 ### Parameters
 
-#### now?
+**`now?`**
 
 `number`
 
@@ -253,7 +253,7 @@ One new record for [writeRecords](/developers/api/javascript/database/write-reco
 
 ### Properties
 
-#### record\_type
+**`record_type`**
 
 ```ts
 record_type: RecordTypeT;
@@ -261,7 +261,7 @@ record_type: RecordTypeT;
 
 The record type. It sets the shape of `data`.
 
-#### data
+**`data`**
 
 ```ts
 data: unknown;
@@ -270,7 +270,7 @@ data: unknown;
 The record's data. A measured record must name its source in `source_id`.
 An athlete report cannot name a source.
 
-#### changed\_by
+**`changed_by`**
 
 ```ts
 changed_by: RecordActorT;
@@ -278,7 +278,7 @@ changed_by: RecordActorT;
 
 Who wrote the record: the athlete, an agent, a tool, or a coach.
 
-#### extensions?
+**`extensions?`**
 
 ```ts
 extensions?: RecordExtensionsT;
@@ -286,7 +286,7 @@ extensions?: RecordExtensionsT;
 
 The record's extension values.
 
-#### record\_id?
+**`record_id?`**
 
 ```ts
 record_id?: string;
@@ -294,7 +294,7 @@ record_id?: string;
 
 The record ID, a lowercase UUIDv7. A new one is made by default.
 
-#### created\_at?
+**`created_at?`**
 
 ```ts
 created_at?: string;
@@ -302,7 +302,7 @@ created_at?: string;
 
 When the record was created, a UTC instant. Defaults to now.
 
-#### became\_known\_at?
+**`became_known_at?`**
 
 ```ts
 became_known_at?: string;
@@ -310,7 +310,7 @@ became_known_at?: string;
 
 When the database learned the record, a UTC instant. Defaults to `created_at`.
 
-#### became\_known\_at\_basis?
+**`became_known_at_basis?`**
 
 ```ts
 became_known_at_basis?: "local_write" | "provider_import";
@@ -328,7 +328,7 @@ The options for [writeRecords](/developers/api/javascript/database/write-records
 
 ### Properties
 
-#### expected\_current\_revisions?
+**`expected_current_revisions?`**
 
 ```ts
 expected_current_revisions?: readonly ExpectedCurrentRevision[];
@@ -347,7 +347,7 @@ one new record.
 
 ### Properties
 
-#### corrections?
+**`corrections?`**
 
 ```ts
 corrections?: readonly CorrectRecordInput[];
@@ -355,7 +355,7 @@ corrections?: readonly CorrectRecordInput[];
 
 Corrections to existing records. Each keeps the record's extension values.
 
-#### records?
+**`records?`**
 
 ```ts
 records?: readonly WriteRecordInput[];
@@ -363,7 +363,7 @@ records?: readonly WriteRecordInput[];
 
 New records to create. Their `extensions` are not saved.
 
-#### expected\_current\_revisions?
+**`expected_current_revisions?`**
 
 ```ts
 expected_current_revisions?: readonly ExpectedCurrentRevision[];
@@ -382,7 +382,7 @@ New data for an existing record, for [correctRecord](/developers/api/javascript/
 
 ### Properties
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string;
@@ -390,7 +390,7 @@ record_id: string;
 
 The ID of the record to correct.
 
-#### expected\_revision
+**`expected_revision`**
 
 ```ts
 expected_revision: number;
@@ -399,7 +399,7 @@ expected_revision: number;
 The record's current revision, as you last read it. The correction is
 refused when the record is at a different revision.
 
-#### data
+**`data`**
 
 ```ts
 data: unknown;
@@ -407,7 +407,7 @@ data: unknown;
 
 The complete new `data` of the record. It replaces the old data as a whole.
 
-#### extensions?
+**`extensions?`**
 
 ```ts
 extensions?: RecordExtensionsT;
@@ -416,7 +416,7 @@ extensions?: RecordExtensionsT;
 New extension values. Leave this out to keep the record's current ones.
 [writeRecordChanges](/developers/api/javascript/database/write-records#writerecordchanges) always keeps them.
 
-#### changed\_by
+**`changed_by`**
 
 ```ts
 changed_by: RecordActorT;
@@ -424,7 +424,7 @@ changed_by: RecordActorT;
 
 Who made the correction: the athlete, an agent, a tool, or a coach.
 
-#### became\_known\_at?
+**`became_known_at?`**
 
 ```ts
 became_known_at?: string;
@@ -433,7 +433,7 @@ became_known_at?: string;
 When the database learned the new state, a UTC instant. Defaults to now.
 It cannot be earlier than the revision before it.
 
-#### became\_known\_at\_basis?
+**`became_known_at_basis?`**
 
 ```ts
 became_known_at_basis?: "local_write" | "provider_import" | "package_merge";
@@ -447,7 +447,7 @@ The record to delete with [deleteRecord](/developers/api/javascript/database/wri
 
 ### Properties
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string;
@@ -455,7 +455,7 @@ record_id: string;
 
 The ID of the record to delete.
 
-#### expected\_revision
+**`expected_revision`**
 
 ```ts
 expected_revision: number;
@@ -464,7 +464,7 @@ expected_revision: number;
 The record's current revision, as you last read it. The deletion is
 refused when the record is at a different revision.
 
-#### deleted\_by
+**`deleted_by`**
 
 ```ts
 deleted_by: RecordActorT;
@@ -472,7 +472,7 @@ deleted_by: RecordActorT;
 
 Who deleted the record. A coach cannot delete a record.
 
-#### deleted\_at?
+**`deleted_at?`**
 
 ```ts
 deleted_at?: string;
@@ -488,7 +488,7 @@ Otherwise the write is refused, and nothing is saved.
 
 ### Properties
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string;
@@ -496,7 +496,7 @@ record_id: string;
 
 The record's ID.
 
-#### revision
+**`revision`**
 
 ```ts
 revision: number;

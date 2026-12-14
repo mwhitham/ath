@@ -21,7 +21,7 @@ The owner through any app, a coach, or a service may call it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
@@ -42,7 +42,7 @@ The owner through any app, a coach, or a service may call it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
@@ -74,25 +74,25 @@ connection as the host stored it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### provider
+**`provider`**
 
 `string`
 
-### status
+**`status`**
 
-### state
+**`state`**
 
 `"working"` \| `"needs_reconnecting"` \| `"failing"`
 
-### reason?
+**`reason?`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -138,21 +138,21 @@ into the access log.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### options?
+**`options?`**
 
-### record_type?
+**`record_type?`**
 
 [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet)
 
-### limit?
+**`limit?`**
 
 `number`
 
-### after?
+**`after?`**
 
 `string`
 
@@ -174,11 +174,11 @@ service may call it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordId
+**`recordId`**
 
 `string`
 
@@ -199,11 +199,11 @@ The owner through any app, a coach, or a service may call it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordingId
+**`recordingId`**
 
 `string`
 
@@ -231,32 +231,32 @@ A write outside the caller's categories or operations gets
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### record
+**`record`**
 
 `tool_version` is the version of the service's program, such
 as `1.2.0`. Only a service gives it.
 
-### record_type
+**`record_type`**
 
 [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet)
 
-### data
+**`data`**
 
 `Record`\<`string`, `unknown`\>
 
-### record_id?
+**`record_id?`**
 
 `string`
 
-### tool_version?
+**`tool_version?`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -283,29 +283,29 @@ changes only what it added, and must give `tool_version`. When
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordId
+**`recordId`**
 
 `string`
 
-### change
+**`change`**
 
-### expected_revision
+**`expected_revision`**
 
 `number`
 
-### data
+**`data`**
 
 `Record`\<`string`, `unknown`\>
 
-### tool_version?
+**`tool_version?`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -332,21 +332,21 @@ instead of deleting it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordId
+**`recordId`**
 
 `string`
 
-### withdrawal
+**`withdrawal`**
 
-### expected_revision
+**`expected_revision`**
 
 `number`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -373,25 +373,25 @@ uses `withdrawSharedRecord` instead.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordId
+**`recordId`**
 
 `string`
 
-### deletion
+**`deletion`**
 
-### expected_revision
+**`expected_revision`**
 
 `number`
 
-### tool_version?
+**`tool_version?`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -413,17 +413,17 @@ page. A coach whose grant covers `read_workout_summaries` may call it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### options?
+**`options?`**
 
-### limit?
+**`limit?`**
 
 `number`
 
-### after?
+**`after?`**
 
 `string`
 
@@ -445,11 +445,11 @@ every part the coach may not see.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### workoutId
+**`workoutId`**
 
 `string`
 
@@ -470,11 +470,11 @@ the coach may not see gets `permission_denied`.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordingId
+**`recordingId`**
 
 `string`
 
@@ -498,7 +498,7 @@ record requires can be missing.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
@@ -525,7 +525,7 @@ out every part the coach may not see.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
@@ -554,15 +554,15 @@ may see. Otherwise the host answers `refused`. A coach whose grant covers
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### note
+**`note`**
 
 [`HostNoteRequest`](/developers/api/javascript/host/shared-data#hostnoterequest)
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -588,15 +588,15 @@ whose grant covers `add_programming` may call it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### program
+**`program`**
 
 [`HostProgramRequest`](/developers/api/javascript/host/shared-data#hostprogramrequest)
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -623,15 +623,15 @@ it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### programming
+**`programming`**
 
 [`HostProgrammingRequest`](/developers/api/javascript/host/shared-data#hostprogrammingrequest)
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 

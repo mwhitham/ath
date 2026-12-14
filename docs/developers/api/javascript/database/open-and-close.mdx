@@ -28,25 +28,25 @@ recent changes in a side file.
 
 ### Parameters
 
-#### target
+**`target`**
 
 `string`
 
 A file path or a `file:` URL. A remote URL, such as
 `libsql://...`, is refused, because this package opens local files only.
 
-#### options?
+**`options?`**
 
 `databaseId` is the database ID to store, a lowercase
 UUIDv7. A new one is made by default. `createdAt` is the creation time to
 store, a UTC instant such as `2026-01-02T03:04:05.678Z`. It is now by
 default.
 
-##### databaseId?
+**`options?.databaseId?`**
 
 `string`
 
-##### createdAt?
+**`options?.createdAt?`**
 
 `string`
 
@@ -79,14 +79,14 @@ path.
 
 ### Parameters
 
-#### target
+**`target`**
 
 `string`
 
 A file path or a `file:` URL. A remote URL, such as
 `libsql://...`, is refused, because this package opens local files only.
 
-#### options?
+**`options?`**
 
 [`OpenDatabaseOptions`](/developers/api/javascript/database/open-and-close#opendatabaseoptions) = `{}`
 
@@ -117,13 +117,13 @@ this handle without opening the file again.
 
 ### Parameters
 
-#### target
+**`target`**
 
 `string`
 
 A file path or a `file:` URL. A remote URL is refused.
 
-#### options?
+**`options?`**
 
 `Pick`\<[`OpenDatabaseOptions`](/developers/api/javascript/database/open-and-close#opendatabaseoptions), `"onSecurityWarning"`\> = `{}`
 
@@ -151,7 +151,7 @@ Handles marked with [markSkipWalCheckpointOnRelease](/developers/api/javascript/
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
@@ -175,7 +175,7 @@ already skip that step.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
@@ -196,7 +196,7 @@ This function only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
@@ -219,7 +219,7 @@ folder's real location, without symbolic links. On macOS, for example,
 
 ### Parameters
 
-#### prefix
+**`prefix`**
 
 `string`
 
@@ -240,7 +240,7 @@ A missing folder is not an error. The removal tries again up to five times,
 
 ### Parameters
 
-#### path
+**`path`**
 
 `string`
 
@@ -259,7 +259,7 @@ they did not make.
 
 ### Properties
 
-#### url
+**`url`**
 
 ```ts
 readonly url: string;
@@ -267,7 +267,7 @@ readonly url: string;
 
 The database file as a `file:` URL.
 
-#### isLocal
+**`isLocal`**
 
 ```ts
 readonly isLocal: boolean;
@@ -275,7 +275,7 @@ readonly isLocal: boolean;
 
 True when the handle names a local file. Handles this module makes are always local.
 
-#### localPath?
+**`localPath?`**
 
 ```ts
 readonly localPath?: string;
@@ -306,7 +306,7 @@ The options for [openDatabase](/developers/api/javascript/database/open-and-clos
 
 ### Properties
 
-#### onSecurityWarning?
+**`onSecurityWarning?`**
 
 ```ts
 onSecurityWarning?: (message) => void;
@@ -317,7 +317,7 @@ that other local users can read. Defaults to `console.warn`.
 
 ##### Parameters
 
-##### message
+**`message`**
 
 `string`
 
@@ -325,7 +325,7 @@ that other local users can read. Defaults to `console.warn`.
 
 `void`
 
-#### allowOutdatedSchema?
+**`allowOutdatedSchema?`**
 
 ```ts
 allowOutdatedSchema?: boolean;
@@ -335,7 +335,7 @@ Open a database that still needs a SQL schema migration. When this is not
 true, the open throws [MigrationRequiredError](/developers/api/javascript/database/open-and-close#migrationrequirederror) instead. Later calls on
 the handle also accept the older schema.
 
-#### deferWal?
+**`deferWal?`**
 
 ```ts
 deferWal?: boolean;
@@ -350,7 +350,7 @@ The metadata stored inside every database file.
 
 ### Properties
 
-#### application\_marker
+**`application_marker`**
 
 ```ts
 application_marker: typeof NATIVE_CONSTANTS.SQLITE_APPLICATION_MARKER;
@@ -358,15 +358,15 @@ application_marker: typeof NATIVE_CONSTANTS.SQLITE_APPLICATION_MARKER;
 
 Always `ATH1`. It marks the file as an Athletic Standard database.
 
-#### sql\_schema\_version
+**`sql_schema_version`**
 
 ```ts
 sql_schema_version: number;
 ```
 
-The SQL schema version of the file. Compare it with [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
+The SQL schema version of the file. Compare it with [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
 
-#### athleticstandard\_version
+**`athleticstandard_version`**
 
 ```ts
 athleticstandard_version: string;
@@ -374,7 +374,7 @@ athleticstandard_version: string;
 
 The record format version that the file's SQL schema matches, such as `3.2.0`.
 
-#### database\_id
+**`database_id`**
 
 ```ts
 database_id: string;
@@ -382,7 +382,7 @@ database_id: string;
 
 The database ID, a lowercase UUIDv7. A restore from a package keeps the package's ID.
 
-#### created\_at
+**`created_at`**
 
 ```ts
 created_at: string;
@@ -416,7 +416,7 @@ Makes the error from a migration plan.
 
 ##### Parameters
 
-##### preview
+**`preview`**
 
 [`MigrationPreview`](/developers/api/javascript/database/migrate-and-back-up#migrationpreview)
 
@@ -432,7 +432,7 @@ The migration plan the error describes.
 
 ### Properties
 
-#### preview
+**`preview`**
 
 ```ts
 readonly preview: MigrationPreview;

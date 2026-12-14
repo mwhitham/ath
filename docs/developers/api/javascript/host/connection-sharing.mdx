@@ -31,15 +31,15 @@ does a private category without an end date.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### offer
+**`offer`**
 
 [`HostGrantOfferRequest`](/developers/api/javascript/host/grants#hostgrantofferrequest)
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -63,11 +63,11 @@ used, cancelled, expired, for another app, or the caller's own offer gets
 
 ### Parameters
 
-### code
+**`code`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -93,7 +93,7 @@ control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
@@ -126,15 +126,15 @@ change.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### grantId
+**`grantId`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -168,19 +168,19 @@ owner calls it through a main app, or a guardian while they have control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### grantId
+**`grantId`**
 
 `string`
 
-### permissions
+**`permissions`**
 
 [`HostPermission`](/developers/api/javascript/host/grants#hostpermission)[]
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -214,25 +214,25 @@ control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### grantId
+**`grantId`**
 
 `string`
 
-### change
+**`change`**
 
-### access
+**`access`**
 
 [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[]
 
-### ends_at?
+**`ends_at?`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -263,15 +263,15 @@ guardian while they have control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### grant
+**`grant`**
 
 [`HostServiceGrantRequest`](/developers/api/javascript/host/grants#hostservicegrantrequest)
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -295,7 +295,7 @@ control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
@@ -321,7 +321,7 @@ control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
@@ -351,15 +351,15 @@ may also call it. A disconnected app cannot connect itself again. It gets
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### clientId
+**`clientId`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -391,15 +391,15 @@ while they have control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### clientId
+**`clientId`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -428,17 +428,17 @@ category gets `refused`, because apps are never offered one.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### access
+**`access`**
 
 [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[]
 
 The categories the app asks for.
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -465,25 +465,25 @@ owner calls it through a main app, or a guardian while they have control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### clientId
+**`clientId`**
 
 `string`
 
-### approval
+**`approval`**
 
-### access
+**`access`**
 
 [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[]
 
-### confirm_restricted?
+**`confirm_restricted?`**
 
 `string`[]
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -508,15 +508,15 @@ control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### clientId
+**`clientId`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -543,15 +543,15 @@ have control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### clientId
+**`clientId`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -573,7 +573,7 @@ control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
@@ -599,24 +599,24 @@ guardian while they have control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### removals?
+**`removals?`**
 
 The grant IDs to revoke and the client IDs of the apps to
 disconnect.
 
-### revoke_grants?
+**`revoke_grants?`**
 
 `string`[]
 
-### disconnect_apps?
+**`disconnect_apps?`**
 
 `string`[]
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -639,20 +639,20 @@ guardian while they have control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### options?
+**`options?`**
 
 `from` and `to` are days as `YYYY-MM-DD`. The default is the
 last 90 days.
 
-### from?
+**`from?`**
 
 `string`
 
-### to?
+**`to?`**
 
 `string`
 
@@ -676,7 +676,7 @@ calls it through a main app, or a guardian while they have control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
@@ -713,26 +713,26 @@ control gets `refused`.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### invitation
+**`invitation`**
 
 `birth_date` is the athlete's birth date as
 `YYYY-MM-DD`. The host uses it once to work out the day control passes,
 and does not keep it. `valid_seconds` is how long the code works, from 60
 seconds to 30 days. The default is 7 days.
 
-### birth_date
+**`birth_date`**
 
 `string`
 
-### valid_seconds?
+**`valid_seconds?`**
 
 `number`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -757,11 +757,11 @@ A code that is unknown, used, expired, or the caller's own gets
 
 ### Parameters
 
-### code
+**`code`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -784,7 +784,7 @@ control.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 

@@ -32,30 +32,30 @@ This is evidence, not a prediction. It needs no network, and it only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### input
+**`input`**
 
 `benchmark` is a benchmark definition record ID or benchmark
 key. `as_of` is the cut-off, now by default. `window_days` is how many days
 of measurements, reports, and sessions to read before the cut-off, 90 by
 default. `limit` caps the records read, 100,000 by default.
 
-##### benchmark
+**`input.benchmark`**
 
 `string`
 
-##### as_of?
+**`input.as_of?`**
 
 `string`
 
-##### limit?
+**`input.limit?`**
 
 `number`
 
-##### window_days?
+**`input.window_days?`**
 
 `number`
 
@@ -75,11 +75,11 @@ This function only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### input
+**`input`**
 
 [`EvidenceReferenceT`](/developers/api/javascript/schema/versions-and-ids#evidencereferencet)
 
@@ -105,34 +105,34 @@ It matches `ath grade`.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### input
+**`input`**
 
 `prediction_id` and `result_id` name the two records. `actor`
 is who grades. `calculation_version` names the grade rule,
 `prediction-grade-v1` by default. `created_at` is the write time, now by
 default.
 
-##### prediction_id
+**`input.prediction_id`**
 
 `string`
 
-##### result_id
+**`input.result_id`**
 
 `string`
 
-##### actor
+**`input.actor`**
 
 [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort)
 
-##### calculation_version?
+**`input.calculation_version?`**
 
 `string`
 
-##### created_at?
+**`input.created_at?`**
 
 `string`
 
@@ -157,11 +157,11 @@ Make the plan with [planPredictionGrade](/developers/api/javascript/database/pre
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### plan
+**`plan`**
 
 [`PredictionGradePlan`](/developers/api/javascript/database/predictions#predictiongradeplan)
 
@@ -201,29 +201,29 @@ The backtest only reads, so athlete data never changes. Save the report with
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### input
+**`input`**
 
 `models` names the models to ask. `gateway` is passed on to
 `complete` in each request. `complete` sends one request to a model and
 returns its reply. `created_at` is the report time, now by default.
 
-##### models
+**`input.models`**
 
 readonly `string`[]
 
-##### gateway
+**`input.gateway`**
 
 `"vercel"` \| `"openrouter"`
 
-##### complete
+**`input.complete`**
 
 (`request`) =\> `Promise`\<`CompleteResponse`\>
 
-##### created_at?
+**`input.created_at?`**
 
 `string`
 
@@ -246,13 +246,13 @@ replaced. This function needs no open handle.
 
 ### Parameters
 
-#### databasePath
+**`databasePath`**
 
 `string`
 
 The local database file path. A remote URL is refused.
 
-#### report
+**`report`**
 
 [`V1BacktestReport`](/developers/api/javascript/database/predictions#v1backtestreport)
 
@@ -267,7 +267,7 @@ What the database knew about one benchmark at a cut-off time, from
 
 ### Properties
 
-#### purpose
+**`purpose`**
 
 ```ts
 purpose: "prediction_evidence";
@@ -275,7 +275,7 @@ purpose: "prediction_evidence";
 
 Always `prediction_evidence`.
 
-#### is\_prediction
+**`is_prediction`**
 
 ```ts
 is_prediction: false;
@@ -283,7 +283,7 @@ is_prediction: false;
 
 Always false. This is evidence, not a prediction.
 
-#### as\_of
+**`as_of`**
 
 ```ts
 as_of: string;
@@ -291,7 +291,7 @@ as_of: string;
 
 The cut-off time, a UTC instant.
 
-#### benchmark
+**`benchmark`**
 
 ```ts
 benchmark: Extract<CurrentRecordT, {
@@ -301,7 +301,7 @@ benchmark: Extract<CurrentRecordT, {
 
 The benchmark definition.
 
-#### prior\_results
+**`prior_results`**
 
 ```ts
 prior_results: Extract<CurrentRecordT, {
@@ -311,7 +311,7 @@ prior_results: Extract<CurrentRecordT, {
 
 Results of this benchmark from before the cut-off.
 
-#### device\_measurements
+**`device_measurements`**
 
 ```ts
 device_measurements: Extract<CurrentRecordT, {
@@ -321,7 +321,7 @@ device_measurements: Extract<CurrentRecordT, {
 
 Point measurements in the window. Measurements from manual sources are left out.
 
-#### athlete\_reports
+**`athlete_reports`**
 
 ```ts
 athlete_reports: Extract<CurrentRecordT, {
@@ -331,7 +331,7 @@ athlete_reports: Extract<CurrentRecordT, {
 
 Athlete reports in the window. They are what the athlete said, never measured evidence.
 
-#### sleep\_sessions
+**`sleep_sessions`**
 
 ```ts
 sleep_sessions: Extract<CurrentRecordT, {
@@ -341,7 +341,7 @@ sleep_sessions: Extract<CurrentRecordT, {
 
 Sleep sessions in the window.
 
-#### workout\_sessions
+**`workout_sessions`**
 
 ```ts
 workout_sessions: Extract<CurrentRecordT, {
@@ -351,7 +351,7 @@ workout_sessions: Extract<CurrentRecordT, {
 
 Workout sessions in the window.
 
-#### prior\_predictions
+**`prior_predictions`**
 
 ```ts
 prior_predictions: Extract<CurrentRecordT, {
@@ -361,7 +361,7 @@ prior_predictions: Extract<CurrentRecordT, {
 
 Predictions for this benchmark from before the cut-off.
 
-#### gaps
+**`gaps`**
 
 ```ts
 gaps: string[];
@@ -494,7 +494,7 @@ A checked grade from [planPredictionGrade](/developers/api/javascript/database/p
 
 ### Properties
 
-#### prediction
+**`prediction`**
 
 ```ts
 prediction: Extract<CurrentRecordT, {
@@ -504,7 +504,7 @@ prediction: Extract<CurrentRecordT, {
 
 The prediction, at its current revision.
 
-#### result
+**`result`**
 
 ```ts
 result: Extract<CurrentRecordT, {
@@ -514,7 +514,7 @@ result: Extract<CurrentRecordT, {
 
 The benchmark result, at its current revision.
 
-#### existing\_link
+**`existing_link`**
 
 ```ts
 existing_link: 
@@ -526,7 +526,7 @@ existing_link:
 
 The link already saved between this prediction and this result, or `null`.
 
-#### link\_input
+**`link_input`**
 
 ```ts
 link_input: WriteRecordInput | null;
@@ -534,7 +534,7 @@ link_input: WriteRecordInput | null;
 
 A new link to create, or `null` when a link already exists.
 
-#### link\_correction
+**`link_correction`**
 
 ```ts
 link_correction: CorrectRecordInput | null;
@@ -543,7 +543,7 @@ link_correction: CorrectRecordInput | null;
 A correction to the existing link, when the result was corrected after it
 was linked. Otherwise `null`.
 
-#### grade\_input
+**`grade_input`**
 
 ```ts
 grade_input: WriteRecordInput;
@@ -557,7 +557,7 @@ The report of [runV1Backtest](/developers/api/javascript/database/predictions#ru
 
 ### Properties
 
-#### athleticstandard\_version
+**`athleticstandard_version`**
 
 ```ts
 athleticstandard_version: typeof ATHLETIC_STANDARD_VERSION;
@@ -565,7 +565,7 @@ athleticstandard_version: typeof ATHLETIC_STANDARD_VERSION;
 
 The record format version that made the report.
 
-#### created\_at
+**`created_at`**
 
 ```ts
 created_at: string;
@@ -573,7 +573,7 @@ created_at: string;
 
 When the report was made, a UTC instant.
 
-#### models
+**`models`**
 
 ```ts
 models: string[];
@@ -581,7 +581,7 @@ models: string[];
 
 The models asked.
 
-#### replayable\_result\_count
+**`replayable_result_count`**
 
 ```ts
 replayable_result_count: number;
@@ -589,7 +589,7 @@ replayable_result_count: number;
 
 The number of results replayed: every benchmark result except the first of each benchmark.
 
-#### skipped\_first\_result\_count
+**`skipped_first_result_count`**
 
 ```ts
 skipped_first_result_count: number;
@@ -597,7 +597,7 @@ skipped_first_result_count: number;
 
 The number of first results skipped, one for each benchmark that has results.
 
-#### replays
+**`replays`**
 
 ```ts
 replays: BacktestReplay[];
@@ -605,7 +605,7 @@ replays: BacktestReplay[];
 
 Each model's attempt at each result.
 
-#### summary
+**`summary`**
 
 ```ts
 summary: object[];
@@ -613,7 +613,7 @@ summary: object[];
 
 One summary for each model.
 
-##### model
+**`summary.model`**
 
 ```ts
 model: string;
@@ -621,7 +621,7 @@ model: string;
 
 The model.
 
-##### completed
+**`summary.completed`**
 
 ```ts
 completed: number;
@@ -629,7 +629,7 @@ completed: number;
 
 The number of replays that returned a prediction.
 
-##### failed
+**`summary.failed`**
 
 ```ts
 failed: number;
@@ -637,7 +637,7 @@ failed: number;
 
 The number of replays that failed.
 
-##### median\_absolute\_error\_percentage
+**`summary.median_absolute_error_percentage`**
 
 ```ts
 median_absolute_error_percentage: number | null;
@@ -652,7 +652,7 @@ One model's attempt at one past benchmark result in a backtest.
 
 ### Properties
 
-#### model
+**`model`**
 
 ```ts
 model: string;
@@ -660,7 +660,7 @@ model: string;
 
 The model asked.
 
-#### benchmark\_result\_id
+**`benchmark_result_id`**
 
 ```ts
 benchmark_result_id: string;
@@ -668,7 +668,7 @@ benchmark_result_id: string;
 
 The record ID of the benchmark result replayed.
 
-#### benchmark\_key
+**`benchmark_key`**
 
 ```ts
 benchmark_key: string;
@@ -676,7 +676,7 @@ benchmark_key: string;
 
 The benchmark's key, from its definition.
 
-#### as\_of
+**`as_of`**
 
 ```ts
 as_of: string;
@@ -684,7 +684,7 @@ as_of: string;
 
 The replay cut-off. The model saw only what the database knew at this time.
 
-#### predicted\_value?
+**`predicted_value?`**
 
 ```ts
 predicted_value?: number;
@@ -692,7 +692,7 @@ predicted_value?: number;
 
 The value the model predicted. Absent when the request failed.
 
-#### actual\_value
+**`actual_value`**
 
 ```ts
 actual_value: number;
@@ -700,7 +700,7 @@ actual_value: number;
 
 The result's actual value.
 
-#### absolute\_error\_percentage?
+**`absolute_error_percentage?`**
 
 ```ts
 absolute_error_percentage?: number;
@@ -709,7 +709,7 @@ absolute_error_percentage?: number;
 The size of the error as a percentage of the actual value, rounded to one
 decimal place. Absent when the request failed.
 
-#### error?
+**`error?`**
 
 ```ts
 error?: string;

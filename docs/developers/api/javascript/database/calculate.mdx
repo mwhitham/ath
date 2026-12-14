@@ -29,11 +29,11 @@ It matches `ath calculate`.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### options
+**`options`**
 
 [`CalculateOptions`](/developers/api/javascript/database/calculate#calculateoptions)
 
@@ -58,7 +58,7 @@ This function needs no database.
 
 ### Parameters
 
-#### calculation
+**`calculation`**
 
 [`CalculationResult`](/developers/api/javascript/database/calculate#calculationresult)
 
@@ -72,7 +72,7 @@ The options for [calculate](/developers/api/javascript/database/calculate#calcul
 
 ### Properties
 
-#### operation
+**`operation`**
 
 ```ts
 operation: CalculationOperation;
@@ -80,7 +80,7 @@ operation: CalculationOperation;
 
 The calculation to run, one of [CALCULATION\_OPERATIONS](/developers/api/javascript/database/calculate#calculation_operations).
 
-#### quantity
+**`quantity`**
 
 ```ts
 quantity: string;
@@ -88,7 +88,7 @@ quantity: string;
 
 The measurement quantity, provider metric, or summary type to read, such as `hrv_rmssd`.
 
-#### record\_kind?
+**`record_kind?`**
 
 ```ts
 record_kind?: CalculationRecordKind;
@@ -96,7 +96,7 @@ record_kind?: CalculationRecordKind;
 
 Which kind of record to read. Defaults to `measurement`.
 
-#### provider\_period\_type?
+**`provider_period_type?`**
 
 ```ts
 provider_period_type?: ProviderPeriodType;
@@ -106,7 +106,7 @@ The provider reporting period type to group by, such as `oura_sleep_day`.
 Required for `provider-period-summary`, and refused for every other
 operation.
 
-#### source\_id?
+**`source_id?`**
 
 ```ts
 source_id?: string;
@@ -115,7 +115,7 @@ source_id?: string;
 Read only this source, by its record ID. Required for `compare-sources`.
 Without it, every source that is not manual is read.
 
-#### compare\_source\_id?
+**`compare_source_id?`**
 
 ```ts
 compare_source_id?: string;
@@ -124,7 +124,7 @@ compare_source_id?: string;
 The second source, by its record ID. Required for `compare-sources`. For
 `correlation`, it is the source of `other_quantity`.
 
-#### other\_quantity?
+**`other_quantity?`**
 
 ```ts
 other_quantity?: string;
@@ -132,7 +132,7 @@ other_quantity?: string;
 
 The second quantity. Required for `correlation`.
 
-#### workout\_session\_id?
+**`workout_session_id?`**
 
 ```ts
 workout_session_id?: string;
@@ -140,7 +140,7 @@ workout_session_id?: string;
 
 The record ID of the workout session to read. Required for `workout-drift`.
 
-#### from?
+**`from?`**
 
 ```ts
 from?: string;
@@ -149,7 +149,7 @@ from?: string;
 The start of the window: a calendar day, `YYYY-MM-DD`, from its first
 moment, or an exact UTC instant. Absent means no start.
 
-#### to?
+**`to?`**
 
 ```ts
 to?: string;
@@ -158,7 +158,7 @@ to?: string;
 The end of the window: a calendar day, read to its last moment, or an
 exact UTC instant. Absent means no end.
 
-#### time\_zone?
+**`time_zone?`**
 
 ```ts
 time_zone?: string;
@@ -168,7 +168,7 @@ The IANA time zone name for calendar days, such as `Europe/London`.
 Defaults to the athlete profile's time zone. A calendar day with neither
 is refused.
 
-#### group?
+**`group?`**
 
 ```ts
 group?: CalculationGroup;
@@ -182,7 +182,7 @@ The result of [calculate](/developers/api/javascript/database/calculate#calculat
 
 ### Properties
 
-#### calculation\_version
+**`calculation_version`**
 
 ```ts
 calculation_version: "ath-runtime-v1" | "ath-runtime-v2";
@@ -191,7 +191,7 @@ calculation_version: "ath-runtime-v1" | "ath-runtime-v2";
 The version of the calculation rules that made the result. This package
 writes `ath-runtime-v2`, which adds result fields to `ath-runtime-v1`.
 
-#### operation
+**`operation`**
 
 ```ts
 operation: CalculationOperation;
@@ -199,7 +199,7 @@ operation: CalculationOperation;
 
 The calculation that ran.
 
-#### record\_kind
+**`record_kind`**
 
 ```ts
 record_kind: CalculationRecordKind;
@@ -207,7 +207,7 @@ record_kind: CalculationRecordKind;
 
 The kind of record read.
 
-#### provider\_period\_type?
+**`provider_period_type?`**
 
 ```ts
 provider_period_type?: ProviderPeriodType;
@@ -216,7 +216,7 @@ provider_period_type?: ProviderPeriodType;
 The provider reporting period type that `provider-period-summary` grouped
 by. Absent for every other operation.
 
-#### method
+**`method`**
 
 ```ts
 method: string;
@@ -224,7 +224,7 @@ method: string;
 
 The method in words, such as `count, minimum, maximum, mean, and sum per source`.
 
-#### quantity
+**`quantity`**
 
 ```ts
 quantity: string;
@@ -232,7 +232,7 @@ quantity: string;
 
 The measurement quantity, provider metric, or summary type read.
 
-#### unit
+**`unit`**
 
 ```ts
 unit: string;
@@ -240,7 +240,7 @@ unit: string;
 
 The standard unit of the values read, such as `ms` or `bpm`.
 
-#### range
+**`range`**
 
 ```ts
 range: object;
@@ -248,7 +248,7 @@ range: object;
 
 The window read, and the time zone used for calendar days.
 
-##### from?
+**`range.from?`**
 
 ```ts
 from?: string;
@@ -256,7 +256,7 @@ from?: string;
 
 The start of the window, included. Absent when the window has no start.
 
-##### to?
+**`range.to?`**
 
 ```ts
 to?: string;
@@ -264,7 +264,7 @@ to?: string;
 
 The end of the window, included. Absent when the window has no end.
 
-##### time\_zone?
+**`range.time_zone?`**
 
 ```ts
 time_zone?: string;
@@ -272,7 +272,7 @@ time_zone?: string;
 
 The IANA time zone name used for calendar days. Absent when none was used.
 
-#### sources
+**`sources`**
 
 ```ts
 sources: string[];
@@ -280,7 +280,7 @@ sources: string[];
 
 The record IDs of the sources the inputs came from, sorted.
 
-#### input
+**`input`**
 
 ```ts
 input: object;
@@ -288,7 +288,7 @@ input: object;
 
 How many records the calculation used, and which revisions.
 
-##### record\_count
+**`input.record_count`**
 
 ```ts
 record_count: number;
@@ -296,7 +296,7 @@ record_count: number;
 
 The number of records used.
 
-##### record\_references
+**`input.record_references`**
 
 ```ts
 record_references: object[];
@@ -304,7 +304,7 @@ record_references: object[];
 
 The exact record revisions used, in input order, at most 1,000.
 
-##### references\_truncated
+**`input.references_truncated`**
 
 ```ts
 references_truncated: boolean;
@@ -313,7 +313,7 @@ references_truncated: boolean;
 True when `record_references` stops at its 1,000 limit. The arithmetic
 still uses every input.
 
-#### exclusions
+**`exclusions`**
 
 ```ts
 exclusions: string[];
@@ -321,7 +321,7 @@ exclusions: string[];
 
 What the calculation left out, in words, such as `manual sources excluded`.
 
-#### result
+**`result`**
 
 ```ts
 result: unknown;

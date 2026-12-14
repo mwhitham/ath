@@ -27,11 +27,11 @@ left out unless `include_manual` is true. Results are sorted by
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### query?
+**`query?`**
 
 [`MeasurementQuery`](/developers/api/javascript/database/query#measurementquery) = `{}`
 
@@ -54,11 +54,11 @@ newest first. This function only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### query
+**`query`**
 
 [`SeriesQuery`](/developers/api/javascript/database/query#seriesquery)
 
@@ -80,11 +80,11 @@ true. This function only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### query?
+**`query?`**
 
 [`SessionQuery`](/developers/api/javascript/database/query#sessionquery) = `{}`
 
@@ -110,11 +110,11 @@ only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### query
+**`query`**
 
 [`AsOfQuery`](/developers/api/javascript/database/query#asofquery)
 
@@ -143,15 +143,15 @@ It matches `ath series`, and it only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### quantity
+**`quantity`**
 
 [`SeriesQuantity`](/developers/api/javascript/schema/profile-sources-measurements#seriesquantity)
 
-#### options?
+**`options?`**
 
 [`SeriesViewOptions`](/developers/api/javascript/database/query#seriesviewoptions) = `{}`
 
@@ -176,7 +176,7 @@ This function needs no database.
 
 ### Parameters
 
-#### view
+**`view`**
 
 [`SeriesView`](/developers/api/javascript/database/query#seriesview)
 
@@ -200,11 +200,11 @@ true. This function only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### options
+**`options`**
 
 [`SeriesViewOptions`](/developers/api/javascript/database/query#seriesviewoptions)
 
@@ -239,15 +239,15 @@ reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### value
+**`value`**
 
 `string` \| `undefined`
 
-#### explicitTimeZone?
+**`explicitTimeZone?`**
 
 `string`
 
@@ -276,11 +276,11 @@ This function needs no database.
 
 ### Parameters
 
-#### timestamp
+**`timestamp`**
 
 `string`
 
-#### timeZone
+**`timeZone`**
 
 `string`
 
@@ -308,7 +308,7 @@ A time window. Both ends are exact UTC instants, such as
 
 ### Properties
 
-#### from?
+**`from?`**
 
 ```ts
 from?: string;
@@ -316,7 +316,7 @@ from?: string;
 
 The first instant. Absent for no lower bound.
 
-#### to?
+**`to?`**
 
 ```ts
 to?: string;
@@ -336,7 +336,7 @@ The options for [queryMeasurements](/developers/api/javascript/database/query#qu
 
 ### Properties
 
-#### quantity?
+**`quantity?`**
 
 ```ts
 quantity?: PointMeasurementType;
@@ -344,7 +344,7 @@ quantity?: PointMeasurementType;
 
 Read only this point-measurement quantity, such as `hrv_rmssd`.
 
-#### source\_id?
+**`source_id?`**
 
 ```ts
 source_id?: string;
@@ -352,7 +352,7 @@ source_id?: string;
 
 Read only this source, by its record ID.
 
-#### include\_manual?
+**`include_manual?`**
 
 ```ts
 include_manual?: boolean;
@@ -361,7 +361,7 @@ include_manual?: boolean;
 Include measurements from manual sources. False by default, so a value
 typed by hand never joins device data.
 
-#### limit?
+**`limit?`**
 
 ```ts
 limit?: number;
@@ -369,7 +369,7 @@ limit?: number;
 
 The most records to return: 10,000 by default, and 100,000 at most.
 
-#### from?
+**`from?`**
 
 ```ts
 from?: string;
@@ -381,7 +381,7 @@ The first instant. Absent for no lower bound.
 
 [`TimeRange`](/developers/api/javascript/database/query#timerange).[`from`](/developers/api/javascript/database/query#timerange)
 
-#### to?
+**`to?`**
 
 ```ts
 to?: string;
@@ -405,7 +405,7 @@ The options for [querySeries](/developers/api/javascript/database/query#queryser
 
 ### Properties
 
-#### quantity
+**`quantity`**
 
 ```ts
 quantity: SeriesQuantity;
@@ -413,7 +413,7 @@ quantity: SeriesQuantity;
 
 The sample quantity to read, such as `heart_rate`.
 
-#### source\_id?
+**`source_id?`**
 
 ```ts
 source_id?: string;
@@ -421,7 +421,7 @@ source_id?: string;
 
 Read only this source, by its record ID.
 
-#### include\_manual?
+**`include_manual?`**
 
 ```ts
 include_manual?: boolean;
@@ -429,7 +429,7 @@ include_manual?: boolean;
 
 Include samples from manual sources. False by default.
 
-#### limit?
+**`limit?`**
 
 ```ts
 limit?: number;
@@ -437,7 +437,7 @@ limit?: number;
 
 The most samples to return: 10,000 by default, and 100,000 at most.
 
-#### order?
+**`order?`**
 
 ```ts
 order?: "ascending" | "descending";
@@ -445,7 +445,7 @@ order?: "ascending" | "descending";
 
 `ascending`, the oldest first, by default. `descending` returns the newest first.
 
-#### from?
+**`from?`**
 
 ```ts
 from?: string;
@@ -457,7 +457,7 @@ The first instant. Absent for no lower bound.
 
 [`TimeRange`](/developers/api/javascript/database/query#timerange).[`from`](/developers/api/javascript/database/query#timerange)
 
-#### to?
+**`to?`**
 
 ```ts
 to?: string;
@@ -481,7 +481,7 @@ The options for [querySessions](/developers/api/javascript/database/query#querys
 
 ### Properties
 
-#### session\_type?
+**`session_type?`**
 
 ```ts
 session_type?: "sleep_session" | "workout_session";
@@ -489,7 +489,7 @@ session_type?: "sleep_session" | "workout_session";
 
 Read only `sleep_session` or only `workout_session` records. Both by default.
 
-#### source\_id?
+**`source_id?`**
 
 ```ts
 source_id?: string;
@@ -497,7 +497,7 @@ source_id?: string;
 
 Read only this source, by its record ID.
 
-#### include\_manual?
+**`include_manual?`**
 
 ```ts
 include_manual?: boolean;
@@ -505,7 +505,7 @@ include_manual?: boolean;
 
 Include sessions from manual sources. False by default.
 
-#### limit?
+**`limit?`**
 
 ```ts
 limit?: number;
@@ -513,7 +513,7 @@ limit?: number;
 
 The most sessions to return in total: 10,000 by default, and 100,000 at most.
 
-#### from?
+**`from?`**
 
 ```ts
 from?: string;
@@ -525,7 +525,7 @@ The first instant. Absent for no lower bound.
 
 [`TimeRange`](/developers/api/javascript/database/query#timerange).[`from`](/developers/api/javascript/database/query#timerange)
 
-#### to?
+**`to?`**
 
 ```ts
 to?: string;
@@ -543,7 +543,7 @@ The options for [queryRecordsAsOf](/developers/api/javascript/database/query#que
 
 ### Properties
 
-#### as\_of
+**`as_of`**
 
 ```ts
 as_of: string;
@@ -552,7 +552,7 @@ as_of: string;
 The cut-off, an exact UTC instant such as `2026-01-02T03:04:05.678Z`.
 Each record appears as the database knew it at this time.
 
-#### record\_type?
+**`record_type?`**
 
 ```ts
 record_type?: RecordTypeT;
@@ -560,7 +560,7 @@ record_type?: RecordTypeT;
 
 Read only records of this type. Do not combine it with `record_types`.
 
-#### record\_types?
+**`record_types?`**
 
 ```ts
 record_types?: readonly RecordTypeT[];
@@ -569,7 +569,7 @@ record_types?: readonly RecordTypeT[];
 Read only records of these types. The list must not be empty. Do not
 combine it with `record_type`.
 
-#### limit?
+**`limit?`**
 
 ```ts
 limit?: number;
@@ -583,7 +583,7 @@ The options for [readSeriesView](/developers/api/javascript/database/query#reads
 
 ### Properties
 
-#### from?
+**`from?`**
 
 ```ts
 from?: string;
@@ -591,7 +591,7 @@ from?: string;
 
 The first calendar day, `YYYY-MM-DD`, or the first UTC instant. Absent for no lower bound.
 
-#### to?
+**`to?`**
 
 ```ts
 to?: string;
@@ -600,7 +600,7 @@ to?: string;
 The last calendar day, or the last UTC instant. A day counts to its end.
 Absent for no upper bound.
 
-#### source\_id?
+**`source_id?`**
 
 ```ts
 source_id?: string;
@@ -608,7 +608,7 @@ source_id?: string;
 
 Read only this source, by its record ID.
 
-#### time\_zone?
+**`time_zone?`**
 
 ```ts
 time_zone?: string;
@@ -618,7 +618,7 @@ The time zone for calendar days: an IANA name such as `America/Chicago`,
 or a fixed UTC offset such as `+05:30`. Defaults to the athlete profile's
 time zone.
 
-#### raw?
+**`raw?`**
 
 ```ts
 raw?: boolean;
@@ -626,7 +626,7 @@ raw?: boolean;
 
 Return the samples instead of day rows.
 
-#### limit?
+**`limit?`**
 
 ```ts
 limit?: number;
@@ -640,7 +640,7 @@ A sample series read by [readSeriesView](/developers/api/javascript/database/que
 
 ### Properties
 
-#### quantity
+**`quantity`**
 
 ```ts
 quantity: SeriesQuantity;
@@ -648,7 +648,7 @@ quantity: SeriesQuantity;
 
 The sample quantity.
 
-#### unit
+**`unit`**
 
 ```ts
 unit: string;
@@ -656,7 +656,7 @@ unit: string;
 
 The standard unit of the samples.
 
-#### time\_zone?
+**`time_zone?`**
 
 ```ts
 time_zone?: string;
@@ -664,7 +664,7 @@ time_zone?: string;
 
 The time zone used for calendar days.
 
-#### from?
+**`from?`**
 
 ```ts
 from?: string;
@@ -672,7 +672,7 @@ from?: string;
 
 The start of the window, as a UTC instant. Absent when the window has no start.
 
-#### to?
+**`to?`**
 
 ```ts
 to?: string;
@@ -680,7 +680,7 @@ to?: string;
 
 The end of the window, as a UTC instant. Absent when the window has no end.
 
-#### source\_id?
+**`source_id?`**
 
 ```ts
 source_id?: string;
@@ -688,7 +688,7 @@ source_id?: string;
 
 The source read, when the options named one.
 
-#### truncated
+**`truncated`**
 
 ```ts
 truncated: boolean;
@@ -696,7 +696,7 @@ truncated: boolean;
 
 True when the read stopped at the limit, so later samples are missing.
 
-#### samples?
+**`samples?`**
 
 ```ts
 samples?: CurrentRecordT[];
@@ -704,7 +704,7 @@ samples?: CurrentRecordT[];
 
 The samples, when `raw` was true.
 
-#### days?
+**`days?`**
 
 ```ts
 days?: SeriesDay[];
@@ -718,7 +718,7 @@ One calendar day of one source, in a series view.
 
 ### Properties
 
-#### date
+**`date`**
 
 ```ts
 date: string;
@@ -726,7 +726,7 @@ date: string;
 
 The calendar day, `YYYY-MM-DD`, in the view's time zone.
 
-#### source\_id
+**`source_id`**
 
 ```ts
 source_id: string;
@@ -734,7 +734,7 @@ source_id: string;
 
 The record ID of the source.
 
-#### sample\_count
+**`sample_count`**
 
 ```ts
 sample_count: number;
@@ -742,7 +742,7 @@ sample_count: number;
 
 The number of samples on this day.
 
-#### minimum
+**`minimum`**
 
 ```ts
 minimum: number;
@@ -750,7 +750,7 @@ minimum: number;
 
 The lowest sample value.
 
-#### maximum
+**`maximum`**
 
 ```ts
 maximum: number;
@@ -758,7 +758,7 @@ maximum: number;
 
 The highest sample value.
 
-#### mean
+**`mean`**
 
 ```ts
 mean: number;
@@ -766,7 +766,7 @@ mean: number;
 
 The mean sample value, rounded to one decimal place.
 
-#### first\_at
+**`first_at`**
 
 ```ts
 first_at: string;
@@ -774,7 +774,7 @@ first_at: string;
 
 The time of the day's first sample.
 
-#### last\_at
+**`last_at`**
 
 ```ts
 last_at: string;

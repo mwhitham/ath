@@ -93,20 +93,20 @@ record.
 
 #### Parameters
 
-#### request?
+**`request?`**
 
 The name shown for the record, and the invitation code.
 Both are optional.
 
-#### display_name?
+**`display_name?`**
 
 `string`
 
-#### invitation?
+**`invitation?`**
 
 `string`
 
-#### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -147,7 +147,7 @@ through a main app also gets `database_revision` and
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
@@ -175,17 +175,17 @@ The owner calls it through a main app. A record that is not empty gets
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
-#### zip
+**`zip`**
 
 `Uint8Array`
 
 The files `ath export` writes, zipped with the files at the root.
 
-#### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -208,7 +208,7 @@ The owner calls it through a main app. The result also carries
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
@@ -231,11 +231,11 @@ no longer reaches gets `stale`. Download the complete package instead.
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
-#### since
+**`since`**
 
 `number`
 
@@ -259,11 +259,11 @@ the same package again changes nothing, so this method sends no
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
-#### zip
+**`zip`**
 
 `Uint8Array`
 
@@ -285,11 +285,11 @@ it through a main app. A `since` beyond the current revision gets `stale`.
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
-#### since
+**`since`**
 
 `number`
 
@@ -316,15 +316,15 @@ within 24 hours. The owner calls it through a main app.
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
-#### records
+**`records`**
 
 [`HostStagedRecord`](/developers/api/javascript/host/athletes-and-records#hoststagedrecord)[]
 
-#### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -345,11 +345,11 @@ owner calls it through a main app.
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
-#### writeId
+**`writeId`**
 
 `string`
 
@@ -378,29 +378,29 @@ Sending the same piece again changes nothing, so this method sends no
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
-#### writeId
+**`writeId`**
 
 `string`
 
-#### recordIndex
+**`recordIndex`**
 
 `number`
 
 The recording's position in the staged write's
 `records`, counted from 0.
 
-#### piece
+**`piece`**
 
 `number`
 
 The piece number, from 0 to the recording's `piece_count`
 minus 1. Pieces join in number order.
 
-#### readings
+**`readings`**
 
 [`HostReadingsPiece`](/developers/api/javascript/host/athletes-and-records#hostreadingspiece)
 
@@ -427,15 +427,15 @@ gone. The owner calls it through a main app.
 
 #### Parameters
 
-#### athleteId
+**`athleteId`**
 
 `string`
 
-#### writeId
+**`writeId`**
 
 `string`
 
-#### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 

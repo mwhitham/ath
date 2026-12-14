@@ -25,11 +25,11 @@ function only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### recordId
+**`recordId`**
 
 `string`
 
@@ -56,11 +56,11 @@ left out unless `include_deleted` is true. This function only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### options?
+**`options?`**
 
 [`ListRecordOptions`](/developers/api/javascript/database/read-records#listrecordoptions) = `{}`
 
@@ -81,11 +81,11 @@ ID.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### recordId
+**`recordId`**
 
 `string`
 
@@ -107,11 +107,11 @@ function only reads.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### recordId
+**`recordId`**
 
 `string`
 
@@ -131,25 +131,25 @@ This function needs no database.
 
 ### Parameters
 
-#### record
+**`record`**
 
 [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)
 
-#### options?
+**`options?`**
 
 `revision` is the revision to show. `history` and `links`
 add the record's revisions and links, from [readRecordRevisions](/developers/api/javascript/database/read-records#readrecordrevisions) and
 [readRecordLinks](/developers/api/javascript/database/read-records#readrecordlinks).
 
-##### revision?
+**`options?.revision?`**
 
 [`RecordRevisionT`](/developers/api/javascript/schema/revisions#recordrevisiont)
 
-##### history?
+**`options?.history?`**
 
 readonly [`RecordRevisionT`](/developers/api/javascript/schema/revisions#recordrevisiont)[]
 
-##### links?
+**`options?.links?`**
 
 readonly [`RecordLink`](/developers/api/javascript/database/read-records#recordlink)[]
 
@@ -169,7 +169,7 @@ This function needs no database.
 
 ### Parameters
 
-#### records
+**`records`**
 
 readonly [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[]
 
@@ -183,7 +183,7 @@ The options for [listRecords](/developers/api/javascript/database/read-records#l
 
 ### Properties
 
-#### record\_type?
+**`record_type?`**
 
 ```ts
 record_type?: RecordTypeT;
@@ -191,7 +191,7 @@ record_type?: RecordTypeT;
 
 List only records of this type.
 
-#### include\_deleted?
+**`include_deleted?`**
 
 ```ts
 include_deleted?: boolean;
@@ -199,7 +199,7 @@ include_deleted?: boolean;
 
 Include deleted records. False by default.
 
-#### limit?
+**`limit?`**
 
 ```ts
 limit?: number;
@@ -213,7 +213,7 @@ One link into or out of a record, from [readRecordLinks](/developers/api/javascr
 
 ### Properties
 
-#### direction
+**`direction`**
 
 ```ts
 direction: "outgoing" | "incoming";
@@ -221,7 +221,7 @@ direction: "outgoing" | "incoming";
 
 `outgoing` when this record names the other record. `incoming` when the other record names this one.
 
-#### relation
+**`relation`**
 
 ```ts
 relation: string;
@@ -229,7 +229,7 @@ relation: string;
 
 What the link means, such as `source`.
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string;
@@ -237,7 +237,7 @@ record_id: string;
 
 The other record's ID.
 
-#### revision?
+**`revision?`**
 
 ```ts
 revision?: number;

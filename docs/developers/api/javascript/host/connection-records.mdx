@@ -25,17 +25,17 @@ host's page size, and there is no next page. To read every record, use
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### options?
+**`options?`**
 
-### record_type?
+**`record_type?`**
 
 [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet)
 
-### limit?
+**`limit?`**
 
 `number`
 
@@ -60,11 +60,11 @@ The owner calls it through a main app.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordId
+**`recordId`**
 
 `string`
 
@@ -96,15 +96,15 @@ athlete report or a nutrition entry can have attachments.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### record
+**`record`**
 
 [`HostNewRecord`](/developers/api/javascript/host/athletes-and-records#hostnewrecord)
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -131,25 +131,25 @@ version so they can review it.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordId
+**`recordId`**
 
 `string`
 
-### correction
+**`correction`**
 
-### expected_revision
+**`expected_revision`**
 
 `number`
 
-### data
+**`data`**
 
 `Record`\<`string`, `unknown`\>
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -175,21 +175,21 @@ record's current revision, the host answers `stale`.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordId
+**`recordId`**
 
 `string`
 
-### deletion
+**`deletion`**
 
-### expected_revision
+**`expected_revision`**
 
 `number`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -219,28 +219,28 @@ same `Idempotency-Key` fails, because the record is gone.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### recordId
+**`recordId`**
 
 `string`
 
-### erasure
+**`erasure`**
 
 `reason_code` is `athlete_request`, `legal_requirement`,
 `recorded_in_error`, or `other`.
 
-### expected_revision
+**`expected_revision`**
 
 `number`
 
-### reason_code
+**`reason_code`**
 
 `string`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -268,15 +268,15 @@ gets `refused`. The owner calls it through a main app.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### bytes
+**`bytes`**
 
 `Uint8Array`
 
-### options?
+**`options?`**
 
 [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
@@ -296,11 +296,11 @@ The owner calls it through a main app.
 
 ### Parameters
 
-### athleteId
+**`athleteId`**
 
 `string`
 
-### attachmentRecordId
+**`attachmentRecordId`**
 
 `string`
 

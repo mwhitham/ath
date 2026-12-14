@@ -19,7 +19,7 @@ An app the athlete has used with one record.
 
 ### Properties
 
-#### client\_id
+**`client_id`**
 
 ```ts
 client_id: string;
@@ -27,7 +27,7 @@ client_id: string;
 
 The app's client ID at the host's sign-in.
 
-#### state
+**`state`**
 
 ```ts
 state: "connected" | "disconnected";
@@ -35,7 +35,7 @@ state: "connected" | "disconnected";
 
 Whether the app may still use the record.
 
-#### connected\_at
+**`connected_at`**
 
 ```ts
 connected_at: string;
@@ -43,7 +43,7 @@ connected_at: string;
 
 When the app connected to the record, as a UTC time.
 
-#### last\_used\_at
+**`last_used_at`**
 
 ```ts
 last_used_at: string;
@@ -51,7 +51,7 @@ last_used_at: string;
 
 When the app last used the record. The host updates it at most once an hour.
 
-#### disconnected\_at
+**`disconnected_at`**
 
 ```ts
 disconnected_at: string | null;
@@ -59,7 +59,7 @@ disconnected_at: string | null;
 
 When the athlete disconnected the app, or `null`.
 
-#### this\_app
+**`this_app`**
 
 ```ts
 this_app: boolean;
@@ -67,7 +67,7 @@ this_app: boolean;
 
 True for the app the request came from.
 
-#### main?
+**`main?`**
 
 ```ts
 main?: boolean;
@@ -75,7 +75,7 @@ main?: boolean;
 
 True for a main app, which has the whole record.
 
-#### access?
+**`access?`**
 
 ```ts
 access?: HostCategoryPermission[];
@@ -83,7 +83,7 @@ access?: HostCategoryPermission[];
 
 What the athlete approved for an app that is not a main app.
 
-#### requested?
+**`requested?`**
 
 ```ts
 requested?: HostCategoryPermission[];
@@ -91,7 +91,7 @@ requested?: HostCategoryPermission[];
 
 What the app asked for with `requestAppAccess`.
 
-#### requested\_at?
+**`requested_at?`**
 
 ```ts
 requested_at?: string;
@@ -99,7 +99,7 @@ requested_at?: string;
 
 When the app asked, as a UTC time.
 
-#### approved\_at?
+**`approved_at?`**
 
 ```ts
 approved_at?: string;
@@ -113,7 +113,7 @@ The yearly access review: who can see what, and when the review is due.
 
 ### Properties
 
-#### due\_at
+**`due_at`**
 
 ```ts
 due_at: string;
@@ -121,7 +121,7 @@ due_at: string;
 
 When the review is due, as a UTC time.
 
-#### reviewed\_at
+**`reviewed_at`**
 
 ```ts
 reviewed_at: string | null;
@@ -129,7 +129,7 @@ reviewed_at: string | null;
 
 When the athlete last completed the review, or `null`.
 
-#### grants
+**`grants`**
 
 ```ts
 grants: HostGrant[];
@@ -137,7 +137,7 @@ grants: HostGrant[];
 
 The active grants for coaches and services.
 
-#### apps
+**`apps`**
 
 ```ts
 apps: HostApp[];
@@ -152,7 +152,7 @@ The host keeps only counts, never what was read.
 
 ### Properties
 
-#### entries
+**`entries`**
 
 ```ts
 entries: object[];
@@ -160,43 +160,43 @@ entries: object[];
 
 One entry for each recipient, app, category, and day, newest day first.
 
-##### recipient\_kind
+**`entries.recipient_kind`**
 
 ```ts
 recipient_kind: string;
 ```
 
-##### recipient\_id
+**`entries.recipient_id`**
 
 ```ts
 recipient_id: string;
 ```
 
-##### client\_id
+**`entries.client_id`**
 
 ```ts
 client_id: string;
 ```
 
-##### category
+**`entries.category`**
 
 ```ts
 category: string;
 ```
 
-##### day
+**`entries.day`**
 
 ```ts
 day: string;
 ```
 
-##### reads
+**`entries.reads`**
 
 ```ts
 reads: number;
 ```
 
-##### last\_read\_at
+**`entries.last_read_at`**
 
 ```ts
 last_read_at: string;
@@ -208,7 +208,7 @@ Something the owner is told about the record.
 
 ### Properties
 
-#### notice\_id
+**`notice_id`**
 
 ```ts
 notice_id: string;
@@ -216,7 +216,7 @@ notice_id: string;
 
 The notice's ID.
 
-#### kind
+**`kind`**
 
 ```ts
 kind: string;
@@ -224,7 +224,7 @@ kind: string;
 
 `coach_changed`, `coach_withdrew`, or `guardian_control_passed`.
 
-#### actor
+**`actor`**
 
 ```ts
 actor: string;
@@ -232,7 +232,7 @@ actor: string;
 
 Who acted: the coach's name, or `host`.
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string | null;
@@ -240,7 +240,7 @@ record_id: string | null;
 
 The record the notice is about, or `null`.
 
-#### revision
+**`revision`**
 
 ```ts
 revision: number | null;
@@ -248,7 +248,7 @@ revision: number | null;
 
 The record's revision the notice is about, or `null`.
 
-#### detail
+**`detail`**
 
 ```ts
 detail: string;
@@ -256,7 +256,7 @@ detail: string;
 
 The notice in words, ready to show to the athlete.
 
-#### created\_at
+**`created_at`**
 
 ```ts
 created_at: string;
@@ -270,7 +270,7 @@ A guardian of a record.
 
 ### Properties
 
-#### athlete\_id
+**`athlete_id`**
 
 ```ts
 athlete_id: string;
@@ -278,7 +278,7 @@ athlete_id: string;
 
 The athlete ID of the record.
 
-#### guardian\_principal\_id
+**`guardian_principal_id`**
 
 ```ts
 guardian_principal_id: string;
@@ -286,7 +286,7 @@ guardian_principal_id: string;
 
 The guardian's ID at the host.
 
-#### control\_passes\_on
+**`control_passes_on`**
 
 ```ts
 control_passes_on: string;
@@ -294,7 +294,7 @@ control_passes_on: string;
 
 The day control passes to the athlete, as `YYYY-MM-DD`.
 
-#### created\_at
+**`created_at`**
 
 ```ts
 created_at: string;
@@ -302,7 +302,7 @@ created_at: string;
 
 When the guardian accepted, as a UTC time.
 
-#### ended\_at
+**`ended_at`**
 
 ```ts
 ended_at: string | null;

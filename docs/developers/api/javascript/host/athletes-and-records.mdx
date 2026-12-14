@@ -19,7 +19,7 @@ What a host offers, from the `capabilities` method of [HostConnection](/develope
 
 ### Properties
 
-#### api\_version
+**`api_version`**
 
 ```ts
 api_version: number;
@@ -27,7 +27,7 @@ api_version: number;
 
 The host API version, `1`.
 
-#### athleticstandard\_version
+**`athleticstandard_version`**
 
 ```ts
 athleticstandard_version: string;
@@ -35,7 +35,7 @@ athleticstandard_version: string;
 
 The record format version the host writes, such as `3.2.0`.
 
-#### storage
+**`storage`**
 
 ```ts
 storage: "directory" | "libsql";
@@ -44,7 +44,7 @@ storage: "directory" | "libsql";
 How the host stores records: `directory` for SQLite files, or `libsql` for
 libSQL databases.
 
-#### permissions
+**`permissions`**
 
 ```ts
 permissions: HostPermission[];
@@ -52,7 +52,7 @@ permissions: HostPermission[];
 
 The seven permission names from format version 3.0.0, which the host still accepts.
 
-#### operator\_disclosure
+**`operator_disclosure`**
 
 ```ts
 operator_disclosure: string;
@@ -61,7 +61,7 @@ operator_disclosure: string;
 Who runs the host and its storage, in the operator's words. Show it
 to the person before they connect.
 
-#### open\_enrollment
+**`open_enrollment`**
 
 ```ts
 open_enrollment: boolean;
@@ -70,7 +70,7 @@ open_enrollment: boolean;
 True when any signed-in person may create a record. When false, creating a
 record needs an invitation code from the host's operator.
 
-#### categories?
+**`categories?`**
 
 ```ts
 categories?: string[];
@@ -78,7 +78,7 @@ categories?: string[];
 
 Every data category. Hosts from version 3.2.0 send it.
 
-#### guardian\_age?
+**`guardian_age?`**
 
 ```ts
 guardian_age?: number;
@@ -93,7 +93,7 @@ Who the access token belongs to, from the `me` method of [HostConnection](/devel
 
 ### Properties
 
-#### principal\_id
+**`principal_id`**
 
 ```ts
 principal_id: string;
@@ -101,7 +101,7 @@ principal_id: string;
 
 The signed-in person's ID at the host.
 
-#### client\_id
+**`client_id`**
 
 ```ts
 client_id: string;
@@ -109,7 +109,7 @@ client_id: string;
 
 The app the token was issued to. Grants name this app.
 
-#### coach\_id
+**`coach_id`**
 
 ```ts
 coach_id: string;
@@ -117,7 +117,7 @@ coach_id: string;
 
 The ID the host writes into this person's coach notes as the author.
 
-#### athletes
+**`athletes`**
 
 ```ts
 athletes: string[];
@@ -132,7 +132,7 @@ One record the signed-in person owns.
 
 ### Properties
 
-#### athlete\_id
+**`athlete_id`**
 
 ```ts
 athlete_id: string;
@@ -140,7 +140,7 @@ athlete_id: string;
 
 The record's athlete ID: `ath_` and 32 lowercase hexadecimal digits.
 
-#### display\_name
+**`display_name`**
 
 ```ts
 display_name: string | null;
@@ -148,7 +148,7 @@ display_name: string | null;
 
 The name shown for the record, or `null` when it has none.
 
-#### state
+**`state`**
 
 ```ts
 state: string;
@@ -164,7 +164,7 @@ One record's state and the caller's role in it.
 
 ### Properties
 
-#### athlete\_id
+**`athlete_id`**
 
 ```ts
 athlete_id: string;
@@ -172,7 +172,7 @@ athlete_id: string;
 
 The record's athlete ID.
 
-#### role
+**`role`**
 
 ```ts
 role: "owner" | "app" | "coach" | "service" | "guardian";
@@ -181,7 +181,7 @@ role: "owner" | "app" | "coach" | "service" | "guardian";
 The caller's role. `owner` is the athlete through a main app. `app` is the
 athlete through another app.
 
-#### state
+**`state`**
 
 ```ts
 state: string;
@@ -189,7 +189,7 @@ state: string;
 
 `active`, `frozen` while the record moves away, or `staged` while it arrives.
 
-#### operator\_disclosure
+**`operator_disclosure`**
 
 ```ts
 operator_disclosure: string;
@@ -197,7 +197,7 @@ operator_disclosure: string;
 
 Who runs the host and its storage, in the operator's words.
 
-#### database\_revision?
+**`database_revision?`**
 
 ```ts
 database_revision?: number;
@@ -205,7 +205,7 @@ database_revision?: number;
 
 The record's current database revision. Only the owner through a main app gets it.
 
-#### access\_review\_due\_at?
+**`access_review_due_at?`**
 
 ```ts
 access_review_due_at?: string;
@@ -220,7 +220,7 @@ A record that the `createAthlete` method of [HostConnection](/developers/api/jav
 
 ### Properties
 
-#### athlete\_id
+**`athlete_id`**
 
 ```ts
 athlete_id: string;
@@ -228,7 +228,7 @@ athlete_id: string;
 
 The new record's athlete ID.
 
-#### database\_revision
+**`database_revision`**
 
 ```ts
 database_revision: number;
@@ -236,7 +236,7 @@ database_revision: number;
 
 The new record's database revision.
 
-#### operator\_disclosure
+**`operator_disclosure`**
 
 ```ts
 operator_disclosure: string;
@@ -250,7 +250,7 @@ A package downloaded from the host.
 
 ### Properties
 
-#### bytes
+**`bytes`**
 
 ```ts
 bytes: Uint8Array;
@@ -258,7 +258,7 @@ bytes: Uint8Array;
 
 The package as a zip.
 
-#### manifestDigest
+**`manifestDigest`**
 
 ```ts
 manifestDigest: string;
@@ -273,7 +273,7 @@ One entry in a record's change log.
 
 ### Properties
 
-#### database\_revision
+**`database_revision`**
 
 ```ts
 database_revision: number;
@@ -281,7 +281,7 @@ database_revision: number;
 
 The database revision this change made.
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string;
@@ -289,7 +289,7 @@ record_id: string;
 
 The ID of the record that changed.
 
-#### record\_revision
+**`record_revision`**
 
 ```ts
 record_revision: number | null;
@@ -297,7 +297,7 @@ record_revision: number | null;
 
 The record's revision after the change. An erasure has `0`.
 
-#### kind
+**`kind`**
 
 ```ts
 kind: string;
@@ -311,7 +311,7 @@ The record changes after a database revision, in order.
 
 ### Properties
 
-#### from
+**`from`**
 
 ```ts
 from: number;
@@ -319,7 +319,7 @@ from: number;
 
 The database revision the list starts after: the `since` you sent.
 
-#### to
+**`to`**
 
 ```ts
 to: number;
@@ -327,7 +327,7 @@ to: number;
 
 The latest database revision in the list. Send it as the next `since`.
 
-#### complete
+**`complete`**
 
 ```ts
 complete: boolean;
@@ -336,7 +336,7 @@ complete: boolean;
 False when the log no longer reaches back to `from`. Download the complete
 package with `exportPackage` instead.
 
-#### changes
+**`changes`**
 
 ```ts
 changes: HostChange[];
@@ -350,7 +350,7 @@ What a merge did, from the `mergeChanges` method of [HostConnection](/developers
 
 ### Properties
 
-#### from\_revision
+**`from_revision`**
 
 ```ts
 from_revision: number;
@@ -359,7 +359,7 @@ from_revision: number;
 The database revision before the merge. When it is the revision your copy
 last received, nothing else changed on the host in between.
 
-#### database\_revision
+**`database_revision`**
 
 ```ts
 database_revision: number;
@@ -367,7 +367,7 @@ database_revision: number;
 
 The database revision after the merge. Use it as the next `since`.
 
-#### added
+**`added`**
 
 ```ts
 added: number;
@@ -375,7 +375,7 @@ added: number;
 
 How many records the merge added.
 
-#### changed
+**`changed`**
 
 ```ts
 changed: number;
@@ -383,7 +383,7 @@ changed: number;
 
 How many records got new revisions.
 
-#### deleted
+**`deleted`**
 
 ```ts
 deleted: string[];
@@ -391,7 +391,7 @@ deleted: string[];
 
 The IDs of the records the merge deleted.
 
-#### erased
+**`erased`**
 
 ```ts
 erased: string[];
@@ -405,7 +405,7 @@ A record for the `createRecord` method of [HostConnection](/developers/api/javas
 
 ### Properties
 
-#### record\_type
+**`record_type`**
 
 ```ts
 record_type: RecordTypeT;
@@ -413,7 +413,7 @@ record_type: RecordTypeT;
 
 The record type, such as `workout_session`.
 
-#### data
+**`data`**
 
 ```ts
 data: Record<string, unknown>;
@@ -421,7 +421,7 @@ data: Record<string, unknown>;
 
 The record's data, in the shape the package schema gives for `record_type`.
 
-#### record\_id?
+**`record_id?`**
 
 ```ts
 record_id?: string;
@@ -429,7 +429,7 @@ record_id?: string;
 
 The ID for the new record. Leave it out and the host makes one.
 
-#### attachments?
+**`attachments?`**
 
 ```ts
 attachments?: string[];
@@ -444,7 +444,7 @@ A file the host holds until a new record names it.
 
 ### Properties
 
-#### upload\_id
+**`upload_id`**
 
 ```ts
 upload_id: string;
@@ -452,7 +452,7 @@ upload_id: string;
 
 Name this in the `attachments` of `createRecord` within one hour.
 
-#### byte\_count
+**`byte_count`**
 
 ```ts
 byte_count: number;
@@ -460,7 +460,7 @@ byte_count: number;
 
 The file's size in bytes.
 
-#### sha256
+**`sha256`**
 
 ```ts
 sha256: string;
@@ -468,7 +468,7 @@ sha256: string;
 
 The file's SHA-256 digest as 64 lowercase hexadecimal digits.
 
-#### media\_type
+**`media_type`**
 
 ```ts
 media_type: string;
@@ -482,7 +482,7 @@ An attachment's file, downloaded from the host.
 
 ### Properties
 
-#### bytes
+**`bytes`**
 
 ```ts
 bytes: Uint8Array;
@@ -490,7 +490,7 @@ bytes: Uint8Array;
 
 The file's bytes.
 
-#### mediaType
+**`mediaType`**
 
 ```ts
 mediaType: string | null;
@@ -504,7 +504,7 @@ One record of a staged write.
 
 ### Properties
 
-#### record\_type
+**`record_type`**
 
 ```ts
 record_type: RecordTypeT;
@@ -512,7 +512,7 @@ record_type: RecordTypeT;
 
 The record type, such as `device_recording`.
 
-#### data
+**`data`**
 
 ```ts
 data: Record<string, unknown>;
@@ -521,7 +521,7 @@ data: Record<string, unknown>;
 The record's data. A device recording gives `reading_count` `0` and an
 empty `blocks` list, because its readings follow in pieces.
 
-#### record\_id?
+**`record_id?`**
 
 ```ts
 record_id?: string;
@@ -529,7 +529,7 @@ record_id?: string;
 
 The ID for the new record. Leave it out and the host makes one.
 
-#### piece\_count?
+**`piece_count?`**
 
 ```ts
 piece_count?: number;
@@ -544,7 +544,7 @@ A staged write and the pieces it has received. Nothing in it is in the record un
 
 ### Properties
 
-#### write\_id
+**`write_id`**
 
 ```ts
 write_id: string;
@@ -552,7 +552,7 @@ write_id: string;
 
 The staged write's ID.
 
-#### record\_count
+**`record_count`**
 
 ```ts
 record_count: number;
@@ -560,7 +560,7 @@ record_count: number;
 
 How many records the staged write holds.
 
-#### pieces
+**`pieces`**
 
 ```ts
 pieces: object[];
@@ -568,19 +568,19 @@ pieces: object[];
 
 Each piece received so far, by the recording's position in `records` and the piece number.
 
-##### record\_index
+**`pieces.record_index`**
 
 ```ts
 record_index: number;
 ```
 
-##### piece
+**`pieces.piece`**
 
 ```ts
 piece: number;
 ```
 
-#### expires\_at
+**`expires_at`**
 
 ```ts
 expires_at: string;
@@ -595,7 +595,7 @@ keep rising from one piece to the next.
 
 ### Properties
 
-#### offsets\_ms
+**`offsets_ms`**
 
 ```ts
 offsets_ms: number[];
@@ -603,7 +603,7 @@ offsets_ms: number[];
 
 Each reading's time, in milliseconds from the recording's `start_at`.
 
-#### values
+**`values`**
 
 ```ts
 values: (number | [number, number])[];
@@ -611,7 +611,7 @@ values: (number | [number, number])[];
 
 Each reading's value. A position is `[latitude, longitude]`.
 
-#### durations\_ms?
+**`durations_ms?`**
 
 ```ts
 durations_ms?: number[];

@@ -20,14 +20,14 @@ function databaseNeedsMigration(metadata): boolean;
 ```
 
 Returns true when the metadata's SQL schema version is older than
-[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
+[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
 
 This function needs no database. Pass it the metadata from
 [readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata).
 
 ### Parameters
 
-#### metadata
+**`metadata`**
 
 [`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)
 
@@ -54,19 +54,19 @@ open database.
 
 ### Parameters
 
-#### metadata
+**`metadata`**
 
 [`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)
 
 The database's metadata, from [readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata).
 
-#### localPath?
+**`localPath?`**
 
 `string`
 
 The database file path, used to name the planned backup.
 
-#### now?
+**`now?`**
 
 `Date` = `...`
 
@@ -97,20 +97,20 @@ the backup.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### options?
+**`options?`**
 
 `backupPath` is the new backup file. By default, a name
 beside the database is made from `now`, which defaults to the current time.
 
-##### backupPath?
+**`options?.backupPath?`**
 
 `string`
 
-##### now?
+**`options?.now?`**
 
 `Date`
 
@@ -121,7 +121,7 @@ beside the database is made from `now`, which defaults to the current time.
 ### Throws
 
 When the database changed after the backup, or when no migration
-path leads to [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
+path leads to [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
 
 ## applyPendingDatabaseMigrations()
 
@@ -139,7 +139,7 @@ checked backup before it migrates.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
@@ -150,7 +150,7 @@ checked backup before it migrates.
 ### Throws
 
 When no migration path leads from the database's version to
-[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
+[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
 
 ## migrateDatabase()
 
@@ -166,7 +166,7 @@ backup first.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
@@ -188,11 +188,11 @@ the same millisecond differ. This function creates no file.
 
 ### Parameters
 
-#### databasePath
+**`databasePath`**
 
 `string`
 
-#### now?
+**`now?`**
 
 `Date` = `...`
 
@@ -215,7 +215,7 @@ This function needs no database.
 
 ### Parameters
 
-#### date
+**`date`**
 
 `Date`
 
@@ -246,22 +246,22 @@ can read it. An existing file at `backupPath` is never replaced.
 
 ### Parameters
 
-#### sourceDatabase
+**`sourceDatabase`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 An open handle on the source database. It must name
 a local file.
 
-#### sourcePath
+**`sourcePath`**
 
 `string`
 
-#### backupPath
+**`backupPath`**
 
 `string`
 
-#### sourceMetadata
+**`sourceMetadata`**
 
 [`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)
 
@@ -291,7 +291,7 @@ backups with the SQLite library instead; see [createVerifiedSqliteBackup](/devel
 
 ### Parameters
 
-#### backupPath
+**`backupPath`**
 
 `string`
 
@@ -305,7 +305,7 @@ A migration plan, shown before anything changes.
 
 ### Properties
 
-#### migration\_needed
+**`migration_needed`**
 
 ```ts
 migration_needed: boolean;
@@ -313,7 +313,7 @@ migration_needed: boolean;
 
 True when the database's SQL schema version is older than this package's.
 
-#### source\_sql\_schema\_version
+**`source_sql_schema_version`**
 
 ```ts
 source_sql_schema_version: number;
@@ -321,15 +321,15 @@ source_sql_schema_version: number;
 
 The database's SQL schema version now.
 
-#### target\_sql\_schema\_version
+**`target_sql_schema_version`**
 
 ```ts
 target_sql_schema_version: number;
 ```
 
-The SQL schema version after the migration, [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
+The SQL schema version after the migration, [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
 
-#### database\_id
+**`database_id`**
 
 ```ts
 database_id: string;
@@ -337,7 +337,7 @@ database_id: string;
 
 The database ID.
 
-#### planned\_steps
+**`planned_steps`**
 
 ```ts
 planned_steps: MigrationStepPreview[];
@@ -345,7 +345,7 @@ planned_steps: MigrationStepPreview[];
 
 Each step the migration applies, in order.
 
-#### planned\_backup\_path
+**`planned_backup_path`**
 
 ```ts
 planned_backup_path: string | null;
@@ -354,7 +354,7 @@ planned_backup_path: string | null;
 Where the checked backup will be made. It is `null` when no migration can
 run, or when no path was planned.
 
-#### compatibility\_effect
+**`compatibility_effect`**
 
 ```ts
 compatibility_effect: string;
@@ -369,7 +369,7 @@ One step of a migration plan.
 
 ### Properties
 
-#### target\_sql\_schema\_version
+**`target_sql_schema_version`**
 
 ```ts
 target_sql_schema_version: number;
@@ -377,7 +377,7 @@ target_sql_schema_version: number;
 
 The SQL schema version this step reaches.
 
-#### migration\_file
+**`migration_file`**
 
 ```ts
 migration_file: string;
@@ -385,7 +385,7 @@ migration_file: string;
 
 The name of the SQL file the step runs.
 
-#### description
+**`description`**
 
 ```ts
 description: string;
@@ -399,7 +399,7 @@ The result of [executeConfirmedDatabaseMigration](/developers/api/javascript/dat
 
 ### Properties
 
-#### backup\_path
+**`backup_path`**
 
 ```ts
 backup_path: string | null;
@@ -407,7 +407,7 @@ backup_path: string | null;
 
 The path of the checked backup, or `null` when no migration was needed.
 
-#### migrated
+**`migrated`**
 
 ```ts
 migrated: boolean;
@@ -415,7 +415,7 @@ migrated: boolean;
 
 True when the migration ran.
 
-#### preview
+**`preview`**
 
 ```ts
 preview: MigrationPreview;

@@ -33,17 +33,17 @@ It matches `ath export`, and it only reads the database.
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### outputDirectory
+**`outputDirectory`**
 
 `string`
 
 The path of the new package folder.
 
-#### options?
+**`options?`**
 
 [`ExportDatabaseOptions`](/developers/api/javascript/database/export-and-import#exportdatabaseoptions) = `{}`
 
@@ -65,7 +65,7 @@ database.
 
 ### Parameters
 
-#### value
+**`value`**
 
 `unknown`
 
@@ -89,7 +89,7 @@ change after this load.
 
 ### Parameters
 
-#### inputPath
+**`inputPath`**
 
 `string`
 
@@ -117,11 +117,11 @@ This function needs no database.
 
 ### Parameters
 
-#### loaded
+**`loaded`**
 
 [`LoadedPackage`](/developers/api/javascript/database/export-and-import#loadedpackage)
 
-#### recordId
+**`recordId`**
 
 `string`
 
@@ -155,11 +155,11 @@ Pass the preview to [importRecords](/developers/api/javascript/database/export-a
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### loaded
+**`loaded`**
 
 [`LoadedPackage`](/developers/api/javascript/database/export-and-import#loadedpackage)
 
@@ -193,15 +193,15 @@ conflict needs exactly one resolution. It matches the package part of
 
 ### Parameters
 
-#### database
+**`database`**
 
 [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
-#### preview
+**`preview`**
 
 [`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview)
 
-#### resolutions?
+**`resolutions?`**
 
 readonly [`PackageImportResolution`](/developers/api/javascript/database/export-and-import#packageimportresolution)[] = `[]`
 
@@ -232,7 +232,7 @@ The options for [exportRecords](/developers/api/javascript/database/export-and-i
 
 ### Properties
 
-#### exported\_at?
+**`exported_at?`**
 
 ```ts
 exported_at?: string;
@@ -248,7 +248,7 @@ The result of [exportRecords](/developers/api/javascript/database/export-and-imp
 
 ### Properties
 
-#### directory
+**`directory`**
 
 ```ts
 directory: string;
@@ -256,7 +256,7 @@ directory: string;
 
 The absolute path of the new package folder.
 
-#### database\_id
+**`database_id`**
 
 ```ts
 database_id: string;
@@ -264,7 +264,7 @@ database_id: string;
 
 The database ID.
 
-#### database\_revision
+**`database_revision`**
 
 ```ts
 database_revision: number;
@@ -272,7 +272,7 @@ database_revision: number;
 
 The database revision the package holds.
 
-#### manifest
+**`manifest`**
 
 ```ts
 manifest: ExportManifestT;
@@ -286,7 +286,7 @@ A package read and checked by [loadAthleticStandardPackage](/developers/api/java
 
 ### Properties
 
-#### package
+**`package`**
 
 ```ts
 package: AthleticStandardPackageT;
@@ -294,7 +294,7 @@ package: AthleticStandardPackageT;
 
 The checked contents of `athlete.ath.json`, the package's main file.
 
-#### series\_files
+**`series_files`**
 
 ```ts
 series_files: object[];
@@ -302,7 +302,7 @@ series_files: object[];
 
 Each measurement-series file: its entry in the main file, and its path on disk.
 
-##### reference
+**`series_files.reference`**
 
 ```ts
 reference: AthleticStandardPackageT["measurement_series_files"][number];
@@ -310,7 +310,7 @@ reference: AthleticStandardPackageT["measurement_series_files"][number];
 
 The file's entry in the main file.
 
-##### path
+**`series_files.path`**
 
 ```ts
 path: string;
@@ -318,7 +318,7 @@ path: string;
 
 The file's path on disk.
 
-#### all\_records
+**`all_records`**
 
 ```ts
 all_records: CurrentRecordT[];
@@ -327,7 +327,7 @@ all_records: CurrentRecordT[];
 The records in `athlete.ath.json`. Measurement samples stay in the series
 files and are not listed here.
 
-#### all\_revisions
+**`all_revisions`**
 
 ```ts
 all_revisions: RecordRevisionT[];
@@ -335,7 +335,7 @@ all_revisions: RecordRevisionT[];
 
 The record revisions in `athlete.ath.json`, without those of measurement samples.
 
-#### all\_deletions
+**`all_deletions`**
 
 ```ts
 all_deletions: RecordDeletionT[];
@@ -343,7 +343,7 @@ all_deletions: RecordDeletionT[];
 
 The record deletions in `athlete.ath.json`, without those of measurement samples.
 
-#### all\_import\_keys
+**`all_import_keys`**
 
 ```ts
 all_import_keys: RecordImportKeyT[];
@@ -351,7 +351,7 @@ all_import_keys: RecordImportKeyT[];
 
 The provider import keys in `athlete.ath.json`, without those of measurement samples.
 
-#### sample\_record\_id\_examples
+**`sample_record_id_examples`**
 
 ```ts
 sample_record_id_examples: string[];
@@ -359,7 +359,7 @@ sample_record_id_examples: string[];
 
 The first measurement-sample record IDs, at most 1,000.
 
-#### source\_path
+**`source_path`**
 
 ```ts
 source_path: string;
@@ -367,7 +367,7 @@ source_path: string;
 
 The absolute path that was loaded.
 
-#### source\_fingerprint
+**`source_fingerprint`**
 
 ```ts
 source_fingerprint: string;
@@ -376,7 +376,7 @@ source_fingerprint: string;
 A SHA-256 hash over every package file's name, size, and hash. Later calls
 compare it, to refuse a package that changed.
 
-#### source\_directory
+**`source_directory`**
 
 ```ts
 source_directory: string;
@@ -384,7 +384,7 @@ source_directory: string;
 
 The package folder.
 
-#### attachment\_files
+**`attachment_files`**
 
 ```ts
 attachment_files: Map<string, string>;
@@ -398,7 +398,7 @@ What a package import would do, from [previewPackageImport](/developers/api/java
 
 ### Properties
 
-#### source\_database\_id
+**`source_database_id`**
 
 ```ts
 source_database_id: string;
@@ -406,7 +406,7 @@ source_database_id: string;
 
 The package's database ID.
 
-#### source\_database\_revision
+**`source_database_revision`**
 
 ```ts
 source_database_revision: number;
@@ -414,7 +414,7 @@ source_database_revision: number;
 
 The package's database revision.
 
-#### destination\_database\_id
+**`destination_database_id`**
 
 ```ts
 destination_database_id: string;
@@ -422,7 +422,7 @@ destination_database_id: string;
 
 The ID of the database the package is imported into.
 
-#### destination\_database\_revision
+**`destination_database_revision`**
 
 ```ts
 destination_database_revision: number;
@@ -431,7 +431,7 @@ destination_database_revision: number;
 That database's revision at the preview. The import is refused when it
 changed after the preview.
 
-#### restore
+**`restore`**
 
 ```ts
 restore: boolean;
@@ -440,7 +440,7 @@ restore: boolean;
 True when the database is empty, so the import is a restore. A restore
 adopts the package's database ID, record IDs, and complete history.
 
-#### new\_records
+**`new_records`**
 
 ```ts
 new_records: string[];
@@ -448,7 +448,7 @@ new_records: string[];
 
 The IDs of records new to the database, at most 1,000.
 
-#### new\_record\_count
+**`new_record_count`**
 
 ```ts
 new_record_count: number;
@@ -456,7 +456,7 @@ new_record_count: number;
 
 The number of records new to the database.
 
-#### matching\_records
+**`matching_records`**
 
 ```ts
 matching_records: string[];
@@ -464,7 +464,7 @@ matching_records: string[];
 
 The IDs of records the database already holds as the package has them, at most 1,000.
 
-#### matching\_record\_count
+**`matching_record_count`**
 
 ```ts
 matching_record_count: number;
@@ -472,7 +472,7 @@ matching_record_count: number;
 
 The number of records the database already holds as the package has them.
 
-#### changed\_records
+**`changed_records`**
 
 ```ts
 changed_records: string[];
@@ -480,7 +480,7 @@ changed_records: string[];
 
 The IDs of records the package brings later revisions for, at most 1,000.
 
-#### changed\_record\_count
+**`changed_record_count`**
 
 ```ts
 changed_record_count: number;
@@ -488,7 +488,7 @@ changed_record_count: number;
 
 The number of records the package brings later revisions for.
 
-#### record\_lists\_truncated
+**`record_lists_truncated`**
 
 ```ts
 record_lists_truncated: boolean;
@@ -496,7 +496,7 @@ record_lists_truncated: boolean;
 
 True when a list of record IDs stops at its 1,000 limit. The counts are always complete.
 
-#### conflicts
+**`conflicts`**
 
 ```ts
 conflicts: PackageImportConflict[];
@@ -505,7 +505,7 @@ conflicts: PackageImportConflict[];
 Differences that need a choice. Each conflict needs a resolution before
 [importRecords](/developers/api/javascript/database/export-and-import#importrecords) runs.
 
-#### unrepresentable\_records
+**`unrepresentable_records`**
 
 ```ts
 unrepresentable_records: string[];
@@ -513,7 +513,7 @@ unrepresentable_records: string[];
 
 Records this version cannot represent. The package cannot be imported while this list has entries.
 
-#### unknown\_fields
+**`unknown_fields`**
 
 ```ts
 unknown_fields: string[];
@@ -521,7 +521,7 @@ unknown_fields: string[];
 
 Fields this version does not know. The package cannot be imported while this list has entries.
 
-#### loaded
+**`loaded`**
 
 ```ts
 loaded: LoadedPackage;
@@ -535,7 +535,7 @@ One conflict in a package import preview.
 
 ### Properties
 
-#### record\_id?
+**`record_id?`**
 
 ```ts
 record_id?: string;
@@ -545,7 +545,7 @@ The ID of the conflicting record. It is absent for a conflict about the
 whole package, such as a package from a different database. That kind
 cannot be resolved.
 
-#### message
+**`message`**
 
 ```ts
 message: string;
@@ -559,7 +559,7 @@ One choice for one conflicting record, for [importRecords](/developers/api/javas
 
 ### Properties
 
-#### record\_id
+**`record_id`**
 
 ```ts
 record_id: string;
@@ -567,7 +567,7 @@ record_id: string;
 
 The ID of the conflicting record.
 
-#### choice
+**`choice`**
 
 ```ts
 choice: "local" | "imported" | "corrected";
@@ -576,7 +576,7 @@ choice: "local" | "imported" | "corrected";
 `local` keeps the local record. `imported` saves the package's value as a
 new local revision. `corrected` saves `data` as a new local revision.
 
-#### data?
+**`data?`**
 
 ```ts
 data?: unknown;
@@ -608,24 +608,24 @@ Makes the error from the problems found in a package.
 
 ##### Parameters
 
-##### options
+**`options`**
 
 The package's database ID and revision, when known, and
 the lists of problems. Each list is cut to its first 1,000 entries.
 
-##### source_database_id?
+**`source_database_id?`**
 
 `string`
 
-##### source_database_revision?
+**`source_database_revision?`**
 
 `number`
 
-##### unrepresentable_records?
+**`unrepresentable_records?`**
 
 `string`[]
 
-##### unknown_fields?
+**`unknown_fields?`**
 
 `string`[]
 
@@ -639,7 +639,7 @@ the lists of problems. Each list is cut to its first 1,000 entries.
 
 ### Properties
 
-#### source\_database\_id
+**`source_database_id`**
 
 ```ts
 readonly source_database_id: string | undefined;
@@ -647,7 +647,7 @@ readonly source_database_id: string | undefined;
 
 The package's database ID, when it could be read.
 
-#### source\_database\_revision
+**`source_database_revision`**
 
 ```ts
 readonly source_database_revision: number | undefined;
@@ -655,7 +655,7 @@ readonly source_database_revision: number | undefined;
 
 The package's database revision, when it could be read.
 
-#### unrepresentable\_records
+**`unrepresentable_records`**
 
 ```ts
 readonly unrepresentable_records: string[];
@@ -663,7 +663,7 @@ readonly unrepresentable_records: string[];
 
 One line for each record this version cannot represent, in the form `<path>: <reason>`.
 
-#### unknown\_fields
+**`unknown_fields`**
 
 ```ts
 readonly unknown_fields: string[];
