@@ -868,7 +868,8 @@ async fn tell_owner(
 }
 
 /// Change a record: a coach changes only what they wrote; a service only what it
-/// added; an app within its categories (D343, D344, D347).
+/// added; an app within its categories, keeping what it cannot read (D343, D344,
+/// D347, D373).
 pub(crate) async fn change_shared(
     State(state): State<Shared>,
     caller: Caller,
@@ -889,6 +890,17 @@ pub(crate) async fn change_shared(
         _ => request.data.clone(),
     };
     let record = decode_data(current.record_type(), &data)?;
+    // An app's change keeps the parts the app cannot read (D373).
+    let kept = access_rules::keep_unread_parts(
+        &writer.relation.description(&caller),
+        current.record_type(),
+        &record.to_value(),
+        &current.data.to_value(),
+        &now(),
+    )
+    .map_err(ApiError::permission_denied)?;
+    let record =
+        RecordData::decode(current.record_type(), &kept).map_err(|error| ApiError::invalid(error.to_string()))?;
     check(&writer, &caller, AccessOperation::Change, &record, Some(&current.data))?;
     let receipt = receipt(&state, &caller, "change_shared_record", idempotency_key(&headers)?, &body);
     let actor = writer.actor.clone();

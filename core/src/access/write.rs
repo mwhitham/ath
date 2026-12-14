@@ -1,10 +1,11 @@
 //! Which writes a recipient may make (D343, D344, D347).
 
-use crate::json::Value;
+use crate::json::{Map, Value};
 use crate::model::RecordType;
 
 use super::category::Category;
-use super::classify::{record_class, Class};
+use super::classify::{field_rules, record_class, record_day, Class, FieldRule};
+use super::filter::free_text;
 use super::permission::{AccessDescription, AccessOperation, RecipientKind};
 
 /// The record types a coach may author (D255, D347).
@@ -106,6 +107,74 @@ pub fn check_write(
         if before != category && !access.allows(before, operation, now) {
             return Err(format!("this permission does not let you {operation} {before} records"));
         }
+    }
+    Ok(())
+}
+
+/// The data an app's change saves (D373). Each field, and each part of an
+/// object field, that the classification table puts in a category the app
+/// may not read keeps its value in `existing`, or stays absent. A different
+/// value sent for such a part is refused, because the app cannot see what it
+/// would replace. Any other recipient's data is returned unchanged: a coach
+/// writes only its own record types, and a service changes only what it
+/// added.
+pub fn keep_unread_parts(
+    access: &AccessDescription,
+    record_type: RecordType,
+    data: &Value,
+    existing: &Value,
+    now: &str,
+) -> Result<Value, String> {
+    if access.is_full() || access.recipient_kind != RecipientKind::App {
+        return Ok(data.clone());
+    }
+    let day = record_day(record_type, existing, None);
+    let mut out = data.as_object().cloned().unwrap_or_default();
+    keep_parts(access, field_rules(record_type), &mut out, existing.as_object(), day.as_deref(), now, "")?;
+    Ok(Value::Object(out))
+}
+
+fn keep_parts(
+    access: &AccessDescription,
+    rules: &[(&str, FieldRule)],
+    sent: &mut Map<String, Value>,
+    current: Option<&Map<String, Value>>,
+    day: Option<&str>,
+    now: &str,
+    prefix: &str,
+) -> Result<(), String> {
+    for (field, rule) in rules {
+        let class = match rule {
+            FieldRule::In(class) => *class,
+            FieldRule::FreeText => free_text(),
+            FieldRule::Parts(parts) => {
+                let mut inner = sent.get(*field).and_then(Value::as_object).cloned().unwrap_or_default();
+                let before = current.and_then(|current| current.get(*field)).and_then(Value::as_object);
+                keep_parts(access, parts, &mut inner, before, day, now, &format!("{prefix}{field}."))?;
+                if inner.is_empty() {
+                    sent.remove(*field);
+                } else {
+                    sent.insert((*field).to_string(), Value::Object(inner));
+                }
+                continue;
+            }
+            _ => continue,
+        };
+        let readable = match class {
+            Class::In(category, detail) => access.reads(category, detail, day, now),
+            Class::NeverShared | Class::Unclassified => false,
+        };
+        if readable {
+            continue;
+        }
+        let before = current.and_then(|current| current.get(*field));
+        if sent.get(*field).is_some_and(|value| Some(value) != before) {
+            return Err(format!("this app cannot read {prefix}{field}, so it cannot change it"));
+        }
+        match before {
+            Some(value) => sent.insert((*field).to_string(), value.clone()),
+            None => sent.remove(*field),
+        };
     }
     Ok(())
 }

@@ -37,4 +37,4 @@ pub use permission::{
     check_permission, coach_defaults, convert_legacy, holds, is_private, legacy_names_held, legacy_permission,
     merge_permissions, AccessDescription, AccessOperation, CategoryPermission, RecipientKind, LEGACY_PERMISSIONS,
 };
-pub use write::{check_write, COACH_RECORD_TYPES, SERVICE_RECORD_TYPES};
+pub use write::{check_write, keep_unread_parts, COACH_RECORD_TYPES, SERVICE_RECORD_TYPES};

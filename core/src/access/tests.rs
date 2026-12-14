@@ -502,3 +502,50 @@ fn a_nutrition_target_is_nutrition_and_a_coach_may_write_their_own() {
         check_write(&access, AccessOperation::Change, profile_type, &profile_data, Some(&profile_data), NOW).is_err()
     );
 }
+
+fn app(permissions: Vec<CategoryPermission>) -> AccessDescription {
+    AccessDescription { recipient_kind: RecipientKind::App, permissions, ends_at: None, full: None, author_id: None }
+}
+
+#[test]
+fn an_apps_change_keeps_the_parts_it_cannot_read() {
+    let mut basics = read(Category::ProfileBasics, DetailLevel::Summary);
+    basics.operations = vec![AccessOperation::Read, AccessOperation::Change];
+    let access = app(vec![basics, read(Category::Nutrition, DetailLevel::Summary)]);
+    let profile_type = crate::model::RecordType::AthleteProfile;
+    let existing = profile()["data"].clone();
+
+    // The app sends back what it read, with new units and one more food avoided.
+    let lookup = MemoryLookup::new([profile()]);
+    let mut sent = Filter::new(&access, NOW, &lookup).record(&profile()).unwrap()["data"].clone();
+    assert!(sent["nutrition"].get("food_allergies").is_none(), "the app cannot read allergies");
+    sent["display_units"] = json!("imperial");
+    sent["nutrition"]["foods_avoided"] = json!(["MARKER-AVOIDED mushrooms", "olives"]);
+    let kept = keep_unread_parts(&access, profile_type, &sent, &existing, NOW).unwrap();
+    assert_eq!(kept["display_units"], "imperial");
+    assert_eq!(kept["nutrition"]["foods_avoided"][1], "olives");
+    assert_eq!(kept["nutrition"]["food_allergies"], existing["nutrition"]["food_allergies"]);
+    assert_eq!(kept["nutrition"]["food_intolerances"], existing["nutrition"]["food_intolerances"]);
+    assert_eq!(kept["training_schedule"]["note"], existing["training_schedule"]["note"]);
+    assert_eq!(kept["preferences"]["communication"], existing["preferences"]["communication"]);
+    assert_eq!(kept["default_time_zone"], existing["default_time_zone"]);
+
+    // A part the app cannot read cannot be changed, added, or emptied by it.
+    let mut changed = sent.clone();
+    changed["nutrition"]["food_allergies"] = json!(["shellfish"]);
+    let refused = keep_unread_parts(&access, profile_type, &changed, &existing, NOW).unwrap_err();
+    assert_eq!(refused, "this app cannot read nutrition.food_allergies, so it cannot change it");
+    let mut note = sent.clone();
+    note["training_schedule"]["note"] = json!("Evenings");
+    assert!(keep_unread_parts(&access, profile_type, &note, &existing, NOW).is_err());
+
+    // Leaving out the whole object keeps the hidden parts and drops the rest.
+    let mut without = sent.clone();
+    without.as_object_mut().unwrap().remove("nutrition");
+    let kept = keep_unread_parts(&access, profile_type, &without, &existing, NOW).unwrap();
+    assert_eq!(kept["nutrition"].as_object().unwrap().len(), 2, "{}", kept["nutrition"]);
+
+    // The owner and a coach are unchanged.
+    assert_eq!(keep_unread_parts(&AccessDescription::full(), profile_type, &sent, &existing, NOW).unwrap(), sent);
+    assert_eq!(keep_unread_parts(&coach(vec![]), profile_type, &sent, &existing, NOW).unwrap(), sent);
+}

@@ -553,6 +553,66 @@ fn an_app_reads_what_the_athlete_approved_and_a_main_app_has_everything() {
     assert_eq!(last.status, 422, "{}", last.json);
 }
 
+/// An app that cannot read a part of the profile keeps it when it changes the
+/// profile, and cannot change it (D373).
+#[test]
+fn an_apps_change_keeps_the_profile_parts_it_cannot_read() {
+    const PROFILE: &str = "01890f3e-e7d3-7cc0-88c8-00000000a0f1";
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = create_athlete(&host, &owner);
+    let profile = json!({
+        "display_units": "metric",
+        "equipment": [{ "name": "dumbbells", "place": "home" }],
+        "training_schedule": { "days_per_week": 4, "note": "SECRET-NOTE mornings" },
+        "nutrition": { "foods_avoided": ["mushrooms"], "food_allergies": ["SECRET-ALLERGY peanuts"] }
+    });
+    let creates = vec![create(PROFILE, RecordType::AthleteProfile, profile)];
+    runtime()
+        .block_on(
+            host.state.storage.write(&id, None, move |store, _| {
+                store.apply(Changes { creates: creates.clone(), ..Changes::default() })
+            }),
+        )
+        .unwrap();
+
+    let app = token("athlete-1", TRAINING_APP);
+    let basics = json!({ "category": "profile_basics", "detail": "summary", "operations": ["read", "change"] });
+    let access = json!({ "access": [basics, read("nutrition", "summary")] });
+    assert_eq!(call("PUT", &url(&host, &id, "/app-request"), &app, Some(access.clone()), None).status, 200);
+    let approved = call("PUT", &url(&host, &id, &format!("/apps/{TRAINING_APP}/access")), &owner, Some(access), None);
+    assert_eq!(approved.status, 200, "{}", approved.json);
+
+    let seen = call("GET", &url(&host, &id, &format!("/shared/records/{PROFILE}")), &app, None, None);
+    assert_eq!(seen.status, 200, "{}", seen.json);
+    assert!(!seen.json.to_string().contains("SECRET"), "{}", seen.json);
+    let mut data = seen.json["record"]["data"].clone();
+    assert!(data["nutrition"].get("food_allergies").is_none(), "{data}");
+    data["display_units"] = json!("imperial");
+    let changed = call(
+        "POST",
+        &url(&host, &id, &format!("/shared/records/{PROFILE}/corrections")),
+        &app,
+        Some(json!({ "expected_revision": 1, "data": data.clone() })),
+        Some("c-1"),
+    );
+    assert_eq!(changed.status, 200, "{}", changed.json);
+    let full = call("GET", &url(&host, &id, &format!("/records/{PROFILE}")), &owner, None, None);
+    let text = full.json.to_string();
+    assert!(text.contains("imperial") && text.contains("SECRET-ALLERGY") && text.contains("SECRET-NOTE"), "{text}");
+
+    let mut allergy = data;
+    allergy["nutrition"]["food_allergies"] = json!(["shellfish"]);
+    let refused = call(
+        "POST",
+        &url(&host, &id, &format!("/shared/records/{PROFILE}/corrections")),
+        &app,
+        Some(json!({ "expected_revision": 2, "data": allergy })),
+        Some("c-2"),
+    );
+    assert_eq!(refused.status, 403, "{}", refused.json);
+}
+
 // ---- Services -------------------------------------------------------------------------
 
 #[test]
