@@ -1,22 +1,27 @@
 Examples:
 
-  See which providers sync, how, what you need, and if not, why:
+  See which providers ath can read from, how, and what you need for each:
     $ ath connect list
 
   Save your own Garmin Personal API key:
     $ ath connect garmin
 
-  Sign in to Polar with your own developer app. Register the redirect
-  address http://127.0.0.1:48120/callback with the app first:
+  Sign in to Polar with your own developer app. First register
+  http://127.0.0.1:48120/callback with the app as its redirect address, the
+  address Polar sends your browser back to:
     $ ath connect polar --client-id <your client ID>
 
-  Withings refuses local addresses. Register an HTTPS address you control,
-  then paste back the address the browser lands on:
+  Withings does not accept an address on this computer. Register an HTTPS
+  address you control, then paste back the address the browser ends on:
     $ ath connect withings --client-id <your client ID> --redirect-uri https://example.org/back
 
-  See each connection and its scheduled pulls:
+  See each provider you connected, and its scheduled pulls:
     $ ath connect status
 
-The client secret is asked for without showing it. Logins stay in the
-computer's password store, never in the athlete file. Connecting reads
-nothing; run ath pull <provider> to read new data.
+A provider is a company whose device or app measured your data. A developer
+app is one you register on the provider's website. It gives you a client ID
+and a client secret.
+
+ath asks for the secret without showing it on the screen. Sign-ins stay in
+your computer's password store, never in your record. Connecting reads no
+data: run `ath pull <provider>` to read it.

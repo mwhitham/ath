@@ -1,0 +1,161 @@
+---
+title: "Write the docs"
+description: "The writing rules for every Athletic Standard docs page: who the reader is, how pages are built, and the checks each change must pass."
+keywords: ["style guide", "writing rules", "plain English", "plain language", "docs contributor guide"]
+---
+
+Every page on this site follows the rules below. Read them before you write or change a page. Automatic checks test each pull request that changes `docs/` against them, and a reviewer reads each new page once against this list.
+
+These rules build on two older project rules, listed with the other sources at the end of this page. D24 says to state the rule in plain words. The plain-English rule says to write so a reader understands each sentence the first time.
+
+## Who you are writing for
+
+Assume the reader has never used Athletic Standard. They may never have opened a terminal, the text window where you type commands. They may not know what a database is.
+
+- Explain more rather than assume. Then stop. A short page that explains every step is better than a long page that explains nothing new.
+- Put each explanation where the reader needs it. Do not send them to another page to learn a word they need in this sentence.
+- Respect the reader. They are a capable adult who is new to this. Never write "simply", "just", "easy", or "obviously". Those words make a stuck reader feel worse.
+
+Readers are athletes who keep their own training record, and developers who build apps on Athletic Standard. Many are both. Write with the care of someone who trains: use sport words correctly, and use examples that look like real training.
+
+## Names
+
+- Write "Athletic Standard" for the project. Do not shorten it.
+- Where the full name would repeat or read badly, name the thing itself instead, such as "your record", "the `ath` command", or "`ath-host`".
+- `ath.fit` is the address of the website, not a name for the project. Write it only as an address, such as `https://ath.fit/docs`.
+- In code, the name stays `athleticstandard`: the npm package, the file extension `.ath.sqlite`, and the version field. The command is `ath`, and the record file is `athlete.ath.sqlite`.
+- Name the exact thing every time. Write "the maximum heart rate the watch uses for zones", not "the maximum". Shorthand that leaves the reader guessing is not allowed, even when it saves words.
+
+## Pages
+
+Each page is one of four types. Pick the type before you write, and use its template from [`.mintlify/templates/`](https://github.com/mwhitham/ath/tree/main/.mintlify/templates).
+
+| Type | What it does |
+| --- | --- |
+| Tutorial | Teaches by doing one small thing from start to finish. Example: Quickstart: your first record. |
+| How-to | Helps a reader who knows what they want to do get it done. Example: Import an Apple Health export. |
+| Reference | Lists facts to look up, such as every option of a command. Example: `ath pull`. |
+| Explanation | Says how something works and why. Example: How your record works. |
+
+- The first two sentences say what the reader will be able to do, and what they need first. Link each thing they need to its own page.
+- A how-to page runs in this order: before you start, the steps, check that it worked, what can go wrong, and what to do next.
+- Number the steps. Give each step one action.
+- Keep one topic per page. Move long detail to a reference page and link to it.
+
+## Sentences and paragraphs
+
+- Give each sentence one idea. Aim for 15 to 20 words. Never go over 25.
+- Keep paragraphs to 3 sentences or fewer.
+- Write to the reader as "you". Use active voice and the present tense. Say who does what: "`ath` saves the record", not "the record is saved".
+- Put the most important thing first, in the page, the section, and the sentence.
+
+## Words
+
+- Use the everyday word. Write "use", not "leverage". Write "check", not "validate". Write "start", not "commence".
+- Do not use these words: "vibes", "bet", "scoreboard", "on-ramp", "doctrine", "upsert", "idempotent", "canonical", "provenance", "load-bearing", "granularity", "cadence", "leverage", "simply", "just", "easy", "obviously".
+- Do not use slogans, a metaphor in place of the rule, or contrast wordplay such as "X is the pipe, Y is the document".
+- A named principle is allowed when it names a real rule, such as "the two-tier wall". State the rule in plain words in the same paragraph.
+
+### Explain technical words
+
+Explain each technical word the first time it appears on each page. Give the explanation in plain words, in the same sentence, and link the word to the [glossary](/reference/help/glossary).
+
+- Good: "heart rate variability (HRV), the small changes in the time between heartbeats".
+- Good: "RMSSD, one of two common ways to measure HRV".
+- Bad: "HRV (RMSSD) trends".
+
+Explain sport words too, such as Fran, Rx, AMRAP, EMOM, and the HYROX stations. Not every reader does CrossFit or HYROX.
+
+Write out each abbreviation the first time, then use the short form every time after. Never mix the two forms on one page.
+
+### Keep measurements exact
+
+- Name the exact statistic. RMSSD and SDNN are two different measures of HRV. Never treat them as one number, and never put them in one average.
+- Give units with every number: "52 ms", "65 kg", "5:00 for Fran".
+- Say where a number comes from: which device, which provider, or which calculation.
+
+## Headings
+
+- Use sentence case: "Import an Apple Health export", not "Import An Apple Health Export".
+- Start a task heading with a verb: "Connect WHOOP".
+- Make a concept heading a noun phrase: "Sources and evidence".
+- Use a question as a heading only on the common-questions page and the "fix common problems" pages. An explanation that answers a real reader question may use one too. AI tools quote question headings well, so use them where a reader would ask one.
+
+## Tables
+
+Use a table only when every row gives the same few facts about one thing, such as a command option and what it does. Use a list for anything else.
+
+- Use at most two columns. Mintlify keeps every column at least 150 pixels wide, and a phone leaves about 335 pixels for the table. A third column makes the table scroll sideways on a phone.
+- Keep the first column short: a name, or one short code value. Never put two code values, a code value with a note in brackets, or a long hyphenated name in one cell. A code value longer than about 17 characters breaks in the middle on a phone.
+- Put the longest text in the last column. Write a long address or name in that column as code, so it can wrap. A long word of plain text widens the table past a phone's screen.
+- Do not put a table inside a step or a tab. Those indent their content, so even two columns scroll sideways on a phone. Use a list there.
+- Fold a short extra fact into the last cell, such as "Required." or "Example: `2026-12-08`.", instead of giving it a column.
+- Use a list, or one short heading per item, when a cell needs more than about two short sentences, when a name is too long for the first column, or when the facts need more than two columns.
+- Check every table at phone width before you commit. Open the page in the preview and narrow the browser window to 390 pixels, or use the browser's phone view.
+
+The generated pages follow the same rules. Their generators write a two-column table, or a list when a name or a text is too long for a table.
+
+## Examples
+
+- Give every concept a concrete example.
+- Show every command with the output it really prints. Run it against the demo record in `examples/demo-athlete/`, or against an invented file, and paste the result.
+- Use invented people and invented values only. Never use a real name, a real workout date, a real route, or a value from a real export.
+- Use neutral folder names, such as `my-training`.
+- Write dates in text as "8 December 2026". In commands, write dates as `2026-12-08`.
+
+## Safety and trust
+
+- Say plainly what cannot be undone. `ath erase` removes data for good, so its pages say so before the command.
+- Say what needs a backup first, and what sends data off the computer.
+- Pages about health readings carry this note: Athletic Standard is not medical advice.
+- Never promise more accuracy than a device or a study supports. Name the source of every claim.
+
+## Links and accessibility
+
+- Make link text say where it goes. Never write "click here" or "this page".
+- Give every image a text description, and every table a header row.
+- Guides never link into `build-history/` or into source files. Pages in the Project tab may, with full GitHub addresses.
+- When a page moves, add a redirect in `docs/docs.json`, so old links keep working.
+
+## Help search engines and AI tools find the page
+
+- Give each page a `description` in its frontmatter, the settings block at the top of the file. Make it one sentence of 160 characters or fewer that says what the page helps the reader do.
+- List other names people use in `keywords`, such as "heart rate variability" for HRV.
+- Answer the page's main question in the first paragraph.
+- Keep each page's address stable.
+
+## Generated pages
+
+Some pages are written by a program from the code, so they cannot drift from what the code does. Do not edit them by hand. Change the source, then run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the result. Each page comes from this source:
+
+- `docs/cli/*.mdx`, the command pages: from the command table in `src/cli/spec.rs` and the examples in `src/cli/examples/`.
+- `docs/reference/skills/*.mdx`: from each skill's `SKILL.md` in `skills/`.
+- `docs/reference/format/record-types/*.mdx`: from the record model in `core/src/model/`.
+- `docs/reference/format/data-categories/*.mdx`: from the category table in `core/src/access/`.
+- `docs/reference/providers/sync.mdx`: from the provider table in `connect/src/providers.rs`.
+- `docs/api/host-api.json`: from the host operations in `host/src/operations.rs`.
+- `docs/developers/api/javascript/*.mdx`: from the TypeScript declarations and doc comments in `packages/npm/src/`, through `npm run docs` in `packages/npm`.
+
+Each command page also shows a hand-written notes file from `docs/snippets/cli/`. Edit that file to change what a command page says about what the command does or what can go wrong.
+
+## Checks
+
+A pull request that changes `docs/` runs these checks:
+
+- Vale, a program that checks writing against rules. It uses the Google and Readability rule sets plus this project's word list in `.vale/styles/ATH/`.
+- The Readability check aims for grade 8 or lower on the Get started and Athlete guides tabs, and grade 10 or lower elsewhere. Commands and names raise the score, so it warns rather than fails.
+- Mintlify's checks: `mint validate`, `mint broken-links`, `mint a11y`, and `mint score`.
+- `cargo test --test docs_site`, which checks that every page is in the menu, has a title and a description, and keeps decision numbers out of the guides.
+
+## Sources
+
+These rules draw on:
+
+- [D24, "Say the rule in plain words"](https://github.com/mwhitham/ath/blob/main/build-history/v0.1.0/decisions.md), and D364 in [the 3.2.1 decisions](https://github.com/mwhitham/ath/blob/main/build-history/v3.2.1/decisions.md).
+- [GOV.UK: writing to GOV.UK standards](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/).
+- [The Federal Plain Language Guidelines](https://centerforplainlanguage.org/learning-training/tools-training/).
+- [The Google developer documentation style guide](https://developers.google.com/style/highlights).
+- [The Microsoft Writing Style Guide](https://learn.microsoft.com/en-us/style-guide/scannable-content/).
+- [Write the Docs: documentation principles](https://www.writethedocs.org/guide/writing/docs-principles/).
+- [Diátaxis](https://diataxis.fr/), for the four page types.
+- [Mintlify: style and tone](https://www.mintlify.com/docs/guides/style-and-tone.md), and [writing for AI search](https://www.mintlify.com/docs/guides/geo.md).

@@ -7,7 +7,7 @@ import Security
 #endif
 
 /// What an app registers with its sign-in provider, such as a WorkOS public OAuth
-/// application (D330, docs/hosting.md section 6.5).
+/// application (D330, https://ath.fit/docs/developers/host/sign-in-with-workos).
 public struct HostSignInConfiguration: Sendable, Equatable {
     /// The host's address, such as `https://records.example.org`.
     public var hostURL: URL

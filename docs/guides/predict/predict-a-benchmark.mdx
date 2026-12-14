@@ -1,0 +1,135 @@
+---
+title: "Predict a benchmark"
+description: "Gather the evidence for your next benchmark score with ath predict --json, let your agent or a model make the prediction, and save it to your record."
+keywords: ["ath predict", "predict a benchmark", "Fran prediction", "benchmark score", "prediction evidence", "AI prediction", "workout prediction"]
+---
+
+The `ath predict` command helps you predict your next score on a benchmark, such as your Fran time. A [benchmark](/reference/help/glossary#b) is a fixed workout you repeat to test your fitness. `ath predict` gathers the evidence from your record, and an AI [model](/reference/help/glossary#m) makes the prediction. The command then saves it for later.
+
+After you do the workout and log your score, you grade the prediction against it with [`ath grade`](/cli/grade). Over time, you see how close each agent and model has been. Nothing is written until you approve it.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have chosen how to get a model: your AI agent, or a key for the terminal. See [Choose a model](/guides/predict/choose-a-model).
+- Your record has at least one earlier result for the benchmark. A prediction with no earlier result has little to go on. See [Log a workout or a result](/guides/log/workout-or-result).
+
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. Its only benchmark is Fran: 21, 15, and 9 repetitions of thrusters and pull-ups, for time. A thruster is a front squat that flows into pressing the bar overhead, and "for time" means as fast as you can.
+
+## Steps
+
+<Steps>
+  <Step title="Find the benchmark's name">
+    ```bash
+    ath records list --type benchmark_definition
+    ```
+
+    ```text
+    record ID                             revision  type                         summary
+    01890f3e-e7d3-7cc0-88c8-000000000006         1  benchmark_definition         fran
+    ```
+
+    The name is in the last column. A record made with [`ath init`](/cli/init) starts with seven benchmarks: `fran`, `grace`, `helen`, `murph`, `5k-run`, `1-mile-run`, and `hyrox-full`.
+  </Step>
+  <Step title="Gather the evidence">
+    Add `--json` to get the evidence a model needs. This needs no key and writes nothing:
+
+    ```bash
+    ath predict fran --json
+    ```
+
+    ```json
+    {
+      "purpose": "prediction_evidence",
+      "is_prediction": false,
+      "as_of": "2026-12-13T20:43:25.310Z",
+      "benchmark": {
+        "record_id": "01890f3e-e7d3-7cc0-88c8-000000000006",
+        "created_at": "2026-08-09T12:00:00.000Z",
+        "current_revision": 1,
+        "is_deleted": false,
+        "record_type": "benchmark_definition",
+        "data": {
+          "authorship": {
+    ```
+
+    This is a shortened copy. `"is_prediction": false` means this is evidence, not a prediction. The evidence holds the benchmark, your earlier results, device readings, your own reports, sleep, and workouts.
+
+    It also holds earlier predictions for the benchmark. It ends with a list of gaps:
+
+    ```json
+      "gaps": [
+        "No device point measurements exist in the prior 90 days.",
+        "No recorded sleep session exists in the prior 90 days."
+      ]
+    ```
+
+    The demo record's readings are from August, more than 90 days before this run. The gaps tell the model what it does not know, so it can be less certain.
+  </Step>
+  <Step title="Make the prediction with your agent">
+    Ask your agent to make the prediction. For example: "Run `ath predict fran --json`, predict my next Fran time with a range, and show me before you save it."
+
+    Your agent reads the evidence and reasons about it. Then it writes the prediction with [`ath log`](/cli/log), after you approve. The end of the output looks like this:
+
+    ```text
+    wrote 1 record at database revision 5
+      01a27125-7d03-7717-9b5a-cb9d976b66ad  prediction
+    ```
+
+    The saved prediction holds the predicted score, a range from low to high, how confident the agent is, and its reasons. It also names the agent and model that made it, and the records it used as evidence.
+  </Step>
+</Steps>
+
+## Predict from the terminal with a key
+
+If you saved a key with `ath key set`, `ath predict` can call a model itself. Leave off `--json`:
+
+```bash
+ath predict fran
+```
+
+The command sends the evidence to your usual model and prints the prediction it gets back. Then it asks `Save this prediction?`. Type `y` to save it, or `n` to stop.
+
+To pick a model for one run, add `--model` and its name. Add `--dry-run` to see the prediction and save nothing.
+
+This page does not show that output, because it needs a real key.
+
+<Warning>
+  A prediction from the terminal sends the evidence from your record to the gateway and the model's company. See [What leaves your computer](/guides/privacy/what-leaves-your-computer).
+</Warning>
+
+## Look at an earlier day
+
+Add `--as-of` and a date to see the evidence as it stood at the end of that day. It hides everything recorded after it. With `--as-of`, `ath predict` writes nothing:
+
+```bash
+ath predict fran --json --as-of 2026-08-10
+```
+
+The demo's readings now count as recent, so the list of gaps is empty:
+
+```json
+  "gaps": [],
+  "calendar_time_zone": "America/Chicago"
+}
+```
+
+The day ends at midnight in your own time zone, the one in your athlete profile. To replay many past results with a model, use [`ath backtest`](/cli/backtest). See [Test predictions on your history](/guides/predict/test-predictions).
+
+## What can go wrong
+
+**`ath: no benchmark 'grace' was visible at … Available: fran`.** Your record has no benchmark with that name. Use a name from the `Available` list.
+
+**`ath: A prediction needs a model, and this terminal has no gateway key.`** You ran `ath predict` without `--json`, and no key is saved. Add `--json` and let your agent make the prediction, or save a key. See [Choose a model](/guides/predict/choose-a-model).
+
+**Your agent's prediction is not in your record.** Your agent may have shown it without saving it. Ask it to write the prediction with `ath log`. Then check with `ath records list --type prediction`.
+
+## Next steps
+
+- [Grade a prediction](/guides/predict/grade-a-prediction)
+- [Test predictions on your history](/guides/predict/test-predictions)
+- [Use the CrossFit coaching skill](/guides/ai/crossfit) or [the HYROX coaching skill](/guides/ai/hyrox)
+
+<Note>
+  Athletic Standard is not medical advice and not a coach. A prediction is a model's estimate from your own data. You decide what to do with it.
+</Note>

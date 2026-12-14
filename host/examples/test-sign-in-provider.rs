@@ -1,6 +1,7 @@
 //! A test-only sign-in provider for the phone host clients (D330).
 //!
-//! It answers like the WorkOS AuthKit recipe in `docs/hosting.md`: OpenID
+//! It answers like the WorkOS AuthKit setup in
+//! `docs/developers/host/sign-in-with-workos.mdx`: OpenID
 //! Connect discovery, a browser authorization endpoint that requires S256
 //! PKCE, a token endpoint that exchanges the code and rotates refresh tokens,
 //! and the signing keys. Access tokens name the app in `client_id`, as WorkOS

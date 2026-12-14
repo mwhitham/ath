@@ -1,0 +1,314 @@
+---
+title: "Current records"
+description: "The Zod schemas for a current record of each record type, and the unions that accept any record."
+keywords: ["CurrentRecord", "record envelope", "record types", "NonSampleRecord"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+A current record is the latest revision of a record, with its ID, type, revision number, and `data`. There is one schema for each record type. `CurrentRecord` accepts a record of any type and checks it against the schema its `record_type` names.
+
+```ts
+import { CurrentRecord, NonSampleRecord, AthleteProfileRecord } from "athleticstandard/schema";
+```
+
+## CurrentRecord
+
+```ts
+const CurrentRecord: ZodDiscriminatedUnion;
+```
+
+Checks a current record of any of the 29 record types, chosen by `record_type`. Every record has
+`record_id`, `created_at`, `current_revision`, `is_deleted`, `record_type`, `data`, and optional
+`extensions`. It also checks `extensions` for the record type and refuses a coach author on types
+a coach cannot write.
+
+## CurrentRecordT
+
+```ts
+type CurrentRecordT = z.infer<typeof CurrentRecord>;
+```
+
+The TypeScript type of a value parsed by [CurrentRecord](/developers/api/javascript/schema/records#currentrecord). Narrow it by `record_type` to
+reach the fields of `data`.
+
+## NonSampleRecord
+
+```ts
+const NonSampleRecord: ZodDiscriminatedUnion;
+```
+
+Checks a current record of any type except `measurement_sample`, chosen by `record_type`. The
+main package document holds these records. Samples are kept in measurement series files.
+
+## NonSampleRecordT
+
+```ts
+type NonSampleRecordT = z.infer<typeof NonSampleRecord>;
+```
+
+The TypeScript type of a value parsed by [NonSampleRecord](/developers/api/javascript/schema/records#nonsamplerecord).
+
+## AthleteProfileRecord
+
+```ts
+const AthleteProfileRecord: ZodObject;
+```
+
+Checks a current `athlete_profile` record: the shared record fields, `record_type`
+`athlete_profile`, and [AthleteProfileData](/developers/api/javascript/schema/profile-sources-measurements#athleteprofiledata) as `data`.
+
+## SourceRecord
+
+```ts
+const SourceRecord: ZodObject;
+```
+
+Checks a current `source` record: the shared record fields, `record_type` `source`, and
+[SourceData](/developers/api/javascript/schema/profile-sources-measurements#sourcedata) as `data`.
+
+## SourceDeviceRecord
+
+```ts
+const SourceDeviceRecord: ZodObject;
+```
+
+Checks a current `source_device` record: the shared record fields, `record_type` `source_device`,
+and [SourceDeviceData](/developers/api/javascript/schema/profile-sources-measurements#sourcedevicedata) as `data`.
+
+## PointMeasurementRecord
+
+```ts
+const PointMeasurementRecord: ZodObject;
+```
+
+Checks a current `point_measurement` record: the shared record fields, `record_type`
+`point_measurement`, and [PointMeasurementData](/developers/api/javascript/schema/profile-sources-measurements#pointmeasurementdata) as `data`.
+
+## MeasurementSampleRecord
+
+```ts
+const MeasurementSampleRecord: ZodObject;
+```
+
+Checks a current `measurement_sample` record: the shared record fields, `record_type`
+`measurement_sample`, and [MeasurementSampleData](/developers/api/javascript/schema/profile-sources-measurements#measurementsampledata) as `data`.
+
+## SleepSessionRecord
+
+```ts
+const SleepSessionRecord: ZodObject;
+```
+
+Checks a current `sleep_session` record: the shared record fields, `record_type` `sleep_session`,
+and [SleepSessionData](/developers/api/javascript/schema/sessions-and-results#sleepsessiondata) as `data`.
+
+## WorkoutSessionRecord
+
+```ts
+const WorkoutSessionRecord: ZodObject;
+```
+
+Checks a current `workout_session` record: the shared record fields, `record_type`
+`workout_session`, and [WorkoutSessionData](/developers/api/javascript/schema/sessions-and-results#workoutsessiondata) as `data`.
+
+## BenchmarkResultRecord
+
+```ts
+const BenchmarkResultRecord: ZodObject;
+```
+
+Checks a current `benchmark_result` record: the shared record fields, `record_type`
+`benchmark_result`, and [BenchmarkResultData](/developers/api/javascript/schema/sessions-and-results#benchmarkresultdata) as `data`.
+
+## ProviderSummaryRecord
+
+```ts
+const ProviderSummaryRecord: ZodObject;
+```
+
+Checks a current `provider_summary` record: the shared record fields, `record_type`
+`provider_summary`, and [ProviderSummaryData](/developers/api/javascript/schema/sessions-and-results#providersummarydata) as `data`.
+
+## ProviderScoreRecord
+
+```ts
+const ProviderScoreRecord: ZodObject;
+```
+
+Checks a current `provider_score` record: the shared record fields, `record_type`
+`provider_score`, and [ProviderScoreData](/developers/api/javascript/schema/sessions-and-results#providerscoredata) as `data`.
+
+## AthleteReportRecord
+
+```ts
+const AthleteReportRecord: ZodObject;
+```
+
+Checks a current `athlete_report` record: the shared record fields, `record_type`
+`athlete_report`, and [AthleteReportData](/developers/api/javascript/schema/athlete-reports#athletereportdata) as `data`.
+
+## NutritionEntryRecord
+
+```ts
+const NutritionEntryRecord: ZodObject;
+```
+
+Checks a current `nutrition_entry` record: the shared record fields, `record_type`
+`nutrition_entry`, and [NutritionEntryData](/developers/api/javascript/schema/athlete-reports#nutritionentrydata) as `data`.
+
+## AttachmentRecord
+
+```ts
+const AttachmentRecord: ZodObject;
+```
+
+Checks a current `attachment` record: the shared record fields, `record_type` `attachment`, and
+[AttachmentData](/developers/api/javascript/schema/athlete-reports#attachmentdata) as `data`.
+
+## BenchmarkDefinitionRecord
+
+```ts
+const BenchmarkDefinitionRecord: ZodObject;
+```
+
+Checks a current `benchmark_definition` record: the shared record fields, `record_type`
+`benchmark_definition`, and [BenchmarkDefinitionData](/developers/api/javascript/schema/benchmarks-and-predictions#benchmarkdefinitiondata) as `data`. A coach cannot author it.
+
+## PredictionRecord
+
+```ts
+const PredictionRecord: ZodObject;
+```
+
+Checks a current `prediction` record: the shared record fields, `record_type` `prediction`, and
+[PredictionData](/developers/api/javascript/schema/benchmarks-and-predictions#predictiondata) as `data`. A coach cannot author it.
+
+## PredictionResultLinkRecord
+
+```ts
+const PredictionResultLinkRecord: ZodObject;
+```
+
+Checks a current `prediction_result_link` record: the shared record fields, `record_type`
+`prediction_result_link`, and [PredictionResultLinkData](/developers/api/javascript/schema/benchmarks-and-predictions#predictionresultlinkdata) as `data`. A coach cannot create
+it.
+
+## PredictionGradeRecord
+
+```ts
+const PredictionGradeRecord: ZodObject;
+```
+
+Checks a current `prediction_grade` record: the shared record fields, `record_type`
+`prediction_grade`, and [PredictionGradeData](/developers/api/javascript/schema/benchmarks-and-predictions#predictiongradedata) as `data`. A coach cannot author it.
+
+## PredictionErrorAnalysisRecord
+
+```ts
+const PredictionErrorAnalysisRecord: ZodObject;
+```
+
+Checks a current `prediction_error_analysis` record: the shared record fields, `record_type`
+`prediction_error_analysis`, and [PredictionErrorAnalysisData](/developers/api/javascript/schema/benchmarks-and-predictions#predictionerroranalysisdata) as `data`. A coach cannot
+author it.
+
+## TrainingPlanRecord
+
+```ts
+const TrainingPlanRecord: ZodObject;
+```
+
+Checks a current `training_plan` record: the shared record fields, `record_type` `training_plan`,
+and [TrainingPlanData](/developers/api/javascript/schema/plans-and-coaching#trainingplandata) as `data`. A coach may author it.
+
+## PlannedSessionRecord
+
+```ts
+const PlannedSessionRecord: ZodObject;
+```
+
+Checks a current `planned_session` record: the shared record fields, `record_type`
+`planned_session`, and [PlannedSessionData](/developers/api/javascript/schema/plans-and-coaching#plannedsessiondata) as `data`. A coach may author it.
+
+## CoachingNoteRecord
+
+```ts
+const CoachingNoteRecord: ZodObject;
+```
+
+Checks a current `coaching_note` record: the shared record fields, `record_type` `coaching_note`,
+and [CoachingNoteData](/developers/api/javascript/schema/plans-and-coaching#coachingnotedata) as `data`. A coach may author it.
+
+## SavedTrainingReviewRecord
+
+```ts
+const SavedTrainingReviewRecord: ZodObject;
+```
+
+Checks a current `saved_training_review` record: the shared record fields, `record_type`
+`saved_training_review`, and [SavedTrainingReviewData](/developers/api/javascript/schema/plans-and-coaching#savedtrainingreviewdata) as `data`. A coach cannot author it.
+
+## GoalRecord
+
+```ts
+const GoalRecord: ZodObject;
+```
+
+Checks a current `goal` record: the shared record fields, `record_type` `goal`, and
+[GoalData](/developers/api/javascript/schema/plans-and-coaching#goaldata) as `data`. A coach cannot author it.
+
+## NutritionModelInterpretationRecord
+
+```ts
+const NutritionModelInterpretationRecord: ZodObject;
+```
+
+Checks a current `nutrition_model_interpretation` record: the shared record fields, `record_type`
+`nutrition_model_interpretation`, and [NutritionModelInterpretationData](/developers/api/javascript/schema/plans-and-coaching#nutritionmodelinterpretationdata) as `data`. A coach
+cannot author it.
+
+## IntensityReferenceRecord
+
+```ts
+const IntensityReferenceRecord: ZodObject;
+```
+
+Checks a current `intensity_reference` record: the shared record fields, `record_type`
+`intensity_reference`, and [IntensityReferenceData](/developers/api/javascript/schema/plans-and-coaching#intensityreferencedata) as `data`. A coach may author it.
+
+## EventRecord
+
+```ts
+const EventRecord: ZodObject;
+```
+
+Checks a current `event` record: the shared record fields, `record_type` `event`, and
+[EventData](/developers/api/javascript/schema/plans-and-coaching#eventdata) as `data`. A coach may author it.
+
+## ApprovalRecord
+
+```ts
+const ApprovalRecord: ZodObject;
+```
+
+Checks a current `approval` record: the shared record fields, `record_type` `approval`, and
+[ApprovalData](/developers/api/javascript/schema/plans-and-coaching#approvaldata) as `data`. A coach may author it.
+
+## CalculationResultRecord
+
+```ts
+const CalculationResultRecord: ZodObject;
+```
+
+Checks a current `calculation_result` record: the shared record fields, `record_type`
+`calculation_result`, and [CalculationResultData](/developers/api/javascript/schema/benchmarks-and-predictions#calculationresultdata) as `data`. A coach cannot author it.
+
+## DeviceRecordingRecord
+
+```ts
+const DeviceRecordingRecord: ZodObject;
+```
+
+Checks a current `device_recording` record: the shared record fields, `record_type`
+`device_recording`, and [DeviceRecordingData](/developers/api/javascript/schema/sessions-and-results#devicerecordingdata) as `data`.

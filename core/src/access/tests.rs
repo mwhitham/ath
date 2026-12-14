@@ -388,9 +388,17 @@ fn a_service_adds_only_measured_data_in_its_categories() {
 }
 
 #[test]
-fn the_categories_page_names_every_category() {
-    let page = categories_page();
+fn the_category_pages_name_every_category() {
+    let pages = category_pages();
+    let text_of = |name: &str| {
+        let path = format!("{CATEGORY_PAGES_FOLDER}/{name}.mdx");
+        pages.iter().find(|page| page.path == path).unwrap_or_else(|| panic!("no page {path}")).text.clone()
+    };
+    let index = text_of("index");
     for category in Category::ALL {
-        assert!(page.contains(&format!("| `{category}` |")), "{category}");
+        let area = area_name(category_info(*category).group);
+        let link = format!("[`{category}`](/reference/format/data-categories/{area}#{category})");
+        assert!(index.contains(&format!("- {link}: ")), "{category}");
+        assert!(text_of(&area).contains(&format!("\n## `{category}`\n")), "{category}");
     }
 }

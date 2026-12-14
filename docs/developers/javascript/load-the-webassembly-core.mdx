@@ -1,0 +1,173 @@
+---
+title: "Load the WebAssembly core"
+description: "Load the record checks and threshold arithmetic as WebAssembly, in Node.js, in a bundled or edge function, or in a browser page."
+keywords: ["athleticstandard/core", "loadCore", "WebAssembly", "wasm", "browser", "edge function", "Athletic Standard core"]
+---
+
+This page loads the Athletic Standard core in three places: Node.js, a function that ships the module's bytes itself, and a browser page. The core is the part of Athletic Standard that checks records and does threshold arithmetic. It is built as WebAssembly, a compact program format that browsers and JavaScript runtimes can run, so it works where the `ath` program cannot.
+
+It takes about 15 minutes. The core reads only the requests you send it. It opens no file and makes no network request.
+
+## Before you start
+
+- The `athleticstandard` package installed. See [Install the JavaScript package](/developers/javascript/install).
+- For the browser part, a way to serve a folder over HTTP, such as your app's development server.
+
+The core does not open a record file. [What the core can do](/developers/javascript/what-the-core-can-do) lists the requests it answers, and what still needs the `ath` program.
+
+## Load it in Node.js
+
+`loadCore` from `athleticstandard/core` reads the module that ships in the package and returns a core. `core.call` takes one request, an object with `op` and its inputs, and returns an answer at once. Save this as `load-core.mjs`:
+
+```javascript load-core.mjs
+import { loadCore } from "athleticstandard/core";
+
+const core = await loadCore();
+console.log(core.call({ op: "version" }));
+console.log(core.call({ op: "no.such.request" }));
+```
+
+Run `node load-core.mjs`:
+
+```text
+{
+  ok: true,
+  result: {
+    athleticstandard_version: '3.2.0',
+    sql_schema_version: 10,
+    software_version: '3.2.1'
+  }
+}
+{ ok: false, error: 'unknown operation no.such.request' }
+```
+
+Every answer has `ok`. When `ok` is `true`, `result` holds the answer. When it is `false`, `error` says why, and the call does not throw.
+
+The `version` request names the record format, the database schema step, and the software version of this core.
+
+## Load it from bytes
+
+A bundled function or an edge function often cannot find the module file on disk. An edge function is a small program that a hosting platform runs close to its users. Pass the module's bytes to `loadCore` instead.
+
+The package exports the file as `athleticstandard/core/wasm`, so your bundler or deploy step can copy it. A bundler is the tool that packs your code and its files for deploy.
+
+This script reads the file's bytes itself, as a bundled function would. Save it as `load-core-bytes.mjs`:
+
+```javascript load-core-bytes.mjs
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { loadCore } from "athleticstandard/core";
+
+// Read the module's bytes yourself, as a bundled function must.
+const path = fileURLToPath(import.meta.resolve("athleticstandard/core/wasm"));
+const core = await loadCore(new Uint8Array(await readFile(path)));
+console.log(core.call({ op: "version" }).result);
+```
+
+Run `node load-core-bytes.mjs`:
+
+```text
+{
+  athleticstandard_version: '3.2.0',
+  sql_schema_version: 10,
+  software_version: '3.2.1'
+}
+```
+
+`athleticstandard/core` imports `node:fs/promises`, even when you pass the bytes. So the runtime must provide that module. If yours does not, load the module as the browser page below does.
+
+The module is about 1.9 MB, and about 450 KB with gzip compression. Check your platform's size limit for a function.
+
+## Load it in a browser
+
+Browsers have no `node:fs/promises`, so a browser page cannot use `loadCore`. Load the module with the browser's own WebAssembly API instead.
+
+The module needs no other files and imports nothing. It exports three functions: `ath_alloc` makes room for a request, `ath_call` answers it, and `ath_free` frees the answer.
+
+<Steps>
+  <Step title="Copy the module into your static files">
+    Copy `node_modules/athleticstandard/core/athleticstandard_core.wasm` to the folder your web server serves. The server must send it with the content type `application/wasm`.
+  </Step>
+  <Step title="Add the loader">
+    Save this as `ath-core.js`. It does what `loadCore` does, with web APIs only:
+
+    ```javascript ath-core.js
+    // Load the Athletic Standard core in a browser. This file uses only web APIs.
+    export async function loadCoreFromUrl(url) {
+      const { instance } = await WebAssembly.instantiateStreaming(fetch(url), {});
+      const { memory, ath_alloc, ath_call, ath_free } = instance.exports;
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+      return {
+        call(request) {
+          const input = encoder.encode(JSON.stringify(request));
+          const pointer = ath_alloc(input.length);
+          new Uint8Array(memory.buffer, pointer, input.length).set(input);
+          const packed = ath_call(pointer, input.length);
+          const address = Number(packed >> 32n);
+          const length = Number(packed & 0xffffffffn);
+          const text = decoder.decode(new Uint8Array(memory.buffer, address, length));
+          ath_free(address, length);
+          return JSON.parse(text);
+        },
+      };
+    }
+    ```
+
+    `ath_call` returns one 64-bit number. Its high 32 bits are the answer's address in the module's memory, and its low 32 bits are the answer's length in bytes.
+  </Step>
+  <Step title="Use it in a page">
+    Save this as `index.html` beside the other two files. It asks the core whether 30 February 2026 is a valid calendar date:
+
+    ```html index.html
+    <!doctype html>
+    <meta charset="utf-8">
+    <title>Athletic Standard core</title>
+    <pre id="out"></pre>
+    <script type="module">
+      import { loadCoreFromUrl } from "./ath-core.js";
+
+      const core = await loadCoreFromUrl("./athleticstandard_core.wasm");
+      const answer = core.call({ op: "model.validate", schema: "CalendarDate", json_text: '"2026-02-30"' });
+      document.querySelector("#out").textContent = JSON.stringify(answer, null, 2);
+    </script>
+    ```
+  </Step>
+  <Step title="Open the page">
+    Serve the folder over HTTP and open the page. Opening the file straight from disk does not work, because browsers block `fetch` from `file:` pages. In Chrome, the page shows:
+
+    ```text
+    {
+      "ok": true,
+      "result": {
+        "valid": false,
+        "issues": [
+          {
+            "path": [],
+            "code": "invalid_format",
+            "message": "Invalid ISO date"
+          }
+        ],
+        "output_text": null
+      }
+    }
+    ```
+
+    The core answered, and it refused the date, because February 2026 has 28 days.
+  </Step>
+</Steps>
+
+## What can go wrong
+
+**`TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'.`** The browser refused the module because the server sent the wrong content type. Set the content type of `.wasm` files to `application/wasm` on your server.
+
+**`{ ok: false, error: 'unknown operation no.such.request' }`.** The core does not know the `op`. Check the spelling against [What the core can do](/developers/javascript/what-the-core-can-do).
+
+**`{ ok: false, error: 'the request needs efforts' }`, or another `the request needs …`.** The request is missing an input. The message names it.
+
+**An error that `node:fs/promises` cannot be found, from your bundler or runtime.** The runtime does not provide that module. Use the browser loader above, which needs no Node.js modules.
+
+## Next steps
+
+- [What the core can do](/developers/javascript/what-the-core-can-do)
+- [WebAssembly core](/developers/api/javascript/core) in the API reference describes `loadCore`, `Core`, and `CoreAnswer`.

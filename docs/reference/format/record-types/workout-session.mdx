@@ -1,0 +1,213 @@
+---
+title: "workout_session"
+description: "What a workout_session record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["workout_session", "workout session record", "measured data", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One workout, with its start, end, and the totals the source reported. It is [measured data](/reference/format/record-types#measured-data), so it must name its source in `source_id`.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="source_id" type="record ID" required>
+  The record ID of the source this workout came from.
+</ResponseField>
+
+<ResponseField name="provider_record_id" type="text, not empty">
+  The source's own ID for this workout. Absent when the source gave none.
+</ResponseField>
+
+<ResponseField name="provider_reporting_periods" type="list of ProviderReportingPeriod">
+  The periods the provider assigned this workout to, such as a WHOOP cycle. [`ProviderReportingPeriod`](/reference/format/record-types/shared-objects#providerreportingperiod) lists its fields.
+</ResponseField>
+
+<ResponseField name="received_at" type="UTC time" required>
+  When this workout reached the software, a UTC instant such as `2026-01-02T03:04:05.678Z`. `received_at_basis` says which clock gave it.
+</ResponseField>
+
+<ResponseField name="received_at_basis" type="one of 5 names" required>
+  Which time `received_at` holds, such as the provider's own time or the import time. Values: `provider_supplied`, `connector_received_time`, `file_modified_time`, `import_time`, `local_write_time`.
+</ResponseField>
+
+<ResponseField name="supplied_fields" type="object of named values, each any JSON value">
+  Values the source sent that have no typed field, kept under the names they arrived with.
+</ResponseField>
+
+<ResponseField name="field_basis" type="FieldBasis">
+  The basis on which the software stored the values, such as the source's own activity label or a machine the athlete named. The source did not send it. [`FieldBasis`](/reference/format/record-types/shared-objects#fieldbasis) lists its fields.
+</ResponseField>
+
+<ResponseField name="start_at" type="UTC time" required>
+  When the workout began, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+</ResponseField>
+
+<ResponseField name="end_at" type="UTC time" required>
+  When the workout ended, a UTC instant. It cannot be before `start_at`.
+</ResponseField>
+
+<ResponseField name="input_start_timestamp" type="InputTimestampReceipt" required>
+  The start time text the source wrote, and how it was read. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="input_end_timestamp" type="InputTimestampReceipt" required>
+  The end time text the source wrote, and how it was read. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="activity_type" type="text, not empty">
+  The kind of activity as the source named it, such as `Running`.
+</ResponseField>
+
+<ResponseField name="name" type="text, not empty">
+  The workout's title, as the source or the athlete gave it.
+</ResponseField>
+
+<ResponseField name="description" type="text, not empty">
+  A description of the workout, as the source gave it.
+</ResponseField>
+
+<ResponseField name="text_result" type="text, not empty">
+  The result or notes as free text, such as the words the athlete logged. A workout logged only as text has no `sets`.
+</ResponseField>
+
+<ResponseField name="maximum_heart_rate_bpm" type="number, above 0">
+  Retired: new writes refuse it from 3.0.0. The athlete's maximum heart rate, in beats per minute. It is not the workout's peak, which is the `max_heart_rate` summary. The athlete's maximum heart rate is now an intensity reference.
+</ResponseField>
+
+<ResponseField name="resting_heart_rate_bpm" type="number, above 0">
+  Retired: new writes refuse it from 3.0.0. The athlete's resting heart rate, in beats per minute. Resting heart rate now comes from measured readings.
+</ResponseField>
+
+<ResponseField name="heart_rate_samples" type="list of object">
+  Heart rate readings during the workout, each timed from `start_at`.
+</ResponseField>
+
+<ResponseField name="heart_rate_samples[].offset_ms" type="whole number, 0 or more" required>
+  The time of the reading, in milliseconds from the workout's `start_at`.
+</ResponseField>
+
+<ResponseField name="heart_rate_samples[].bpm" type="number, above 0" required>
+  The heart rate, in beats per minute. Greater than zero.
+</ResponseField>
+
+<ResponseField name="sets" type="list of object">
+  The strength sets done in the workout.
+</ResponseField>
+
+<ResponseField name="sets[].reps" type="number, above 0" required>
+  How many repetitions. Greater than zero.
+</ResponseField>
+
+<ResponseField name="sets[].weight" type="number, above 0" required>
+  The load, in `weight_unit`. Greater than zero. With a `per_implement` `load_basis`, it is the load of each implement.
+</ResponseField>
+
+<ResponseField name="sets[].weight_unit" type="text, not empty" required>
+  The unit of `weight` as written, such as `kg` or `lb`.
+</ResponseField>
+
+<ResponseField name="sets[].movement" type="text, not empty">
+  The exercise, such as `back squat`.
+</ResponseField>
+
+<ResponseField name="sets[].load_basis" type="one of 2 names">
+  What `weight` measures: the whole load, or the load of each implement. Absent when the set states no basis; calculations then count `weight` as written. Values: `total`, `per_implement`.
+</ResponseField>
+
+<ResponseField name="sets[].implement_count" type="whole number, above 0">
+  How many implements carried `weight` each. Only with `per_implement`.
+</ResponseField>
+
+<ResponseField name="route" type="list of object">
+  The points of the route the workout followed.
+</ResponseField>
+
+<ResponseField name="route[].recorded_at" type="UTC time" required>
+  When the athlete was at this point, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+</ResponseField>
+
+<ResponseField name="route[].latitude_deg" type="number, -90 to 90" required>
+  The latitude, in degrees, from -90 to 90.
+</ResponseField>
+
+<ResponseField name="route[].longitude_deg" type="number, -180 to 180" required>
+  The longitude, in degrees, from -180 to 180.
+</ResponseField>
+
+<ResponseField name="route[].input_timestamp" type="InputTimestampReceipt">
+  The time the source wrote, including its UTC offset. `recorded_at` is that instant in UTC. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="route[].supplied_fields" type="object of named values, each any JSON value">
+  Other values the source sent for this point, kept under the names they arrived with.
+</ResponseField>
+
+<ResponseField name="source_reported_summaries" type="list of SourceReportedSummary" required>
+  Totals the source reported for the whole workout, such as distance or average power. May be empty. [`SourceReportedSummary`](/reference/format/record-types/shared-objects#sourcereportedsummary) lists its fields.
+</ResponseField>
+
+<ResponseField name="segments" type="list of object">
+  The parts of the workout, such as laps, each with its own totals.
+</ResponseField>
+
+<ResponseField name="segments[].label" type="text, not empty" required>
+  The name of the part, such as `lap 1`.
+</ResponseField>
+
+<ResponseField name="segments[].start_offset_ms" type="whole number, 0 or more">
+  When the part began, in milliseconds from the workout's `start_at`.
+</ResponseField>
+
+<ResponseField name="segments[].end_offset_ms" type="whole number, 0 or more">
+  When the part ended, in milliseconds from the workout's `start_at`.
+</ResponseField>
+
+<ResponseField name="segments[].source_reported_summaries" type="list of SourceReportedSummary" required>
+  Totals the source reported for this part, such as distance or average power. May be empty. [`SourceReportedSummary`](/reference/format/record-types/shared-objects#sourcereportedsummary) lists its fields.
+</ResponseField>
+
+<ResponseField name="sport" type="one of 9 names">
+  What the body was doing, such as running or rowing. New in 3.0.0. Values: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.
+</ResponseField>
+
+<ResponseField name="machine" type="one of 8 names">
+  The machine that produced the numbers, such as a treadmill, or `none`. Required when `sport` is present. New in 3.0.0. Values: `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown`.
+</ResponseField>
+
+<ResponseField name="machine_details" type="MachineDetails">
+  The machine's manufacturer and model. New in 3.0.0. [`MachineDetails`](/reference/format/record-types/shared-objects#machinedetails) lists its fields.
+</ResponseField>
+
+<ResponseField name="environment" type="Environment">
+  The surroundings during the workout, such as altitude, temperature, humidity, or whether it was indoors. New in 3.0.0. [`Environment`](/reference/format/record-types/shared-objects#environment) lists its fields.
+</ResponseField>
+
+<ResponseField name="original_file" type="object">
+  The fingerprint of the file the workout came from.
+</ResponseField>
+
+<ResponseField name="original_file.sha256" type="text" required>
+  The SHA-256 of the file's bytes, as 64 lowercase hexadecimal characters.
+</ResponseField>
+
+<ResponseField name="original_file.format" type="one of 5 names" required>
+  The file's format. Values: `fit`, `gpx`, `tcx`, `apple_health_export`, `other`.
+</ResponseField>
+
+<ResponseField name="original_file.byte_count" type="whole number, above 0" required>
+  The file's size, in bytes. More than 0.
+</ResponseField>
+
+<ResponseField name="original_file.file_name" type="text, not empty">
+  The file's name.
+</ResponseField>
+
+<ResponseField name="original_file.entry" type="text, not empty">
+  The file's path inside a zip archive. Absent when the file was not in a zip archive.
+</ResponseField>
+
+<ResponseField name="original_file.scope" type="one of 2 names" required>
+  Whether the file holds this workout or a whole account export. Values: `workout`, `account_export`.
+</ResponseField>

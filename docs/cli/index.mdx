@@ -1,0 +1,88 @@
+---
+title: "The ath command"
+description: "Every ath command, grouped by task, with what each one does and a link to its page."
+keywords: ["ath command", "command line", "CLI reference"]
+---
+
+{/* Generated from `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/index.mdx`. */}
+
+import Notes from "/snippets/cli/index.mdx";
+
+Athletic Standard keeps your training and recovery data in one file on your computer, in an open format you and your AI agent can read. It keeps what a device measured apart from what you report yourself.
+
+<Notes />
+
+## Usage
+
+```bash
+ath [options] [command]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `-V, --version` | Print the version number of ath. |
+| `--update` | Install the newest ath with the tool you installed it with, such as npm, then update the agent skills in this folder. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Set up
+
+| Command | What it does |
+| --- | --- |
+| [`ath init`](/cli/init) | Create your record, the file athlete.ath.sqlite, in this folder, with well-known benchmark workouts such as Fran already defined. |
+| [`ath skill`](/cli/skill) | Show where the agent skills are installed here, and whether each copy is up to date; a skill is a folder of instructions an AI agent reads. |
+| [`ath key`](/cli/key) | Save or show your keys: an AI gateway key to call a model, or your Garmin Personal API key; keys stay in your password store, never in your record. |
+| [`ath models`](/cli/models) | List the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses. |
+
+## Add your data
+
+| Command | What it does |
+| --- | --- |
+| [`ath import`](/cli/import) | Add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes. |
+| [`ath connect`](/cli/connect) | Connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers. |
+| [`ath disconnect`](/cli/disconnect) | Cancel your login at a provider, delete it from this computer, and stop its scheduled pulls; the data you already pulled stays. |
+| [`ath pull`](/cli/pull) | Get new data from a provider you connected; shows a preview, then writes with --yes. |
+| [`ath sync`](/cli/sync) | Pull new data from a provider every 6 hours, through this computer's scheduler; it stays off until you switch it on. |
+| [`ath log`](/cli/log) | Add a workout result, a reading, or a note to your record, in your own words or as JSON from an agent. |
+| [`ath link`](/cli/link) | Connect a benchmark result, such as your Fran time, to the workout session it happened in. |
+
+## Look at your data
+
+| Command | What it does |
+| --- | --- |
+| [`ath stats`](/cli/stats) | Show what your record holds: how many records of each type, the days they cover, where they came from, and your baselines. |
+| [`ath series`](/cli/series) | Show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with --raw. |
+| [`ath recordings`](/cli/recordings) | Show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings. |
+| [`ath records`](/cli/records) | List your records and their IDs, or show one record and every earlier version of it. |
+| [`ath lookup`](/cli/lookup) | Check where a reference to a record leads: available, changed since, deleted, erased, not found, or another database. |
+| [`ath check`](/cli/check) | Check that your record still follows every rule of the Athletic Standard format. |
+
+## Calculate and predict
+
+| Command | What it does |
+| --- | --- |
+| [`ath apply`](/cli/apply) | Run one calculation skill, such as heart-rate-zones, on your data; a calculation skill is an installed file that describes one calculation. |
+| [`ath calculate`](/cli/calculate) | Run a built-in calculation on your readings, such as a baseline or a trend; it changes nothing in your record. |
+| [`ath predict`](/cli/predict) | Predict your next result on a benchmark, a named workout such as Fran; --json prints the evidence for your AI agent instead. |
+| [`ath grade`](/cli/grade) | Score a saved prediction against a benchmark result you logged; a result inside the predicted range is a hit. |
+| [`ath backtest`](/cli/backtest) | Test AI models on your past results, each predicting results you already have; writes a report file and leaves your record as it is. |
+| [`ath share`](/cli/share) | Not built yet; for now, it names your latest backtest report. |
+
+## Fix your data
+
+| Command | What it does |
+| --- | --- |
+| [`ath correct`](/cli/correct) | Change what one record says by replacing all of its data; the earlier version stays in the record's history. |
+| [`ath delete`](/cli/delete) | Hide one record from your current data; ath keeps the record and its whole history. |
+| [`ath erase`](/cli/erase) | Remove one record, its history, and every record that depends on it, for good; this cannot be undone. |
+| [`ath conflicts`](/cli/conflicts) | Resolve the conflicts that importing a package found: records that differ between your record and the package in a way ath cannot decide alone. |
+
+## Share and back up
+
+| Command | What it does |
+| --- | --- |
+| [`ath export`](/cli/export) | Back up your whole record as a package, a new folder of JSON files that other programs can read; --share writes a smaller copy for one person. |
+| [`ath host`](/cli/host) | Keep a copy of your record from a host, work on it offline, and sync the changes; a host is a server that shares a record with a coach or an app. |
+| [`ath migrate`](/cli/migrate) | Update a record made by an older ath to the layout this version uses; shows a preview, then makes a checked backup before it changes anything. |
+| [`ath repair`](/cli/repair) | Fix the copy of each record that commands read when it differs from the record's saved version; some npm 1.0.0 imports left such copies. |

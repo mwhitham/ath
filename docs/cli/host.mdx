@@ -1,0 +1,219 @@
+---
+title: "ath host"
+description: "Keep a copy of your record from a host, work on it offline, and sync the changes; a host is a server that shares a record with a coach or an app."
+keywords: ["ath host", "ath host connect", "ath host sign-in", "ath host sync", "ath host status", "ath host resolve", "ath host disconnect", "ath host test-kit"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/host.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/host.mdx`. */}
+
+import Notes from "/snippets/cli/host.mdx";
+
+Keep a copy of your record from a host, work on it offline, and sync the changes; a host is a server that shares a record with a coach or an app.
+
+<Notes />
+
+## Usage
+
+```bash
+ath host [options] [command]
+```
+
+## Subcommands
+
+| Subcommand | What it does |
+| --- | --- |
+| [`ath host connect`](#ath-host-connect) | Sign in to a host in your browser, and download your record from it into a new file here. |
+| [`ath host sign-in`](#ath-host-sign-in) | Sign in to the host again, in your browser. |
+| [`ath host sync`](#ath-host-sync) | Get the changes from the host, then send the changes you made here. |
+| [`ath host status`](#ath-host-status) | Show the host, the changes waiting to be sent, and the records waiting for you to choose a version. |
+| [`ath host resolve`](#ath-host-resolve) | Choose which version to keep of a record that changed both here and on the host. |
+| [`ath host disconnect`](#ath-host-disconnect) | Forget the host and your saved sign-in; the copy on this computer stays as it is. |
+| [`ath host test-kit`](#ath-host-test-kit) | Check that a host lets you download your complete record at any time; ends with exit status 1 when it does not. |
+
+## Examples
+
+Sign in in your browser, and download your record into a new file here.
+
+```bash
+ath host connect https://records.example.org --client-id <app ID>
+```
+
+Get the host's changes, then send the changes you made here.
+
+```bash
+ath host sync
+```
+
+See what is waiting to be sent, and records waiting for your choice.
+
+```bash
+ath host status
+```
+
+A record that changed both here and on the host waits until you choose. Keep the host's version, or keep the host's history with your version on top.
+
+```bash
+ath host resolve <record-id> --keep host
+ath host resolve <record-id> --keep mine
+```
+
+Check that a host lets you download your complete record at any time.
+
+```bash
+ath host test-kit https://records.example.org --client-id <app ID>
+```
+
+## Details
+
+A host is a server that keeps a copy of your record, so you can share it with a coach or an app. Every other ath command works on the copy on your computer, even offline.
+
+Your sign-in stays in your computer's password store. A script can put an access token in ATH_HOST_TOKEN instead.
+
+## ath host connect
+
+Sign in to a host in your browser, and download your record from it into a new file here.
+
+### Usage
+
+```bash
+ath host connect [options] <url>
+```
+
+### Arguments
+
+- `url`: The host's address, such as https://records.example.org. Required.
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--client-id <id>` | The app ID that the host's sign-in provider gave ath. |
+| `--athlete <id>` | Which record to download, when you have more than one on the host. |
+| `--issuer <url>` | The address of the sign-in provider, when the host does not name one. |
+| `--to <path>` | The file to create; without it, athlete.ath.sqlite in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath host sign-in
+
+Sign in to the host again, in your browser.
+
+### Usage
+
+```bash
+ath host sign-in [options]
+```
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | A record file connected to a host, other than the one in this folder. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath host sync
+
+Get the changes from the host, then send the changes you made here.
+
+### Usage
+
+```bash
+ath host sync [options]
+```
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | A record file connected to a host, other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath host status
+
+Show the host, the changes waiting to be sent, and the records waiting for you to choose a version.
+
+### Usage
+
+```bash
+ath host status [options]
+```
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | A record file connected to a host, other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath host resolve
+
+Choose which version to keep of a record that changed both here and on the host.
+
+### Usage
+
+```bash
+ath host resolve [options] <record-id>
+```
+
+### Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `record-id` | The ID of the record waiting for your choice. Required. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--keep <host\|mine>` | Host keeps the host's version; mine keeps the host's history and adds your version on top. Required. |
+| `--file <path>` | A record file connected to a host, other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath host disconnect
+
+Forget the host and your saved sign-in; the copy on this computer stays as it is.
+
+### Usage
+
+```bash
+ath host disconnect [options]
+```
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | A record file connected to a host, other than the one in this folder. |
+| `-y, --yes` | Disconnect even when records are waiting for your choice. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## ath host test-kit
+
+Check that a host lets you download your complete record at any time; ends with exit status 1 when it does not.
+
+### Usage
+
+```bash
+ath host test-kit [options] <url>
+```
+
+### Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `url` | The host's address. Required. |
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| `--athlete <id>` | Which record to check, when you have more than one on the host. |
+| `--client-id <id>` | The app ID that the host's sign-in provider gave ath. |
+| `--issuer <url>` | The address of the sign-in provider, when the host does not name one. |
+| `--write` | Also write one note, and check that the next download holds it; use a test record for this. |
+| `--json` | Print the report as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |

@@ -282,6 +282,10 @@ pub struct Field {
     pub schema: SchemaRef,
     /// True when the field may be absent.
     pub optional: bool,
+    /// What the field holds: the field's doc comment in `model_object!`, one
+    /// line per comment line. Empty when there is none. The record types page
+    /// shows it; the JSON Schema does not carry it.
+    pub description: &'static str,
 }
 
 /// A published shape: a JSON type, its checks, and an optional description.
@@ -295,12 +299,26 @@ pub struct Schema {
     /// The published schema lists this description before the type. The
     /// original wrapped the field after describing it.
     pub description_first: bool,
+    /// The Rust type name of a `model_object!` shape, such as
+    /// `InputTimestampReceipt`. The record types page names shared shapes
+    /// with it. The JSON Schema does not carry it.
+    pub name: Option<&'static str>,
+    /// The doc comment of a `model_object!` type, one line per comment line.
+    /// Empty for other shapes. The JSON Schema does not carry it.
+    pub doc: &'static str,
 }
 
 impl Schema {
     /// A shape of this type with no checks.
     pub const fn new(kind: Kind) -> Self {
-        Schema { kind, checks: Vec::new(), description: None, description_first: false }
+        Schema { kind, checks: Vec::new(), description: None, description_first: false, name: None, doc: "" }
+    }
+
+    /// This shape with the name and doc comment of the type that declares it.
+    pub fn named(mut self, name: &'static str, doc: &'static str) -> Self {
+        self.name = Some(name);
+        self.doc = doc;
+        self
     }
 
     /// This shape with one more check.
@@ -913,52 +931,52 @@ impl Shape for f64 {
 #[macro_export]
 macro_rules! model_object {
     (
-        $(#[$meta:meta])*
+        $(#[$($meta:tt)*])*
         pub struct $name:ident { $($body:tt)* }
         $(refine($($refine:path),* $(,)?))?
         $(describe($description:expr))?
     ) => {
         $crate::model_object!(@munch
-            [$(#[$meta])*] $name [$($($refine),*)?] [$($description)?] [] [] $($body)*
+            [$(#[$($meta)*])*] $name [$($($refine),*)?] [$($description)?] [] [] $($body)*
         );
     };
 
     (@munch $meta:tt $name:ident $refine:tt $description:tt [$($fields:tt)*] [$($shape:tt)*]
-        $(#[$field_meta:meta])* $field:ident ? : $ty:ty = $schema:expr $(, $($rest:tt)*)?
+        $(#[$($field_attr:tt)*])* $field:ident ? : $ty:ty = $schema:expr $(, $($rest:tt)*)?
     ) => {
         $crate::model_object!(@munch $meta $name $refine $description
-            [$($fields)* $(#[$field_meta])* #[serde(default, skip_serializing_if = "Option::is_none")] #[cfg_attr(feature = "uniffi", uniffi(default = None))] pub $field: Option<$ty>,]
-            [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: $schema, optional: true },]
+            [$($fields)* $(#[$($field_attr)*])* #[serde(default, skip_serializing_if = "Option::is_none")] #[cfg_attr(feature = "uniffi", uniffi(default = None))] pub $field: Option<$ty>,]
+            [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: $schema, optional: true, description: $crate::model_doc!([] $([$($field_attr)*])*) },]
             $($($rest)*)?
         );
     };
 
     (@munch $meta:tt $name:ident $refine:tt $description:tt [$($fields:tt)*] [$($shape:tt)*]
-        $(#[$field_meta:meta])* $field:ident ? : $ty:ty $(, $($rest:tt)*)?
+        $(#[$($field_attr:tt)*])* $field:ident ? : $ty:ty $(, $($rest:tt)*)?
     ) => {
         $crate::model_object!(@munch $meta $name $refine $description
-            [$($fields)* $(#[$field_meta])* #[serde(default, skip_serializing_if = "Option::is_none")] #[cfg_attr(feature = "uniffi", uniffi(default = None))] pub $field: Option<$ty>,]
-            [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: <$ty as $crate::model::schema::Shape>::schema(), optional: true },]
+            [$($fields)* $(#[$($field_attr)*])* #[serde(default, skip_serializing_if = "Option::is_none")] #[cfg_attr(feature = "uniffi", uniffi(default = None))] pub $field: Option<$ty>,]
+            [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: <$ty as $crate::model::schema::Shape>::schema(), optional: true, description: $crate::model_doc!([] $([$($field_attr)*])*) },]
             $($($rest)*)?
         );
     };
 
     (@munch $meta:tt $name:ident $refine:tt $description:tt [$($fields:tt)*] [$($shape:tt)*]
-        $(#[$field_meta:meta])* $field:ident : $ty:ty = $schema:expr $(, $($rest:tt)*)?
+        $(#[$($field_attr:tt)*])* $field:ident : $ty:ty = $schema:expr $(, $($rest:tt)*)?
     ) => {
         $crate::model_object!(@munch $meta $name $refine $description
-            [$($fields)* $(#[$field_meta])* pub $field: $ty,]
-            [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: $schema, optional: false },]
+            [$($fields)* $(#[$($field_attr)*])* pub $field: $ty,]
+            [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: $schema, optional: false, description: $crate::model_doc!([] $([$($field_attr)*])*) },]
             $($($rest)*)?
         );
     };
 
     (@munch $meta:tt $name:ident $refine:tt $description:tt [$($fields:tt)*] [$($shape:tt)*]
-        $(#[$field_meta:meta])* $field:ident : $ty:ty $(, $($rest:tt)*)?
+        $(#[$($field_attr:tt)*])* $field:ident : $ty:ty $(, $($rest:tt)*)?
     ) => {
         $crate::model_object!(@munch $meta $name $refine $description
-            [$($fields)* $(#[$field_meta])* pub $field: $ty,]
-            [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: <$ty as $crate::model::schema::Shape>::schema(), optional: false },]
+            [$($fields)* $(#[$($field_attr)*])* pub $field: $ty,]
+            [$($shape)* $crate::model::schema::Field { name: stringify!($field), schema: <$ty as $crate::model::schema::Shape>::schema(), optional: false, description: $crate::model_doc!([] $([$($field_attr)*])*) },]
             $($($rest)*)?
         );
     };
@@ -979,11 +997,41 @@ macro_rules! model_object {
                     });
                     $( schema = schema.refine($refine); )*
                     $( schema = schema.describe($description); )?
-                    schema
+                    schema.named(stringify!($name), $crate::model_doc!(@attributes [] $($meta)*))
                 });
                 &SCHEMA
             }
         }
+    };
+}
+
+/// The doc comment among a list of attributes, one line per comment line.
+///
+/// `model_object!` and `model_enum!` pass each attribute's tokens in square
+/// brackets. A `doc` attribute adds its line; any other attribute is skipped.
+/// The result is a `&'static str`, empty when there is no doc comment.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! model_doc {
+    // Attributes written out as `#[...]`, as a type's own attributes arrive.
+    (@attributes [$($text:tt)*]) => {
+        concat!($($text)*)
+    };
+    (@attributes [$($text:tt)*] # [doc = $line:literal] $($rest:tt)*) => {
+        $crate::model_doc!(@attributes [$($text)* $line, "\n",] $($rest)*)
+    };
+    (@attributes [$($text:tt)*] # [$($other:tt)*] $($rest:tt)*) => {
+        $crate::model_doc!(@attributes [$($text)*] $($rest)*)
+    };
+    // Each attribute's tokens in square brackets, as a field's attributes arrive.
+    ([$($text:tt)*]) => {
+        concat!($($text)*)
+    };
+    ([$($text:tt)*] [doc = $line:literal] $($rest:tt)*) => {
+        $crate::model_doc!([$($text)* $line, "\n",] $($rest)*)
+    };
+    ([$($text:tt)*] [$($other:tt)*] $($rest:tt)*) => {
+        $crate::model_doc!([$($text)*] $($rest)*)
     };
 }
 
@@ -992,13 +1040,13 @@ macro_rules! model_object {
 macro_rules! model_enum {
     (
         $(#[$meta:meta])*
-        pub enum $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $text:literal),* $(,)? }
+        pub enum $name:ident { $($(#[$($variant_attr:tt)*])* $variant:ident = $text:literal),* $(,)? }
     ) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
         #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
         pub enum $name {
-            $($(#[$variant_meta])* #[serde(rename = $text)] $variant),*
+            $($(#[$($variant_attr)*])* #[serde(rename = $text)] $variant),*
         }
 
         impl $name {
@@ -1006,6 +1054,14 @@ macro_rules! model_enum {
             pub const ALL: &'static [$name] = &[$($name::$variant),*];
             /// Every value's stored name, in published order.
             pub const NAMES: &'static [&'static str] = &[$($text),*];
+            /// Every value's doc comment, one line per comment line, in
+            /// published order. Empty for a value without one.
+            pub const DOCS: &'static [&'static str] = &[$($crate::model_doc!([] $([$($variant_attr)*])*)),*];
+
+            /// The value's doc comment, one line per comment line.
+            pub fn doc(self) -> &'static str {
+                match self { $($name::$variant => $crate::model_doc!([] $([$($variant_attr)*])*)),* }
+            }
 
             /// The value's stored name.
             pub fn as_str(self) -> &'static str {

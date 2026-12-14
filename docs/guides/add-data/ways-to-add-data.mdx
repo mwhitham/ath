@@ -1,0 +1,103 @@
+---
+title: "Ways to add your data"
+sidebarTitle: "Ways to add data"
+description: "Compare the ways to add data to your record, by importing a file, connecting a provider, or logging it yourself, and see which providers allow which."
+keywords: ["add data", "import", "connect", "sync", "log", "providers", "Strava", "Oura", "Garmin", "WHOOP", "Apple Health", "export file"]
+---
+
+You can add data to your record in three ways: import an export file, connect a provider, or log it yourself. You can use more than one, such as a watch connection for workouts and `ath log` for benchmark results.
+
+Every way shows you a preview first. Nothing in your record changes until you confirm.
+
+## The three ways compared
+
+A [provider](/reference/help/glossary) is a company whose device or app records your data, such as Garmin, WHOOP, or Oura. An export file is a copy of your data that the provider lets you download. A developer app is an app you register with a provider, so that `ath` can sign in to your own account.
+
+### Import a file
+
+- **What you do**: download an export from the provider, then run [`ath import`](/cli/import).
+- **Best for**: years of history at once, and providers that do not allow a connection.
+- **What you need**: the export file.
+- **How you get new data**: make a fresh export and import it again.
+- **What leaves your computer**: nothing. The `ath` command reads the file on your computer.
+
+### Connect a provider
+
+- **What you do**: sign in once with [`ath connect`](/cli/connect), then run [`ath pull`](/cli/pull) to get new data.
+- **Best for**: staying up to date without downloading files.
+- **What you need**: your own developer app or key, which you register with the provider.
+- **How you get new data**: run `ath pull`, or turn on pulls on a schedule with [`ath sync`](/cli/sync).
+- **What leaves your computer**: your computer asks the provider for your data, using your own sign-in.
+
+### Log it yourself
+
+- **What you do**: type it with [`ath log`](/cli/log), or let your AI agent write it.
+- **Best for**: benchmark results, how you feel, and anything no device measured.
+- **What you need**: nothing more.
+- **How you get new data**: log each entry when it happens.
+- **What leaves your computer**: nothing.
+
+### When two ways cover the same days
+
+If you import the same export twice, or pull the same days twice, `ath` does not store those records again. A file import and a connection are two separate sources, even for one provider. If both cover the same days, those days appear once from each source.
+
+## Which providers allow which
+
+Each provider decides what it allows. This list shows what Athletic Standard can do with each one: import a file, connect for new data, or both.
+
+- **[Apple Health](/guides/add-data/import-apple-health)**. Import a file: yes, the export from the Health app. Connect: no. The data lives only on the iPhone.
+- **[Garmin](/guides/add-data/import-garmin)**. Import a file: yes, activity files. Connect: yes, with your own Garmin key. See [Connect Garmin](/guides/connect/garmin).
+- **[WHOOP](/guides/add-data/import-whoop)**. Import a file: yes, the export from the WHOOP app. Connect: yes, with your own WHOOP developer app. See [Connect WHOOP](/guides/connect/whoop).
+- **[Oura](/guides/add-data/import-oura)**. Import a file: yes, the export from the Membership Hub. Connect: no. Oura's terms do not allow it.
+- **[Strava](/guides/add-data/import-strava)**. Import a file: yes, the export of your whole account. Connect: no. Strava's terms do not allow it.
+- **Polar**. Import a file: no. Connect: yes, with your own Polar developer app. See [Connect Polar](/guides/connect/polar).
+- **Withings**. Import a file: no. Connect: yes, with your own Withings developer app. See [Connect Withings](/guides/connect/withings).
+- **Ultrahuman**. Import a file: no. Connect: yes, with your own Ultrahuman developer app. See [Connect Ultrahuman](/guides/connect/ultrahuman).
+- **Google Health**, which replaced the Fitbit connection. Import a file: no. Connect: yes, with your own Google Cloud project, Google's form of a developer app. See [Connect Google Health](/guides/connect/google-health).
+- **COROS and Suunto**. Import a file: yes, [FIT files](/guides/add-data/import-gpx-and-fit). Connect: no. They give no access to individuals.
+- **Health Connect**, the health data store on Android phones, **and Samsung Health**. Import a file: no. Connect: no. The data lives only on the phone.
+- **Open Wearables and Junction**. Import a file: yes, [JSON files, with a mapping file](/guides/add-data/import-other-apps). Connect: no.
+
+A Garmin connection gets more than Garmin's activity files hold. It also reads daily summaries, sleep, stress, overnight heart rate variability, and Body Battery, Garmin's estimate of your energy. [Which providers sync](/reference/providers/sync) lists what each connection reads.
+
+## Why can't Athletic Standard connect to Strava or Oura?
+
+Both companies changed their developer terms in June 2026. Strava's agreement from 1 June 2026 bans using data from its connection with AI models, even when the athlete agrees. It also bans services that combine data from many sources.
+
+Oura's agreement from 8 June 2026 bans giving data from its connection to any AI model, even with the athlete's consent.
+
+Athletic Standard exists so that AI agents can read your record. So it does not connect to Strava or Oura, even if you agree to it.
+
+Both companies still let you download a copy of your own data as an export file. The `ath` command reads that file on your computer, the same way it reads any other export.
+
+## Why you use your own developer app
+
+A connection signs in with a developer app or key that you register yourself. The `ath` command saves it in your computer's password store, such as Keychain on a Mac, and never prints it.
+
+Garmin calls its key a Personal API key. API is short for application programming interface, the way one program asks another for data. The other providers call theirs a developer app.
+
+Athletic Standard never uses one shared app for everyone. With a shared app, one company would hold every athlete's sign-in, and everyone would depend on that company's approval from the provider. With your own app, you read your own data with your own sign-in.
+
+[How connections work](/guides/connect/how-connections-work) walks through the steps.
+
+## How your record keeps each source apart
+
+Whichever way your data comes in, `ath` labels where it came from. An import or a connection writes measured records, and each one names the device or app that measured it.
+
+When you log a number yourself, `ath` marks it as entered by hand. When you log how you feel, it stores it as your own report, which has no place to name a device.
+
+Athletic Standard calls this rule the two-tier wall: it never mixes what a device measured with what you report. The normal values `ath` works out for each device use only that device's readings. So a number you typed never changes them.
+
+[How your record works](/start/how-it-works) explains more.
+
+## Related pages
+
+- [Import an Apple Health export](/guides/add-data/import-apple-health)
+- [How connections work](/guides/connect/how-connections-work)
+- [Log a workout or a result](/guides/log/workout-or-result)
+- [What leaves your computer](/guides/privacy/what-leaves-your-computer)
+- [Which providers sync](/reference/providers/sync)
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>
