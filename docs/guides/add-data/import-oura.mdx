@@ -1,0 +1,178 @@
+---
+title: "Import an Oura export"
+sidebarTitle: "Import Oura"
+description: "Request your data from Oura's Membership Hub and add it to your record, after a preview that shows what ath will add."
+keywords: ["Oura", "Oura Ring", "Oura export", "Membership Hub", "Oura CSV", "readiness score", "import Oura data"]
+---
+
+This guide copies the data from your Oura export into your record. When you finish, your record holds your Oura sleep, overnight readings, and Oura's own scores, each one labeled as coming from Oura.
+
+The `ath` command shows you what it will add before it writes anything. Nothing in your record changes until you confirm. The import takes a few minutes once you have the file, but Oura can take up to 10 days to prepare it.
+
+The `ath` command cannot connect to Oura to get new data by itself. Oura's developer terms ban giving its data to an AI model, even when you agree. Athletic Standard exists so that AI agents can read your record.
+
+[Ways to add your data](/guides/add-data/ways-to-add-data) explains more.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+- You can sign in to your Oura account. You do not need an active Oura membership to export your data.
+
+## Steps
+
+<Steps>
+  <Step title="Ask Oura for your data">
+    In a web browser:
+
+    1. Go to the Oura Membership Hub at `membership.ouraring.com` and sign in.
+    2. Choose **Export data**.
+    3. Choose **Request your data**.
+
+    Oura emails you when the export is ready. Oura says this can take up to 10 days.
+
+    Then go back to the Membership Hub and download the export. This guide calls the file `oura-export.zip`; yours will have a different name.
+
+    <Warning>
+      The export holds your health data. Keep it somewhere private, and delete it once the import has worked.
+    </Warning>
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    Move into the folder that holds your record. If your folder is called `my-training` and sits in your home folder, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Preview the import">
+    Type `ath import`, then the path to the file. A path is the address of a file on your computer:
+
+    ```bash
+    ath import ~/Downloads/oura-export.zip
+    ```
+
+    You can also pass the unzipped folder, or one comma-separated values (CSV) file from it. A CSV file is a table saved as plain text.
+
+    The command reads the export and prints a preview. With the invented export used for this guide, it prints:
+
+    ```text
+    Oura export preview
+      destination revision: 1
+      new records:         49
+      matching records:    0
+      changed records:     0
+      conflicts:           0
+      skipped rows:        17
+        skipped 2 — dailycardiovascularage.csv: rows with values no record stores
+        skipped 2 — dailyresilience.csv: contributor column daytime_recovery
+        skipped 2 — dailyresilience.csv: contributor column sleep_recovery
+        skipped 2 — dailyresilience.csv: contributor column stress
+        skipped 2 — dailyresilience.csv: rows with values no record stores
+        skipped 1 — dailyspo2.csv: breathing disturbance column
+        skipped 1 — heartrate.csv: no rows we could place
+        skipped 2 — heartrate.csv: rows without a date
+        skipped 1 — temperature.csv: no rows we could place
+        skipped 2 — temperature.csv: rows without a date
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    Your numbers will be different. Here is what each line means:
+
+    - **New records** are readings, sleeps, and scores that are not in your record yet.
+    - **Matching records** are already in your record, so `ath` will not store them twice.
+    - **Changed records** are in your record, but the export now has a different value. The `ath` command keeps the old value in the record's history.
+    - **Conflicts** stay at 0 for an Oura export. They come up only when you restore a complete backup.
+    - **Skipped rows** are values that your record does not keep. Each line names the file and the reason. The next section explains them.
+
+    The last line, `nothing written`, confirms that your record has not changed.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath import ~/Downloads/oura-export.zip --yes
+    ```
+
+    The command prints the preview again, then one line that says what it wrote:
+
+    ```text
+    imported Oura export: 49 new, 0 changed, 0 matching at database revision 2
+    ```
+
+    The database revision is a counter. It goes up by one each time your record changes.
+  </Step>
+</Steps>
+
+## What the import keeps and what it leaves out
+
+Oura's current export has one CSV file for each kind of data. The import also reads the CSV files from Oura's older exports.
+
+The import keeps:
+
+- **Each sleep**, with time asleep, time in bed, and deep, rapid eye movement (REM), light, and awake time.
+- **Overnight readings**: heart rate variability, breathing rate, and your lowest heart rate of the night, which the import stores as resting heart rate. Heart rate variability (HRV) is the small change in time between heartbeats. Oura says it measures HRV as RMSSD, one common way to measure it, so the import stores it as RMSSD.
+- **Other readings**: the night's average blood oxygen, VO2 max, and how far your body temperature was from your usual. VO2 max is an estimate of how much oxygen your body can use during hard exercise.
+- **Oura's scores**: readiness and sleep, with the parts Oura calls contributors. These are numbers Oura calculates its own way, so the import keeps them as Oura's scores, apart from what the ring measured.
+
+The import leaves out:
+
+- cardiovascular age, Oura's estimate of how old your heart and blood vessels seem;
+- resilience, Oura's score for how well you recover from stress;
+- the breathing disturbance index, Oura's measure of how often your breathing was disturbed in sleep;
+- activity totals, such as steps and calories.
+
+The preview lists everything the import leaves out, with one line for each reason.
+
+In the invented export, the import also leaves out the rows of `heartrate.csv` and `temperature.csv`. Those rows have no day that the import can place them on.
+
+## Check that it worked
+
+Run [`ath stats`](/cli/stats) to see what your record now holds:
+
+```bash
+ath stats
+```
+
+The first part of the output counts your records by type, then lists where they came from:
+
+```text
+unnamed athlete · Athletic Standard 3.2.0
+database revision: 2
+
+current records: 58
+  athlete_profile: 1
+  benchmark_definition: 7
+  point_measurement: 11
+  provider_score: 35
+  sleep_session: 2
+  source: 2
+
+sources: 2
+  01a27117-af33-7492-8b5e-70150986a7c3: Oura via oura_csv (export_file) — 48 records, 2026-08-31 → 2026-09-02
+  01a27117-a47a-75f1-8ae7-abe4cf836cdb: ath via manual_entry (manual) — 0 records
+```
+
+This is a shortened copy. The long codes are record IDs, and yours will be different. Oura's scores show as `provider_score`, and the readings as `point_measurement`.
+
+## What can go wrong
+
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record first with [`ath init`](/cli/init).
+
+**`ath: oura-export.zip is a zip, but not one we recognize`.** The zip file holds no CSV file that `ath` knows as Oura's. Check that you downloaded the export from the Membership Hub, not another file.
+
+**`ath: notes.csv is a CSV we cannot place`.** You passed one CSV file, and it has none of the column names Oura uses, such as `average_hrv` or `bedtime_start`. Pass the whole export instead.
+
+**The preview shows `changed records: 1` when nothing changed.** You imported the zip file one time and the unzipped folder another time. The changed record is the Oura source, which notes how the export was packed. Your readings are not affected.
+
+**`ath: warning: Sensitive athlete data path is readable by other local users`.** Other accounts on this computer can open your training folder. On a Mac or Linux, make the folder private to you with `chmod 700 ~/my-training`. The import still runs.
+
+## Next steps
+
+- [See what's in your record](/guides/look/whats-in-your-record)
+- [Read daily summaries and samples](/guides/look/daily-summaries)
+- Add data from another source: [WHOOP](/guides/add-data/import-whoop), [Garmin](/guides/add-data/import-garmin), or [Apple Health](/guides/add-data/import-apple-health)
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

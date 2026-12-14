@@ -1,8 +1,9 @@
 # Swift example
 
 A small SwiftUI app that uses the Athletic Standard library. It is a starting point:
-copy its files into a new app and change them. The [Swift guide](../../README.md)
-explains each part, with the same code.
+copy its files into a new app and change them. The
+[iPhone guide](https://ath.fit/docs/developers/mobile/iphone/add-the-package) explains each
+part, with the same code.
 
 | File | What it does |
 |---|---|

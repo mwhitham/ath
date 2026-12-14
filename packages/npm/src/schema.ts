@@ -1,47 +1,76 @@
 /**
- * Versioned compatibility code: the published 2.1.x Zod schemas.
+ * Zod schemas for Athletic Standard records, revisions, and JSON packages.
  *
- * This file is src/v1/schema.ts from 2.1.0 with the version declarations
- * changed (ATHLETIC_STANDARD_VERSION, ACCEPTED_RECORD_VERSIONS, and
- * IMPORTABLE_PACKAGE_VERSIONS), the 2.1.2 optional fields copied from the
- * Rust model: session_effort, athlete_report.workout_session_id, and the
- * strength-set movement and load basis (D238, D239), and the 2.1.3 coach
- * author with its rules (D255). Do not design record changes here. The native
- * Rust model is the source of truth, and test/zod-native-vectors.test.ts
- * requires the same verdicts from both. Native writes never call this file.
+ * Use them to check a record, a revision, or a package file in JavaScript.
+ * SQLite and the JSON package store the same records, so one set of schemas
+ * covers both. Settings kept only in a database, and data a host program keeps
+ * about its users, are not described here.
  *
- * Athletic Standard v1 domain and portable-package schemas.
+ * The Rust model is the source of truth. These schemas follow it, and the test
+ * test/zod-native-vectors.test.ts requires both to give the same verdicts.
+ * Design record changes in the Rust model, not here. The `ath` program writes
+ * records without calling this file.
  *
- * These schemas describe athlete-owned records. SQLite and the JSON package are
- * encodings of the same records. Database-only settings and service data do not
- * belong here.
+ * The file began as the 2.1.0 schemas. It adds the 2.1.2 optional fields:
+ * `session_effort`, `athlete_report.workout_session_id`, and the strength-set
+ * movement and load basis (D238, D239). It adds the 2.1.3 coach author with
+ * its rules (D255), and the record types and fields of 3.0.0 and later.
  */
 import { z } from "zod";
 import { RecordExtensions, validateExtensionsForRecordType } from "./extensions.js";
 
+/**
+ * The record format version that new records, packages, and databases declare in
+ * `athleticstandard_version`. It names the data format, not the version of this npm package. A
+ * patch release of the software leaves it unchanged.
+ */
 export const ATHLETIC_STANDARD_VERSION = "3.2.0";
 
-/** Record files this software can read. New writes use ATHLETIC_STANDARD_VERSION. */
+/**
+ * The record format versions these schemas accept in `athleticstandard_version`, from `1.0.0` to
+ * {@link ATHLETIC_STANDARD_VERSION}. New writes declare {@link ATHLETIC_STANDARD_VERSION}.
+ */
 export const ACCEPTED_RECORD_VERSIONS = ["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"] as const;
 
 /**
- * Package versions `ath import` restores. A minor version only adds optional
- * fields, so a 2.0.0 package is valid 2.1.0 data.
+ * The package versions that `ath import` restores, from `2.0.0` to
+ * {@link ATHLETIC_STANDARD_VERSION}. Each later version keeps the packages of the earlier versions
+ * in this list valid.
  */
 export const IMPORTABLE_PACKAGE_VERSIONS = ["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", ATHLETIC_STANDARD_VERSION] as const;
 
+/**
+ * Checks a record format version in `athleticstandard_version`, such as `3.2.0`. It accepts each
+ * version in {@link ACCEPTED_RECORD_VERSIONS}.
+ */
 export const RecordFormatVersion = z.enum(ACCEPTED_RECORD_VERSIONS);
 
+/**
+ * Checks a UTC time in the stored form, such as `2026-01-02T03:04:05.678Z`. It needs exactly three
+ * digits after the seconds and a final `Z`. A time with an offset such as `+01:00` fails.
+ */
 export const UtcTimestamp = z.iso
   .datetime({ offset: false, local: false, precision: 3 })
   .describe("Normalized ISO 8601 timestamp in UTC with millisecond precision");
 
+/**
+ * Checks a calendar day written `YYYY-MM-DD`, such as `2026-12-08`. It must be a real day, so
+ * `2026-02-30` fails.
+ */
 export const CalendarDate = z.iso.date().describe("ISO 8601 calendar date");
 
+/**
+ * Checks a semantic version such as `1.2.3`, with an optional `-` pre-release part and an optional
+ * `+` build part. Agent and tool versions use it.
+ */
 export const Semver = z
   .string()
   .regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/, "semantic version");
 
+/**
+ * Checks a record ID: a lowercase UUIDv7, an ID that starts with its creation time. A record keeps
+ * the same ID through every revision.
+ */
 export const RecordId = z
   .string()
   .regex(
@@ -50,14 +79,30 @@ export const RecordId = z
   )
   .describe("Stable UUIDv7 record ID");
 
+/**
+ * Checks a database ID: a lowercase UUIDv7, in the same form as a record ID. A package names the
+ * database it came from with this ID.
+ */
 export const DatabaseId = RecordId.describe("Stable UUIDv7 database ID");
 
+/**
+ * Checks a SHA-256 hash written as 64 lowercase hexadecimal digits. Files, attachments, and
+ * recording blocks use it to fingerprint their bytes.
+ */
 export const Sha256 = z
   .string()
   .regex(/^[a-f0-9]{64}$/, "lowercase SHA-256 hex digest");
 
+/**
+ * Checks a revision number: a whole number from 1 up. Each correction to a record adds the next
+ * number.
+ */
 export const RecordRevisionNumber = z.number().int().positive();
 
+/**
+ * Checks a record type name, such as `workout_session` or `athlete_report`. The record type selects
+ * the shape of a record's `data`. There are 29 record types.
+ */
 export const RecordType = z.enum([
   "athlete_profile",
   "source",
@@ -90,41 +135,67 @@ export const RecordType = z.enum([
   "device_recording",
 ]);
 
+/**
+ * The TypeScript type of a value parsed by {@link RecordType}: a record type name such as
+ * `"workout_session"`.
+ */
 export type RecordTypeT = z.infer<typeof RecordType>;
 
+/**
+ * Checks a reference to one exact revision of a record, as `record_id` and `revision`. Authored
+ * records use it to list the revisions they relied on.
+ */
 export const EvidenceReference = z.strictObject({
   record_id: RecordId,
   revision: RecordRevisionNumber,
 });
 
+/**
+ * Checks the athlete as an actor or author: an object whose `author_type` is `athlete`, with no
+ * other fields.
+ */
 export const AthleteActor = z.strictObject({
   author_type: z.literal("athlete"),
 });
 
+/**
+ * Checks an agent as an actor: its name in `agent` and, when given, its semantic version in
+ * `agent_version`. {@link AgentAuthor} adds the model for an agent that authors a record.
+ */
 export const AgentActor = z.strictObject({
   author_type: z.literal("agent"),
   agent: z.string().min(1),
   agent_version: Semver.optional(),
 });
 
+/**
+ * Checks a tool as an actor: its name in `tool`, such as `ath`, and its semantic version in
+ * `tool_version`. {@link ToolAuthor} adds the calculation for a tool that authors a record.
+ */
 export const ToolActor = z.strictObject({
   author_type: z.literal("tool"),
   tool: z.string().min(1),
   tool_version: Semver,
 });
 
-/** The opaque ID a host assigned to a coach (D255): a lowercase UUID. */
+/** The ID a host program gave a coach: a lowercase UUID. It grants no access (D255). */
 const CoachId = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, "lowercase UUID");
 
-/** A human coach (D255), as an actor and as an author. New in 2.1.3. */
+/** A human coach, as an actor and as an author. New in 2.1.3 (D255). */
 const CoachActor = z.strictObject({
   author_type: z.literal("coach"),
   coach: z.string().min(1),
   coach_id: CoachId,
 });
 
+/**
+ * Checks who made a change: the athlete, an agent, a tool, or a coach, chosen by `author_type`. A
+ * coach has a name in `coach` and an ID in `coach_id`: a lowercase UUID from the host program that
+ * accepted the change. Revisions use it in `changed_by`, deletions in `deleted_by`, and prediction
+ * result links in `created_by`.
+ */
 export const RecordActor = z.discriminatedUnion("author_type", [
   AthleteActor,
   AgentActor,
@@ -132,15 +203,28 @@ export const RecordActor = z.discriminatedUnion("author_type", [
   CoachActor,
 ]);
 
+/**
+ * Checks an agent as the author of a record: an {@link AgentActor} plus the name of the model it
+ * used in `model`. `model_version` is optional.
+ */
 export const AgentAuthor = AgentActor.extend({
   model: z.string().min(1),
   model_version: z.string().min(1).optional(),
 });
 
+/**
+ * Checks a tool as the author of a record: a {@link ToolActor} plus `calculation_version`. That
+ * field names the calculation the tool ran and its version, such as `prediction-grade-v1`.
+ */
 export const ToolAuthor = ToolActor.extend({
   calculation_version: z.string().min(1),
 });
 
+/**
+ * Checks who wrote an authored record: the athlete, an agent with its model, a tool with its
+ * calculation, or a coach. `author_type` selects the shape. Authored records hold it in
+ * `authorship.author`.
+ */
 export const AuthoredRecordAuthor = z.discriminatedUnion("author_type", [
   AthleteActor,
   AgentAuthor,
@@ -184,7 +268,7 @@ function coachPaths(value: unknown): Array<readonly string[]> {
   });
 }
 
-/** A coach may write only coaching notes, training plans, and planned sessions. */
+/** A coach may write only the record types in `COACH_RECORD_TYPES`. */
 function addCoachRecordTypeIssues(recordType: string, value: unknown, context: z.RefinementCtx): void {
   if (COACH_RECORD_TYPES.includes(recordType)) {
     return;
@@ -198,6 +282,10 @@ function addCoachRecordTypeIssues(recordType: string, value: unknown, context: z
   }
 }
 
+/**
+ * Where an authored record stands: `draft`, `active`, `completed`, `superseded`, or `cancelled`. A
+ * `draft` is still being decided, and `superseded` means a newer version replaces it.
+ */
 export const AuthoredRecordStatus = z.enum([
   "draft",
   "active",
@@ -206,6 +294,11 @@ export const AuthoredRecordStatus = z.enum([
   "cancelled",
 ]);
 
+/**
+ * Checks the `authorship` of an authored record: who wrote it, when, which record revisions it
+ * used, its content version, and its status. Every authored record type has it except
+ * `prediction_result_link`, which uses `created_by`.
+ */
 export const AuthoredRecordMetadata = z.strictObject({
   author: AuthoredRecordAuthor,
   authored_at: UtcTimestamp,
@@ -214,12 +307,23 @@ export const AuthoredRecordMetadata = z.strictObject({
   status: AuthoredRecordStatus,
 });
 
+/**
+ * Why a value the source could have given is absent: `not_provided_by_source`,
+ * `not_exposed_by_route`, or `not_applicable`. `not_exposed_by_route` means the import route does
+ * not carry the value, though the source may have it.
+ */
 export const MissingReason = z.enum([
   "not_provided_by_source",
   "not_exposed_by_route",
   "not_applicable",
 ]);
 
+/**
+ * How the time text a source wrote was read as an instant. `source_instant` is an exact instant,
+ * and `source_offset_timestamp` is a time with a UTC offset.
+ * `source_local_timestamp_with_documented_offset` is a local time placed by a documented offset,
+ * and `reconstructed_from_series_start` is worked out from the series start time.
+ */
 export const InputTimestampBasis = z.enum([
   "source_instant",
   "source_offset_timestamp",
@@ -227,6 +331,10 @@ export const InputTimestampBasis = z.enum([
   "reconstructed_from_series_start",
 ]);
 
+/**
+ * What a UTC offset written by a source means. It is the documented recording offset, a provider
+ * cycle's offset, the offset the import route printed the time in, or `meaning_not_documented`.
+ */
 export const UtcOffsetMeaning = z.enum([
   "documented_recording_offset",
   "provider_cycle_offset",
@@ -234,10 +342,20 @@ export const UtcOffsetMeaning = z.enum([
   "meaning_not_documented",
 ]);
 
+/**
+ * What a time zone name written by a source means. The only value,
+ * `apple_health_object_creation_time_zone`, is Apple Health's `HKTimeZone`: the user's time zone
+ * when the object was created.
+ */
 export const SourceTimeZoneMeaning = z.enum([
   "apple_health_object_creation_time_zone",
 ]);
 
+/**
+ * Checks the time text a source wrote, and how it was read. Give the time text or a reason it is
+ * missing, never both, and the same for the UTC offset. Time text needs `timestamp_basis`, offset
+ * text needs `utc_offset_meaning`, and `source_time_zone` needs its meaning.
+ */
 export const InputTimestampReceipt = z
   .strictObject({
     timestamp_text: z.string().min(1).optional(),
@@ -312,6 +430,11 @@ export const InputTimestampReceipt = z
     }
   });
 
+/**
+ * Which time a measured record's `received_at` holds, such as the provider's own time or the import
+ * time. The values are `provider_supplied`, `connector_received_time`, `file_modified_time`,
+ * `import_time`, and `local_write_time`.
+ */
 export const ReceivedAtBasis = z.enum([
   "provider_supplied",
   "connector_received_time",
@@ -320,6 +443,10 @@ export const ReceivedAtBasis = z.enum([
   "local_write_time",
 ]);
 
+/**
+ * A kind of period a provider assigns values to, such as a WHOOP physiological cycle or an Oura
+ * sleep day. These periods are kept apart from calendar days.
+ */
 export const ProviderReportingPeriodType = z.enum([
   "whoop_physiological_cycle",
   "oura_activity_day",
@@ -329,6 +456,11 @@ export const ProviderReportingPeriodType = z.enum([
   "apple_activity_summary_day",
 ]);
 
+/**
+ * Checks a period a provider assigned a value to, such as a WHOOP cycle or an Oura day. It needs a
+ * provider period ID, a provider date, or a start time, and it cannot end before it starts. Offset
+ * text needs its meaning.
+ */
 export const ProviderReportingPeriod = z
   .strictObject({
     period_type: ProviderReportingPeriodType,
@@ -420,12 +552,20 @@ function validateSourceValue(
   }
 }
 
+/**
+ * Checks a measured value in its standard unit, with the value and unit the source wrote. Give
+ * `input_value` or `input_value_missing_reason`, exactly one, and the same for `input_unit`.
+ */
 export const SourceValue = z
   .strictObject(sourceValueFields)
   .superRefine((value, context) => {
     validateSourceValue(value, context);
   });
 
+/**
+ * Checks a total a source reported, such as a workout's distance or average power, named in
+ * `summary_type`. It has the fields and rules of {@link SourceValue}.
+ */
 export const SourceReportedSummary = z
   .strictObject({
     ...sourceValueFields,
@@ -435,10 +575,18 @@ export const SourceReportedSummary = z
     validateSourceValue(value, context);
   });
 
-/** A value kept under the name it arrived with. */
+/**
+ * Checks the values a source sent that have no typed field, kept under the names they arrived with.
+ * Each name is text that is not empty, and each value is any JSON value.
+ */
 export const SuppliedFields = z.record(z.string().min(1), z.json());
 
-/** Bases for a stored value (D185, D187, D192). */
+/**
+ * How a measured record's value was stored, such as the provider's own number, calculated on
+ * import, or entered by hand. Records hold it in `field_basis.value`. `hrv_mean_rmssd` and
+ * `provider_documented_rmssd` mark a heart rate variability value documented as RMSSD
+ * (D185, D187, D192).
+ */
 export const ValueBasis = z.enum([
   "provider_or_aggregator",
   "provider",
@@ -450,6 +598,12 @@ export const ValueBasis = z.enum([
 
 // ---- 3.0.0: shared training shapes (spec section 4.1, D295, D296) --------
 
+/**
+ * What the body is doing, such as `running` or `rowing`. `functional_fitness` is mixed training
+ * such as high-intensity interval training, and a ski erg workout is `cross_country_skiing`.
+ * Workouts, planned sessions and blocks, intensity references, event segments, and athlete
+ * preferences use it.
+ */
 export const Sport = z.enum([
   "running",
   "walking",
@@ -462,6 +616,11 @@ export const Sport = z.enum([
   "other",
 ]);
 
+/**
+ * The machine that produced the numbers, such as `treadmill` or `rowing_machine`. `none` means no
+ * machine, and `unknown` means the source did not say, so it never matches a threshold
+ * automatically. Wherever a `sport` is present, `machine` is required.
+ */
 export const Machine = z.enum([
   "none",
   "treadmill",
@@ -473,6 +632,10 @@ export const Machine = z.enum([
   "unknown",
 ]);
 
+/**
+ * Checks who made a machine and which model it is, in `manufacturer` and `model`. At least one of
+ * the two is required.
+ */
 export const MachineDetails = z
   .strictObject({
     manufacturer: z.string().min(1).optional(),
@@ -482,6 +645,10 @@ export const MachineDetails = z
     message: "machine_details needs a manufacturer, a model, or both",
   });
 
+/**
+ * Checks the surroundings: altitude, temperature, humidity, and whether it was indoors. At least
+ * one field is required. It says nothing about the athlete.
+ */
 export const Environment = z
   .strictObject({
     altitude_m: z.number().optional(),
@@ -493,6 +660,11 @@ export const Environment = z
     message: "environment needs at least one of altitude_m, temperature_c, humidity_pct, or indoor",
   });
 
+/**
+ * Checks how much was already done since the start of a session or event: time, distance, work, or
+ * work above a threshold. At least one amount is required, and `work_above_threshold_kj` needs
+ * `threshold_reference`. Intensity references, planned blocks, and an event's key efforts use it.
+ */
 export const After = z
   .strictObject({
     time_s: z.number().nonnegative().optional(),
@@ -556,22 +728,34 @@ const INTENSITY_UNITS = {
   distance_capacity_above_threshold: "m",
 } as const;
 
+/**
+ * What an intensity reference holds, such as `threshold_power`, `maximum_heart_rate`, or
+ * `one_rep_max`. Each quantity has one unit, such as `W`, `bpm`, or `kg`. A percent target in
+ * {@link PlannedTarget} names one in `relative_to`.
+ */
 export const IntensityQuantity = z.enum(
   Object.keys(INTENSITY_UNITS) as [keyof typeof INTENSITY_UNITS, ...Array<keyof typeof INTENSITY_UNITS>],
 );
 
-/** Where a workout's activity type came from (D185, D187, D192). */
+/**
+ * Where a workout's `activity_type` came from. `aggregator_normalized` means a service that passed
+ * the data on chose the word, and `provider_label` means the writer named it (D185, D187, D192).
+ */
 export const ActivityTypeBasis = z.enum(["aggregator_normalized", "provider_label"]);
 
-/** The basis this program assigns to a stored value. It is not a supplied field (D185, D187). */
+/**
+ * Checks how the software stored some values of a measured record: its activity type, value, route
+ * summaries, or machine. The software writes it, and the source never sends it (D185, D187).
+ */
 export const FieldBasis = z.strictObject({
   activity_type: ActivityTypeBasis.optional(),
   value: ValueBasis.optional(),
   route_summaries: z.literal("calculated_on_import").optional(),
-  /** How a workout's machine was filled (D297). New in 3.0.0. */
+  /** How a workout's machine was filled. New in 3.0.0 (D297). */
   machine: z.enum(["source", "athlete", "preference_default", "assumed"]).optional(),
 });
 
+/** The TypeScript type of a value parsed by {@link FieldBasis}. */
 export type FieldBasisT = z.infer<typeof FieldBasis>;
 
 const measuredRecordFields = {
@@ -584,11 +768,20 @@ const measuredRecordFields = {
   field_basis: FieldBasis.optional(),
 } as const;
 
+/**
+ * Checks one heart rate reading during a workout: `bpm`, timed by `offset_ms`, the milliseconds
+ * since the workout's `start_at`. {@link WorkoutSessionData} lists them in `heart_rate_samples`.
+ */
 export const HeartRateSample = z.strictObject({
   offset_ms: z.number().int().nonnegative(),
   bpm: z.number().positive(),
 });
 
+/**
+ * Checks one set of a strength exercise: the repetitions and the load, with the load's unit as
+ * written. With `load_basis` set to `per_implement`, `weight` is each implement's load and
+ * `implement_count` is required. {@link WorkoutSessionData} lists sets in `sets`.
+ */
 export const StrengthSet = z
   .strictObject({
     reps: z.number().positive(),
@@ -619,6 +812,10 @@ export const StrengthSet = z
     }
   });
 
+/**
+ * Checks one point on a workout's route: a latitude, a longitude, and the UTC time the athlete was
+ * there. {@link WorkoutSessionData} lists them in `route`.
+ */
 export const RoutePoint = z.strictObject({
   recorded_at: UtcTimestamp,
   latitude_deg: z.number().gte(-90).lte(90),
@@ -628,6 +825,10 @@ export const RoutePoint = z.strictObject({
   supplied_fields: SuppliedFields.optional(),
 });
 
+/**
+ * Checks the minutes in each sleep stage, keyed by stage name, such as `light`, `deep`, or `rem`.
+ * Each value is zero or more.
+ */
 export const SleepStageMinutes = z.record(z.string().min(1), z.number().nonnegative());
 
 function isIanaTimeZone(value: string): boolean {
@@ -639,6 +840,11 @@ function isIanaTimeZone(value: string): boolean {
   }
 }
 
+/**
+ * Checks the `data` of an `athlete_profile` record: the athlete's name, birth year, sex, display
+ * units, time zone, and preferences. Every field is optional. `preferences` needs at least one
+ * preference and names each sport once.
+ */
 export const AthleteProfileData = z.strictObject({
   name: z.string().min(1).optional(),
   birth_year: z.number().int().min(1900).max(2100).optional(),
@@ -650,7 +856,7 @@ export const AthleteProfileData = z.strictObject({
     .refine(isIanaTimeZone, "IANA timezone")
     .optional()
     .describe("IANA timezone for calendar calculations"),
-  /** The athlete's own preferences (D297). New in 3.0.0. */
+  /** The athlete's own preferences. New in 3.0.0 (D297). */
   preferences: z
     .strictObject({
       main_sports: z.array(Sport).optional(),
@@ -686,8 +892,18 @@ export const AthleteProfileData = z.strictObject({
     .optional(),
 });
 
+/**
+ * The kind of route a source's data came by: `wearable`, `export_file`, `connector`, or `manual`. A
+ * `manual` source holds values a person typed in, and it does not claim that a device measured
+ * them.
+ */
 export const SourceType = z.enum(["wearable", "export_file", "connector", "manual"]);
 
+/**
+ * Checks the `data` of a `source` record: where measured records came from, as the writer in
+ * `data_writer` and the route in `data_route`. Every measured record names its source record in
+ * `source_id`.
+ */
 export const SourceData = z.strictObject({
   source_type: SourceType,
   data_writer: z.string().min(1),
@@ -698,6 +914,11 @@ export const SourceData = z.strictObject({
   supplied_fields: SuppliedFields.optional(),
 });
 
+/**
+ * Checks the `data` of a `source_device` record: a device behind a source's data, with its name,
+ * maker, and model as the source gave them. `source_id` names the source the device wrote data
+ * under.
+ */
 export const SourceDeviceData = z.strictObject({
   source_id: RecordId,
   name: z.string().min(1).optional(),
@@ -710,6 +931,11 @@ export const SourceDeviceData = z.strictObject({
   accepted_record_count: z.number().int().nonnegative().optional(),
 });
 
+/**
+ * The standard unit of each point measurement quantity, such as `ms` for `hrv_rmssd` and `kg` for
+ * `body_weight`. A `point_measurement` value must use this unit in `standard_unit`. `hrv_rmssd` and
+ * `hrv_sdnn` are different statistics, so they are never compared or combined.
+ */
 export const POINT_MEASUREMENT_UNITS = {
   hrv_rmssd: "ms",
   hrv_sdnn: "ms",
@@ -731,12 +957,24 @@ export const POINT_MEASUREMENT_UNITS = {
   blood_pressure_diastolic: "mmHg",
 } as const;
 
+/**
+ * The name of a point measurement quantity, such as `"resting_heart_rate"`: a key of
+ * {@link POINT_MEASUREMENT_UNITS}.
+ */
 export type PointMeasurementType = keyof typeof POINT_MEASUREMENT_UNITS;
 
+/**
+ * Checks a point measurement quantity name, such as `resting_heart_rate` or `hrv_rmssd`. The names
+ * are the keys of {@link POINT_MEASUREMENT_UNITS}.
+ */
 export const PointMeasurementTypeSchema = z.enum(
   Object.keys(POINT_MEASUREMENT_UNITS) as [PointMeasurementType, ...PointMeasurementType[]],
 );
 
+/**
+ * The standard unit of each measurement sample quantity, such as `bpm` for `heart_rate` and `m` for
+ * `distance_cycling`. A `measurement_sample` value must use this unit in `standard_unit`.
+ */
 export const SERIES_QUANTITY_UNITS = {
   heart_rate: "bpm",
   hrv_beats: "ms",
@@ -764,12 +1002,24 @@ export const SERIES_QUANTITY_UNITS = {
   time_in_daylight: "min",
 } as const;
 
+/**
+ * The name of a measurement sample quantity, such as `"heart_rate"`: a key of
+ * {@link SERIES_QUANTITY_UNITS}.
+ */
 export type SeriesQuantity = keyof typeof SERIES_QUANTITY_UNITS;
 
+/**
+ * Checks a measurement sample quantity name, such as `heart_rate` or `steps`. The names are the
+ * keys of {@link SERIES_QUANTITY_UNITS}.
+ */
 export const SeriesQuantitySchema = z.enum(
   Object.keys(SERIES_QUANTITY_UNITS) as [SeriesQuantity, ...SeriesQuantity[]],
 );
 
+/**
+ * Checks how the software calculated a point measurement from other data, such as RMSSD from the
+ * time between heartbeats. {@link PointMeasurementData} lists these in `calculations`.
+ */
 export const PointMeasurementCalculation = z.strictObject({
   from_quantity: z.string().min(1),
   method: z.string().min(1),
@@ -781,6 +1031,11 @@ export const PointMeasurementCalculation = z.strictObject({
   input_records: z.array(EvidenceReference),
 });
 
+/**
+ * Checks the `data` of a `point_measurement` record: one measured value, such as resting heart rate
+ * or body weight. It is measured data, so it must name its source in `source_id`. Its unit must
+ * match {@link POINT_MEASUREMENT_UNITS}, and only `temperature_deviation` may be zero or below.
+ */
 export const PointMeasurementData = z
   .strictObject({
     ...measuredRecordFields,
@@ -808,6 +1063,11 @@ export const PointMeasurementData = z
     }
   });
 
+/**
+ * Checks the `data` of a `measurement_sample` record: one reading in a dense series, such as one
+ * heart rate reading. It is measured data, so it must name its source in `source_id`. Its unit must
+ * match {@link SERIES_QUANTITY_UNITS}.
+ */
 export const MeasurementSampleData = z
   .strictObject({
     ...measuredRecordFields,
@@ -844,6 +1104,11 @@ export const MeasurementSampleData = z
     }
   });
 
+/**
+ * Checks the `data` of a `sleep_session` record: one sleep, with its start, end, and the totals the
+ * source reported. It is measured data, so it must name its source in `source_id`. `end_at` cannot
+ * be before `start_at`.
+ */
 export const SleepSessionData = z
   .strictObject({
     ...measuredRecordFields,
@@ -862,6 +1127,10 @@ export const SleepSessionData = z
     message: "Sleep session end cannot precede its start",
   });
 
+/**
+ * Checks one part of a workout, such as a lap, with its own totals. {@link WorkoutSessionData}
+ * lists them in `segments`.
+ */
 export const WorkoutSessionSegment = z.strictObject({
   label: z.string().min(1),
   start_offset_ms: z.number().int().nonnegative().optional(),
@@ -869,6 +1138,11 @@ export const WorkoutSessionSegment = z.strictObject({
   source_reported_summaries: z.array(SourceReportedSummary),
 });
 
+/**
+ * Checks the `data` of a `workout_session` record: one workout, with its start, end, and the totals
+ * the source reported. It is measured data, so it must name its source in `source_id`. `machine` is
+ * required with `sport`, and device totals such as `average_power` must use their standard units.
+ */
 export const WorkoutSessionData = z
   .strictObject({
     ...measuredRecordFields,
@@ -887,7 +1161,7 @@ export const WorkoutSessionData = z
     route: z.array(RoutePoint).optional(),
     source_reported_summaries: z.array(SourceReportedSummary),
     segments: z.array(WorkoutSessionSegment).optional(),
-    /** New in 3.0.0 (D295, D296, D307). */
+    /** What the body was doing, such as running or rowing. New in 3.0.0 (D295, D296, D307). */
     sport: Sport.optional(),
     machine: Machine.optional(),
     machine_details: MachineDetails.optional(),
@@ -976,6 +1250,10 @@ function addDeviceTotalIssues(
   });
 }
 
+/**
+ * Checks a benchmark score: a time, repetitions, a load, mean power, a distance, or energy. At
+ * least one field is required, and each value must be above zero.
+ */
 export const Score = z
   .strictObject({
     duration_s: z.number().positive().optional(),
@@ -996,11 +1274,20 @@ export const Score = z
     { message: "A score needs duration_s, reps, weight_kg, power_w, distance_m, or energy_kcal" },
   );
 
+/**
+ * Checks one part of a benchmark result, such as one round, with its own score.
+ * {@link BenchmarkResultData} lists them in `segments`.
+ */
 export const BenchmarkResultSegment = z.strictObject({
   label: z.string().min(1),
   score: Score.optional(),
 });
 
+/**
+ * Checks the `data` of a `benchmark_result` record: the measured score of one attempt at a
+ * benchmark. It is measured data, so it must name its source in `source_id`. A result the athlete
+ * typed in uses a `manual` source.
+ */
 export const BenchmarkResultData = z.strictObject({
   ...measuredRecordFields,
   benchmark_definition_id: RecordId,
@@ -1013,6 +1300,11 @@ export const BenchmarkResultData = z.strictObject({
   segments: z.array(BenchmarkResultSegment).optional(),
 });
 
+/**
+ * Checks the `data` of a `provider_summary` record: a total or duration a source reported, such as
+ * Apple active energy. It is measured data, so it must name its source in `source_id`. It needs
+ * `recorded_at` or at least one provider reporting period.
+ */
 export const ProviderSummaryData = z
   .strictObject({
     ...measuredRecordFields,
@@ -1032,6 +1324,11 @@ export const ProviderSummaryData = z
     },
   );
 
+/**
+ * Checks the `data` of a `provider_score` record: a composite score from a provider, such as
+ * recovery, strain, or readiness. It is measured data, so it must name its source in `source_id`.
+ * It needs `recorded_at` or at least one provider reporting period.
+ */
 export const ProviderScoreData = z
   .strictObject({
     ...measuredRecordFields,
@@ -1052,6 +1349,10 @@ export const ProviderScoreData = z
     },
   );
 
+/**
+ * What an athlete report is about, such as `soreness`, `session_effort`, or `injury`. An `injury`
+ * or `illness` report records what the athlete said, not a diagnosis.
+ */
 export const AthleteReportType = z.enum([
   "sleep_quality",
   "soreness",
@@ -1064,6 +1365,11 @@ export const AthleteReportType = z.enum([
   "illness",
 ]);
 
+/**
+ * Checks the `data` of an `athlete_report` record: what the athlete said, such as sleep quality,
+ * soreness, effort, or an injury. It is an athlete report, so it cannot name a source. A `rating`
+ * needs `rating_scale`, and the injury fields are allowed only on `injury` or `illness` reports.
+ */
 export const AthleteReportData = z
   .strictObject({
     report_type: AthleteReportType,
@@ -1078,7 +1384,7 @@ export const AthleteReportData = z
     attachment_ids: z.array(RecordId).optional(),
     /** The workout this report describes (D238). */
     workout_session_id: RecordId.optional(),
-    /** Injury and illness details (D310). New in 3.0.0. */
+    /** The fields from `side` to `first_report_id` hold injury and illness details. New in 3.0.0 (D310). */
     side: z.enum(["left", "right", "both"]).optional(),
     onset: z.enum(["sudden", "gradual"]).optional(),
     onset_date: CalendarDate.optional(),
@@ -1104,12 +1410,17 @@ export const AthleteReportData = z
     }
   });
 
+/** Checks one nutrient amount in a food or drink, such as its protein, with the amount's unit. */
 export const ReportedNutrient = z.strictObject({
   nutrient_name: z.string().min(1),
   amount: z.number(),
   unit: z.string().min(1),
 });
 
+/**
+ * Checks one food or drink, with any amount and nutrients given for it. Nutrition entries and
+ * nutrition model interpretations list these.
+ */
 export const ReportedNutritionItem = z.strictObject({
   food_description: z.string().min(1),
   amount: z.number().optional(),
@@ -1117,6 +1428,10 @@ export const ReportedNutritionItem = z.strictObject({
   nutrients: z.array(ReportedNutrient).optional(),
 });
 
+/**
+ * Checks the `data` of a `nutrition_entry` record: what the athlete said they ate or drank, in
+ * their own words. It is an athlete report, so it cannot name a source.
+ */
 export const NutritionEntryData = z.strictObject({
   reported_at: UtcTimestamp,
   input_reported_at: InputTimestampReceipt,
@@ -1126,6 +1441,11 @@ export const NutritionEntryData = z.strictObject({
   attachment_ids: z.array(RecordId).optional(),
 });
 
+/**
+ * Checks the `data` of an `attachment` record: a file the athlete attached, such as a photo. It
+ * holds the file's name, media type, size, and SHA-256 hash, and the bytes are kept outside the
+ * data. It is an athlete report, so it cannot name a source.
+ */
 export const AttachmentData = z.strictObject({
   file_name: z.string().min(1),
   media_type: z.string().min(1),
@@ -1138,6 +1458,11 @@ const authoredRecordFields = {
   authorship: AuthoredRecordMetadata,
 } as const;
 
+/**
+ * Checks the `data` of a `benchmark_definition` record: a named test, and how its score is
+ * measured. It is authored work. A `power`, `distance`, or `energy` score type needs
+ * `score_duration_s`, and other score types cannot have it.
+ */
 export const BenchmarkDefinitionData = z
   .strictObject({
     ...authoredRecordFields,
@@ -1148,7 +1473,7 @@ export const BenchmarkDefinitionData = z
     score_type: z.enum(["time", "reps", "load", "power", "distance", "energy"]),
     definition: z.string().min(1),
     tags: z.array(z.string().min(1)).optional(),
-    /** How long a power, distance, or energy test lasts (D304). New in 3.0.0. */
+    /** How long a power, distance, or energy test lasts, in seconds. New in 3.0.0 (D304). */
     score_duration_s: z.number().positive().optional(),
   })
   .superRefine((value, context) => {
@@ -1169,8 +1494,13 @@ export const BenchmarkDefinitionData = z
     }
   });
 
+/** How sure the author of a prediction is: `low`, `moderate`, or `high`. */
 export const Confidence = z.enum(["low", "moderate", "high"]);
 
+/**
+ * Checks the `data` of a `prediction` record: a predicted score for a benchmark, with a confidence
+ * and the reasoning. It is authored work.
+ */
 export const PredictionData = z.strictObject({
   ...authoredRecordFields,
   benchmark_definition_id: RecordId,
@@ -1180,6 +1510,11 @@ export const PredictionData = z.strictObject({
   reasoning: z.string().min(1),
 });
 
+/**
+ * Checks the `data` of a `prediction_result_link` record: a link from an exact prediction revision
+ * to an exact benchmark result revision. It is authored work, with its author in `created_by`
+ * instead of `authorship`.
+ */
 export const PredictionResultLinkData = z.strictObject({
   prediction: EvidenceReference,
   benchmark_result: EvidenceReference,
@@ -1189,6 +1524,11 @@ export const PredictionResultLinkData = z.strictObject({
   status: AuthoredRecordStatus,
 });
 
+/**
+ * Checks the `data` of a `prediction_grade` record: a tool's grade of a prediction against its
+ * actual result. It is authored work. It holds the signed error, the error as a percentage, and
+ * copies of both scores.
+ */
 export const PredictionGradeData = z.strictObject({
   ...authoredRecordFields,
   prediction_result_link: EvidenceReference,
@@ -1199,11 +1539,19 @@ export const PredictionGradeData = z.strictObject({
   actual_score: Score,
 });
 
+/**
+ * Checks one recorded reason that may explain why a prediction missed, with the record revision
+ * that supports it. {@link PredictionErrorAnalysisData} lists them in `causes`.
+ */
 export const PredictionErrorCause = z.strictObject({
   evidence: EvidenceReference,
   explanation: z.string().min(1),
 });
 
+/**
+ * Checks the `data` of a `prediction_error_analysis` record: why a graded prediction missed, with
+ * evidence for each cause. It is authored work. With no causes, `unexplained` must be `true`.
+ */
 export const PredictionErrorAnalysisData = z
   .strictObject({
     ...authoredRecordFields,
@@ -1219,13 +1567,17 @@ export const PredictionErrorAnalysisData = z
     message: "An analysis without causes must mark the error unexplained",
   });
 
+/**
+ * Checks the `data` of a `training_plan` record: a training plan with a title, an objective, and
+ * dates. It is authored work that a coach may write.
+ */
 export const TrainingPlanData = z.strictObject({
   ...authoredRecordFields,
   title: z.string().min(1),
   objective: z.string().min(1).optional(),
   start_date: CalendarDate.optional(),
   end_date: CalendarDate.optional(),
-  /** The event the plan prepares for (D299). New in 3.0.0. */
+  /** The record ID of the event the plan prepares for. New in 3.0.0 (D299). */
   event_id: RecordId.optional(),
 });
 
@@ -1249,6 +1601,11 @@ const TARGET_FIXED_UNITS: Record<string, readonly string[]> = {
   effort: [],
 };
 
+/**
+ * Checks a range a planned block asks for, such as a power or heart rate range. It is a fixed range
+ * in the quantity's own unit, or a percent of an intensity reference with `unit` `%` and
+ * `relative_to`. One value is written as the same number in `low` and `high`.
+ */
 export const PlannedTarget = z
   .strictObject({
     quantity: z.enum(["power", "heart_rate", "speed", "cadence", "load", "effort", "work_capacity_used"]),
@@ -1396,13 +1753,28 @@ function addBlockIssues(value: BlockShape, context: z.RefinementCtx): void {
   }
 }
 
-/** Blocks nest at most two levels deep (D300). */
+/**
+ * Checks a planned block at the deepest level, which holds no child blocks. A session's blocks may
+ * hold child blocks, and child blocks may hold these leaf blocks (D300).
+ */
 export const PlannedLeafBlock = z
   .strictObject({ ...plannedBlockFields, ...plannedBlockAdditions })
   .superRefine(addBlockIssues);
+
+/**
+ * Checks a planned block inside a top-level block. It may hold {@link PlannedLeafBlock} items as a
+ * group, run as `group_format` says.
+ */
 export const PlannedChildBlock = z
   .strictObject({ ...plannedBlockFields, blocks: z.array(PlannedLeafBlock).optional(), ...plannedBlockAdditions })
   .superRefine(addBlockIssues);
+
+/**
+ * Checks a top-level block of a planned session, such as a warm-up or the main work. It may hold
+ * {@link PlannedChildBlock} items as a group that runs as `rounds`, `amrap`, `emom`, or `for_time`.
+ * `amrap` is as many rounds as possible in `time_cap_s`, and `emom` starts a new round every
+ * `round_interval_s`.
+ */
 export const PlannedSessionBlock = z
   .strictObject({ ...plannedBlockFields, blocks: z.array(PlannedChildBlock).optional(), ...plannedBlockAdditions })
   .superRefine(addBlockIssues);
@@ -1435,6 +1807,11 @@ function addThresholdTargetIssues(
   );
 }
 
+/**
+ * Checks the `data` of a `planned_session` record: one planned training session, with its date and
+ * blocks. It is authored work that a coach may write. It needs `scheduled_date` or
+ * `scheduled_start_at`, and `machine` is required with `sport`.
+ */
 export const PlannedSessionData = z
   .strictObject({
     ...authoredRecordFields,
@@ -1446,7 +1823,7 @@ export const PlannedSessionData = z
     blocks: z.array(PlannedSessionBlock),
     completion_status: z.enum(["planned", "completed", "skipped", "cancelled"]),
     completed_workout_session_id: RecordId.optional(),
-    /** The sport and machine of the whole session (D295). New in 3.0.0. */
+    /** The sport and machine of the whole session. New in 3.0.0 (D295). */
     sport: Sport.optional(),
     machine: Machine.optional(),
     machine_details: MachineDetails.optional(),
@@ -1465,6 +1842,10 @@ export const PlannedSessionData = z
     );
   });
 
+/**
+ * Checks the `data` of a `coaching_note` record: a coaching note, which may apply over a range of
+ * dates. It is authored work that a coach may write.
+ */
 export const CoachingNoteData = z.strictObject({
   ...authoredRecordFields,
   title: z.string().min(1).optional(),
@@ -1473,6 +1854,10 @@ export const CoachingNoteData = z.strictObject({
   applies_to: CalendarDate.optional(),
 });
 
+/**
+ * Checks the `data` of a `saved_training_review` record: a review of training over a range of
+ * dates, with a summary. It is authored work.
+ */
 export const SavedTrainingReviewData = z.strictObject({
   ...authoredRecordFields,
   period_start: CalendarDate,
@@ -1481,6 +1866,11 @@ export const SavedTrainingReviewData = z.strictObject({
   recommendations: z.array(z.string().min(1)).optional(),
 });
 
+/**
+ * Checks the `data` of a `goal` record: a goal, with an optional target date, target score, or
+ * event. It is authored work. A goal with `event_id` takes its date from the event, so it cannot
+ * have `target_date`.
+ */
 export const GoalData = z.strictObject({
   ...authoredRecordFields,
   title: z.string().min(1),
@@ -1488,13 +1878,17 @@ export const GoalData = z.strictObject({
   target_date: CalendarDate.optional(),
   target_benchmark_definition_id: RecordId.optional(),
   target_score: Score.optional(),
-  /** The event this goal is for (D299). New in 3.0.0. */
+  /** The record ID of the event this goal is for. New in 3.0.0 (D299). */
   event_id: RecordId.optional(),
 }).refine((value) => value.event_id === undefined || value.target_date === undefined, {
   path: ["target_date"],
   message: "A goal with an event takes its date from the event, so it has no target_date",
 });
 
+/**
+ * Checks the `data` of a `nutrition_model_interpretation` record: an authored reading of a
+ * nutrition entry as foods and nutrients. `confidence` is a number from 0 to 1.
+ */
 export const NutritionModelInterpretationData = z.strictObject({
   ...authoredRecordFields,
   nutrition_entry_id: RecordId,
@@ -1505,8 +1899,19 @@ export const NutritionModelInterpretationData = z.strictObject({
 
 // ---- 3.0.0: intensity_reference (spec section 4.3, D294, D318, D319) -----
 
+/**
+ * How an intensity reference was found: `test`, `model`, `device`, `set`, or `recorded`. `set`
+ * means a person chose the value, and `device` is a setting a device holds. `test` and `recorded`
+ * need evidence: the records the value came from.
+ */
 export const IntensityBasis = z.enum(["test", "model", "device", "set", "recorded"]);
 
+/**
+ * Checks the `data` of an `intensity_reference` record: one dated value that training intensity is
+ * set against, such as threshold power. It is authored work that a coach may write. `unit` must be
+ * the one unit `quantity` allows, and every quantity except `maximum_heart_rate` and `one_rep_max`
+ * needs `sport`.
+ */
 export const IntensityReferenceData = z
   .strictObject({
     ...authoredRecordFields,
@@ -1555,6 +1960,10 @@ export const IntensityReferenceData = z
 
 // ---- 3.0.0: event (spec section 4.4, D299) --------------------------------
 
+/**
+ * Checks one piece of an event, such as a run or a rowing section, with its sport and machine.
+ * {@link EventData} lists them in `segments`.
+ */
 export const EventSegment = z.strictObject({
   label: z.string().min(1),
   sport: Sport,
@@ -1564,12 +1973,21 @@ export const EventSegment = z.strictObject({
   expected_duration_s: z.number().positive().optional(),
 });
 
+/**
+ * Checks a part of an event that matters, and how far into the event it comes. {@link EventData}
+ * lists them in `key_efforts`.
+ */
 export const KeyEffort = z.strictObject({
   description: z.string().min(1),
   after: After.optional(),
   expected_duration_s: z.number().positive().optional(),
 });
 
+/**
+ * Checks the `data` of an `event` record: a race or competition. It is authored work that a coach
+ * may write. It needs at least one segment, cannot end before it starts, and lists each result
+ * record once.
+ */
 export const EventData = z
   .strictObject({
     ...authoredRecordFields,
@@ -1604,6 +2022,11 @@ export const EventData = z
 
 // ---- 3.0.0: approval (spec section 4.2, D293) -----------------------------
 
+/**
+ * Checks the `data` of an `approval` record: the exact record versions a coach or the athlete
+ * approved. Its author must be a coach or the athlete, and its status `active` or `cancelled`. To
+ * withdraw it, save a new revision with status `cancelled`.
+ */
 export const ApprovalData = z
   .strictObject({
     ...authoredRecordFields,
@@ -1642,6 +2065,11 @@ export const ApprovalData = z
 
 // ---- 3.0.0: calculation_result (spec section 4.8, D308) -------------------
 
+/**
+ * Checks the `data` of a `calculation_result` record: one saved calculation result, with the record
+ * revisions it read. It is authored work. It needs at least one result, and `authorship.evidence`
+ * lists every record revision it read, so it cannot be empty.
+ */
 export const CalculationResultData = z
   .strictObject({
     ...authoredRecordFields,
@@ -1694,6 +2122,11 @@ const RECORDING_UNITS: Record<string, readonly string[]> = {
   position: ["deg"],
 };
 
+/**
+ * Checks one block of a device recording. It names the window and part it covers, the revision that
+ * wrote it, its reading count, and the SHA-256 hash of its readings. {@link DeviceRecordingData}
+ * lists blocks in `blocks`.
+ */
 export const RecordingBlockRef = z.strictObject({
   window_index: z.number().int().nonnegative(),
   part: z.number().int().nonnegative(),
@@ -1704,6 +2137,11 @@ export const RecordingBlockRef = z.strictObject({
   sha256: Sha256,
 });
 
+/**
+ * Checks the `data` of a `device_recording` record: one device's recording of one quantity, such as
+ * a power meter's power or a GPS route as `position`. It is measured data, so it must name its
+ * source in `source_id`. `reading_count` must equal the sum of the blocks' reading counts.
+ */
 export const DeviceRecordingData = z
   .strictObject({
     ...measuredRecordFields,
@@ -1797,64 +2235,211 @@ function currentRecordVariant<const T extends RecordTypeT, S extends z.ZodType>(
     });
 }
 
+/**
+ * Checks a current `athlete_profile` record: the shared record fields, `record_type`
+ * `athlete_profile`, and {@link AthleteProfileData} as `data`.
+ */
 export const AthleteProfileRecord = currentRecordVariant("athlete_profile", AthleteProfileData);
+
+/**
+ * Checks a current `source` record: the shared record fields, `record_type` `source`, and
+ * {@link SourceData} as `data`.
+ */
 export const SourceRecord = currentRecordVariant("source", SourceData);
+
+/**
+ * Checks a current `source_device` record: the shared record fields, `record_type` `source_device`,
+ * and {@link SourceDeviceData} as `data`.
+ */
 export const SourceDeviceRecord = currentRecordVariant("source_device", SourceDeviceData);
+
+/**
+ * Checks a current `point_measurement` record: the shared record fields, `record_type`
+ * `point_measurement`, and {@link PointMeasurementData} as `data`.
+ */
 export const PointMeasurementRecord = currentRecordVariant(
   "point_measurement",
   PointMeasurementData,
 );
+
+/**
+ * Checks a current `measurement_sample` record: the shared record fields, `record_type`
+ * `measurement_sample`, and {@link MeasurementSampleData} as `data`.
+ */
 export const MeasurementSampleRecord = currentRecordVariant(
   "measurement_sample",
   MeasurementSampleData,
 );
+
+/**
+ * Checks a current `sleep_session` record: the shared record fields, `record_type` `sleep_session`,
+ * and {@link SleepSessionData} as `data`.
+ */
 export const SleepSessionRecord = currentRecordVariant("sleep_session", SleepSessionData);
+
+/**
+ * Checks a current `workout_session` record: the shared record fields, `record_type`
+ * `workout_session`, and {@link WorkoutSessionData} as `data`.
+ */
 export const WorkoutSessionRecord = currentRecordVariant("workout_session", WorkoutSessionData);
+
+/**
+ * Checks a current `benchmark_result` record: the shared record fields, `record_type`
+ * `benchmark_result`, and {@link BenchmarkResultData} as `data`.
+ */
 export const BenchmarkResultRecord = currentRecordVariant(
   "benchmark_result",
   BenchmarkResultData,
 );
+
+/**
+ * Checks a current `provider_summary` record: the shared record fields, `record_type`
+ * `provider_summary`, and {@link ProviderSummaryData} as `data`.
+ */
 export const ProviderSummaryRecord = currentRecordVariant(
   "provider_summary",
   ProviderSummaryData,
 );
+
+/**
+ * Checks a current `provider_score` record: the shared record fields, `record_type`
+ * `provider_score`, and {@link ProviderScoreData} as `data`.
+ */
 export const ProviderScoreRecord = currentRecordVariant("provider_score", ProviderScoreData);
+
+/**
+ * Checks a current `athlete_report` record: the shared record fields, `record_type`
+ * `athlete_report`, and {@link AthleteReportData} as `data`.
+ */
 export const AthleteReportRecord = currentRecordVariant("athlete_report", AthleteReportData);
+
+/**
+ * Checks a current `nutrition_entry` record: the shared record fields, `record_type`
+ * `nutrition_entry`, and {@link NutritionEntryData} as `data`.
+ */
 export const NutritionEntryRecord = currentRecordVariant("nutrition_entry", NutritionEntryData);
+
+/**
+ * Checks a current `attachment` record: the shared record fields, `record_type` `attachment`, and
+ * {@link AttachmentData} as `data`.
+ */
 export const AttachmentRecord = currentRecordVariant("attachment", AttachmentData);
+
+/**
+ * Checks a current `benchmark_definition` record: the shared record fields, `record_type`
+ * `benchmark_definition`, and {@link BenchmarkDefinitionData} as `data`. A coach cannot author it.
+ */
 export const BenchmarkDefinitionRecord = currentRecordVariant(
   "benchmark_definition",
   BenchmarkDefinitionData,
 );
+
+/**
+ * Checks a current `prediction` record: the shared record fields, `record_type` `prediction`, and
+ * {@link PredictionData} as `data`. A coach cannot author it.
+ */
 export const PredictionRecord = currentRecordVariant("prediction", PredictionData);
+
+/**
+ * Checks a current `prediction_result_link` record: the shared record fields, `record_type`
+ * `prediction_result_link`, and {@link PredictionResultLinkData} as `data`. A coach cannot create
+ * it.
+ */
 export const PredictionResultLinkRecord = currentRecordVariant(
   "prediction_result_link",
   PredictionResultLinkData,
 );
+
+/**
+ * Checks a current `prediction_grade` record: the shared record fields, `record_type`
+ * `prediction_grade`, and {@link PredictionGradeData} as `data`. A coach cannot author it.
+ */
 export const PredictionGradeRecord = currentRecordVariant(
   "prediction_grade",
   PredictionGradeData,
 );
+
+/**
+ * Checks a current `prediction_error_analysis` record: the shared record fields, `record_type`
+ * `prediction_error_analysis`, and {@link PredictionErrorAnalysisData} as `data`. A coach cannot
+ * author it.
+ */
 export const PredictionErrorAnalysisRecord = currentRecordVariant(
   "prediction_error_analysis",
   PredictionErrorAnalysisData,
 );
+
+/**
+ * Checks a current `training_plan` record: the shared record fields, `record_type` `training_plan`,
+ * and {@link TrainingPlanData} as `data`. A coach may author it.
+ */
 export const TrainingPlanRecord = currentRecordVariant("training_plan", TrainingPlanData);
+
+/**
+ * Checks a current `planned_session` record: the shared record fields, `record_type`
+ * `planned_session`, and {@link PlannedSessionData} as `data`. A coach may author it.
+ */
 export const PlannedSessionRecord = currentRecordVariant("planned_session", PlannedSessionData);
+
+/**
+ * Checks a current `coaching_note` record: the shared record fields, `record_type` `coaching_note`,
+ * and {@link CoachingNoteData} as `data`. A coach may author it.
+ */
 export const CoachingNoteRecord = currentRecordVariant("coaching_note", CoachingNoteData);
+
+/**
+ * Checks a current `saved_training_review` record: the shared record fields, `record_type`
+ * `saved_training_review`, and {@link SavedTrainingReviewData} as `data`. A coach cannot author it.
+ */
 export const SavedTrainingReviewRecord = currentRecordVariant(
   "saved_training_review",
   SavedTrainingReviewData,
 );
+
+/**
+ * Checks a current `goal` record: the shared record fields, `record_type` `goal`, and
+ * {@link GoalData} as `data`. A coach cannot author it.
+ */
 export const GoalRecord = currentRecordVariant("goal", GoalData);
+
+/**
+ * Checks a current `nutrition_model_interpretation` record: the shared record fields, `record_type`
+ * `nutrition_model_interpretation`, and {@link NutritionModelInterpretationData} as `data`. A coach
+ * cannot author it.
+ */
 export const NutritionModelInterpretationRecord = currentRecordVariant(
   "nutrition_model_interpretation",
   NutritionModelInterpretationData,
 );
+
+/**
+ * Checks a current `intensity_reference` record: the shared record fields, `record_type`
+ * `intensity_reference`, and {@link IntensityReferenceData} as `data`. A coach may author it.
+ */
 export const IntensityReferenceRecord = currentRecordVariant("intensity_reference", IntensityReferenceData);
+
+/**
+ * Checks a current `event` record: the shared record fields, `record_type` `event`, and
+ * {@link EventData} as `data`. A coach may author it.
+ */
 export const EventRecord = currentRecordVariant("event", EventData);
+
+/**
+ * Checks a current `approval` record: the shared record fields, `record_type` `approval`, and
+ * {@link ApprovalData} as `data`. A coach may author it.
+ */
 export const ApprovalRecord = currentRecordVariant("approval", ApprovalData);
+
+/**
+ * Checks a current `calculation_result` record: the shared record fields, `record_type`
+ * `calculation_result`, and {@link CalculationResultData} as `data`. A coach cannot author it.
+ */
 export const CalculationResultRecord = currentRecordVariant("calculation_result", CalculationResultData);
+
+/**
+ * Checks a current `device_recording` record: the shared record fields, `record_type`
+ * `device_recording`, and {@link DeviceRecordingData} as `data`.
+ */
 export const DeviceRecordingRecord = currentRecordVariant("device_recording", DeviceRecordingData);
 
 const nonSampleRecordSchemas = [
@@ -1888,13 +2473,28 @@ const nonSampleRecordSchemas = [
   DeviceRecordingRecord,
 ] as const;
 
+/**
+ * Checks a current record of any type except `measurement_sample`, chosen by `record_type`. The
+ * main package document holds these records. Samples are kept in measurement series files.
+ */
 export const NonSampleRecord = z.discriminatedUnion("record_type", nonSampleRecordSchemas);
 
+/**
+ * Checks a current record of any of the 29 record types, chosen by `record_type`. Every record has
+ * `record_id`, `created_at`, `current_revision`, `is_deleted`, `record_type`, `data`, and optional
+ * `extensions`. It also checks `extensions` for the record type and refuses a coach author on types
+ * a coach cannot write.
+ */
 export const CurrentRecord = z.discriminatedUnion("record_type", [
   ...nonSampleRecordSchemas,
   MeasurementSampleRecord,
 ]);
 
+/**
+ * How a revision became known to the database: `local_write`, `provider_import`, `package_restore`,
+ * or `package_merge`. `package_merge` marks a revision written to settle a conflict while a package
+ * was merged.
+ */
 export const BecameKnownAtBasis = z.enum([
   "local_write",
   "provider_import",
@@ -1946,76 +2546,237 @@ function recordRevisionVariant<const T extends RecordTypeT, S extends z.ZodType>
     });
 }
 
+/**
+ * Checks one saved revision of an `athlete_profile` record: the shared revision fields,
+ * `record_type` `athlete_profile`, and {@link AthleteProfileData} as `data`. A coach cannot change
+ * it.
+ */
 export const AthleteProfileRevision = recordRevisionVariant(
   "athlete_profile",
   AthleteProfileData,
 );
+
+/**
+ * Checks one saved revision of a `source` record: the shared revision fields, `record_type`
+ * `source`, and {@link SourceData} as `data`. A coach cannot change it.
+ */
 export const SourceRevision = recordRevisionVariant("source", SourceData);
+
+/**
+ * Checks one saved revision of a `source_device` record: the shared revision fields, `record_type`
+ * `source_device`, and {@link SourceDeviceData} as `data`. A coach cannot change it.
+ */
 export const SourceDeviceRevision = recordRevisionVariant("source_device", SourceDeviceData);
+
+/**
+ * Checks one saved revision of a `point_measurement` record: the shared revision fields,
+ * `record_type` `point_measurement`, and {@link PointMeasurementData} as `data`. A coach cannot
+ * change it.
+ */
 export const PointMeasurementRevision = recordRevisionVariant(
   "point_measurement",
   PointMeasurementData,
 );
+
+/**
+ * Checks one saved revision of a `measurement_sample` record: the shared revision fields,
+ * `record_type` `measurement_sample`, and {@link MeasurementSampleData} as `data`. A coach cannot
+ * change it.
+ */
 export const MeasurementSampleRevision = recordRevisionVariant(
   "measurement_sample",
   MeasurementSampleData,
 );
+
+/**
+ * Checks one saved revision of a `sleep_session` record: the shared revision fields, `record_type`
+ * `sleep_session`, and {@link SleepSessionData} as `data`. A coach cannot change it.
+ */
 export const SleepSessionRevision = recordRevisionVariant("sleep_session", SleepSessionData);
+
+/**
+ * Checks one saved revision of a `workout_session` record: the shared revision fields,
+ * `record_type` `workout_session`, and {@link WorkoutSessionData} as `data`. A coach cannot change
+ * it.
+ */
 export const WorkoutSessionRevision = recordRevisionVariant(
   "workout_session",
   WorkoutSessionData,
 );
+
+/**
+ * Checks one saved revision of a `benchmark_result` record: the shared revision fields,
+ * `record_type` `benchmark_result`, and {@link BenchmarkResultData} as `data`. A coach cannot
+ * change it.
+ */
 export const BenchmarkResultRevision = recordRevisionVariant(
   "benchmark_result",
   BenchmarkResultData,
 );
+
+/**
+ * Checks one saved revision of a `provider_summary` record: the shared revision fields,
+ * `record_type` `provider_summary`, and {@link ProviderSummaryData} as `data`. A coach cannot
+ * change it.
+ */
 export const ProviderSummaryRevision = recordRevisionVariant(
   "provider_summary",
   ProviderSummaryData,
 );
+
+/**
+ * Checks one saved revision of a `provider_score` record: the shared revision fields, `record_type`
+ * `provider_score`, and {@link ProviderScoreData} as `data`. A coach cannot change it.
+ */
 export const ProviderScoreRevision = recordRevisionVariant("provider_score", ProviderScoreData);
+
+/**
+ * Checks one saved revision of an `athlete_report` record: the shared revision fields,
+ * `record_type` `athlete_report`, and {@link AthleteReportData} as `data`. A coach cannot change
+ * it.
+ */
 export const AthleteReportRevision = recordRevisionVariant("athlete_report", AthleteReportData);
+
+/**
+ * Checks one saved revision of a `nutrition_entry` record: the shared revision fields,
+ * `record_type` `nutrition_entry`, and {@link NutritionEntryData} as `data`. A coach cannot change
+ * it.
+ */
 export const NutritionEntryRevision = recordRevisionVariant(
   "nutrition_entry",
   NutritionEntryData,
 );
+
+/**
+ * Checks one saved revision of an `attachment` record: the shared revision fields, `record_type`
+ * `attachment`, and {@link AttachmentData} as `data`. A coach cannot change it.
+ */
 export const AttachmentRevision = recordRevisionVariant("attachment", AttachmentData);
+
+/**
+ * Checks one saved revision of a `benchmark_definition` record: the shared revision fields,
+ * `record_type` `benchmark_definition`, and {@link BenchmarkDefinitionData} as `data`. A coach
+ * cannot change it.
+ */
 export const BenchmarkDefinitionRevision = recordRevisionVariant(
   "benchmark_definition",
   BenchmarkDefinitionData,
 );
+
+/**
+ * Checks one saved revision of a `prediction` record: the shared revision fields, `record_type`
+ * `prediction`, and {@link PredictionData} as `data`. A coach cannot change it.
+ */
 export const PredictionRevision = recordRevisionVariant("prediction", PredictionData);
+
+/**
+ * Checks one saved revision of a `prediction_result_link` record: the shared revision fields,
+ * `record_type` `prediction_result_link`, and {@link PredictionResultLinkData} as `data`. A coach
+ * cannot change it.
+ */
 export const PredictionResultLinkRevision = recordRevisionVariant(
   "prediction_result_link",
   PredictionResultLinkData,
 );
+
+/**
+ * Checks one saved revision of a `prediction_grade` record: the shared revision fields,
+ * `record_type` `prediction_grade`, and {@link PredictionGradeData} as `data`. A coach cannot
+ * change it.
+ */
 export const PredictionGradeRevision = recordRevisionVariant(
   "prediction_grade",
   PredictionGradeData,
 );
+
+/**
+ * Checks one saved revision of a `prediction_error_analysis` record: the shared revision fields,
+ * `record_type` `prediction_error_analysis`, and {@link PredictionErrorAnalysisData} as `data`. A
+ * coach cannot change it.
+ */
 export const PredictionErrorAnalysisRevision = recordRevisionVariant(
   "prediction_error_analysis",
   PredictionErrorAnalysisData,
 );
+
+/**
+ * Checks one saved revision of a `training_plan` record: the shared revision fields, `record_type`
+ * `training_plan`, and {@link TrainingPlanData} as `data`. A coach may change it.
+ */
 export const TrainingPlanRevision = recordRevisionVariant("training_plan", TrainingPlanData);
+
+/**
+ * Checks one saved revision of a `planned_session` record: the shared revision fields,
+ * `record_type` `planned_session`, and {@link PlannedSessionData} as `data`. A coach may change it.
+ */
 export const PlannedSessionRevision = recordRevisionVariant(
   "planned_session",
   PlannedSessionData,
 );
+
+/**
+ * Checks one saved revision of a `coaching_note` record: the shared revision fields, `record_type`
+ * `coaching_note`, and {@link CoachingNoteData} as `data`. A coach may change it.
+ */
 export const CoachingNoteRevision = recordRevisionVariant("coaching_note", CoachingNoteData);
+
+/**
+ * Checks one saved revision of a `saved_training_review` record: the shared revision fields,
+ * `record_type` `saved_training_review`, and {@link SavedTrainingReviewData} as `data`. A coach
+ * cannot change it.
+ */
 export const SavedTrainingReviewRevision = recordRevisionVariant(
   "saved_training_review",
   SavedTrainingReviewData,
 );
+
+/**
+ * Checks one saved revision of a `goal` record: the shared revision fields, `record_type` `goal`,
+ * and {@link GoalData} as `data`. A coach cannot change it.
+ */
 export const GoalRevision = recordRevisionVariant("goal", GoalData);
+
+/**
+ * Checks one saved revision of a `nutrition_model_interpretation` record: the shared revision
+ * fields, `record_type` `nutrition_model_interpretation`, and
+ * {@link NutritionModelInterpretationData} as `data`. A coach cannot change it.
+ */
 export const NutritionModelInterpretationRevision = recordRevisionVariant(
   "nutrition_model_interpretation",
   NutritionModelInterpretationData,
 );
+
+/**
+ * Checks one saved revision of an `intensity_reference` record: the shared revision fields,
+ * `record_type` `intensity_reference`, and {@link IntensityReferenceData} as `data`. A coach may
+ * change it.
+ */
 export const IntensityReferenceRevision = recordRevisionVariant("intensity_reference", IntensityReferenceData);
+
+/**
+ * Checks one saved revision of an `event` record: the shared revision fields, `record_type`
+ * `event`, and {@link EventData} as `data`. A coach may change it.
+ */
 export const EventRevision = recordRevisionVariant("event", EventData);
+
+/**
+ * Checks one saved revision of an `approval` record: the shared revision fields, `record_type`
+ * `approval`, and {@link ApprovalData} as `data`. A coach may change it.
+ */
 export const ApprovalRevision = recordRevisionVariant("approval", ApprovalData);
+
+/**
+ * Checks one saved revision of a `calculation_result` record: the shared revision fields,
+ * `record_type` `calculation_result`, and {@link CalculationResultData} as `data`. A coach cannot
+ * change it.
+ */
 export const CalculationResultRevision = recordRevisionVariant("calculation_result", CalculationResultData);
+
+/**
+ * Checks one saved revision of a `device_recording` record: the shared revision fields,
+ * `record_type` `device_recording`, and {@link DeviceRecordingData} as `data`. A coach cannot
+ * change it.
+ */
 export const DeviceRecordingRevision = recordRevisionVariant("device_recording", DeviceRecordingData);
 
 const nonSampleRevisionSchemas = [
@@ -2049,13 +2810,27 @@ const nonSampleRevisionSchemas = [
   DeviceRecordingRevision,
 ] as const;
 
+/**
+ * Checks one saved revision of any record type except `measurement_sample`. The main package
+ * document holds these revisions. It is a plain union, so Zod tries each record type in turn.
+ */
 export const NonSampleRecordRevision = z.union(nonSampleRevisionSchemas);
 
+/**
+ * Checks one saved revision of a record of any type. A correction adds a revision, and earlier
+ * revisions stay. Revision 1 has `previous_revision` set to `null`, and each later revision names
+ * the number before it.
+ */
 export const RecordRevision = z.union([
   ...nonSampleRevisionSchemas,
   MeasurementSampleRevision,
 ]);
 
+/**
+ * Checks a normal deletion: the record ID, the revision current when it was deleted, the deletion
+ * time, and who deleted it. The record and its history stay, but the record is hidden. A coach
+ * cannot delete a record.
+ */
 export const RecordDeletion = z
   .strictObject({
     record_id: RecordId,
@@ -2069,6 +2844,10 @@ export const RecordDeletion = z
     }
   });
 
+/**
+ * Why a record was erased for privacy: `athlete_request`, `legal_requirement`, `recorded_in_error`,
+ * or `other`.
+ */
 export const ErasureReasonCode = z.enum([
   "athlete_request",
   "legal_requirement",
@@ -2076,12 +2855,21 @@ export const ErasureReasonCode = z.enum([
   "other",
 ]);
 
+/**
+ * Checks the trace a privacy erasure leaves behind: the erased record's ID, the erasure time, and a
+ * reason code. It holds no record type, health value, or free text.
+ */
 export const RecordErasureMarker = z.strictObject({
   record_id: RecordId,
   erased_at: UtcTimestamp,
   reason_code: ErasureReasonCode,
 });
 
+/**
+ * Checks a provider import key, which lets a later import find the record an earlier import made.
+ * `match_key_method` names the import recipe and its version, such as `apple_health/v1`. The key is
+ * separate from the record ID.
+ */
 export const RecordImportKey = z.strictObject({
   record_id: RecordId,
   match_key_method: z.string().min(1),
@@ -2089,6 +2877,10 @@ export const RecordImportKey = z.strictObject({
   imported_at: UtcTimestamp,
 });
 
+/**
+ * Checks a file path inside a package. It cannot be empty, start with `/`, hold a backslash, or
+ * include a `..` folder.
+ */
 export const PackageRelativePath = z
   .string()
   .min(1)
@@ -2097,6 +2889,11 @@ export const PackageRelativePath = z
     "Package path must be relative and cannot traverse parent directories",
   );
 
+/**
+ * Checks the main package document's entry for one measurement series file. It gives the file's
+ * path, SHA-256 hash, source, quantity, time bounds, and item counts. A series file holds the
+ * samples of one source and quantity.
+ */
 export const MeasurementSeriesFileReference = z.strictObject({
   file: PackageRelativePath,
   sha256: Sha256,
@@ -2288,6 +3085,11 @@ function validateCompleteRecordHistory(
   });
 }
 
+/**
+ * Checks one measurement series file of a package: the `measurement_sample` records of one source
+ * and quantity, with their full history. Each current sample must match the file's source and
+ * quantity and fall inside its time bounds.
+ */
 export const MeasurementSeriesFile = z
   .strictObject({
     athleticstandard_version: RecordFormatVersion,
@@ -2334,6 +3136,12 @@ export const MeasurementSeriesFile = z
     });
   });
 
+/**
+ * Checks the main document of a JSON package, `athlete.ath.json`: every current record except
+ * samples, with all revisions, deletions, erasure markers, and import keys. Each record needs every
+ * revision through `current_revision`, and its data must equal its latest revision. Samples are in
+ * the series files that `measurement_series_files` lists.
+ */
 export const AthleticStandardPackage = z
   .strictObject({
     athleticstandard_version: RecordFormatVersion,
@@ -2416,12 +3224,20 @@ const RECORD_TYPES_FROM_3_0_0: readonly string[] = [
   "device_recording",
 ];
 
+/**
+ * Checks one file the export manifest lists: its path inside the package, its SHA-256 hash, and its
+ * size in bytes.
+ */
 export const ManifestFile = z.strictObject({
   file: PackageRelativePath,
   sha256: Sha256,
   byte_count: z.number().int().nonnegative(),
 });
 
+/**
+ * Checks the counts for one record type in an export manifest: current records, revisions,
+ * deletions, and import keys. The current record count includes deleted records.
+ */
 export const ManifestRecordCount = z.strictObject({
   record_type: RecordType,
   current_record_count: z.number().int().nonnegative(),
@@ -2430,6 +3246,11 @@ export const ManifestRecordCount = z.strictObject({
   import_key_count: z.number().int().nonnegative(),
 });
 
+/**
+ * Checks the export manifest, `export-manifest.json`, which lists every other package file with its
+ * hash and size. It also counts each record type and the erasure markers. The export writes it
+ * last.
+ */
 export const ExportManifest = z.strictObject({
   athleticstandard_version: RecordFormatVersion,
   source_database_id: DatabaseId,
@@ -2440,18 +3261,53 @@ export const ExportManifest = z.strictObject({
   erasure_marker_count: z.number().int().nonnegative(),
 });
 
+/** The TypeScript type of a value parsed by {@link RecordId}. */
 export type RecordIdT = z.infer<typeof RecordId>;
+
+/** The TypeScript type of a value parsed by {@link EvidenceReference}. */
 export type EvidenceReferenceT = z.infer<typeof EvidenceReference>;
+
+/** The TypeScript type of a value parsed by {@link RecordActor}. */
 export type RecordActorT = z.infer<typeof RecordActor>;
+
+/** The TypeScript type of a value parsed by {@link AuthoredRecordAuthor}. */
 export type AuthoredRecordAuthorT = z.infer<typeof AuthoredRecordAuthor>;
+
+/** The TypeScript type of a value parsed by {@link InputTimestampReceipt}. */
 export type InputTimestampReceiptT = z.infer<typeof InputTimestampReceipt>;
+
+/** The TypeScript type of a value parsed by {@link ProviderReportingPeriod}. */
 export type ProviderReportingPeriodT = z.infer<typeof ProviderReportingPeriod>;
+
+/**
+ * The TypeScript type of a value parsed by {@link CurrentRecord}. Narrow it by `record_type` to
+ * reach the fields of `data`.
+ */
 export type CurrentRecordT = z.infer<typeof CurrentRecord>;
+
+/** The TypeScript type of a value parsed by {@link NonSampleRecord}. */
 export type NonSampleRecordT = z.infer<typeof NonSampleRecord>;
+
+/**
+ * The TypeScript type of a value parsed by {@link RecordRevision}. Narrow it by `record_type` to
+ * reach the fields of `data`.
+ */
 export type RecordRevisionT = z.infer<typeof RecordRevision>;
+
+/** The TypeScript type of a value parsed by {@link RecordDeletion}. */
 export type RecordDeletionT = z.infer<typeof RecordDeletion>;
+
+/** The TypeScript type of a value parsed by {@link RecordErasureMarker}. */
 export type RecordErasureMarkerT = z.infer<typeof RecordErasureMarker>;
+
+/** The TypeScript type of a value parsed by {@link RecordImportKey}. */
 export type RecordImportKeyT = z.infer<typeof RecordImportKey>;
+
+/** The TypeScript type of a value parsed by {@link MeasurementSeriesFile}. */
 export type MeasurementSeriesFileT = z.infer<typeof MeasurementSeriesFile>;
+
+/** The TypeScript type of a value parsed by {@link AthleticStandardPackage}. */
 export type AthleticStandardPackageT = z.infer<typeof AthleticStandardPackage>;
+
+/** The TypeScript type of a value parsed by {@link ExportManifest}. */
 export type ExportManifestT = z.infer<typeof ExportManifest>;

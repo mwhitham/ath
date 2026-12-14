@@ -8,28 +8,39 @@
 //! connection writes during the wait, and the command then applies or
 //! refuses its plan by the rules of that command.
 //!
+//! A hidden key prompt reads standard input with echo off. Ctrl-C ends it
+//! and the terminal settings come back.
+//!
 //! Every wait has a timeout, so a hang fails the test instead of blocking.
 
 #![cfg(unix)]
 
 mod common;
+#[path = "../connect/tests/support/fake_server.rs"]
+mod fake_server;
 
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::fd::FromRawFd;
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::raw::{c_char, c_int};
 use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use common::{fixture, private_folder, RESULT};
+use fake_server::{Answer, FakeServer, Seen};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const DEMO_DATABASE_ID: &str = "01890f3e-e7d3-7cc0-88c8-000000000001";
 const WRITE_PROMPT: &str = "Write these records? [y] yes  [n] no ";
 const MIGRATE_PROMPT: &str = "Create a verified backup and apply this migration? [y] yes  [n] no ";
+const GARMIN_KEY_PROMPT: &str = "Paste your Garmin personal API key: ";
+const VERCEL_KEY_PROMPT: &str = "Paste your vercel key: ";
+/// An invented key.
+const GARMIN_KEY: &str = "invented-garmin-key-48";
 
 extern "C" {
     fn posix_openpt(flags: c_int) -> c_int;
@@ -80,12 +91,38 @@ struct Running {
     child: Child,
     master: File,
     screen: Arc<(Mutex<Screen>, Condvar)>,
+    /// The path of the terminal side.
+    slave_path: PathBuf,
+    /// The terminal settings before the program started.
+    initial: libc::termios,
 }
 
 fn start(cwd: &Path, args: &[&str]) -> Running {
+    start_program(env!("CARGO_BIN_EXE_ath"), cwd, args, |_| {})
+}
+
+/// `ath` run by a shell that owns the pseudoterminal as its controlling
+/// terminal, as a person's shell does. The terminal turns Ctrl-C into a
+/// signal for both. After `ath` exits, the shell prints its exit status and
+/// waits for a line, so the terminal stays open with the settings `ath` left.
+fn start_in_shell(cwd: &Path, args: &[&str], configure: impl FnOnce(&mut Command)) -> Running {
+    // The shell lives through Ctrl-C, so it can report what `ath` did.
+    const SCRIPT: &str = "trap : INT; \"$@\"; echo \"ath exited with status $?\"; read -r line";
+    let mut words = vec!["-c", SCRIPT, "sh", env!("CARGO_BIN_EXE_ath")];
+    words.extend_from_slice(args);
+    start_program("/bin/sh", cwd, &words, |command| {
+        own_the_terminal(command);
+        configure(command);
+    })
+}
+
+/// `program` on a new pseudoterminal, with `configure` run on the command
+/// before it starts.
+fn start_program(program: &str, cwd: &Path, args: &[&str], configure: impl FnOnce(&mut Command)) -> Running {
     let (master, slave_path) = open_pseudoterminal();
-    let slave = std::fs::OpenOptions::new().read(true).write(true).custom_flags(O_NOCTTY).open(&slave_path).unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ath"));
+    let slave = open_terminal_side(&slave_path);
+    let initial = settings_of(&slave);
+    let mut command = Command::new(program);
     command
         .args(args)
         .current_dir(cwd)
@@ -93,6 +130,7 @@ fn start(cwd: &Path, args: &[&str]) -> Running {
         .stdin(Stdio::from(slave.try_clone().unwrap()))
         .stdout(Stdio::from(slave.try_clone().unwrap()))
         .stderr(Stdio::from(slave));
+    configure(&mut command);
     let child = command.spawn().unwrap();
     // Only the program holds the terminal side now, so the controlling side
     // reads an end when the program exits.
@@ -117,7 +155,43 @@ fn start(cwd: &Path, args: &[&str]) -> Running {
             changed.notify_all();
         }
     });
-    Running { child, master, screen }
+    Running { child, master, screen, slave_path, initial }
+}
+
+/// The terminal side of a pseudoterminal, opened without becoming this
+/// process's controlling terminal.
+fn open_terminal_side(path: &Path) -> File {
+    std::fs::OpenOptions::new().read(true).write(true).custom_flags(O_NOCTTY).open(path).unwrap()
+}
+
+#[cfg(target_os = "macos")]
+const TIOCSCTTY: libc::c_ulong = 0x2000_7461; // _IO('t', 97) in <sys/ttycom.h>
+#[cfg(not(target_os = "macos"))]
+use libc::TIOCSCTTY;
+
+/// Start the program in a new session that owns the pseudoterminal as its
+/// controlling terminal.
+fn own_the_terminal(command: &mut Command) {
+    // SAFETY: setsid and ioctl are safe to call between fork and exec. The
+    // pseudoterminal is already standard input when this runs.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() < 0 || libc::ioctl(0, TIOCSCTTY as _, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
+/// A pseudoterminal's settings, read through its terminal side. macOS does
+/// not report them through the controlling side.
+fn settings_of(terminal: &File) -> libc::termios {
+    // SAFETY: `termios` is plain data, and tcgetattr fills it in.
+    let mut settings: libc::termios = unsafe { std::mem::zeroed() };
+    let result = unsafe { libc::tcgetattr(terminal.as_raw_fd(), &mut settings) };
+    assert_eq!(result, 0, "tcgetattr: {}", std::io::Error::last_os_error());
+    settings
 }
 
 impl Running {
@@ -148,13 +222,30 @@ impl Running {
 
     /// Type a line, as a person would after reading the prompt.
     fn answer(&mut self, line: &str) {
-        self.master.write_all(format!("{line}\n").as_bytes()).unwrap();
+        self.type_bytes(format!("{line}\n").as_bytes());
+    }
+
+    /// Type keys, such as Ctrl-C, without pressing Enter.
+    fn type_bytes(&mut self, bytes: &[u8]) {
+        self.master.write_all(bytes).unwrap();
         self.master.flush().unwrap();
+    }
+
+    /// The terminal settings now. Read them only while the program holds
+    /// the terminal open: macOS resets them when the terminal side is opened
+    /// again after every copy was closed.
+    fn settings(&self) -> libc::termios {
+        settings_of(&open_terminal_side(&self.slave_path))
     }
 
     /// Wait for the program to exit and the terminal to close. Returns the
     /// exit status and everything the terminal showed.
     fn finish(mut self) -> (i32, String) {
+        self.wait_until_closed()
+    }
+
+    /// [`Running::finish`], keeping the terminal open to read its settings.
+    fn wait_until_closed(&mut self) -> (i32, String) {
         let deadline = Instant::now() + TIMEOUT;
         let status = loop {
             if let Some(status) = self.child.try_wait().unwrap() {
@@ -442,4 +533,70 @@ fn log_asks_each_follow_up_question_and_enter_skips_it() {
     assert!(text.contains("wrote 1 record"), "the skipped question saves no maximum: {text}");
     let after = contents(&database);
     assert_eq!(after.1, before.1 + 1);
+}
+
+/// Fails unless two sets of terminal settings are the same.
+///
+/// `PENDIN` is left out of the comparison. It is not a setting a program
+/// chooses: the system sets it when typed input is waiting while the terminal
+/// switches mode, as macOS does after the prompt restores line input.
+fn assert_same_settings(now: &libc::termios, before: &libc::termios) {
+    let flags = |settings: &libc::termios| {
+        (settings.c_iflag, settings.c_oflag, settings.c_cflag, settings.c_lflag & !libc::PENDIN, settings.c_cc.to_vec())
+    };
+    assert_eq!(flags(now), flags(before), "the terminal settings were not put back");
+}
+
+/// A hidden key prompt reads the key from standard input, shows none of it,
+/// and the command goes on. 3.2.0 locked standard input a second time here
+/// and waited forever. `ath connect garmin` asks for the key when
+/// GARMIN_PERSONAL_API_KEY is not set. The fake Garmin refuses every key, so
+/// nothing reaches the password store.
+#[test]
+fn a_hidden_key_prompt_reads_the_typed_key_and_the_command_goes_on() {
+    let server = FakeServer::start(|_: &Seen| Answer::text(401, "no"));
+    let folder = private_folder();
+    let mut running = start_in_shell(folder.path(), &["connect", "garmin"], |command| {
+        command.env("ATH_CONNECT_BASE_URL", &server.root).env_remove("GARMIN_PERSONAL_API_KEY");
+    });
+    running.wait_for(GARMIN_KEY_PROMPT);
+    // Echo goes off before the prompt is written.
+    assert_eq!(running.settings().c_lflag & libc::ECHO, 0, "echo is on while the prompt waits");
+    running.answer(GARMIN_KEY);
+    running.wait_for("ath exited with status 1\n");
+    assert_same_settings(&running.settings(), &running.initial);
+    running.answer("");
+    let (status, text) = running.finish();
+    assert_eq!(status, 0, "{text}");
+    assert!(
+        text.contains(&format!("{GARMIN_KEY_PROMPT}\nath: Garmin did not accept the key, so nothing was saved")),
+        "{text}"
+    );
+    assert!(!text.contains(GARMIN_KEY), "the terminal showed the key: {text}");
+    let authorization = format!("ApiKey {GARMIN_KEY}");
+    assert!(
+        server.seen().iter().any(|seen| seen.header("authorization") == Some(authorization.as_str())),
+        "the typed key did not reach Garmin: {:?}",
+        server.seen()
+    );
+}
+
+/// Ctrl-C ends a hidden key prompt: the terminal settings come back, and
+/// nothing is saved.
+#[test]
+fn ctrl_c_ends_a_hidden_key_prompt_and_restores_the_terminal() {
+    let folder = private_folder();
+    let mut running = start_in_shell(folder.path(), &["key", "set", "vercel"], |_| {});
+    running.wait_for(VERCEL_KEY_PROMPT);
+    let hidden = running.settings();
+    assert_eq!(hidden.c_lflag & libc::ECHO, 0, "echo is on while the prompt waits");
+    assert_ne!(hidden.c_lflag & libc::ISIG, 0, "the terminal would not turn Ctrl-C into a signal");
+    running.type_bytes(b"invented-half-key");
+    running.type_bytes(&[hidden.c_cc[libc::VINTR]]);
+    running.wait_for(&format!("{VERCEL_KEY_PROMPT}\nath: nothing was saved.\nath exited with status 1\n"));
+    assert_same_settings(&running.settings(), &running.initial);
+    running.answer("");
+    let (status, text) = running.finish();
+    assert_eq!(status, 0, "{text}");
+    assert!(!text.contains("invented-half-key"), "the terminal showed the key: {text}");
 }

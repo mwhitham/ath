@@ -304,7 +304,7 @@ fn normalize_text(text: &str, known: &[String], generated: &mut HashMap<String, 
             }
         }
     }
-    for version in ["2.1.0", ATHLETIC_STANDARD_VERSION] {
+    for version in ["2.1.0", SOFTWARE_VERSION] {
         for key in ["tool_version", "agent_version"] {
             out = out.replace(&format!("\"{key}\": \"{version}\""), &format!("\"{key}\": \"<version>\""));
         }

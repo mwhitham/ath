@@ -1,0 +1,816 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Athletic Standard",
+  "description": "Athletic Standard keeps an athlete's training and recovery data in one open file. Use it with your AI agent, or build fitness apps on it.",
+  "colors": {
+    "primary": "#C42B28"
+  },
+  "seo": {
+    "metatags": {
+      "canonical": "https://ath.fit/docs"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "href": "https://github.com/mwhitham/ath"
+      }
+    ]
+  },
+  "navigation": {
+    "versions": [
+      {
+        "version": "For athletes",
+        "default": true,
+        "tabs": [
+          {
+            "tab": "Get started",
+            "groups": [
+              {
+                "group": "Start",
+                "pages": [
+                  "index",
+                  "start/what-is-ath",
+                  "start/quickstart",
+                  "start/how-it-works"
+                ]
+              },
+              {
+                "group": "Use it with AI",
+                "pages": [
+                  "guides/ai/set-up-your-agent",
+                  "guides/ai/add-the-skills",
+                  "guides/ai/questions-to-ask",
+                  "guides/ai/crossfit",
+                  "guides/ai/hyrox"
+                ]
+              },
+              {
+                "group": "Basics",
+                "pages": [
+                  "guides/basics/install",
+                  "guides/basics/use-the-terminal",
+                  "guides/basics/create-your-record",
+                  "guides/basics/keep-ath-up-to-date"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Add your data",
+            "groups": [
+              {
+                "group": "Overview",
+                "pages": [
+                  "guides/add-data/ways-to-add-data"
+                ]
+              },
+              {
+                "group": "Import a file",
+                "pages": [
+                  "guides/add-data/import-apple-health",
+                  "guides/add-data/import-whoop",
+                  "guides/add-data/import-oura",
+                  "guides/add-data/import-garmin",
+                  "guides/add-data/import-strava",
+                  "guides/add-data/import-gpx-and-fit",
+                  "guides/add-data/import-other-apps"
+                ]
+              },
+              {
+                "group": "Connect a provider",
+                "pages": [
+                  "guides/connect/how-connections-work",
+                  "guides/connect/garmin",
+                  "guides/connect/polar",
+                  "guides/connect/whoop",
+                  "guides/connect/withings",
+                  "guides/connect/ultrahuman",
+                  "guides/connect/google-health",
+                  "guides/connect/pull-new-data",
+                  "guides/connect/pull-on-a-schedule",
+                  "guides/connect/disconnect"
+                ]
+              },
+              {
+                "group": "Log it yourself",
+                "pages": [
+                  "guides/log/workout-or-result",
+                  "guides/log/how-you-feel",
+                  "guides/log/follow-up-questions",
+                  "guides/log/link-a-result"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Use your data",
+            "groups": [
+              {
+                "group": "Look",
+                "pages": [
+                  "guides/look/whats-in-your-record",
+                  "guides/look/daily-summaries",
+                  "guides/look/recordings-and-routes",
+                  "guides/look/find-a-record",
+                  "guides/look/check-your-record"
+                ]
+              },
+              {
+                "group": "Calculate",
+                "pages": [
+                  "guides/calculate/run-a-calculation-skill",
+                  "guides/calculate/quick-calculations"
+                ]
+              },
+              {
+                "group": "Predict",
+                "pages": [
+                  "guides/predict/choose-a-model",
+                  "guides/predict/predict-a-benchmark",
+                  "guides/predict/grade-a-prediction",
+                  "guides/predict/test-predictions"
+                ]
+              },
+              {
+                "group": "Fix",
+                "pages": [
+                  "guides/fix/correct-a-record",
+                  "guides/fix/hide-a-record",
+                  "guides/fix/erase-a-record",
+                  "guides/fix/settle-import-conflicts"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Share and protect",
+            "groups": [
+              {
+                "group": "Back up",
+                "pages": [
+                  "guides/back-up/back-up-your-record",
+                  "guides/back-up/move-to-a-new-computer",
+                  "guides/back-up/upgrade-your-record",
+                  "guides/back-up/repair-old-imports"
+                ]
+              },
+              {
+                "group": "Share",
+                "pages": [
+                  "guides/share/share-part-of-your-record",
+                  "guides/share/work-with-a-coach",
+                  "guides/share/what-a-coach-or-app-sees"
+                ]
+              },
+              {
+                "group": "Privacy",
+                "pages": [
+                  "guides/privacy/where-your-data-lives",
+                  "guides/privacy/what-leaves-your-computer",
+                  "guides/privacy/not-medical-advice"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Reference",
+            "groups": [
+              {
+                "group": "Commands",
+                "pages": [
+                  "cli/index",
+                  {
+                    "group": "Set up",
+                    "pages": [
+                      "cli/init",
+                      "cli/skill",
+                      "cli/key",
+                      "cli/models"
+                    ]
+                  },
+                  {
+                    "group": "Add your data",
+                    "pages": [
+                      "cli/import",
+                      "cli/connect",
+                      "cli/disconnect",
+                      "cli/pull",
+                      "cli/sync",
+                      "cli/log",
+                      "cli/link"
+                    ]
+                  },
+                  {
+                    "group": "Look at your data",
+                    "pages": [
+                      "cli/stats",
+                      "cli/series",
+                      "cli/recordings",
+                      "cli/records",
+                      "cli/lookup",
+                      "cli/check"
+                    ]
+                  },
+                  {
+                    "group": "Calculate and predict",
+                    "pages": [
+                      "cli/apply",
+                      "cli/calculate",
+                      "cli/predict",
+                      "cli/grade",
+                      "cli/backtest",
+                      "cli/share"
+                    ]
+                  },
+                  {
+                    "group": "Fix your data",
+                    "pages": [
+                      "cli/correct",
+                      "cli/delete",
+                      "cli/erase",
+                      "cli/conflicts"
+                    ]
+                  },
+                  {
+                    "group": "Share and back up",
+                    "pages": [
+                      "cli/export",
+                      "cli/host",
+                      "cli/migrate",
+                      "cli/repair"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Calculation skills",
+                "pages": [
+                  "reference/skills/index",
+                  {
+                    "group": "Recovery",
+                    "pages": [
+                      "reference/skills/hrv-change",
+                      "reference/skills/resting-heart-rate-change",
+                      "reference/skills/sleep-change",
+                      "reference/skills/resting-heart-rate",
+                      "reference/skills/heart-rate-recovery"
+                    ]
+                  },
+                  {
+                    "group": "Sleep",
+                    "pages": [
+                      "reference/skills/sleep-duration",
+                      "reference/skills/sleep-efficiency",
+                      "reference/skills/sleep-stages",
+                      "reference/skills/sleep-interruptions",
+                      "reference/skills/sleep-timing",
+                      "reference/skills/sleep-regularity"
+                    ]
+                  },
+                  {
+                    "group": "Training",
+                    "pages": [
+                      "reference/skills/training-load-effort",
+                      "reference/skills/training-load-heart-rate",
+                      "reference/skills/heart-rate-zones",
+                      "reference/skills/strength-volume",
+                      "reference/skills/workout-drift",
+                      "reference/skills/hyrox-race-splits"
+                    ]
+                  },
+                  {
+                    "group": "Power and intensity",
+                    "pages": [
+                      "reference/skills/best-efforts",
+                      "reference/skills/critical-power",
+                      "reference/skills/critical-speed",
+                      "reference/skills/maximum-heart-rate",
+                      "reference/skills/power-zones",
+                      "reference/skills/work-capacity-balance",
+                      "reference/skills/plan-against-result"
+                    ]
+                  },
+                  {
+                    "group": "Summaries",
+                    "pages": [
+                      "reference/skills/summary",
+                      "reference/skills/baseline",
+                      "reference/skills/trend",
+                      "reference/skills/coverage",
+                      "reference/skills/compare-sources",
+                      "reference/skills/correlation",
+                      "reference/skills/provider-period-summary"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Providers",
+                "pages": [
+                  "reference/providers/what-each-provider-gives-you",
+                  "reference/providers/sync"
+                ]
+              },
+              {
+                "group": "Help",
+                "pages": [
+                  "reference/help/glossary",
+                  "reference/help/common-questions",
+                  "reference/help/release-notes"
+                ]
+              },
+              {
+                "group": "Upgrade guides",
+                "pages": [
+                  "reference/upgrades/upgrade-to-3-2-0",
+                  "reference/upgrades/upgrade-to-3-0-0",
+                  "reference/upgrades/upgrade-to-2-1-2",
+                  "reference/upgrades/upgrade-to-2-1-1"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "version": "For developers",
+        "tabs": [
+          {
+            "tab": "Get started",
+            "groups": [
+              {
+                "group": "Start",
+                "pages": [
+                  "index",
+                  "developers/start/what-you-can-build",
+                  "developers/start/quickstart",
+                  "developers/start/choose-your-platform"
+                ]
+              },
+              {
+                "group": "Build with AI",
+                "pages": [
+                  "developers/ai/docs-for-your-coding-agent",
+                  "developers/ai/the-ath-agent-skill"
+                ]
+              },
+              {
+                "group": "Concepts",
+                "pages": [
+                  "developers/concepts/how-a-record-is-organized",
+                  "developers/concepts/measured-data-and-athlete-reports",
+                  "developers/concepts/revisions-and-ids",
+                  "developers/concepts/data-categories-and-permissions",
+                  "developers/concepts/extensions",
+                  "developers/concepts/versions-and-compatibility"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "JavaScript",
+            "groups": [
+              {
+                "group": "Node",
+                "pages": [
+                  "developers/javascript/install",
+                  "developers/javascript/open-or-create-a-record",
+                  "developers/javascript/read-records",
+                  "developers/javascript/write-records",
+                  "developers/javascript/import-provider-files",
+                  "developers/javascript/run-calculations",
+                  "developers/javascript/export-and-import-packages",
+                  "developers/javascript/check-data-with-schemas",
+                  "developers/javascript/handle-errors"
+                ]
+              },
+              {
+                "group": "Browser and edge",
+                "pages": [
+                  "developers/javascript/load-the-webassembly-core",
+                  "developers/javascript/what-the-core-can-do"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Mobile",
+            "groups": [
+              {
+                "group": "Overview",
+                "pages": [
+                  "developers/mobile/what-the-phone-library-includes"
+                ]
+              },
+              {
+                "group": "iPhone",
+                "pages": [
+                  "developers/mobile/iphone/add-the-package",
+                  "developers/mobile/iphone/open-a-file-the-person-picks",
+                  "developers/mobile/iphone/read-and-write-records",
+                  "developers/mobile/iphone/run-calculations",
+                  "developers/mobile/iphone/sign-in-to-a-host"
+                ]
+              },
+              {
+                "group": "Android",
+                "pages": [
+                  "developers/mobile/android/add-the-library",
+                  "developers/mobile/android/open-a-file-the-person-picks",
+                  "developers/mobile/android/read-and-write-records",
+                  "developers/mobile/android/run-calculations",
+                  "developers/mobile/android/sign-in-to-a-host"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Host",
+            "groups": [
+              {
+                "group": "Overview",
+                "pages": [
+                  "developers/host/what-ath-host-does",
+                  "developers/host/when-you-need-a-host"
+                ]
+              },
+              {
+                "group": "Set up",
+                "pages": [
+                  "developers/host/install-and-start",
+                  "developers/host/store-records-in-a-folder",
+                  "developers/host/store-records-in-libsql",
+                  "developers/host/store-attachments-in-s3",
+                  "developers/host/sign-in-with-workos",
+                  "developers/host/sign-in-with-keycloak",
+                  "developers/host/sign-in-with-another-provider",
+                  "developers/host/invite-people-and-apps"
+                ]
+              },
+              {
+                "group": "Run",
+                "pages": [
+                  "developers/host/share-with-coaches-and-apps",
+                  "developers/host/review-access",
+                  "developers/host/back-up-and-restore",
+                  "developers/host/move-records-between-hosts",
+                  "developers/host/upgrade-a-host",
+                  "developers/host/security-checklist",
+                  "developers/host/fix-common-problems"
+                ]
+              },
+              {
+                "group": "Build on a host",
+                "pages": [
+                  "developers/host/how-apps-use-a-host",
+                  "developers/host/sign-in-from-an-app",
+                  "developers/host/ask-for-access",
+                  "developers/host/read-shared-data",
+                  "developers/host/write-as-the-owner",
+                  "developers/host/write-as-a-coach",
+                  "developers/host/keep-a-copy-in-step",
+                  "developers/host/connect-an-mcp-client"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "API reference",
+            "groups": [
+              {
+                "group": "Host API",
+                "openapi": {
+                  "source": "api/host-api.json",
+                  "slug": "operationId"
+                }
+              },
+              {
+                "group": "JavaScript API",
+                "pages": [
+                  "developers/api/javascript/index",
+                  {
+                    "group": "athleticstandard",
+                    "pages": [
+                      "developers/api/javascript/root",
+                      "developers/api/javascript/host/connection",
+                      "developers/api/javascript/host/connection-records",
+                      "developers/api/javascript/host/connection-sharing",
+                      "developers/api/javascript/host/connection-coaching",
+                      "developers/api/javascript/host/athletes-and-records",
+                      "developers/api/javascript/host/grants",
+                      "developers/api/javascript/host/apps-and-access",
+                      "developers/api/javascript/host/shared-data"
+                    ]
+                  },
+                  {
+                    "group": "athleticstandard/database",
+                    "pages": [
+                      "developers/api/javascript/database/open-and-close",
+                      "developers/api/javascript/database/migrate-and-back-up",
+                      "developers/api/javascript/database/write-records",
+                      "developers/api/javascript/database/read-records",
+                      "developers/api/javascript/database/query",
+                      "developers/api/javascript/database/check-and-repair",
+                      "developers/api/javascript/database/calculate",
+                      "developers/api/javascript/database/log-and-attach",
+                      "developers/api/javascript/database/predictions",
+                      "developers/api/javascript/database/export-and-import",
+                      "developers/api/javascript/database/import-conflicts",
+                      "developers/api/javascript/database/provider-imports",
+                      "developers/api/javascript/database/erase"
+                    ]
+                  },
+                  {
+                    "group": "athleticstandard/schema",
+                    "pages": [
+                      "developers/api/javascript/schema/versions-and-ids",
+                      "developers/api/javascript/schema/actors-and-authors",
+                      "developers/api/javascript/schema/time-and-source-fields",
+                      "developers/api/javascript/schema/training-shapes",
+                      "developers/api/javascript/schema/profile-sources-measurements",
+                      "developers/api/javascript/schema/sessions-and-results",
+                      "developers/api/javascript/schema/athlete-reports",
+                      "developers/api/javascript/schema/benchmarks-and-predictions",
+                      "developers/api/javascript/schema/plans-and-coaching",
+                      "developers/api/javascript/schema/records",
+                      "developers/api/javascript/schema/revisions",
+                      "developers/api/javascript/schema/packages"
+                    ]
+                  },
+                  "developers/api/javascript/core",
+                  "developers/api/javascript/files"
+                ]
+              },
+              {
+                "group": "Phone API",
+                "pages": [
+                  "developers/api/phone/library-calls",
+                  "developers/api/phone/host-client",
+                  "developers/api/phone/record-types"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Format reference",
+            "groups": [
+              {
+                "group": "Record types",
+                "pages": [
+                  "reference/format/record-types/index",
+                  "reference/format/record-types/fields-every-record-has",
+                  "reference/format/record-types/shared-objects",
+                  {
+                    "group": "Measured data",
+                    "pages": [
+                      "reference/format/record-types/point-measurement",
+                      "reference/format/record-types/measurement-sample",
+                      "reference/format/record-types/sleep-session",
+                      "reference/format/record-types/workout-session",
+                      "reference/format/record-types/benchmark-result",
+                      "reference/format/record-types/provider-summary",
+                      "reference/format/record-types/provider-score",
+                      "reference/format/record-types/device-recording"
+                    ]
+                  },
+                  {
+                    "group": "Athlete reports",
+                    "pages": [
+                      "reference/format/record-types/athlete-report",
+                      "reference/format/record-types/nutrition-entry",
+                      "reference/format/record-types/attachment"
+                    ]
+                  },
+                  {
+                    "group": "Authored work",
+                    "pages": [
+                      "reference/format/record-types/benchmark-definition",
+                      "reference/format/record-types/prediction",
+                      "reference/format/record-types/prediction-result-link",
+                      "reference/format/record-types/prediction-grade",
+                      "reference/format/record-types/prediction-error-analysis",
+                      "reference/format/record-types/training-plan",
+                      "reference/format/record-types/planned-session",
+                      "reference/format/record-types/coaching-note",
+                      "reference/format/record-types/saved-training-review",
+                      "reference/format/record-types/goal",
+                      "reference/format/record-types/nutrition-model-interpretation",
+                      "reference/format/record-types/intensity-reference",
+                      "reference/format/record-types/event",
+                      "reference/format/record-types/approval",
+                      "reference/format/record-types/calculation-result"
+                    ]
+                  },
+                  {
+                    "group": "Reference records",
+                    "pages": [
+                      "reference/format/record-types/athlete-profile",
+                      "reference/format/record-types/source",
+                      "reference/format/record-types/source-device"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Data categories",
+                "pages": [
+                  "reference/format/data-categories/index",
+                  {
+                    "group": "Categories by area",
+                    "pages": [
+                      "reference/format/data-categories/training",
+                      "reference/format/data-categories/recovery-and-daily-life",
+                      "reference/format/data-categories/body-and-nutrition",
+                      "reference/format/data-categories/health",
+                      "reference/format/data-categories/reproductive-sexual-and-substances",
+                      "reference/format/data-categories/location-personal-and-system"
+                    ]
+                  },
+                  "reference/format/data-categories/record-fields",
+                  "reference/format/data-categories/names"
+                ]
+              },
+              {
+                "group": "Files",
+                "pages": [
+                  "reference/format/json-schema",
+                  "reference/format/database-tables",
+                  "reference/format/mapping-files",
+                  "reference/format/version-rules"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Contribute",
+            "groups": [
+              {
+                "group": "Contribute",
+                "pages": [
+                  "project/contribute/how-to-contribute",
+                  "project/contribute/add-a-calculation-skill",
+                  "project/contribute/write-a-coaching-skill",
+                  "project/contribute/writing-docs",
+                  "project/contribute/change-the-format",
+                  "project/contribute/how-ath-is-built"
+                ]
+              },
+              {
+                "group": "Research",
+                "pages": [
+                  "project/research/how-each-provider-shares-data",
+                  "project/research/what-goes-in-the-record"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "redirects": [
+    {
+      "source": "/record",
+      "destination": "/start/how-it-works"
+    },
+    {
+      "source": "/agents",
+      "destination": "/guides/ai/set-up-your-agent"
+    },
+    {
+      "source": "/update",
+      "destination": "/guides/basics/keep-ath-up-to-date"
+    },
+    {
+      "source": "/commands",
+      "destination": "/cli"
+    },
+    {
+      "source": "/releases",
+      "destination": "/reference/help/release-notes"
+    },
+    {
+      "source": "/init",
+      "destination": "/cli/init"
+    },
+    {
+      "source": "/skill",
+      "destination": "/cli/skill"
+    },
+    {
+      "source": "/migrate",
+      "destination": "/cli/migrate"
+    },
+    {
+      "source": "/repair",
+      "destination": "/cli/repair"
+    },
+    {
+      "source": "/key",
+      "destination": "/cli/key"
+    },
+    {
+      "source": "/models",
+      "destination": "/cli/models"
+    },
+    {
+      "source": "/import",
+      "destination": "/cli/import"
+    },
+    {
+      "source": "/pull",
+      "destination": "/cli/pull"
+    },
+    {
+      "source": "/conflicts",
+      "destination": "/cli/conflicts"
+    },
+    {
+      "source": "/export",
+      "destination": "/cli/export"
+    },
+    {
+      "source": "/host",
+      "destination": "/cli/host"
+    },
+    {
+      "source": "/log",
+      "destination": "/cli/log"
+    },
+    {
+      "source": "/link",
+      "destination": "/cli/link"
+    },
+    {
+      "source": "/correct",
+      "destination": "/cli/correct"
+    },
+    {
+      "source": "/delete",
+      "destination": "/cli/delete"
+    },
+    {
+      "source": "/erase",
+      "destination": "/cli/erase"
+    },
+    {
+      "source": "/stats",
+      "destination": "/cli/stats"
+    },
+    {
+      "source": "/series",
+      "destination": "/cli/series"
+    },
+    {
+      "source": "/recordings",
+      "destination": "/cli/recordings"
+    },
+    {
+      "source": "/check",
+      "destination": "/cli/check"
+    },
+    {
+      "source": "/records",
+      "destination": "/cli/records"
+    },
+    {
+      "source": "/lookup",
+      "destination": "/cli/lookup"
+    },
+    {
+      "source": "/apply",
+      "destination": "/cli/apply"
+    },
+    {
+      "source": "/calculate",
+      "destination": "/cli/calculate"
+    },
+    {
+      "source": "/predict",
+      "destination": "/cli/predict"
+    },
+    {
+      "source": "/grade",
+      "destination": "/cli/grade"
+    },
+    {
+      "source": "/backtest",
+      "destination": "/cli/backtest"
+    },
+    {
+      "source": "/share",
+      "destination": "/cli/share"
+    },
+    {
+      "source": "/data-categories",
+      "destination": "/reference/format/data-categories"
+    },
+    {
+      "source": "/sync",
+      "destination": "/reference/providers/sync"
+    }
+  ]
+}

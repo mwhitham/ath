@@ -1,0 +1,41 @@
+---
+title: "benchmark_definition"
+description: "What a benchmark_definition record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["benchmark_definition", "benchmark definition record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A named test, and how its score is measured. It is [authored work](/reference/format/record-types#authored-work): someone wrote it.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="authorship" type="AuthoredRecordMetadata" required>
+  Who wrote this record, when, from which records, and its status. [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) lists its fields.
+</ResponseField>
+
+<ResponseField name="benchmark_key" type="text" required>
+  A short name for the benchmark, unique in the record, such as `fran`. Lowercase letters, digits, hyphens, and underscores.
+</ResponseField>
+
+<ResponseField name="benchmark_type" type="one of 5 names" required>
+  The kind of test. Values: `named_wod`, `run`, `hyrox`, `lift`, `custom`.
+</ResponseField>
+
+<ResponseField name="score_type" type="one of 6 names" required>
+  What the score measures, and so which field of a score counts. Values: `time`, `reps`, `load`, `power`, `distance`, `energy`.
+</ResponseField>
+
+<ResponseField name="definition" type="text, not empty" required>
+  What the test is, in words, such as `5 kilometer run for time`.
+</ResponseField>
+
+<ResponseField name="tags" type="list of text, not empty">
+  Short labels for the test, such as `short` or `endurance`.
+</ResponseField>
+
+<ResponseField name="score_duration_s" type="number, above 0">
+  How long a power, distance, or energy test lasts.
+</ResponseField>

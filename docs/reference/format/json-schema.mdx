@@ -1,0 +1,128 @@
+---
+title: "JSON Schema files"
+sidebarTitle: "JSON Schema"
+description: "The JSON Schema files in the schema folder, what each one checks in an exported Athletic Standard package, and where to get them."
+keywords: ["JSON Schema", "schema", "athleticstandard.schema.json", "export-manifest.schema.json", "measurement-series.schema.json", "validate JSON", "athleticstandard/json-schema", "$id"]
+---
+
+The `schema/` folder of the repository holds JSON Schema files for the parts of an exported Athletic Standard package. JSON Schema is a standard way to describe the shape of a JSON file, so that any program can check a file against it. A program in the repository writes these files from the Rust record model, so they always match what `ath` writes.
+
+A schema checks shape: which fields exist, their types, and their allowed values. It does not check every rule. `ath` also checks rules that span several fields or records, such as a workout that ends before it starts.
+
+[What the schemas do not check](#what-the-schemas-do-not-check) shows an example.
+
+## The files
+
+An exported package is the folder that [`ath export`](/cli/export) writes. Three of its file kinds have a schema:
+
+- **`schema/3.2.0/athleticstandard.schema.json`** checks `athlete.ath.json`, the main document of a package, with every record, revision, deletion, and import key. Its `$id` is `https://athleticstandard.ai/schema/3.2.0/athleticstandard.schema.json`.
+- **`schema/3.2.0/measurement-series.schema.json`** checks one file in `series/`, which holds the samples of one source and quantity, such as heart rate. Its `$id` is `https://athleticstandard.ai/schema/3.2.0/measurement-series.schema.json`.
+- **`schema/3.2.0/export-manifest.schema.json`** checks `export-manifest.json`, the list of every file in the package with its size and SHA-256 fingerprint, a code worked out from the file's bytes that changes when any byte changes. Its `$id` is `https://athleticstandard.ai/schema/3.2.0/export-manifest.schema.json`.
+- **`schema/athleticstandard.schema.json`** checks the same as the first file, and has the same `$id`. This copy keeps one path that always holds the current version.
+
+The folder holds other files too:
+
+- **`schema/<version>/` for earlier versions**, from `0.4.3` to `3.1.0`. These are the schemas as each version published them. They never change.
+- **`schema/3.2.0/host-api.json`.** This is not a JSON Schema. It is the OpenAPI description of the host's web API: a standard file that lists every request and answer. It points at the record schemas in the same folder.
+- **`schema/host-api/1/openapi.json`.** The host API description as version 2.1.3 released it, kept unchanged.
+
+Two parts of a package have no schema. A device recording file in `recordings/` holds the readings of one recording, and attachments are photos or PDF files. `ath import` checks both against the manifest's fingerprints.
+
+The `$id` is the schema's name, which other schemas and tools use to refer to it. In the 3.2.0 files, `athleticstandard_version` may be any record format version from `1.0.0` to `3.2.0`.
+
+## Where to get them
+
+- **From the npm package.** The `athleticstandard` package ships the current schemas. Import `athleticstandard/json-schema` for the main document, `athleticstandard/json-schema/export-manifest`, or `athleticstandard/json-schema/measurement-series`. [Check data with schemas](/developers/javascript/check-data-with-schemas) shows how to use them in JavaScript.
+- **From the repository.** Every file is in [`schema/`](https://github.com/mwhitham/ath/tree/main/schema) on GitHub. Use the folder for the record format version you need.
+
+Use the `$id` to name a schema in your own files. To read a schema's content, take it from the npm package or the repository.
+
+## Check a file against a schema
+
+Any JSON Schema program that supports the 2020-12 version of JSON Schema can check a package. This example uses Python and the `jsonschema` library, which you install with `pip install jsonschema`. It checks the package that `ath export my-export` wrote from the demo record.
+
+Save this as `check.py`:
+
+```python
+import json
+import sys
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import best_match
+
+schema = json.load(open(sys.argv[1]))
+document = json.load(open(sys.argv[2]))
+error = best_match(Draft202012Validator(schema).iter_errors(document))
+if error is None:
+    print("valid")
+else:
+    print("/".join(str(part) for part in error.absolute_path) + ": does not match the schema")
+```
+
+Then pass it the schema and the file:
+
+```bash
+python3 check.py athleticstandard.schema.json my-export/athlete.ath.json
+```
+
+```text
+valid
+```
+
+In a copy of the file, a field the format does not define was added to the workout, `avg_heart_rate`. The check finds it:
+
+```bash
+python3 check.py athleticstandard.schema.json edited/athlete.ath.json
+```
+
+```text
+records/7: does not match the schema
+```
+
+`records/7` is the eighth record in the `records` list, counted from 0. Record data is strict: a field the schema does not list is an error. Values kept under a provider's own names go in `supplied_fields`, and your app's own values go in [extensions](/developers/concepts/extensions).
+
+## What the schemas do not check
+
+In another copy of the package, `ends-early-export`, the same workout was changed to end at 17:00, before its start at 17:25. The manifest's fingerprint was updated to match. The schema accepts the file, because each field still has the right shape:
+
+```bash
+python3 check.py athleticstandard.schema.json ends-early-export/athlete.ath.json
+```
+
+```text
+valid
+```
+
+`ath` refuses it. Here, `ath import` runs in a new folder beside the package, in an empty record made with `ath init --empty`. `--json` shows the reason:
+
+```bash
+ath import ../ends-early-export --json
+```
+
+```text
+  "unrepresentable_records": [
+    "records.7.data.end_at: Workout session end cannot precede its start",
+    "records.7.data: The current record must equal its current retained revision"
+  ],
+```
+
+This is a shortened copy of the output. The import writes nothing. The second line appears because the edit changed the current record but not the stored copy of its revision.
+
+So use a schema to catch shape errors early, in your own program. Then let `ath`, the npm package, or the phone libraries check the full rules before anything is written.
+
+## How the files are made
+
+The record model in `core/src/model/` is the source of truth. A test writes the current schemas from it:
+
+```bash
+ATH_WRITE_GENERATED=1 cargo test --test generated
+```
+
+Without `ATH_WRITE_GENERATED=1`, the same test fails when a committed schema differs from the model. It never rewrites a schema from an earlier version. [Change the format](/project/contribute/change-the-format) explains when to run it.
+
+## Related pages
+
+- [Record types](/reference/format/record-types/index), every record and field the schemas describe
+- [Version rules](/reference/format/version-rules)
+- [Database tables](/reference/format/database-tables)
+- [Export and import packages](/developers/javascript/export-and-import-packages)

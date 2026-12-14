@@ -1,0 +1,75 @@
+---
+title: "What leaves your computer"
+description: "Each time Athletic Standard sends data off your computer: a provider pull, a model call for a prediction, a host sync, and a file you send. Nothing else leaves."
+keywords: ["privacy", "data sharing", "network", "offline", "what does Athletic Standard send", "telemetry", "local-first", "AI model"]
+---
+
+Athletic Standard sends data off your computer only when you run a command that needs the internet, or when you send a file yourself. Every other command works without a connection and sends nothing. Athletic Standard has no account, no server of its own, and no usage tracking.
+
+This page lists each case: the commands, what goes out, and where it goes. [Where your data lives](/guides/privacy/where-your-data-lives) lists what stays on your computer.
+
+## Pulling from a provider
+
+A provider is a company whose device or app measured your data, such as Polar or WHOOP. These commands talk to the provider you name:
+
+- [`ath connect`](/cli/connect) signs you in through the developer app or key you registered with the provider. A developer app is an app you register with the provider, so `ath` can sign in to your own account.
+- [`ath pull`](/cli/pull) asks the provider for the days your record does not have yet.
+- [`ath sync on`](/cli/sync) makes your computer run that pull every 6 hours, without you typing a command.
+- [`ath disconnect`](/cli/disconnect) asks the provider to cancel the login.
+
+**What goes out:** your sign-in, and a request for a range of days. Polar also gets a random member ID the first time you connect. Nothing from your record goes to the provider.
+
+**What comes back:** your data from that provider, which `ath` previews before it writes.
+
+Importing a file with [`ath import`](/cli/import), such as an Apple Health export, sends nothing. `ath` reads the file on your computer.
+
+## Asking a model for a prediction
+
+[`ath predict`](/cli/predict) in a terminal asks an AI model to predict a benchmark result. [`ath backtest`](/cli/backtest) does the same for many past results.
+
+Both send the evidence for the prediction to a model gateway, a service that passes requests on to many AI models. `ath` works with two: Vercel AI Gateway and OpenRouter.
+
+**What goes out:** the benchmark, your earlier results for it, and earlier predictions. It also includes the device readings, your reports, sleep, and workouts from the 90 days before the prediction.
+
+Any note you wrote in those reports goes too. Your name and profile do not.
+
+**Where it goes:** the gateway whose key you saved, which passes it to the company that made the model you chose.
+
+Two related commands send less:
+
+- [`ath models`](/cli/models) sends only your gateway key, to get the list of models.
+- `ath predict --json` sends nothing. It prints the evidence for the AI agent you already use.
+
+## Syncing with a host
+
+A host is a server that keeps a copy of your record, so a coach can see the parts you allow. [`ath host`](/cli/host) talks to it:
+
+- `ath host connect` signs you in through your browser and downloads your whole record.
+- `ath host sync` downloads what changed on the host. Then it sends every record that changed on your computer since the last sync, with its complete history.
+- `ath host sign-in` signs you in again through your browser.
+- `ath host test-kit` downloads your whole record to check that the host lets you take it away.
+
+**Where it goes:** the host at the address you gave, and the sign-in service that host uses. The host then holds your whole record, and the coaches, apps, and services you allow read parts of it there. `ath host status`, `ath host resolve`, and `ath host disconnect` stay on your computer.
+
+## Files you send
+
+[`ath export`](/cli/export) writes a complete backup, and `ath export --share` writes a shared copy. Both write files on your computer. A file leaves only when you copy it to a cloud folder, attach it to an email, or move it some other way.
+
+## Letting an AI agent read your record
+
+When an AI agent, such as Claude Code, Cursor, or Codex, runs `ath`, it reads what `ath` prints. Most agents send what they read to the company that runs their model.
+
+Athletic Standard does not control this. Check your agent's privacy settings before you ask it about your health data.
+
+## Everything else stays on your computer
+
+Every other `ath` command works without an internet connection and sends nothing. That covers creating, importing, logging, correcting, reading, checking, calculating, exporting, upgrading, and repairing your record.
+
+Installing Athletic Standard with `npm install -g athleticstandard` downloads it from npm, the public store of JavaScript packages. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number, then npm, or the tool you installed `ath` with, downloads it. Neither sends anything from your record.
+
+## Related pages
+
+- [Where your data lives](/guides/privacy/where-your-data-lives)
+- [How connections work](/guides/connect/how-connections-work)
+- [Choose a model](/guides/predict/choose-a-model)
+- [Work with a coach](/guides/share/work-with-a-coach)

@@ -1,16 +1,24 @@
 Examples:
 
-  Write a complete portable package:
+  Write a complete package of your record into a new folder:
     $ ath export ./athlete-backup
 
-  Return the command result as JSON:
+  Print the result as JSON:
     $ ath export ./athlete-backup --json
 
-SQLite remains the live record. The exported JSON package is a snapshot
-and does not stay synchronized. The package includes complete current
-records, retained revisions, deletions, dense samples, and permitted
-attachments. The manifest is written last.
+  Write a copy for a coach that holds only what an access file allows:
+    $ ath export ./for-my-coach --share coach-access.json
 
-The export has no time by default, so two exports of the same database
-revision are byte-identical. Supply a fixed --exported-at only when a
-manifest time is needed.
+Your record stays the live copy. The package is a snapshot: it does not
+change when your record changes. It holds every current record, every
+earlier version, deletions, frequent device readings, and attached files.
+
+The manifest, the list of files in the package, is written last.
+
+By default the package holds no export time, so two exports of the same
+database revision are the same, byte for byte. Give a fixed --exported-at
+only when you need a time in the manifest.
+
+With --share, ath writes shared-copy.json into the new folder instead. It
+holds only the current records the access file allows. A shared copy cannot
+be imported as a record.

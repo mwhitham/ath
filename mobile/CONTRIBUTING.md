@@ -1,7 +1,8 @@
 # Working on the phone library
 
-This page is for changing the library itself. To build an app with it, read
-[Build an iPhone or Android app](README.md).
+This page is for changing the library itself. To build an app with it, read the
+[app guides](https://ath.fit/docs/developers/mobile/what-the-phone-library-includes),
+which are in `docs/developers/mobile/`.
 
 | Folder | What it holds |
 |---|---|
@@ -84,10 +85,11 @@ ID, the reading at revision 2, revision 1 kept, and `ath check` passing.
 run. On a Mac it runs `swift test` from the repository root, including the example's
 tests.
 
-**The guides.** `mobile/tests/guides.rs` checks that every code sample in the Swift
-and Android guides is a marked region of an example file, unchanged. To change a
-sample, change the example between its `// guide: <name>` and `// end guide` lines,
-then copy the region into the guide.
+**The guides.** `mobile/tests/guides.rs` checks that every code sample on the iPhone
+and Android guide pages in `docs/developers/mobile/` is a marked region of an example
+file, unchanged. A sample follows a `{/* example: <path>#<name> */}` line, with the
+path from the repository root. To change a sample, change the example between its
+`// guide: <name>` and `// end guide` lines, then copy the region into the page.
 
 **The host client.** `mobile/scripts/host-test-env.sh` starts a real `ath-host` and
 `host/examples/test-sign-in-provider.rs`, a test-only provider that answers like the

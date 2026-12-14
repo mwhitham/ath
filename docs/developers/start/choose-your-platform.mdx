@@ -1,0 +1,101 @@
+---
+title: "Choose your platform"
+description: "Compare Node.js, the browser or edge, iPhone, Android, and a host: what runs where, whose permission each needs, and what each one includes."
+keywords: ["Athletic Standard platforms", "Node.js", "WebAssembly", "browser", "edge function", "iOS", "Swift", "Android", "Kotlin", "ath-host", "host API", "SDK comparison"]
+---
+
+Athletic Standard runs in five places: Node.js, a browser or edge function, an iPhone app, an Android app, and a host. The places differ in where the athlete's record lives, who must allow your app to reach it, and which parts come with them.
+
+An edge function is a small program that a hosting platform runs close to its users. A host is a server that runs `ath-host` and keeps athletes' records, so coaches and apps can reach the parts each athlete allows.
+
+The same Rust code checks records in all five. A record written on a phone passes the same checks as one written by the `ath` command.
+
+## Compare the platforms
+
+- **Node.js**
+  - Install: `npm install athleticstandard`.
+  - Runs on: Node.js 22 or later, on macOS (Apple silicon), Linux (x64), or Windows (x64).
+  - Where the record lives: an `athlete.ath.sqlite` file on the same computer.
+  - Whose permission your app needs: the athlete's. They run your program on their own file, or give you a copy of it.
+- **Browser or edge**
+  - Install: `athleticstandard/core`, in the same npm package.
+  - Runs on: any JavaScript runtime with WebAssembly, a format for compiled code that browsers and edge platforms run.
+  - Where the record lives: nowhere. The core reads only the request you pass it.
+  - Whose permission your app needs: no one's. The core touches no stored record.
+- **iPhone**
+  - Install: the Swift package `https://github.com/mwhitham/ath`, from 3.2.1.
+  - Runs on: iOS 17 or later, and macOS 14 or later.
+  - Where the record lives: a file in your app's storage, or a file the person picks.
+  - Whose permission your app needs: the person's. They create the file in your app, or pick one in the system file picker.
+- **Android**
+  - Install: `implementation("ai.athleticstandard:athleticstandard:3.2.1")`.
+  - Runs on: Android 7.0 (API level 24) or later, on 64-bit phones and emulators only.
+  - Where the record lives: a file in your app's storage, or a file the person picks.
+  - Whose permission your app needs: the person's, as on iPhone.
+- **Through a host**
+  - Install: `ath-host` on a server, and a host client in your app.
+  - Runs on: a server that you, or someone the athlete trusts, runs.
+  - Where the record lives: on the host.
+  - Whose permission your app needs: the athlete's, through sign-in and grants, the permissions the athlete gives. A main app, such as the first app the athlete uses with the record, sees all of it. Any other app sees only the [data categories](/reference/help/glossary), such as `daily_sleep`, that the athlete approves.
+
+The Android library carries native code for `arm64-v8a` phones and `x86_64` emulators only. It does not run on 32-bit phones.
+
+## What each one includes
+
+### Node.js
+
+- **The `ath` command,** with everything it does: provider export imports, live provider connections, calculation skills, AI predictions, and plain-text logging.
+- **A JavaScript client for the database,** `athleticstandard/database`. It opens, creates, reads, writes, corrects, deletes, and erases records. It also runs queries and range calculations, such as a baseline or a trend over a date range. It imports provider exports, turns a plain-text note into records as `ath log` does, and exports and imports JSON packages.
+- **Schemas:** Zod schemas in `athleticstandard/schema`, for checking records in JavaScript, and the JSON Schema files. Zod is a JavaScript library for checking data shapes.
+- **The host client** `connectHost`, and the WebAssembly core.
+
+Each JavaScript call runs the `ath` program in a new process. The JavaScript holds no record rules of its own. The JavaScript client has no function for live provider connections or calculation skills, so run those through the `ath` command.
+
+See [Install the JavaScript package](/developers/javascript/install).
+
+### Browser or edge
+
+The WebAssembly core holds the record model and its checks, and nothing that reads storage. It answers four kinds of request:
+
+- `model.validate` checks JSON against any record shape.
+- `save.statements` returns the exact SQL statements that save a record.
+- `thresholds.*` runs one threshold method on values you pass. A threshold method works out a training threshold, such as critical power or an estimate of maximum heart rate.
+- `version` returns the version numbers.
+
+It cannot open an `.ath.sqlite` file, run a calculation skill over a record, import a provider export, or call a host. A web app reaches a host through the host's API over HTTPS.
+
+The module file imports nothing, so any runtime with WebAssembly can load it. The package's `loadCore` helper also reads `node:fs/promises`, so a runtime without that module loads the bytes itself. See [Load the WebAssembly core](/developers/javascript/load-the-webassembly-core).
+
+### iPhone and Android
+
+The phone libraries open and create records, and upgrade a file from an older version after a checked backup. They read, write, correct, and delete records, and run queries. They run every calculation skill and range calculation, on a file or on records in memory.
+
+They also list the data categories and keep your app's own values on a record. A host client signs the person in through the system browser.
+
+The phone libraries leave out five things: the `ath` command, provider export importers, live provider connections, AI predictions, and plain-text logging. Your app writes each record from its own form or its own data source instead. See [What the phone library includes](/developers/mobile/what-the-phone-library-includes).
+
+### Through a host
+
+`ath-host` is a separate program, which you build from source or as a container image. It is not in the npm package. It keeps one database per athlete.
+
+The host calls the same library for every write, so the checks are the same as on a computer. It serves the host API, version 1, over HTTPS.
+
+The host trusts one sign-in provider, the service that checks who a person is, such as Keycloak or WorkOS. The operator, the person who runs the host, chooses it.
+
+Your app calls the host with `connectHost` in Node.js, `AthleticStandardHost` in Swift, `ai.athleticstandard.host` in Kotlin, or any HTTP client. See [What ath-host does](/developers/host/what-ath-host-does).
+
+## How to choose
+
+- **A desktop tool, a script, or a server that works on files athletes give you:** use Node.js.
+- **A form that checks input in a web page or an edge function, without a call to a server:** use the WebAssembly core. Store the record on a host.
+- **A phone app that works offline:** use the iPhone or Android library.
+- **A coach, or several apps, that must reach one athlete's record:** use a host.
+
+Many apps use two. For example, a phone app can keep the athlete's file on the phone and also sign in to a host to share with a coach. The two stay separate: signing in to a host never uploads the phone's file.
+
+## Related pages
+
+- [What you can build](/developers/start/what-you-can-build)
+- [Data categories and permissions](/developers/concepts/data-categories-and-permissions)
+- [When you need a host](/developers/host/when-you-need-a-host)
+- [Versions and compatibility](/developers/concepts/versions-and-compatibility)

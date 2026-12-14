@@ -1,0 +1,29 @@
+## What it does
+
+`ath host` keeps your record in step with a [host](/reference/help/glossary). A host is a server that holds a copy, so a coach or an app can reach the parts you allow. `ath host connect` signs you in through your browser, and downloads your record into a new file on this computer.
+
+Changes do not move on their own. `ath host sync` gets the host's changes, then sends yours over the internet to the host. When one record changed in both places, `ath` holds it back until you choose with `ath host resolve`, and syncs everything else.
+
+[Work with a coach through a host](/guides/share/work-with-a-coach) walks through it. To run a host yourself, see [What ath-host does](/developers/host/what-ath-host-does).
+
+## What can go wrong
+
+**`ath: Name the app ID the host's sign-in provider gave ath with --client-id`.** Add `--client-id` with the app ID that the person who runs the host gave you.
+
+**`ath: A host address must start with https://, or name this computer for a test host`.** Check the address. A real host always starts with `https://`.
+
+**`ath: Could not read the host's sign-in metadata at …`.** The command could not reach the host. Check the address and your internet connection.
+
+**`ath: … already exists. Connect to a new file, so no local record is replaced`.** The folder already holds a record. Run `ath host connect` in a new, empty folder, or name a new file with `--to`.
+
+**`ath: You own no record on this host`.** Your record is not on the host yet, or you signed in with another account. Ask the person who runs the host.
+
+**`ath: You own 2 records on this host. Name one with --athlete: …`.** Add `--athlete` with the ID of the record you want, from the list in the message.
+
+**`ath: … is not connected to a host. Connect it with ath host connect`.** This record has no host. Move into the folder of the copy you downloaded, or name it with `--file`.
+
+**`ath: No saved sign-in for this host. Sign in again with ath host sign-in`.** Your sign-in ended, or it is not on this computer. Run `ath host sign-in`, then sync again.
+
+**`record … changed here and on the host. It stays as it is here and is not sent. …`.** You and someone else changed the same record before you synced. Choose with `ath host resolve` and `--keep host` or `--keep mine`, then run `ath host sync` again.
+
+**`ath: 1 records are waiting for your choice. Resolve them first, or pass --yes to drop the host's versions of them`.** `ath host disconnect` stopped, because a record still waits for your choice. Choose with `ath host resolve` first.

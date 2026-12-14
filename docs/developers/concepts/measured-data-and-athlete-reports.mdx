@@ -1,0 +1,102 @@
+---
+title: "Measured data and athlete reports"
+description: "The two-tier wall in plain words: a measured record must name its source, an athlete report never can, and how the library and database enforce it."
+keywords: ["two-tier wall", "measured data", "athlete reports", "source_id", "manual source", "data sources", "self-reported data", "device data", "data integrity"]
+---
+
+Athletic Standard keeps two kinds of fact apart, a rule called the two-tier wall. A measured record, such as a heart rate reading or a workout, must name the source that produced it. A source is a record that names the device, export, or form the data came from.
+
+An athlete report, such as a soreness rating or a meal in the athlete's own words, has no source field and can never claim one.
+
+Your app cannot break this rule by accident. The library refuses the record, and the database refuses it again if code ever skips the library's check.
+
+## Which records sit on each side
+
+- **Measured data**: `point_measurement`, `measurement_sample`, `sleep_session`, `workout_session`, `benchmark_result`, `provider_summary`, `provider_score`, and `device_recording`. In these, `data.source_id` is required. It names a `source` record.
+- **Athlete reports**: `athlete_report`, `nutrition_entry`, and `attachment`. None of the three has a `source_id` field. None can hold `source_id` in its extensions, at any depth.
+
+Two other classes sit outside the wall. Authored work, such as a plan or a prediction, names its author and the exact records it used. Reference records describe the athlete or a source.
+
+The athlete's profile follows the athlete-report rule for extensions. Its extensions cannot hold `source_id` either.
+
+A coach is an author too. A coach can write coaching notes, training plans, planned sessions, intensity references, events, and approvals, and nothing else. A coach never writes or changes measured data or an athlete report.
+
+## Numbers the athlete types in
+
+A result the athlete times and types in, such as 5:00 for Fran, is measured data. It names the `manual` source, a source whose `source_type` is `manual`. Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups, for time.
+
+The calculations never count the manual source as a device. A device baseline is the normal range worked out from one device's readings, and it leaves the manual source out.
+
+The query functions leave it out too, unless you pass `include_manual: true`. So a typed number cannot shift the baseline of a watch or a band.
+
+The same athlete saying "sore quads, 4 out of 5" is an athlete report. It is the athlete's own rating, with no instrument behind it.
+
+Use the report type that fits, such as `soreness` or `session_effort`, and link it to a workout with `workout_session_id` when it describes one. The link says which session the report is about. It does not give the report a source.
+
+## How the code enforces it
+
+Three parts of Athletic Standard hold the rule in place:
+
+1. **The record model.** Each record type's shape lists its fields. A measured shape requires `source_id`. A report shape has no such field, so the check refuses it as an unknown field. The same Rust code runs in the `ath` program, the JavaScript client, the phone libraries, and the host. It also runs in the WebAssembly core, the build of the library that runs in a browser.
+2. **The database.** The tables for measured records declare `source_id` as `NOT NULL`. Triggers, rules inside SQLite that run on every write, refuse an athlete report whose saved JSON holds `source_id`. They stop it with the message `athlete-reported record data cannot contain source_id`.
+3. **The calculations.** A calculation reads one source at a time, unless its job is to compare sources. The manual source never enters a device baseline. RMSSD and SDNN, two different measures of heart rate variability, never share a calculation.
+
+Here are both sides refused, through the JavaScript client, on a copy of the demo record. The first record is a soreness report that claims the WHOOP band measured it. The second is a resting heart rate with no source:
+
+```javascript
+await tryWrite("soreness report with a source", {
+  record_type: "athlete_report",
+  data: {
+    source_id: whoop,
+    report_type: "soreness",
+    reported_at: at,
+    input_reported_at: time,
+    reported_via: "text",
+    rating: 4,
+    rating_scale: "1-5",
+  },
+});
+
+await tryWrite("resting heart rate without a source", {
+  record_type: "point_measurement",
+  data: {
+    received_at: at,
+    received_at_basis: "import_time",
+    quantity: "resting_heart_rate",
+    recorded_at: at,
+    input_timestamp: time,
+    value: { standard_value: 52, standard_unit: "bpm", input_value: 52, input_unit: "bpm" },
+  },
+});
+```
+
+In the full script, `whoop` holds the ID of the demo's WHOOP source. `at` holds a time in Coordinated Universal Time (UTC), and `time` holds the time text the record needs. `tryWrite` calls `writeRecord` with the athlete as the author, and prints each problem in the error it throws:
+
+```text
+soreness report with a source: refused [ 'data: Unrecognized key: "source_id"' ]
+resting heart rate without a source: refused [
+  'data.source_id: Invalid input: expected string, received undefined'
+]
+```
+
+The JavaScript client throws a failed check as a `ZodError`, the error of Zod, the checking library it uses. The error holds one issue for each problem, with the path to the field. Nothing was written, so the database revision, the counter for the whole record, did not change.
+
+## What this means for your app
+
+- **Pick the side before you pick the type.** A watch's workout is a `workout_session` with the watch's source. The athlete's "that felt heavy" is an `athlete_report` with `report_type` `session_effort`, linked to that workout.
+- **Give each device, export, or form its own source.** Do not reuse one source for two devices. Values typed into your app's form go under a source with `source_type` `manual`.
+- **Show where each number came from.** Next to a number, show its source's `data_writer`, such as `WHOOP`, or say that the athlete typed it.
+- **Never copy a report into a measurement, or the reverse.** If the athlete's typed time and the watch's time differ, keep both records.
+
+## Why it works this way
+
+A device reading and an athlete's words mean different things.
+
+If a report could claim a device, a calculation might treat "I felt tired" as a sensor reading. An AI agent might then cite it as measured data. With the wall in place, every number says what it is, and every calculation knows what it reads.
+
+## Related pages
+
+- [How a record is organized](/developers/concepts/how-a-record-is-organized)
+- [Record types](/reference/format/record-types/index)
+- [Write records from JavaScript](/developers/javascript/write-records)
+- [Handle errors](/developers/javascript/handle-errors)

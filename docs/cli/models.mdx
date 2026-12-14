@@ -1,0 +1,49 @@
+---
+title: "ath models"
+description: "List the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses."
+keywords: ["ath models"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/models.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/models.mdx`. */}
+
+import Notes from "/snippets/cli/models.mdx";
+
+List the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses.
+
+<Notes />
+
+## Usage
+
+```bash
+ath models [options]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--default <name>` | Save this model as your usual one, in the file athlete.ath.model next to your record. |
+| `--gateway <name>` | The AI gateway to ask, vercel or openrouter, when you saved keys for both. |
+| `--file <path>` | The record file whose usual model to save, when it is not the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+List every model your gateway offers that can reason, including open-weight models, which anyone can download and run.
+
+```bash
+ath models
+```
+
+Save your usual model in athlete.ath.model, next to athlete.ath.sqlite.
+
+```bash
+ath models --default openai/gpt-oss-120b
+```
+
+## Details
+
+This needs a gateway key, which `ath key` saves. ath fetches the list each time, so a new model shows up without a new version of ath.
+
+Models for images, audio, and embeddings are left out. Athletic Standard does not favor any AI company's models.

@@ -1,29 +1,33 @@
 Examples:
 
-  Where the skills are installed:
+  See where the skills are installed:
     $ ath skill
 
-  Upgrade ath. An older tool skill is replaced, and an unedited calculation
-  skill is updated:
+  Update ath. This replaces an older tool skill, and updates a calculation
+  skill you never edited:
     $ ath --update
 
-  Add skill files that are not already here, replace an older tool skill,
-  and update an unedited calculation skill:
+  Add skill files that are missing here, replace an older tool skill, and
+  update a calculation skill you never edited:
     $ ath skill install
 
-  Install a coaching skill, which is installed only when named:
+  Install a coaching skill, which ath installs only when you name it:
     $ ath skill install hyrox
 
-A skill is a folder an agent reads. The tool skill teaches the file and the
-commands. Each calculation skill runs one calculation. A coaching skill
-plans and reviews training for one sport; it is installed only when you
+A skill is a folder an AI agent reads. The tool skill teaches the agent the
+record and the commands. Each calculation skill runs one calculation.
+
+A coaching skill plans and reviews training for one sport, such as HYROX, a
+fitness race of running and workout stations. ath installs it only when you
 name it.
 
-ath init writes the tool and calculation skills to .agents/skills and into
-any harness folder already here. An older copy of the tool skill or a
-coaching skill is replaced, so the agent does not keep reading old
-instructions. A calculation skill you never edited is updated to the
-shipped method. One you edited is kept, and ath skill marks it edited.
+ath init writes the tool and calculation skills to .agents/skills, and into
+any AI agent's folder already here. ath replaces an older copy of the tool
+skill or a coaching skill, so the agent does not keep reading old
+instructions.
 
-Mapping files are copied into .agents/mappings when that copy is missing.
-An installed mapping file is not replaced.
+ath updates a calculation skill you never edited to the method that comes
+with ath. It keeps one you edited, and ath skill marks it edited.
+
+ath copies mapping files into .agents/mappings when a copy is missing. It
+never replaces a mapping file that is already installed.
