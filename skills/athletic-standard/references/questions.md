@@ -108,3 +108,40 @@ Ask how long the test lasts; `score_duration_s` is required.
 
 Ask before saving: main sports, the usual machine for each sport, how many
 questions to ask, and how they want to be spoken to.
+
+### Equipment, training schedule, and food needs
+
+These live on the athlete profile, in the athlete's own words (D370). Read them first
+with `ath stats --json`, under `athlete`, and ask only for what is missing. Say how
+many questions there are, and let the athlete skip any of them.
+
+- Equipment: what they have or can use, an optional detail such as "pairs from 5 to
+  25 kg", and where: `home`, `gym`, `work`, or `outdoors`. Never write an address or a
+  gym's name.
+- Schedule: how many days a week they can train, how long a session can last, which
+  days they prefer, and anything else in their own words.
+- Food: diets they follow, foods they avoid, and food allergies and intolerances.
+
+Food allergies and intolerances are private health information (D372). Ask about them
+only when the athlete raises food. Tell the athlete that apps will not see them, and
+ask whether to list the food under `foods_avoided` too, so an app can avoid it
+without learning why.
+
+To save, copy the profile's complete data, change only what the athlete said, show
+the preview, and write after approval:
+
+```sh
+ath records list --type athlete_profile --limit 10000 --json
+ath correct <profile-id> --revision <current-revision> --data '<complete profile data>' --json
+ath correct <profile-id> --revision <current-revision> --data '<complete profile data>' --yes
+```
+
+### `nutrition_target`
+
+A daily calorie or nutrient target is its own record, set by the athlete or a coach
+(D371). Never propose a target yourself. Save one only when the athlete tells you a
+target they or their coach set. The author is the athlete; a coach writes their own
+targets through a shared record on a host. Ask for the nutrient, the daily amount and
+its unit, and the day it starts. Use the nutrient words of nutrition entries, such as
+`energy` in `kcal` or `protein` in `g`. A new target from a later date is a new
+record; a correction fixes a mistake in an existing one.

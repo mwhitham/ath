@@ -54,6 +54,10 @@ Stop planning and refer the athlete when any of these is present. Say plainly wh
 - Pregnancy or the months after giving birth, eating concerns, heat illness, or any
   diagnosed medical condition.
 
+Never set a calorie or nutrient target. Record one only when the athlete or their
+coach has set it. Respect the diets, food allergies, and foods avoided in the
+profile; do not ask why.
+
 Never assign an adaptive division or eligibility. Use only a classification the
 athlete says the organiser confirmed. The full list of red flags and the
 questions to ask are in [references/assessment.md](references/assessment.md).
@@ -109,7 +113,13 @@ ath records list --type coaching_note --limit 10000 --json
 ath records list --type benchmark_result --limit 10000 --json
 ath records list --type workout_session --limit 10000 --json
 ath records list --type athlete_report --limit 10000 --json
+ath records list --type nutrition_target --limit 10000 --json
 ```
+
+`ath stats --json` returns the athlete profile under `athlete`. Its `equipment`,
+`training_schedule`, and `nutrition` hold what the athlete already said about their
+equipment, when they can train, and what they eat or avoid. Use them, and do not ask
+again for what they already answer.
 
 For recovery data, see which HRV statistic the device records: nightly
 `hrv_rmssd` in `point_measurement`, or Apple Watch `hrv_sdnn` in
@@ -117,13 +127,20 @@ For recovery data, see which HRV statistic the device records: nightly
 
 ## Ask before you plan
 
-Do not write a plan until you know these. Ask one question at a time.
+Do not write a plan until you know these. Ask one question at a time, and skip any
+question the profile already answers.
 
 1. The goal, and any date that matters (a retest, the Open, an event).
-2. Training days, minutes per session, and which days are classes.
-3. Equipment the athlete can use outside class.
+2. Training days, minutes per session, and which days are classes. The profile's
+   `training_schedule` may already say.
+3. Equipment the athlete can use outside class. The profile's `equipment` may
+   already say.
 4. Training age: years of CrossFit and other sport, and recent weeks trained.
 5. Pain, injuries, and medical guidance from a clinician.
+
+Offer to save new answers about equipment and the schedule to the athlete profile,
+so the next app or coach can read them. Show the preview and save only after the
+athlete agrees. [references/records.md](references/records.md) shows how.
 
 If an answer is missing, you may give a provisional outline. Label it provisional
 and list the assumptions it rests on.

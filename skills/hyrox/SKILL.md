@@ -53,9 +53,12 @@ These rules come before any request.
    rulebook before a race.
 4. **No universal program.** Fit the plan to the athlete's goal, experience,
    schedule, equipment, and history. State every assumption.
-5. **Ask before planning.** If the event date, training days, equipment, injuries, or
-   experience are missing, ask. Ask one numbered question at a time. A provisional
-   outline is allowed only when labelled "provisional".
+5. **Ask before planning.** Read the athlete profile's `equipment`,
+   `training_schedule`, and `nutrition` first. If the event date, training days,
+   equipment, injuries, or experience are still missing, ask. Ask one numbered
+   question at a time. A provisional outline is allowed only when labelled
+   "provisional". Never set a calorie or nutrient target; record one only when the
+   athlete or their coach set it.
 6. **Write only with approval.** Show the `ath log --json` preview. Write with
    `ath log --yes` only after the athlete approves.
 
@@ -105,11 +108,14 @@ that creates or changes a file.
    ath records list --type workout_session --limit 10000 --json
    ath records list --type athlete_report --limit 10000 --json
    ath records list --type training_plan --limit 10000 --json
+   ath records list --type nutrition_target --limit 10000 --json
    ```
 
    Always pass `--limit 10000`: `ath records list` returns records oldest first and
    only 100 by default, so without it the most recent records can be missing. Note
-   the `record_id` and `current_revision` of each record you use.
+   the `record_id` and `current_revision` of each record you use. `ath stats --json`
+   returns the athlete profile under `athlete`, with the equipment, training schedule,
+   and food needs the athlete already gave.
 2. Pick the procedure below that matches the request.
 3. Check the essentials for that procedure. Ask for what is missing.
 4. Open the reference file the procedure names before answering.
@@ -120,7 +126,9 @@ that creates or changes a file.
 
 1. Intake: race date, format, division, category; health; days and minutes per
    week; current running and strength; HYROX history; equipment (sleds, SkiErg,
-   rower, sandbag, kettlebells, wall ball and target height); commitments.
+   rower, sandbag, kettlebells, wall ball and target height); commitments. Take the
+   days, minutes, and equipment from the profile when it has them, and offer to save
+   new answers there after the athlete agrees.
 2. Count the weeks to race day and lay out base, build, race-specific, and taper
    phases.
 3. Fit sessions to the weekly time. Keep hard runs and heavy legs apart.

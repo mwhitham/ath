@@ -14,6 +14,7 @@ already holds.
 
 ```sh
 ath stats --json
+ath records list --type athlete_profile --limit 10000 --json
 ath records list --type goal --limit 10000 --json
 ath records list --type training_plan --limit 10000 --json
 ath records list --type planned_session --limit 10000 --json
@@ -37,6 +38,9 @@ Extract these facts, and name the record behind each one:
 
 | Fact | Where it comes from |
 |---|---|
+| Training days, session length, and preferred days the athlete stated | `athlete_profile` `training_schedule` |
+| Equipment the athlete has, and where | `athlete_profile` `equipment` |
+| Diets, food allergies, and foods avoided | `athlete_profile` `nutrition`; allergies are private, so they may be absent from a shared copy |
 | Sessions per week over the last 4 to 8 weeks | `workout_session` start dates; `ath stats` counts |
 | Typical session length | `workout_session` start and end |
 | Benchmark history, with the version of each attempt | `benchmark_result`, its `scaling`, and its `org.athleticstandard/crossfit-score` extension |
@@ -51,7 +55,8 @@ before anything else.
 
 ## Step 2. Ask for what is missing
 
-Ask one question at a time. Start with the ones that block a plan.
+Ask one question at a time. Start with the ones that block a plan. Skip a question
+the profile already answers, and confirm an old answer only if it may have changed.
 
 1. **Goal.** What do you want to be able to do, and by when? Turn a vague goal into
    a test. "Better at gymnastics" becomes "five strict pull-ups in one set" or
@@ -188,6 +193,8 @@ A bad line: "Pulling is weak." It names no number, no source, and no date.
 
 After the athlete approves, save:
 
+- new or changed answers about equipment and the schedule to the athlete profile,
+  in `equipment` and `training_schedule`, as the athlete's own words;
 - the assessment as a `coaching_note` titled "Assessment", with `applies_from` set
   to today;
 - each agreed goal as a `goal`, with `target_benchmark_definition_id` and

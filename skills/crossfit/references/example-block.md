@@ -383,6 +383,34 @@ class rules, and eight planned sessions.
 ]
 ```
 
+The athlete also agreed to keep the schedule and equipment on the profile, in their
+own words, so the class coach's app can read them. Run
+`ath records list --type athlete_profile --limit 10000 --json`, copy the profile's
+data, add the two parts, and save it with `ath correct` after the athlete approves
+the preview. The data after the change, with the profile's earlier fields kept:
+
+```json ath-record-example
+[
+  {
+    "record_type": "athlete_profile",
+    "data": {
+      "display_units": "metric",
+      "default_time_zone": "Europe/London",
+      "equipment": [
+        { "name": "rig, rings, and bands", "place": "gym" },
+        { "name": "kettlebells and barbells", "place": "gym" },
+        { "name": "rowers, ropes, and boxes", "place": "gym" }
+      ],
+      "training_schedule": {
+        "days_per_week": 5,
+        "preferred_days": ["monday", "tuesday", "wednesday", "friday", "saturday"],
+        "note": "Classes Monday, Wednesday, and Friday 18:00 to 19:00; open gym Tuesday 12:15 to 12:45 and Saturday 10:00 to 10:45"
+      }
+    }
+  }
+]
+```
+
 ## What happens next
 
 - Each Sunday, run the weekly review in [weekly-review.md](weekly-review.md).
