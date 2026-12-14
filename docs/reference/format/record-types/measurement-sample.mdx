@@ -1,0 +1,69 @@
+---
+title: "measurement_sample"
+description: "What a measurement_sample record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["measurement_sample", "measurement sample record", "measured data", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One sample in a dense series, such as one heart-rate reading. It is [measured data](/reference/format/record-types#measured-data), so it must name its source in `source_id`.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="source_id" type="record ID" required>
+  The record ID of the source this reading came from.
+</ResponseField>
+
+<ResponseField name="provider_record_id" type="text, not empty">
+  The source's own ID for this reading. Absent when the source gave none.
+</ResponseField>
+
+<ResponseField name="provider_reporting_periods" type="list of ProviderReportingPeriod">
+  The periods the provider assigned this reading to, such as a WHOOP cycle or an Oura day. [`ProviderReportingPeriod`](/reference/format/record-types/shared-objects#providerreportingperiod) lists its fields.
+</ResponseField>
+
+<ResponseField name="received_at" type="UTC time" required>
+  When this reading reached the software, a UTC instant such as `2026-01-02T03:04:05.678Z`. `received_at_basis` says which clock gave it.
+</ResponseField>
+
+<ResponseField name="received_at_basis" type="one of 5 names" required>
+  Which time `received_at` holds, such as the provider's own time or the import time. Values: `provider_supplied`, `connector_received_time`, `file_modified_time`, `import_time`, `local_write_time`.
+</ResponseField>
+
+<ResponseField name="supplied_fields" type="object of named values, each any JSON value">
+  Values the source sent that have no typed field, kept under the names they arrived with.
+</ResponseField>
+
+<ResponseField name="field_basis" type="FieldBasis">
+  The basis on which the software stored the values, such as calculated on import or entered by hand. The source did not send it. [`FieldBasis`](/reference/format/record-types/shared-objects#fieldbasis) lists its fields.
+</ResponseField>
+
+<ResponseField name="quantity" type="one of 24 names" required>
+  What was measured. It sets the standard unit of `value`. Values: `heart_rate`, `hrv_beats`, `ecg_beats`, `hrv_sdnn`, `respiratory_rate`, `oxygen_saturation`, `steps`, `active_energy`, `distance_walking_running`, `distance_cycling`, `distance_swimming`, `running_speed`, `running_power`, `running_stride_length`, `running_vertical_oscillation`, `running_ground_contact_time`, `physical_effort`, `basal_energy`, `exercise_time`, `flights_climbed`, `walking_speed`, `walking_step_length`, `walking_asymmetry_percentage`, `time_in_daylight`.
+</ResponseField>
+
+<ResponseField name="recorded_at" type="UTC time" required>
+  When the reading was taken, or when its span began, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+</ResponseField>
+
+<ResponseField name="input_timestamp" type="InputTimestampReceipt" required>
+  The time text the source wrote for this reading, and how it was read. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="value" type="SourceValue" required>
+  The reading in the quantity's standard unit, with the value and unit the source wrote. [`SourceValue`](/reference/format/record-types/shared-objects#sourcevalue) lists its fields.
+</ResponseField>
+
+<ResponseField name="duration_ms" type="whole number, 0 or more">
+  How long the reading covers from `recorded_at`, in milliseconds. Zero or more.
+</ResponseField>
+
+<ResponseField name="timestamp_base_text" type="text, not empty">
+  The series start time text the source wrote, from which this reading's time was rebuilt. Present only when `input_timestamp.timestamp_basis` is `reconstructed_from_series_start`.
+</ResponseField>
+
+<ResponseField name="timestamp_reconstruction_method" type="text, not empty">
+  The name of the method that rebuilt this reading's time, such as `series_start_plus_offset_ms_v1`. Present only with `timestamp_base_text`.
+</ResponseField>

@@ -555,6 +555,13 @@ fn refine_previous_revision(value: &Value, issues: &mut Vec<Issue>) {
     }
 }
 
+/// What `extensions` holds, on a record and on a revision.
+const EXTENSIONS_DESCRIPTION: &str = "Extra values under names such as `owner.example/name`. They take the class of their record, so an athlete report's extensions cannot name a source.";
+
+fn envelope_field(name: &'static str, schema: SchemaRef, optional: bool, description: &'static str) -> Field {
+    Field { name, schema, optional, description }
+}
+
 /// The current-record shape for one record type.
 pub fn current_record_variant(record_type: RecordType) -> SchemaRef {
     static VARIANTS: LazyLock<Vec<SchemaRef>> = LazyLock::new(|| {
@@ -562,13 +569,13 @@ pub fn current_record_variant(record_type: RecordType) -> SchemaRef {
             .iter()
             .map(|record_type| {
                 let fields = vec![
-                    Field { name: "record_id", schema: record_id(), optional: false },
-                    Field { name: "created_at", schema: utc_timestamp(), optional: false },
-                    Field { name: "current_revision", schema: revision_number(), optional: false },
-                    Field { name: "is_deleted", schema: super::schema::boolean(), optional: false },
-                    Field { name: "extensions", schema: extensions::record_extensions(), optional: true },
-                    Field { name: "record_type", schema: literal(record_type.as_str()), optional: false },
-                    Field { name: "data", schema: data_schema(*record_type), optional: false },
+                    envelope_field("record_id", record_id(), false, "The record's ID. It never changes."),
+                    envelope_field("created_at", utc_timestamp(), false, "When the record was created, a UTC instant such as `2026-01-02T03:04:05.678Z`."),
+                    envelope_field("current_revision", revision_number(), false, "The number of the latest revision kept, from 1 up."),
+                    envelope_field("is_deleted", super::schema::boolean(), false, "True when the record was deleted. A deleted record is hidden from current views, and its data and revisions stay."),
+                    envelope_field("extensions", extensions::record_extensions(), true, EXTENSIONS_DESCRIPTION),
+                    envelope_field("record_type", literal(record_type.as_str()), false, "The record type. It selects the shape of `data`."),
+                    envelope_field("data", data_schema(*record_type), false, "The record's current data. Its fields depend on the record type."),
                 ];
                 leak(Schema::new(Kind::Object { fields }).refine(refine_record_extensions).refine(refine_coach_actor))
             })
@@ -584,15 +591,15 @@ pub fn revision_variant(record_type: RecordType) -> SchemaRef {
             .iter()
             .map(|record_type| {
                 let fields = vec![
-                    Field { name: "record_id", schema: record_id(), optional: false },
-                    Field { name: "revision", schema: revision_number(), optional: false },
-                    Field { name: "previous_revision", schema: previous_revision(), optional: false },
-                    Field { name: "became_known_at", schema: utc_timestamp(), optional: false },
-                    Field { name: "became_known_at_basis", schema: BecameKnownAtBasis::schema(), optional: false },
-                    Field { name: "changed_by", schema: RecordActor::schema(), optional: false },
-                    Field { name: "record_type", schema: literal(record_type.as_str()), optional: false },
-                    Field { name: "data", schema: data_schema(*record_type), optional: false },
-                    Field { name: "extensions", schema: extensions::record_extensions(), optional: true },
+                    envelope_field("record_id", record_id(), false, "The ID of the record this revision belongs to."),
+                    envelope_field("revision", revision_number(), false, "This revision's number, from 1 up."),
+                    envelope_field("previous_revision", previous_revision(), false, "`null` for revision 1, and otherwise the number before this one."),
+                    envelope_field("became_known_at", utc_timestamp(), false, "When this state became available to the database, a UTC instant. A correction cannot be earlier than the revision before it."),
+                    envelope_field("became_known_at_basis", BecameKnownAtBasis::schema(), false, "How the state arrived: a local write, a provider import, a package restore, or a package merge."),
+                    envelope_field("changed_by", RecordActor::schema(), false, "Who made the change: the athlete, an agent, a tool, or a coach."),
+                    envelope_field("record_type", literal(record_type.as_str()), false, "The record type. It must match the current record."),
+                    envelope_field("data", data_schema(*record_type), false, "The record's complete data at this revision."),
+                    envelope_field("extensions", extensions::record_extensions(), true, EXTENSIONS_DESCRIPTION),
                 ];
                 leak(
                     Schema::new(Kind::Object { fields })

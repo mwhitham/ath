@@ -1,0 +1,163 @@
+---
+title: "Read shared data"
+description: "Read the records, workouts, and device recordings an athlete shared on an ath-host server, as a coach or as an app the athlete approved."
+keywords: ["read shared records", "coach roster", "workout summaries", "device recordings", "shared data", "filtered records", "paging"]
+---
+
+This guide reads what an athlete shared with you on `ath-host`, the Athletic Standard host program. A coach reads through the coach routes and the shared routes, two sets of addresses in the host's web API. An app the athlete approved reads through the shared routes only.
+
+Either way, the host shows only the data categories, levels of detail, and dates the athlete allowed. A data category is a named group of data, such as `completed_workouts`.
+
+You need an access token and some access already, from [Sign in from an app](/developers/host/sign-in-from-an-app) and [Ask for access](/developers/host/ask-for-access). The examples use the JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host). The outputs come from a test host that holds the invented demo record.
+
+## What the filter does
+
+Every record, revision, and reading these routes return goes through one filter in the core, the library at the center of Athletic Standard. It is the same filter that `ath export --share` uses. The filter leaves out each part you may not see:
+
+- A field in a category you were not given is missing from the record.
+- A record outside your data window, the dates you may see, is not listed.
+- A link to a record you cannot see is removed.
+- A saved calculation shows only when you may see every input it used.
+- Free text, such as workout names and notes, is in `personal_notes`, which is private.
+
+So a shared record can lack a field that a complete record must have. Do not check shared records against the full record schema, the rules a complete record must meet. Read only the fields you need, and treat a missing field as not shared.
+
+The host counts each read in the athlete's access log, by who read, through which app, which category, and which day. The log keeps counts only, never what was read.
+
+## As a coach: find your athletes
+
+[`GET /v1/roster`](/api-reference/coaching/get-roster) lists each athlete who shared a record with you through this app. In these examples, `coach` is a client signed in as the coach. The coach's grant starts each data window on 1 January 2026:
+
+```js
+const { athletes } = await coach.roster();
+for (const athlete of athletes) {
+  console.log(athlete.athlete_id, athlete.display_name, athlete.access.map((p) => `${p.category}:${p.detail}`));
+}
+```
+
+```text
+ath_2e34aa5846334c218d99186c013ddcd8 Demo athlete [
+  'completed_workouts:summary',
+  'workout_streams:detail',
+  'planned_workouts:detail',
+  'coaching_notes:summary'
+]
+```
+
+The roster depends on the app. The same coach signed in through another app sees an empty roster.
+
+## As a coach: read workouts
+
+[`GET /v1/athletes/{id}/workouts`](/api-reference/coaching/list-workouts) lists workout summaries, newest start first. It needs `completed_workouts`, and each summary has exactly five fields.
+
+Read page after page until `next` is `null`:
+
+```js
+let after;
+do {
+  const page = await coach.workouts(athleteId, { limit: 50, after });
+  for (const workout of page.workouts) console.log(workout);
+  after = page.next ?? undefined;
+} while (after);
+```
+
+```text
+{
+  record_id: '01890f3e-e7d3-7cc0-88c8-00000000000a',
+  revision: 1,
+  start_at: '2026-08-10T17:25:00.000Z',
+  end_at: '2026-08-10T17:48:00.000Z',
+  activity_type: 'crossfit'
+}
+```
+
+Pass `next` back unchanged, and do not read meaning into it. A page holds at most the host's page size, 200 by default.
+
+[`GET /v1/athletes/{id}/workouts/{record_id}`](/api-reference/coaching/get-workout-detail) returns one workout, filtered, and the device recordings you may see. A device recording is every reading of one quantity, such as power, through the workout. [`GET /v1/athletes/{id}/recordings/{record_id}`](/api-reference/coaching/get-recording-readings) returns its readings:
+
+```js
+const { record, recordings } = await coach.workout(athleteId, workoutId);
+console.log(record.data.activity_type, record.data.segments?.map((s) => s.label));
+console.log(recordings);
+
+const power = await coach.recording(athleteId, recordings[0].record_id);
+console.log(power.values.length, power.offsets_ms.slice(0, 3), power.values.slice(0, 3));
+```
+
+```text
+crossfit [ 'Fran' ]
+[
+  {
+    record_id: '01890f3e-e7d3-7cc0-88c8-000000000024',
+    revision: 1,
+    quantity: 'power',
+    unit: 'W',
+    start_at: '2026-08-10T17:25:00.000Z',
+    end_at: '2026-08-10T17:48:00.000Z',
+    reading_count: 139
+  }
+]
+139 [ 0, 10000, 20000 ] [ 200, 207, 214 ]
+```
+
+`offsets_ms` counts milliseconds from the recording's start. These readings are watts, every 10 seconds. A recording needs `workout_streams`, and a route also needs `location`.
+
+## As a coach: read injuries and training setup
+
+[`GET /v1/athletes/{id}/problem-reports`](/api-reference/coaching/list-problem-reports) lists current injury and illness reports. It needs `injury_illness`. Without it, the host answers `403 permission_denied`:
+
+```text
+403 permission_denied Your access to this athlete does not include this
+```
+
+[`GET /v1/athletes/{id}/training-setup`](/api-reference/coaching/get-training-setup) lists current goals, events, intensity references, training plans, planned sessions, and saved calculations you may see:
+
+```js
+console.log((await coach.trainingSetup(athleteId)).records.map((r) => r.record_type));
+```
+
+```text
+[ 'training_plan', 'planned_session', 'calculation_result' ]
+```
+
+A record from before the coach's data window does not show. An intensity reference is a value training is measured against, such as threshold power or a one-rep max.
+
+## As a coach or an app: read any shared record
+
+The shared routes serve coaches, approved apps, and the athlete's own apps. [`GET /v1/athletes/{id}/shared/records`](/api-reference/shared/list-shared-records) lists current records you may see, oldest first, each filtered.
+
+Narrow the list with `record_type`, and page with `limit` and `after`. Here `app` is a client signed in through an approved app:
+
+```js
+let after;
+do {
+  const page = await app.sharedRecords(athleteId, { limit: 1, after });
+  for (const r of page.records) console.log(r.record_type, r.record_id);
+  after = page.next ?? undefined;
+} while (after);
+```
+
+For an app approved for `daily_sleep` and `daily_heart` at the summary level, it prints:
+
+```text
+point_measurement 01890f3e-e7d3-7cc0-88c8-000000000007
+sleep_session 01890f3e-e7d3-7cc0-88c8-000000000009
+```
+
+[`GET /v1/athletes/{id}/shared/records/{record_id}`](/api-reference/shared/get-shared-record) returns one record and its revisions, each filtered. A record you may not see gets `404 not_found`. [`GET /v1/athletes/{id}/shared/recordings/{record_id}`](/api-reference/shared/get-shared-recording) returns a recording's readings, when you may see it.
+
+## What can go wrong
+
+**`404 not_found` for an athlete on your roster yesterday.** The athlete revoked the grant, the grant ended, or you signed in through another app. The host gives the same answer as for an athlete who never shared, so your app cannot tell these apart. Show the person a plain message, and ask them to check with the athlete.
+
+**`403 permission_denied`: `Your access to this athlete does not include this`.** You have a grant, but not the category this route needs. Ask the athlete for a new offer that includes it.
+
+**A record you expected is missing.** It is outside your data window, or in a category you do not have. Check your access with [`GET /v1/athletes/{id}/access`](/api-reference/shared/get-my-access).
+
+**`400 invalid` when you ask for the next page.** The `after` value did not come from an earlier page. Send `after` exactly as the last page gave it in `next`.
+
+## Next steps
+
+- [Write as a coach](/developers/host/write-as-a-coach)
+- [Data categories](/reference/format/data-categories)
+- [Connect an MCP client](/developers/host/connect-an-mcp-client)

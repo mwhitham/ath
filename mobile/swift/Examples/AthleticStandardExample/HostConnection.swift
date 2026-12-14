@@ -1,7 +1,7 @@
 // Connecting to an ath-host. The Swift guide shows each `guide:` region.
 //
 // The client ID and callback are placeholders. Register your own with the host's
-// sign-in provider (mobile/README.md).
+// sign-in provider (docs/developers/mobile/iphone/sign-in-to-a-host.mdx).
 
 import AthleticStandard
 import AthleticStandardHost

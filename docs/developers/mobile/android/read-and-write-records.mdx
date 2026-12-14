@@ -1,0 +1,257 @@
+---
+title: "Read and write records in an Android app"
+sidebarTitle: "Read and write records"
+description: "Add, read, correct, and delete records in an Athletic Standard record file from Kotlin, check a form before saving, and keep your app's own values on a record."
+keywords: ["Kotlin", "Android", "write records", "read records", "correct a record", "delete a record", "form validation", "extensions", "CurrentRecord", "RecordData"]
+---
+
+This guide shows how an Android app adds records to the athlete's record file, reads them, and changes them. A record is one entry in the file, such as one workout or one heart rate reading. Every sample comes from the example app, which is built and tested with the library.
+
+You need the library added and the athlete's file open. See [Add the library](/developers/mobile/android/add-the-library).
+
+## How records look in Kotlin
+
+Each record type is a Kotlin data class in the package `ai.athleticstandard.core`, such as `WorkoutSessionData` or `PointMeasurementData`. `RecordData` is a sealed class with one subclass for each record type. Each subclass's `v1` holds the data.
+
+`CurrentRecord` is one record as the file stores it. Fields are `val`, so you change one with `copy(...)`. Field names follow Kotlin style: the stored field `end_at` is `endAt`.
+
+Times are text in UTC, the world time standard, such as `2026-11-28T16:05:07.123Z`. Revisions and other counts that cannot be negative are `ULong`.
+
+The [record type pages](/reference/format/record-types/index) describe every field. [How records look in Swift and Kotlin](/developers/api/phone/library-calls#how-records-look-in-swift-and-kotlin) has the rest of the rules.
+
+Run every `Database` call away from the main thread. A `Database` runs one call at a time.
+
+## Add sources, readings, and workouts
+
+A measured record, such as a reading or a workout, must name its source: the device, export, or form it came from. So your app writes its sources first. This is the [two-tier wall](/developers/concepts/measured-data-and-athlete-reports): measured records name a source, and athlete reports, such as how the athlete felt, cannot.
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#add-source */}
+```kotlin Records.kt
+// Every measured record names the source it came from. Readings the app takes
+// from a heart rate strap and workouts the person types in have different
+// sources, and calculations keep them apart: values typed in never enter a
+// device calculation.
+val strap = SourceData(sourceType = SourceType.WEARABLE, dataWriter = "Example app", dataRoute = "bluetooth_strap")
+val typedIn = SourceData(sourceType = SourceType.MANUAL, dataWriter = "Example app", dataRoute = "manual_entry")
+
+/** The ID of [source] in the file. It is written the first time it is needed. */
+fun sourceId(database: Database, source: SourceData): String {
+    for (record in database.listRecords(ListRecordsOptions(recordType = RecordType.SOURCE))) {
+        if ((record.data as? RecordData.Source)?.v1 == source) return record.recordId
+    }
+    val written = database.writeRecords(listOf(NewRecord(data = RecordData.Source(source), changedBy = RecordActor.Athlete)))
+    return written.records.first().recordId
+}
+```
+
+Use one source for each device, export, or form your app writes from. Change `dataWriter` to your app's name.
+
+A reading has three times and a value:
+
+- `receivedAt` is when your app received it.
+- `recordedAt` is when it was measured.
+- `inputTimestamp` keeps the time text the source itself gave. This strap gives none.
+- `value` is in the stored unit, here milliseconds.
+
+This reading is heart rate variability (HRV), the small changes in time between heartbeats. `HRV_RMSSD` names RMSSD, one of two common ways to measure HRV.
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#add-reading */}
+```kotlin Records.kt
+/** A morning heart rate variability reading from the strap, in milliseconds. */
+fun addReading(database: Database, sourceId: String, milliseconds: Double, at: String): CurrentRecord {
+    val reading = PointMeasurementData(
+        sourceId = sourceId,
+        receivedAt = at,
+        receivedAtBasis = ReceivedAtBasis.LOCAL_WRITE_TIME,
+        quantity = PointMeasurementType.HRV_RMSSD,
+        recordedAt = at,
+        inputTimestamp = InputTimestampReceipt(
+            timestampMissingReason = MissingReason.NOT_PROVIDED_BY_SOURCE,
+            utcOffsetMissingReason = MissingReason.NOT_PROVIDED_BY_SOURCE,
+        ),
+        value = SourceValue(standardValue = milliseconds, standardUnit = "ms", inputValue = milliseconds, inputUnit = "ms"),
+    )
+    val written = database.writeRecords(
+        listOf(NewRecord(data = RecordData.PointMeasurement(reading), changedBy = RecordActor.Athlete)),
+    )
+    return written.records.first()
+}
+```
+
+A workout the person logs by hand names the typed-in source:
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#add-workout */}
+```kotlin Records.kt
+/** A workout the person logged, from its start and end times. */
+fun addWorkout(database: Database, sourceId: String, name: String, start: String, end: String): CurrentRecord {
+    val notReported = InputTimestampReceipt(
+        timestampMissingReason = MissingReason.NOT_PROVIDED_BY_SOURCE,
+        utcOffsetMissingReason = MissingReason.NOT_PROVIDED_BY_SOURCE,
+    )
+    val workout = WorkoutSessionData(
+        sourceId = sourceId,
+        receivedAt = end,
+        receivedAtBasis = ReceivedAtBasis.LOCAL_WRITE_TIME,
+        startAt = start,
+        endAt = end,
+        inputStartTimestamp = notReported,
+        inputEndTimestamp = notReported,
+        name = name,
+        sourceReportedSummaries = emptyList(),
+    )
+    val written = database.writeRecords(
+        listOf(NewRecord(data = RecordData.WorkoutSession(workout), changedBy = RecordActor.Athlete)),
+    )
+    return written.records.first()
+}
+```
+
+`writeRecords` writes every record in the list in one change, or none of them.
+
+## Read records
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#list-records */}
+```kotlin Records.kt
+/** Every reading's value, oldest first. A list holds 100 records unless `limit` asks for up to 10,000. */
+fun readings(database: Database): List<Pair<String, Double>> =
+    database.listRecords(ListRecordsOptions(recordType = RecordType.POINT_MEASUREMENT, limit = 10_000u))
+        .mapNotNull { record ->
+            val reading = (record.data as? RecordData.PointMeasurement)?.v1 ?: return@mapNotNull null
+            record.recordId to reading.value.standardValue
+        }
+```
+
+- `getRecord(recordId)` reads one record, or returns `null`.
+- `listRecords` leaves out deleted records. Set `includeDeleted` in `ListRecordsOptions` to include them.
+
+## Change and delete records
+
+A correction holds the record's complete new data and the revision the person edited. A revision is one saved version of a record.
+
+If the record changed after the person opened it, such as on another device, the library refuses the correction with `AthleticStandardException.Stale`. It changes nothing, so no edit is lost without the person knowing.
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#correct-record */}
+```kotlin Records.kt
+/**
+ * Rename a workout. [record] is the copy the person edited. When the file changed
+ * after they opened it, the library refuses the edit and changes nothing.
+ */
+fun rename(database: Database, record: CurrentRecord, name: String): CurrentRecord? {
+    val workout = (record.data as? RecordData.WorkoutSession)?.v1 ?: return null
+    val correction = RecordCorrection(
+        recordId = record.recordId,
+        expectedRevision = record.currentRevision,
+        data = RecordData.WorkoutSession(workout.copy(name = name)),
+        changedBy = RecordActor.Athlete,
+    )
+    return try {
+        database.correctRecord(correction).record
+    } catch (error: AthleticStandardException.Stale) {
+        // Read the record again and show the person both versions.
+        null
+    }
+}
+```
+
+A deletion hides the record and keeps its history:
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#delete-record */}
+```kotlin Records.kt
+/** Delete a record. Its earlier revisions stay in the file. */
+fun delete(database: Database, record: CurrentRecord) {
+    database.deleteRecord(DeleteRequest(record.recordId, record.currentRevision, RecordActor.Athlete))
+}
+```
+
+Every earlier revision stays in the file, and `recordRevisions` reads them:
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#history */}
+```kotlin Records.kt
+/** Every revision of a record, oldest first. */
+fun history(database: Database, recordId: String): List<String> =
+    database.recordRevisions(recordId).map { "revision ${it.revision}, known from ${it.becameKnownAt}" }
+```
+
+To write corrections and new records in one change, use `writeRecordChanges`.
+
+## Check a form before saving
+
+`checkRecordData` runs the same checks as a write, without writing. Each issue names the field it is about, with the same code and message the desktop `ath` gives.
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/Records.kt#check-form */}
+```kotlin Records.kt
+/** The problems with a form before it is saved, each with the field it is about. */
+fun problems(data: RecordData): List<String> = try {
+    checkRecordData(data)
+    emptyList()
+} catch (error: AthleticStandardException) {
+    error.issues.map { "${it.pathText}: ${it.message}" }
+}
+```
+
+`pathText` is the field's path as the desktop prints it, such as `data.value.standard_unit`. Use it to show each message next to its field.
+
+## Keep the app's own values
+
+Data the format does not define goes in the record's extensions: extra values stored under a key your app owns. The key is your app's domain name written backwards, then a name, such as `com.example.myapp/feeling`.
+
+You write your own type for the value, and turn it into JSON text with any JSON library. The example uses Android's `org.json`. `withExtension` and `extension` store and read the text, and the library checks the key and the size limits.
+
+{/* example: mobile/android/example/app/src/main/kotlin/ai/athleticstandard/example/AppValues.kt#app-values */}
+```kotlin AppValues.kt
+/** How the person felt during a workout. The app owns this type; the format does not. */
+data class WorkoutFeeling(val mood: String, val soreness: Int) {
+    fun toJson(): String = JSONObject().put("mood", mood).put("soreness", soreness).toString()
+
+    companion object {
+        fun fromJson(text: String): WorkoutFeeling = JSONObject(text).let {
+            WorkoutFeeling(it.getString("mood"), it.getInt("soreness"))
+        }
+    }
+}
+
+object AppValues {
+    /** The key is the app's domain name written backwards, then a name. */
+    const val FEELING_KEY = "com.example.athlete/workout-feeling"
+
+    /** Store the feeling on a workout, keeping the record's other app values. */
+    fun saveFeeling(feeling: WorkoutFeeling, record: CurrentRecord, database: Database) {
+        val correction = RecordCorrection(
+            recordId = record.recordId,
+            expectedRevision = record.currentRevision,
+            data = record.data,
+            changedBy = RecordActor.Athlete,
+            extensions = record.extensions,
+        ).withExtension(FEELING_KEY, feeling.toJson())
+        database.correctRecord(correction)
+    }
+
+    /** The feeling stored on a workout, or null when there is none. */
+    fun feeling(record: CurrentRecord): WorkoutFeeling? = record.extension(FEELING_KEY) { WorkoutFeeling.fromJson(it) }
+}
+```
+
+With kotlinx.serialization, the same calls are `withExtension(key, Json.encodeToString(feeling))` and `extension(key) { Json.decodeFromString<WorkoutFeeling>(it) }`.
+
+A correction without extensions keeps the record's extensions as they are. If a value would be useful to every app, propose it as a new field instead. See [Extensions](/developers/concepts/extensions).
+
+## What can go wrong
+
+Every call throws `AthleticStandardException`. Each error code is its own subclass, so a `catch` can name one, such as `AthleticStandardException.Stale`.
+
+`code` matches the desktop's error code, and `detail` holds the desktop's message. [Errors](/developers/api/phone/library-calls#errors) lists every code.
+
+**`AthleticStandardException.Invalid`.** A record breaks the format's rules, and the library wrote nothing. `issues` lists every problem with its field. Show them, or check the form first with `checkRecordData`.
+
+**`AthleticStandardException.Stale`.** The record changed after the person opened it. Nothing changed. Read the record again, show the person both versions, and let them choose.
+
+**`AthleticStandardException.Refused` with "This database was opened read-only".** The file was opened with `readOnly = true`. Open it again without it to make changes.
+
+**`AthleticStandardException.Closed`.** The call came after `closeDatabase()`. Open the file again.
+
+## Next steps
+
+- [Run calculations](/developers/mobile/android/run-calculations)
+- [Open a file the person picks](/developers/mobile/android/open-a-file-the-person-picks)
+- [Revisions and IDs](/developers/concepts/revisions-and-ids)
+- [Phone library reference](/developers/api/phone/library-calls)

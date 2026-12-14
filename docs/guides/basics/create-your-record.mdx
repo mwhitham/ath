@@ -1,0 +1,146 @@
+---
+title: "Create your record"
+description: "Make a private folder for your training data and create your record in it with ath init, which asks four optional questions."
+keywords: ["create record", "ath init", "new record", "athlete.ath.sqlite", "set up Athletic Standard", "athlete profile", "time zone"]
+---
+
+This guide creates your record in a folder called `my-training` in your home folder. When you finish, the folder holds your record, a file called `athlete.ath.sqlite`, and the skills your AI agent reads.
+
+It takes about 2 minutes. [`ath init`](/cli/init) only creates new files. It never replaces a record that is already there.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have a terminal open. If you are new to it, see [Use the terminal](/guides/basics/use-the-terminal).
+
+## Steps
+
+<Steps>
+  <Step title="Make a folder for your training data">
+    ```bash
+    mkdir ~/my-training
+    ```
+
+    If you already made this folder in [Use the terminal](/guides/basics/use-the-terminal), skip this step.
+  </Step>
+  <Step title="Make the folder private (Mac and Linux)">
+    Your record holds health data. This command lets only your account open the folder:
+
+    ```bash
+    chmod 700 ~/my-training
+    ```
+
+    It prints nothing. Without it, `ath` prints a warning on every command that other people who use this computer could read the folder.
+
+    On Windows, skip this step. The `ath` command makes this check only on a Mac or Linux.
+  </Step>
+  <Step title="Move into the folder">
+    ```bash
+    cd ~/my-training
+    ```
+
+    The `ath` command works on the record in the folder you are in. Every later guide starts from this folder.
+  </Step>
+  <Step title="Create the record and answer the questions">
+    ```bash
+    ath init
+    ```
+
+    The command asks four questions. Each one is optional. Type an answer and press Enter, or press Enter to skip it:
+
+    - **Name**
+      - What to type: your name, such as `Alex Rivera`.
+      - What `ath` uses it for: the record says whose it is. It is shown at the top of `ath stats`.
+    - **Birth year**
+      - What to type: four digits, such as `1994`.
+      - What `ath` uses it for: the age formula for maximum heart rate, the highest heart rate you can reach. It runs only when you ask for it.
+    - **Sex, male/female**
+      - What to type: `male` or `female`.
+      - What `ath` uses it for: the heart-rate training load calculation, a number for how much stress a session put on your body. It weights men and women differently, and it never guesses.
+    - **Default timezone**
+      - What to type: a time zone name, such as `Europe/London` or `America/Chicago`.
+      - What `ath` uses it for: which calendar day a reading belongs to. Without it, calculations use UTC, the time at Greenwich.
+
+    Here is a run with every question answered:
+
+    ```text
+    Name (optional): Alex Rivera
+    Birth year (optional): 1994
+    Sex, male/female (optional): female
+    Default timezone, such as America/Chicago (optional): Europe/London
+    created /Users/alex/my-training/athlete.ath.sqlite
+      seeded 7 benchmarks: fran, grace, helen, murph, 5k-run, 1-mile-run, hyrox-full
+      installed the agent skill into /Users/alex/my-training/.agents/skills/athletic-standard
+      installed the agent skill into /Users/alex/my-training/.agents/skills/baseline
+      installed the agent skill into /Users/alex/my-training/.agents/skills/best-efforts
+      …
+      installed the agent skill into /Users/alex/my-training/.agents/skills/workout-drift
+      copied 2 mapping files into .agents/mappings
+      .agents/skills is read by Claude Code, Cursor, Codex, and Gemini CLI. `ath skill install` replaces an older tool skill after an upgrade.
+      next: `ath import <export-file>` to load device data
+    ```
+
+    This is a shortened copy, and the paths show your own folder.
+  </Step>
+</Steps>
+
+## What `ath init` created
+
+The command made these, all inside `my-training`:
+
+- **`athlete.ath.sqlite`, your record.** It already holds:
+  - your profile, with the answers you gave;
+  - a manual [source](/reference/help/glossary), for numbers you type yourself, such as a Fran time;
+  - seven benchmark workouts to log results against. They are Fran, Grace, Helen, and Murph from CrossFit, a 5 km run, a 1 mile run, and a full HYROX race.
+- **`.agents/skills`, the skills.** These folders teach your AI agent the record and the commands. They are the tool skill and 31 calculation skills. See [Add the skills to your agent](/guides/ai/add-the-skills).
+- **`.agents/mappings`, two mapping files.** They let `ath` read JSON files, a plain-text data format, from Open Wearables and Junction. Those are two tools that gather data from many devices.
+
+On a Mac and on Linux, the file browser hides folders whose names start with a dot. They are still there.
+
+After you use the record, two more files can appear next to it, ending in `-shm` and `-wal`. SQLite, the database format of your record, uses them while it works. Leave them where they are, and never delete them.
+
+You do not need to choose units now. Your record always stores metric values. To see pounds and miles, create the record with `ath init --units imperial`.
+
+## Check that it worked
+
+```bash
+ath stats
+```
+
+A new record holds your profile, the manual source, and the seven benchmarks:
+
+```text
+Alex Rivera · Athletic Standard 3.2.0
+database revision: 1
+
+current records: 9
+  athlete_profile: 1
+  benchmark_definition: 7
+  source: 1
+
+sources: 1
+  01a2711c-0c4c-741e-b86f-43705f293c92: ath via manual_entry (manual) — 0 records
+
+benchmarks defined: 7 · results recorded: 0
+predictions: 0 · grades: 0
+```
+
+The long code is the source's record ID, and yours will be different. "Athletic Standard 3.2.0" is the version of the record format.
+
+## What can go wrong
+
+**`ath: …/my-training/athlete.ath.sqlite already exists, and overwriting it would lose whatever is in it.`** This folder already has a record, and `ath` will not replace it. Look at it with `ath stats`. To keep a second record in the same folder, give it its own name: `ath init --file second.ath.sqlite`.
+
+**`ath: could not create a valid v1 database: data.default_time_zone: IANA timezone. Nothing was kept.`** The time zone is not one `ath` knows. Use a name in the form `Region/City`, such as `Europe/London`, `America/New_York`, or `Australia/Sydney`. Then run `ath init` again.
+
+**`ath: could not create a valid v1 database: data.birth_year: Invalid input: expected number, received NaN. Nothing was kept.`** The birth year was not a number. Type four digits, such as `1994`.
+
+**`ath: there is no terminal to ask on, so nothing was created. Pass --yes to skip the questions.`** This appears when an AI agent runs `ath init` for you, because the agent cannot answer questions typed into the terminal. Give the agent your answers, and it can pass them all at once: `ath init --yes --name "Alex Rivera" --birth-year 1994 --sex female --timezone Europe/London`.
+
+**`ath: warning: Sensitive athlete data path is readable by other local users`.** On a Mac or Linux, the folder or the record can be read by other accounts on this computer. Run `chmod 700 ~/my-training`. The command you ran still worked.
+
+## Next steps
+
+- [Import an Apple Health export](/guides/add-data/import-apple-health), or see [other ways to add your data](/guides/add-data/ways-to-add-data).
+- [Log a workout or a result](/guides/log/workout-or-result).
+- [Set up your AI agent](/guides/ai/set-up-your-agent).

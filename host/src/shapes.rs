@@ -469,7 +469,7 @@ model_object! {
         permissions: Vec<Permission>,
         operator_disclosure: String = any_string(),
         open_enrollment: bool = boolean(),
-        /// Every data category (D339). `docs/data-categories.md` says what each covers.
+        /// Every data category (D339). `docs/reference/format/data-categories/index.mdx` says what each covers.
         categories?: Vec<Category>,
         /// The age at which a guardian's control passes to the athlete (D346).
         guardian_age?: u64 = positive_int(),
@@ -1102,12 +1102,18 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
     ]
 }
 
+/// The published package schema file. The description sits in `schema/<version>/`
+/// beside it (D324).
+pub const PACKAGE_SCHEMA_FILE: &str = "athleticstandard.schema.json";
+
+/// The published measurement-series schema file, beside the package schema.
+pub const SERIES_SCHEMA_FILE: &str = "measurement-series.schema.json";
+
 /// The record shapes, which the description points to in the published package
 /// schemas instead of copying them. Measurement samples are in the series schema.
 pub fn external() -> Vec<(&'static str, SchemaRef, Value)> {
-    // The description sits in schema/<version>/ beside these files (D324).
-    let package = "athleticstandard.schema.json".to_string();
-    let series = "measurement-series.schema.json".to_string();
+    let package = PACKAGE_SCHEMA_FILE;
+    let series = SERIES_SCHEMA_FILE;
     vec![
         (
             "CurrentRecord",

@@ -1,0 +1,88 @@
+---
+title: "ath import"
+description: "Add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes."
+keywords: ["ath import"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/import.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/import.mdx`. */}
+
+import Notes from "/snippets/cli/import.mdx";
+
+Add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes.
+
+<Notes />
+
+## Usage
+
+```bash
+ath import [options] <path>
+```
+
+## Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `path` | The export file or folder from a provider, or a package folder that ath export wrote. Required. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--mapping <name>` | Read a JSON file from another app through a mapping file, which says which field is which: a name such as open-wearables, or a path. |
+| `--file <path>` | Write into a record file other than the one in this folder. |
+| `-y, --yes` | Write what the preview shows, when it has no conflicts. |
+| `--json` | Print the preview as JSON, for an agent or a script; it never writes. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Preview an export from a provider.
+
+```bash
+ath import ~/Downloads/apple_health_export.zip
+ath import ~/Downloads/whoop-export
+ath import ~/Downloads/oura-export
+```
+
+Write it after you check the preview.
+
+```bash
+ath import ~/Downloads/apple_health_export.zip --yes
+```
+
+Read an Open Wearables JSON file through its mapping file.
+
+```bash
+ath import ~/Downloads/open-wearables.json --mapping open-wearables
+ath import ~/Downloads/open-wearables.json --mapping open-wearables --yes
+```
+
+Preview a package that `ath export` wrote.
+
+```bash
+ath import ~/Backups/athlete-backup
+```
+
+Restore it, only when the preview shows no conflicts.
+
+```bash
+ath import ~/Backups/athlete-backup --yes
+```
+
+## Details
+
+Every import starts with a preview and writes nothing. Run the same command with --yes to write. `--json` prints the preview only, and never writes.
+
+Readings from Apple Health, WHOOP, and Oura each keep their own source, the device or app they came from. Import an unchanged export again, and its records show as matching. A row the provider has changed since is saved as a new revision, a new version of its record.
+
+A mapping file says which field in another app's JSON file is which field in your record. --mapping looks for one by name in .agents/mappings, then among the ones that come with ath, in mappings/. It also takes a path.
+
+A mapped field gets its Athletic Standard name. Every other field keeps the name it arrived with. The import lists each object it left out, and why.
+
+A package is the folder `ath export` writes: your whole record as JSON files. An empty record, made with `ath init --empty`, takes the package's database ID and its exact history. A record with the same database ID can take new records and later revisions from it.
+
+An import never deletes a record only because the package leaves it out. A package with a different database ID is refused, because it may belong to another athlete.
+
+The preview lists any field or record this version of Athletic Standard cannot hold. They stop the write, and no option drops them.
+
+This command imports packages from version 2.0.0 or later. Files from earlier versions, such as 0.x JSON files, are refused.

@@ -1,0 +1,148 @@
+---
+title: "Training load from reported effort"
+description: "Computes session-RPE training load, the athlete's rating of a whole session times the minutes it covers, from a session_effort athlete report."
+keywords: ["training-load-effort", "ath apply training-load-effort", "Training load from reported effort", "session_effort_load", "calculation skill"]
+---
+
+{/* Generated from `skills/training-load-effort/SKILL.md` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change that file. */}
+
+This skill computes session-RPE training load, the athlete's rating of a whole session times the minutes it covers, from a session_effort athlete report.
+
+Session-RPE load (Foster et al., 2001): the athlete's rating of how hard the whole
+session was, times its duration in minutes. It is the athlete's report, not a
+measurement, and it stays on the athlete side of the two-tier wall.
+
+`training-load-effort` is a calculation skill: a file that tells the `ath` program how to work out one result from your training record, the same way every time. Athletic Standard is not medical advice.
+
+- **Run it with:** `ath apply training-load-effort --record <athlete-report-id>`
+- **Operation:** `session_effort_load`
+- **Group:** [Training](/reference/skills#training)
+
+## Log the report first
+
+The rating must be a `session_effort` athlete report. Show the preview and wait
+for approval before writing:
+
+```json
+{
+  "record_type": "athlete_report",
+  "data": {
+    "report_type": "session_effort",
+    "reported_at": "2026-10-01T18:15:00.000Z",
+    "input_reported_at": { "timestamp_text": "2026-10-01T18:15:00.000Z", "utc_offset_text": "Z", "utc_offset_meaning": "documented_recording_offset", "timestamp_basis": "source_instant" },
+    "reported_via": "text",
+    "rating": 7,
+    "rating_scale": "0-10",
+    "duration_seconds": 3600,
+    "workout_session_id": "<the workout's record ID, when there is one>"
+  }
+}
+```
+
+Ask for the rating about 30 minutes after the session, on one scale the athlete
+keeps using. `duration_seconds` is the time the rating covers: the whole session
+including warm-up, or only the main work, as long as the athlete always does the
+same. If the report has no duration, the linked workout's start and end are used.
+
+## Run it
+
+```sh
+ath apply training-load-effort --record <athlete-report-id> --json
+```
+
+## Method
+
+Operation `session_effort_load`.
+
+1. The record must be an athlete report with `report_type: session_effort`. Any
+   other report type is refused, so a soreness or mood rating never becomes load.
+2. `rating_scale` must be `0-10` (also written `CR10`), `1-10`, or `6-20`, and the
+   rating must lie on that scale.
+3. Minutes come from the report's `duration_seconds`, or else from the linked
+   workout's span.
+4. `load = rating × minutes`, in arbitrary units (AU), to 0.1.
+
+## Reading the result
+
+- `load`, `unit`: The load in AU.
+- `rating`, `rating_scale`, `scale_family`: The rating and its scale: `10-point` or `6-20`.
+- `duration_minutes`, `duration_from`: The minutes and where they came from: `report` or `linked workout session`.
+
+How to describe it:
+
+- Loads on different scale families are never comparable. A Borg 6–20 rating
+  times minutes is a different number from a 0–10 rating times minutes. Keep one
+  athlete on one scale.
+- Weekly load is the sum of the week's sessions. Its week-to-week change is more
+  useful than any single session.
+- A high load is not bad. It describes the dose, not whether the dose was right.
+
+## Limits
+
+- The rating is the athlete's perception. It is valid for that athlete over time,
+  not for comparing athletes.
+- If the athlete rated only the main work in one session and the whole session
+  in another, the loads describe different things.
+- No session effort report, no load. A heart-rate load can fill a gap, but the
+  two are separate results.
+
+## Worked example
+
+Each example lists invented records in a short form, the calculation to run, and the result. The project's tests run every example and check the result shown here.
+
+A 0–10 rating of 7 for a 60-minute session is a load of 420 AU. A Borg rating of
+15 with no duration, linked to a 45-minute workout, is 675 AU on the 6–20 scale,
+which is not comparable with the first.
+
+```json
+{
+  "records": [
+    { "id": "rpe", "record_type": "athlete_report", "report_type": "session_effort", "at": "2026-10-01T18:15:00.000Z",
+      "rating": 7, "rating_scale": "0-10", "duration_seconds": 3600 }
+  ],
+  "apply": "rpe",
+  "result": { "load": 420, "unit": "AU", "rating": 7, "rating_scale": "0-10", "scale_family": "10-point", "duration_minutes": 60, "duration_from": "report" }
+}
+```
+
+```json
+{
+  "records": [
+    { "id": "w", "record_type": "workout_session", "start": "2026-10-02T17:00:00.000Z", "end": "2026-10-02T17:45:00.000Z" },
+    { "id": "rpe", "record_type": "athlete_report", "report_type": "session_effort", "at": "2026-10-02T18:15:00.000Z",
+      "rating": 15, "rating_scale": "6-20", "workout": "w" }
+  ],
+  "apply": "rpe",
+  "result": { "load": 675, "unit": "AU", "rating": 15, "rating_scale": "6-20", "scale_family": "6-20", "duration_minutes": 45, "duration_from": "linked workout session" }
+}
+```
+
+A soreness rating is refused:
+
+```json
+{
+  "records": [
+    { "id": "sore", "record_type": "athlete_report", "report_type": "soreness", "at": "2026-10-03T08:00:00.000Z",
+      "rating": 4, "rating_scale": "1-5", "duration_seconds": 3600 }
+  ],
+  "apply": "sore",
+  "result": null,
+  "missing": ["a session_effort athlete report; this is a soreness athlete report, and only a session effort becomes training load"]
+}
+```
+
+## Related skills
+
+[`training-load-heart-rate`](/reference/skills/training-load-heart-rate) for heart-rate load. To total a week, run this on each
+session effort report in the week, add the loads, and show each one.
+
+## Calculation settings
+
+The skill file ends with this block. `ath` reads the operation and its settings from it. `ath apply` first reads the copy in `.agents/skills/` inside the folder where you run it, so you can change a setting there. `ath skill install` keeps a copy you changed.
+
+```text
+name: training-load-effort
+use: session_effort_load
+duration_field: duration_seconds
+effort_field: rating
+```

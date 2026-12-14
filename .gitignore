@@ -104,3 +104,13 @@ packages/npm/pack-output/
 
 # Local editor rules stay out of Git. .worktreeinclude copies them into new worktrees.
 .cursor/
+
+# `vale sync` downloads the Google and Readability packages into .vale/styles/.
+# Only the project's own style and word list are committed.
+/.vale/styles/*
+!/.vale/styles/ATH/
+!/.vale/styles/config/
+/.vale/styles/config/*
+!/.vale/styles/config/vocabularies/
+/.vale/styles/config/vocabularies/*
+!/.vale/styles/config/vocabularies/ATH/

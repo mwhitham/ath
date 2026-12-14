@@ -1,0 +1,184 @@
+---
+title: "Database tables"
+description: "What a program that reads or writes an Athletic Standard record with SQL may rely on: settings, migration steps, read views, writable tables, and write steps."
+keywords: ["SQLite", "SQL", "database schema", "athlete.ath.sqlite", "contract.json", "direct SQL", "migrations", "read views", "sql_v1_active_records", "PRAGMA user_version"]
+---
+
+An Athletic Standard record, `athlete.ath.sqlite`, is a SQLite database file. SQLite is a small database that lives in one file, and many programming languages can read it. This page lists what a program that reads or writes the file with SQL, the language databases use, may rely on.
+
+The facts come from two files in the repository: [`spec/sql/contract.json`](https://github.com/mwhitham/ath/blob/main/spec/sql/contract.json) and [`spec/sql/README.md`](https://github.com/mwhitham/ath/blob/main/spec/sql/README.md). The tests check that every new and upgraded database matches the contract exactly: every listed table, view, column, and trigger exists, and nothing else does.
+
+Most programs do not need SQL. `ath`, the npm package, and the phone libraries check every rule before they write. Read the file directly when you need to, and write to it directly only when you must.
+
+## Versions, settings, and file marks
+
+| Item | Value, and what it means |
+| --- | --- |
+| Minimum SQLite | 3.45.0. Use this version or newer, with support for `STRICT` tables. |
+| `PRAGMA foreign_keys` | `ON`. Turn this on for every connection, so SQLite checks foreign keys, the links between tables. |
+| `PRAGMA busy_timeout` | `5000`. Wait up to 5,000 ms when another program is writing, instead of failing at once. |
+| `PRAGMA application_id` | `0x41544831`, which is 1096042545. It marks the file as an Athletic Standard record. The four bytes spell `ATH1`. |
+| `PRAGMA user_version` | The SQL schema step, now 10. SQLite keeps this copy of `sql_schema_version` in the file's header. |
+
+The record format version and the SQL schema step are separate numbers. [Version rules](/reference/format/version-rules) explains both.
+
+You can read the file marks of the demo record with the `sqlite3` program:
+
+```bash
+sqlite3 athlete.ath.sqlite "PRAGMA application_id; PRAGMA user_version;"
+```
+
+```text
+1096042545
+10
+```
+
+A command that only reads, such as [`ath check`](/cli/check) or [`ath stats`](/cli/stats), never changes the file. If `PRAGMA user_version` and `sql_schema_version` disagree, every `ath` command refuses the file until it is fixed. Restore it from the backup that [`ath migrate`](/cli/migrate) or [`ath repair`](/cli/repair) made, or create a new record with `ath init --empty` and import a package you exported earlier.
+
+## Migration steps
+
+The files in [`spec/sql/migrations/`](https://github.com/mwhitham/ath/tree/main/spec/sql/migrations) are the steps that build and upgrade a database. `ath` runs them unchanged, for a new database and for an upgrade alike. A published step never changes, so each new change adds a new file.
+
+| Step | File, and what it does |
+| --- | --- |
+| 1 | `001-initial.sql` creates the tables, the checks that SQLite runs itself, and the read views. |
+| 2 | `002-provider-encoding-repair.sql` repairs how version 1.0.0 of the npm package stored some provider imports. No record's content changes. |
+| 3 | `003-version-2.sql`, for version 2.0.0, adds workout names, text, and route points. |
+| 4 | `004-version-2-1.sql`, for version 2.1.0, records the version. No column is added. |
+| 5 | `005-version-2-1-1.sql`, for version 2.1.1, adds an internal table for attachment file work. |
+| 6 | `006-version-2-1-2.sql`, for version 2.1.2, adds the column `athlete_reports.workout_session_id`, which links a report to a workout. |
+| 7 | `007-version-2-1-3.sql`, for version 2.1.3, adds internal tables for the change log, host write receipts, and the access counter. |
+| 8 | `008-version-3-0-0.sql`, for version 3.0.0, rebuilds the `records` table once, so that record types are rows in the new `record_types` table. |
+| 9 | `009-version-3-1-0.sql`, for version 3.1.0, records the version. Nothing else changes. |
+| 10 | `010-version-3-2-0.sql`, for version 3.2.0, records the version. `ath migrate` then moves each current workout's route into position recordings. |
+
+Rules for running them:
+
+- Run each step in order, inside one transaction where you can. A transaction is a group of changes that are saved together or not at all. If a step fails, roll it back, so the earlier file still works.
+- Run step 8 with foreign keys off. Set `PRAGMA foreign_keys = OFF` before `BEGIN`, run the file, check that `PRAGMA foreign_key_check` returns no rows, commit, then set it `ON` again. With foreign keys on, removing the old `records` table would delete every row that refers to it. So the file's first statement stops the step when foreign keys are on and records exist.
+- Step 10's move of routes needs `ath`'s own encoding of recordings, so it is not in the SQL file. A program that runs only the file leaves routes inside their workouts, where they stay valid.
+- `ath migrate` makes a checked backup with SQLite's backup feature first, then runs every pending step in one transaction.
+- Software older than a step refuses a database that has run it. For example, software before 3.2.0 refuses a database at step 10.
+
+## Read views
+
+A view is a saved query that you read like a table. These views keep their names and columns, so a program can rely on them. Prefer them to joining tables yourself.
+
+- `sql_v1_database_info` returns the database ID, the record format version, the SQL schema step, when the database was created, and the database revision, a counter that rises with every change.
+- `sql_v1_current_records` returns every record at its current revision, including hidden ones.
+- `sql_v1_active_records` returns every record at its current revision that is not hidden.
+- `sql_v1_record_revisions` returns every revision of every record.
+- `sql_v1_record_deletions` returns one row for each record that was hidden, with when and by whom.
+- `sql_v8_current_recording_readings` returns every reading of every current device recording, one row each. Filter it by `recording_id`.
+
+A hidden record is one that [`ath delete`](/cli/delete) removed from view while keeping its history. Each record's complete data is in `record_json`. This query lists the workouts and sleep sessions in the demo record:
+
+```bash
+sqlite3 -header -column athlete.ath.sqlite "SELECT record_type, record_id, current_revision FROM sql_v1_active_records WHERE record_type IN ('workout_session','sleep_session') ORDER BY record_type;"
+```
+
+```text
+record_type      record_id                             current_revision
+---------------  ------------------------------------  ----------------
+sleep_session    01890f3e-e7d3-7cc0-88c8-000000000009  1
+workout_session  01890f3e-e7d3-7cc0-88c8-00000000000a  1
+```
+
+A later SQL schema step may add new views beside these, with a new number in their prefix, such as `sql_v8_`. The project removes a view name only through a recorded decision.
+
+## Tables you may write
+
+A program that writes directly may insert into and update only the tables in this list. Every other table is internal, and may change in a later step without a new record format version.
+
+- **Every record**: `records`, `record_revisions`, `record_deletions`, `database_state`, `record_links`
+- **Reference records**: `athlete_profile`, `sources`, `source_devices`
+- **Measured data**: `point_measurements`, `point_measurement_calculations`, `point_measurement_calculation_inputs`, `measurement_samples`, `sleep_sessions`, `workout_sessions`, `workout_session_segments`, `workout_route_points`, `benchmark_results`, `benchmark_result_segments`, `provider_scores`, `provider_summaries`, `provider_reporting_periods`, `device_recordings`, `device_recording_blocks`
+- **Athlete reports**: `athlete_reports`, `nutrition_entries`, `reported_nutrition_items`, `attachments`, `record_attachment_links`
+- **Authored work**: `benchmark_definitions`, `predictions`, `prediction_result_links`, `prediction_grades`, `prediction_error_analyses`, `prediction_error_causes`, `training_plans`, `planned_sessions`, `planned_session_blocks`, `coaching_notes`, `saved_training_reviews`, `goals`, `nutrition_model_interpretations`, `authored_record_evidence`, `intensity_references`, `events`, `event_segments`, `approvals`, `calculation_results`, `calculation_result_values`
+
+Never write these internal tables. `ath` and the host keep them:
+
+- `database_metadata` holds the file marker, the versions, the database ID, and when it was created. It is written at creation and by each step.
+- `record_types` holds one row for each record type the format defines.
+- `record_import_keys` holds the keys an import uses to find a record again.
+- `record_erasure_markers` holds the marks a privacy erasure leaves. They hold no values.
+- `internal_pending_file_operations` holds attachment file work that a transaction cannot include. It holds no health values.
+- `internal_change_log` holds one row for each revision, deletion, and erasure. Triggers fill it, including for your own writes.
+- `internal_write_receipts`, `internal_access_state`, and `internal_replication_log` hold data that a host keeps when it shares the record. They are empty or zero in a record that never connected to a host.
+
+### Write a record
+
+Every write is one transaction. SQLite resets `defer_foreign_keys` after each commit, so start every write transaction with all three lines:
+
+```sql
+BEGIN IMMEDIATE;
+PRAGMA foreign_keys = ON;
+PRAGMA defer_foreign_keys = ON;
+```
+
+Then do the steps for your change, in order, and end with `COMMIT`.
+
+**To add a record:**
+
+1. Insert into `records`.
+2. Insert into `record_revisions`.
+3. Insert into the table for the record type, such as `workout_sessions`.
+4. Insert its child rows.
+5. Add 1 to `database_state.current_revision`.
+
+**To correct a record:**
+
+1. Insert the next revision into `record_revisions`.
+2. Set `records.current_revision` to it.
+3. Insert or replace the row in the record type's table.
+4. Replace its child rows.
+5. Add 1 to `database_state.current_revision`.
+
+**To hide a record:**
+
+1. Insert into `record_deletions`.
+2. Set `records.is_deleted` to 1.
+3. Add 1 to `database_state.current_revision`.
+
+**Child rows** are a record's ordered lists, such as a workout's segments, kept in their own tables. On every add and correction, delete all of the record's child rows, then insert them again in order from the full record. A list left out of the record removes its rows. `collection_replacement` in `contract.json` names each child table and the column that links it to its record.
+
+**Device recordings** keep their readings in blocks. A correction never changes or deletes a block's readings. It sets `valid_to_revision` on each block the new revision replaces, then inserts the new blocks. `write_device_recording` in `contract.json` lists the steps.
+
+`record_import_keys` and `record_erasure_markers` belong to imports and privacy erasure only.
+
+## What SQLite refuses on its own
+
+The migration steps add triggers: checks that SQLite runs on every write, even when the program writing is not `ath`. They keep the main rules of the record:
+
+- **The two-tier wall.** An athlete report or a nutrition entry cannot name a source, in its data or in its extensions. A measured point measurement must name one.
+- **Revisions.** A revision's record type must match its record's, and a record's current revision must exist.
+- **Hiding and erasure.** A hidden record must have its deletion row. An erased record cannot be written again.
+- **Types and links.** A row in a record type's table must match the record's type. A prediction's link must name a revision that exists.
+
+`enforcement_triggers` in `contract.json` lists every one by name. Here, a copy of the demo record is asked to store an athlete report, a soreness rating, that claims to come from a device. The file `report-with-source.sql` holds:
+
+```sql
+INSERT INTO record_revisions
+  (record_id, revision, record_type, record_json, became_known_at, became_known_at_basis, changed_by_json)
+VALUES
+  ('01a27140-0000-7000-8000-000000000001', 1, 'athlete_report',
+   '{"report_type":"soreness","source_id":"01890f3e-e7d3-7cc0-88c8-000000000003"}',
+   '2026-12-08T07:00:00.000Z', 'local_write', '{"actor_type":"athlete"}');
+```
+
+```bash
+sqlite3 copy.ath.sqlite < report-with-source.sql
+```
+
+```text
+Runtime error near line 1: athlete-reported record data cannot contain source_id (19)
+```
+
+SQLite refuses the row, and nothing is written. The triggers check structure, not meaning. `ath` and the libraries check the full rules of each record, such as a workout that ends before it starts.
+
+## Related pages
+
+- [Version rules](/reference/format/version-rules)
+- [JSON Schema files](/reference/format/json-schema)
+- [Record types](/reference/format/record-types/index)
+- [How a record is organized](/developers/concepts/how-a-record-is-organized)

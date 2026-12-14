@@ -388,7 +388,7 @@ pub fn apply(context: &mut Context<'_>, args: &Args) -> CommandResult {
         record,
         crate::model::RecordActor::Tool {
             tool: "ath".into(),
-            tool_version: crate::model::ATHLETIC_STANDARD_VERSION.to_string(),
+            tool_version: crate::model::SOFTWARE_VERSION.to_string(),
         },
     );
     let written = store.apply(crate::store::Changes { creates: vec![new], ..Default::default() });

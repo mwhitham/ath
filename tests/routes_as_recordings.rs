@@ -221,7 +221,7 @@ fn current_workout(store: &Store, record_id: &str) -> (CurrentRecord, WorkoutSes
 }
 
 fn ath_tool() -> RecordActor {
-    RecordActor::Tool { tool: "ath".into(), tool_version: ATHLETIC_STANDARD_VERSION.into() }
+    RecordActor::Tool { tool: "ath".into(), tool_version: SOFTWARE_VERSION.into() }
 }
 
 /// What a moved Apple run and Garmin ride hold, wherever the move ran.
