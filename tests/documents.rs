@@ -50,7 +50,7 @@ fn relative_links_in_the_documents_resolve() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files: Vec<std::path::PathBuf> =
         ["README.md", "CONTRIBUTING.md", "AGENTS.md", "SPEC.md"].iter().map(|name| root.join(name)).collect();
-    for folder in ["docs", "build-history/v3.2.1", "build-history/v3.2.1/appendix"] {
+    for folder in ["docs", "build-history/v3.2.1", "build-history/v3.2.1/appendix", "build-history/v3.3.0"] {
         for entry in std::fs::read_dir(root.join(folder)).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_some_and(|extension| extension == "md") {
