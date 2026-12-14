@@ -259,6 +259,9 @@ fn record_label(record: &CurrentRecord) -> String {
         RecordData::DeviceRecording(data) => {
             format!("{} from {}, {} readings", data.quantity.as_str(), data.start_at, data.reading_count)
         }
+        RecordData::NutritionTarget(data) => {
+            format!("{} {} {} a day from {}", data.nutrient_name, number(data.amount), data.unit, data.effective_date)
+        }
         _ => String::new(),
     }
 }
