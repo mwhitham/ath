@@ -72,7 +72,7 @@ It takes about 10 minutes. Gradle, Android's build tool, downloads the library a
 Call `info()` on the `Database` that `openFile` returned. It returns a `DatabaseInfo` with these values for a new file:
 
 - `databaseRevision` is `0uL`. The database revision counts every change to the file, and nothing has changed it yet.
-- `athleticstandardVersion` is `"3.2.0"`, the record format version.
+- `athleticstandardVersion` is `"3.3.0"`, the record format version.
 - `writable` is `true`.
 
 When your app is done with the file, call `closeDatabase()` to close the file, then `close()` to free the object's native memory. Each change is already in the file when the call that made it returns.

@@ -40,7 +40,7 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
     ```
 
     ```text
-    ath-host 3.2.1
+    ath-host 3.3.0
     ```
 
     Run `ath-host` with no command to list every command it has:
@@ -137,7 +137,7 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
     ```
 
     ```text
-    ath-host 3.2.1 listening on 127.0.0.1:8080
+    ath-host 3.3.0 listening on 127.0.0.1:8080
     ```
 
     The host runs until it gets an interrupt signal (SIGINT), such as Ctrl-C. It then stops taking new connections and finishes the requests it has. A terminate signal (SIGTERM) ends it at once, without finishing them.
@@ -195,7 +195,7 @@ The answer, shortened:
 ```json
 {
   "api_version": 1,
-  "athleticstandard_version": "3.2.0",
+  "athleticstandard_version": "3.3.0",
   "storage": "directory",
   "operator_disclosure": "This host is run by Example Rowing Club on a server the club manages. Records and their backups are stored on that server's disk.",
   "open_enrollment": false,
@@ -203,7 +203,7 @@ The answer, shortened:
 }
 ```
 
-`athleticstandard_version` is the version of the record format, 3.2.0. The full answer also lists every [data category](/reference/help/glossary#d), a named group of data that an athlete can share.
+`athleticstandard_version` is the version of the record format, 3.3.0. The full answer also lists every [data category](/reference/help/glossary#d), a named group of data that an athlete can share.
 
 Then check the address apps use. Run the same command with `https://records.example.org/v1/capabilities`. You should get the same answer.
 

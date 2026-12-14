@@ -1,16 +1,16 @@
 ---
 title: "Release notes"
 description: "What changed in each Athletic Standard release, newest first: what is new, why it matters, and what you need to do."
-keywords: ["release notes", "changelog", "what's new", "version history", "3.2.1", "3.2.0", "3.1.0", "3.0.0", "2.1.3", "upgrade"]
+keywords: ["release notes", "changelog", "what's new", "version history", "3.3.0", "3.2.1", "3.2.0", "3.1.0", "3.0.0", "2.1.3", "upgrade"]
 ---
 
-This page lists every Athletic Standard release, newest first. Each entry says what is new, why it matters, and what you need to do. The newest release is 3.2.1, and the newest record format is 3.2.0.
+This page lists every Athletic Standard release, newest first. Each entry says what is new, why it matters, and what you need to do. The newest release is 3.3.0, and the newest record format is 3.3.0.
 
 ## How versions are numbered
 
 Athletic Standard has three version numbers. The software version belongs to the `ath` program and its packages. The record format version says how your record is laid out, and your record stores it.
 
-The third is the database layout number. It changes when a release changes how the record file is organized. [`ath migrate`](/cli/migrate) shows it as "SQL schema", and version 3.2.1 uses layout 10.
+The third is the database layout number. It changes when a release changes how the record file is organized. [`ath migrate`](/cli/migrate) shows it as "SQL schema", and version 3.3.0 uses layout 11.
 
 `ath --version` shows the software version. The first line of `ath stats` shows the record format version.
 
@@ -20,9 +20,19 @@ The version number says what kind of change a release makes:
 - **Minor**, such as 3.2.0: additions only. Every existing record stays valid.
 - **Major**, such as 3.0.0: something that existing records or programs relied on changes or goes away.
 
-Most releases also ask you to upgrade your record with one command, [`ath migrate`](/cli/migrate). It shows a preview and makes a checked backup before it changes anything. Each upgrade guide, such as [Upgrade your record to 3.2.0](/reference/upgrades/upgrade-to-3-2-0), walks you through it.
+Most releases also ask you to upgrade your record with one command, [`ath migrate`](/cli/migrate). It shows a preview and makes a checked backup before it changes anything. Each upgrade guide, such as [Upgrade your record to 3.3.0](/reference/upgrades/upgrade-to-3-3-0), walks you through it.
 
 ## Version 3
+
+### 3.3.0
+
+Not released yet. Your equipment, when you can train, what you eat or avoid, and daily food targets.
+
+- **New:** Your athlete profile can hold your equipment and where you use it. It can hold your training schedule: days a week, session length, and preferred days. It can also hold your diets, foods you avoid, and food allergies and intolerances.
+- **New:** A food target, such as 140 g of protein a day from a date, is its own record. It says whether you or your coach set it, and a coach who shares your record can set and change their own.
+- **Changed:** When an app changes a record on a host, anything it is not allowed to read keeps its value, so the app cannot erase it.
+- **Why it matters:** Any coaching app you share with can read what equipment you have, when you can train, and what you eat or avoid. You answer those questions once. Food allergies and intolerances stay private: apps never see them, and a coach sees them only if you share them with that one person.
+- **What you need to do:** Update Athletic Standard, then upgrade your record with `ath migrate`. See [Upgrade your record to 3.3.0](/reference/upgrades/upgrade-to-3-3-0).
 
 ### 3.2.1
 

@@ -1,16 +1,16 @@
 ---
 title: "Upgrade a host"
-description: "Upgrade ath-host to version 3.2.1: back up, run ath-host migrate on every athlete's database, and see what grants from older hosts become."
-keywords: ["upgrade ath-host", "ath-host migrate", "SQL step", "migration", "3.2.1", "3.1.0", "permission names", "grant conversion"]
+description: "Upgrade ath-host to version 3.3.0: back up, run ath-host migrate on every athlete's database, and see what grants from older hosts become."
+keywords: ["upgrade ath-host", "ath-host migrate", "SQL step", "migration", "3.3.0", "3.2.1", "3.1.0", "permission names", "grant conversion"]
 ---
 
-This guide upgrades `ath-host`, the Athletic Standard host program, to version 3.2.1. When you finish, every athlete's database is at the current SQL step, and the host serves them again. The SQL step is the version of the tables inside each database.
+This guide upgrades `ath-host`, the Athletic Standard host program, to version 3.3.0. When you finish, every athlete's database is at the current SQL step, and the host serves them again. The SQL step is the version of the tables inside each database.
 
 Plan for a short stop: the host must not serve while you migrate. The migration keeps a restore copy of each record before it changes anything.
 
 ## What changes
 
-Version 3.2.1 writes SQL step 10, the step of record format 3.2.0. Older hosts wrote older steps:
+Version 3.3.0 writes SQL step 11, the step of record format 3.3.0. Older hosts wrote older steps:
 
 | Host version | SQL step |
 | --- | --- |
@@ -18,11 +18,12 @@ Version 3.2.1 writes SQL step 10, the step of record format 3.2.0. Older hosts w
 | 3.0.0 | 8 |
 | 3.1.0 | 9 |
 | 3.2.0 and 3.2.1 | 10 |
+| 3.3.0 | 11 |
 
 A new host that meets a database at an older step refuses every request for that record with `500 internal`. Its log says:
 
 ```text
-ath-host: library: Database SQL schema 9 must be upgraded to 10 before other commands can run. Run ath migrate.
+ath-host: library: Database SQL schema 10 must be upgraded to 11 before other commands can run. Run ath migrate.
 ```
 
 On a host, the command to run is `ath-host migrate`, as below.
@@ -61,7 +62,7 @@ Grants and offers from before 3.2.0 convert to [data categories](/reference/help
     ```
 
     ```text
-    ath-host 3.2.1
+    ath-host 3.3.0
     ```
   </Step>
   <Step title="Run the migration">
@@ -74,7 +75,7 @@ Grants and offers from before 3.2.0 convert to [data categories](/reference/help
     It prints one line for each athlete:
 
     ```text
-    ath_0123456789abcdef0123456789abcdef	SQL step 9 to 10	restore copy /srv/ath-host-upgrade/ath_0123456789abcdef0123456789abcdef/athlete-step-9.ath.sqlite
+    ath_0123456789abcdef0123456789abcdef	SQL step 10 to 11	restore copy /srv/ath-host-upgrade/ath_0123456789abcdef0123456789abcdef/athlete-step-10.ath.sqlite
     ```
 
     Add `--athlete` and an athlete ID to migrate one record only. With libSQL, a line also names the package it saved, and how many routes moved.
@@ -89,7 +90,7 @@ Grants and offers from before 3.2.0 convert to [data categories](/reference/help
 Run `migrate` again. A record already at this step is left alone:
 
 ```text
-ath_0123456789abcdef0123456789abcdef	already at SQL step 10
+ath_0123456789abcdef0123456789abcdef	already at SQL step 11
 ```
 
 Then ask the host for a record through an app. An athlete's request that answered `500 internal` before the migration now answers with the records.

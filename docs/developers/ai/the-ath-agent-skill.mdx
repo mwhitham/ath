@@ -58,14 +58,14 @@ With a `.claude` folder already in the project, the output is:
 ```text
 added skill files into /Users/you/my-app/.agents/skills/athletic-standard
 added skill files into /Users/you/my-app/.claude/skills/athletic-standard
-version 3.2.0
+version 3.3.0
 ```
 
 `ath skill install` always writes `.agents/skills/`, the shared folder that many agents read. It also writes into each of `.claude`, `.cursor`, `.codex`, `.gemini`, and `.github` that already exists in the folder. [`ath init`](/cli/init) installs the same skill, with the calculation skills, when it creates a record.
 
 ## Keep it up to date
 
-The skill's version follows the record format, not the software. It is 3.2.0, in `metadata.version` at the top of `SKILL.md`, and it needs `ath` 3.2.0 or later. A patch release, such as 3.2.1, leaves it unchanged.
+The skill's version follows the record format, not the software. It is 3.3.0, in `metadata.version` at the top of `SKILL.md`, and it needs `ath` 3.3.0 or later. A patch release, such as 3.2.1, leaves it unchanged.
 
 After you update the package, run `npx ath skill install` again. It replaces an older copy of the tool skill. [`ath skill`](/cli/skill) lists each installed copy and its version.
 

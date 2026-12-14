@@ -352,6 +352,7 @@
               {
                 "group": "Upgrade guides",
                 "pages": [
+                  "reference/upgrades/upgrade-to-3-3-0",
                   "reference/upgrades/upgrade-to-3-2-0",
                   "reference/upgrades/upgrade-to-3-0-0",
                   "reference/upgrades/upgrade-to-2-1-2",

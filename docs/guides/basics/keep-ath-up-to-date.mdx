@@ -22,10 +22,10 @@ It takes a few minutes. Updating changes the program and the skill files. It doe
     ```
 
     ```text
-    3.2.1
+    3.3.0
     ```
 
-    [`ath stats`](/cli/stats) shows a second number, such as "Athletic Standard 3.2.0". That is the version of the record format, which changes less often than the program. Version 3.2.1 of the program writes records in format 3.2.0.
+    [`ath stats`](/cli/stats) shows a second number, such as "Athletic Standard 3.3.0". That is the version of the record format, which changes less often than the program. Version 3.2.1 of the program writes records in format 3.2.0.
   </Step>
   <Step title="Move into your training folder">
     ```bash
@@ -43,9 +43,9 @@ It takes a few minutes. Updating changes the program and the skill files. It doe
 
     **If you installed with npm**, `ath` checks the npm registry for a newer version:
 
-    - If there is one, it runs `npm install -g athleticstandard@latest` for you. Then it prints `updated ath from 3.2.0 to 3.2.1.`, with your own version numbers.
+    - If there is one, it runs `npm install -g athleticstandard@latest` for you. Then it prints `updated ath from 3.2.1 to 3.3.0.`, with your own version numbers.
     - Next, it updates the skills in this folder and prints `updated the skill in .agents/skills`.
-    - If you already have the newest version, it prints `ath 3.2.1 is the current version.` and installs nothing.
+    - If you already have the newest version, it prints `ath 3.3.0 is the current version.` and installs nothing.
 
     An install with pnpm or bun, two other tools like npm, updates through that tool in the same way.
 
@@ -89,18 +89,18 @@ ath skill
 Each skill shows `installed` with its version:
 
 ```text
-agent skill, version 3.2.0 shipped with this ath
+agent skill, version 3.3.0 shipped with this ath
 
-  .agents/skills/athletic-standard         installed (3.2.0)
-  .agents/skills/baseline                  installed (3.2.0)
-  .agents/skills/best-efforts              installed (3.2.0)
+  .agents/skills/athletic-standard         installed (3.3.0)
+  .agents/skills/baseline                  installed (3.3.0)
+  .agents/skills/best-efforts              installed (3.3.0)
 ```
 
-This is the start of the output. The skills that come with `ath` 3.2.1 are marked 3.2.0, so `installed (3.2.0)` means a skill is current.
+This is the start of the output. The skills that come with `ath` 3.3.0 are marked 3.3.0, so `installed (3.3.0)` means a skill is current.
 
 ## What can go wrong
 
-**`ath: the agent skill in .agents/skills is from 3.1.0, older than this ath (3.2.0); run ath skill install to update it`.** The `ath` command prints this before other output when a folder still holds skills from an older version. Your agent would read old instructions. Run `ath skill install` in that folder.
+**`ath: the agent skill in .agents/skills is from 3.2.0, older than this ath (3.3.0); run ath skill install to update it`.** The `ath` command prints this before other output when a folder still holds skills from an older version. Your agent would read old instructions. Run `ath skill install` in that folder.
 
 **`ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.`** Your record was made by an older version of Athletic Standard, and its layout needs an upgrade. The numbers depend on how old the record is. [Upgrade your record](/guides/back-up/upgrade-your-record) shows how to run [`ath migrate`](/cli/migrate), which makes a backup before it changes anything.
 

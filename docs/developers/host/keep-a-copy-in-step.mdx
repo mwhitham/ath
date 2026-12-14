@@ -166,7 +166,7 @@ console.log(partial.bytes.length, partial.manifestDigest);
 
 A record that changed on the host too gets `409 stale`, and nothing changes. The same package sent again changes nothing.
 
-In version 3.2.1, only `ath` merges a partial package into a local record. The npm package downloads and sends packages, but it cannot merge one into a local record yet.
+In version 3.3.0, only `ath` merges a partial package into a local record. The npm package downloads and sends packages, but it cannot merge one into a local record yet.
 
 A JavaScript app can run `ath host sync` with the person's token in `ATH_HOST_TOKEN`. It can also keep no local copy and read through the host.
 

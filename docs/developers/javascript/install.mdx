@@ -70,8 +70,8 @@ The package holds the `ath` program, already built for each of those systems. Ev
     The output looks like this. The record ID is new each time:
 
     ```text
-    package version: 3.2.1
-    record format version: 3.2.0
+    package version: 3.3.0
+    record format version: 3.3.0
     database schema step: 10
     a new record ID: 01a27138-8be7-715b-856a-08a36f337180
     ```
@@ -82,8 +82,8 @@ The package holds the `ath` program, already built for each of those systems. Ev
 
 Each line of the output tells you something:
 
-- **Package version** is the version of the software, 3.2.1.
-- **Record format version** is the version of the data format the package reads and writes, 3.2.0. A software fix can leave it unchanged. [Versions and compatibility](/developers/concepts/versions-and-compatibility) explains the two numbers.
+- **Package version** is the version of the software, 3.3.0.
+- **Record format version** is the version of the data format the package reads and writes, 3.3.0. A software fix can leave it unchanged. [Versions and compatibility](/developers/concepts/versions-and-compatibility) explains the two numbers.
 - **Database schema step** is the version of the table layout inside the record's SQLite file. A record file with a lower step needs an upgrade before you can use it.
 - **A new record ID** comes from the `ath` program inside the package. If this line prints, the package can run that program on your computer.
 
