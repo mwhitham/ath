@@ -30,12 +30,12 @@ Readers are athletes who keep their own training record, and developers who buil
 
 Each page is one of four types. Pick the type before you write, and use its template from [`.mintlify/templates/`](https://github.com/mwhitham/ath/tree/main/.mintlify/templates).
 
-| Type | What it does | Example |
-| --- | --- | --- |
-| Tutorial | Teaches by doing one small thing from start to finish. | Quickstart: your first record |
-| How-to | Helps a reader who knows what they want to do get it done. | Import an Apple Health export |
-| Reference | Lists facts to look up, such as every option of a command. | `ath pull` |
-| Explanation | Says how something works and why. | How your record works |
+| Type | What it does |
+| --- | --- |
+| Tutorial | Teaches by doing one small thing from start to finish. Example: Quickstart: your first record. |
+| How-to | Helps a reader who knows what they want to do get it done. Example: Import an Apple Health export. |
+| Reference | Lists facts to look up, such as every option of a command. Example: `ath pull`. |
+| Explanation | Says how something works and why. Example: How your record works. |
 
 - The first two sentences say what the reader will be able to do, and what they need first. Link each thing they need to its own page.
 - A how-to page runs in this order: before you start, the steps, check that it worked, what can go wrong, and what to do next.
@@ -81,6 +81,19 @@ Write out each abbreviation the first time, then use the short form every time a
 - Make a concept heading a noun phrase: "Sources and evidence".
 - Use a question as a heading only on the common-questions page and the "fix common problems" pages. An explanation that answers a real reader question may use one too. AI tools quote question headings well, so use them where a reader would ask one.
 
+## Tables
+
+Use a table only when every row gives the same few facts about one thing, such as a command option and what it does. Use a list for anything else.
+
+- Use at most two columns. Mintlify keeps every column at least 150 pixels wide, and a phone leaves about 335 pixels for the table. A third column makes the table scroll sideways on a phone.
+- Keep the first column short: a name, or one short code value. Never put two code values, a code value with a note in brackets, or a long hyphenated name in one cell. A code value longer than about 19 characters breaks in the middle on a phone.
+- Put the longest text in the last column.
+- Fold a short extra fact into the last cell, such as "Required." or "Example: `2026-12-08`.", instead of giving it a column.
+- Use a list, or one short heading per item, when a cell needs more than about two short sentences, when a name is too long for the first column, or when the facts need more than two columns.
+- Check every table at phone width before you commit. Open the page in the preview and narrow the browser window to 390 pixels, or use the browser's phone view.
+
+The generated pages follow the same rules. Their generators write a two-column table, or a list when a name or a text is too long for a table.
+
 ## Examples
 
 - Give every concept a concrete example.
@@ -112,17 +125,15 @@ Write out each abbreviation the first time, then use the short form every time a
 
 ## Generated pages
 
-Some pages are written by a program from the code, so they cannot drift from what the code does. Do not edit them by hand. Change the source, then run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the result.
+Some pages are written by a program from the code, so they cannot drift from what the code does. Do not edit them by hand. Change the source, then run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the result. Each page comes from this source:
 
-| Pages | Source |
-| --- | --- |
-| `docs/cli/*.mdx`, the command pages | The command table in `src/cli/spec.rs` and the examples in `src/cli/examples/` |
-| `docs/reference/skills/*.mdx` | Each skill's `SKILL.md` in `skills/` |
-| `docs/reference/format/record-types/*.mdx` | The record model in `core/src/model/` |
-| `docs/reference/format/data-categories/*.mdx` | The category table in `core/src/access/` |
-| `docs/reference/providers/sync.mdx` | The provider table in `connect/src/providers.rs` |
-| `docs/api/host-api.json` | The host operations in `host/src/operations.rs` |
-| `docs/developers/api/javascript/*.mdx` | The TypeScript declarations and doc comments in `packages/npm/src/`, through `npm run docs` in `packages/npm` |
+- `docs/cli/*.mdx`, the command pages: from the command table in `src/cli/spec.rs` and the examples in `src/cli/examples/`.
+- `docs/reference/skills/*.mdx`: from each skill's `SKILL.md` in `skills/`.
+- `docs/reference/format/record-types/*.mdx`: from the record model in `core/src/model/`.
+- `docs/reference/format/data-categories/*.mdx`: from the category table in `core/src/access/`.
+- `docs/reference/providers/sync.mdx`: from the provider table in `connect/src/providers.rs`.
+- `docs/api/host-api.json`: from the host operations in `host/src/operations.rs`.
+- `docs/developers/api/javascript/*.mdx`: from the TypeScript declarations and doc comments in `packages/npm/src/`, through `npm run docs` in `packages/npm`.
 
 Each command page also shows a hand-written notes file from `docs/snippets/cli/`. Edit that file to change what a command page says about what the command does or what can go wrong.
 
