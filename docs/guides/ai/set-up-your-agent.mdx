@@ -90,14 +90,18 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
     The Athletic Standard skill tells your agent to check `ath --version` first, then run `ath stats --json`. Your agent asks before it runs each command, unless you told it not to ask.
   </Step>
   <Step title="Approve commands with care">
-    Read each command before you say yes. Commands that only read your record cannot change it. Commands that write show a preview first, and write only when the agent adds `--yes`:
+    Read each command before you say yes. Commands that only read your record cannot change it:
 
-    | Reads only | Writes after a preview |
-    | --- | --- |
-    | `ath stats`, `ath records`, `ath series`, `ath recordings` | `ath log`, `ath import`, `ath link`, `ath grade` |
-    | `ath calculate`, and `ath apply` without `--save`, which run calculations | `ath apply --save`, which saves a calculation result |
-    | `ath check`, `ath skill`, `ath --version` | `ath correct`, `ath delete` |
-    | | `ath erase`, which removes data for good |
+    - `ath stats`, `ath records`, `ath series`, and `ath recordings`
+    - `ath calculate`, and `ath apply` without `--save`, which run calculations
+    - `ath check`, `ath skill`, and `ath --version`
+
+    Commands that write show a preview first, and write only when the agent adds `--yes`:
+
+    - `ath log`, `ath import`, `ath link`, and `ath grade`
+    - `ath apply --save`, which saves a calculation result
+    - `ath correct` and `ath delete`
+    - `ath erase`, which removes data for good
 
     The Athletic Standard skill tells your agent to show you each preview and wait for your yes before it writes. [`ath erase`](/cli/erase) also needs the exact record ID typed a second time. Never approve an erase you did not ask for.
   </Step>

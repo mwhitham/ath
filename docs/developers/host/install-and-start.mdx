@@ -88,21 +88,19 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
     }
     ```
 
-    The table lists the fields the file can hold. The host refuses a field it does not know, so a misspelled field stops it from starting.
+    This list gives every field the file can hold. The host refuses a field it does not know, so a misspelled field stops it from starting.
 
-    | Field | Required | What it means |
-    | --- | --- | --- |
-    | `listen` | Yes | The address and port the host listens on, such as `127.0.0.1:8080`. The host speaks plain HTTP, so keep it on `127.0.0.1` or a private network. |
-    | `public_url` | Yes | The address apps use, such as `https://records.example.org`. The host builds its sign-in details from it, so give the address apps really use. |
-    | `data_directory` | Yes | The host's own folder. With folder storage, it holds every record. With libSQL storage, it holds only short-lived copies and waiting uploads. A relative path is read from the folder that holds this file. |
-    | `storage` | Yes | Where records live. `{ "kind": "directory" }` keeps them in `data_directory`. `"kind": "libsql"` keeps them in libSQL databases; see [Store records in libSQL](/developers/host/store-records-in-libsql). |
-    | `sign_in` | Yes | The sign-in provider the host trusts. The sign-in pages say what to put here. |
-    | `operator_disclosure` | Yes | Text apps show to an athlete when they connect: who runs this host and who runs its storage. |
-    | `open_enrollment` | No, default `false` | When `true`, anyone who can sign in can create a record. When `false`, a person needs an invitation. See [Invite people and apps](/developers/host/invite-people-and-apps). |
-    | `guardian_age` | No, default `18` | The age at which a guardian's control of a young athlete's sharing passes to the athlete. Set it by the law that applies to you. |
-    | `limits.body_bytes` | No, default `67108864` | The largest request the host accepts, in bytes. The default is 64 mebibytes (MiB). It limits uploaded backups and attachments. |
-    | `limits.page_size` | No, default `200` | The most records in one list answer. Keep it at 10,000 or less. |
-    | `limits.working_copy_idle_seconds` | No, default `900` | libSQL storage only: how long, in seconds, the host keeps an unused working copy of a record. |
+    - `listen` (required): the address and port the host listens on, such as `127.0.0.1:8080`. The host speaks plain HTTP, so keep it on `127.0.0.1` or a private network.
+    - `public_url` (required): the address apps use, such as `https://records.example.org`. The host builds its sign-in details from it, so give the address apps really use.
+    - `data_directory` (required): the host's own folder. With folder storage, it holds every record. With libSQL storage, it holds only short-lived copies and waiting uploads. A relative path is read from the folder that holds this file.
+    - `storage` (required): where records live. `{ "kind": "directory" }` keeps them in `data_directory`. `"kind": "libsql"` keeps them in libSQL databases; see [Store records in libSQL](/developers/host/store-records-in-libsql).
+    - `sign_in` (required): the sign-in provider the host trusts. The sign-in pages say what to put here.
+    - `operator_disclosure` (required): the text apps show to an athlete when they connect, saying who runs this host and who runs its storage.
+    - `open_enrollment` (optional, default `false`): when `true`, anyone who can sign in can create a record. When `false`, a person needs an invitation. See [Invite people and apps](/developers/host/invite-people-and-apps).
+    - `guardian_age` (optional, default `18`): the age at which a guardian's control of a young athlete's sharing passes to the athlete. Set it by the law that applies to you.
+    - `limits.body_bytes` (optional, default `67108864`): the largest request the host accepts, in bytes. The default is 64 mebibytes (MiB). It limits uploaded backups and attachments.
+    - `limits.page_size` (optional, default `200`): the most records in one list answer. Keep it at 10,000 or less.
+    - `limits.working_copy_idle_seconds` (optional, default `900`): how long, in seconds, the host keeps an unused working copy of a record. It applies to libSQL storage only.
 
     The file never holds a password or token. A field whose name ends in `_env`, such as `token_env`, names an environment variable instead. An environment variable is a named value the system gives a program when it starts, and the host reads the secret from it.
   </Step>

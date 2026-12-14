@@ -10,11 +10,9 @@ The third number is the SQL schema step, which names the layout of the database'
 
 ## Three numbers, and where you see them
 
-| Number | Now | What it names | Where you see it |
-| --- | --- | --- | --- |
-| Software version | 3.2.1 | The program and each package | `ath --version`, `ATH_PACKAGE_VERSION` in npm, `libraryVersion()` in Swift and Kotlin, and `software_version` from the WebAssembly core |
-| Record format version | 3.2.0 | The data | `athleticstandard_version` in a database, a package, and a shared copy; `ATHLETIC_STANDARD_VERSION` in npm; the JSON Schema folder `schema/3.2.0/`; the version of each skill |
-| SQL schema step | 10 | The table layout | `sql_schema_version` in a database's metadata; `SQL_SCHEMA_VERSION` in npm |
+- **Software version**, now 3.2.1, names the program and each package. You see it in `ath --version`, `ATH_PACKAGE_VERSION` in npm, `libraryVersion()` in Swift and Kotlin, and `software_version` from the WebAssembly core.
+- **Record format version**, now 3.2.0, names the data. You see it in `athleticstandard_version` in a database, a package, and a shared copy; `ATHLETIC_STANDARD_VERSION` in npm; the JSON Schema folder `schema/3.2.0/`; and the version of each skill.
+- **SQL schema step**, now 10, names the table layout. You see it in `sql_schema_version` in a database's metadata, and `SQL_SCHEMA_VERSION` in npm.
 
 The npm package, the Android library in Maven (the package store Android apps use), and the Swift package use the software version too. So does `tool_version` in each record the `ath` program writes.
 
@@ -59,11 +57,9 @@ console.log(core.call({ op: "version" }));
 
 The version number says what kind of change a release makes:
 
-| Release | What changes | Example |
-| --- | --- | --- |
-| Patch, such as 3.2.1 | Fixes only. The record format and the table layout stay the same. Only the software version goes up. | 3.2.1 fixed the Android library's packaging and the prompt that asks for a key. It also rewrote the command help. |
-| Minor, such as 3.2.0 | Additions only, so all existing data stays valid. Examples are new optional fields, new record types, new values in a list, and new tables. | 3.2.0 removed and refused nothing, so all 3.1.0 data is valid 3.2.0 data. |
-| Major, such as 3.0.0 | Something that existing data or programs relied on changes or goes away. Examples are a removed or renamed field, or a changed unit or meaning. | 3.0.0 is major because new writes refuse two workout fields. |
+- **Patch, such as 3.2.1**: fixes only. The record format and the table layout stay the same. Only the software version goes up. Example: 3.2.1 fixed the Android library's packaging and the prompt that asks for a key. It also rewrote the command help.
+- **Minor, such as 3.2.0**: additions only, so all existing data stays valid. Examples are new optional fields, new record types, new values in a list, and new tables. Example: 3.2.0 removed and refused nothing, so all 3.1.0 data is valid 3.2.0 data.
+- **Major, such as 3.0.0**: something that existing data or programs relied on changes or goes away. Examples are a removed or renamed field, or a changed unit or meaning. Example: 3.0.0 is major because new writes refuse two workout fields.
 
 After a minor or a major release, the software, the record format, and the database share one version. After a patch, the software's version is the higher one. So far, every minor and major release has added a SQL schema step.
 

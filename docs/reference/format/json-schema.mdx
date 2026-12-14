@@ -15,12 +15,10 @@ A schema checks shape: which fields exist, their types, and their allowed values
 
 An exported package is the folder that [`ath export`](/cli/export) writes. Three of its file kinds have a schema:
 
-| File in the repository | What it checks | Its `$id` |
-| --- | --- | --- |
-| `schema/3.2.0/athleticstandard.schema.json` | `athlete.ath.json`, the main document of a package, with every record, revision, deletion, and import key | `https://athleticstandard.ai/schema/3.2.0/athleticstandard.schema.json` |
-| `schema/3.2.0/measurement-series.schema.json` | One file in `series/`, which holds the samples of one source and quantity, such as heart rate | `https://athleticstandard.ai/schema/3.2.0/measurement-series.schema.json` |
-| `schema/3.2.0/export-manifest.schema.json` | `export-manifest.json`, the list of every file in the package with its size and SHA-256 fingerprint, a code worked out from the file's bytes that changes when any byte changes | `https://athleticstandard.ai/schema/3.2.0/export-manifest.schema.json` |
-| `schema/athleticstandard.schema.json` | The same as the first file. This copy keeps one path that always holds the current version. | The same as the first file |
+- **`schema/3.2.0/athleticstandard.schema.json`** checks `athlete.ath.json`, the main document of a package, with every record, revision, deletion, and import key. Its `$id` is `https://athleticstandard.ai/schema/3.2.0/athleticstandard.schema.json`.
+- **`schema/3.2.0/measurement-series.schema.json`** checks one file in `series/`, which holds the samples of one source and quantity, such as heart rate. Its `$id` is `https://athleticstandard.ai/schema/3.2.0/measurement-series.schema.json`.
+- **`schema/3.2.0/export-manifest.schema.json`** checks `export-manifest.json`, the list of every file in the package with its size and SHA-256 fingerprint, a code worked out from the file's bytes that changes when any byte changes. Its `$id` is `https://athleticstandard.ai/schema/3.2.0/export-manifest.schema.json`.
+- **`schema/athleticstandard.schema.json`** checks the same as the first file, and has the same `$id`. This copy keeps one path that always holds the current version.
 
 The folder holds other files too:
 

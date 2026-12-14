@@ -10,21 +10,19 @@ This page lists every place Athletic Standard keeps something: your training fol
 
 ## Your training folder
 
-The `ath` command keeps your record and a few working files in the folder where you ran [`ath init`](/cli/init). Most of them appear only after you use a feature:
+The `ath` command keeps your record and a few working files in the folder where you ran [`ath init`](/cli/init). Most of them appear only after you use a feature. Each item says what the file or folder holds, then when it appears:
 
-| File or folder | What it holds | When it appears |
-| --- | --- | --- |
-| `athlete.ath.sqlite` | Your record: every workout, reading, report, and result, with its history. | Always |
-| `athlete.ath.sqlite-wal` and `athlete.ath.sqlite-shm` | Working files that SQLite, the database program inside `ath`, uses while the record is open. They belong with the record. | While `ath` uses the record |
-| `attachments/` | Photos and PDF files attached to your reports. | When you attach a file |
-| `athlete.ath.sqlite.migration-backup.<time>.sqlite` | A full copy of your record from before an upgrade. | After [`ath migrate`](/cli/migrate) |
-| `athlete.ath.sqlite.repair-backup.<time>.sqlite` | A full copy of your record from before a repair. | After [`ath repair`](/cli/repair) |
-| `athlete.ath.sqlite.import-conflicts.json` | Records in a backup that disagree with your record, waiting for your choice. | When an import finds conflicts |
-| `athlete.ath.sqlite.host.json` | The address of your host, a server that shares your record, and how far the last sync got. It holds no password. | After [`ath host connect`](/cli/host) |
-| `held/` | Records changed both here and on the host, waiting for your choice. | When a sync finds one |
-| `athlete.ath.model` | The name of your usual model for predictions. It holds no key. | After [`ath models --default`](/cli/models) |
-| `backtest-<time>.json` | A report from a prediction test. | After [`ath backtest`](/cli/backtest) |
-| `.agents/` | Agent skills and mapping files. It holds no training data. | After `ath init` or [`ath skill install`](/cli/skill) |
+- `athlete.ath.sqlite`: your record. It holds every workout, reading, report, and result, with its history. It is always there.
+- `athlete.ath.sqlite-wal` and `athlete.ath.sqlite-shm`: working files that SQLite, the database program inside `ath`, uses while the record is open. They belong with the record. They appear while `ath` uses the record.
+- `attachments/`: photos and PDF files attached to your reports. It appears when you attach a file.
+- `athlete.ath.sqlite.migration-backup.<time>.sqlite`: a full copy of your record from before an upgrade. It appears after [`ath migrate`](/cli/migrate).
+- `athlete.ath.sqlite.repair-backup.<time>.sqlite`: a full copy of your record from before a repair. It appears after [`ath repair`](/cli/repair).
+- `athlete.ath.sqlite.import-conflicts.json`: records in a backup that disagree with your record, waiting for your choice. It appears when an import finds conflicts.
+- `athlete.ath.sqlite.host.json`: the address of your host, a server that shares your record, and how far the last sync got. It holds no password. It appears after [`ath host connect`](/cli/host).
+- `held/`: records changed both here and on the host, waiting for your choice. It appears when a sync finds one.
+- `athlete.ath.model`: the name of your usual model for predictions. It holds no key. It appears after [`ath models --default`](/cli/models).
+- `backtest-<time>.json`: a report from a prediction test. It appears after [`ath backtest`](/cli/backtest).
+- `.agents/`: agent skills and mapping files. It holds no training data. It appears after `ath init` or [`ath skill install`](/cli/skill).
 
 The backup files from an upgrade or a repair are complete copies of your health data. Keep them until you are sure the new record works, then delete them.
 

@@ -86,15 +86,16 @@ For older history, import the provider's export file once, for example [your Gar
 
 Some providers cannot be connected. In each case the provider's rules or design decided this, not Athletic Standard. You can still bring in most of their data as files.
 
-| Provider | Why it does not connect | What to do instead |
-| --- | --- | --- |
-| Strava | Its terms for developers, from 1 June 2026, ban using its data with AI tools, even with your consent. | [Import your Strava export](/guides/add-data/import-strava) |
-| Oura | Its terms for developers, from 8 June 2026, ban giving its data to any AI tool, even with your consent. | [Import your Oura export](/guides/add-data/import-oura) |
-| Suunto | It gives access only to approved companies, not to individuals. | [Import FIT files](/guides/add-data/import-gpx-and-fit) from the Suunto app |
-| COROS | Athletic Standard found no access for individuals. | [Import FIT files](/guides/add-data/import-gpx-and-fit) from the COROS app |
-| Apple Health | The data lives only on the iPhone. There is no online service to read. | [Import an Apple Health export](/guides/add-data/import-apple-health) |
-| Health Connect and Samsung Health | The data lives only on the phone. | No import yet |
-| Fitbit | Fitbit shut its service for developers on 2 November 2026. | [Connect Google Health](/guides/connect/google-health), which replaced it |
+| Provider | Why it does not connect, and what to do instead |
+| --- | --- |
+| Strava | Its terms for developers, from 1 June 2026, ban using its data with AI tools, even with your consent. Instead: [import your Strava export](/guides/add-data/import-strava). |
+| Oura | Its terms for developers, from 8 June 2026, ban giving its data to any AI tool, even with your consent. Instead: [import your Oura export](/guides/add-data/import-oura). |
+| Suunto | It gives access only to approved companies, not to individuals. Instead: [import FIT files](/guides/add-data/import-gpx-and-fit) from the Suunto app. |
+| COROS | Athletic Standard found no access for individuals. Instead: [import FIT files](/guides/add-data/import-gpx-and-fit) from the COROS app. |
+| Apple Health | The data lives only on the iPhone. There is no online service to read. Instead: [import an Apple Health export](/guides/add-data/import-apple-health). |
+| Health Connect | The data lives only on the phone. There is no import yet. |
+| Samsung Health | The data lives only on the phone. There is no import yet. |
+| Fitbit | Fitbit shut its service for developers on 2 November 2026. Instead: [connect Google Health](/guides/connect/google-health), which replaced it. |
 
 Athletic Standard exists so that [AI agents](/reference/help/glossary), AI assistants that run commands on your computer, can read your record. So Athletic Standard cannot connect a provider that bans AI use, even with your consent. `ath connect list` prints every provider in the terminal, with these reasons.
 

@@ -12,13 +12,13 @@ The same rules apply on a [host](/reference/help/glossary#h), a server that keep
 
 Every part of a record belongs to one data category, a named kind of data. Here are five of them:
 
-| Category | What it holds | Example |
-| --- | --- | --- |
-| `completed_workouts` | Workouts without their route or free text: sport, times, laps, sets, device totals, and benchmark results. | A 23-minute CrossFit session, with Fran in 5:00 |
-| `daily_heart` | Resting heart rate, heart-rate recovery, and daily heart rate variability, with each way of measuring it kept apart. | An RMSSD of 64 ms from WHOOP on 9 August 2026 |
-| `daily_sleep` | Sleep sessions, their stage totals, and sleep scores. | 7 hours 30 minutes of sleep on the night of 8 August 2026 |
-| `location` | Routes, position recordings, and time zone names. | The GPS route of a 10 km run |
-| `personal_notes` | Everything you write in your own words: workout names, notes, tags, and comments. | "sore quads after wall balls" |
+| Category | What it holds |
+| --- | --- |
+| `completed_workouts` | Workouts without their route or free text: sport, times, laps, sets, device totals, and benchmark results. Example: a 23-minute CrossFit session, with Fran in 5:00. |
+| `daily_heart` | Resting heart rate, heart-rate recovery, and daily heart rate variability, with each way of measuring it kept apart. Example: an RMSSD of 64 ms from WHOOP on 9 August 2026. |
+| `daily_sleep` | Sleep sessions, their stage totals, and sleep scores. Example: 7 hours 30 minutes of sleep on the night of 8 August 2026. |
+| `location` | Routes, position recordings, and time zone names. Example: the GPS route of a 10 km run. |
+| `personal_notes` | Everything you write in your own words: workout names, notes, tags, and comments. Example: "sore quads after wall balls". |
 
 Heart rate variability (HRV) is the small change in time between heartbeats. RMSSD is one of two common ways to measure it, and SDNN is the other. [Data categories](/reference/format/data-categories/index) lists every category and where each part of each record goes.
 
@@ -32,13 +32,13 @@ Three more rules apply to every category:
 
 ## Three detail levels
 
-You share each category at one of three levels. Each level includes the ones before it.
+You share each category at one of three levels. Each level includes the ones before it. The examples are for the `daily_activity` category.
 
-| Level | What it shows | Example for `daily_activity` |
-| --- | --- | --- |
-| `status` | Only whether data exists, and when it last arrived. | Step data last arrived on 8 December 2026. |
-| `summary` | One value per day or per session. | 11,240 steps on 8 December 2026. |
-| `detail` | Every reading. | Steps minute by minute through the day. |
+| Level | What it shows |
+| --- | --- |
+| `status` | Only whether data exists, and when it last arrived. Example: step data last arrived on 8 December 2026. |
+| `summary` | One value per day or per session. Example: 11,240 steps on 8 December 2026. |
+| `detail` | Every reading. Example: steps minute by minute through the day. |
 
 Not every category has every level. `daily_sleep` has a summary, while `sleep_timeline`, your sleep stage by stage and minute by minute, has only detail.
 
@@ -46,13 +46,11 @@ Not every category has every level. `daily_sleep` has a summary, while `sleep_ti
 
 Some categories say more about you than others. Each one has a default for a coach, at the summary level and at the detail level:
 
-| Default | What it means | Examples |
-| --- | --- | --- |
-| Allowed | On by default when you share with a coach. You can switch it off. | Completed workouts, daily sleep, daily heart readings |
-| Optional | Off by default, and listed with the others. | Body weight, nutrition, injury and illness reports |
-| Restricted | Off by default. Listed apart, with a line that says what it reveals, and you confirm it. | Location, skin and body temperature, all-day heart rate |
-| Private | Off. Shared only with one named person, one category at a time, and always with an end date. Never offered to apps or services. | Personal notes, menstrual cycle, medications, mental health |
-| Never shared | No permission can include it. | Emails, provider account IDs, device serial numbers, and other people's names |
+- **Allowed**: on by default when you share with a coach. You can switch it off. Examples: completed workouts, daily sleep, daily heart readings.
+- **Optional**: off by default, and listed with the others. Examples: body weight, nutrition, injury and illness reports.
+- **Restricted**: off by default. Listed apart, with a line that says what it reveals, and you confirm it. Examples: location, skin and body temperature, all-day heart rate.
+- **Private**: off. Shared only with one named person, one category at a time, and always with an end date. Never offered to apps or services. Examples: personal notes, menstrual cycle, medications, mental health.
+- **Never shared**: no permission can include it. Examples: emails, provider account IDs, device serial numbers, and other people's names.
 
 Each restricted or private category comes with a line that says what it reveals. For temperature, the line is "Temperature can reveal cycle phase, pregnancy, and illness."
 

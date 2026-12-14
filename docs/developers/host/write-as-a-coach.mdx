@@ -14,13 +14,11 @@ The examples use the JavaScript client from [How apps use a host](/developers/ho
 
 A coach adds these record types, each in its data category:
 
-| Record type | Category | Route |
-| --- | --- | --- |
-| Coaching note | `coaching_notes` | [`POST /v1/athletes/{id}/notes`](/api-reference/coaching/add-coach-note) |
-| Training plan and its planned sessions | `planned_workouts` | [`POST /v1/athletes/{id}/programs`](/api-reference/coaching/add-program) |
-| Intensity reference, such as threshold power | `training_performance` | [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming) |
-| Event, such as a race | `goals_and_events` | [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming) |
-| Approval of a plan or a planned session | `planned_workouts` | [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming) |
+- A coaching note, in `coaching_notes`, through [`POST /v1/athletes/{id}/notes`](/api-reference/coaching/add-coach-note).
+- A training plan and its planned sessions, in `planned_workouts`, through [`POST /v1/athletes/{id}/programs`](/api-reference/coaching/add-program).
+- An intensity reference, such as threshold power, in `training_performance`, through [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming).
+- An event, such as a race, in `goals_and_events`, through [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming).
+- An approval of a plan or a planned session, in `planned_workouts`, through [`POST /v1/athletes/{id}/programming`](/api-reference/coaching/add-programming).
 
 [`POST /v1/athletes/{id}/shared/records`](/api-reference/shared/add-shared-record) adds any of these too, as a record type with its data.
 

@@ -30,28 +30,24 @@ The whole key is at most 200 characters. This is the exact pattern:
 ^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+\/[a-z][a-z0-9][a-z0-9._-]*$
 ```
 
-| Key | Allowed? |
-| --- | --- |
-| `com.example.boxlog/template` | Yes |
-| `com.example.boxlog/split-times` | Yes |
-| `boxlog/template` | No. The owner needs at least one dot. |
-| `com.example.boxlog/Template` | No. Capital letters are not allowed. |
-| `com.example.boxlog/team/colors` | No. The name cannot hold a second slash. |
-| `com.example.box-log/template` | No. A part of the owner cannot hold a hyphen. |
+- `com.example.boxlog/template`: allowed.
+- `com.example.boxlog/split-times`: allowed.
+- `boxlog/template`: not allowed. The owner needs at least one dot.
+- `com.example.boxlog/Template`: not allowed. Capital letters are not allowed.
+- `com.example.boxlog/team/colors`: not allowed. The name cannot hold a second slash.
+- `com.example.box-log/template`: not allowed. A part of the owner cannot hold a hyphen.
 
 ## Stay within the limits
 
 A value is a string, a number, `true` or `false`, `null`, a list, or an object of these. The library refuses extensions over these limits:
 
-| Limit | Largest allowed |
-| --- | --- |
-| All of a record's extensions, as JSON | 65,536 bytes |
-| One extension value, as JSON | 16,384 bytes |
-| Keys on one record | 32 |
-| Nesting depth of one value | 8 |
-| One string | 4,096 characters |
-| One list | 256 items |
-| One object | 64 keys |
+- All of a record's extensions, as JSON: 65,536 bytes.
+- One extension value, as JSON: 16,384 bytes.
+- Keys on one record: 32.
+- Nesting depth of one value: 8.
+- One string: 4,096 characters.
+- One list: 256 items.
+- One object: 64 keys.
 
 An extension follows the rules of its record. So on an athlete report, a nutrition entry, an attachment, or the athlete profile, no extension can hold a `source_id` key, at any depth. That keeps the two-tier wall, the rule that an athlete's own report can never claim a device measured it.
 

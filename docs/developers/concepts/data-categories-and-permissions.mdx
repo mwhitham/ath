@@ -14,13 +14,14 @@ The athlete, as owner, always sees the whole record.
 
 A permission answers five questions:
 
-| Question | Answer |
-| --- | --- |
-| Who | One named person, such as a coach; an app; or a service, such as a sync service. |
-| Which data | One data category. |
-| How much detail | `status`: only whether data exists and when it last arrived. `summary`: one value per day or per session. `detail`: every reading. Each level includes the ones before it. |
-| What they may do | `read`, `add`, `change`, or `delete`. |
-| For how long | A data window, from `window_start` to `window_end`, and an end date, `ends_at`. |
+- **Who**: one named person, such as a coach; an app; or a service, such as a sync service.
+- **Which data**: one data category.
+- **How much detail**: one of three levels. Each level includes the ones before it.
+  - `status`: only whether data exists and when it last arrived.
+  - `summary`: one value per day or per session.
+  - `detail`: every reading.
+- **What they may do**: `read`, `add`, `change`, or `delete`.
+- **For how long**: a data window, from `window_start` to `window_end`, and an end date, `ends_at`.
 
 In JSON, one category permission looks like this:
 
@@ -36,13 +37,11 @@ Each category also has a default for coaches, from Allowed to Never shared. [Dat
 
 ## Who sees what
 
-| Recipient | What it sees and does |
-| --- | --- |
-| The athlete | The whole record. |
-| A main app | The whole record. On a host, the first app the athlete uses with the record becomes its first main app, and the athlete can mark others. |
-| Any other app | Only the categories the athlete approved. It asks for categories first, and sees only when data last arrived until the athlete approves. It is never offered a private category. |
-| A coach | The categories in the grant, the set of permissions the athlete offered and the coach accepted. With `add`, a coach writes coaching notes, plans, planned sessions, approvals, events, and intensity references. A coach never writes [measured data or athlete reports](/developers/concepts/measured-data-and-athlete-reports). |
-| A service | It adds measured data in its categories, and changes or deletes only records it added. It reads nothing but when each category last arrived. |
+- **The athlete**: the whole record.
+- **A main app**: the whole record. On a host, the first app the athlete uses with the record becomes its first main app, and the athlete can mark others.
+- **Any other app**: only the categories the athlete approved. It asks for categories first, and sees only when data last arrived until the athlete approves. It is never offered a private category.
+- **A coach**: the categories in the grant, the set of permissions the athlete offered and the coach accepted. With `add`, a coach writes coaching notes, plans, planned sessions, approvals, events, and intensity references. A coach never writes [measured data or athlete reports](/developers/concepts/measured-data-and-athlete-reports).
+- **A service**: it adds measured data in its categories, and changes or deletes only records it added. It reads nothing but when each category last arrived.
 
 ## How the filter decides
 

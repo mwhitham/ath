@@ -122,9 +122,9 @@ These things belong to the computer, not the record, so the backup does not carr
 
 | What | How to set it up on the new computer |
 | --- | --- |
-| Provider connections, such as Polar or WHOOP | Run [`ath connect`](/cli/connect) for each one. See [How connections work](/guides/connect/how-connections-work). |
+| Provider connections | Run [`ath connect`](/cli/connect) for each one, such as Polar or WHOOP. See [How connections work](/guides/connect/how-connections-work). |
 | Scheduled pulls | Run [`ath sync on`](/cli/sync) for each provider. See [Pull on a schedule](/guides/connect/pull-on-a-schedule). |
-| A key for an AI model gateway, the service [`ath predict`](/cli/predict) uses to reach an AI model | Run [`ath key set`](/cli/key) again. |
+| AI model key | Run [`ath key set`](/cli/key) again. This is the key for an AI model gateway, the service [`ath predict`](/cli/predict) uses to reach an AI model. |
 | Your usual model | Run [`ath models --default`](/cli/models) again. |
 
 Keys and sign-ins live in the computer's password store, such as Keychain on a Mac, so they never travel inside a file. [Where your data lives](/guides/privacy/where-your-data-lives) lists every place.

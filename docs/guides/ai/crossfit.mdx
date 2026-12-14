@@ -82,13 +82,11 @@ The skill compares two benchmark results only when they match: the same version,
 
 The skill saves advice as records, never as measurements or as your own reports. Each one names its author and the exact records it relied on.
 
-| Advice | Record type |
-| --- | --- |
-| A goal, such as "Fran under 4:30" | `goal` |
-| A plan of several weeks | `training_plan` |
-| One session in that plan | `planned_session` |
-| An assessment or a decision | `coaching_note` |
-| A review of a week | `saved_training_review` |
+- A goal, such as "Fran under 4:30", is a `goal` record.
+- A plan of several weeks is a `training_plan` record.
+- One session in that plan is a `planned_session` record.
+- An assessment or a decision is a `coaching_note` record.
+- A review of a week is a `saved_training_review` record.
 
 Before it saves anything, the agent shows you a preview from `ath log --json` and waits for your yes. Only then does it run `ath log --yes`.
 

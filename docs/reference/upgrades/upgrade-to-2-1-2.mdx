@@ -15,18 +15,16 @@ Today you install Athletic Standard 3.2.1, and one upgrade runs every step from 
 
 **Athletic Standard repaired its calculations.** Before 2.1.2, several calculation skills, the files that each describe one calculation, gave wrong answers. Each repaired method has a new name, so a saved result always says which method made it.
 
-| Skill | What changed |
-| --- | --- |
-| Heart rate variability (HRV) change, resting heart rate change | Compares the day only with earlier days, over 28 days, using each day's average. SDNN readings, one of two common measures of HRV, now work. |
-| Sleep change | Compares main sleeps only. Naps are left out. |
-| Heart-rate recovery | Measures from the end of the effort. Before, it could never give a result. |
-| Sleep regularity | Uses the Sleep Regularity Index, a score of how alike your sleep timing is from day to day. Identical nights now score 100. |
-| Strength volume | Converts pounds to kilograms. Multiplies a load given for each dumbbell or kettlebell by how many there are. |
-| Training load from effort | Reads only session effort reports. |
-| Training load from heart rate | Uses the separate weights for men and women in Banister's training impulse formula. Counts only time with readings. |
-| Heart-rate zones | Counts only time with readings. |
-| Resting heart rate | Uses the lowest 5-minute average. On a sleep session, it reads that night's readings. |
-| Sleep efficiency, stages, and timing | Checks the total it divides by, keeps awake minutes apart, and gives times on your local clock. |
+- **Heart rate variability (HRV) change, and resting heart rate change**: compare the day only with earlier days, over 28 days, using each day's average. SDNN readings, one of two common measures of HRV, now work.
+- **Sleep change**: compares main sleeps only. Naps are left out.
+- **Heart-rate recovery**: measures from the end of the effort. Before, it could never give a result.
+- **Sleep regularity**: uses the Sleep Regularity Index, a score of how alike your sleep timing is from day to day. Identical nights now score 100.
+- **Strength volume**: converts pounds to kilograms. Multiplies a load given for each dumbbell or kettlebell by how many there are.
+- **Training load from effort**: reads only session effort reports.
+- **Training load from heart rate**: uses the separate weights for men and women in Banister's training impulse formula. Counts only time with readings.
+- **Heart-rate zones**: counts only time with readings.
+- **Resting heart rate**: uses the lowest 5-minute average. On a sleep session, it reads that night's readings.
+- **Sleep efficiency, stages, and timing**: check the total they divide by, keep awake minutes apart, and give times on your local clock.
 
 **A skill you edited keeps its old method.** Updating replaces only the calculation skills you never edited. An edited copy still runs, but its result carries a `method_notice` that names the replacement.
 

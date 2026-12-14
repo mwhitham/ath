@@ -26,21 +26,17 @@ A few words come up often below:
 
 ### Garmin
 
-| Path | What arrives in your record |
-| --- | --- |
-| Export file: FIT files | Each workout with its sport, laps, totals, pauses, and weather. Every reading the watch took, such as heart rate, power, speed, and GPS position, as device recordings. The watch's zone settings, such as its maximum heart rate, when they change. |
-| Export file: GPX files | The route, with altitude and speed when the file has them. Kilometre splits and total climb, worked out from the route. |
-| Export file: account export | Each activity in the account export's activity files, with its route. The account export's sleep, HRV, and other daily files are not read. |
-| Live connection | Daily summaries: steps, distance, calories, floors, resting, lowest, and highest heart rate, stress, Body Battery, intensity minutes, blood oxygen, and breathing rate. Sleep with its stages, naps, and the sleep score. The overnight HRV summary, under Garmin's own names. Each activity with its FIT file, so it arrives with everything a FIT file holds. |
+- **Export file: FIT files.** Each workout with its sport, laps, totals, pauses, and weather. Every reading the watch took, such as heart rate, power, speed, and GPS position, as device recordings. The watch's zone settings, such as its maximum heart rate, when they change.
+- **Export file: GPX files.** The route, with altitude and speed when the file has them. Kilometre splits and total climb, worked out from the route.
+- **Export file: account export.** Each activity in the account export's activity files, with its route. The account export's sleep, HRV, and other daily files are not read.
+- **Live connection.** Daily summaries: steps, distance, calories, floors, resting, lowest, and highest heart rate, stress, Body Battery, intensity minutes, blood oxygen, and breathing rate. Sleep with its stages, naps, and the sleep score. The overnight HRV summary, under Garmin's own names. Each activity with its FIT file, so it arrives with everything a FIT file holds.
 
 Garmin does not say whether its HRV is RMSSD or SDNN, so `ath` keeps it under Garmin's names, such as `last_night_hrv_average`. Body Battery is Garmin's own score for your energy reserve. See [Import Garmin](/guides/add-data/import-garmin) and [Connect Garmin](/guides/connect/garmin).
 
 ### WHOOP
 
-| Path | What arrives in your record |
-| --- | --- |
-| Export file | Recovery score, from 0 to 100, and day strain, from 0 to 21. HRV as RMSSD, resting heart rate, breathing rate, skin temperature, and blood oxygen at wake. Sleep with stage times and efficiency. Workouts with their strain. Your journal answers, as your own reports. |
-| Live connection | Everything the export file has except the journal. It also adds the sleep performance and sleep consistency scores, how often sleep was disturbed, WHOOP's time in each heart rate zone, and the maximum heart rate setting WHOOP uses for its zones. |
+- **Export file.** Recovery score, from 0 to 100, and day strain, from 0 to 21. HRV as RMSSD, resting heart rate, breathing rate, skin temperature, and blood oxygen at wake. Sleep with stage times and efficiency. Workouts with their strain. Your journal answers, as your own reports.
+- **Live connection.** Everything the export file has except the journal. It also adds the sleep performance and sleep consistency scores, how often sleep was disturbed, WHOOP's time in each heart rate zone, and the maximum heart rate setting WHOOP uses for its zones.
 
 WHOOP's journal answers are your words, not measurements, so `ath` saves them as reports from you. See [Import WHOOP](/guides/add-data/import-whoop) and [Connect WHOOP](/guides/connect/whoop).
 
@@ -48,10 +44,8 @@ WHOOP's journal answers are your words, not measurements, so `ath` saves them as
 
 ### Apple Health
 
-| Path | What arrives in your record |
-| --- | --- |
-| Export file: `export.zip` from the Health app | Workouts with laps, routes, kilometre splits, and climb. Heart rate, HRV as SDNN, breathing rate, blood oxygen, steps, energy, distances, and running form readings through the day. Resting heart rate, walking heart rate, heart rate recovery, weight, body fat, height, VO2 max, and temperatures. Blood pressure. Sleep stages, joined into nights. Activity ring totals. |
-| Live connection | None. The data lives only on the iPhone. |
+- **Export file: `export.zip` from the Health app.** Workouts with laps, routes, kilometre splits, and climb. Heart rate, HRV as SDNN, breathing rate, blood oxygen, steps, energy, distances, and running form readings through the day. Resting heart rate, walking heart rate, heart rate recovery, weight, body fat, height, VO2 max, and temperatures. Blood pressure. Sleep stages, joined into nights. Activity ring totals.
+- **Live connection.** None. The data lives only on the iPhone.
 
 The import also works out HRV as RMSSD from the beat-to-beat times under each SDNN reading, and marks it as calculated on import. An electrocardiogram (ECG) is a recording of the heart's electrical rhythm that some watches take. An ECG in normal rhythm gives beat times and an RMSSD, under its own source.
 
@@ -59,37 +53,29 @@ Apple Health also holds data that other apps wrote into it, such as Oura or a Wi
 
 ### Oura
 
-| Path | What arrives in your record |
-| --- | --- |
-| Export file from the Membership Hub | Sleep with stage times, time in bed, and efficiency. HRV as RMSSD, resting heart rate, breathing rate, blood oxygen, VO2 max, and temperature change from normal. The readiness, sleep, and activity scores, from 0 to 100, with the readiness and sleep contributors. |
-| Live connection | None. Oura's developer terms do not allow it. |
+- **Export file from the Membership Hub.** Sleep with stage times, time in bed, and efficiency. HRV as RMSSD, resting heart rate, breathing rate, blood oxygen, VO2 max, and temperature change from normal. The readiness, sleep, and activity scores, from 0 to 100, with the readiness and sleep contributors.
+- **Live connection.** None. Oura's developer terms do not allow it.
 
 `ath import` does not store Oura's activity columns, breathing disturbance, cardiovascular age, or daily resilience. The preview counts each one, so nothing is left out without a note. See [Import Oura](/guides/add-data/import-oura).
 
 ### Strava
 
-| Path | What arrives in your record |
-| --- | --- |
-| Export file: the bulk export of your account | Each activity as a workout. Where Strava kept the original FIT file, every reading, lap, and total. Where it kept a GPX file, the route and heart rate. |
-| Live connection | None. Strava's developer terms do not allow it. |
+- **Export file: the bulk export of your account.** Each activity as a workout. Where Strava kept the original FIT file, every reading, lap, and total. Where it kept a GPX file, the route and heart rate.
+- **Live connection.** None. Strava's developer terms do not allow it.
 
 Strava may estimate power on a ride with no power meter, and its activity list does not say so. So `ath` keeps Strava's power columns under Strava's own names, and takes power totals only from an original file with power readings. See [Import Strava](/guides/add-data/import-strava).
 
 ### COROS, Suunto, and other devices
 
-| Path | What arrives in your record |
-| --- | --- |
-| Export file: FIT or GPX files | The same as Garmin's FIT and GPX files above. |
-| Live connection | None. These providers give no access to individuals. |
+- **Export file: FIT or GPX files.** The same as Garmin's FIT and GPX files above.
+- **Live connection.** None. These providers give no access to individuals.
 
 See [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit).
 
 ### Open Wearables and Junction
 
-| Path | What arrives in your record |
-| --- | --- |
-| Export file: JSON, read with a mapping file | Open Wearables: sleep, workouts, and readings over time, such as HRV and resting heart rate. Junction: sleep only. |
-| Live connection | None. |
+- **Export file: JSON, read with a mapping file.** Open Wearables: sleep, workouts, and readings over time, such as HRV and resting heart rate. Junction: sleep only.
+- **Live connection.** None.
 
 JSON is a common text format for data. A mapping file is a short text file that says where each field in another app's file goes in your record. See [Import other apps](/guides/add-data/import-other-apps).
 
@@ -99,33 +85,25 @@ JSON is a common text format for data. A mapping file is a short text file that 
 
 ### Polar
 
-| Path | What arrives in your record |
-| --- | --- |
-| Live connection | Workouts with second-by-second heart rate, speed, cadence (steps or pedal turns per minute), altitude, power, temperature, distance, and the route. Sleep with its stages, the sleep score, and sleep charge. Nightly Recharge: HRV as RMSSD, breathing rate, and Polar's recharge scores. Daily activity and cardio load. The maximum heart rate setting, VO2 max, and the weight and height you typed in. |
+- **Live connection.** Workouts with second-by-second heart rate, speed, cadence (steps or pedal turns per minute), altitude, power, temperature, distance, and the route. Sleep with its stages, the sleep score, and sleep charge. Nightly Recharge: HRV as RMSSD, breathing rate, and Polar's recharge scores. Daily activity and cardio load. The maximum heart rate setting, VO2 max, and the weight and height you typed in.
 
 Polar keeps only the last 30 days of workouts and 28 days of sleep for a connection, so pull at least every few weeks. Polar's aerobic and anaerobic threshold settings name no sport, so `ath` leaves them out and says so in the preview. See [Connect Polar](/guides/connect/polar).
 
 ### Withings
 
-| Path | What arrives in your record |
-| --- | --- |
-| Live connection | Weight, height, lean mass, body fat, blood pressure, blood oxygen, temperature, and VO2 max. Daily activity. Sleep with its stages and the sleep score. Overnight HRV as both RMSSD and SDNN. Workouts, without routes. |
+- **Live connection.** Weight, height, lean mass, body fat, blood pressure, blood oxygen, temperature, and VO2 max. Daily activity. Sleep with its stages and the sleep score. Overnight HRV as both RMSSD and SDNN. Workouts, without routes.
 
 See [Connect Withings](/guides/connect/withings).
 
 ### Ultrahuman
 
-| Path | What arrives in your record |
-| --- | --- |
-| Live connection | Sleep with its stages and time in bed. HRV as RMSSD. Heart rate and steps through the day. Skin temperature, resting heart rate during sleep, VO2 max, and temperature change from normal. Ultrahuman's recovery index, movement index, and metabolic score. Active minutes. |
+- **Live connection.** Sleep with its stages and time in bed. HRV as RMSSD. Heart rate and steps through the day. Skin temperature, resting heart rate during sleep, VO2 max, and temperature change from normal. Ultrahuman's recovery index, movement index, and metabolic score. Active minutes.
 
 Ultrahuman gives no workouts. See [Connect Ultrahuman](/guides/connect/ultrahuman).
 
 ### Google Health, for Fitbit devices
 
-| Path | What arrives in your record |
-| --- | --- |
-| Live connection | Daily steps and distance. Daily resting heart rate and HRV. HRV readings as RMSSD or SDNN. Breathing rate, blood oxygen, temperature during sleep, VO2 max, weight, and body fat. Sleep with its stages. Workouts, without routes. |
+- **Live connection.** Daily steps and distance. Daily resting heart rate and HRV. HRV readings as RMSSD or SDNN. Breathing rate, blood oxygen, temperature during sleep, VO2 max, weight, and body fat. Sleep with its stages. Workouts, without routes.
 
 Google Health replaced Fitbit's old service for apps, which Fitbit shut on 2 November 2026. See [Connect Google Health](/guides/connect/google-health).
 

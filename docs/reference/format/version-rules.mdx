@@ -16,11 +16,15 @@ Version 3.2.1 is a patch, and it changed no record, option, or calculation. It f
 
 ## The three numbers
 
-| Number | Now | What it names | Where you see it |
-| --- | --- | --- | --- |
-| Software version | 3.2.1 | The `ath` program, `ath-host`, the npm package, and the iPhone and Android libraries | `ath --version`, the npm package's `version`, and `libraryVersion()` in the phone libraries |
-| Record format version | 3.2.0 | The shape of every record, package, and database | `athleticstandard_version` in a database, an exported package, and a host's capabilities; the folder `schema/3.2.0/` |
-| SQL schema step | 10 | The last migration step the database file has run | `sql_schema_version` in the database, and SQLite's `PRAGMA user_version` |
+- **Software version**, now 3.2.1
+  - What it names: the `ath` program, `ath-host`, the npm package, and the iPhone and Android libraries.
+  - Where you see it: `ath --version`, the npm package's `version`, and `libraryVersion()` in the phone libraries.
+- **Record format version**, now 3.2.0
+  - What it names: the shape of every record, package, and database.
+  - Where you see it: `athleticstandard_version` in a database, an exported package, and a host's capabilities; the folder `schema/3.2.0/`.
+- **SQL schema step**, now 10
+  - What it names: the last migration step the database file has run.
+  - Where you see it: `sql_schema_version` in the database, and SQLite's `PRAGMA user_version`.
 
 You can see all three on the demo record. The program reports its own version:
 
@@ -66,26 +70,33 @@ An exported package names the record format version in the first field of `athle
 
 The version number says what kind of change a release makes.
 
-| Kind | What changes | What stays true | Example |
-| --- | --- | --- | --- |
-| Patch | Fixes only. The record format does not change, and neither does the SQL schema step. | Every database opens in the patch and in the release before it, with no upgrade. | 3.2.1 fixed the Android library's packaging and the key prompt. |
-| Minor | Additions only: new optional fields, new record types, new values in a list, or new tables. | All existing data stays valid. | 3.2.0 moved routes into position recordings and removed or refused nothing. |
-| Major | Something that existing data or programs relied on changes or goes away: a field is removed or refused, a name changes, or a unit or a meaning changes. | Data that does not use the changed part stays valid. | 3.0.0 refused two workout fields in new writes. |
+- **Patch**
+  - What changes: fixes only. The record format does not change, and neither does the SQL schema step.
+  - What stays true: every database opens in the patch and in the release before it, with no upgrade.
+  - Example: 3.2.1 fixed the Android library's packaging and the key prompt.
+- **Minor**
+  - What changes: additions only. These are new optional fields, new record types, new values in a list, or new tables.
+  - What stays true: all existing data stays valid.
+  - Example: 3.2.0 moved routes into position recordings and removed or refused nothing.
+- **Major**
+  - What changes: something that existing data or programs relied on changes or goes away. A field is removed or refused, a name changes, or a unit or a meaning changes.
+  - What stays true: data that does not use the changed part stays valid.
+  - Example: 3.0.0 refused two workout fields in new writes.
 
 A minor or major release that changes the database adds a migration step. [`ath migrate`](/cli/migrate) runs it, after it makes a checked backup. Under the current rule, a patch never adds one.
 
 ## Releases so far
 
-| Version | Kind | SQL schema step | What changed |
-| --- | --- | --- | --- |
-| 3.2.1 | Patch | 10, unchanged | The Android library's packaging, the key prompt on macOS and Linux, and plain-English command help. The record format stays 3.2.0. |
-| 3.2.0 | Minor | 10 | Data categories for sharing; every GPS route becomes a position recording; live provider connections. |
-| 3.1.0 | Minor | 9 | The library for iPhone and Android apps. No record field changed. |
-| 3.0.0 | Major | 8 | Thresholds, events, approvals, device recordings, and saved calculation results. New writes refuse two workout fields. |
-| 2.1.3 | Recorded exception | 7 | A human coach can author coaching notes and training plans. |
-| 2.1.2 | Recorded exception | 6 | Session effort, and the movement and load of a strength set. |
-| 2.1.1 | Patch | 5 | The program was rebuilt in Rust. No record field changed. |
-| 2.1.0 | Minor | 4 | `field_basis`, and imports through a mapping file. |
+Each item gives the release's kind and SQL schema step, then what changed.
+
+- **3.2.1**: patch, step 10, unchanged. The Android library's packaging, the key prompt on macOS and Linux, and plain-English command help. The record format stays 3.2.0.
+- **3.2.0**: minor, step 10. Data categories for sharing; every GPS route becomes a position recording; live provider connections.
+- **3.1.0**: minor, step 9. The library for iPhone and Android apps. No record field changed.
+- **3.0.0**: major, step 8. Thresholds, events, approvals, device recordings, and saved calculation results. New writes refuse two workout fields.
+- **2.1.3**: recorded exception, step 7. A human coach can author coaching notes and training plans.
+- **2.1.2**: recorded exception, step 6. Session effort, and the movement and load of a strength set.
+- **2.1.1**: patch, step 5. The program was rebuilt in Rust. No record field changed.
+- **2.1.0**: minor, step 4. `field_basis`, and imports through a mapping file.
 
 Versions 2.1.1, 2.1.2, and 2.1.3 were released under an earlier rule. 2.1.1 added step 5, an internal table for attachment file work, and changed no record field. 2.1.2 and 2.1.3 each added to the format, which that rule did not allow in a patch, so each is a recorded exception.
 

@@ -10,15 +10,13 @@ Give it to a coding agent that writes code for Athletic Standard, so the agent k
 
 ## What the skill holds
 
-| File | What it teaches |
-| --- | --- |
-| `SKILL.md` | The rules and the command list. It tells the agent to check `ath --version` first. Before any write, the agent shows a preview and waits for approval, and it asks twice before an erasure. It covers the two-tier wall, the rule that keeps device measurements and the athlete's own reports apart. It also covers stable IDs and revisions, the saved versions of a record, and when to run a calculation skill instead of doing arithmetic. |
-| `references/cli.md` | The help text of every `ath` command, about 2,000 lines, generated from the command table. The agent reads the whole command set without running `--help`. |
-| `references/format.md` | The fields every record has, the classes of record, such as measured records and athlete reports, sources, and the basis values that say how a stored value was found. |
-| `references/logging.md` | How to write records with `ath log`, as plain text or as JSON. It has examples of measured records, strength sets, session effort, authored records, and benchmark results. |
-| `references/questions.md` | The follow-up questions `ath log` asks, and how to ask them one at a time. |
-| `references/predicting.md` | How to make a benchmark prediction from the evidence `ath predict` returns. |
-| `references/grading.md` | How to grade a prediction against a result. |
+- `SKILL.md`: The rules and the command list. It tells the agent to check `ath --version` first. Before any write, the agent shows a preview and waits for approval, and it asks twice before an erasure. It covers the two-tier wall, the rule that keeps device measurements and the athlete's own reports apart. It also covers stable IDs and revisions, the saved versions of a record, and when to run a calculation skill instead of doing arithmetic.
+- `references/cli.md`: The help text of every `ath` command, about 2,000 lines, generated from the command table. The agent reads the whole command set without running `--help`.
+- `references/format.md`: The fields every record has, the classes of record, such as measured records and athlete reports, sources, and the basis values that say how a stored value was found.
+- `references/logging.md`: How to write records with `ath log`, as plain text or as JSON. It has examples of measured records, strength sets, session effort, authored records, and benchmark results.
+- `references/questions.md`: The follow-up questions `ath log` asks, and how to ask them one at a time.
+- `references/predicting.md`: How to make a benchmark prediction from the evidence `ath predict` returns.
+- `references/grading.md`: How to grade a prediction against a result.
 
 Some of the rules matter to every app, whatever language it is written in:
 

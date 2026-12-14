@@ -58,14 +58,12 @@ This guide sets up the bucket and the host's `attachments` settings. With record
     }
     ```
 
-    | Field | What it means |
-    | --- | --- |
-    | `endpoint` | The service's address. If it has a path, the host puts that path before every file's address. |
-    | `bucket` | The bucket's name. |
-    | `region` | The region name the service expects, such as `auto` or `eu-west-1`. |
-    | `access_key_env` | The environment variable that holds the access key ID. |
-    | `secret_key_env` | The environment variable that holds the secret key. |
-    | `path_style` | Optional, `true` by default. `true` puts the bucket in the path: `endpoint/bucket/file`. `false` puts it in the host name: `bucket.endpoint/file`. The next section gives the value for common services. |
+    - `endpoint`: the service's address. If it has a path, the host puts that path before every file's address.
+    - `bucket`: the bucket's name.
+    - `region`: the region name the service expects, such as `auto` or `eu-west-1`.
+    - `access_key_env`: the environment variable that holds the access key ID.
+    - `secret_key_env`: the environment variable that holds the secret key.
+    - `path_style` (optional, `true` by default): `true` puts the bucket in the path, as in `endpoint/bucket/file`. `false` puts it in the host name, as in `bucket.endpoint/file`. The next section gives the value for common services.
   </Step>
   <Step title="Restart the host">
     Restart the host so it reads the new settings and variables. The host stops at once with a message if a variable is missing.
@@ -74,13 +72,26 @@ This guide sets up the bucket and the host's `attachments` settings. With record
 
 ## Settings for common services
 
-| Service | `endpoint` | `region` | `path_style` |
-| --- | --- | --- | --- |
-| [Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html) | `https://s3.<region>.amazonaws.com` | The bucket's region | `false` |
-| [Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/api/) | `https://<account-id>.r2.cloudflarestorage.com` | `auto` | `true` |
-| [Railway buckets](https://docs.railway.com/storage-buckets) | `https://t3.storageapi.dev` | `auto` | `false`. Older buckets may need `true`; the bucket's Credentials tab says which. |
-| [Supabase Storage](https://supabase.com/docs/guides/storage/s3/authentication) | `https://<project-ref>.storage.supabase.co/storage/v1/s3` | The project's region | `true` |
-| [MinIO](https://github.com/minio/minio) | Your server, such as `http://minio.internal:9000` | `us-east-1`, unless you set another | `true` |
+- [Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html)
+  - `endpoint`: `https://s3.<region>.amazonaws.com`
+  - `region`: the bucket's region
+  - `path_style`: `false`
+- [Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/api/)
+  - `endpoint`: `https://<account-id>.r2.cloudflarestorage.com`
+  - `region`: `auto`
+  - `path_style`: `true`
+- [Railway buckets](https://docs.railway.com/storage-buckets)
+  - `endpoint`: `https://t3.storageapi.dev`
+  - `region`: `auto`
+  - `path_style`: `false`. Older buckets may need `true`; the bucket's Credentials tab says which.
+- [Supabase Storage](https://supabase.com/docs/guides/storage/s3/authentication)
+  - `endpoint`: `https://<project-ref>.storage.supabase.co/storage/v1/s3`
+  - `region`: the project's region
+  - `path_style`: `true`
+- [MinIO](https://github.com/minio/minio)
+  - `endpoint`: your server, such as `http://minio.internal:9000`
+  - `region`: `us-east-1`, unless you set another
+  - `path_style`: `true`
 
 Some services cannot limit a key to one bucket. For example, Supabase's S3 keys reach every bucket in the project.
 

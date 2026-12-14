@@ -24,18 +24,16 @@ The host writes its own messages to standard error, the program's error output. 
 
 The host checks every token, and the message says which check failed:
 
-| Message | What to do |
-| --- | --- |
-| `Sign in and send the access token as a Bearer token` | The request had no `Authorization: Bearer` header. Check that the HTTPS proxy passes the header on. |
-| `The access token cannot be read` | What came in is not a token. Check that the app sends the access token, not the provider's other two tokens: the ID token or the refresh token. |
-| `The access token was refused: InvalidAudience` | The token is meant for another address. Make `sign_in.audience` and `public_url` the same value, and set the provider to put that value in `aud`. |
-| `The access token was refused: InvalidIssuer` | `sign_in.issuer` differs from the `iss` in the token. Copy the issuer exactly as the token has it. Even one extra `/` at the end makes them differ. |
-| `The access token was refused: ExpiredSignature` | The token ran out. The app must renew it. Check the server's clock too: the host allows only 30 seconds of difference. |
-| `The access token was signed with a key this host does not know` | The provider changed its signing key, or `jwks_uri` points elsewhere. The host reads the keys again at most every 30 seconds. |
-| `The access token uses a signature this host does not accept` | The provider signs with a shared secret. Switch it to a public-key signature, such as RS256. |
-| `The access token does not name the app it was issued to` | The token has no `azp` or `client_id`. Change the provider's token settings. |
-| `This host does not accept tokens issued to this app` | The app is not in `allowed_clients`. Add it, and restart the host. |
-| `A service's token must name its client ID as the subject` | A client in `service_clients` sent a token for a person. Services sign in as themselves. |
+- `Sign in and send the access token as a Bearer token`: The request had no `Authorization: Bearer` header. Check that the HTTPS proxy passes the header on.
+- `The access token cannot be read`: What came in is not a token. Check that the app sends the access token, not the provider's other two tokens: the ID token or the refresh token.
+- `The access token was refused: InvalidAudience`: The token is meant for another address. Make `sign_in.audience` and `public_url` the same value, and set the provider to put that value in `aud`.
+- `The access token was refused: InvalidIssuer`: `sign_in.issuer` differs from the `iss` in the token. Copy the issuer exactly as the token has it. Even one extra `/` at the end makes them differ.
+- `The access token was refused: ExpiredSignature`: The token ran out. The app must renew it. Check the server's clock too: the host allows only 30 seconds of difference.
+- `The access token was signed with a key this host does not know`: The provider changed its signing key, or `jwks_uri` points elsewhere. The host reads the keys again at most every 30 seconds.
+- `The access token uses a signature this host does not accept`: The provider signs with a shared secret. Switch it to a public-key signature, such as RS256.
+- `The access token does not name the app it was issued to`: The token has no `azp` or `client_id`. Change the provider's token settings.
+- `This host does not accept tokens issued to this app`: The app is not in `allowed_clients`. Add it, and restart the host.
+- `A service's token must name its client ID as the subject`: A client in `service_clients` sent a token for a person. Services sign in as themselves.
 
 Every 401 answer carries a `WWW-Authenticate` header that names the host's sign-in metadata, so a client can find the provider. The [sign-in pages](/developers/host/sign-in-with-another-provider) explain each setting.
 

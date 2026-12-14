@@ -20,14 +20,24 @@ Answer these questions in order.
 
 The host keeps records in one of two kinds of storage. With libSQL, attachment files go in a bucket, a store for files on a cloud service. S3, short for Amazon Simple Storage Service, is the way programs talk to such a store, and many services other than Amazon accept it.
 
-| | In a folder | In libSQL databases |
-| --- | --- | --- |
-| Where records live | A folder on the host's own disk | A database server that speaks libSQL, such as Turso Cloud |
-| Where attachments live | Beside each record, in the same folder | A bucket that speaks the S3 protocol, such as Amazon S3 or Cloudflare R2 |
-| Running copies of the host | One for each folder | As many as you need; they share the databases |
-| What you manage | One machine and its disk | The database server, the bucket, and their access tokens |
-| Speed | Every request reads a local file | Every request makes at least one network round trip to the server, and every write makes several |
-| Tested | By the automated tests | Against a local stand-in only; not yet against a real server |
+- **Where records live**
+  - In a folder: a folder on the host's own disk.
+  - In libSQL databases: a database server that speaks libSQL, such as Turso Cloud.
+- **Where attachments live**
+  - In a folder: beside each record, in the same folder.
+  - In libSQL databases: a bucket that speaks the S3 protocol, such as Amazon S3 or Cloudflare R2.
+- **Running copies of the host**
+  - In a folder: one for each folder.
+  - In libSQL databases: as many as you need; they share the databases.
+- **What you manage**
+  - In a folder: one machine and its disk.
+  - In libSQL databases: the database server, the bucket, and their access tokens.
+- **Speed**
+  - In a folder: every request reads a local file.
+  - In libSQL databases: every request makes at least one network round trip to the server, and every write makes several.
+- **Tested**
+  - In a folder: by the automated tests.
+  - In libSQL databases: against a local stand-in only; not yet against a real server.
 
 ## How to choose
 

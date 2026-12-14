@@ -9,17 +9,15 @@ This page lists the calls of the Athletic Standard libraries for iPhone and Andr
 
 Most names come from code that UniFFI, a code generator, makes from the Athletic Standard Rust library. The rest come from a few Swift and Kotlin files written by hand. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0.
 
-Each row gives the Swift name, the Kotlin name, and one line on what it does. A dash (—) in a column means that platform has no such name.
+Each item gives the Swift name, the Kotlin name, and one line on what it does. A name shown once is the same in both languages. "Swift only" or "Kotlin only" marks a name that one platform does not have.
 
 The [host client reference](/developers/api/phone/host-client) lists the calls for `ath-host`. [Record and result types](/developers/api/phone/record-types) lists the record types the calls take and return. To learn by doing, start with [Add the package](/developers/mobile/iphone/add-the-package) for iPhone or [Add the library](/developers/mobile/android/add-the-library) for Android.
 
 ## Modules and packages
 
-| Swift | Kotlin | What it holds |
-| --- | --- | --- |
-| `AthleticStandard` | `ai.athleticstandard` | The library's calls: `Database`, calculations, write requests, checks, JSON converters, picked documents, and app values. |
-| `AthleticStandard` | `ai.athleticstandard.core` | The record types, result types, and lists of allowed values, made from the record model. In Swift they share one module with the calls. |
-| `AthleticStandardHost` | `ai.athleticstandard.host` | The optional client for a host, with browser sign-in. An app that only uses local files never needs it. |
+- `AthleticStandard` in Swift, `ai.athleticstandard` in Kotlin: The library's calls, which are `Database`, calculations, write requests, checks, JSON converters, picked documents, and app values.
+- `AthleticStandard` in Swift, `ai.athleticstandard.core` in Kotlin: The record types, result types, and lists of allowed values, made from the record model. In Swift they share one module with the calls.
+- `AthleticStandardHost` in Swift, `ai.athleticstandard.host` in Kotlin: The optional client for a host, with browser sign-in. An app that only uses local files never needs it.
 
 On iPhone, `AthleticStandard` and `AthleticStandardHost` are two products of one Swift package. On Android, the one library `ai.athleticstandard:athleticstandard` holds all three Kotlin packages.
 
@@ -51,33 +49,31 @@ The Kotlin host client also works on the calling thread. The Swift host client's
 
 A `Database` is one open `athlete.ath.sqlite` file.
 
-| Swift | Kotlin | What it does |
-| --- | --- | --- |
-| `Database` | `Database` | One open `.ath.sqlite` file. It runs one call at a time. |
-| `Database.create(path:options:)` | `Database.create(path, options)` | Creates a new, empty database. The file must not exist. |
-| `Database.open(path:options:)` | `Database.open(path, options)` | Opens a database. A file that needs a migration throws `MigrationRequired` unless the options allow an outdated file. |
-| `CreateDatabaseOptions` | `CreateDatabaseOptions` | Options for a new database: its `databaseId` and `createdAt`. The library picks both when absent. |
-| `OpenDatabaseOptions` | `OpenDatabaseOptions` | How to open a file: `readOnly`, `allowOutdatedSchema`, and `expectedDatabaseId`, which refuses a different file at the same path. |
-| `info()` | `info()` | The file's identity, revision, format version, and whether it takes writes. |
-| `DatabaseInfo` | `DatabaseInfo` | What `info()` returns: `path`, `databaseId`, `databaseRevision`, `athleticstandardVersion`, `sqlSchemaVersion`, `createdAt`, `writable`, and `warnings`. |
-| `getRecord(recordId:)` | `getRecord(recordId)` | The current record with this ID, or `nil` (Swift) or `null` (Kotlin). |
-| `listRecords(options:)` | `listRecords(options)` | Current records in the order they were created. |
-| `ListRecordsOptions` | `ListRecordsOptions` | Which records to list: `recordType`, `includeDeleted`, and `limit`, from 1 to 10,000. The limit is 100 when absent. |
-| `recordRevisions(recordId:)` | `recordRevisions(recordId)` | Every kept revision of a record, oldest first. |
-| `runOperation(name:input:)` | `runOperation(name, input)` | Runs one of the operations a phone may run, such as `query.series`, with the JavaScript client's JSON input and output. |
-| `OperationOutput` | `OperationOutput` | What `runOperation` returns: the `output` JSON and each streamed item as JSON. |
-| `migrationPreview()` | `migrationPreview()` | What a migration would do. Open the file with `allowOutdatedSchema` to read it. Reading it changes nothing. |
-| `migrate(backupPath:)` | `migrate(backupPath)` | Makes a checked backup at `backupPath`, then runs every pending migration step. Without a backup, nothing migrates. |
-| `MigrationPreview` | `MigrationPreview` | The migration a file needs: the schema versions before and after, its steps, the backup path, and what it means for older programs. |
-| `MigrationStepPreview` | `MigrationStepPreview` | One step a migration runs, and what it changes. |
-| `MigrationResult` | `MigrationResult` | What a migration did: the backup path, whether it ran, and its preview. |
-| `saveCopy(destination:)` | `saveCopy(destination)` | Writes a checked single-file copy to a new path. Attachment files are not in it; use a package export for them. |
-| `SavedCopy` | `SavedCopy` | What `saveCopy` wrote: its path, database ID, revision, record count, SHA-256 fingerprint, and size. |
-| `close()` | `closeDatabase()` | Closes the file. Committed edits are already in it. Later calls throw `Closed`. |
-| `isClosed()` | `isClosed()` | True after the file is closed. |
-| — | `close()` | Frees the Kotlin object's native memory. `use { }` calls it for you. |
-| `fileSha256(path:)` | `fileSha256(path)` | The SHA-256 fingerprint of a file's bytes, as lowercase hexadecimal. It tells whether a file changed. |
-| `libraryVersion()` | `libraryVersion()` | The library's software version, such as `3.2.1`. The record format version is in `DatabaseInfo`. |
+- `Database`: One open `.ath.sqlite` file. It runs one call at a time.
+- `Database.create(path:options:)` in Swift, `Database.create(path, options)` in Kotlin: Creates a new, empty database. The file must not exist.
+- `Database.open(path:options:)` in Swift, `Database.open(path, options)` in Kotlin: Opens a database. A file that needs a migration throws `MigrationRequired` unless the options allow an outdated file.
+- `CreateDatabaseOptions`: Options for a new database: its `databaseId` and `createdAt`. The library picks both when absent.
+- `OpenDatabaseOptions`: How to open a file: `readOnly`, `allowOutdatedSchema`, and `expectedDatabaseId`, which refuses a different file at the same path.
+- `info()`: The file's identity, revision, format version, and whether it takes writes.
+- `DatabaseInfo`: What `info()` returns: `path`, `databaseId`, `databaseRevision`, `athleticstandardVersion`, `sqlSchemaVersion`, `createdAt`, `writable`, and `warnings`.
+- `getRecord(recordId:)` in Swift, `getRecord(recordId)` in Kotlin: The current record with this ID, or `nil` (Swift) or `null` (Kotlin).
+- `listRecords(options:)` in Swift, `listRecords(options)` in Kotlin: Current records in the order they were created.
+- `ListRecordsOptions`: Which records to list: `recordType`, `includeDeleted`, and `limit`, from 1 to 10,000. The limit is 100 when absent.
+- `recordRevisions(recordId:)` in Swift, `recordRevisions(recordId)` in Kotlin: Every kept revision of a record, oldest first.
+- `runOperation(name:input:)` in Swift, `runOperation(name, input)` in Kotlin: Runs one of the operations a phone may run, such as `query.series`, with the JavaScript client's JSON input and output.
+- `OperationOutput`: What `runOperation` returns: the `output` JSON and each streamed item as JSON.
+- `migrationPreview()`: What a migration would do. Open the file with `allowOutdatedSchema` to read it. Reading it changes nothing.
+- `migrate(backupPath:)` in Swift, `migrate(backupPath)` in Kotlin: Makes a checked backup at `backupPath`, then runs every pending migration step. Without a backup, nothing migrates.
+- `MigrationPreview`: The migration a file needs: the schema versions before and after, its steps, the backup path, and what it means for older programs.
+- `MigrationStepPreview`: One step a migration runs, and what it changes.
+- `MigrationResult`: What a migration did: the backup path, whether it ran, and its preview.
+- `saveCopy(destination:)` in Swift, `saveCopy(destination)` in Kotlin: Writes a checked single-file copy to a new path. Attachment files are not in it; use a package export for them.
+- `SavedCopy`: What `saveCopy` wrote: its path, database ID, revision, record count, SHA-256 fingerprint, and size.
+- `close()` in Swift, `closeDatabase()` in Kotlin: Closes the file. Committed edits are already in it. Later calls throw `Closed`.
+- `isClosed()`: True after the file is closed.
+- `close()`, Kotlin only: Frees the Kotlin object's native memory. `use { }` calls it for you.
+- `fileSha256(path:)` in Swift, `fileSha256(path)` in Kotlin: The SHA-256 fingerprint of a file's bytes, as lowercase hexadecimal. It tells whether a file changed.
+- `libraryVersion()`: The library's software version, such as `3.2.1`. The record format version is in `DatabaseInfo`.
 
 ## Writes and their results
 
@@ -85,48 +81,44 @@ Every write gets the same checks and messages as the `ath` command. A write name
 
 [Read and write records on iPhone](/developers/mobile/iphone/read-and-write-records) and [on Android](/developers/mobile/android/read-and-write-records) show each call in use.
 
-| Swift | Kotlin | What it does |
-| --- | --- | --- |
-| `writeRecords(records:expectedCurrentRevisions:)` | `writeRecords(records, expectedCurrentRevisions)` | Writes new records in one change, or none of them. |
-| `writeRecordChanges(changes:)` | `writeRecordChanges(changes)` | Writes corrections and new records in one change. A correction here keeps the record's app values. |
-| `correctRecord(correction:)` | `correctRecord(correction)` | Writes a new revision of one record. A correction at an old revision throws `Stale` and changes nothing. |
-| `deleteRecord(deletion:)` | `deleteRecord(deletion)` | Deletes a record. Its earlier revisions stay in the file. |
-| `NewRecord` | `NewRecord` | A record to write: its `data`, `changedBy`, and optional `extensions`, `recordId`, `createdAt`, `becameKnownAt`, and `becameKnownAtBasis`. |
-| `RecordCorrection` | `RecordCorrection` | A new revision: the record ID, the `expectedRevision` the person edited, the complete new data, and who changed it. |
-| `DeleteRequest` | `DeleteRequest` | A deletion: the record ID, the `expectedRevision` the person saw, and who deleted it. |
-| `RecordChanges` | `RecordChanges` | Corrections, new records, and other records the change expects at a revision, written as one change. |
-| `ExpectedRevision` | `ExpectedRevision` | A record and the revision a write expects it at. Another revision refuses the whole write with `Stale`. |
-| `WrittenRecords` | `WrittenRecords` | What a write wrote: the records, in the order given, and the database revision. |
-| `CorrectedRecord` | `CorrectedRecord` | The record at its new revision, and the database revision. |
-| `DeletedRecord` | `DeletedRecord` | The deleted record's ID, the revision that was deleted, and the database revision. |
+- `writeRecords(records:expectedCurrentRevisions:)` in Swift, `writeRecords(records, expectedCurrentRevisions)` in Kotlin: Writes new records in one change, or none of them.
+- `writeRecordChanges(changes:)` in Swift, `writeRecordChanges(changes)` in Kotlin: Writes corrections and new records in one change. A correction here keeps the record's app values.
+- `correctRecord(correction:)` in Swift, `correctRecord(correction)` in Kotlin: Writes a new revision of one record. A correction at an old revision throws `Stale` and changes nothing.
+- `deleteRecord(deletion:)` in Swift, `deleteRecord(deletion)` in Kotlin: Deletes a record. Its earlier revisions stay in the file.
+- `NewRecord`: A record to write: its `data`, `changedBy`, and optional `extensions`, `recordId`, `createdAt`, `becameKnownAt`, and `becameKnownAtBasis`.
+- `RecordCorrection`: A new revision: the record ID, the `expectedRevision` the person edited, the complete new data, and who changed it.
+- `DeleteRequest`: A deletion: the record ID, the `expectedRevision` the person saw, and who deleted it.
+- `RecordChanges`: Corrections, new records, and other records the change expects at a revision, written as one change.
+- `ExpectedRevision`: A record and the revision a write expects it at. Another revision refuses the whole write with `Stale`.
+- `WrittenRecords`: What a write wrote: the records, in the order given, and the database revision.
+- `CorrectedRecord`: The record at its new revision, and the database revision.
+- `DeletedRecord`: The deleted record's ID, the revision that was deleted, and the database revision.
 
 ## Calculations
 
 Calculations run on an open `Database`, or on records the app holds in memory through a `RecordSnapshot`. A calculation skill is a text file that names one of the library's calculation methods and its settings. See [Run calculations on iPhone](/developers/mobile/iphone/run-calculations) or [on Android](/developers/mobile/android/run-calculations), and the [calculation skills](/reference/skills/index).
 
-| Swift | Kotlin | What it does |
-| --- | --- | --- |
-| `Database.apply(recordId:skill:)` | `Database.apply(recordId, skill)` | Runs a calculation skill on one record of the file. The answer is the `ath apply --json` object. |
-| `Database.applyWith(recordId:skill:parameters:)` | `Database.applyWith(recordId, skill, parameters)` | Runs a skill with the settings of `ath apply --set`. A threshold method may run without a record. |
-| `Database.calculate(request:)` | `Database.calculate(request)` | Runs one of the eight range calculations on the file. The receipt is the `ath calculate --json` object. |
-| `CalculationSkill` | `CalculationSkill` | Which skill to run: a shipped one by name, or the text of a skill file. |
-| `.shipped(name:)` | `CalculationSkill.Shipped(name)` | A skill shipped with the library, such as `hrv-change`. |
-| `.text(text:)` | `CalculationSkill.Text(text)` | The complete text of a skill file, such as an edited copy with other settings. |
-| `shippedCalculationNames()` | `shippedCalculationNames()` | The names of the calculation skills shipped with the library, sorted. |
-| `shippedSkillText(name:)` | `shippedSkillText(name)` | The shipped text of any skill, coaching skills included, or `nil` (Swift) or `null` (Kotlin). |
-| `RecordSnapshotBuilder` | `RecordSnapshotBuilder` | Collects records for a snapshot. A refused batch leaves the builder as it was. |
-| `RecordSnapshotBuilder()` | `RecordSnapshotBuilder()` | Makes an empty builder. |
-| `addRecords(records:)` | `addRecords(records)` | Adds a batch of current records. Include the sources and the athlete profile. Returns the count held. |
-| `addRecordsJson(records:)` | `addRecordsJson(records)` | Adds a batch given as JSON: a list of records, or the host's `{"records": [...]}` reply. |
-| `recordCount()` | `recordCount()` | The number of records added so far. |
-| `finish()` | `finish()` | The finished snapshot. After this, the builder takes no more records. |
-| `RecordSnapshot` | `RecordSnapshot` | Records the app supplied, ready for calculations. It cannot change, so threads can share it. |
-| `RecordSnapshot.apply(recordId:skill:)` | `RecordSnapshot.apply(recordId, skill)` | Runs a skill on one record in the snapshot. |
-| `RecordSnapshot.applyWith(recordId:skill:parameters:)` | `RecordSnapshot.applyWith(recordId, skill, parameters)` | Runs a skill with settings. A snapshot refuses methods that read device recordings; run those on a `Database`. |
-| `RecordSnapshot.calculate(request:)` | `RecordSnapshot.calculate(request)` | Runs a range calculation on the snapshot. |
-| `RecordSnapshot.recordCount()` | `RecordSnapshot.recordCount()` | The number of records in the snapshot, deleted ones included. |
-| `applyResultToJson(result:)` | `applyResultToJson(result)` | An `ApplyResult` as the `ath apply --json` object. |
-| `calculationReceiptToJson(receipt:)` | `calculationReceiptToJson(receipt)` | A `CalculationReceipt` as the `ath calculate --json` object. |
+- `Database.apply(recordId:skill:)` in Swift, `Database.apply(recordId, skill)` in Kotlin: Runs a calculation skill on one record of the file. The answer is the `ath apply --json` object.
+- `Database.applyWith(recordId:skill:parameters:)` in Swift, `Database.applyWith(recordId, skill, parameters)` in Kotlin: Runs a skill with the settings of `ath apply --set`. A threshold method may run without a record.
+- `Database.calculate(request:)` in Swift, `Database.calculate(request)` in Kotlin: Runs one of the eight range calculations on the file. The receipt is the `ath calculate --json` object.
+- `CalculationSkill`: Which skill to run: a shipped one by name, or the text of a skill file.
+- `.shipped(name:)` in Swift, `CalculationSkill.Shipped(name)` in Kotlin: A skill shipped with the library, such as `hrv-change`.
+- `.text(text:)` in Swift, `CalculationSkill.Text(text)` in Kotlin: The complete text of a skill file, such as an edited copy with other settings.
+- `shippedCalculationNames()`: The names of the calculation skills shipped with the library, sorted.
+- `shippedSkillText(name:)` in Swift, `shippedSkillText(name)` in Kotlin: The shipped text of any skill, coaching skills included, or `nil` (Swift) or `null` (Kotlin).
+- `RecordSnapshotBuilder`: Collects records for a snapshot. A refused batch leaves the builder as it was.
+- `RecordSnapshotBuilder()`: Makes an empty builder.
+- `addRecords(records:)` in Swift, `addRecords(records)` in Kotlin: Adds a batch of current records. Include the sources and the athlete profile. Returns the count held.
+- `addRecordsJson(records:)` in Swift, `addRecordsJson(records)` in Kotlin: Adds a batch given as JSON: a list of records, or the host's `{"records": [...]}` reply.
+- `recordCount()`: The number of records added so far.
+- `finish()`: The finished snapshot. After this, the builder takes no more records.
+- `RecordSnapshot`: Records the app supplied, ready for calculations. It cannot change, so threads can share it.
+- `RecordSnapshot.apply(recordId:skill:)` in Swift, `RecordSnapshot.apply(recordId, skill)` in Kotlin: Runs a skill on one record in the snapshot.
+- `RecordSnapshot.applyWith(recordId:skill:parameters:)` in Swift, `RecordSnapshot.applyWith(recordId, skill, parameters)` in Kotlin: Runs a skill with settings. A snapshot refuses methods that read device recordings; run those on a `Database`.
+- `RecordSnapshot.calculate(request:)` in Swift, `RecordSnapshot.calculate(request)` in Kotlin: Runs a range calculation on the snapshot.
+- `RecordSnapshot.recordCount()`: The number of records in the snapshot, deleted ones included.
+- `applyResultToJson(result:)` in Swift, `applyResultToJson(result)` in Kotlin: An `ApplyResult` as the `ath apply --json` object.
+- `calculationReceiptToJson(receipt:)` in Swift, `calculationReceiptToJson(receipt)` in Kotlin: A `CalculationReceipt` as the `ath calculate --json` object.
 
 [Calculation inputs and receipts](/developers/api/phone/record-types#calculation-inputs-and-receipts) lists the request, receipt, and result types.
 
@@ -134,27 +126,25 @@ Calculations run on an open `Database`, or on records the app holds in memory th
 
 These calls check records without writing them, and turn records into JSON and back. Each check gives every problem, as the `ath` command does.
 
-| Swift | Kotlin | What it does |
-| --- | --- | --- |
-| `checkRecordData(data:)` | `checkRecordData(data)` | Checks record data as a write would, without writing. Throws `Invalid` with every issue. |
-| `validate(shape:json:)` | `validate(shape, json)` | Checks JSON against a published shape, such as `WorkoutSessionData`. Returns the checked JSON. |
-| `validateCurrentRecord(json:)` | `validateCurrentRecord(json)` | Checks one complete record, including the rule that an athlete report names no source. |
-| `ValidationIssue` | `ValidationIssue` | One problem: its `path`, its `code`, its `message`, and `pathText`, the path as the `ath` command prints it. |
-| `PathSegment` | `PathSegment` | One step of an issue's path: a field name or a list position. |
-| `.field(name:)` | `PathSegment.Field(name)` | A field of an object. |
-| `.position(index:)` | `PathSegment.Position(index)` | A position in a list, from 0. |
-| `currentRecordFromJson(json:)` | `currentRecordFromJson(json)` | A current record from its JSON, checked. |
-| `currentRecordsFromJson(json:)` | `currentRecordsFromJson(json)` | Current records from a JSON list, or from the host's `{"records": [...]}` reply. Every record is checked. |
-| `currentRecordToJson(record:)` | `currentRecordToJson(record)` | A current record as JSON, with its fields in published order. |
-| `recordDataFromJson(recordType:json:)` | `recordDataFromJson(recordType, json)` | One record type's data from JSON, checked against that type's rules. |
-| `recordDataToJson(data:)` | `recordDataToJson(data)` | A record's data as JSON. |
-| `recordRevisionFromJson(json:)` | `recordRevisionFromJson(json)` | A kept revision from its JSON. |
-| `recordRevisionToJson(revision:)` | `recordRevisionToJson(revision)` | A kept revision as JSON. |
-| `recordHistoryFromJson(json:)` | `recordHistoryFromJson(json)` | A record and its revisions from the host's `{"record": {...}, "revisions": [...]}` reply. |
-| `RecordHistory` | `RecordHistory` | One record with every kept revision, oldest first. |
-| `recordTypeName(recordType:)` | `recordTypeName(recordType)` | The stored name of a record type, such as `workout_session`. |
-| `recordTypeFromName(name:)` | `recordTypeFromName(name)` | The record type a stored name names, or nothing for an unknown name. |
-| `recordTypeOf(data:)` | `recordTypeOf(data)` | The record type of some record data. |
+- `checkRecordData(data:)` in Swift, `checkRecordData(data)` in Kotlin: Checks record data as a write would, without writing. Throws `Invalid` with every issue.
+- `validate(shape:json:)` in Swift, `validate(shape, json)` in Kotlin: Checks JSON against a published shape, such as `WorkoutSessionData`. Returns the checked JSON.
+- `validateCurrentRecord(json:)` in Swift, `validateCurrentRecord(json)` in Kotlin: Checks one complete record, including the rule that an athlete report names no source.
+- `ValidationIssue`: One problem: its `path`, its `code`, its `message`, and `pathText`, the path as the `ath` command prints it.
+- `PathSegment`: One step of an issue's path: a field name or a list position.
+- `.field(name:)` in Swift, `PathSegment.Field(name)` in Kotlin: A field of an object.
+- `.position(index:)` in Swift, `PathSegment.Position(index)` in Kotlin: A position in a list, from 0.
+- `currentRecordFromJson(json:)` in Swift, `currentRecordFromJson(json)` in Kotlin: A current record from its JSON, checked.
+- `currentRecordsFromJson(json:)` in Swift, `currentRecordsFromJson(json)` in Kotlin: Current records from a JSON list, or from the host's `{"records": [...]}` reply. Every record is checked.
+- `currentRecordToJson(record:)` in Swift, `currentRecordToJson(record)` in Kotlin: A current record as JSON, with its fields in published order.
+- `recordDataFromJson(recordType:json:)` in Swift, `recordDataFromJson(recordType, json)` in Kotlin: One record type's data from JSON, checked against that type's rules.
+- `recordDataToJson(data:)` in Swift, `recordDataToJson(data)` in Kotlin: A record's data as JSON.
+- `recordRevisionFromJson(json:)` in Swift, `recordRevisionFromJson(json)` in Kotlin: A kept revision from its JSON.
+- `recordRevisionToJson(revision:)` in Swift, `recordRevisionToJson(revision)` in Kotlin: A kept revision as JSON.
+- `recordHistoryFromJson(json:)` in Swift, `recordHistoryFromJson(json)` in Kotlin: A record and its revisions from the host's `{"record": {...}, "revisions": [...]}` reply.
+- `RecordHistory`: One record with every kept revision, oldest first.
+- `recordTypeName(recordType:)` in Swift, `recordTypeName(recordType)` in Kotlin: The stored name of a record type, such as `workout_session`.
+- `recordTypeFromName(name:)` in Swift, `recordTypeFromName(name)` in Kotlin: The record type a stored name names, or nothing for an unknown name.
+- `recordTypeOf(data:)` in Swift, `recordTypeOf(data)` in Kotlin: The record type of some record data.
 
 ## Data categories
 
@@ -162,16 +152,14 @@ A data category is a named part of the record, such as `daily_heart`. A coach, a
 
 These calls give an app the published list, and check a request before it goes to a host. The category types themselves are under [Access types](/developers/api/phone/record-types#access-types). The full list is on the [data categories page](/reference/format/data-categories/index).
 
-| Swift | Kotlin | What it does |
-| --- | --- | --- |
-| `dataCategories()` | `dataCategories()` | Every data category, in published order. The host never offers an app a category whose summary or detail is private. |
-| `CategoryDescription` | `CategoryDescription` | One category as the list describes it: its `group`, what it `covers`, what it `reveals`, and its default `summary` and `detail` levels. |
-| `categoryName(category:)` | `categoryName(category)` | The stored name of a category, such as `daily_heart`. |
-| `categoryFromName(name:)` | `categoryFromName(name)` | The category a stored name names, or nothing for an unknown name. |
-| `categoryPermissionsFromJson(json:)` | `categoryPermissionsFromJson(json)` | Category permissions from the host's JSON, each one checked. |
-| `categoryPermissionsToJson(permissions:)` | `categoryPermissionsToJson(permissions)` | Category permissions as a JSON list. |
-| `checkAppPermissions(permissions:)` | `checkAppPermissions(permissions)` | Checks what an app asks for with the host's rules. Throws `Refused` with the host's sentence for the first problem. |
-| `restrictedCategories(permissions:)` | `restrictedCategories(permissions)` | The categories the athlete must confirm before an app gets them. Show each one's `reveals` line first. |
+- `dataCategories()`: Every data category, in published order. The host never offers an app a category whose summary or detail is private.
+- `CategoryDescription`: One category as the list describes it: its `group`, what it `covers`, what it `reveals`, and its default `summary` and `detail` levels.
+- `categoryName(category:)` in Swift, `categoryName(category)` in Kotlin: The stored name of a category, such as `daily_heart`.
+- `categoryFromName(name:)` in Swift, `categoryFromName(name)` in Kotlin: The category a stored name names, or nothing for an unknown name.
+- `categoryPermissionsFromJson(json:)` in Swift, `categoryPermissionsFromJson(json)` in Kotlin: Category permissions from the host's JSON, each one checked.
+- `categoryPermissionsToJson(permissions:)` in Swift, `categoryPermissionsToJson(permissions)` in Kotlin: Category permissions as a JSON list.
+- `checkAppPermissions(permissions:)` in Swift, `checkAppPermissions(permissions)` in Kotlin: Checks what an app asks for with the host's rules. Throws `Refused` with the host's sentence for the first problem.
+- `restrictedCategories(permissions:)` in Swift, `restrictedCategories(permissions)` in Kotlin: The categories the athlete must confirm before an app gets them. Show each one's `reveals` line first.
 
 ## Picked documents
 
@@ -179,27 +167,25 @@ A file the person picks from another location, such as iCloud Drive or Google Dr
 
 A file in the app's own storage needs none of this: open it with `Database.open`. See [Open a file the person picks on iPhone](/developers/mobile/iphone/open-a-file-the-person-picks) or [on Android](/developers/mobile/android/open-a-file-the-person-picks).
 
-| Swift | Kotlin | What it does |
-| --- | --- | --- |
-| `FileLocationAdvice` | `FileLocationAdvice` | Advice on where to keep the athlete's file. |
-| `FileLocationAdvice.recommendation` | `FileLocationAdvice.RECOMMENDATION` | Suggested wording to show next to the file picker: keep the working file on this device. |
-| `FileLocationAdvice.localFolder(fileManager:)` | `FileLocationAdvice.localFolder(context)` | A folder in the app's own storage. Files here open in place. |
-| `PickedDocument` | `PickedDocument` | A picked `.ath.sqlite` document, edited through a private working copy. |
-| `PickedDocument.open(documentURL:workingFolder:readOnly:)` | `PickedDocument.open(context, documentUri, workingFolder, readOnly)` | Copies the picked document into the working folder and opens the copy. |
-| `database` | `database` | The open working copy. Edits commit here. |
-| `documentURL` | `documentUri` | The picked document. |
-| `workingURL` | `workingFile` | The private working copy. |
-| `documentDigest` | `documentDigest` | The SHA-256 fingerprint of the document when it was copied or last saved. |
-| `savedRevision` | `savedRevision` | The database revision the document last received. |
-| `hasUnsavedEdits()` | `hasUnsavedEdits()` | True when the working copy has edits the document has not received. |
-| `save()` | `save()` | Saves the working copy back to the document, only if the document still holds what was copied. |
-| `saveCopy(to:)` | `saveCopy(target)` | Writes the edits to a new document. The picked document does not change. |
-| `state` | `state` | What the app keeps to reopen the working copy after a restart. Store it with the app's settings, never in an athlete file. |
-| `PickedDocument.State` | `PickedDocument.State` | The saved state: where the document and the working copy are, and what the document last received. |
-| `PickedDocument.resume(_:readOnly:)` | `PickedDocument.resume(context, state, readOnly)` | Reopens the working copy from a saved state, with its unsaved edits. |
-| `close(removingWorkingCopy:)` | `close(removingWorkingCopy)` | Closes the database and, by default, removes the working copy. Unsaved edits are lost, so save first. |
-| — | `close()` | Closes and removes the working copy. `use { }` calls it for you. |
-| `DocumentChangedElsewhere` | `DocumentChangedElsewhereException` | Thrown by `save()` when the document changed after it was copied. The edits stay in the working copy; save a copy instead. |
+- `FileLocationAdvice`: Advice on where to keep the athlete's file.
+- `FileLocationAdvice.recommendation` in Swift, `FileLocationAdvice.RECOMMENDATION` in Kotlin: Suggested wording to show next to the file picker: keep the working file on this device.
+- `FileLocationAdvice.localFolder(fileManager:)` in Swift, `FileLocationAdvice.localFolder(context)` in Kotlin: A folder in the app's own storage. Files here open in place.
+- `PickedDocument`: A picked `.ath.sqlite` document, edited through a private working copy.
+- `PickedDocument.open(documentURL:workingFolder:readOnly:)` in Swift, `PickedDocument.open(context, documentUri, workingFolder, readOnly)` in Kotlin: Copies the picked document into the working folder and opens the copy.
+- `database`: The open working copy. Edits commit here.
+- `documentURL` in Swift, `documentUri` in Kotlin: The picked document.
+- `workingURL` in Swift, `workingFile` in Kotlin: The private working copy.
+- `documentDigest`: The SHA-256 fingerprint of the document when it was copied or last saved.
+- `savedRevision`: The database revision the document last received.
+- `hasUnsavedEdits()`: True when the working copy has edits the document has not received.
+- `save()`: Saves the working copy back to the document, only if the document still holds what was copied.
+- `saveCopy(to:)` in Swift, `saveCopy(target)` in Kotlin: Writes the edits to a new document. The picked document does not change.
+- `state`: What the app keeps to reopen the working copy after a restart. Store it with the app's settings, never in an athlete file.
+- `PickedDocument.State`: The saved state: where the document and the working copy are, and what the document last received.
+- `PickedDocument.resume(_:readOnly:)` in Swift, `PickedDocument.resume(context, state, readOnly)` in Kotlin: Reopens the working copy from a saved state, with its unsaved edits.
+- `close(removingWorkingCopy:)` in Swift, `close(removingWorkingCopy)` in Kotlin: Closes the database and, by default, removes the working copy. Unsaved edits are lost, so save first.
+- `close()`, Kotlin only: Closes and removes the working copy. `use { }` calls it for you.
+- `DocumentChangedElsewhere` in Swift, `DocumentChangedElsewhereException` in Kotlin: Thrown by `save()` when the document changed after it was copied. The edits stay in the working copy; save a copy instead.
 
 ## App values
 
@@ -207,20 +193,18 @@ An app keeps values the format does not define in a record's extensions. Each va
 
 See [Extensions](/developers/concepts/extensions).
 
-| Swift | Kotlin | What it does |
-| --- | --- | --- |
-| `CurrentRecord.extensionValue(_:forKey:)` | `CurrentRecord.extension(key, decode)` | The app's value under a key, decoded into the app's own type, or nothing when the key is absent. |
-| — | `CurrentRecord.extension(key)` | The JSON text the app stored under a key, or `null`. |
-| `RecordRevision.extensionValue(_:forKey:)` | `RecordRevision.extension(key, decode)` | The app's value under a key on one kept revision. |
-| — | `RecordRevision.extension(key)` | The JSON text stored under a key on one kept revision. |
-| `NewRecord.setExtension(_:forKey:)` | `NewRecord.withExtension(key, json)` | Stores the app's value on a record to be written. Swift encodes a `Codable` value; Kotlin takes JSON text and returns a copy. |
-| `RecordCorrection.setExtension(_:forKey:)` | `RecordCorrection.withExtension(key, json)` | Stores the app's value on a correction. Start from the record's current extensions to keep its other keys. |
-| `RecordExtensions.value(_:forKey:in:decoder:)` | — | Decodes the value under a key from any extensions object. |
-| `RecordExtensions.setting(_:forKey:in:encoder:)` | — | Returns extensions with a value stored under a key. |
-| `extensionJson(extensions:key:)` | `extensionJson(extensions, key)` | The JSON text under a key, or nothing when the key is absent. |
-| `withExtensionJson(extensions:key:value:)` | `withExtensionJson(extensions, key, value)` | Extensions with JSON text stored under a key. Other keys keep their values and order. |
-| `JsonObject` | `JsonObject` | A JSON object as text in a `String`, such as a record's `extensions`. |
-| `JsonValue` | `JsonValue` | Any JSON value as text in a `String`. |
+- `CurrentRecord.extensionValue(_:forKey:)` in Swift, `CurrentRecord.extension(key, decode)` in Kotlin: The app's value under a key, decoded into the app's own type, or nothing when the key is absent.
+- `CurrentRecord.extension(key)`, Kotlin only: The JSON text the app stored under a key, or `null`.
+- `RecordRevision.extensionValue(_:forKey:)` in Swift, `RecordRevision.extension(key, decode)` in Kotlin: The app's value under a key on one kept revision.
+- `RecordRevision.extension(key)`, Kotlin only: The JSON text stored under a key on one kept revision.
+- `NewRecord.setExtension(_:forKey:)` in Swift, `NewRecord.withExtension(key, json)` in Kotlin: Stores the app's value on a record to be written. Swift encodes a `Codable` value; Kotlin takes JSON text and returns a copy.
+- `RecordCorrection.setExtension(_:forKey:)` in Swift, `RecordCorrection.withExtension(key, json)` in Kotlin: Stores the app's value on a correction. Start from the record's current extensions to keep its other keys.
+- `RecordExtensions.value(_:forKey:in:decoder:)`, Swift only: Decodes the value under a key from any extensions object.
+- `RecordExtensions.setting(_:forKey:in:encoder:)`, Swift only: Returns extensions with a value stored under a key.
+- `extensionJson(extensions:key:)` in Swift, `extensionJson(extensions, key)` in Kotlin: The JSON text under a key, or nothing when the key is absent.
+- `withExtensionJson(extensions:key:value:)` in Swift, `withExtensionJson(extensions, key, value)` in Kotlin: Extensions with JSON text stored under a key. Other keys keep their values and order.
+- `JsonObject`: A JSON object as text in a `String`, such as a record's `extensions`.
+- `JsonValue`: Any JSON value as text in a `String`.
 
 ## Errors
 
@@ -228,19 +212,17 @@ Every library call throws one error type: `AthleticStandardError` in Swift and `
 
 In Kotlin, each code is its own subclass, so a `catch` can name one, such as `AthleticStandardException.Stale`.
 
-| `code` | Swift | Kotlin | Meaning |
-| --- | --- | --- | --- |
-| `invalid` | `.Invalid` | `AthleticStandardException.Invalid` | A record or value breaks the format's rules. `issues` lists each one. |
-| `not_found` | `.NotFound` | `AthleticStandardException.NotFound` | No record or file with that ID or path. |
-| `stale` | `.Stale` | `AthleticStandardException.Stale` | The record changed since the revision the edit names. Nothing changed. |
-| `refused` | `.Refused` | `AthleticStandardException.Refused` | The call is not allowed here, such as a write to a file opened read-only. |
-| `migration_required` | `.MigrationRequired` | `AthleticStandardException.MigrationRequired` | The file needs a migration before it opens. `preview` says what the migration would do. |
-| `database` | `.Database` | `AthleticStandardException.Database` | SQLite reported an error. |
-| `io` | `.Io` | `AthleticStandardException.Io` | A file operation failed. |
-| `error` | `.Failed` | `AthleticStandardException.Failed` | Any other failure, with the `ath` command's message. |
-| `malformed_json` | `.MalformedJson` | `AthleticStandardException.MalformedJson` | The bytes are not JSON text the library can read. |
-| `unknown_shape` | `.UnknownShape` | `AthleticStandardException.UnknownShape` | No published shape has the name passed to `validate`. |
-| `closed` | `.Closed` | `AthleticStandardException.Closed` | A call came after the database was closed, or after a snapshot builder finished. |
+- `invalid`: `.Invalid` in Swift and `AthleticStandardException.Invalid` in Kotlin. A record or value breaks the format's rules. `issues` lists each one.
+- `not_found`: `.NotFound` in Swift and `AthleticStandardException.NotFound` in Kotlin. No record or file with that ID or path.
+- `stale`: `.Stale` in Swift and `AthleticStandardException.Stale` in Kotlin. The record changed since the revision the edit names. Nothing changed.
+- `refused`: `.Refused` in Swift and `AthleticStandardException.Refused` in Kotlin. The call is not allowed here, such as a write to a file opened read-only.
+- `migration_required`: `.MigrationRequired` in Swift and `AthleticStandardException.MigrationRequired` in Kotlin. The file needs a migration before it opens. `preview` says what the migration would do.
+- `database`: `.Database` in Swift and `AthleticStandardException.Database` in Kotlin. SQLite reported an error.
+- `io`: `.Io` in Swift and `AthleticStandardException.Io` in Kotlin. A file operation failed.
+- `error`: `.Failed` in Swift and `AthleticStandardException.Failed` in Kotlin. Any other failure, with the `ath` command's message.
+- `malformed_json`: `.MalformedJson` in Swift and `AthleticStandardException.MalformedJson` in Kotlin. The bytes are not JSON text the library can read.
+- `unknown_shape`: `.UnknownShape` in Swift and `AthleticStandardException.UnknownShape` in Kotlin. No published shape has the name passed to `validate`.
+- `closed`: `.Closed` in Swift and `AthleticStandardException.Closed` in Kotlin. A call came after the database was closed, or after a snapshot builder finished.
 
 The last three codes exist only in the phone libraries.
 

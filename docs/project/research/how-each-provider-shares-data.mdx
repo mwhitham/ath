@@ -50,10 +50,14 @@ So the record keeps Garmin's HRV under Garmin's own names, and never stores it a
 
 **Accuracy is a separate question.** A better statistic from the same sensor is still that sensor's data.
 
-| Study | What was measured | Result |
-| --- | --- | --- |
-| O'Grady and colleagues, 2024 | Apple Watch Series 9 and Ultra 2 against a Polar H10 chest strap, 39 healthy adults | HRV: the watch read 8.31 ms low on average, a mean absolute percentage error of 28.88%. Resting heart rate: an average difference of 0.08 bpm, and an error of 5.91%. |
-| Dial and colleagues, 2025 | Five devices against a chest-strap ECG, 13 healthy adults, 536 nights | HRV as RMSSD, mean absolute percentage error: Oura Gen 4 5.96%, Oura Gen 3 7.15%, WHOOP 4.0 8.17%, Garmin Fenix 6 10.52%, Polar Grit X Pro 16.32%. Resting heart rate: 1.67% to 3.00% for the four devices measured. |
+- **O'Grady and colleagues, 2024**
+  - What was measured: Apple Watch Series 9 and Ultra 2 against a Polar H10 chest strap, 39 healthy adults.
+  - Result for HRV: the watch read 8.31 ms low on average, a mean absolute percentage error of 28.88%.
+  - Result for resting heart rate: an average difference of 0.08 bpm, and an error of 5.91%.
+- **Dial and colleagues, 2025**
+  - What was measured: five devices against a chest-strap ECG, 13 healthy adults, 536 nights.
+  - Result for HRV as RMSSD, mean absolute percentage error: Oura Gen 4 5.96%, Oura Gen 3 7.15%, WHOOP 4.0 8.17%, Garmin Fenix 6 10.52%, Polar Grit X Pro 16.32%.
+  - Result for resting heart rate: 1.67% to 3.00% for the four devices measured.
 
 Mean absolute percentage error is the average size of the miss, as a share of the true value. An ECG (electrocardiogram) records the heart's electrical signal, so the chest strap's beat times serve as the reference.
 
@@ -61,46 +65,52 @@ Two devices disagree about HRV by more than the day-to-day change an athlete wan
 
 ## What each provider offered in August 2026
 
-These tables record what each path offered at the time of the first study. "Yes" means the path carried the data. They describe the providers, not what Athletic Standard reads; the reference page lists that.
+These tables record what each path offered at the time of the first study. Each row names the paths that carried one kind of data. They describe the providers, not what Athletic Standard reads; the reference page lists that.
 
 ### WHOOP
 
-| Data | Export file | API (version 2) | Open Wearables | Apple Health |
-| --- | --- | --- | --- | --- |
-| HRV as RMSSD | Yes | Yes, as `hrv_rmssd_milli` | Yes | No |
-| Resting heart rate | Yes | Yes | Yes | Yes |
-| Recovery score | Yes | Yes | Yes | No |
-| Sleep stages and efficiency | Yes | Yes, with stage totals, sleep debt, and breathing rate | Yes | Stages only |
-| Workouts | Yes | Yes, with time in heart rate zones and strain | Yes | Yes, with energy |
-| Day strain | Yes | Yes | Not in August 2026 | No |
-| Heart rate through the day | No | No, only during workouts | No | No |
-| Blood oxygen and skin temperature | Yes | Yes | Yes | Blood oxygen only |
+The paths are the export file, the API (version 2), Open Wearables, and Apple Health.
+
+| Data | Paths that carried it |
+| --- | --- |
+| HRV as RMSSD | Export file; API, as `hrv_rmssd_milli`; Open Wearables. Not Apple Health. |
+| Resting heart rate | All four paths. |
+| Recovery score | Export file, API, and Open Wearables. Not Apple Health. |
+| Sleep stages and efficiency | Export file; API, with stage totals, sleep debt, and breathing rate; Open Wearables. Apple Health had stages only. |
+| Workouts | All four paths. The API had them with time in heart rate zones and strain, and Apple Health with energy. |
+| Day strain | Export file and API. Not Open Wearables in August 2026, and not Apple Health. |
+| Heart rate through the day | None. The API had heart rate only during workouts. |
+| Blood oxygen and skin temperature | Export file, API, and Open Wearables. Apple Health had blood oxygen only. |
 
 WHOOP measures HRV during sleep, weighted toward the last stretch of deep sleep (Bellenger and colleagues, 2021). Any WHOOP member can register a developer app themselves, with no approval step (WHOOP developer platform). A developer app is an entry the provider keeps for a program, so that the program can sign in to an account.
 
 ### Oura
 
-| Data | Export file | API (version 2) | Open Wearables | Apple Health |
-| --- | --- | --- | --- | --- |
-| HRV as RMSSD | Yes, a nightly average | Yes, every 5 minutes through the night | Yes | No |
-| Resting heart rate | Yes | Yes | Yes | No |
-| Readiness score and its parts | Yes | Yes | Yes | No |
-| Sleep stages and efficiency | Yes | Yes, with time to fall asleep and breathing rate | Yes | Stages only |
-| Workouts | Yes | Yes, without heart rate | Yes | Yes |
-| Temperature change from normal | Yes | Yes | Yes | No |
-| VO2 max estimate | No | Yes | Yes | No |
+The paths are the export file, the API (version 2), Open Wearables, and Apple Health.
+
+| Data | Paths that carried it |
+| --- | --- |
+| HRV as RMSSD | Export file, as a nightly average; API, every 5 minutes through the night; Open Wearables. Not Apple Health. |
+| Resting heart rate | Export file, API, and Open Wearables. Not Apple Health. |
+| Readiness score and its parts | Export file, API, and Open Wearables. Not Apple Health. |
+| Sleep stages and efficiency | Export file; API, with time to fall asleep and breathing rate; Open Wearables. Apple Health had stages only. |
+| Workouts | All four paths. The API had them without heart rate. |
+| Temperature change from normal | Export file, API, and Open Wearables. Not Apple Health. |
+| VO2 max estimate | API and Open Wearables. Not the export file or Apple Health. |
 
 VO2 max is the most oxygen the body can use during hard exercise, in millilitres per kilogram per minute.
 
 ### Garmin
 
-| Data | Account export | API | Open Wearables | Apple Health |
-| --- | --- | --- | --- | --- |
-| Overnight HRV | In the wellness files | Yes | Yes | No |
-| Resting heart rate | In the wellness files | Yes, in daily summaries | Yes | No |
-| Sleep stages | Yes | Yes | Yes | Yes |
-| Workouts with laps | Yes, as FIT files with every reading | Yes, with the FIT file | Yes | Yes, without GPS routes |
-| Stress and Body Battery | No | Yes | Yes | No |
+The paths are the account export, the API, Open Wearables, and Apple Health.
+
+| Data | Paths that carried it |
+| --- | --- |
+| Overnight HRV | Account export, in the wellness files; API; Open Wearables. Not Apple Health. |
+| Resting heart rate | Account export, in the wellness files; API, in daily summaries; Open Wearables. Not Apple Health. |
+| Sleep stages | All four paths. |
+| Workouts with laps | All four paths. The account export had them as FIT files with every reading, the API with the FIT file, and Apple Health without GPS routes. |
+| Stress and Body Battery | API and Open Wearables. Not the account export or Apple Health. |
 
 A FIT file is the workout file most watches and bike computers record. It holds every reading the device took, second by second, with the laps and the device's settings. Body Battery is Garmin's own score for your energy reserve.
 
@@ -108,13 +118,13 @@ In August 2026, Garmin's API was open only to approved companies. Later in 2026,
 
 ### Apple Watch
 
-| Data | Health app export |
-| --- | --- |
-| HRV as SDNN, with the beat-to-beat times | Yes |
-| Resting heart rate | Yes |
-| Sleep stages | Yes |
-| Workouts with laps, routes, and running form | Yes |
-| VO2 max, heart rate recovery, and wrist temperature | Yes |
+The Health app export carried all of these:
+
+- HRV as SDNN, with the beat-to-beat times
+- Resting heart rate
+- Sleep stages
+- Workouts with laps, routes, and running form
+- VO2 max, heart rate recovery, and wrist temperature
 
 ## What live connections return
 
@@ -122,14 +132,24 @@ Athletic Standard 3.2.0 added live connections for six providers. Each athlete s
 
 A live connection stores each value under the same name that a file import uses. So one value means the same thing, whichever path brought it.
 
-| Provider | What the connection returns | How the record stores it |
-| --- | --- | --- |
-| Garmin (Personal API) | Daily summaries; sleep with naps and the sleep score; stress and Body Battery; the overnight HRV summary; activities with their FIT files | Daily totals under Garmin's names, such as `steps`, `average_stress_level`, and `body_battery_highest`. HRV under Garmin's names, such as `last_night_hrv_average`. Sleep sessions, with naps as their own sessions. The `sleep_score`. Workouts read from the FIT file, with every reading, lap, total, and zone setting. |
-| Polar (AccessLink) | Exercises with readings, zones, and routes; sleep; Nightly Recharge, Polar's overnight recovery measure; daily activity; cardio load; physical settings | Workouts with second-by-second heart rate, speed, step or pedal rate, altitude, power, temperature, and distance, plus the route. Sleep sessions with the `sleep_score` and `sleep_charge`. HRV as RMSSD and breathing rate from Nightly Recharge. The maximum heart rate setting. VO2 max. |
-| WHOOP (API version 2) | Cycles, recovery, sleep, workouts, and body measurements | The names the WHOOP export uses: `recovery`, `strain`, and `activity_strain`, plus the `sleep_performance`, `sleep_consistency`, and `sleep_efficiency` scores. HRV as RMSSD, resting heart rate, blood oxygen, and skin temperature. Sleep sessions with stages. Workouts. The maximum heart rate setting. |
-| Withings (Public API) | Body measures, daily activity, sleep, overnight HRV, and workouts | Weight, height, lean mass, body fat, blood pressure, blood oxygen, temperature, and VO2 max. Daily totals. Sleep sessions with the `sleep_score`. HRV as RMSSD from `rmssd` and as SDNN from `sdnn_1`. Workouts. |
-| Ultrahuman (Partner API) | Daily ring data | Sleep sessions. HRV as RMSSD. Heart rate and steps through the day. Skin temperature, resting heart rate, VO2 max, and temperature change from normal. The `recovery_index`, `movement_index`, and `metabolic_score` scores. |
-| Google Health (API version 4) | Daily steps and distance; resting heart rate and HRV; breathing, blood oxygen, sleep temperature, VO2 max, weight, and body fat; sleep; exercise | Daily totals. Single readings, with HRV as RMSSD or SDNN from the field that names each. Sleep sessions with stages. Workouts. |
+- **Garmin (Personal API)**
+  - What the connection returns: daily summaries; sleep with naps and the sleep score; stress and Body Battery; the overnight HRV summary; activities with their FIT files.
+  - How the record stores it: daily totals under Garmin's names, such as `steps`, `average_stress_level`, and `body_battery_highest`. HRV under Garmin's names, such as `last_night_hrv_average`. Sleep sessions, with naps as their own sessions. The `sleep_score`. Workouts read from the FIT file, with every reading, lap, total, and zone setting.
+- **Polar (AccessLink)**
+  - What the connection returns: exercises with readings, zones, and routes; sleep; Nightly Recharge, Polar's overnight recovery measure; daily activity; cardio load; physical settings.
+  - How the record stores it: workouts with second-by-second heart rate, speed, step or pedal rate, altitude, power, temperature, and distance, plus the route. Sleep sessions with the `sleep_score` and `sleep_charge`. HRV as RMSSD and breathing rate from Nightly Recharge. The maximum heart rate setting. VO2 max.
+- **WHOOP (API version 2)**
+  - What the connection returns: cycles, recovery, sleep, workouts, and body measurements.
+  - How the record stores it: the names the WHOOP export uses, `recovery`, `strain`, and `activity_strain`, plus the `sleep_performance`, `sleep_consistency`, and `sleep_efficiency` scores. HRV as RMSSD, resting heart rate, blood oxygen, and skin temperature. Sleep sessions with stages. Workouts. The maximum heart rate setting.
+- **Withings (Public API)**
+  - What the connection returns: body measures, daily activity, sleep, overnight HRV, and workouts.
+  - How the record stores it: weight, height, lean mass, body fat, blood pressure, blood oxygen, temperature, and VO2 max. Daily totals. Sleep sessions with the `sleep_score`. HRV as RMSSD from `rmssd` and as SDNN from `sdnn_1`. Workouts.
+- **Ultrahuman (Partner API)**
+  - What the connection returns: daily ring data.
+  - How the record stores it: sleep sessions. HRV as RMSSD. Heart rate and steps through the day. Skin temperature, resting heart rate, VO2 max, and temperature change from normal. The `recovery_index`, `movement_index`, and `metabolic_score` scores.
+- **Google Health (API version 4)**
+  - What the connection returns: daily steps and distance; resting heart rate and HRV; breathing, blood oxygen, sleep temperature, VO2 max, weight, and body fat; sleep; exercise.
+  - How the record stores it: daily totals. Single readings, with HRV as RMSSD or SDNN from the field that names each. Sleep sessions with stages. Workouts.
 
 A value a person typed into the provider's app, such as a weight, goes under the record's manual source, not under the device. A maximum heart rate setting becomes an intensity reference, a value that training is measured against.
 
@@ -137,14 +157,24 @@ Polar's aerobic and anaerobic threshold settings name no sport. The record keeps
 
 ### What only one path gives
 
-| Provider | Only the live connection | Only the export file |
-| --- | --- | --- |
-| Garmin | Each day's summary, sleep score, naps, stress, Body Battery, and overnight HRV, with no account export to request | Years of activities in one download. The `ath` command reads only the activity files from it. |
-| Polar | Nightly Recharge, cardio load, sleep charge, and the physical settings | History older than the API keeps, which is 30 days of exercises and 28 days of sleep. Athletic Standard has no reader for Polar's own export. |
-| WHOOP | Each cycle's start and end with WHOOP's own time offset; time in heart rate zones; how often sleep was disturbed | Journal answers, which the API does not serve |
-| Withings | Overnight HRV readings | Nothing: Athletic Standard has no Withings export reader |
-| Ultrahuman | Everything | Nothing: Athletic Standard has no Ultrahuman export reader |
-| Google Health | Everything | Nothing: the Fitbit Web API it replaced is shut |
+- **Garmin**
+  - Only the live connection: each day's summary, sleep score, naps, stress, Body Battery, and overnight HRV, with no account export to request.
+  - Only the export file: years of activities in one download. The `ath` command reads only the activity files from it.
+- **Polar**
+  - Only the live connection: Nightly Recharge, cardio load, sleep charge, and the physical settings.
+  - Only the export file: history older than the API keeps, which is 30 days of exercises and 28 days of sleep. Athletic Standard has no reader for Polar's own export.
+- **WHOOP**
+  - Only the live connection: each cycle's start and end with WHOOP's own time offset; time in heart rate zones; how often sleep was disturbed.
+  - Only the export file: journal answers, which the API does not serve.
+- **Withings**
+  - Only the live connection: overnight HRV readings.
+  - Only the export file: nothing. Athletic Standard has no Withings export reader.
+- **Ultrahuman**
+  - Only the live connection: everything.
+  - Only the export file: nothing. Athletic Standard has no Ultrahuman export reader.
+- **Google Health**
+  - Only the live connection: everything.
+  - Only the export file: nothing. The Fitbit Web API it replaced is shut.
 
 **Routes.** A Garmin activity's route arrives inside its FIT file. A Polar exercise's route is requested with the exercise. WHOOP, Withings, Ultrahuman, and Google Health give no workout routes through their APIs.
 
@@ -158,14 +188,12 @@ Open Wearables remains the source of many field tables and bug-fix rules that th
 
 Some providers give Athletic Standard no live connection, for these reasons:
 
-| Provider | Reason |
-| --- | --- |
-| Strava | Its API agreement, in effect from 1 June 2026, restricts the use of API data with AI. This project reads it as banning that use even with the athlete's consent, and as banning aggregators. |
-| Oura | Its API and MCP Agreement, in effect from 8 June 2026, lets a large language model, the kind of AI model behind chat assistants, reach Oura data only through Oura's own MCP server, not its API. It says a user's consent does not lift the uses it bans. |
-| Suunto | It gives API access only to approved companies. |
-| COROS | No API for individuals was found. |
-| Apple Health, Health Connect, and Samsung Health | The data lives only on the phone. There is no cloud API. |
-| Fitbit Web API | Google turned it off on 2 November 2026. The Google Health API replaces it. |
+- **Strava**: its API agreement, in effect from 1 June 2026, restricts the use of API data with AI. This project reads it as banning that use even with the athlete's consent, and as banning aggregators.
+- **Oura**: its API and MCP Agreement, in effect from 8 June 2026, lets a large language model, the kind of AI model behind chat assistants, reach Oura data only through Oura's own MCP server, not its API. It says a user's consent does not lift the uses it bans.
+- **Suunto**: it gives API access only to approved companies.
+- **COROS**: no API for individuals was found.
+- **Apple Health, Health Connect, and Samsung Health**: the data lives only on the phone. There is no cloud API.
+- **Fitbit Web API**: Google turned it off on 2 November 2026. The Google Health API replaces it.
 
 MCP, the Model Context Protocol, is a standard way for AI tools to reach data. Strava, Oura, Suunto, and COROS still let athletes download their own data. The `ath` command reads those export files, or FIT files from the device, on the athlete's computer.
 

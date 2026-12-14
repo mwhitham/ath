@@ -330,8 +330,8 @@ fn gap_7_the_documents_describe_the_categories() {
         let converted = athleticstandard::access::legacy_permission(name).unwrap();
         let row = upgrade
             .lines()
-            .find(|line| line.starts_with(&format!("| `{name}`")))
-            .unwrap_or_else(|| panic!("docs/developers/host/upgrade-a-host.mdx has no conversion row for {name}"));
+            .find(|line| line.starts_with(&format!("- `{name}` becomes ")))
+            .unwrap_or_else(|| panic!("docs/developers/host/upgrade-a-host.mdx has no conversion item for {name}"));
         for permission in converted {
             assert!(row.contains(&format!("`{}`", permission.category)), "{name}: {row}");
         }

@@ -111,12 +111,10 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 ### What the pull request must include
 
-| Evidence | What is required |
-| --- | --- |
-| Tests | `cargo test` passes, including `tests/skill_examples.rs`. |
-| Agent behaviour | At least six cases, each in a fresh agent session: a full plan, an adaptation, an analysis, a review, a request outside the skill's scope, and a referral for safety. Record the commands the agent ran, the records it proposed, and the claims it made, as the [2.1.2 agent evaluation](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/appendix/agent-evaluation.md) does. |
-| Expert review | A review by at least one independent, qualified coach in the sport, with their findings and how each was resolved. An AI review does not count. |
-| Decisions | A D-number in the current version's `decisions.md` for any new extension or rule. |
+- **Tests**: `cargo test` passes, including `tests/skill_examples.rs`.
+- **Agent behaviour**: at least six cases, each in a fresh agent session. The cases are a full plan, an adaptation, an analysis, a review, a request outside the skill's scope, and a referral for safety. Record the commands the agent ran, the records it proposed, and the claims it made, as the [2.1.2 agent evaluation](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/appendix/agent-evaluation.md) does.
+- **Expert review**: a review by at least one independent, qualified coach in the sport, with their findings and how each was resolved. An AI review does not count.
+- **Decisions**: a D-number in the current version's `decisions.md` for any new extension or rule.
 
 Test installs on your own computer, with the `skills` tool's reporting turned off: `DISABLE_TELEMETRY=1 DO_NOT_TRACK=1`. Never publish the skill or list it on skills.sh from a pull request (D248). The maintainer does that by hand.
 

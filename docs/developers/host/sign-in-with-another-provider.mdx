@@ -75,13 +75,11 @@ If you change provider or issuer later, everyone arrives as a new person. The ho
     }
     ```
 
-    | Field | Required | What it means |
-    | --- | --- | --- |
-    | `issuer` | Yes | The provider's issuer, exactly as in the `iss` of its tokens. |
-    | `audience` | Yes | The value `aud` must contain. Use your `public_url`. |
-    | `jwks_uri` | No | Where to read the provider's public keys. Without it, the host reads the address from `<issuer>/.well-known/openid-configuration`. |
-    | `allowed_clients` | No, default empty | The client IDs of the apps the host accepts. When the list is empty, the host accepts any app your provider issued a token to. |
-    | `service_clients` | No, default empty | The client IDs of services, such as a sync service. See [Invite people and apps](/developers/host/invite-people-and-apps). |
+    - `issuer` (required): the provider's issuer, exactly as in the `iss` of its tokens.
+    - `audience` (required): the value `aud` must contain. Use your `public_url`.
+    - `jwks_uri` (optional): where to read the provider's public keys. Without it, the host reads the address from `<issuer>/.well-known/openid-configuration`.
+    - `allowed_clients` (optional, empty by default): the client IDs of the apps the host accepts. When the list is empty, the host accepts any app your provider issued a token to.
+    - `service_clients` (optional, empty by default): the client IDs of services, such as a sync service. See [Invite people and apps](/developers/host/invite-people-and-apps).
 
     Restart the host so it reads the new settings.
   </Step>

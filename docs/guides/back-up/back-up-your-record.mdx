@@ -52,13 +52,11 @@ Making a backup changes nothing in your record, and it takes about a minute. Kee
 
 ### What the backup holds
 
-| File or folder | What it holds |
-| --- | --- |
-| `athlete.ath.json` | Every record, with its earlier versions and the records you deleted. |
-| `series/` | Readings that arrive many times a minute, such as heart rate from a watch. |
-| `recordings/` | Device recordings, such as the power readings from a ride. |
-| `attachments/` | Photos and PDF files attached to your reports. |
-| `export-manifest.json` | A list of every file with a fingerprint, so `ath` can tell if a file changed later. |
+- `athlete.ath.json`: every record, with its earlier versions and the records you deleted.
+- `series/`: readings that arrive many times a minute, such as heart rate from a watch.
+- `recordings/`: device recordings, such as the power readings from a ride.
+- `attachments/`: photos and PDF files attached to your reports.
+- `export-manifest.json`: a list of every file with a fingerprint, so `ath` can tell if a file changed later.
 
 A folder appears only when your record has something to put in it. A record you erased stays erased: the backup keeps only a note that it was erased, not its data.
 

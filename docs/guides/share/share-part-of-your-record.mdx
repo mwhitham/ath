@@ -36,15 +36,16 @@ You list what to share in an access file. It names data categories, the kinds of
 
     Each part means this:
 
-    | Field | What it means | In the example |
-    | --- | --- | --- |
-    | `recipient_kind` | Who the copy is for: `person`, `app`, or `service`. Use `person` for one named person, such as a coach. | `person` |
-    | `permissions` | The list of categories to share. Anything not on the list stays out. | Six categories |
-    | `category` | One data category. [Data categories](/reference/format/data-categories/index) lists every one. | `daily_sleep` |
-    | `detail` | How much of the category: `status`, `summary`, or `detail`. Some categories have only one or two of these. | `summary` |
-    | `operations` | What the person may do. For a shared copy, only `read` matters. | `["read"]` |
-    | `window_start` and `window_end` | Optional. The first and last day of data to include. Leave them out to include every day. | Daily heart readings start on 1 June 2026 |
-    | `ends_at` | Optional, for the whole file or one category. A time such as `2027-03-31T00:00:00.000Z`, after which `ath export` leaves that data out of any copy you make. | Not used |
+    | Field | What it means |
+    | --- | --- |
+    | `recipient_kind` | Who the copy is for: `person`, `app`, or `service`. Use `person` for one named person, such as a coach. In the example: `person`. |
+    | `permissions` | The list of categories to share. Anything not on the list stays out. In the example: six categories. |
+    | `category` | One data category. [Data categories](/reference/format/data-categories/index) lists every one. In the example: `daily_sleep`. |
+    | `detail` | How much of the category: `status`, `summary`, or `detail`. Some categories have only one or two of these. In the example: `summary`. |
+    | `operations` | What the person may do. For a shared copy, only `read` matters. In the example: `["read"]`. |
+    | `window_start` | Optional. The first day of data to include. In the example, daily heart readings start on 1 June 2026. |
+    | `window_end` | Optional. The last day of data to include. Leave out both `window_start` and `window_end` to include every day. |
+    | `ends_at` | Optional, for the whole file or one category: a time such as `2027-03-31T00:00:00.000Z`, after which `ath export` leaves that data out of any copy you make. The example does not use it. |
 
     Some categories are private, such as `personal_notes` and `menstrual_cycle`. `ath export` shares a private category only with a `person`, and only when that category has its own `ends_at`.
   </Step>

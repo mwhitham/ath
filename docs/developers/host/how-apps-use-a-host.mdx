@@ -53,13 +53,11 @@ Every request except three needs an access token in the `Authorization: Bearer <
 
 The token names a person and the app it was issued to. [`GET /v1/me`](/api-reference/discovery/get-me) returns both, and the records the person owns. The host gives each caller one role for each record:
 
-| Role | Who | What they get |
-| --- | --- | --- |
-| Owner | The athlete, through a main app | The whole record. The first app the athlete uses with a record, usually the app that creates it, becomes its first main app. |
-| App | The athlete, through any other app | Only the data categories the athlete approved for that app. |
-| Coach | A person with a grant, through the app the grant names | Only the categories in the grant. |
-| Service | A program the host lists as a service, such as a sync service | Adds measured data in its categories, and reads nothing but data freshness. |
-| Guardian | A parent or guardian of a young athlete | Decides who may see the record. Reads none of it. |
+- **Owner**: the athlete, through a main app. The owner gets the whole record. The first app the athlete uses with a record, usually the app that creates it, becomes its first main app.
+- **App**: the athlete, through any other app. The app gets only the data categories the athlete approved for it.
+- **Coach**: a person with a grant, through the app the grant names. The coach gets only the categories in the grant.
+- **Service**: a program the host lists as a service, such as a sync service. It adds measured data in its categories, and reads nothing but data freshness.
+- **Guardian**: a parent or guardian of a young athlete. The guardian decides who may see the record, and reads none of it.
 
 A data category is a group of data, such as `daily_sleep` or `location`. [Data categories](/reference/format/data-categories) lists all 43.
 
@@ -96,21 +94,19 @@ Every error answer is JSON with a code that keeps its meaning within API version
 { "error": { "code": "not_found", "message": "There is no such resource, or it is not shared with you" } }
 ```
 
-| Status | Code | What it means |
-| --- | --- | --- |
-| 400 | `invalid` | The request is malformed, a field is unknown, a required key is missing, or the record data fails its checks. A known route with the wrong method gets status 405 with this code. |
-| 401 | `sign_in_required` | No token, or the host refused it, for example because it expired. The answer names the sign-in metadata in a `WWW-Authenticate` header. |
-| 403 | `permission_denied` | The caller has a role in the record, but this route or category is not theirs. |
-| 403 | `app_disconnected` | The athlete disconnected this app from the record. |
-| 403 | `app_limited` | This app reads only what the athlete approved, so it cannot use a route that needs the whole record. |
-| 403 | `guardian_control` | A guardian decides who may see this record until the day the message names. |
-| 404 | `not_found` | No such record or route, or the caller has no role in it. |
-| 409 | `stale` | An expected revision is out of date, or access changed while a write waited. |
-| 409 | `request_conflict` | The `Idempotency-Key` was used before for a different request. |
-| 409 | `host_moving` | The record is moving to another host and takes no writes. |
-| 413 | `limit_reached` | The request is larger than the host allows. |
-| 422 | `refused` | The checks refused the change, such as a restricted category that was not confirmed. |
-| 500 | `internal` | The host could not finish. The details go to the host's log, never to the answer. |
+- `invalid` (400): the request is malformed, a field is unknown, a required key is missing, or the record data fails its checks. A known route with the wrong method gets status 405 with this code.
+- `sign_in_required` (401): no token, or the host refused it, for example because it expired. The answer names the sign-in metadata in a `WWW-Authenticate` header.
+- `permission_denied` (403): the caller has a role in the record, but this route or category is not theirs.
+- `app_disconnected` (403): the athlete disconnected this app from the record.
+- `app_limited` (403): this app reads only what the athlete approved, so it cannot use a route that needs the whole record.
+- `guardian_control` (403): a guardian decides who may see this record until the day the message names.
+- `not_found` (404): no such record or route, or the caller has no role in it.
+- `stale` (409): an expected revision is out of date, or access changed while a write waited.
+- `request_conflict` (409): the `Idempotency-Key` was used before for a different request.
+- `host_moving` (409): the record is moving to another host and takes no writes.
+- `limit_reached` (413): the request is larger than the host allows.
+- `refused` (422): the checks refused the change, such as a restricted category that was not confirmed.
+- `internal` (500): the host could not finish. The details go to the host's log, never to the answer.
 
 The JavaScript client rejects with a `HostError` that carries `status`, `code`, and, for a write, `idempotencyKey`. It adds two codes of its own: `unreachable`, when no answer arrived, and `unexpected_response`, when the answer was not one the host API sends. [Handle errors](/developers/javascript/handle-errors) shows the pattern:
 

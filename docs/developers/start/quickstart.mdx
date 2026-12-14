@@ -162,10 +162,14 @@ crossfit workout at 2026-08-10T17:25:00.000Z: 23 minutes
 
 The two numbers come from two different records, written by two different sources. Each record holds one fact, and neither is worked out from the other:
 
-| What a workout card shows | Record | Fields behind it | Where it came from |
-| --- | --- | --- | --- |
-| 23 minutes | `workout_session` `01890f3e-e7d3-7cc0-88c8-00000000000a` | `end_at` minus `start_at`: 17:48 minus 17:25 UTC | A WHOOP 4.0 band, through a WHOOP export file. Its source record, `01890f3e-e7d3-7cc0-88c8-000000000003`, has `data_route` `whoop_csv`. |
-| Fran 5:00, Rx | `benchmark_result` `01890f3e-e7d3-7cc0-88c8-00000000000b` | `score.duration_s` is `300`, and `scaling` is `rx` | Typed in by hand. Its source record, `01890f3e-e7d3-7cc0-88c8-000000000004`, has `source_type` `manual`. The result's `field_basis.value` is `entered_by_hand`. |
+- **23 minutes**
+  - Record: the `workout_session` `01890f3e-e7d3-7cc0-88c8-00000000000a`.
+  - Fields behind it: `end_at` minus `start_at`, 17:48 minus 17:25 UTC.
+  - Where it came from: a WHOOP 4.0 band, through a WHOOP export file. Its source record, `01890f3e-e7d3-7cc0-88c8-000000000003`, has `data_route` `whoop_csv`.
+- **Fran 5:00, Rx**
+  - Record: the `benchmark_result` `01890f3e-e7d3-7cc0-88c8-00000000000b`.
+  - Fields behind it: `score.duration_s` is `300`, and `scaling` is `rx`.
+  - Where it came from: typed in by hand. Its source record, `01890f3e-e7d3-7cc0-88c8-000000000004`, has `source_type` `manual`. The result's `field_basis.value` is `entered_by_hand`.
 
 The workout covers the whole session the band recorded. The result covers only the Fran inside it.
 

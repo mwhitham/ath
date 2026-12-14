@@ -12,10 +12,8 @@ The example server is in `examples/host-mcp/` in the [Athletic Standard reposito
 
 The server offers two tools:
 
-| Tool | Input | What it does |
-| --- | --- | --- |
-| `list_workout_summaries` | `athlete_id`, optional `limit` | Lists the athlete's workouts, newest first: record ID, revision, start, end, and activity type. |
-| `add_coaching_note` | `athlete_id`, `note`, optional `title` | Adds a coaching note. The host writes the signed-in coach as its author. |
+- `list_workout_summaries` takes `athlete_id` and an optional `limit`. It lists the athlete's workouts, newest first: record ID, revision, start, end, and activity type.
+- `add_coaching_note` takes `athlete_id`, `note`, and an optional `title`. It adds a coaching note. The host writes the signed-in coach as its author.
 
 Each tool calls the host with the coach's access token, through the npm host client. The host checks the token and the coach's grant on every request. The server never holds a database password, so it can do only what the grant allows.
 

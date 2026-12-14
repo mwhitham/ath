@@ -12,41 +12,43 @@ Paths are from the top folder of the [repository](https://github.com/mwhitham/at
 
 ## The parts
 
-| Part | Folder | What it is |
-| --- | --- | --- |
-| The core | `core/` (`athleticstandard-core`) | Record shapes and checks, the arithmetic, and the calculations. It has no file, database, or network access, so it runs everywhere (D312). |
-| The library and `ath` | `src/` (`athleticstandard`) | The SQLite store, imports, packages, and the `ath` command. |
-| The WebAssembly build | `wasm/` (`athleticstandard-wasm`) | The core, built to run in a web browser or other JavaScript engine. It has no logic of its own. |
-| Provider connections | `connect/` (`athleticstandard-connect`) | The provider table, sign-in, token and HTTP rules, pacing, and data windows for live connections (D357). It holds no file or database code. |
-| The host | `host/` (`athleticstandard-host`) | `ath-host`, an optional server that keeps many athletes' records, so coaches and apps can reach the parts each athlete allows. |
-| The phone libraries | `mobile/` (`athleticstandard-mobile`) | The Swift package and the Android library, made with UniFFI, a tool that writes the Swift and Kotlin code that calls Rust code. |
-| The npm package | `packages/npm/` | The launcher that runs `ath`, the JavaScript client, and the loader for the WebAssembly core. It holds no second copy of the logic. |
+Each folder below holds one part. The crate name follows the part's name.
+
+| Folder | What it holds |
+| --- | --- |
+| `core/` | **The core**, crate `athleticstandard-core`: record shapes and checks, the arithmetic, and the calculations. It has no file, database, or network access, so it runs everywhere (D312). |
+| `src/` | **The library and `ath`**, crate `athleticstandard`: the SQLite store, imports, packages, and the `ath` command. |
+| `wasm/` | **The WebAssembly build**, crate `athleticstandard-wasm`: the core, built to run in a web browser or other JavaScript engine. It has no logic of its own. |
+| `connect/` | **Provider connections**, crate `athleticstandard-connect`: the provider table, sign-in, token and HTTP rules, pacing, and data windows for live connections (D357). It holds no file or database code. |
+| `host/` | **The host**, crate `athleticstandard-host`: `ath-host`, an optional server that keeps many athletes' records, so coaches and apps can reach the parts each athlete allows. |
+| `mobile/` | **The phone libraries**, crate `athleticstandard-mobile`: the Swift package and the Android library, made with UniFFI. UniFFI is a tool that writes the Swift and Kotlin code that calls Rust code. |
+| `packages/npm/` | **The npm package**: the launcher that runs `ath`, the JavaScript client, and the loader for the WebAssembly core. It holds no second copy of the logic. |
 
 ## Who owns each job
 
-| Job | Owner |
-| --- | --- |
-| Record shapes, checks, and JSON Schema | `core/src/model/` |
-| The typed rows of a record, and the statements that save them | `core/src/save.rs` |
-| Threshold and maximum heart rate arithmetic | `core/src/thresholds.rs` |
-| One JSON request in, one answer out, for every caller of the core | `core/src/engine.rs` |
-| Calculation settings, methods, range arithmetic, receipts, and the reader for supplied records | `core/src/calculate/` |
-| Calendar days, time zones, and range bounds | `core/src/calendar.rs` |
-| Data categories and the one filter that decides what a coach, app, or service sees | `core/src/access/` |
-| The shipped skills, built into every platform | `core/src/assets.rs` |
-| Private files, staging, safe writes, and attachment files | `src/files/` |
-| SQLite connections, writes, reads, migrations, backup, check, repair, and stats | `src/store/` |
-| Provider imports: detection, readers, matching, staging, preview, and write | `src/import/` |
-| Complete JSON packages, conflicts, attachments, and erasure | `src/package/` |
-| The SQLite reader for calculations, and the `ath apply` and `ath calculate` entry points | `src/calculate/` |
-| Series and record views | `src/view/` |
-| Prediction evidence, grading, and backtests | `src/prediction/` |
-| Planning for `ath log` | `src/log.rs` |
-| The password store, model gateways (services that pass a request to an AI model), updates, and a local copy of a hosted record | `src/runtime/` |
-| The protocol operations that the npm client and the phone libraries call | `src/protocol/` |
-| Installed skill copies and shipped mapping files | `src/assets/` |
-| Limits on input that cannot be trusted | `src/input_policy.rs` |
-| Arguments, help, prompts, and output | `src/cli/` |
+Each folder or file below owns one job.
+
+- `core/src/model/`: record shapes, checks, and JSON Schema.
+- `core/src/save.rs`: the typed rows of a record, and the statements that save them.
+- `core/src/thresholds.rs`: threshold and maximum heart rate arithmetic.
+- `core/src/engine.rs`: one JSON request in, one answer out, for every caller of the core.
+- `core/src/calculate/`: calculation settings, methods, range arithmetic, receipts, and the reader for supplied records.
+- `core/src/calendar.rs`: calendar days, time zones, and range bounds.
+- `core/src/access/`: data categories, and the one filter that decides what a coach, app, or service sees.
+- `core/src/assets.rs`: the shipped skills, built into every platform.
+- `src/files/`: private files, staging, safe writes, and attachment files.
+- `src/store/`: SQLite connections, writes, reads, migrations, backup, check, repair, and stats.
+- `src/import/`: provider imports, with detection, readers, matching, staging, preview, and write.
+- `src/package/`: complete JSON packages, conflicts, attachments, and erasure.
+- `src/calculate/`: the SQLite reader for calculations, and the `ath apply` and `ath calculate` entry points.
+- `src/view/`: series and record views.
+- `src/prediction/`: prediction evidence, grading, and backtests.
+- `src/log.rs`: planning for `ath log`.
+- `src/runtime/`: the password store, model gateways (services that pass a request to an AI model), updates, and a local copy of a hosted record.
+- `src/protocol/`: the protocol operations that the npm client and the phone libraries call.
+- `src/assets/`: installed skill copies and shipped mapping files.
+- `src/input_policy.rs`: limits on input that cannot be trusted.
+- `src/cli/`: arguments, help, prompts, and output.
 
 To add something, start here:
 
@@ -100,15 +102,23 @@ Packages work the same way. `src/package/` exports one consistent snapshot to a 
 
 ## Contracts outside the code
 
-Some files are promises to people outside the code. Tests keep each one true:
+Some files are promises to people outside the code. Tests keep each one true. For each group of files, the list says what it promises, and what keeps the promise true.
 
-| Files | What they promise | What keeps them true |
-| --- | --- | --- |
-| `spec/sql/migrations/*.sql` | The steps that build and upgrade a database. `ath` runs them unchanged. | Published files never change. A new step adds a file. |
-| `spec/sql/contract.json` | What a direct SQL client may rely on. See [Database tables](/reference/format/database-tables). | Tests compare it with new and upgraded databases. |
-| `schema/<version>/` | The published JSON Schema files. See [JSON Schema files](/reference/format/json-schema). | Generated from `core/src/model/`. Earlier versions never change. |
-| `skills/` and `mappings/` | The shipped skills and mapping files. | Built into the program. `tests/skill_examples.rs` runs every worked example. |
-| `tests/vectors/` and `tests/golden/` | The recorded behaviour of version 2.1.0, which the Rust code is compared with. | `tools/reference/` holds the programs that recorded them. |
+- `spec/sql/migrations/*.sql`
+  - Promise: the steps that build and upgrade a database. `ath` runs them unchanged.
+  - Kept true by: published files never change. A new step adds a file.
+- `spec/sql/contract.json`
+  - Promise: what a direct SQL client may rely on. See [Database tables](/reference/format/database-tables).
+  - Kept true by: tests that compare it with new and upgraded databases.
+- `schema/<version>/`
+  - Promise: the published JSON Schema files. See [JSON Schema files](/reference/format/json-schema).
+  - Kept true by: generating them from `core/src/model/`. Earlier versions never change.
+- `skills/` and `mappings/`
+  - Promise: the shipped skills and mapping files.
+  - Kept true by: building them into the program. `tests/skill_examples.rs` runs every worked example.
+- `tests/vectors/` and `tests/golden/`
+  - Promise: the recorded behaviour of version 2.1.0, which the Rust code is compared with.
+  - Kept true by: the programs in `tools/reference/` that recorded them.
 
 `tests/generated.rs` is the one place that writes generated files. `ATH_WRITE_GENERATED=1 cargo test --test generated` writes them, and the same command without the setting fails when a committed copy is behind.
 

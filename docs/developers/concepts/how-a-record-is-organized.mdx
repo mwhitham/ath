@@ -53,12 +53,10 @@ All times are in Coordinated Universal Time (UTC), written with milliseconds, su
 
 Every record type belongs to one of four classes. The class says who can stand behind the record.
 
-| Class | What it is | Example in the demo |
-| --- | --- | --- |
-| Measured data | A device or a provider's service measured it. It must name its source. | The `workout_session` above, and a `point_measurement` of `hrv_rmssd`, 64 ms, from the same band |
-| Athlete reports | The athlete said it. It can never name a source. | A `nutrition_entry`: "Chicken, rice, and vegetables" |
-| Authored work | Someone wrote it, such as a plan, a goal, or a saved calculation. It names its author and the exact records it used. | A `goal`, "Fran under 4:30", written by an agent |
-| Reference records | It describes the athlete, or where measured data came from. | The `athlete_profile`, and two `source` records |
+- **Measured data**: a device or a provider's service measured it. It must name its source. In the demo: the `workout_session` above, and a `point_measurement` of `hrv_rmssd`, 64 ms, from the same band.
+- **Athlete reports**: the athlete said it. It can never name a source. In the demo: a `nutrition_entry`, "Chicken, rice, and vegetables".
+- **Authored work**: someone wrote it, such as a plan, a goal, or a saved calculation. It names its author and the exact records it used. In the demo: a `goal`, "Fran under 4:30", written by an agent.
+- **Reference records**: it describes the athlete, or where measured data came from. In the demo: the `athlete_profile`, and two `source` records.
 
 Keeping the first two apart is the two-tier wall. A measured record needs a source, and an athlete report cannot have one. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains it.
 

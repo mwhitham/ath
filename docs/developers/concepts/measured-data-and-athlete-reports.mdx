@@ -12,10 +12,8 @@ Your app cannot break this rule by accident. The library refuses the record, and
 
 ## Which records sit on each side
 
-| Side | Record types | The rule |
-| --- | --- | --- |
-| Measured data | `point_measurement`, `measurement_sample`, `sleep_session`, `workout_session`, `benchmark_result`, `provider_summary`, `provider_score`, `device_recording` | `data.source_id` is required. It names a `source` record. |
-| Athlete reports | `athlete_report`, `nutrition_entry`, `attachment` | None of the three has a `source_id` field. None can hold `source_id` in its extensions, at any depth. |
+- **Measured data**: `point_measurement`, `measurement_sample`, `sleep_session`, `workout_session`, `benchmark_result`, `provider_summary`, `provider_score`, and `device_recording`. In these, `data.source_id` is required. It names a `source` record.
+- **Athlete reports**: `athlete_report`, `nutrition_entry`, and `attachment`. None of the three has a `source_id` field. None can hold `source_id` in its extensions, at any depth.
 
 Two other classes sit outside the wall. Authored work, such as a plan or a prediction, names its author and the exact records it used. Reference records describe the athlete or a source.
 

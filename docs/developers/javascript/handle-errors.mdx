@@ -14,17 +14,17 @@ It takes about 10 minutes. The script corrects one record in your copy of the de
 
 ## The kinds of error
 
-| Kind | How to recognize it | What it means | What to do |
-| --- | --- | --- | --- |
-| Input check | `error.name === "ZodError"` | The input failed a check. `error.issues` lists each problem with its `path` and `message`. | Fix the input. Nothing was written. |
-| Upgrade needed | `error instanceof MigrationRequiredError` | The record was made by an older version. `error.preview` holds the upgrade plan. | Upgrade the record, as shown below. |
-| Package not readable | `error instanceof PackageRepresentationError` | A package holds fields or records this version cannot import. `error.unknown_fields` and `error.unrepresentable_records` list them. | Import with the version that wrote the package, or a newer one. Nothing was imported. |
-| Changed meanwhile | `error.code === "ATH_STALE"` | The record, a package, or an export changed after you read or previewed it. | Read or preview again, then retry. |
-| Refused | `error.code === "ATH_REFUSED"` | The library will not do this, such as replace a record file or open a file in an unsafe folder. | Read the message. Retrying the same call fails the same way. |
-| Not found | `error.code === "ATH_NOT_FOUND"` | A path does not exist, such as a provider export. | Check the path. |
-| File system | `error.code === "ATH_IO"` | The operating system could not read or write a file, such as a record file that is not there. | Check the path and its permissions. |
-| Database | `error.code === "ATH_DATABASE"` | SQLite refused the change, such as a `source_id` that names no record. | Check the IDs the record points to. |
-| Other | `error.code === "ATH_ERROR"` | The `ath` program failed for another reason, such as a record ID that does not exist or a calculation option that is missing. | Read the message. |
+Each kind below gives the test that recognizes it, what it means, and what to do.
+
+- **Input check** (`error.name === "ZodError"`): the input failed a check. `error.issues` lists each problem with its `path` and `message`. Fix the input. Nothing was written.
+- **Upgrade needed** (`error instanceof MigrationRequiredError`): the record was made by an older version. `error.preview` holds the upgrade plan. Upgrade the record, as shown below.
+- **Package not readable** (`error instanceof PackageRepresentationError`): a package holds fields or records this version cannot import. `error.unknown_fields` and `error.unrepresentable_records` list them. Import with the version that wrote the package, or a newer one. Nothing was imported.
+- **Changed meanwhile** (`error.code === "ATH_STALE"`): the record, a package, or an export changed after you read or previewed it. Read or preview again, then retry.
+- **Refused** (`error.code === "ATH_REFUSED"`): the library will not do this, such as replace a record file or open a file in an unsafe folder. Read the message. Retrying the same call fails the same way.
+- **Not found** (`error.code === "ATH_NOT_FOUND"`): a path does not exist, such as a provider export. Check the path.
+- **File system** (`error.code === "ATH_IO"`): the operating system could not read or write a file, such as a record file that is not there. Check the path and its permissions.
+- **Database** (`error.code === "ATH_DATABASE"`): SQLite refused the change, such as a `source_id` that names no record. Check the IDs the record points to.
+- **Other** (`error.code === "ATH_ERROR"`): the `ath` program failed for another reason, such as a record ID that does not exist or a calculation option that is missing. Read the message.
 
 `MigrationRequiredError` and `PackageRepresentationError` are exported from `athleticstandard/database`. Check a `ZodError` by its `name`, so your code does not need its own copy of Zod.
 

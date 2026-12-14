@@ -97,14 +97,14 @@ The two `chmod` lines make the folder and file private to you, so the package do
 
 Every record has the same outer fields: `record_id`, `record_type`, `created_at`, `current_revision`, `is_deleted`, and `data`. The fields inside `data` depend on the record type. [Record types](/reference/format/record-types/index) lists them all.
 
-| Function | Returns | Leaves out |
-| --- | --- | --- |
-| `listRecords` | Records of any type, or of one `record_type`, oldest first | Deleted records, unless you pass `include_deleted: true` |
-| `queryMeasurements` | Point measurements, such as resting heart rate, sorted by `recorded_at` | Deleted records, and readings typed in by hand, unless you pass `include_manual: true` |
-| `querySeries` | Measurement samples of one quantity, such as heart rate during a workout | The same as `queryMeasurements` |
-| `querySessions` | Sleep and workout sessions, sorted by start time | The same as `queryMeasurements` |
-| `readRecord` | One record, or `null` when no record has the ID | Nothing. A deleted record comes back with `is_deleted: true` |
-| `readRecordRevisions` | Every saved version of one record, oldest first | Nothing |
+| Function | What it returns, and what it leaves out |
+| --- | --- |
+| `listRecords` | Records of any type, or of one `record_type`, oldest first. It leaves out deleted records, unless you pass `include_deleted: true`. |
+| `queryMeasurements` | Point measurements, such as resting heart rate, sorted by `recorded_at`. It leaves out deleted records, and readings typed in by hand, unless you pass `include_manual: true`. |
+| `querySeries` | Measurement samples of one quantity, such as heart rate during a workout. It leaves out the same records as `queryMeasurements`. |
+| `querySessions` | Sleep and workout sessions, sorted by start time. It leaves out the same records as `queryMeasurements`. |
+| `readRecord` | One record, or `null` when no record has the ID. It leaves out nothing. A deleted record comes back with `is_deleted: true`. |
+| `readRecordRevisions` | Every saved version of one record, oldest first. It leaves out nothing. |
 
 A measured record, such as a heart rate variability (HRV) reading, names the device or app that measured it in `data.source_id`. HRV is the small change in time between heartbeats. In the output, the reading of 64 ms came from the WHOOP source ending in `03`.
 

@@ -8,11 +8,16 @@ Some entries need a few more facts before `ath log` saves them, so it asks follo
 
 `ath log` asks questions for three kinds of entry:
 
-| What you log | What `ath log` asks |
-| --- | --- |
-| A one-rep max lift, such as `140 kg back squat one-rep max`. A one-rep max is the most weight you can lift once. | `one_full_rep`: was it one full repetition, with no help? `plan_from_it`: should your training percentages be planned from it? |
-| An injury or an illness, such as `left knee pain since Tuesday` | `same_problem`: is it the same problem as an earlier report that is not yet resolved? It asks this only when there is one. `onset`: did it start suddenly or gradually? `onset_date`: what day did it start, when your words do not say? `training_impact`: over the past 7 days, did you train fully, train less, or not train? |
-| A workout written as JSON, a text format that names every value, with a sport and no machine | `machine_0`: which machine was it on, such as a rowing machine or none? The number counts the workouts in the entry, from 0. |
+- **A one-rep max lift**, such as `140 kg back squat one-rep max`. A one-rep max is the most weight you can lift once. `ath log` asks:
+  - `one_full_rep`: was it one full repetition, with no help?
+  - `plan_from_it`: should your training percentages be planned from it?
+- **An injury or an illness**, such as `left knee pain since Tuesday`. `ath log` asks:
+  - `same_problem`: is it the same problem as an earlier report that is not yet resolved? It asks this only when there is one.
+  - `onset`: did it start suddenly or gradually?
+  - `onset_date`: what day did it start, when your words do not say?
+  - `training_impact`: over the past 7 days, did you train fully, train less, or not train?
+- **A workout written as JSON**, a text format that names every value, with a sport and no machine. `ath log` asks:
+  - `machine_0`: which machine was it on, such as a rowing machine or none? The number counts the workouts in the entry, from 0.
 
 The examples use the demo record, an invented athlete that comes with the Athletic Standard source code.
 

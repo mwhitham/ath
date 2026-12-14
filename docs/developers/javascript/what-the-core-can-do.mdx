@@ -16,12 +16,10 @@ It holds the same Rust code as the `ath` program for that work, so it gives the 
 
 Each request is an object with `op` and that request's inputs. Each answer is `{ ok: true, result }` or `{ ok: false, error }`. A call never throws for a bad request.
 
-| `op` | Inputs | What `result` holds |
-| --- | --- | --- |
-| `version` | None | The record format version, the database schema step, and the software version |
-| `model.validate` | `schema`, the name of a shape, and `json_text`, the JSON as text | `valid`, the list of `issues`, and `output_text`, the JSON as a record would store it |
-| `save.statements` | `record_id`, `record_type`, `record_json`, and an optional `sql_schema_version` | The SQL statements that store the record's row in its table, each with its `values` |
-| `thresholds.<operation>` | The numbers that operation needs | The operation's result, such as critical power in watts |
+- `version` takes no inputs. Its `result` holds the record format version, the database schema step, and the software version.
+- `model.validate` takes `schema`, the name of a shape, and `json_text`, the JSON as text. Its `result` holds `valid`, the list of `issues`, and `output_text`, the JSON as a record would store it.
+- `save.statements` takes `record_id`, `record_type`, `record_json`, and an optional `sql_schema_version`. Its `result` holds the SQL statements that store the record's row in its table, each with its `values`.
+- `thresholds.<operation>` takes the numbers that operation needs. Its `result` holds the operation's result, such as critical power in watts.
 
 ## Check data against the format
 
@@ -151,18 +149,16 @@ The second answer is a refusal. Most refusals have a text `error`, but this one 
 
 The core answers these operations. Each skill page explains the method, its inputs, and its limits.
 
-| Operations | Inputs | Explained on |
-| --- | --- | --- |
-| `critical_power_linear_work_time`, `critical_power_linear_inverse_time`, `critical_power_hyperbolic`, `critical_power_three_parameter` | `efforts`: each `duration_s` and `mean` power in watts | [Critical power](/reference/skills/critical-power) |
-| `critical_speed_linear_distance_time`, `critical_speed_linear_inverse_time`, `critical_speed_hyperbolic`, `critical_speed_three_parameter` | `efforts`: each `duration_s` and `mean` speed in metres per second | [Critical speed](/reference/skills/critical-speed) |
-| `fraction_of_best_20_minute_power`, `fraction_of_best_8_minute_power` | `best_mean` in watts and `fraction` | [Critical power](/reference/skills/critical-power) |
-| `three_minute_all_out_cycling_test` | `power` as `[offset_ms, watts]` pairs, `interval_ms`, and `resistance_mode` | [Critical power](/reference/skills/critical-power) |
-| `three_minute_all_out_rowing_test` | `power` pairs and `interval_ms` | [Critical power](/reference/skills/critical-power) |
-| `three_minute_all_out_running_test` | `distance` pairs and `interval_ms` | [Critical speed](/reference/skills/critical-speed) |
-| `thirty_minute_running_time_trial` | `distance` and `heart_rate` pairs, with `distance_interval_ms` and `heart_rate_interval_ms` | [Critical speed](/reference/skills/critical-speed) |
-| `critical_swim_speed_400_and_200_m` | `swim_400` and `swim_200`: each `distance_m`, `elapsed_s`, and `start_ms` | [Critical speed](/reference/skills/critical-speed) |
-| `best_1_second_power`, `best_5_second_power` | `recordings`: each `readings` as pairs, and `interval_ms` | [Critical power](/reference/skills/critical-power) |
-| `age_formula_208_minus_0_7_age` | `estimate_year`, and `birth_year` | [Maximum heart rate](/reference/skills/maximum-heart-rate) |
+- `critical_power_linear_work_time`, `critical_power_linear_inverse_time`, `critical_power_hyperbolic`, and `critical_power_three_parameter`. Inputs: `efforts`, each with `duration_s` and `mean` power in watts. Explained on [Critical power](/reference/skills/critical-power).
+- `critical_speed_linear_distance_time`, `critical_speed_linear_inverse_time`, `critical_speed_hyperbolic`, and `critical_speed_three_parameter`. Inputs: `efforts`, each with `duration_s` and `mean` speed in metres per second. Explained on [Critical speed](/reference/skills/critical-speed).
+- `fraction_of_best_20_minute_power` and `fraction_of_best_8_minute_power`. Inputs: `best_mean` in watts, and `fraction`. Explained on [Critical power](/reference/skills/critical-power).
+- `three_minute_all_out_cycling_test`. Inputs: `power` as `[offset_ms, watts]` pairs, `interval_ms`, and `resistance_mode`. Explained on [Critical power](/reference/skills/critical-power).
+- `three_minute_all_out_rowing_test`. Inputs: `power` pairs and `interval_ms`. Explained on [Critical power](/reference/skills/critical-power).
+- `three_minute_all_out_running_test`. Inputs: `distance` pairs and `interval_ms`. Explained on [Critical speed](/reference/skills/critical-speed).
+- `thirty_minute_running_time_trial`. Inputs: `distance` and `heart_rate` pairs, with `distance_interval_ms` and `heart_rate_interval_ms`. Explained on [Critical speed](/reference/skills/critical-speed).
+- `critical_swim_speed_400_and_200_m`. Inputs: `swim_400` and `swim_200`, each with `distance_m`, `elapsed_s`, and `start_ms`. Explained on [Critical speed](/reference/skills/critical-speed).
+- `best_1_second_power` and `best_5_second_power`. Inputs: `recordings`, each with its `readings` as pairs, and `interval_ms`. Explained on [Critical power](/reference/skills/critical-power).
+- `age_formula_208_minus_0_7_age`. Inputs: `estimate_year` and `birth_year`. Explained on [Maximum heart rate](/reference/skills/maximum-heart-rate).
 
 Put `thresholds.` before the name in `op`. The other maximum heart rate method, the highest heart rate held for 5 seconds, is not in the core. Run the maximum heart rate skill with [`ath apply`](/cli/apply) for it.
 

@@ -17,10 +17,8 @@ A host has two kinds of data, and you need both:
 
 Where each one lives depends on the storage:
 
-| Storage | Records | Directory |
-| --- | --- | --- |
-| Folder | `<data folder>/athletes/` | `<data folder>/host.sqlite` |
-| libSQL | One database per athlete on the server, and attachment files in the bucket, the storage area at a file storage service | The directory database on the server |
+- **Folder**: the records are in `<data folder>/athletes/`, and the directory is `<data folder>/host.sqlite`.
+- **libSQL**: the records are one database per athlete on the server, with attachment files in the bucket, the storage area at a file storage service. The directory is the directory database on the server.
 
 Keep backups where the host's own passwords and keys cannot change them. For example, copy the backup folder to storage that only the backup job can write. Then a fault or an attack on the host cannot remove its backups too.
 

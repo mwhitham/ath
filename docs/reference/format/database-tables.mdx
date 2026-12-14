@@ -12,13 +12,13 @@ Most programs do not need SQL. `ath`, the npm package, and the phone libraries c
 
 ## Versions, settings, and file marks
 
-| Item | Value | What it means |
-| --- | --- | --- |
-| Minimum SQLite | 3.45.0 | Use this version or newer, with support for `STRICT` tables. |
-| `PRAGMA foreign_keys` | `ON` | Turn this on for every connection, so SQLite checks foreign keys, the links between tables. |
-| `PRAGMA busy_timeout` | `5000` | Wait up to 5,000 ms when another program is writing, instead of failing at once. |
-| `PRAGMA application_id` | `0x41544831`, which is 1096042545 | Marks the file as an Athletic Standard record. The four bytes spell `ATH1`. |
-| `PRAGMA user_version` | The SQL schema step, now 10 | SQLite keeps this copy of `sql_schema_version` in the file's header. |
+| Item | Value, and what it means |
+| --- | --- |
+| Minimum SQLite | 3.45.0. Use this version or newer, with support for `STRICT` tables. |
+| `PRAGMA foreign_keys` | `ON`. Turn this on for every connection, so SQLite checks foreign keys, the links between tables. |
+| `PRAGMA busy_timeout` | `5000`. Wait up to 5,000 ms when another program is writing, instead of failing at once. |
+| `PRAGMA application_id` | `0x41544831`, which is 1096042545. It marks the file as an Athletic Standard record. The four bytes spell `ATH1`. |
+| `PRAGMA user_version` | The SQL schema step, now 10. SQLite keeps this copy of `sql_schema_version` in the file's header. |
 
 The record format version and the SQL schema step are separate numbers. [Version rules](/reference/format/version-rules) explains both.
 
@@ -39,18 +39,18 @@ A command that only reads, such as [`ath check`](/cli/check) or [`ath stats`](/c
 
 The files in [`spec/sql/migrations/`](https://github.com/mwhitham/ath/tree/main/spec/sql/migrations) are the steps that build and upgrade a database. `ath` runs them unchanged, for a new database and for an upgrade alike. A published step never changes, so each new change adds a new file.
 
-| Step | File | What it does |
-| --- | --- | --- |
-| 1 | `001-initial.sql` | Creates the tables, the checks that SQLite runs itself, and the read views. |
-| 2 | `002-provider-encoding-repair.sql` | Repairs how version 1.0.0 of the npm package stored some provider imports. No record's content changes. |
-| 3 | `003-version-2.sql` | Version 2.0.0: adds workout names, text, and route points. |
-| 4 | `004-version-2-1.sql` | Version 2.1.0: records the version. No column is added. |
-| 5 | `005-version-2-1-1.sql` | Version 2.1.1: adds an internal table for attachment file work. |
-| 6 | `006-version-2-1-2.sql` | Version 2.1.2: adds the column `athlete_reports.workout_session_id`, which links a report to a workout. |
-| 7 | `007-version-2-1-3.sql` | Version 2.1.3: adds internal tables for the change log, host write receipts, and the access counter. |
-| 8 | `008-version-3-0-0.sql` | Version 3.0.0: rebuilds the `records` table once, so that record types are rows in the new `record_types` table. |
-| 9 | `009-version-3-1-0.sql` | Version 3.1.0: records the version. Nothing else changes. |
-| 10 | `010-version-3-2-0.sql` | Version 3.2.0: records the version. `ath migrate` then moves each current workout's route into position recordings. |
+| Step | File, and what it does |
+| --- | --- |
+| 1 | `001-initial.sql` creates the tables, the checks that SQLite runs itself, and the read views. |
+| 2 | `002-provider-encoding-repair.sql` repairs how version 1.0.0 of the npm package stored some provider imports. No record's content changes. |
+| 3 | `003-version-2.sql`, for version 2.0.0, adds workout names, text, and route points. |
+| 4 | `004-version-2-1.sql`, for version 2.1.0, records the version. No column is added. |
+| 5 | `005-version-2-1-1.sql`, for version 2.1.1, adds an internal table for attachment file work. |
+| 6 | `006-version-2-1-2.sql`, for version 2.1.2, adds the column `athlete_reports.workout_session_id`, which links a report to a workout. |
+| 7 | `007-version-2-1-3.sql`, for version 2.1.3, adds internal tables for the change log, host write receipts, and the access counter. |
+| 8 | `008-version-3-0-0.sql`, for version 3.0.0, rebuilds the `records` table once, so that record types are rows in the new `record_types` table. |
+| 9 | `009-version-3-1-0.sql`, for version 3.1.0, records the version. Nothing else changes. |
+| 10 | `010-version-3-2-0.sql`, for version 3.2.0, records the version. `ath migrate` then moves each current workout's route into position recordings. |
 
 Rules for running them:
 
@@ -64,14 +64,12 @@ Rules for running them:
 
 A view is a saved query that you read like a table. These views keep their names and columns, so a program can rely on them. Prefer them to joining tables yourself.
 
-| View | What it returns |
-| --- | --- |
-| `sql_v1_database_info` | The database ID, the record format version, the SQL schema step, when the database was created, and the database revision, a counter that rises with every change. |
-| `sql_v1_current_records` | Every record at its current revision, including hidden ones. |
-| `sql_v1_active_records` | Every record at its current revision that is not hidden. |
-| `sql_v1_record_revisions` | Every revision of every record. |
-| `sql_v1_record_deletions` | One row for each record that was hidden, with when and by whom. |
-| `sql_v8_current_recording_readings` | Every reading of every current device recording, one row each. Filter it by `recording_id`. |
+- `sql_v1_database_info` returns the database ID, the record format version, the SQL schema step, when the database was created, and the database revision, a counter that rises with every change.
+- `sql_v1_current_records` returns every record at its current revision, including hidden ones.
+- `sql_v1_active_records` returns every record at its current revision that is not hidden.
+- `sql_v1_record_revisions` returns every revision of every record.
+- `sql_v1_record_deletions` returns one row for each record that was hidden, with when and by whom.
+- `sql_v8_current_recording_readings` returns every reading of every current device recording, one row each. Filter it by `recording_id`.
 
 A hidden record is one that [`ath delete`](/cli/delete) removed from view while keeping its history. Each record's complete data is in `record_json`. This query lists the workouts and sleep sessions in the demo record:
 
@@ -92,25 +90,21 @@ A later SQL schema step may add new views beside these, with a new number in the
 
 A program that writes directly may insert into and update only the tables in this list. Every other table is internal, and may change in a later step without a new record format version.
 
-| Group | Tables |
-| --- | --- |
-| Every record | `records`, `record_revisions`, `record_deletions`, `database_state`, `record_links` |
-| Reference records | `athlete_profile`, `sources`, `source_devices` |
-| Measured data | `point_measurements`, `point_measurement_calculations`, `point_measurement_calculation_inputs`, `measurement_samples`, `sleep_sessions`, `workout_sessions`, `workout_session_segments`, `workout_route_points`, `benchmark_results`, `benchmark_result_segments`, `provider_scores`, `provider_summaries`, `provider_reporting_periods`, `device_recordings`, `device_recording_blocks` |
-| Athlete reports | `athlete_reports`, `nutrition_entries`, `reported_nutrition_items`, `attachments`, `record_attachment_links` |
-| Authored work | `benchmark_definitions`, `predictions`, `prediction_result_links`, `prediction_grades`, `prediction_error_analyses`, `prediction_error_causes`, `training_plans`, `planned_sessions`, `planned_session_blocks`, `coaching_notes`, `saved_training_reviews`, `goals`, `nutrition_model_interpretations`, `authored_record_evidence`, `intensity_references`, `events`, `event_segments`, `approvals`, `calculation_results`, `calculation_result_values` |
+- **Every record**: `records`, `record_revisions`, `record_deletions`, `database_state`, `record_links`
+- **Reference records**: `athlete_profile`, `sources`, `source_devices`
+- **Measured data**: `point_measurements`, `point_measurement_calculations`, `point_measurement_calculation_inputs`, `measurement_samples`, `sleep_sessions`, `workout_sessions`, `workout_session_segments`, `workout_route_points`, `benchmark_results`, `benchmark_result_segments`, `provider_scores`, `provider_summaries`, `provider_reporting_periods`, `device_recordings`, `device_recording_blocks`
+- **Athlete reports**: `athlete_reports`, `nutrition_entries`, `reported_nutrition_items`, `attachments`, `record_attachment_links`
+- **Authored work**: `benchmark_definitions`, `predictions`, `prediction_result_links`, `prediction_grades`, `prediction_error_analyses`, `prediction_error_causes`, `training_plans`, `planned_sessions`, `planned_session_blocks`, `coaching_notes`, `saved_training_reviews`, `goals`, `nutrition_model_interpretations`, `authored_record_evidence`, `intensity_references`, `events`, `event_segments`, `approvals`, `calculation_results`, `calculation_result_values`
 
 Never write these internal tables. `ath` and the host keep them:
 
-| Table | What it holds |
-| --- | --- |
-| `database_metadata` | The file marker, the versions, the database ID, and when it was created. Written at creation and by each step. |
-| `record_types` | One row for each record type the format defines. |
-| `record_import_keys` | The keys an import uses to find a record again. |
-| `record_erasure_markers` | The marks a privacy erasure leaves. They hold no values. |
-| `internal_pending_file_operations` | Attachment file work that a transaction cannot include. It holds no health values. |
-| `internal_change_log` | One row for each revision, deletion, and erasure. Triggers fill it, including for your own writes. |
-| `internal_write_receipts`, `internal_access_state`, `internal_replication_log` | Data that a host keeps when it shares the record. Empty or zero in a record that never connected to a host. |
+- `database_metadata` holds the file marker, the versions, the database ID, and when it was created. It is written at creation and by each step.
+- `record_types` holds one row for each record type the format defines.
+- `record_import_keys` holds the keys an import uses to find a record again.
+- `record_erasure_markers` holds the marks a privacy erasure leaves. They hold no values.
+- `internal_pending_file_operations` holds attachment file work that a transaction cannot include. It holds no health values.
+- `internal_change_log` holds one row for each revision, deletion, and erasure. Triggers fill it, including for your own writes.
+- `internal_write_receipts`, `internal_access_state`, and `internal_replication_log` hold data that a host keeps when it shares the record. They are empty or zero in a record that never connected to a host.
 
 ### Write a record
 
@@ -122,11 +116,29 @@ PRAGMA foreign_keys = ON;
 PRAGMA defer_foreign_keys = ON;
 ```
 
-| To | Do these steps, in order, then `COMMIT` |
-| --- | --- |
-| Add a record | Insert into `records`. Insert into `record_revisions`. Insert into the table for the record type, such as `workout_sessions`. Insert its child rows. Add 1 to `database_state.current_revision`. |
-| Correct a record | Insert the next revision into `record_revisions`. Set `records.current_revision` to it. Insert or replace the row in the record type's table. Replace its child rows. Add 1 to `database_state.current_revision`. |
-| Hide a record | Insert into `record_deletions`. Set `records.is_deleted` to 1. Add 1 to `database_state.current_revision`. |
+Then do the steps for your change, in order, and end with `COMMIT`.
+
+**To add a record:**
+
+1. Insert into `records`.
+2. Insert into `record_revisions`.
+3. Insert into the table for the record type, such as `workout_sessions`.
+4. Insert its child rows.
+5. Add 1 to `database_state.current_revision`.
+
+**To correct a record:**
+
+1. Insert the next revision into `record_revisions`.
+2. Set `records.current_revision` to it.
+3. Insert or replace the row in the record type's table.
+4. Replace its child rows.
+5. Add 1 to `database_state.current_revision`.
+
+**To hide a record:**
+
+1. Insert into `record_deletions`.
+2. Set `records.is_deleted` to 1.
+3. Add 1 to `database_state.current_revision`.
 
 **Child rows** are a record's ordered lists, such as a workout's segments, kept in their own tables. On every add and correction, delete all of the record's child rows, then insert them again in order from the full record. A list left out of the record removes its rows. `collection_replacement` in `contract.json` names each child table and the column that links it to its record.
 

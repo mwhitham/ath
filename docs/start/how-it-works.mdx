@@ -24,10 +24,12 @@ A measured record always names its [source](/reference/help/glossary): the devic
 
 In the demo record, one workout and one result describe the same 23 minutes:
 
-| Record | Record type | What it holds | Source |
-| --- | --- | --- | --- |
-| The workout | `workout_session` | 10 August 2026, 23 minutes, average heart rate 168 beats per minute (bpm), and a part labeled "Fran" that lasted 300 seconds | A WHOOP 4.0 band, imported from a WHOOP export file |
-| The Fran result | `benchmark_result` | Fran in 5:00, Rx, linked to the workout above | Typed by hand, so it uses the manual source |
+- **The workout**, a `workout_session` record
+  - What it holds: 10 August 2026, 23 minutes, average heart rate 168 beats per minute (bpm), and a part labeled "Fran" that lasted 300 seconds.
+  - Source: a WHOOP 4.0 band, imported from a WHOOP export file.
+- **The Fran result**, a `benchmark_result` record
+  - What it holds: Fran in 5:00, Rx, linked to the workout above.
+  - Source: typed by hand, so it uses the manual source.
 
 Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups. A thruster is a front squat that goes straight into pressing the bar overhead. Rx means the athlete did it as prescribed, with the standard weight.
 

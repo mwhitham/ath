@@ -27,12 +27,10 @@ When a command finishes, it reports an exit status to the terminal. Scripts read
 
 A few settings can come from environment variables, named values that a terminal passes to every program it starts. Scripts use them. People usually save the same values with a command instead.
 
-| Variable | What it is for | Usually saved with |
-| --- | --- | --- |
-| `AI_GATEWAY_API_KEY` or `VERCEL_AI_GATEWAY_API_KEY` | A Vercel AI Gateway key, for `ath predict` outside an AI agent | [`ath key set vercel`](/cli/key) |
-| `OPENROUTER_API_KEY` | An OpenRouter key, for the same use | [`ath key set openrouter`](/cli/key) |
-| `GARMIN_PERSONAL_API_KEY` | Your Garmin Personal API key, for `ath pull garmin --date` | [`ath key set garmin`](/cli/key) |
-| `ATH_HOST_TOKEN` | An access token, a code that lets you into a host, for the [`ath host`](/cli/host) commands. It wins over a saved sign-in. | [`ath host sign-in`](/cli/host) |
+- `AI_GATEWAY_API_KEY` or `VERCEL_AI_GATEWAY_API_KEY`: a Vercel AI Gateway key, for `ath predict` outside an AI agent. People usually save it with [`ath key set vercel`](/cli/key).
+- `OPENROUTER_API_KEY`: an OpenRouter key, for the same use. People usually save it with [`ath key set openrouter`](/cli/key).
+- `GARMIN_PERSONAL_API_KEY`: your Garmin Personal API key, for `ath pull garmin --date`. People usually save it with [`ath key set garmin`](/cli/key).
+- `ATH_HOST_TOKEN`: an access token, a code that lets you into a host, for the [`ath host`](/cli/host) commands. It wins over a saved sign-in. People usually save it with [`ath host sign-in`](/cli/host).
 
 ## Where `ath` keeps things
 

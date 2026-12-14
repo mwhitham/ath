@@ -16,13 +16,14 @@ The examples use the JavaScript client from [How apps use a host](/developers/ho
 
 Every permission answers five questions:
 
-| Question | Answer |
-| --- | --- |
-| Who | One named person, one app, or one service. There are no teams. |
-| What | A [data category](/reference/help/glossary#d), such as `completed_workouts` or `daily_sleep`. |
-| How much detail | `status`: only whether data exists and when it last arrived. `summary`: one value per day or session. `detail`: every reading. Each level includes the ones before it. |
-| What they may do | `read`, `add`, `change`, or `delete`. |
-| When | A data window, from `window_start` to `window_end`, and an end date, `ends_at`. |
+- **Who**: one named person, one app, or one service. There are no teams.
+- **What**: a [data category](/reference/help/glossary#d), such as `completed_workouts` or `daily_sleep`.
+- **How much detail**: one of three levels. Each level includes the ones before it.
+  - `status`: only whether data exists and when it last arrived.
+  - `summary`: one value per day or session.
+  - `detail`: every reading.
+- **What they may do**: `read`, `add`, `change`, or `delete`.
+- **When**: a data window, from `window_start` to `window_end`, and an end date, `ends_at`.
 
 In JSON, one permission looks like this:
 
@@ -68,7 +69,7 @@ The host shows the code once. It keeps only a hash of it, a scrambled form that 
 
 Sending the same request again makes a second offer.
 
-`copy_from_grant` starts from another coach's grant. Offers also take the seven permission names from version 3.0.0, which convert as the table on [Upgrade a host](/developers/host/upgrade-a-host) shows.
+`copy_from_grant` starts from another coach's grant. Offers also take the seven permission names from version 3.0.0, which convert as the list on [Upgrade a host](/developers/host/upgrade-a-host) shows.
 
 **Accept it.** The coach accepts the code in the named app, as [Ask for access](/developers/host/ask-for-access#accept-an-offer-from-a-coach) shows. The code works once.
 

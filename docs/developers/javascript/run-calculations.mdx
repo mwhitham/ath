@@ -165,16 +165,14 @@ Two rules hold for every calculation. A calculation never combines readings from
 
 `calculate` runs eight operations. The [Calculate](/developers/api/javascript/database/calculate) page of the API reference lists every option.
 
-| `operation` | What it gives | Extra options it needs |
-| --- | --- | --- |
-| `summary` | Count, lowest, highest, mean, sum, and spread, per source | None |
-| `baseline` | Mean and spread, per source | None |
-| `trend` | The change per day along the best-fit line, per source | None |
-| `coverage` | The calendar days with and without a reading, per source | None |
-| `compare-sources` | Two sources' summaries and the difference between their means | `source_id` and `compare_source_id` |
-| `correlation` | How closely two quantities' daily means move together | `other_quantity` |
-| `workout-drift` | The change in mean from the first half of one workout to the second | `workout_session_id` |
-| `provider-period-summary` | A summary for each period a provider reports by, such as an Oura sleep day | `provider_period_type` |
+- `summary`: count, lowest, highest, mean, sum, and spread, per source. It needs no extra options.
+- `baseline`: mean and spread, per source. It needs no extra options.
+- `trend`: the change per day along the best-fit line, per source. It needs no extra options.
+- `coverage`: the calendar days with and without a reading, per source. It needs no extra options.
+- `compare-sources`: two sources' summaries and the difference between their means. It needs `source_id` and `compare_source_id`.
+- `correlation`: how closely two quantities' daily means move together. It needs `other_quantity`.
+- `workout-drift`: the change in mean from the first half of one workout to the second. It needs `workout_session_id`.
+- `provider-period-summary`: a summary for each period a provider reports by, such as an Oura sleep day. It needs `provider_period_type`.
 
 `summary` and `baseline` can also give one result per day, week, or month, with `group`.
 

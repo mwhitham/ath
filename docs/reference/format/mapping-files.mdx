@@ -21,10 +21,8 @@ The value after `--mapping` is either a path or a name.
 
 [`ath skill install`](/cli/skill) copies the shipped mapping files into `.agents/mappings/` when a copy is missing. [`ath init`](/cli/init) does the same when it installs the agent skill, and skips it with `--no-skill`. Neither replaces a copy that is already there, so an edited copy in that folder changes what an import does until you delete it.
 
-| You pass | `ath` reads | If it is missing |
-| --- | --- | --- |
-| `--mapping ./my-app.md` | `./my-app.md` | `ath: no mapping file at` and the full path |
-| `--mapping my-app` | `.agents/mappings/my-app.md`, then the shipped `mappings/my-app.md` | `ath: no mapping file named my-app` |
+- `--mapping ./my-app.md` reads `./my-app.md`. If it is missing, `ath` prints `ath: no mapping file at` and the full path.
+- `--mapping my-app` reads `.agents/mappings/my-app.md`, then the shipped `mappings/my-app.md`. If it is missing, `ath` prints `ath: no mapping file named my-app`.
 
 ## The shape of a mapping file
 
@@ -113,17 +111,15 @@ nothing written; pass --yes after reviewing this preview
 
 ## File settings
 
-| Setting | Required | What it says |
-| --- | --- | --- |
-| `name` | Yes | The import's name, shown in the preview, such as `my-app import`. |
-| `route` | Yes | The name of this path into the record, stored on each source, such as `my_app`. It cannot be the name of a built-in import, such as `whoop_csv` or `apple_health`. |
-| `writer_field` | Yes | The field in each row that names the provider or device maker. Each writer becomes its own source. A row without it is left out. |
-| `value_basis` | Yes | How the values were found, stored on each value. Use `provider` when the provider measured or worked them out. Use `provider_or_aggregator` when the file does not say whether the provider or an aggregator did. An aggregator is an app in between that collects data from many providers. |
-| `sensor` | No | Fields, separated by commas, that name the device. Two devices from one writer become two sources. |
-| `device_name`, `device_model`, `device_hardware` | No | Fields, separated by commas, for the device's name, model, and hardware. The first field present is used. With any of them, the import adds a record for the device. |
-| `personal_when` | No | A field and a value, such as `entry_source manual`. A row whose field has that value is a person's own entry, so it is left out. |
-| `page_rows`, `page_marker`, `page_section` | No, but all three go together | How an app wraps one page of rows: the field that holds the rows, a field that marks a page, and the section the rows belong to. |
-| `page_resolution`, `raw_resolution` | No, but both go together | A field that names a page's time resolution, and the value that means single, unaveraged readings. A page with any other value is left out. |
+- `name`, required: the import's name, shown in the preview, such as `my-app import`.
+- `route`, required: the name of this path into the record, stored on each source, such as `my_app`. It cannot be the name of a built-in import, such as `whoop_csv` or `apple_health`.
+- `writer_field`, required: the field in each row that names the provider or device maker. Each writer becomes its own source. A row without it is left out.
+- `value_basis`, required: how the values were found, stored on each value. Use `provider` when the provider measured or worked them out. Use `provider_or_aggregator` when the file does not say whether the provider or an aggregator did. An aggregator is an app in between that collects data from many providers.
+- `sensor`, optional: fields, separated by commas, that name the device. Two devices from one writer become two sources.
+- `device_name`, `device_model`, and `device_hardware`, optional: fields, separated by commas, for the device's name, model, and hardware. The first field present is used. With any of them, the import adds a record for the device.
+- `personal_when`, optional: a field and a value, such as `entry_source manual`. A row whose field has that value is a person's own entry, so it is left out.
+- `page_rows`, `page_marker`, and `page_section`, optional, but all three go together: how an app wraps one page of rows. They name the field that holds the rows, a field that marks a page, and the section the rows belong to.
+- `page_resolution` and `raw_resolution`, optional, but both go together: a field that names a page's time resolution, and the value that means single, unaveraged readings. A page with any other value is left out.
 
 Field names may use dots to reach inside an object, such as `device.maker`.
 
@@ -131,11 +127,9 @@ Field names may use dots to reach inside an object, such as `device.maker`.
 
 A file has up to three sections. Each names the fields that hold its rows:
 
-| Section | What each row becomes | Settings it needs |
-| --- | --- | --- |
-| `[sleep]` | A sleep session | `id_field`, `start_field`, and `end_field` |
-| `[workout]` | A workout | `id_field`, `start_field`, and `end_field` |
-| `[timeseries]` | One reading, such as one heart rate variability (HRV) value: the small change in the time between heartbeats | `time_field`, `type_field`, `value_field`, and `unit_field`. Optional: `aggregate_field` and `window_field`. |
+- `[sleep]`: each row becomes a sleep session. The section needs `id_field`, `start_field`, and `end_field`.
+- `[workout]`: each row becomes a workout. The section needs `id_field`, `start_field`, and `end_field`.
+- `[timeseries]`: each row becomes one reading, such as one heart rate variability (HRV) value: the small change in the time between heartbeats. The section needs `time_field`, `type_field`, `value_field`, and `unit_field`. Optional: `aggregate_field` and `window_field`.
 
 Every other line in a section is a mapping line:
 
@@ -147,48 +141,52 @@ In `[timeseries]`, `their_field` is the type field and a type, joined by a dot, 
 
 ### Where a line can write
 
-| `our_field` | Where | Unit |
-| --- | --- | --- |
-| `asleep_seconds`, `in_bed_seconds` | `[sleep]` | `s` |
-| `interruptions` | `[sleep]` | `count` |
-| `stage_minutes.awake`, `stage_minutes.light`, `stage_minutes.deep`, `stage_minutes.rem` | `[sleep]` | `min` |
-| `activity_type`, `name`, `description`, `text_result` | `[workout]` | None. `activity_type` needs a basis: `aggregator_normalized` or `provider_label`. |
-| `source_reported_summaries.distance`, `source_reported_summaries.elevation_gain` | `[workout]` | `m` |
-| `source_reported_summaries.energy` | `[workout]` | `kcal` |
-| `hrv_rmssd`, `hrv_sdnn` | Any section | `ms` |
-| `resting_heart_rate`, `hr_recovery`, `walking_heart_rate` | Any section | `bpm` |
-| `respiratory_rate` | Any section | `brpm` |
-| `oxygen_saturation`, `body_fat_percentage` | Any section | `%` |
-| `vo2_max` | Any section | `ml/kg/min` |
-| `body_temperature`, `skin_temperature`, `wrist_temperature_sleeping`, `temperature_deviation` | Any section | `°C` |
-| `provider_summary.<name>` | Any section | Any pair below |
-| `provider_score.<name>` | Any section | Any pair below. Needs `scale`. |
+Each item names an `our_field` value and the unit it takes.
+
+In `[sleep]` only:
+
+- `asleep_seconds` and `in_bed_seconds`, in `s`
+- `interruptions`, in `count`
+- `stage_minutes.awake`, `stage_minutes.light`, `stage_minutes.deep`, and `stage_minutes.rem`, in `min`
+
+In `[workout]` only:
+
+- `activity_type`, `name`, `description`, and `text_result`, with no unit. `activity_type` needs a basis: `aggregator_normalized` or `provider_label`.
+- `source_reported_summaries.distance` and `source_reported_summaries.elevation_gain`, in `m`
+- `source_reported_summaries.energy`, in `kcal`
+
+In any section:
+
+- `hrv_rmssd` and `hrv_sdnn`, in `ms`
+- `resting_heart_rate`, `hr_recovery`, and `walking_heart_rate`, in `bpm`
+- `respiratory_rate`, in `brpm`
+- `oxygen_saturation` and `body_fat_percentage`, in `%`
+- `vo2_max`, in `ml/kg/min`
+- `body_temperature`, `skin_temperature`, `wrist_temperature_sleeping`, and `temperature_deviation`, in `°C`
+- `provider_summary.<name>`, in any pair below
+- `provider_score.<name>`, in any pair below. It needs `scale`.
 
 A line in `[sleep]` or `[workout]` that writes a reading, a summary, or a score creates a separate record, linked to the session's time. A line in `[timeseries]` can write only a reading, a summary, or a score.
 
 ### Unit pairs
 
-Every line except workout text names two units: the unit in the other app's file, then the unit in the record. Only these pairs are allowed:
+Every line except workout text names two units: the unit in the other app's file, then the unit in the record. Only these pairs are allowed, each given as their unit, then our unit:
 
-| Their unit | Our unit | Conversion |
-| --- | --- | --- |
-| `s`, `min`, `ms`, `bpm`, `m`, `kcal`, `count`, `score`, `brpm`, `%` | The same unit | None |
-| `percent` | `%` or `score` | None |
-| `celsius` | `°C` | None |
-| `ml_kg_min` | `ml/kg/min` | None |
-| `s` | `min` | Divided by 60 |
+- `s`, `min`, `ms`, `bpm`, `m`, `kcal`, `count`, `score`, `brpm`, and `%` each pair with the same unit, with no conversion.
+- `percent` pairs with `%` or `score`, with no conversion.
+- `celsius` pairs with `°C`, with no conversion.
+- `ml_kg_min` pairs with `ml/kg/min`, with no conversion.
+- `s` pairs with `min`, divided by 60.
 
 Body weight, height, lean mass, and blood pressure use units with no pair, so a mapping file cannot write them in Athletic Standard 3.2.1. In `[timeseries]`, each row's own unit must equal `their_unit`, or the row is left out.
 
 ### Options
 
-| Option | What it does |
-| --- | --- |
-| `basis B` | Says how the value was found. Allowed on `activity_type`, on `hrv_rmssd` and `hrv_sdnn`, and on a summary in `bpm`. The values are `provider` and `provider_or_aggregator`. `hrv_rmssd` may also use `hrv_mean_rmssd` or `provider_documented_rmssd`. |
-| `scale S` | The range of a provider score, such as `0-100`. Required on every `provider_score` line, and allowed nowhere else. |
-| `category C` | The [data category](/reference/format/data-categories/index) of a summary or score name the line creates, such as `daily_sleep`. It must agree with the category table that `ath` uses. Without it, a new name has no category, and sharing never shows it. |
-| `when-absent` | Use this line only when no earlier line wrote the same field. A field can have one such line. |
-| `when-writer a,b` | Use this line only for rows whose writer is in the list. It wins over a line for the same field without `when-writer`. |
+- `basis B` says how the value was found. It is allowed on `activity_type`, on `hrv_rmssd` and `hrv_sdnn`, and on a summary in `bpm`. The values are `provider` and `provider_or_aggregator`. `hrv_rmssd` may also use `hrv_mean_rmssd` or `provider_documented_rmssd`.
+- `scale S` gives the range of a provider score, such as `0-100`. It is required on every `provider_score` line, and allowed nowhere else.
+- `category C` gives the [data category](/reference/format/data-categories/index) of a summary or score name the line creates, such as `daily_sleep`. It must agree with the category table that `ath` uses. Without it, a new name has no category, and sharing never shows it.
+- `when-absent` uses this line only when no earlier line wrote the same field. A field can have one such line.
+- `when-writer a,b` uses this line only for rows whose writer is in the list. It wins over a line for the same field without `when-writer`.
 
 For each of their fields, the first line that writes our field wins, and `when-absent` lines come last. Two lines cannot read the same field unless `when-writer` sets them apart.
 

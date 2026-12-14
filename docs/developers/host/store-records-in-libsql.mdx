@@ -91,11 +91,11 @@ This guide sets up the databases, the access tokens, and the host's settings. At
   <Step title="Choose how new databases are made">
     When an athlete's record is created, the host asks the server for a new database. The `provision` setting says how. Its `kind` is one of three values:
 
-    | `kind` | Other fields | What the host does for each new record |
-    | --- | --- | --- |
-    | `turso` | `organization`, `group`, `platform_token_env` | Asks Turso's Platform API to create the database in that group. |
-    | `sqld_admin` | `admin_url` | Asks your libSQL server's admin address to create the namespace. |
-    | `existing` | None | Nothing. The database must already answer at its address. |
+    | `kind` | Other fields, and what the host does for each new record |
+    | --- | --- |
+    | `turso` | `organization`, `group`, and `platform_token_env`. The host asks Turso's Platform API to create the database in that group. |
+    | `sqld_admin` | `admin_url`. The host asks your libSQL server's admin address to create the namespace. |
+    | `existing` | None. The host does nothing, and the database must already answer at its address. |
 
     In each case, an answer that the database already exists counts as success.
 
@@ -222,13 +222,11 @@ It then times twenty saves and one restore. It uses a test sign-in key and a sta
 
 Set these variables, then run the test from the source folder:
 
-| Variable | Value |
-| --- | --- |
-| `ATH_QUALIFY_LIBSQL_URL_TEMPLATE` | The same value as `url_template`. |
-| `ATH_QUALIFY_LIBSQL_DIRECTORY_URL` | A directory database that exists, made for the test. |
-| `ATH_QUALIFY_LIBSQL_TOKEN` | A token that opens every database the test uses. |
-| `ATH_QUALIFY_PROVISION` | `turso:<organization>:<group>`, `sqld-admin:<admin address>`, or `existing`. |
-| `ATH_QUALIFY_TURSO_PLATFORM_TOKEN` | For `turso:` only: the API token. |
+- `ATH_QUALIFY_LIBSQL_URL_TEMPLATE`: the same value as `url_template`.
+- `ATH_QUALIFY_LIBSQL_DIRECTORY_URL`: a directory database that exists, made for the test.
+- `ATH_QUALIFY_LIBSQL_TOKEN`: a token that opens every database the test uses.
+- `ATH_QUALIFY_PROVISION`: `turso:<organization>:<group>`, `sqld-admin:<admin address>`, or `existing`.
+- `ATH_QUALIFY_TURSO_PLATFORM_TOKEN`: the API token, for `turso:` only.
 
 ```bash
 cargo test -p athleticstandard-host --test host_api -- --ignored --nocapture

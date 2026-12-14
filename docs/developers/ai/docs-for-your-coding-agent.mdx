@@ -11,12 +11,10 @@ Below are the four forms, how to add the docs server to your agent, and what to 
 
 ## Four ways to read the docs
 
-| Form | Address | Use it when |
-| --- | --- | --- |
-| `llms.txt` | `https://ath.fit/docs/llms.txt` | Your agent needs a map of the site. It lists every page with a one-line summary, so the agent can choose what to read. |
-| `llms-full.txt` | `https://ath.fit/docs/llms-full.txt` | Your agent can hold a lot of text, or you want a copy to search offline. It holds every page in one file. |
-| A page as Markdown | Add `.md` to the end of a page's address, such as `https://ath.fit/docs/developers/start/quickstart.md` | Your agent needs one page, without the site's menus. A request with the header `Accept: text/markdown` gets the Markdown too. |
-| The docs MCP server | `https://ath.fit/docs/mcp` | Your agent should search the docs while it works. MCP, the Model Context Protocol, is a standard way for AI tools to call outside tools. |
+- **`llms.txt`**, at `https://ath.fit/docs/llms.txt`. Use it when your agent needs a map of the site. It lists every page with a one-line summary, so the agent can choose what to read.
+- **`llms-full.txt`**, at `https://ath.fit/docs/llms-full.txt`. Use it when your agent can hold a lot of text, or you want a copy to search offline. It holds every page in one file.
+- **A page as Markdown**: add `.md` to the end of a page's address, such as `https://ath.fit/docs/developers/start/quickstart.md`. Use it when your agent needs one page, without the site's menus. A request with the header `Accept: text/markdown` gets the Markdown too.
+- **The docs MCP server**, at `https://ath.fit/docs/mcp`. Use it when your agent should search the docs while it works. MCP, the Model Context Protocol, is a standard way for AI tools to call outside tools.
 
 The site builds all four from the same pages, so they never disagree with what you read here.
 

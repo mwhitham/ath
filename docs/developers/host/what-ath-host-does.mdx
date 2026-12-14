@@ -21,13 +21,11 @@ You choose where the records live:
 
 ## Who uses a host
 
-| Who | What they do on the host |
-| --- | --- |
-| The athlete, called the owner | Owns their record and sees all of it. Decides who else may see each kind of data, and for how long. |
-| A coach | Sees only the [data categories](/reference/help/glossary#d) the athlete allowed. Adds coaching notes and training plans when the athlete allows it. Never changes measured data or the athlete's own reports. |
-| An app | Reads and writes for the athlete. A main app sees the whole record. The first app the athlete uses with a record becomes a main app. Any other app sees only what the athlete approved for it. |
-| A service | A program that signs in as itself, such as a sync service that fetches data from providers. It adds measured data in the categories the athlete granted. It never owns a record. |
-| You, the operator | Run the program and its storage. You make invitations with the `ath-host` command on the server. The host's application programming interface (API), the web addresses that apps call, has no administrator role. |
+- **The athlete, called the owner**: owns their record and sees all of it. Decides who else may see each kind of data, and for how long.
+- **A coach**: sees only the [data categories](/reference/help/glossary#d) the athlete allowed. Adds coaching notes and training plans when the athlete allows it. Never changes measured data or the athlete's own reports.
+- **An app**: reads and writes for the athlete. A main app sees the whole record. The first app the athlete uses with a record becomes a main app. Any other app sees only what the athlete approved for it.
+- **A service**: a program that signs in as itself, such as a sync service that fetches data from providers. It adds measured data in the categories the athlete granted. It never owns a record.
+- **You, the operator**: run the program and its storage. You make invitations with the `ath-host` command on the server. The host's application programming interface (API), the web addresses that apps call, has no administrator role.
 
 A data category is a named kind of data, such as `completed_workouts` or `daily_sleep`. Athletic Standard has 43. [Data categories and permissions](/developers/concepts/data-categories-and-permissions) explains how sharing by category works.
 
@@ -51,13 +49,11 @@ The owner can always download the complete record as a package, the same complet
 
 ## What has been tested
 
-| Part | How it was tested |
-| --- | --- |
-| Records in a folder | Covered by the automated tests. |
-| Records in libSQL, with attachments in a bucket | Covered by tests against a local stand-in for the server and the bucket. Not yet run against a real libSQL server or bucket service. |
-| Sign-in checks | Covered by tests with a fixed test key. The WorkOS and Keycloak settings on these pages come from each provider's documentation and have not been run against live accounts. |
-| Sharing, coach writes, moves between hosts, backups | Covered by the automated tests with invented records. |
-| The container image | Defined in `host/Dockerfile`. Not yet built or run by the project. |
+- **Records in a folder**: covered by the automated tests.
+- **Records in libSQL, with attachments in a bucket**: covered by tests against a local stand-in for the server and the bucket. Not yet run against a real libSQL server or bucket service.
+- **Sign-in checks**: covered by tests with a fixed test key. The WorkOS and Keycloak settings on these pages come from each provider's documentation and have not been run against live accounts.
+- **Sharing, coach writes, moves between hosts, backups**: covered by the automated tests with invented records.
+- **The container image**: defined in `host/Dockerfile`. Not yet built or run by the project.
 
 ## Related pages
 

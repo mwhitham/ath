@@ -111,15 +111,13 @@ To undo in folder mode, put `athlete-step-9.ath.sqlite` back as the record's `at
 
 Hosts before 3.2.0 shared with seven permission names. The new host converts each grant and each open offer to data categories with the same reach. The converted permissions have no data window, the date limit on what a coach sees, so the coach keeps all the history they had:
 
-| 3.0.0 permission | Categories |
-| --- | --- |
-| `read_workout_summaries` | `completed_workouts` at `summary`, read |
-| `read_workout_details` | `completed_workouts` at `summary` and `workout_streams` at `detail`, read: the recordings that belong to a workout |
-| `read_gps_routes` | `location` at `detail`, read |
-| `read_injury_illness_reports` | `injury_illness` at `detail`, read |
-| `read_training_setup` | `planned_workouts`, `goals_and_events`, and `training_performance` at `detail`, read |
-| `add_coach_notes` | `coaching_notes` at `summary`, add |
-| `add_programming` | `planned_workouts`, `goals_and_events`, and `training_performance` at `detail`, add |
+- `read_workout_summaries` becomes `completed_workouts` at `summary`, read.
+- `read_workout_details` becomes `completed_workouts` at `summary` and `workout_streams` at `detail`, read. `workout_streams` holds the recordings that belong to a workout.
+- `read_gps_routes` becomes `location` at `detail`, read.
+- `read_injury_illness_reports` becomes `injury_illness` at `detail`, read.
+- `read_training_setup` becomes `planned_workouts`, `goals_and_events`, and `training_performance` at `detail`, read.
+- `add_coach_notes` becomes `coaching_notes` at `summary`, add.
+- `add_programming` becomes `planned_workouts`, `goals_and_events`, and `training_performance` at `detail`, add.
 
 [Data categories](/reference/format/data-categories) says what each category covers. For example, a 3.1.0 grant with four names converts like this:
 

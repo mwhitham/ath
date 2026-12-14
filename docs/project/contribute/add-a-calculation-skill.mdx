@@ -58,21 +58,17 @@ Plan on a few days for a method with a published source. Most of the time goes i
 
     For a method on one record, such as `power-zones`:
 
-    | File | What to add |
-    | --- | --- |
-    | `core/src/calculate/definition.rs` | A variant of `OneRecordCalculation`, its name, and how its `use:` line and settings are read. |
-    | `core/src/calculate/record.rs` | A variant of `OneRecordResult`, and the method in the lists that run and show each result. |
-    | `core/src/calculate/recorded_inputs.rs` | Which intensity references and recordings the method needs, which of them it requires, and the call to the arithmetic. |
-    | `src/calculate/recorded_inputs.rs` | How the SQLite reader reads those records. |
+    - `core/src/calculate/definition.rs`: a variant of `OneRecordCalculation`, its name, and how its `use:` line and settings are read.
+    - `core/src/calculate/record.rs`: a variant of `OneRecordResult`, and the method in the lists that run and show each result.
+    - `core/src/calculate/recorded_inputs.rs`: which intensity references and recordings the method needs, which of them it requires, and the call to the arithmetic.
+    - `src/calculate/recorded_inputs.rs`: how the SQLite reader reads those records.
 
     For a threshold method over a window of workouts, such as `critical-power`:
 
-    | File | What to add |
-    | --- | --- |
-    | `core/src/thresholds.rs` | The operation's name as a constant, in `THRESHOLD_OPERATIONS`, in the sport check and the parameter checks, and its function. |
-    | `core/src/engine.rs` | The request that the WebAssembly build answers for it, in `threshold`. |
-    | `src/calculate/window.rs` | For a method that fits a line to efforts, the list it belongs to, `FITS_POWER` or `FITS_SPEED`, and how its efforts are read. |
-    | `core/src/calculate/window.rs` | For a test on one workout, the list `TESTS`, and how its readings are read. |
+    - `core/src/thresholds.rs`: the operation's name as a constant, in `THRESHOLD_OPERATIONS`, in the sport check and the parameter checks, and its function.
+    - `core/src/engine.rs`: the request that the WebAssembly build answers for it, in `threshold`.
+    - `src/calculate/window.rs`: for a method that fits a line to efforts, the list it belongs to, `FITS_POWER` or `FITS_SPEED`, and how its efforts are read.
+    - `core/src/calculate/window.rs`: for a test on one workout, the list `TESTS`, and how its readings are read.
 
     Every calculation reads through one reader interface (D326). The SQLite reader is in `src/calculate/sqlite.rs`, and the reader for records an app supplies is in `core/src/calculate/memory.rs`.
 
@@ -159,12 +155,10 @@ test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 Then run the four checks in [How to contribute](/project/contribute/how-to-contribute). These test files also cover calculations:
 
-| Test | What it checks |
-| --- | --- |
-| `tests/calculate_methods.rs` and `tests/calculate_range_v2.rs` | Each method against values worked out separately. |
-| `tests/calculate_golden.rs` | The 2.1.0 cases still give the same answers. |
-| `tests/calculate_readers.rs` | Both readers give the same complete result for every example and case. |
-| `tests/skill_examples.rs` | Every worked example, and the shape, links, and version of every skill file. |
+- `tests/calculate_methods.rs` and `tests/calculate_range_v2.rs` check each method against values worked out separately.
+- `tests/calculate_golden.rs` checks that the 2.1.0 cases still give the same answers.
+- `tests/calculate_readers.rs` checks that both readers give the same complete result for every example and case.
+- `tests/skill_examples.rs` checks every worked example, and the shape, links, and version of every skill file.
 
 Use invented data only. Never put a value from a real export in an example.
 
