@@ -1,0 +1,237 @@
+---
+title: "Mapping files"
+description: "The format of a mapping file, how ath import --mapping finds one, and every setting, line, and check that a mapping file can use."
+keywords: ["mapping file", "ath-mapping", "ath import --mapping", "Open Wearables", "Junction", "JSON import", "custom import", ".agents/mappings"]
+---
+
+A mapping file tells [`ath import --mapping`](/cli/import) how to read a JSON file from another app. It names where each field in the other app's file goes in an Athletic Standard record, and in which unit. JSON is a plain-text format that programs use to pass data to each other.
+
+This page lists every setting and rule. To import a file step by step, see [Import data from other apps](/guides/add-data/import-other-apps).
+
+A mapping file is data. Nothing in it runs as code. `ath` reads and checks the whole file before it reads the JSON file or writes anything.
+
+Athletic Standard comes with two mapping files, [`open-wearables`](https://github.com/mwhitham/ath/blob/main/mappings/open-wearables.md) and [`junction`](https://github.com/mwhitham/ath/blob/main/mappings/junction.md). Both are in the repository's `mappings/` folder, and both are good starting points for a new one.
+
+## How `--mapping` finds a file
+
+The value after `--mapping` is either a path or a name.
+
+- **A path** contains `/` or `\`, or starts with a drive letter such as `C:`. `ath` reads that file, from the folder you run the command in. Example: `--mapping ./my-app.md`.
+- **A name** has none of those. `ath` reads `.agents/mappings/<name>.md` in the folder you run the command in. If that file does not exist, it reads the copy built into `ath`. Example: `--mapping open-wearables`.
+
+[`ath skill install`](/cli/skill) copies the shipped mapping files into `.agents/mappings/` when a copy is missing. [`ath init`](/cli/init) does the same when it installs the agent skill, and skips it with `--no-skill`. Neither replaces a copy that is already there, so an edited copy in that folder changes what an import does until you delete it.
+
+- `--mapping ./my-app.md` reads `./my-app.md`. If it is missing, `ath` prints `ath: no mapping file at` and the full path.
+- `--mapping my-app` reads `.agents/mappings/my-app.md`, then the shipped `mappings/my-app.md`. If it is missing, `ath` prints `ath: no mapping file named my-app`.
+
+## The shape of a mapping file
+
+A mapping file is a Markdown file, which is plain text with a few marks for headings and code. `ath` reads only its first code block tagged `ath-mapping`. So you can explain the file in the text around the block.
+
+Inside the block, each line is `key: value`. `ath` skips blank lines and lines that start with `#`. A file saved with Windows line endings reads the same.
+
+Settings for the whole file come first. Then come sections, each started by a name in square brackets, such as `[sleep]`.
+
+This invented file, `my-app.md`, reads nights of sleep and overnight readings from an app whose rows name their maker in `device.maker`:
+
+````markdown
+# My app
+
+Sleep nights and overnight readings from an invented app. The writer is `device.maker`.
+
+```ath-mapping
+name: my-app
+route: my_app
+writer_field: device.maker
+value_basis: provider
+device_name: device.name
+
+[sleep]
+id_field: night_id
+start_field: bedtime
+end_field: wake_time
+asleep_s: asleep_seconds s s
+in_bed_s: in_bed_seconds s s
+deep_s: stage_minutes.deep s min
+rem_s: stage_minutes.rem s min
+resting_hr: resting_heart_rate bpm bpm
+night_score: provider_score.sleep_score score score scale 0-100 category daily_sleep
+
+[timeseries]
+time_field: at
+type_field: kind
+value_field: value
+unit_field: unit
+kind.hrv_rmssd: hrv_rmssd ms ms
+kind.breaths: respiratory_rate brpm brpm
+```
+````
+
+The JSON file it reads holds one object. Rows sit in lists named after the sections:
+
+```json
+{
+  "sleep": [
+    {
+      "night_id": "n-2026-12-08",
+      "bedtime": "2026-12-07T22:40:00+00:00",
+      "wake_time": "2026-12-08T06:25:00+00:00",
+      "asleep_s": 25200,
+      "in_bed_s": 27900,
+      "deep_s": 5400,
+      "rem_s": 6300,
+      "resting_hr": 48,
+      "night_score": 82,
+      "mood": "rested",
+      "device": { "maker": "examplering", "name": "Example Ring" }
+    }
+  ],
+  "timeseries": [
+    { "at": "2026-12-08T03:00:00+00:00", "kind": "hrv_rmssd", "value": 61, "unit": "ms", "device": { "maker": "examplering", "name": "Example Ring" } },
+    { "at": "2026-12-08T03:00:00+00:00", "kind": "breaths", "value": 14.5, "unit": "brpm", "device": { "maker": "examplering", "name": "Example Ring" } },
+    { "at": "2026-12-08T03:00:00+00:00", "kind": "skin_temp", "value": 34.1, "unit": "celsius", "device": { "maker": "examplering", "name": "Example Ring" } }
+  ]
+}
+```
+
+```bash
+ath import night.json --mapping ./my-app.md
+```
+
+```text
+my-app import
+understood: asleep_s, deep_s, in_bed_s, kind.breaths, kind.hrv_rmssd, night_score, rem_s, resting_hr
+kept under original names: mood
+left out: timeseries skin_temp 2026-12-08T03:00:00.000Z: unmapped type skin_temp
+outcome: 6 new, 0 changed, 0 unchanged
+nothing written; pass --yes after reviewing this preview
+```
+
+`mood` has no line, so `ath` keeps it under its own name. The skin temperature reading has no line for its type, so `ath` leaves it out. The six new records are the sleep session, the resting heart rate, the sleep score, the two readings, and a record for the ring itself.
+
+## File settings
+
+- `name`, required: the import's name, shown in the preview, such as `my-app import`.
+- `route`, required: the name of this path into the record, stored on each source, such as `my_app`. It cannot be the name of a built-in import, such as `whoop_csv` or `apple_health`.
+- `writer_field`, required: the field in each row that names the provider or device maker. Each writer becomes its own source. A row without it is left out.
+- `value_basis`, required: how the values were found, stored on each value. Use `provider` when the provider measured or worked them out. Use `provider_or_aggregator` when the file does not say whether the provider or an aggregator did. An aggregator is an app in between that collects data from many providers.
+- `sensor`, optional: fields, separated by commas, that name the device. Two devices from one writer become two sources.
+- `device_name`, `device_model`, and `device_hardware`, optional: fields, separated by commas, for the device's name, model, and hardware. The first field present is used. With any of them, the import adds a record for the device.
+- `personal_when`, optional: a field and a value, such as `entry_source manual`. A row whose field has that value is a person's own entry, so it is left out.
+- `page_rows`, `page_marker`, and `page_section`, optional, but all three go together: how an app wraps one page of rows. They name the field that holds the rows, a field that marks a page, and the section the rows belong to.
+- `page_resolution` and `raw_resolution`, optional, but both go together: a field that names a page's time resolution, and the value that means single, unaveraged readings. A page with any other value is left out.
+
+Field names may use dots to reach inside an object, such as `device.maker`.
+
+## Sections and mapping lines
+
+A file has up to three sections. Each names the fields that hold its rows:
+
+- `[sleep]`: each row becomes a sleep session. The section needs `id_field`, `start_field`, and `end_field`.
+- `[workout]`: each row becomes a workout. The section needs `id_field`, `start_field`, and `end_field`.
+- `[timeseries]`: each row becomes one reading, such as one heart rate variability (HRV) value: the small change in the time between heartbeats. The section needs `time_field`, `type_field`, `value_field`, and `unit_field`. Optional: `aggregate_field` and `window_field`.
+
+Every other line in a section is a mapping line:
+
+```text
+their_field: our_field [their_unit our_unit] [basis B] [scale S] [category C] [when-absent] [when-writer a,b]
+```
+
+In `[timeseries]`, `their_field` is the type field and a type, joined by a dot, such as `kind.hrv_rmssd`. In the other sections, it is a field of the row.
+
+### Where a line can write
+
+Each item names an `our_field` value and the unit it takes.
+
+In `[sleep]` only:
+
+- `asleep_seconds` and `in_bed_seconds`, in `s`
+- `interruptions`, in `count`
+- `stage_minutes.awake`, `stage_minutes.light`, `stage_minutes.deep`, and `stage_minutes.rem`, in `min`
+
+In `[workout]` only:
+
+- `activity_type`, `name`, `description`, and `text_result`, with no unit. `activity_type` needs a basis: `aggregator_normalized` or `provider_label`.
+- `source_reported_summaries.distance` and `source_reported_summaries.elevation_gain`, in `m`
+- `source_reported_summaries.energy`, in `kcal`
+
+In any section:
+
+- `hrv_rmssd` and `hrv_sdnn`, in `ms`
+- `resting_heart_rate`, `hr_recovery`, and `walking_heart_rate`, in `bpm`
+- `respiratory_rate`, in `brpm`
+- `oxygen_saturation` and `body_fat_percentage`, in `%`
+- `vo2_max`, in `ml/kg/min`
+- `body_temperature`, `skin_temperature`, `wrist_temperature_sleeping`, and `temperature_deviation`, in `°C`
+- `provider_summary.<name>`, in any pair below
+- `provider_score.<name>`, in any pair below. It needs `scale`.
+
+A line in `[sleep]` or `[workout]` that writes a reading, a summary, or a score creates a separate record, linked to the session's time. A line in `[timeseries]` can write only a reading, a summary, or a score.
+
+### Unit pairs
+
+Every line except workout text names two units: the unit in the other app's file, then the unit in the record. Only these pairs are allowed, each given as their unit, then our unit:
+
+- `s`, `min`, `ms`, `bpm`, `m`, `kcal`, `count`, `score`, `brpm`, and `%` each pair with the same unit, with no conversion.
+- `percent` pairs with `%` or `score`, with no conversion.
+- `celsius` pairs with `°C`, with no conversion.
+- `ml_kg_min` pairs with `ml/kg/min`, with no conversion.
+- `s` pairs with `min`, divided by 60.
+
+Body weight, height, lean mass, and blood pressure use units with no pair, so a mapping file cannot write them in Athletic Standard 3.2.1. In `[timeseries]`, each row's own unit must equal `their_unit`, or the row is left out.
+
+### Options
+
+- `basis B` says how the value was found. It is allowed on `activity_type`, on `hrv_rmssd` and `hrv_sdnn`, and on a summary in `bpm`. The values are `provider` and `provider_or_aggregator`. `hrv_rmssd` may also use `hrv_mean_rmssd` or `provider_documented_rmssd`.
+- `scale S` gives the range of a provider score, such as `0-100`. It is required on every `provider_score` line, and allowed nowhere else.
+- `category C` gives the [data category](/reference/format/data-categories/index) of a summary or score name the line creates, such as `daily_sleep`. It must agree with the category table that `ath` uses. Without it, a new name has no category, and sharing never shows it.
+- `when-absent` uses this line only when no earlier line wrote the same field. A field can have one such line.
+- `when-writer a,b` uses this line only for rows whose writer is in the list. It wins over a line for the same field without `when-writer`.
+
+For each of their fields, the first line that writes our field wins, and `when-absent` lines come last. Two lines cannot read the same field unless `when-writer` sets them apart.
+
+## Rules every mapping file must follow
+
+`ath` refuses a mapping file that breaks one of these rules, and writes nothing:
+
+1. **A person's own report never becomes a measurement.** A file cannot have an `athlete_report` or `nutrition_entry` section, or write `source_id`, `report_type`, `reported_via`, or `rating`. A JSON file whose rows carry `report_type` or `reported_via` is refused too. This keeps the two-tier wall: what a device measured and what a person reports never mix.
+2. **HRV is RMSSD or SDNN only when the field says so.** RMSSD and SDNN are two different ways to measure HRV, and they give different numbers. So `ath` never guesses which one a field holds. A line writes `hrv_rmssd` or `hrv_sdnn` only when their field's own name names that statistic. For RMSSD, a `when-writer` line with the basis `hrv_mean_rmssd` or `provider_documented_rmssd` is also allowed.
+3. **Sleep efficiency is worked out, never mapped.** `ath` calculates it from time asleep and time in bed.
+4. **A provider's highest heart rate never becomes the athlete's maximum.** A line cannot write `maximum_heart_rate_bpm`.
+
+These are some of the messages you see:
+
+```text
+ath: refusing to map hrv onto hrv_rmssd; the field does not name the statistic
+ath: refusing to map eff onto efficiency_pct; efficiency is computed from asleep_seconds and in_bed_seconds
+ath: refusing to map m onto maximum_heart_rate_bpm; that field is the athlete's known maximum
+ath: provider_score night_score needs a scale
+ath: stage_minutes.deep uses min
+ath: cannot convert kg to kg for w
+ath: two lines read a without when-writer
+ath: route whoop_csv is already used by a built-in importer
+ath: value_basis measured is not one of provider, provider_or_aggregator
+ath: [sleep] needs end_field
+ath: provider_score.sleep_score is classified as daily_sleep, not training_performance; see https://ath.fit/docs/reference/format/data-categories
+ath: the mapping file has no ath-mapping block
+```
+
+Each message names the field from the line it refuses, such as `hrv`, `eff`, or `w` above.
+
+## What the import does with each row
+
+- **A session row** needs its ID, its writer, and a start and an end with a time zone offset, such as `+00:00`. `ath` leaves out a row without them, or one that ends before it starts, and gives the reason.
+- **A timeseries row** is left out when it has `aggregate_field`, which marks an average over a period. It is also left out when it has `window_field` on a page that does not name its resolution. `ath` cannot then confirm that it is a single reading.
+- **A reading** must be above zero, except `temperature_deviation`, which can be negative.
+- **Fields no line uses** stay on the record in `supplied_fields`, under the names they arrived with. The preview lists them as `kept under original names`.
+- **A list in the file with no matching section** is left out, with the line `left out: <name>: no mapping section`.
+- **The JSON file** must be one object, of 512 MB or less.
+
+A later import of the same file matches each row by its writer, device, section, and ID, or by its writer, device, type, and time. A changed row replaces the stored record, and keeps the time it first arrived. The old value stays in the record's history.
+
+## Related pages
+
+- [Import data from other apps](/guides/add-data/import-other-apps)
+- [`ath import`](/cli/import)
+- [Data categories](/reference/format/data-categories/index)
+- [What each provider gives you](/reference/providers/what-each-provider-gives-you)

@@ -1,0 +1,124 @@
+---
+title: "Extensions: your app's own values"
+sidebarTitle: "Extensions"
+description: "Keep your app's own values on an Athletic Standard record under a key that names your app, within the size limits, and know who can see them."
+keywords: ["extensions", "custom fields", "app data", "namespaced keys", "reverse domain name", "metadata", "record extensions", "custom metadata"]
+---
+
+An extension is a value your app keeps on an Athletic Standard record, under a key that names your app, such as `com.example.boxlog/template`. Use one for data the format does not define and other apps do not need. The Athletic Standard library checks the key and the size, and keeps the value through every save, export, and import.
+
+Extensions stay with the athlete and the apps that see the whole record. The access filter is the code that decides what each recipient of shared data sees. It never gives extensions to a coach, a service, or an app that reads only the [data categories](/reference/help/glossary#d) the athlete approved.
+
+## When to use an extension
+
+- **Use one for your app's own data about a record,** such as the workout template the athlete picked, or a color they gave a workout.
+- **Do not use one for a value every app would want.** Propose it as a field of the format instead. [What goes in the record](/project/research/what-goes-in-the-record) explains how the project decides.
+- **Do not use one for something a device measured.** That is a [measured record](/reference/help/glossary#m), which names the device or provider it came from.
+
+The Athletic Standard project publishes two extensions of its own, for benchmark results: `org.athleticstandard/crossfit-score` and `org.athleticstandard/hyrox-race`. They hold details such as a CrossFit time cap or HYROX race splits. Because the project publishes them, the access filter treats them as part of their record and shares them with it.
+
+## Name the key
+
+A key has two parts, joined by a slash:
+
+1. **An owner:** your domain name written backwards, with at least two parts separated by dots, such as `com.example.boxlog`. Each part starts with a lowercase letter and holds only lowercase letters and digits, so a hyphen is not allowed.
+2. **A name,** such as `template`. It starts with a lowercase letter, then a lowercase letter or a digit. After those two, it can also use dots, underscores, and hyphens.
+
+The whole key is at most 200 characters. This is the exact pattern:
+
+```text
+^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+\/[a-z][a-z0-9][a-z0-9._-]*$
+```
+
+- `com.example.boxlog/template`: allowed.
+- `com.example.boxlog/split-times`: allowed.
+- `boxlog/template`: not allowed. The owner needs at least one dot.
+- `com.example.boxlog/Template`: not allowed. Capital letters are not allowed.
+- `com.example.boxlog/team/colors`: not allowed. The name cannot hold a second slash.
+- `com.example.box-log/template`: not allowed. A part of the owner cannot hold a hyphen.
+
+## Stay within the limits
+
+A value is a string, a number, `true` or `false`, `null`, a list, or an object of these. The library refuses extensions over these limits:
+
+- All of a record's extensions, as JSON: 65,536 bytes.
+- One extension value, as JSON: 16,384 bytes.
+- Keys on one record: 32.
+- Nesting depth of one value: 8.
+- One string: 4,096 characters.
+- One list: 256 items.
+- One object: 64 keys.
+
+An extension follows the rules of its record. So on an athlete report, a nutrition entry, an attachment, or the athlete profile, no extension can hold a `source_id` key, at any depth. That keeps the two-tier wall, the rule that an athlete's own report can never claim a device measured it.
+
+See [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports).
+
+## Write and read an extension
+
+Pass `extensions` when you write or correct a record. This script adds a value to the workout in a copy of the demo record, `demo.ath.sqlite`. It then tries a key with no domain:
+
+```javascript extension.mjs
+import { openDatabase, listRecords, readRecord, correctRecord } from "athleticstandard/database";
+
+const database = await openDatabase("demo.ath.sqlite");
+const [{ record_id: workoutId }] = await listRecords(database, { record_type: "workout_session" });
+const workout = await readRecord(database, workoutId);
+const { record } = await correctRecord(database, {
+  record_id: workoutId,
+  expected_revision: workout.current_revision,
+  data: workout.data,
+  extensions: {
+    ...workout.extensions,
+    "com.example.boxlog/template": { template_id: "fran-week-3", color: "red" },
+  },
+  changed_by: { author_type: "tool", tool: "boxlog", tool_version: "1.4.0" },
+});
+console.log(`revision ${record.current_revision}:`, record.extensions);
+
+// A key without a domain is refused.
+try {
+  await correctRecord(database, {
+    record_id: workoutId,
+    expected_revision: record.current_revision,
+    data: record.data,
+    extensions: { "boxlog/template": { color: "blue" } },
+    changed_by: { author_type: "tool", tool: "boxlog", tool_version: "1.4.0" },
+  });
+} catch (error) {
+  console.log("refused", error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`));
+}
+```
+
+```text
+revision 2: {
+  'com.example.boxlog/template': { template_id: 'fran-week-3', color: 'red' }
+}
+refused [
+  'extensions.boxlog/template: extension key must be a namespaced extension id'
+]
+```
+
+The second call throws an error, and the script prints each problem the error lists. Adding an extension makes a new revision, a new saved version of the record, like any other change.
+
+Some rules about keeping values:
+
+- `correctRecord` replaces the extensions when you pass `extensions`, so spread the record's current ones in first, as above. Leave `extensions` out to keep the current ones.
+- `writeRecordChanges` always keeps a corrected record's extensions. A new record in that call saves without its extensions, so write a new record that has extensions with `writeRecords`.
+- Keys from other apps stay on the record. The library keeps a valid key it does not know through every save, export, and import.
+
+The phone libraries have the same rules. In Swift and Kotlin, `extensionJson` reads one key and `withExtensionJson` sets one. Swift adds `Codable` helpers, and Kotlin adds `extension` and `withExtension`.
+
+## Who can see an extension
+
+Your key is unclassified: it belongs to no [data category](/reference/format/data-categories/index). The access filter never shares anything unclassified. So the athlete and any app with the whole record see it, and no one else does.
+
+For example, after the script above, a shared copy for an app with workout summaries holds the workout at revision 2, without the `extensions` field. Do not keep anything in an extension that a coach must see. If a coach needs it, it belongs in a field of the format.
+
+For contributors: the rules live in `core/src/model/extensions.rs`, the JavaScript copy is `packages/npm/src/extensions.ts`, and the format text is section 4.1 of `SPEC.md`.
+
+## Related pages
+
+- [How a record is organized](/developers/concepts/how-a-record-is-organized)
+- [Data categories and permissions](/developers/concepts/data-categories-and-permissions)
+- [What goes in the record](/project/research/what-goes-in-the-record)
+- [Change the format](/project/contribute/change-the-format)

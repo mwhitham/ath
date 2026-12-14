@@ -1,0 +1,150 @@
+---
+title: "Move to a new computer"
+description: "Move your record to a new computer with a complete backup, then set up the keys, sign-ins, and scheduled pulls that stay behind."
+keywords: ["new computer", "new laptop", "move record", "transfer", "migrate computer", "copy record", "restore"]
+---
+
+This guide moves your record from one computer to another. When you finish, the new computer holds the same record, with the same history and the same database ID, the name `ath` gives your record.
+
+You make a backup on the old computer, then restore it on the new one. The `ath` command checks every file as it restores, so you know nothing was lost on the way. Plan on about 15 minutes, plus the time to connect providers such as Polar or WHOOP again.
+
+## Before you start
+
+- The old computer still works, and the `ath` command runs on it.
+- You have a way to carry a folder between the computers, such as a USB drive or a private cloud folder.
+- If your record is kept on a host, a server that keeps a copy, you do not need a backup to move. Run `ath host sync` on the old computer so the host has your latest changes. Then connect the new computer to the host to get the whole record, as [Work with a coach](/guides/share/work-with-a-coach) shows.
+
+## Steps
+
+<Steps>
+  <Step title="Make a backup on the old computer">
+    Open a terminal in your training folder on the old computer, and export the record to a new folder:
+
+    ```bash
+    cd ~/my-training
+    ath export ~/ath-backup-2026-12-08
+    ```
+
+    The export prints:
+
+    ```text
+    exported database revision 4 to /Users/you/ath-backup-2026-12-08
+      athlete.ath.json
+      export-manifest.json
+    ```
+
+    Your revision number and path will be different. [Back up your record](/guides/back-up/back-up-your-record) explains what the folder holds.
+  </Step>
+  <Step title="Carry the backup folder to the new computer">
+    Copy the whole `ath-backup-2026-12-08` folder to the new computer's home folder. If you zipped it on the way, unzip it there. The `ath` command reads the folder, not a zip file.
+
+    <Warning>
+      The backup holds all of your health data, and `ath` does not encrypt it. Delete any copy you leave on a shared drive once the move has worked.
+    </Warning>
+  </Step>
+  <Step title="Install Athletic Standard on the new computer">
+    Follow [Install Athletic Standard](/guides/basics/install). Use the same version as the old computer, or a newer one. Check it with:
+
+    ```bash
+    ath --version
+    ```
+
+    ```text
+    3.2.1
+    ```
+  </Step>
+  <Step title="Create an empty record on the new computer">
+    Make a training folder, move into it, and create a record with nothing in it:
+
+    ```bash
+    mkdir ~/my-training
+    cd ~/my-training
+    ath init --yes --empty
+    ```
+
+    The output starts like this, then lists the agent skills the command added:
+
+    ```text
+    created /Users/you/my-training/athlete.ath.sqlite
+      empty database, ready for a v1 package restore
+    ```
+  </Step>
+  <Step title="Preview the restore">
+    ```bash
+    ath import ~/ath-backup-2026-12-08
+    ```
+
+    ```text
+    restore preview
+      source database:      01890f3e-e7d3-7cc0-88c8-000000000001 revision 4
+      destination database: 01a27118-9fda-7609-a933-4c87564219ea revision 0
+      new records:          30
+      matching records:     0
+      changed records:      0
+      conflicts:            0
+      unrepresentable:       0
+      unknown fields:        0
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    Every record shows as new, and conflicts are 0.
+  </Step>
+  <Step title="Restore the record">
+    ```bash
+    ath import ~/ath-backup-2026-12-08 --yes
+    ```
+
+    The command prints the preview again, then:
+
+    ```text
+    restored package at database revision 4
+    ```
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run [`ath check`](/cli/check) on the new computer:
+
+```bash
+ath check
+```
+
+```text
+/Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (30 records)
+```
+
+Then run [`ath stats`](/cli/stats) on both computers. The database revision and the counts should match.
+
+## Set up what stays behind
+
+These things belong to the computer, not the record, so the backup does not carry them. Set up the ones you use:
+
+| What | How to set it up on the new computer |
+| --- | --- |
+| Provider connections | Run [`ath connect`](/cli/connect) for each one, such as Polar or WHOOP. See [How connections work](/guides/connect/how-connections-work). |
+| Scheduled pulls | Run [`ath sync on`](/cli/sync) for each provider. See [Pull on a schedule](/guides/connect/pull-on-a-schedule). |
+| AI model key | Run [`ath key set`](/cli/key) again. This is the key for an AI model gateway, the service [`ath predict`](/cli/predict) uses to reach an AI model. |
+| Your usual model | Run [`ath models --default`](/cli/models) again. |
+
+Keys and sign-ins live in the computer's password store, such as Keychain on a Mac, so they never travel inside a file. [Where your data lives](/guides/privacy/where-your-data-lives) lists every place.
+
+On the old computer, run `ath sync status` and turn off each scheduled pull with `ath sync off`. Otherwise it keeps adding data to the old copy.
+
+To remove a provider sign-in from the old computer, run [`ath disconnect`](/cli/disconnect) there first. It cancels the login at the provider, so do it before you connect that provider on the new computer.
+
+## What can go wrong
+
+**`ath: bk.zip is a zip, but not one we recognize`.** You passed a zip file. Unzip it, then import the folder inside.
+
+**`ath: package file does not match its manifest: …`.** A file changed or broke on the way. Copy the folder again from the old computer, or make a new backup there.
+
+**`… differs from package …; live databases are not merged`.** You ran `ath init` without `--empty`, or the folder already held a record. Make a new, empty folder and run `ath init --yes --empty` there.
+
+**`ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.`** You copied the record file itself from an older version of Athletic Standard. Follow [Upgrade your record](/guides/back-up/upgrade-your-record).
+
+## Next steps
+
+- [Pull new data](/guides/connect/pull-new-data)
+- [Set up your AI agent](/guides/ai/set-up-your-agent)
+- [Back up your record](/guides/back-up/back-up-your-record)

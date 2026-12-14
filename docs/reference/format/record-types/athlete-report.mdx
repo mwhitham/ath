@@ -1,0 +1,81 @@
+---
+title: "athlete_report"
+description: "What an athlete_report record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["athlete_report", "athlete report record", "athlete reports", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+What the athlete said, such as sleep quality, soreness, effort, or an injury. It is an [athlete report](/reference/format/record-types#athlete-reports), so it cannot name a source.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="report_type" type="one of 9 names" required>
+  What the report is about. Values: `sleep_quality`, `soreness`, `stress`, `mood`, `energy`, `note`, `session_effort`, `injury`, `illness`.
+</ResponseField>
+
+<ResponseField name="reported_at" type="UTC time" required>
+  When the athlete made the report, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+</ResponseField>
+
+<ResponseField name="input_reported_at" type="InputTimestampReceipt" required>
+  The time text given for `reported_at`, and how it was read. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="reported_via" type="one of 3 names" required>
+  How the athlete gave the report: text, voice, or photo. Values: `text`, `voice`, `photo`.
+</ResponseField>
+
+<ResponseField name="rating" type="number">
+  The athlete's rating, on the scale in `rating_scale`. Required for a `session_effort` report.
+</ResponseField>
+
+<ResponseField name="rating_scale" type="text, not empty">
+  The scale of `rating`, such as `0-10` or `1-5`. Required when `rating` is present.
+</ResponseField>
+
+<ResponseField name="body_region" type="text, not empty">
+  The part of the body the report is about, such as `knee`.
+</ResponseField>
+
+<ResponseField name="note" type="text, not empty">
+  The athlete's words, as free text.
+</ResponseField>
+
+<ResponseField name="duration_seconds" type="number, above 0">
+  The time the report covers, in seconds. Greater than zero. For a `session_effort` report, it is the time the rating covers.
+</ResponseField>
+
+<ResponseField name="attachment_ids" type="list of record ID">
+  The record IDs of attachments for this report, such as a photo.
+</ResponseField>
+
+<ResponseField name="workout_session_id" type="record ID">
+  The workout this report describes.
+</ResponseField>
+
+<ResponseField name="side" type="one of 3 names">
+  Which side of the body is hurt: left, right, or both. Only on an `injury` report. New in 3.0.0. Values: `left`, `right`, `both`.
+</ResponseField>
+
+<ResponseField name="onset" type="one of 2 names">
+  Whether the problem began suddenly or gradually. Only on an `injury` or `illness` report. New in 3.0.0. Values: `sudden`, `gradual`.
+</ResponseField>
+
+<ResponseField name="onset_date" type="calendar date">
+  The day the problem began, a calendar day `YYYY-MM-DD`. Only on an `injury` or `illness` report. New in 3.0.0.
+</ResponseField>
+
+<ResponseField name="problem_status" type="one of 3 names">
+  Whether the problem is new, ongoing, or resolved. Only on an `injury` or `illness` report. New in 3.0.0. Values: `new`, `ongoing`, `resolved`.
+</ResponseField>
+
+<ResponseField name="training_impact" type="one of 3 names">
+  How much the athlete trained over the past 7 days with the problem: fully, less than planned, or not at all. Only on an `injury` or `illness` report. New in 3.0.0. Values: `full`, `reduced`, `none`.
+</ResponseField>
+
+<ResponseField name="first_report_id" type="record ID">
+  The record ID of the first report of the same problem, an athlete report of the same type. Only on an `injury` or `illness` report. New in 3.0.0.
+</ResponseField>

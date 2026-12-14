@@ -1,0 +1,65 @@
+---
+title: "ath init"
+description: "Create your record, the file athlete.ath.sqlite, in this folder, with well-known benchmark workouts such as Fran already defined."
+keywords: ["ath init"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/init.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/init.mdx`. */}
+
+import Notes from "/snippets/cli/init.mdx";
+
+Create your record, the file athlete.ath.sqlite, in this folder, with well-known benchmark workouts such as Fran already defined.
+
+<Notes />
+
+## Usage
+
+```bash
+ath init [options]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--name <name>` | Your name, so the record says whose it is. |
+| `--birth-year <year>` | Your birth year, which some calculations need, such as maximum heart rate by age. |
+| `--sex <sex>` | Male or female, which some calculations also need. |
+| `--units <units>` | Metric or imperial, for showing values; your record always stores them in metric units. Default: `"metric"`. |
+| `--timezone <name>` | Your usual time zone, such as America/Chicago, which decides where each day starts and ends. |
+| `--file <path>` | Create the record at this path instead. Default: `"athlete.ath.sqlite"`. |
+| `-y, --yes` | Skip the questions, and use the options you gave and the defaults. |
+| `--empty` | Create an empty record, with no profile and no benchmarks, to restore a package from ath export into. |
+| `--no-skill` | Do not install the agent skill, even when an AI agent's folder is here. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Answer four questions, then create your record.
+
+```bash
+ath init
+```
+
+Skip the questions.
+
+```bash
+ath init -y --name "Sam Reyes" --birth-year 1991 --sex female
+```
+
+Create an empty record, then restore a package that `ath export` wrote.
+
+```bash
+ath init -y --empty
+ath import ./saved-package
+ath import ./saved-package --yes
+```
+
+## Details
+
+ath creates your record here, in a file called athlete.ath.sqlite. It comes with well-known benchmark workouts, such as Fran, already defined. Nothing leaves your computer.
+
+ath also installs the agent skill: files that teach an AI agent how to read and write your record. Pass --no-skill to skip this.
+
+ath writes the skill to .agents/skills, which Claude Code, Cursor, Codex, and Gemini CLI read. It also writes it into any of .claude, .cursor, .codex, .gemini, or .github that is already here.

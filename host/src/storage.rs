@@ -362,7 +362,7 @@ impl Storage {
         checked(resource_id)?;
         if self.is_remote() {
             return Err(ApiError::refused(
-                "In remote mode, restore the athlete's database with the provider's restore; see docs/hosting.md",
+                "In remote mode, restore the athlete's database with the provider's restore; see https://ath.fit/docs/developers/host/back-up-and-restore#restore-with-libsql-storage",
             ));
         }
         let _guard = self.lock(resource_id).await;

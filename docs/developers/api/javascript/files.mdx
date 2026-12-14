@@ -1,0 +1,63 @@
+---
+title: "Files in the package"
+description: "The JSON Schema files, the agent skill, and the WebAssembly module that the athleticstandard npm package exports as files."
+keywords: ["JSON Schema", "athleticstandard json-schema", "agent skill", "WebAssembly", "SKILL.md"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+Some exports of the `athleticstandard` package are files, not code. Import a JSON file as a module, or resolve a file's path when another program needs the file itself:
+
+```ts
+import packageSchema from "athleticstandard/json-schema" with { type: "json" };
+import { fileURLToPath } from "node:url";
+
+const skillPath = fileURLToPath(import.meta.resolve("athleticstandard/skill"));
+```
+
+Each section below names the import path and the file it points to in the package.
+
+## Package JSON Schema
+
+The JSON Schema for `athlete.ath.json`, the main file of an exported package.
+
+- Import path: `athleticstandard/json-schema`
+- File in the package: `./schema/3.2.0/athleticstandard.schema.json`
+
+JSON Schema is a standard way to describe the shape of a JSON file, so other programs can check one. This schema follows draft 2020-12. It checks the main package document: every current record, its saved revisions, deletions, erasure markers, and import keys. The `ath` program checks more rules than JSON Schema can express, so a file that passes this schema can still be refused on import.
+
+## Export manifest JSON Schema
+
+The JSON Schema for `export-manifest.json`, the list of files and record counts in an exported package.
+
+- Import path: `athleticstandard/json-schema/export-manifest`
+- File in the package: `./schema/3.2.0/export-manifest.schema.json`
+
+An export writes the manifest last. It lists every other file in the package with its size and SHA-256 hash, a fingerprint that changes when any byte of the file changes, and counts the records of each type.
+
+## Measurement-series JSON Schema
+
+The JSON Schema for the measurement-series files in an exported package's `series/` folder.
+
+- Import path: `athleticstandard/json-schema/measurement-series`
+- File in the package: `./schema/3.2.0/measurement-series.schema.json`
+
+A measurement-series file holds the `measurement_sample` records of one source and one quantity, such as the heart rate samples from one watch. A large series is split across numbered files. The main package document lists each file in `measurement_series_files`.
+
+## WebAssembly core module
+
+The WebAssembly build of the record core, which `loadCore` reads.
+
+- Import path: `athleticstandard/core/wasm`
+- File in the package: `./core/athleticstandard_core.wasm`
+
+WebAssembly is a compact program format that runs inside JavaScript engines. This module holds the record model and its checks with no file, database, or network access. Most programs call `loadCore` from [`athleticstandard/core`](/developers/api/javascript/core) instead. Import the file directly when your bundler or runtime needs to load it itself, then pass its bytes to `loadCore`.
+
+## Agent skill
+
+`SKILL.md`, the agent skill that teaches an AI agent to use the `ath` command.
+
+- Import path: `athleticstandard/skill`
+- File in the package: `./skills/athletic-standard/SKILL.md`
+
+An agent skill is a Markdown file of instructions that an AI coding agent loads when a task needs it. This skill tells the agent how to read and write a record with `ath`. The `ath skill install` command installs it for you; import the file when you build your own agent setup.

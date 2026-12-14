@@ -71,7 +71,7 @@ async fn verify_package(state: &AppState, bytes: &[u8]) -> ApiResult<()> {
 
 /// Replace one athlete's record with a backup, then reapply later erasures and raise
 /// the access epoch. Directory mode only: in remote mode, use the provider's restore
-/// for the athlete's database (see docs/hosting.md).
+/// for the athlete's database (see docs/developers/host/back-up-and-restore.mdx).
 pub async fn restore_athlete(state: &AppState, athlete_id: &str, zip: &[u8]) -> ApiResult<u64> {
     state
         .directory

@@ -85,7 +85,7 @@ pub fn prediction_data(
 ) -> Result<PredictionData> {
     let author = AuthoredRecordAuthor::Agent {
         agent: TERMINAL_AGENT.into(),
-        agent_version: Some(ATHLETIC_STANDARD_VERSION.into()),
+        agent_version: Some(SOFTWARE_VERSION.into()),
         model: model.into(),
         model_version: None,
     };
@@ -143,8 +143,7 @@ pub struct PredictionWritten {
 
 /// Save a previewed prediction as one record authored by the terminal agent.
 pub fn write_prediction(store: &mut Store, preview: &PredictionPreview) -> Result<PredictionWritten> {
-    let changed_by =
-        RecordActor::Agent { agent: TERMINAL_AGENT.into(), agent_version: Some(ATHLETIC_STANDARD_VERSION.into()) };
+    let changed_by = RecordActor::Agent { agent: TERMINAL_AGENT.into(), agent_version: Some(SOFTWARE_VERSION.into()) };
     let mut record = NewRecord::new(RecordData::Prediction(preview.data.clone()), changed_by);
     record.created_at = Some(preview.data.authorship.authored_at.clone());
     let applied = store.apply(Changes { creates: vec![record], ..Changes::default() })?;

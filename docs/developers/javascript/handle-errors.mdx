@@ -1,0 +1,190 @@
+---
+title: "Handle errors"
+description: "Recognize each kind of error the athleticstandard package throws in Node.js, and turn it into the next step your app should take."
+keywords: ["error handling", "ZodError", "MigrationRequiredError", "PackageRepresentationError", "ATH_STALE", "error codes", "athleticstandard errors"]
+---
+
+This page shows how to tell apart the errors that `athleticstandard`, the JavaScript package for Athletic Standard, throws. Every function that fails rejects with one of a few kinds of error, and each kind has a different fix. A Node.js script on this page turns each one into a next step.
+
+It takes about 10 minutes. The script corrects one record in your copy of the demo record, so use a copy.
+
+## Before you start
+
+- A copy of the demo record in a folder called `demo`. [Read records](/developers/javascript/read-records) shows how to download it.
+
+## The kinds of error
+
+Each kind below gives the test that recognizes it, what it means, and what to do.
+
+- **Input check** (`error.name === "ZodError"`): the input failed a check. `error.issues` lists each problem with its `path` and `message`. Fix the input. Nothing was written.
+- **Upgrade needed** (`error instanceof MigrationRequiredError`): the record was made by an older version. `error.preview` holds the upgrade plan. Upgrade the record, as shown below.
+- **Package not readable** (`error instanceof PackageRepresentationError`): a package holds fields or records this version cannot import. `error.unknown_fields` and `error.unrepresentable_records` list them. Import with the version that wrote the package, or a newer one. Nothing was imported.
+- **Changed meanwhile** (`error.code === "ATH_STALE"`): the record, a package, or an export changed after you read or previewed it. Read or preview again, then retry.
+- **Refused** (`error.code === "ATH_REFUSED"`): the library will not do this, such as replace a record file or open a file in an unsafe folder. Read the message. Retrying the same call fails the same way.
+- **Not found** (`error.code === "ATH_NOT_FOUND"`): a path does not exist, such as a provider export. Check the path.
+- **File system** (`error.code === "ATH_IO"`): the operating system could not read or write a file, such as a record file that is not there. Check the path and its permissions.
+- **Database** (`error.code === "ATH_DATABASE"`): SQLite refused the change, such as a `source_id` that names no record. Check the IDs the record points to.
+- **Other** (`error.code === "ATH_ERROR"`): the `ath` program failed for another reason, such as a record ID that does not exist or a calculation option that is missing. Read the message.
+
+`MigrationRequiredError` and `PackageRepresentationError` are exported from `athleticstandard/database`. Check a `ZodError` by its `name`, so your code does not need its own copy of Zod.
+
+A few errors have no `code`. A handle you already closed throws `Athletic Standard database is closed`. A computer the package has no `ath` program for throws an error whose `name` is `AthInstallationError`.
+
+Treat any code or error you do not know as a failure, and show its message.
+
+## Steps
+
+<Steps>
+  <Step title="Write the script">
+    Save this as `handle-errors.mjs`:
+
+    ```javascript handle-errors.mjs
+    import {
+      MigrationRequiredError,
+      PackageRepresentationError,
+      correctRecord,
+      createDatabase,
+      listRecords,
+      openDatabase,
+      readRecord,
+      releaseLocalDatabase,
+    } from "athleticstandard/database";
+
+    // Turn any error from the package into one line that says what to do.
+    function explain(error) {
+      if (error.name === "ZodError") {
+        const problems = error.issues.map((issue) => `${issue.path.join(".") || "value"}: ${issue.message}`);
+        return `fix the input (${problems.join("; ")})`;
+      }
+      if (error instanceof MigrationRequiredError) {
+        const { source_sql_schema_version: from, target_sql_schema_version: to } = error.preview;
+        return `upgrade the record from schema step ${from} to ${to} first`;
+      }
+      if (error instanceof PackageRepresentationError) {
+        return `this version cannot import: ${error.unknown_fields.concat(error.unrepresentable_records).join(", ")}`;
+      }
+      switch (error.code) {
+        case "ATH_STALE":
+          return `read the record again, then retry (${error.message})`;
+        case "ATH_REFUSED":
+          return `refused (${error.message})`;
+        case "ATH_IO":
+          return `check the path (${error.message})`;
+        default:
+          return `${error.code ?? error.name}: ${error.message}`;
+      }
+    }
+
+    async function attempt(label, work) {
+      try {
+        await work();
+        console.log(`${label}: ok`);
+      } catch (error) {
+        console.log(`${label}: ${explain(error)}`);
+      }
+    }
+
+    const database = await openDatabase("demo/athlete.ath.sqlite");
+    try {
+      const [goal] = await listRecords(database, { record_type: "goal" });
+      const athlete = { author_type: "athlete" };
+
+      await attempt("bad ID", () => readRecord(database, "not-an-id"));
+      await attempt("first correction", () =>
+        correctRecord(database, { record_id: goal.record_id, expected_revision: 1, data: goal.data, changed_by: athlete }),
+      );
+      await attempt("second correction", () =>
+        correctRecord(database, { record_id: goal.record_id, expected_revision: 1, data: goal.data, changed_by: athlete }),
+      );
+      await attempt("create over a record", () => createDatabase("demo/athlete.ath.sqlite"));
+      await attempt("open a missing file", () => openDatabase("missing/athlete.ath.sqlite"));
+    } finally {
+      await releaseLocalDatabase(database);
+    }
+    ```
+
+    The two corrections both say they expect revision 1 of the goal. This is what happens when two programs read the same record and both try to change it.
+  </Step>
+  <Step title="Run it">
+    ```bash
+    node handle-errors.mjs
+    ```
+
+    It prints this. The path in the fourth line is the full path of your file:
+
+    ```text
+    bad ID: fix the input (value: lowercase UUIDv7)
+    first correction: ok
+    second correction: read the record again, then retry (Record 01890f3e-e7d3-7cc0-88c8-000000000018 is at revision 2, not expected revision 1)
+    create over a record: refused (Refusing to replace existing database: /Users/you/my-app/demo/athlete.ath.sqlite)
+    open a missing file: check the path (No such file or directory (os error 2))
+    ```
+
+    The first correction moved the goal to revision 2, so the second one was refused. Run the script again and the first correction fails too, because the goal is now at revision 2.
+  </Step>
+</Steps>
+
+## Upgrade an older record
+
+A record made by an older version of Athletic Standard throws `MigrationRequiredError` when you open it. The upgrade changes the file, so ask the person before you run it.
+
+`executeConfirmedDatabaseMigration` makes a checked backup first, then applies every step in one change. Save this as `upgrade.mjs`:
+
+```javascript upgrade.mjs
+import {
+  MigrationRequiredError,
+  executeConfirmedDatabaseMigration,
+  openDatabase,
+  releaseLocalDatabase,
+} from "athleticstandard/database";
+
+const path = "old/athlete.ath.sqlite";
+let database;
+try {
+  database = await openDatabase(path);
+} catch (error) {
+  if (!(error instanceof MigrationRequiredError)) throw error;
+  console.log(error.message);
+  for (const step of error.preview.planned_steps) {
+    console.log(`  step ${step.target_sql_schema_version}: ${step.description}`);
+  }
+  // Ask the person before you upgrade. This changes the file, after a checked backup.
+  database = await openDatabase(path, { allowOutdatedSchema: true });
+  const result = await executeConfirmedDatabaseMigration(database);
+  console.log("migrated:", result.migrated);
+  console.log("backup:", result.backup_path);
+}
+await releaseLocalDatabase(database);
+```
+
+The [Athletic Standard source code](https://github.com/mwhitham/ath) keeps a version 2.1.0 record in the folder `tests/fixtures/version-2-1-0`. With a copy of it in a folder called `old`, `node upgrade.mjs` prints this:
+
+```text
+Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.
+  step 5: Upgrade the database to software version 2.1.1. No athlete-owned column changes. Adds internal recovery state for attachment file changes.
+  step 6: Upgrade the database to software version 2.1.2. Adds the nullable athlete_reports.workout_session_id link to a workout session. No existing row changes.
+  step 7: Upgrade the database to software version 2.1.3. No athlete-owned table or column changes. Adds internal tables for the change log, host write receipts, and the access epoch.
+  step 8: Upgrade the database to software version 3.0.0. Rebuilds the records table once so record types are rows in the new record_types table. Every record, revision, and typed row stays as it is.
+  step 9: Upgrade the database to software version 3.1.0. No table, column, or row changes. The step records the version, as step 4 did for 2.1.0.
+  step 10: Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route.
+migrated: true
+backup: /Users/you/my-app/old/athlete.ath.sqlite.migration-backup.20261213T211048.950Z-3.sqlite
+```
+
+The backup sits beside the record, and its name holds the time of the upgrade. Run the script again and it prints nothing, because the record now opens without an error. The [`ath migrate`](/cli/migrate) command does the same upgrade from a terminal.
+
+## Read a package error
+
+`loadAthleticStandardPackage` throws `PackageRepresentationError` when a package holds a field this version does not know. In a test, a package with an invented field on a goal record threw this message:
+
+```text
+package has unknown fields or records that v1 cannot represent: records.21.data.favourite_colour
+```
+
+`error.unknown_fields` held `[ 'records.21.data.favourite_colour' ]`, and `error.source_database_id` held the package's database ID. Each list keeps at most 1,000 entries.
+
+## Next steps
+
+- [Write records](/developers/javascript/write-records), where `ATH_STALE` most often comes up.
+- [Open or create a record](/developers/javascript/open-or-create-a-record) lists the errors an open can throw.
+- [Migrate and back up a database](/developers/api/javascript/database/migrate-and-back-up) in the API reference lists every upgrade function.

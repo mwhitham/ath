@@ -10,6 +10,7 @@ pub mod extensions;
 pub mod grade;
 pub mod json_schema;
 pub mod package;
+pub mod page;
 pub mod record;
 pub mod recording;
 pub mod registry;

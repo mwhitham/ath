@@ -76,11 +76,12 @@ arithmetic so an edited file still gives its old answer (D230). Add the shipped
 file's previous SHA-256 to `PREVIOUSLY_SHIPPED_CALCULATIONS` so `ath skill install`
 can update unedited copies (D231).
 
-A new coaching skill, such as running or cycling, must meet
-[`docs/coaching-skill-standard.md`](docs/coaching-skill-standard.md), including an
-independent review by a qualified coach. Start from
+A new coaching skill, such as running or cycling, must meet the standard in
+[Write a coaching skill](https://ath.fit/docs/project/contribute/write-a-coaching-skill)
+(source: [`docs/project/contribute/write-a-coaching-skill.mdx`](docs/project/contribute/write-a-coaching-skill.mdx)),
+including an independent review by a qualified coach. Start from
 [`docs/templates/coaching-skill/SKILL.template.md`](docs/templates/coaching-skill/SKILL.template.md).
 
 Never publish a skill or list it on skills.sh from a pull request. Test installs
 locally with `DISABLE_TELEMETRY=1 DO_NOT_TRACK=1`. Publishing is a manual step for
-the maintainer: [`docs/publishing-skills.md`](docs/publishing-skills.md).
+the maintainer: [`.github/publishing-skills.md`](.github/publishing-skills.md).

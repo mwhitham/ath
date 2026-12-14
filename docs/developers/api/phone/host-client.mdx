@@ -1,0 +1,174 @@
+---
+title: "Phone host client reference"
+sidebarTitle: "Host client"
+description: "Every type and call of the Athletic Standard host client for iPhone and Android apps: sign-in, records on the host, sharing and access, replies, and errors."
+keywords: ["AthleticStandardHost", "ai.athleticstandard.host", "HostClient", "HostSignIn", "ath-host", "OAuth", "Keychain", "Android Keystore", "HostError", "HostException"]
+---
+
+This page lists every type and call of the Athletic Standard host client for iPhone and Android apps. It is `AthleticStandardHost` in Swift and the package `ai.athleticstandard.host` in Kotlin. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0.
+
+Each item gives the Swift name, the Kotlin name, and one line on what it does. A name shown once is the same in both languages. "Swift only" or "Kotlin only" marks a name that one platform does not have.
+
+The host client works with a record on `ath-host`, the optional server that shares a record with coaches and apps. It signs a person in through the system browser. Connecting never uploads a local file.
+
+The client keeps the token, the code that proves the person signed in, on the device. On iPhone it is in the Keychain, Apple's password store. On Android it is in a file encrypted with a key from the Android Keystore, Android's store for secret keys.
+
+See [Sign in to a host on iPhone](/developers/mobile/iphone/sign-in-to-a-host) or [on Android](/developers/mobile/android/sign-in-to-a-host).
+
+## Sign-in
+
+OAuth is the standard way an app gets permission to call a server for a person. The client signs in with the OAuth authorization code flow. It adds PKCE (Proof Key for Code Exchange), an extra check that stops another app from using the sign-in code.
+
+- `HostSignInConfiguration`: What the app registered with its sign-in provider: the host's address, the app's client ID, its callback address, scopes, and an optional login hint.
+- `HostSignIn`: Browser sign-in for one host and one app. It stores the tokens and refreshes them when they are about to expire.
+- `signIn(browser:)` in Swift, `signIn(browser)` in Kotlin: Opens the provider's sign-in page, checks the callback, and stores the tokens.
+- `isSignedIn()`: True when tokens are stored.
+- `accessToken()`: A current access token, refreshed when needed. Throws `signInRequired` when nobody is signed in.
+- `client()`: A `HostClient` that signs each request with a current token.
+- `signOut()`: Forgets the stored tokens. It leaves local files alone.
+- `HostTokens`: The tokens of one signed-in person. Keep them out of athlete files and exports.
+- `HostTokenStore`: Where `HostSignIn` keeps tokens: `load`, `save`, and `clear`.
+- `KeychainTokenStore`, Swift only: Tokens in the iPhone or Mac Keychain, readable only on this device after it was first unlocked.
+- `KeystoreTokenStore`, Kotlin only: Tokens in a private file, encrypted with a key the Android Keystore holds. Backups do not carry the file.
+- `MemoryTokenStore`: Tokens in memory only, for tests and for apps that sign in each time.
+- `AuthorizationBrowser`: Opens the sign-in page and returns the callback address the provider sent back.
+- `SystemBrowser`, Swift only: The system browser sheet, `ASWebAuthenticationSession`. The app never sees the password.
+- `CustomTabsBrowser`, Kotlin only: The system browser in a Custom Tab. The app never sees the password.
+- `CustomTabsBrowser.cancelPendingSignIn()`, Kotlin only: Ends a sign-in whose tab the person closed. Call it from the activity's `onResume`.
+- `SignInRedirectActivity`, Kotlin only: Receives the sign-in callback. Declare it in the app's manifest for the callback address.
+- `HostSignInError` in Swift, `HostSignInException` in Kotlin: Why sign-in did not finish. See [Errors](#errors).
+
+## Records on the host
+
+- `HostClient`: A client for version 1 of the `ath-host` API (application programming interface). The host checks the token, then applies the athlete's grants.
+- `HostClient(baseURL:session:accessToken:)` in Swift, `HostClient(baseUrl, accessToken)` in Kotlin: A client that asks a function for a current token before each request.
+- `HostClient(baseURL:token:session:)`, Swift only: A client with one fixed access token.
+- `protectedResource()`: The host's resource identifier and its sign-in provider. It needs no token.
+- `capabilities()`: The API version, the storage kind, and who runs the host. It needs no token.
+- `me()`: The signed-in person and the records they own.
+- `createAthlete(displayName:invitation:)` in Swift, `createAthlete(displayName, invitation)` in Kotlin: Creates an empty record owned by the signed-in person.
+- `athletes()`: The records the signed-in person owns, through this app.
+- `athlete(_:)` in Swift, `athlete(athleteId)` in Kotlin: One record's state and the caller's role in it.
+- `records(athleteID:recordType:limit:)` in Swift, `records(athleteId, recordType, limit)` in Kotlin: Current records, oldest first, as the generated record types.
+- `record(athleteID:recordID:)` in Swift, `record(athleteId, recordId)` in Kotlin: One record and every kept revision, as a `RecordHistory`.
+- `recordsJSON(athleteID:recordType:limit:)` in Swift, `recordsJson(athleteId, recordType, limit)` in Kotlin: Current records as the host's JSON reply. Pass it to `addRecordsJson` to calculate on the phone.
+- `recordJSON(athleteID:recordID:)` in Swift, `recordJson(athleteId, recordId)` in Kotlin: One record and its history as the host's JSON reply.
+- `changes(athleteID:since:)` in Swift, `changes(athleteId, since)` in Kotlin: The changes since a database revision. When `complete` is false, download the export instead.
+- `export(athleteID:)` in Swift, `export(athleteId)` in Kotlin: The complete package as a zip file. Swift also returns the manifest's SHA-256 fingerprint.
+- `restorePackage(athleteID:zip:)`, Swift only: Restores a complete package into the owner's empty record.
+- `prepareRecordCreation(athleteID:data:recordID:attachments:idempotencyKey:)` in Swift, `prepareRecordCreation(athleteId, data, recordId, idempotencyKey)` in Kotlin: Builds a write that adds a record. The case of `data` names the record type.
+- `prepareRecordCreation(athleteID:recordType:data:recordID:attachments:idempotencyKey:)` in Swift, `prepareRecordCreation(athleteId, recordType, data, recordId, idempotencyKey)` in Kotlin: The same, with the data as JSON bytes.
+- `prepareCorrection(athleteID:record:data:idempotencyKey:)` in Swift, `prepareCorrection(athleteId, record, data, idempotencyKey)` in Kotlin: Builds a correction at the revision the person edited. A changed record gets `stale`.
+- `prepareCorrection(athleteID:recordID:expectedRevision:data:idempotencyKey:)` in Swift, `prepareCorrection(athleteId, recordId, expectedRevision, data, idempotencyKey)` in Kotlin: The same, with the data as JSON bytes.
+- `prepareDeletion(athleteID:recordID:expectedRevision:idempotencyKey:)` in Swift, `prepareDeletion(athleteId, recordId, expectedRevision, idempotencyKey)` in Kotlin: Builds a deletion that keeps the record's history.
+- `send(_:)` in Swift, `send(write)` in Kotlin: Sends a prepared write. Sending the same write again gets the first answer, and the host writes nothing new.
+- `PreparedWrite`: A write the host has not answered yet. Keep it with the unsent edit, and send it again unchanged after a lost reply.
+- Saving a `PreparedWrite`: In Swift, `PreparedWrite` is `Codable`. In Kotlin, use `PreparedWrite.toJson()` and `PreparedWrite.fromJson(text)`. This keeps an unsent write across a restart.
+- `WriteResult`: The answer to a write: the new database revision and each record written.
+- `WriteResult.Record` in Swift, `WrittenRecord` in Kotlin: One record a write wrote: its ID and revision.
+- `HostClientError`, Swift only: A problem found before sending, such as record data that is not a JSON object.
+
+## Apps, sharing, and access
+
+- `apps(athleteID:)` in Swift, `apps(athleteId)` in Kotlin: The apps the owner used with a record, with what each asked for and was approved for.
+- `requestAppAccess(athleteID:access:)` in Swift, `requestAppAccess(athleteId, access)` in Kotlin: An app that is not a main app asks the athlete for categories.
+- `approveApp(athleteID:clientID:access:confirmedRestricted:)` in Swift, `approveApp(athleteId, clientId, access, confirmedRestricted)` in Kotlin: Approves what an app may see and do, from a main app. The approval may trim the request.
+- `makeMainApp(athleteID:clientID:)` in Swift, `makeMainApp(athleteId, clientId)` in Kotlin: Gives an app the whole record, from a main app.
+- `removeMainApp(athleteID:clientID:)` in Swift, `removeMainApp(athleteId, clientId)` in Kotlin: Takes the main-app mark away. The last main app keeps its mark.
+- `disconnectApp(athleteID:clientID:)` in Swift, `disconnectApp(athleteId, clientId)` in Kotlin: Disconnects an app from a record. The last connected app cannot be disconnected.
+- `connectApp(athleteID:clientID:)` in Swift, `connectApp(athleteId, clientId)` in Kotlin: Connects a disconnected app again, from an app that is still connected.
+- `myAccess(athleteID:)` in Swift, `myAccess(athleteId)` in Kotlin: What the caller may see and do with a record.
+- `freshness(athleteID:)` in Swift, `freshness(athleteId)` in Kotlin: When each category the caller may see last arrived, and how each provider connection stands.
+- `sharedRecordsJSON(athleteID:recordType:limit:after:)` in Swift, `sharedRecordsJson(athleteId, recordType, limit, after)` in Kotlin: Records the caller may see, one page at a time, as the host's JSON.
+- `sharedRecordJSON(athleteID:recordID:)` in Swift, `sharedRecordJson(athleteId, recordId)` in Kotlin: One record the caller may see and its revisions, as the host's JSON.
+- `sharedRecordingJSON(athleteID:recordID:)` in Swift, `sharedRecordingJson(athleteId, recordId)` in Kotlin: A recording's readings, when the caller may see it, as the host's JSON.
+- `prepareSharedRecordCreation(...)`: Builds a write that adds a record within the caller's categories. Both platforms take record data or JSON bytes.
+- `prepareSharedCorrection(...)`: Builds a change to a record the caller may change. The caller names the record ID and revision.
+- `prepareSharedDeletion(athleteID:recordID:expectedRevision:idempotencyKey:)` in Swift, `prepareSharedDeletion(athleteId, recordId, expectedRevision, idempotencyKey)` in Kotlin: Builds a deletion of a record within the caller's categories.
+- `prepareSharedWithdrawal(athleteID:recordID:expectedRevision:idempotencyKey:)` in Swift, `prepareSharedWithdrawal(athleteId, recordId, expectedRevision, idempotencyKey)` in Kotlin: A coach withdraws a record they wrote. Every version is kept, and the athlete is told.
+- `createGrantOffer(athleteID:access:coachClientID:...)` in Swift, `createGrantOffer(athleteId, access, coachClientId, ...)` in Kotlin: Offers a coach access by data category. The coach accepts the returned code.
+- `createGrantOffer(athleteID:permissions:coachClientID:coachLabel:validSeconds:)` in Swift, `createGrantOffer(athleteId, permissions, coachClientId)` in Kotlin: Offers a coach access with the older permission names.
+- `acceptGrantOffer(code:)` in Swift, `acceptGrantOffer(code)` in Kotlin: A coach accepts an offer with the app the code names. A code works once.
+- `grants(athleteID:)` in Swift, `grants(athleteId)` in Kotlin: Every grant on the owner's record, ended ones included.
+- `setGrantAccess(athleteID:grantID:access:endsAt:)` in Swift, `setGrantAccess(athleteId, grantId, access, endsAt)` in Kotlin: Narrows a grant. A grant can never widen; that needs a new offer.
+- `revokeGrant(athleteID:grantID:)` in Swift, `revokeGrant(athleteId, grantId)` in Kotlin: Ends a grant. The coach's next request gets `not_found`.
+- `createServiceGrant(athleteID:clientID:access:providers:singleAthlete:label:)` in Swift, `createServiceGrant(athleteId, clientId, access, providers, ...)` in Kotlin: Lets a sync service add measured data in some categories.
+- `serviceGrants(athleteID:)` in Swift, `serviceGrants(athleteId)` in Kotlin: The record's service grants, ended ones included.
+- `accessReview(athleteID:)` in Swift, `accessReview(athleteId)` in Kotlin: The yearly review: when it is due, and every grant and app that can see the record.
+- `completeAccessReview(athleteID:revokeGrants:disconnectApps:)` in Swift, `completeAccessReview(athleteId, revokeGrants, disconnectApps)` in Kotlin: Marks the review done, and removes anyone named in the same call.
+- `accessLog(athleteID:from:to:)` in Swift, `accessLog(athleteId, from, to)` in Kotlin: Who read which category, through which app, on each day.
+- `notices(athleteID:)` in Swift, `notices(athleteId)` in Kotlin: What the athlete is told, newest first, such as a coach withdrawing a note.
+- `createGuardianInvitation(athleteID:birthDate:validSeconds:)` in Swift, `createGuardianInvitation(athleteId, birthDate, validSeconds)` in Kotlin: Invites a guardian for a young athlete. The host does not keep the birth date.
+- `acceptGuardianInvitation(code:)` in Swift, `acceptGuardianInvitation(code)` in Kotlin: Accepts a guardian invitation as the signed-in person.
+- `guardians(athleteID:)` in Swift, `guardians(athleteId)` in Kotlin: The record's guardians, ended ones included.
+- `roster()`: The athletes who granted the signed-in coach access through this app.
+- `workoutSummaries(athleteID:limit:after:)` in Swift, `workoutSummaries(athleteId, limit, after)` in Kotlin: One page of an athlete's workout summaries, newest first.
+- `addCoachingNote(_:athleteID:idempotencyKey:)`, Swift only: Adds a coaching note as a coach.
+
+## Host reply types
+
+- `ProtectedResource`: The host's resource identifier and the sign-in provider that issues tokens for it.
+- `Capabilities`: What a host offers: its API version, storage kind, who runs it, enrollment, categories, and guardian age.
+- `Me`: The signed-in person as the host knows them.
+- `CreatedAthlete`: A new, empty record owned by the caller.
+- `OwnedAthlete`: A record the caller owns, with its name and state.
+- `AthleteInfo`: One record's state and the caller's role in it, such as `owner` or `app`.
+- `ChangesPage`: The changes between two database revisions, and whether the list is complete.
+- `ChangesPage.Change` in Swift, `Change` in Kotlin: One change: the database revision, the record, its revision, and the kind of change.
+- `ConnectedApp`: An app the owner used with a record: its state, whether it is a main app, and what it asked for and was approved for.
+- `MyAccess`: What the caller may see and do with one record.
+- `Freshness`: When each category last arrived, and how each provider connection stands. It names no devices.
+- `Freshness.CategoryArrival`: When one category last arrived.
+- `Freshness.Connection`: One provider connection: `working`, `needs_reconnecting`, or `failing`.
+- `GrantOffer`: A one-time code the athlete gives a coach.
+- `Grant`: One coach through one app, or one service, with what it may see and do.
+- `ChangedGrant`: A narrowed grant, and the athlete's new access count. A waiting write checked against the old one fails.
+- `Revocation`, Swift only: What revoking a grant changed.
+- `Permission`, Swift only: One of the older permission names a coach grant can hold.
+- `RosterEntry`: One athlete on a coach's roster.
+- `AccessReview`: The yearly review: when it is due, when it was done, and the grants and apps in force.
+- `AccessLogEntry`: Who read one category, through which app, on one day, and how often.
+- `Notice`: Something the athlete is told, such as `coach_withdrew`.
+- `GuardianInvitation`: A one-time code the athlete gives a guardian, and the day control passes to the athlete.
+- `Guardian`: A guardian of one record. Until control passes, the guardian decides who can see the record.
+- `WorkoutSummary`: A workout as a coach's read grant shows it: ID, revision, start, end, and activity type.
+- `WorkoutPage`: One page of workout summaries. Pass `next` as `after` for the next page.
+- `CoachingNote`, Swift only: A coaching note to add. The host writes the author and the time.
+- `Evidence`, Swift only: A workout revision a coaching note points to.
+
+## Errors
+
+The host client throws `HostError` in Swift and `HostException` in Kotlin. Each holds the HTTP status, the host's own code, and its message. A request that does not reach the host throws `URLError` in Swift or an `IOException` in Kotlin.
+
+- `sign_in_required`: `HostError.Code.signInRequired` in Swift. The token is missing, expired, or not accepted. Sign in again.
+- `permission_denied`: `HostError.Code.permissionDenied` in Swift. The caller can see the athlete, but the grant does not cover this.
+- `app_disconnected`: `HostError.Code.appDisconnected` in Swift. The athlete disconnected this app. Connect it again from another app the athlete uses.
+- `app_limited`: `HostError.Code.appLimited` in Swift. This app is not a main app, so it uses only the shared calls, for the categories the athlete approved.
+- `guardian_control`: `HostError.Code.guardianControl` in Swift. A guardian decides who can see this record until control passes to the athlete.
+- `not_found`: `HostError.Code.notFound` in Swift. No such athlete or record, or it is not shared with the caller.
+- `stale`: `HostError.Code.stale` in Swift. The record changed since the caller read it, or access changed while the write waited.
+- `request_conflict`: `HostError.Code.requestConflict` in Swift. The same `idempotencyKey`, the key that lets a write be sent twice safely, was used for a different request.
+- `host_moving`: `HostError.Code.hostMoving` in Swift. The record is moving to another host and accepts no changes.
+- `limit_reached`: `HostError.Code.limitReached` in Swift. The host reached one of its limits.
+- `invalid`: `HostError.Code.invalid` in Swift. The request is malformed.
+- `refused`: `HostError.Code.refused` in Swift. The request is well formed, but the record rules refuse it.
+- `internal`: `HostError.Code.internalError` in Swift. The host failed. Its own log has the details.
+
+In Kotlin, `HostException.code` holds the same code as text, such as `"stale"`.
+
+Sign-in throws `HostSignInError` in Swift and `HostSignInException` in Kotlin.
+
+- `.cancelled` in Swift, `HostSignInException.Cancelled` in Kotlin: The person closed the sign-in page, or the provider answered `access_denied`.
+- `.discoveryFailed` in Swift, `HostSignInException.DiscoveryFailed` in Kotlin: The host names no sign-in provider, or the provider's settings document cannot be used.
+- `.callbackMismatch` in Swift, `HostSignInException.CallbackMismatch` in Kotlin: The callback is not the registered callback address.
+- `.stateMismatch` in Swift, `HostSignInException.StateMismatch` in Kotlin: The callback belongs to another sign-in.
+- `.providerError` in Swift, `HostSignInException.ProviderError` in Kotlin: The sign-in provider answered with an error code.
+- `.signInRequired` in Swift, `HostSignInException.SignInRequired` in Kotlin: Nobody is signed in, or the provider no longer accepts the refresh token.
+- `.keychain`, Swift only: The Keychain refused to read or write the tokens.
+
+## Related pages
+
+- [Library calls reference](/developers/api/phone/library-calls)
+- [Record and result types](/developers/api/phone/record-types)
+- [Sign in to a host on iPhone](/developers/mobile/iphone/sign-in-to-a-host) and [on Android](/developers/mobile/android/sign-in-to-a-host)
+- [Data categories](/reference/format/data-categories/index)

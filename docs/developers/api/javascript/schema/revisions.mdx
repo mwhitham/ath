@@ -1,0 +1,382 @@
+---
+title: "Revisions, deletions, and erasure markers"
+sidebarTitle: "Revisions and deletions"
+description: "The Zod schemas for saved record revisions, deletions, erasure markers, and the import keys that match provider data."
+keywords: ["RecordRevision", "record history", "deletion", "erasure marker", "import key"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+Every change to a record saves a revision, so a record keeps its history. There is one revision schema for each record type. A deletion hides a record and keeps its history; an erasure marker is what remains after a record's values are erased for good.
+
+```ts
+import { RecordRevision, NonSampleRecordRevision, AthleteProfileRevision } from "athleticstandard/schema";
+```
+
+## RecordRevision
+
+```ts
+const RecordRevision: ZodUnion;
+```
+
+Checks one saved revision of a record of any type. A correction adds a revision, and earlier
+revisions stay. Revision 1 has `previous_revision` set to `null`, and each later revision names
+the number before it.
+
+## RecordRevisionT
+
+```ts
+type RecordRevisionT = z.infer<typeof RecordRevision>;
+```
+
+The TypeScript type of a value parsed by [RecordRevision](/developers/api/javascript/schema/revisions#recordrevision). Narrow it by `record_type` to
+reach the fields of `data`.
+
+## NonSampleRecordRevision
+
+```ts
+const NonSampleRecordRevision: ZodUnion;
+```
+
+Checks one saved revision of any record type except `measurement_sample`. The main package
+document holds these revisions. It is a plain union, so Zod tries each record type in turn.
+
+## AthleteProfileRevision
+
+```ts
+const AthleteProfileRevision: ZodObject;
+```
+
+Checks one saved revision of an `athlete_profile` record: the shared revision fields,
+`record_type` `athlete_profile`, and [AthleteProfileData](/developers/api/javascript/schema/profile-sources-measurements#athleteprofiledata) as `data`. A coach cannot change
+it.
+
+## SourceRevision
+
+```ts
+const SourceRevision: ZodObject;
+```
+
+Checks one saved revision of a `source` record: the shared revision fields, `record_type`
+`source`, and [SourceData](/developers/api/javascript/schema/profile-sources-measurements#sourcedata) as `data`. A coach cannot change it.
+
+## SourceDeviceRevision
+
+```ts
+const SourceDeviceRevision: ZodObject;
+```
+
+Checks one saved revision of a `source_device` record: the shared revision fields, `record_type`
+`source_device`, and [SourceDeviceData](/developers/api/javascript/schema/profile-sources-measurements#sourcedevicedata) as `data`. A coach cannot change it.
+
+## PointMeasurementRevision
+
+```ts
+const PointMeasurementRevision: ZodObject;
+```
+
+Checks one saved revision of a `point_measurement` record: the shared revision fields,
+`record_type` `point_measurement`, and [PointMeasurementData](/developers/api/javascript/schema/profile-sources-measurements#pointmeasurementdata) as `data`. A coach cannot
+change it.
+
+## MeasurementSampleRevision
+
+```ts
+const MeasurementSampleRevision: ZodObject;
+```
+
+Checks one saved revision of a `measurement_sample` record: the shared revision fields,
+`record_type` `measurement_sample`, and [MeasurementSampleData](/developers/api/javascript/schema/profile-sources-measurements#measurementsampledata) as `data`. A coach cannot
+change it.
+
+## SleepSessionRevision
+
+```ts
+const SleepSessionRevision: ZodObject;
+```
+
+Checks one saved revision of a `sleep_session` record: the shared revision fields, `record_type`
+`sleep_session`, and [SleepSessionData](/developers/api/javascript/schema/sessions-and-results#sleepsessiondata) as `data`. A coach cannot change it.
+
+## WorkoutSessionRevision
+
+```ts
+const WorkoutSessionRevision: ZodObject;
+```
+
+Checks one saved revision of a `workout_session` record: the shared revision fields,
+`record_type` `workout_session`, and [WorkoutSessionData](/developers/api/javascript/schema/sessions-and-results#workoutsessiondata) as `data`. A coach cannot change
+it.
+
+## BenchmarkResultRevision
+
+```ts
+const BenchmarkResultRevision: ZodObject;
+```
+
+Checks one saved revision of a `benchmark_result` record: the shared revision fields,
+`record_type` `benchmark_result`, and [BenchmarkResultData](/developers/api/javascript/schema/sessions-and-results#benchmarkresultdata) as `data`. A coach cannot
+change it.
+
+## ProviderSummaryRevision
+
+```ts
+const ProviderSummaryRevision: ZodObject;
+```
+
+Checks one saved revision of a `provider_summary` record: the shared revision fields,
+`record_type` `provider_summary`, and [ProviderSummaryData](/developers/api/javascript/schema/sessions-and-results#providersummarydata) as `data`. A coach cannot
+change it.
+
+## ProviderScoreRevision
+
+```ts
+const ProviderScoreRevision: ZodObject;
+```
+
+Checks one saved revision of a `provider_score` record: the shared revision fields, `record_type`
+`provider_score`, and [ProviderScoreData](/developers/api/javascript/schema/sessions-and-results#providerscoredata) as `data`. A coach cannot change it.
+
+## AthleteReportRevision
+
+```ts
+const AthleteReportRevision: ZodObject;
+```
+
+Checks one saved revision of an `athlete_report` record: the shared revision fields,
+`record_type` `athlete_report`, and [AthleteReportData](/developers/api/javascript/schema/athlete-reports#athletereportdata) as `data`. A coach cannot change
+it.
+
+## NutritionEntryRevision
+
+```ts
+const NutritionEntryRevision: ZodObject;
+```
+
+Checks one saved revision of a `nutrition_entry` record: the shared revision fields,
+`record_type` `nutrition_entry`, and [NutritionEntryData](/developers/api/javascript/schema/athlete-reports#nutritionentrydata) as `data`. A coach cannot change
+it.
+
+## AttachmentRevision
+
+```ts
+const AttachmentRevision: ZodObject;
+```
+
+Checks one saved revision of an `attachment` record: the shared revision fields, `record_type`
+`attachment`, and [AttachmentData](/developers/api/javascript/schema/athlete-reports#attachmentdata) as `data`. A coach cannot change it.
+
+## BenchmarkDefinitionRevision
+
+```ts
+const BenchmarkDefinitionRevision: ZodObject;
+```
+
+Checks one saved revision of a `benchmark_definition` record: the shared revision fields,
+`record_type` `benchmark_definition`, and [BenchmarkDefinitionData](/developers/api/javascript/schema/benchmarks-and-predictions#benchmarkdefinitiondata) as `data`. A coach
+cannot change it.
+
+## PredictionRevision
+
+```ts
+const PredictionRevision: ZodObject;
+```
+
+Checks one saved revision of a `prediction` record: the shared revision fields, `record_type`
+`prediction`, and [PredictionData](/developers/api/javascript/schema/benchmarks-and-predictions#predictiondata) as `data`. A coach cannot change it.
+
+## PredictionResultLinkRevision
+
+```ts
+const PredictionResultLinkRevision: ZodObject;
+```
+
+Checks one saved revision of a `prediction_result_link` record: the shared revision fields,
+`record_type` `prediction_result_link`, and [PredictionResultLinkData](/developers/api/javascript/schema/benchmarks-and-predictions#predictionresultlinkdata) as `data`. A coach
+cannot change it.
+
+## PredictionGradeRevision
+
+```ts
+const PredictionGradeRevision: ZodObject;
+```
+
+Checks one saved revision of a `prediction_grade` record: the shared revision fields,
+`record_type` `prediction_grade`, and [PredictionGradeData](/developers/api/javascript/schema/benchmarks-and-predictions#predictiongradedata) as `data`. A coach cannot
+change it.
+
+## PredictionErrorAnalysisRevision
+
+```ts
+const PredictionErrorAnalysisRevision: ZodObject;
+```
+
+Checks one saved revision of a `prediction_error_analysis` record: the shared revision fields,
+`record_type` `prediction_error_analysis`, and [PredictionErrorAnalysisData](/developers/api/javascript/schema/benchmarks-and-predictions#predictionerroranalysisdata) as `data`. A
+coach cannot change it.
+
+## TrainingPlanRevision
+
+```ts
+const TrainingPlanRevision: ZodObject;
+```
+
+Checks one saved revision of a `training_plan` record: the shared revision fields, `record_type`
+`training_plan`, and [TrainingPlanData](/developers/api/javascript/schema/plans-and-coaching#trainingplandata) as `data`. A coach may change it.
+
+## PlannedSessionRevision
+
+```ts
+const PlannedSessionRevision: ZodObject;
+```
+
+Checks one saved revision of a `planned_session` record: the shared revision fields,
+`record_type` `planned_session`, and [PlannedSessionData](/developers/api/javascript/schema/plans-and-coaching#plannedsessiondata) as `data`. A coach may change it.
+
+## CoachingNoteRevision
+
+```ts
+const CoachingNoteRevision: ZodObject;
+```
+
+Checks one saved revision of a `coaching_note` record: the shared revision fields, `record_type`
+`coaching_note`, and [CoachingNoteData](/developers/api/javascript/schema/plans-and-coaching#coachingnotedata) as `data`. A coach may change it.
+
+## SavedTrainingReviewRevision
+
+```ts
+const SavedTrainingReviewRevision: ZodObject;
+```
+
+Checks one saved revision of a `saved_training_review` record: the shared revision fields,
+`record_type` `saved_training_review`, and [SavedTrainingReviewData](/developers/api/javascript/schema/plans-and-coaching#savedtrainingreviewdata) as `data`. A coach
+cannot change it.
+
+## GoalRevision
+
+```ts
+const GoalRevision: ZodObject;
+```
+
+Checks one saved revision of a `goal` record: the shared revision fields, `record_type` `goal`,
+and [GoalData](/developers/api/javascript/schema/plans-and-coaching#goaldata) as `data`. A coach cannot change it.
+
+## NutritionModelInterpretationRevision
+
+```ts
+const NutritionModelInterpretationRevision: ZodObject;
+```
+
+Checks one saved revision of a `nutrition_model_interpretation` record: the shared revision
+fields, `record_type` `nutrition_model_interpretation`, and
+[NutritionModelInterpretationData](/developers/api/javascript/schema/plans-and-coaching#nutritionmodelinterpretationdata) as `data`. A coach cannot change it.
+
+## IntensityReferenceRevision
+
+```ts
+const IntensityReferenceRevision: ZodObject;
+```
+
+Checks one saved revision of an `intensity_reference` record: the shared revision fields,
+`record_type` `intensity_reference`, and [IntensityReferenceData](/developers/api/javascript/schema/plans-and-coaching#intensityreferencedata) as `data`. A coach may
+change it.
+
+## EventRevision
+
+```ts
+const EventRevision: ZodObject;
+```
+
+Checks one saved revision of an `event` record: the shared revision fields, `record_type`
+`event`, and [EventData](/developers/api/javascript/schema/plans-and-coaching#eventdata) as `data`. A coach may change it.
+
+## ApprovalRevision
+
+```ts
+const ApprovalRevision: ZodObject;
+```
+
+Checks one saved revision of an `approval` record: the shared revision fields, `record_type`
+`approval`, and [ApprovalData](/developers/api/javascript/schema/plans-and-coaching#approvaldata) as `data`. A coach may change it.
+
+## CalculationResultRevision
+
+```ts
+const CalculationResultRevision: ZodObject;
+```
+
+Checks one saved revision of a `calculation_result` record: the shared revision fields,
+`record_type` `calculation_result`, and [CalculationResultData](/developers/api/javascript/schema/benchmarks-and-predictions#calculationresultdata) as `data`. A coach cannot
+change it.
+
+## DeviceRecordingRevision
+
+```ts
+const DeviceRecordingRevision: ZodObject;
+```
+
+Checks one saved revision of a `device_recording` record: the shared revision fields,
+`record_type` `device_recording`, and [DeviceRecordingData](/developers/api/javascript/schema/sessions-and-results#devicerecordingdata) as `data`. A coach cannot
+change it.
+
+## RecordDeletion
+
+```ts
+const RecordDeletion: ZodObject;
+```
+
+Checks a normal deletion: the record ID, the revision current when it was deleted, the deletion
+time, and who deleted it. The record and its history stay, but the record is hidden. A coach
+cannot delete a record.
+
+## RecordDeletionT
+
+```ts
+type RecordDeletionT = z.infer<typeof RecordDeletion>;
+```
+
+The TypeScript type of a value parsed by [RecordDeletion](/developers/api/javascript/schema/revisions#recorddeletion).
+
+## ErasureReasonCode
+
+```ts
+const ErasureReasonCode: ZodEnum;
+```
+
+Why a record was erased for privacy: `athlete_request`, `legal_requirement`, `recorded_in_error`,
+or `other`.
+
+## RecordErasureMarker
+
+```ts
+const RecordErasureMarker: ZodObject;
+```
+
+Checks the trace a privacy erasure leaves behind: the erased record's ID, the erasure time, and a
+reason code. It holds no record type, health value, or free text.
+
+## RecordErasureMarkerT
+
+```ts
+type RecordErasureMarkerT = z.infer<typeof RecordErasureMarker>;
+```
+
+The TypeScript type of a value parsed by [RecordErasureMarker](/developers/api/javascript/schema/revisions#recorderasuremarker).
+
+## RecordImportKey
+
+```ts
+const RecordImportKey: ZodObject;
+```
+
+Checks a provider import key, which lets a later import find the record an earlier import made.
+`match_key_method` names the import recipe and its version, such as `apple_health/v1`. The key is
+separate from the record ID.
+
+## RecordImportKeyT
+
+```ts
+type RecordImportKeyT = z.infer<typeof RecordImportKey>;
+```
+
+The TypeScript type of a value parsed by [RecordImportKey](/developers/api/javascript/schema/revisions#recordimportkey).

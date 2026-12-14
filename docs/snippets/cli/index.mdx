@@ -1,0 +1,39 @@
+## How commands work
+
+You run `ath` in a terminal, the window where you type commands. Type `ath`, then the name of a command, such as `ath stats`. Each command has a page in this section.
+
+A command works on the record in the folder you are in: the file `athlete.ath.sqlite`. Move into your training folder with `cd` before you run it. To use a record somewhere else, add `--file` and the path to it.
+
+Every command that changes your record shows what it will do first, and asks once. Nothing changes until you say yes.
+
+## Options most commands share
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Prints the result as JSON, a structured text format, for an AI agent or a script. On a command that writes, `--json` only previews. It never confirms a write. |
+| `-y, --yes` | Answers yes in advance to the one question a write asks. Read the preview first. |
+| `--dry-run` | Where a command offers it, shows the write and writes nothing. |
+| `--file <path>` | Works on a record other than the one in this folder. |
+| `-h, --help` | Shows the command's help in the terminal. The help says the same thing as the command's page here. |
+
+## Exit status
+
+When a command finishes, it reports an exit status to the terminal. Scripts read it to tell whether the command worked.
+
+- `0` means the command worked.
+- `1` means it did not. The message says why.
+
+## Settings from the environment
+
+A few settings can come from environment variables, named values that a terminal passes to every program it starts. Scripts use them. People usually save the same values with a command instead.
+
+- `AI_GATEWAY_API_KEY` or `VERCEL_AI_GATEWAY_API_KEY`: a Vercel AI Gateway key, for `ath predict` outside an AI agent. People usually save it with [`ath key set vercel`](/cli/key).
+- `OPENROUTER_API_KEY`: an OpenRouter key, for the same use. People usually save it with [`ath key set openrouter`](/cli/key).
+- `GARMIN_PERSONAL_API_KEY`: your Garmin Personal API key, for `ath pull garmin --date`. People usually save it with [`ath key set garmin`](/cli/key).
+- `ATH_HOST_TOKEN`: an access token, a code that lets you into a host, for the [`ath host`](/cli/host) commands. It wins over a saved sign-in. People usually save it with [`ath host sign-in`](/cli/host).
+
+## Where `ath` keeps things
+
+- **Your record** is the file `athlete.ath.sqlite` in your training folder. It is yours to copy, back up, and move.
+- **Keys and sign-ins** stay in your computer's password store, such as Keychain on a Mac. They never go into your record, because AI agents read the record.
+- **Agent skills** are files `ath` installs into your AI agent's folder. See [`ath skill`](/cli/skill).
