@@ -6,31 +6,38 @@ keywords: ["sync", "providers", "connect", "Garmin", "WHOOP", "Polar", "Strava",
 
 {/* Generated from the provider table in `connect/src/providers.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the provider table in `connect/src/providers.rs`. */}
 
-A provider is a company whose device or app records your training, such as Garmin or WHOOP. The `ath` command reads some providers automatically, and imports files from others. `ath connect list` prints the same table as this page.
+A provider is a company whose device or app records your training, such as Garmin or WHOOP. The `ath` command reads some providers automatically, and imports files from others. `ath connect list` prints the same facts as this page.
 
 A provider that syncs is read with your own credentials. For most providers that is your own developer app, which you register on the provider's developer site. For Garmin it is your own Personal API key, and no shared app is used.
 
 `ath connect <provider>` saves your credentials in the computer's password store and signs in. `ath pull <provider>` reads new data. `ath sync on <provider>` reads it on a schedule, after you confirm.
 
-A provider that does not sync can still import its files, where it has them. The last column says why it does not sync, and who decided.
+## Providers that sync
 
-| Provider | Syncs automatically | How | What you need | If not, why, and who decided |
-|---|---|---|---|---|
-| Garmin | Yes | Personal API key | Your own Garmin Personal API key | — |
-| Polar | Yes | AccessLink (OAuth 2) | Your own Polar developer app | — |
-| WHOOP | Yes | API v2 (OAuth 2) | Your own WHOOP developer app | — |
-| Withings | Yes | Public API (OAuth 2) | Your own Withings developer app | — |
-| Ultrahuman | Yes | Partner API (OAuth 2) | Your own Ultrahuman developer app | — |
-| Google Health | Yes | Google Health API (OAuth 2) | Your own Google Cloud project with the Google Health API | — |
-| Strava | No: file import | `ath import` of the bulk export | The export from Strava's settings | The provider's terms. Its API agreement from 1 June 2026 bans using API data with AI models, even with the athlete's consent, and bans aggregators. |
-| Oura | No: file import | `ath import` of the membership export | The export from Oura's membership hub | The provider's terms. Its API agreement from 8 June 2026 bans giving API data to any AI model, even with consent. |
-| Suunto | No: file import | `ath import` of FIT files | FIT files from the Suunto app | The provider gives no access to individuals. It gives API access only to approved companies. |
-| Coros | No: file import | `ath import` of FIT files | FIT files from the Coros app | The provider gives no access to individuals. No API for individuals was found. |
-| Apple Health | No: file import | `ath import` of the Health export | The export from the Health app | The provider has no cloud API. The data lives only on the phone. |
-| Health Connect | No | — | — | The provider has no cloud API. The data lives only on the phone. |
-| Samsung Health | No | — | — | The provider has no cloud API. The data lives only on the phone. |
-| Fitbit Web API | No | — | Connect Google Health instead | The provider shut its API. Fitbit shut it on 2 November 2026; the Google Health API replaces it. |
-| Open Wearables files | No: file import | `ath import --mapping open-wearables` | Files from an Open Wearables server you run | It is a server the athlete runs, not a provider. This project replaced its pull with direct connections. |
+These providers sync automatically. Each row says how `ath` connects, and what you need.
+
+| Provider | How it connects |
+| --- | --- |
+| Garmin | Personal API key. You need your own Garmin Personal API key. |
+| Polar | AccessLink (OAuth 2). You need your own Polar developer app. |
+| WHOOP | API v2 (OAuth 2). You need your own WHOOP developer app. |
+| Withings | Public API (OAuth 2). You need your own Withings developer app. |
+| Ultrahuman | Partner API (OAuth 2). You need your own Ultrahuman developer app. |
+| Google Health | Google Health API (OAuth 2). You need your own Google Cloud project with the Google Health API. |
+
+## Providers that do not sync
+
+A provider that does not sync can still import its files, where it has them. Each item says what to do instead, why the provider does not sync, and who decided.
+
+- **Strava**: File import: `ath import` of the bulk export. You need the export from Strava's settings. Why not: The provider's terms. Its API agreement from 1 June 2026 bans using API data with AI models, even with the athlete's consent, and bans aggregators.
+- **Oura**: File import: `ath import` of the membership export. You need the export from Oura's membership hub. Why not: The provider's terms. Its API agreement from 8 June 2026 bans giving API data to any AI model, even with consent.
+- **Suunto**: File import: `ath import` of FIT files. You need FIT files from the Suunto app. Why not: The provider gives no access to individuals. It gives API access only to approved companies.
+- **Coros**: File import: `ath import` of FIT files. You need FIT files from the Coros app. Why not: The provider gives no access to individuals. No API for individuals was found.
+- **Apple Health**: File import: `ath import` of the Health export. You need the export from the Health app. Why not: The provider has no cloud API. The data lives only on the phone.
+- **Health Connect**: No file import. Why not: The provider has no cloud API. The data lives only on the phone.
+- **Samsung Health**: No file import. Why not: The provider has no cloud API. The data lives only on the phone.
+- **Fitbit Web API**: No file import. Connect Google Health instead. Why not: The provider shut its API. Fitbit shut it on 2 November 2026; the Google Health API replaces it.
+- **Open Wearables files**: File import: `ath import --mapping open-wearables`. You need files from an Open Wearables server you run. Why not: It is a server the athlete runs, not a provider. This project replaced its pull with direct connections.
 
 ## What each connection reads
 

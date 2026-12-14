@@ -10,15 +10,36 @@ A predicted score for a benchmark, with a confidence and the reasoning. It is [a
 
 ## Fields
 
-These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
 
-| Field | Type | Required | What it holds |
-| --- | --- | --- | --- |
-| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote this record, when, from which records, and its status. |
-| `benchmark_definition_id` | record ID | Yes | The record ID of the benchmark definition the prediction is for. |
-| `predicted_score` | [`Score`](/reference/format/record-types/shared-objects#score) | Yes | The score the prediction expects. |
-| `predicted_range` | object | No | The range the prediction expects the score to fall in. Absent when the prediction gives no range. |
-| `predicted_range.low` | [`Score`](/reference/format/record-types/shared-objects#score) | Yes | The end of the range with the smaller number. |
-| `predicted_range.high` | [`Score`](/reference/format/record-types/shared-objects#score) | Yes | The end of the range with the larger number. |
-| `confidence` | one of `low`, `moderate`, `high` | Yes | How sure the author is: low, moderate, or high. |
-| `reasoning` | text, not empty | Yes | Why the author expects this score. |
+<ResponseField name="authorship" type="AuthoredRecordMetadata" required>
+  Who wrote this record, when, from which records, and its status. [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) lists its fields.
+</ResponseField>
+
+<ResponseField name="benchmark_definition_id" type="record ID" required>
+  The record ID of the benchmark definition the prediction is for.
+</ResponseField>
+
+<ResponseField name="predicted_score" type="Score" required>
+  The score the prediction expects. [`Score`](/reference/format/record-types/shared-objects#score) lists its fields.
+</ResponseField>
+
+<ResponseField name="predicted_range" type="object">
+  The range the prediction expects the score to fall in. Absent when the prediction gives no range.
+</ResponseField>
+
+<ResponseField name="predicted_range.low" type="Score" required>
+  The end of the range with the smaller number. [`Score`](/reference/format/record-types/shared-objects#score) lists its fields.
+</ResponseField>
+
+<ResponseField name="predicted_range.high" type="Score" required>
+  The end of the range with the larger number. [`Score`](/reference/format/record-types/shared-objects#score) lists its fields.
+</ResponseField>
+
+<ResponseField name="confidence" type="one of 3 names" required>
+  How sure the author is: low, moderate, or high. Values: `low`, `moderate`, `high`.
+</ResponseField>
+
+<ResponseField name="reasoning" type="text, not empty" required>
+  Why the author expects this score.
+</ResponseField>

@@ -33,7 +33,7 @@ races share a definition. Its `score.duration_s` is the finish time. Each of its
 `segments` has a label from the table below and a `score.duration_s`:
 
 | Part | Labels |
-|---|---|
+| --- | --- |
 | Runs | `run_1` … `run_8` |
 | Stations, in race order | `ski_erg`, `sled_push`, `sled_pull`, `burpee_broad_jumps`, `row`, `farmers_carry`, `sandbag_lunges`, `wall_balls` |
 | Roxzone | one `roxzone` total, or numbered `roxzone_1` … `roxzone_16` transitions |
@@ -68,14 +68,12 @@ Operation `hyrox_splits`.
 
 ## Reading the result
 
-| Field | Meaning |
-|---|---|
-| `total_seconds` | The finish time. |
-| `runs_seconds`, `stations_seconds`, `roxzone_seconds`, `penalties_seconds`, `unaccounted_seconds` | The parts. |
-| `share_percent` | Each part's share of the finish time. |
-| `runs`, `stations` | Each split, in order; stations with their share. |
-| `run_summary` | Run pacing. |
-| `season`, `format`, `division` | From the extension. |
+- `total_seconds`: The finish time.
+- `runs_seconds`, `stations_seconds`, `roxzone_seconds`, `penalties_seconds`, `unaccounted_seconds`: The parts.
+- `share_percent`: Each part's share of the finish time.
+- `runs`, `stations`: Each split, in order; stations with their share.
+- `run_summary`: Run pacing.
+- `season`, `format`, `division`: From the extension.
 
 How to describe it:
 

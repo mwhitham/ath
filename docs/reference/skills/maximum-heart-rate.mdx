@@ -59,12 +59,10 @@ birth year, so it can be one year high. Saved with `basis: model`.
 
 ## Reading the result
 
-| Field | Meaning |
-|---|---|
-| `result.maximum_heart_rate_bpm` | The estimate. |
-| `result.lower_bound`, `result.found_in` | For the held value: that it is a lower bound, and the workout, recording, and time it came from. |
-| `result.excluded` | Runs left out because they matched the step rate. |
-| `result.typical_error_bpm` | For the age formula: about 10 bpm. |
+- `result.maximum_heart_rate_bpm`: The estimate.
+- `result.lower_bound`, `result.found_in`: For the held value: that it is a lower bound, and the workout, recording, and time it came from.
+- `result.excluded`: Runs left out because they matched the step rate.
+- `result.typical_error_bpm`: For the age formula: about 10 bpm.
 
 Always say which it is: "the highest you held for 5 seconds this year, so your true
 maximum is at least this", or "an age estimate that may be about 10 bpm off".

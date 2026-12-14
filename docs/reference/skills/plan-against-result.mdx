@@ -43,12 +43,10 @@ Operation `planned_blocks_against_laps`.
 
 ## Reading the result
 
-| Field | Meaning |
-|---|---|
-| `blocks` | One per planned step: its title, its lap, planned and actual duration and distance, and its targets. |
-| `targets[].within` | True inside the target, false outside, null when not measured. |
-| `targets_met`, `targets_missed`, `targets_not_measured` | Counts over every target. |
-| `laps_without_block` | Laps after the last planned step. |
+- `blocks`: One per planned step: its title, its lap, planned and actual duration and distance, and its targets.
+- `targets[].within`: True inside the target, false outside, null when not measured.
+- `targets_met`, `targets_missed`, `targets_not_measured`: Counts over every target.
+- `laps_without_block`: Laps after the last planned step.
 
 Say which blocks missed and by how much. A lap that started late shifts every
 pairing after it; check the lap labels before drawing conclusions.

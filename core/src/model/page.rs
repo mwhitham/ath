@@ -5,9 +5,13 @@
 //! `index.mdx` says what a record type is, explains the four classes, and
 //! lists every record type by class. Each record type gets its own page, named
 //! with hyphens, such as `workout-session.mdx`: what it is, its class, and a
-//! table of the fields of its `data`. `fields-every-record-has.mdx` lists the
+//! list of the fields of its `data`. `fields-every-record-has.mdx` lists the
 //! fields around the data of every record and every revision, the value types
-//! the tables use, and how to read the tables.
+//! the lists use, and how to read the lists.
+//!
+//! Each field is a Mintlify `ResponseField`: its name, its type in plain words,
+//! a "required" mark, and what it holds. A field list fits a phone, where a
+//! table of four columns would scroll sideways.
 //!
 //! The text comes from the model itself: the record type's doc comment, each
 //! field's doc comment (`Field::description`), and the same shapes, checks,
@@ -24,7 +28,8 @@ use super::common::{calendar_date, database_id, iana_time_zone, record_id, utc_t
 use super::record::{current_record_variant, data_schema, revision_variant, RecordClass};
 use super::schema::{Check, Field, Kind, SchemaRef, StringFormat};
 use crate::mdx::{
-    anchor, escape_cell, escape_text, frontmatter, generated_note, without_decision_numbers, Page, DESCRIPTION_LIMIT,
+    anchor, escape_cell, escape_text, fits_table, frontmatter, generated_note, name_list, name_table, sentence,
+    without_decision_numbers, Page, DESCRIPTION_LIMIT,
 };
 
 /// The folder the pages are written to, from the repository root.
@@ -41,9 +46,6 @@ pub const FIELDS_NAME: &str = "fields-every-record-has";
 
 /// The page file name of the shared objects.
 pub const SHARED_NAME: &str = "shared-objects";
-
-/// An enum with more values than this lists them below its table.
-const ENUM_INLINE: usize = 8;
 
 /// The deepest a nested field is shown, counting the top level as 1. A named
 /// shape that would go deeper gets its own section on the shared objects page.
@@ -202,24 +204,33 @@ fn index_page() -> String {
          Reference records describe the athlete, or where measured data came from.\n",
     );
 
-    for (class, record_types) in record_types_by_class() {
-        let _ = write!(out, "\n## {}\n\n{}\n\n", class_title(class), class_meaning(class));
-        out.push_str("| Record type | What it holds |\n| --- | --- |\n");
-        for record_type in record_types {
-            let _ = writeln!(
-                out,
-                "| [`{record_type}`]({}) | {} |",
-                page_link(record_type),
-                escape_cell(&what_it_holds(record_type))
-            );
-        }
+    // Every class takes one layout: a table when every record type name fits
+    // a phone's first column, or else a list.
+    let classes: Vec<(RecordClass, Vec<(String, String)>)> = record_types_by_class()
+        .into_iter()
+        .map(|(class, record_types)| {
+            let rows = record_types
+                .into_iter()
+                .map(|record_type| {
+                    (format!("[`{record_type}`]({})", page_link(record_type)), escape_cell(&what_it_holds(record_type)))
+                })
+                .collect();
+            (class, rows)
+        })
+        .collect();
+    let as_tables = classes.iter().all(|(_, rows)| fits_table(rows));
+    for (class, rows) in &classes {
+        let _ = write!(out, "\n## {}\n\n{}\n\n", class_title(*class), class_meaning(*class));
+        let lines = if as_tables { name_table("Record type", "What it holds", rows) } else { name_list(rows) };
+        out.push_str(&lines.join("\n"));
+        out.push('\n');
     }
 
     out.push_str("\n## Fields every record shares\n\n");
     let _ = writeln!(
         out,
         "Every record has the same fields around its `data`, such as its ID and its revision number. \
-         [Fields every record has]({}) lists them, with the value types the field tables use. \
+         [Fields every record has]({}) lists them, with the value types the field lists use. \
          [Shared objects]({}) lists the objects that appear in more than one record type, such as the authorship of authored work.",
         site_link(FIELDS_NAME, None),
         site_link(SHARED_NAME, None)
@@ -231,14 +242,14 @@ fn index_page() -> String {
 fn fields_page(shared: &[SchemaRef]) -> String {
     let mut out = frontmatter(
         "Fields every record has",
-        "The fields around the data of every Athletic Standard record and revision, the value types the field tables use, and how to read those tables.",
+        "The fields around the data of every Athletic Standard record and revision, the value types the field lists use, and how to read those lists.",
         &[
             "record fields".to_string(),
             "revision fields".to_string(),
             "record ID".to_string(),
             "revisions".to_string(),
             "value types".to_string(),
-            "field tables".to_string(),
+            "field lists".to_string(),
         ],
     );
     out.push('\n');
@@ -248,7 +259,7 @@ fn fields_page(shared: &[SchemaRef]) -> String {
         out,
         "Every Athletic Standard record has the same fields around its `data`, such as its ID and its revision number. \
          Each [record type's page]({SITE_FOLDER}) lists the fields of its `data`. \
-         This page lists the fields around it, the fields of each earlier version, and the value types that every field table uses."
+         This page lists the fields around it, the fields of each earlier version, and the value types that every field list uses."
     );
 
     out.push_str("\n## Fields of every record\n\n");
@@ -264,35 +275,40 @@ fn fields_page(shared: &[SchemaRef]) -> String {
 
     out.push_str("\n## Value types\n\n");
     out.push_str(
-        "Some text fields have a fixed format. The tables name them with these types. \
-         The second column is the description the JSON Schema gives.\n\n",
+        "Some text fields have a fixed format. The field lists name them with these types. \
+         Each type's text is the description the JSON Schema gives, then an example.\n\n",
     );
-    out.push_str("| Type | JSON Schema description | Example |\n| --- | --- | --- |\n");
-    for (name, schema, example) in [
+    let rows: Vec<(String, String)> = [
         ("record ID", record_id(), "`01890f3e-e7d3-7cc0-88c8-000000000001`"),
         ("database ID", database_id(), "`01890f3e-e7d3-7cc0-88c8-0000000000ff`"),
         ("UTC time", utc_timestamp(), "`2026-12-08T06:30:00.000Z`"),
         ("calendar date", calendar_date(), "`2026-12-08`"),
         ("time zone name", iana_time_zone(), "`Europe/London`"),
-    ] {
-        let _ = writeln!(out, "| {name} | {} | {example} |", escape_cell(schema.description.unwrap_or("")));
-    }
+    ]
+    .into_iter()
+    .map(|(name, schema, example)| {
+        (name.to_string(), format!("{} Example: {example}.", escape_cell(&sentence(schema.description.unwrap_or("")))))
+    })
+    .collect();
+    out.push_str(&name_table("Type", "JSON Schema description", &rows).join("\n"));
+    out.push('\n');
 
-    out.push_str("\n## How to read the field tables\n\n");
+    out.push_str("\n## How to read the field lists\n\n");
     out.push_str(
-        "Each table lists a field's name, its type, whether it is required, and what it holds. \
+        "Each field shows its name, its type in plain words, and what it holds. \
          A name with a dot, such as `preferences.communication`, is a field inside another field. \
          A name with `[]`, such as `laps[].start`, is a field of each item in a list.\n\n",
     );
     out.push_str(
-        "\"Required\" means the field must be there whenever the object around it is there. \
-         The record check refuses a field that its table does not list. \
+        "A field marked \"required\" must be there whenever the object around it is there. \
+         A field without the mark is optional. \
+         The record check refuses a field that its list does not include. \
          Extra values go in `extensions` instead.\n\n",
     );
     let _ = writeln!(
         out,
         "Some objects appear in many record types, such as the authorship of authored work. \
-         Each of these is listed once on [Shared objects]({}), and the tables link to it.",
+         Each of these is listed once on [Shared objects]({}), and the field lists link to it.",
         site_link(SHARED_NAME, None)
     );
     out
@@ -318,8 +334,8 @@ fn shared_objects_page(shared: &[SchemaRef]) -> String {
         out,
         "Some objects appear in more than one place in an Athletic Standard record, such as the authorship of authored work. \
          Each one is listed once here, and every field that holds one links to it. \
-         [Fields every record has]({}) explains how to read the tables.",
-        site_link(FIELDS_NAME, Some("How to read the field tables"))
+         [Fields every record has]({}) explains how to read the field lists.",
+        site_link(FIELDS_NAME, Some("How to read the field lists"))
     );
     for schema in shared {
         let name = schema.name.unwrap_or_default();
@@ -374,9 +390,9 @@ fn record_type_page(record_type: RecordType, shared: &[SchemaRef]) -> String {
         out,
         "These are the fields of the record's `data`. \
          Every record also has the [fields around its data]({}). \
-         [How to read the field tables]({}) explains each column, and [value types]({}) explains types such as UTC time.\n",
+         [How to read the field lists]({}) explains how each field is shown, and [value types]({}) explains types such as UTC time.\n",
         site_link(FIELDS_NAME, None),
-        site_link(FIELDS_NAME, Some("How to read the field tables")),
+        site_link(FIELDS_NAME, Some("How to read the field lists")),
         site_link(FIELDS_NAME, Some("Value types"))
     );
     out.push_str(&field_table(data_schema(record_type).fields(), shared, None, false));
@@ -385,7 +401,7 @@ fn record_type_page(record_type: RecordType, shared: &[SchemaRef]) -> String {
 
 /// The named object shapes that get their own section, by name: each one that
 /// appears more than once across the record envelopes and every record type's
-/// data, and each one that would sit deeper than [`MAX_DEPTH`] in a table.
+/// data, and each one that would sit deeper than [`MAX_DEPTH`] in a list.
 fn shared_shapes() -> Vec<SchemaRef> {
     let mut shared = repeated_shapes();
     loop {
@@ -413,7 +429,7 @@ fn shared_shapes() -> Vec<SchemaRef> {
     shared
 }
 
-/// The named objects a table would need to show deeper than [`MAX_DEPTH`].
+/// The named objects a list would need to show deeper than [`MAX_DEPTH`].
 fn deep_shapes(
     entries: &[Entry],
     depth: usize,
@@ -495,10 +511,14 @@ fn count_shapes(schema: SchemaRef, stack: &mut Vec<usize>, seen: &mut Vec<(Schem
     stack.pop();
 }
 
-/// One row of a field table.
+/// One field of a field list.
 struct Row {
     name: String,
-    type_text: String,
+    /// The type in plain words, for the label beside the name.
+    type_label: String,
+    /// What the description adds about the type: the values of a list of
+    /// names, and a link to each shared object.
+    type_notes: Vec<String>,
     required: bool,
     description: String,
 }
@@ -571,44 +591,41 @@ fn merged_entries(schema: SchemaRef) -> (Vec<Entry>, Option<&'static str>) {
     (out, key)
 }
 
-/// What a table walk needs to carry.
+/// What a field list walk needs to carry.
 struct Walk<'a> {
     shared: &'a [SchemaRef],
-    /// True for an envelope table, whose `data` field is not expanded.
+    /// True for an envelope list, whose `data` field is not expanded.
     envelope: bool,
     /// The shapes being expanded, so a shape inside itself is not expanded again.
     stack: Vec<usize>,
     rows: Vec<Row>,
-    long_enums: Vec<(String, &'static [&'static str])>,
 }
 
-/// A field table: nested fields get their own rows, a shared shape links to
-/// its section, and long enums are listed below the table. `own` is the
-/// shared shape the table belongs to, which is expanded here.
+/// A field list: one `ResponseField` for each field, nested fields after the
+/// field that holds them, and a link from each shared shape to its section.
+/// `own` is the shared shape the list belongs to, which is expanded here.
 fn field_table(fields: &[Field], shared: &[SchemaRef], own: Option<SchemaRef>, envelope: bool) -> String {
-    let mut walk = Walk {
-        shared,
-        envelope,
-        stack: own.map(address).into_iter().collect(),
-        rows: Vec::new(),
-        long_enums: Vec::new(),
-    };
+    let mut walk = Walk { shared, envelope, stack: own.map(address).into_iter().collect(), rows: Vec::new() };
     collect(&entries(fields), None, "", 1, &mut walk);
-    let mut out = String::from("| Field | Type | Required | What it holds |\n| --- | --- | --- | --- |\n");
+    let mut out = String::new();
     for row in &walk.rows {
+        let required = if row.required { " required" } else { "" };
         let _ = writeln!(
             out,
-            "| `{}` | {} | {} | {} |",
+            "<ResponseField name=\"{}\" type=\"{}\"{required}>",
             row.name,
-            escape_cell(&row.type_text),
-            if row.required { "Yes" } else { "No" },
-            escape_cell(&row.description)
+            row.type_label.replace('"', "&quot;")
         );
+        let mut body = vec![escape_text(&row.description)];
+        body.extend(row.type_notes.iter().cloned());
+        let body = body.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+        if !body.is_empty() {
+            let _ = writeln!(out, "  {body}");
+        }
+        out.push_str("</ResponseField>\n\n");
     }
-    for (name, values) in &walk.long_enums {
-        let list = values.iter().map(|value| format!("`{value}`")).collect::<Vec<_>>().join(", ");
-        let _ = write!(out, "\nValues of `{name}`: {list}.\n");
-    }
+    out.truncate(out.trim_end().len());
+    out.push('\n');
     out
 }
 
@@ -628,27 +645,41 @@ fn collect(entries: &[Entry], key: Option<&'static str>, prefix: &str, depth: us
             description.push_str(&format!("Only when `{key}` is {tags}."));
         }
         let mut types: Vec<String> = Vec::new();
+        let mut notes: Vec<String> = Vec::new();
+        let mut literals: Vec<&str> = Vec::new();
         for schema in &entry.schemas {
-            let text = type_text(schema, walk.shared);
-            if !types.contains(&text) {
-                types.push(text);
+            if let Kind::Literal(value) = schema.kind {
+                if !literals.contains(&value) {
+                    literals.push(value);
+                }
             }
         }
-        // An envelope table is written from one record type's envelope, but
+        if literals.len() > 1 && entry.schemas.iter().all(|schema| matches!(schema.kind, Kind::Literal(_))) {
+            // Each option of a union names itself in this field.
+            types.push(format!("one of {} names", literals.len()));
+            notes.push(values_note(&literals));
+        } else {
+            for schema in &entry.schemas {
+                let label = type_label(schema, walk.shared, &mut notes);
+                if !types.contains(&label) {
+                    types.push(label);
+                }
+            }
+        }
+        // An envelope list is written from one record type's envelope, but
         // its `record_type` holds any record type's name.
         if walk.envelope && depth == 1 && entry.name == "record_type" {
             types = vec![format!("one of the {} record type names", RecordType::ALL.len())];
+            notes.clear();
         }
         walk.rows.push(Row {
             name: name.clone(),
-            type_text: types.join(" or "),
+            type_label: types.join(" or "),
+            type_notes: notes,
             required: !entry.optional,
             description,
         });
         let [schema] = entry.schemas.as_slice() else { continue };
-        if let Some(values) = long_enum(schema) {
-            walk.long_enums.push((name.clone(), values));
-        }
         if depth >= MAX_DEPTH || walk.envelope && depth == 1 && entry.name == "data" {
             continue;
         }
@@ -661,16 +692,6 @@ fn collect(entries: &[Entry], key: Option<&'static str>, prefix: &str, depth: us
         let (children, child_key) = merged_entries(inner);
         collect(&children, child_key, &child_prefix, depth + 1, walk);
         walk.stack.pop();
-    }
-}
-
-/// The enum values of a shape with more than [`ENUM_INLINE`] of them, looking
-/// through lists and `null`.
-fn long_enum(schema: SchemaRef) -> Option<&'static [&'static str]> {
-    match &schema.kind {
-        Kind::Enum(options) if options.len() > ENUM_INLINE => Some(options),
-        Kind::Nullable(inner) | Kind::Array(inner) => long_enum(inner),
-        _ => None,
     }
 }
 
@@ -732,9 +753,23 @@ fn range_text(minimum: Option<(f64, bool)>, maximum: Option<(f64, bool)>) -> Str
     }
 }
 
+/// Add a note to a field's description once.
+fn add_note(notes: &mut Vec<String>, note: String) {
+    if !notes.contains(&note) {
+        notes.push(note);
+    }
+}
+
+/// The values of a list of names, as a note for the description.
+fn values_note(values: &[&str]) -> String {
+    format!("Values: {}.", values.iter().map(|value| format!("`{value}`")).collect::<Vec<_>>().join(", "))
+}
+
 /// The type of a shape in plain words, from the checks the JSON Schema is
-/// written from. A shared shape is a link to its section.
-fn type_text(schema: SchemaRef, shared: &[SchemaRef]) -> String {
+/// written from, for the label beside a field's name. A label has no
+/// Markdown, so what needs code or a link goes in `notes`: the values of a
+/// list of names, and a link to the section of a shared shape.
+fn type_label(schema: SchemaRef, shared: &[SchemaRef], notes: &mut Vec<String>) -> String {
     for (name, known) in [
         ("record ID", record_id()),
         ("database ID", database_id()),
@@ -780,32 +815,54 @@ fn type_text(schema: SchemaRef, shared: &[SchemaRef]) -> String {
             format!("{base}{}", range_text(minimum, maximum))
         }
         Kind::Boolean => "true or false".into(),
-        Kind::Null => "`null`".into(),
-        Kind::Enum(options) if options.len() > ENUM_INLINE => format!("one of {} names, listed below", options.len()),
-        Kind::Enum(options) => {
-            format!("one of {}", options.iter().map(|option| format!("`{option}`")).collect::<Vec<_>>().join(", "))
+        Kind::Null => "null".into(),
+        Kind::Enum(options) if options.len() == 1 => {
+            add_note(notes, values_note(options));
+            "one name".into()
         }
-        Kind::Literal(value) => format!("`{value}`"),
+        Kind::Enum(options) => {
+            add_note(notes, values_note(options));
+            format!("one of {} names", options.len())
+        }
+        Kind::Literal(value) => {
+            add_note(notes, format!("Always `{value}`."));
+            "text".into()
+        }
         Kind::Object { .. } => match schema.name {
             Some(name) if shared.iter().any(|known| std::ptr::eq(*known, schema)) => {
-                format!("[`{name}`]({})", site_link(SHARED_NAME, Some(name)))
+                add_note(notes, format!("[`{name}`]({}) lists its fields.", site_link(SHARED_NAME, Some(name))));
+                name.to_string()
             }
             _ => "object".into(),
         },
-        Kind::Array(items) => format!("list of {}", type_text(items, shared)),
-        Kind::Record { value, .. } => format!("object of named values, each {}", type_text(value, shared)),
+        Kind::Array(items) => match &items.kind {
+            Kind::Enum(options) => {
+                add_note(notes, values_note(options));
+                format!("list of names, each one of {}", options.len())
+            }
+            _ => format!("list of {}", type_label(items, shared, notes)),
+        },
+        Kind::Record { value, .. } => format!("object of named values, each {}", type_label(value, shared, notes)),
+        Kind::Union(options) if options.iter().all(|option| matches!(option.kind, Kind::Literal(_))) => {
+            let values: Vec<&str> = options
+                .iter()
+                .filter_map(|option| if let Kind::Literal(value) = option.kind { Some(value) } else { None })
+                .collect();
+            add_note(notes, values_note(&values));
+            format!("one of {} names", values.len())
+        }
         Kind::Union(options) => {
-            let mut texts: Vec<String> = Vec::new();
+            let mut labels: Vec<String> = Vec::new();
             for option in options {
-                let text = type_text(option, shared);
-                if !texts.contains(&text) {
-                    texts.push(text);
+                let label = type_label(option, shared, notes);
+                if !labels.contains(&label) {
+                    labels.push(label);
                 }
             }
-            texts.join(" or ")
+            labels.join(" or ")
         }
-        Kind::Discriminated { key, options } => format!("object, one of {} shapes chosen by `{key}`", options.len()),
-        Kind::Nullable(inner) => format!("{} or `null`", type_text(inner, shared)),
+        Kind::Discriminated { key, options } => format!("object, one of {} shapes chosen by {key}", options.len()),
+        Kind::Nullable(inner) => format!("{} or null", type_label(inner, shared, notes)),
         Kind::Json => "any JSON value".into(),
         Kind::ExtensionValue => "extension value".into(),
     }
@@ -831,7 +888,11 @@ mod tests {
             let page = text_of(&pages, &page_name(*record_type));
             assert!(page.starts_with(&format!("---\ntitle: \"{record_type}\"\n")), "{record_type}");
             for field in data_schema(*record_type).fields() {
-                assert!(page.contains(&format!("| `{}` |", field.name)), "{record_type}.{}", field.name);
+                assert!(
+                    page.contains(&format!("<ResponseField name=\"{}\"", field.name)),
+                    "{record_type}.{}",
+                    field.name
+                );
             }
         }
     }

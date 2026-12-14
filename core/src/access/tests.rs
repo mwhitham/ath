@@ -398,7 +398,7 @@ fn the_category_pages_name_every_category() {
     for category in Category::ALL {
         let area = area_name(category_info(*category).group);
         let link = format!("[`{category}`](/reference/format/data-categories/{area}#{category})");
-        assert!(index.contains(&format!("| {link} |")), "{category}");
+        assert!(index.contains(&format!("- {link}: ")), "{category}");
         assert!(text_of(&area).contains(&format!("\n## `{category}`\n")), "{category}");
     }
 }

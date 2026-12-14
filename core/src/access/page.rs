@@ -15,7 +15,10 @@
 use std::fmt::Write;
 
 use crate::json::Value;
-use crate::mdx::{anchor, escape_cell, escape_text, frontmatter, frontmatter_with_sidebar, generated_note, Page};
+use crate::mdx::{
+    anchor, escape_cell, escape_text, fits_table, frontmatter, frontmatter_with_sidebar, generated_note, name_list,
+    name_table, Page,
+};
 use crate::model::{AthleteReportType, PointMeasurementType, RecordType, RecordingQuantity, SeriesQuantity};
 
 use super::category::{category_info, Category, CategoryGroup, CategoryInfo, DetailLevel, SharingLevel, CATEGORIES};
@@ -184,6 +187,18 @@ fn default_cells(info: &CategoryInfo) -> (&'static str, &'static str) {
     }
 }
 
+/// A category's defaults for a coach in a sentence, such as "For a coach:
+/// summary is Allowed, detail is Restricted." A dash in [`default_cells`]
+/// means the category has no such level.
+fn defaults_sentence(info: &CategoryInfo) -> String {
+    match default_cells(info) {
+        ("—", "—") => "It has no summary or detail level.".to_string(),
+        (summary, "—") => format!("For a coach: summary is {summary}. It has no detail level."),
+        ("—", detail) => format!("For a coach: detail is {detail}. It has no summary level."),
+        (summary, detail) => format!("For a coach: summary is {summary}, detail is {detail}."),
+    }
+}
+
 /// The groups in published order.
 fn groups() -> Vec<CategoryGroup> {
     let mut groups: Vec<CategoryGroup> = Vec::new();
@@ -255,25 +270,21 @@ fn index_page() -> String {
         out,
         "\n## Every category\n\n\
          The {} categories are listed in {} areas. Each category links to its area's page, which lists every part of a record in it. \
-         The Summary and Detail columns give the default for a coach. A dash (—) means the category has no such level.",
+         Each one says what it covers, and its default for a coach at the summary and detail levels.",
         CATEGORIES.len(),
         groups().len()
     );
     for group in groups() {
-        let _ = write!(
-            out,
-            "\n### {}\n\n| Category | Covers | Summary | Detail |\n|---|---|---|---|\n",
-            group_title(group)
-        );
-        for info in CATEGORIES.iter().filter(|info| info.group == group) {
-            let (summary, detail) = default_cells(info);
-            let _ = writeln!(
-                out,
-                "| {} | {} | {summary} | {detail} |",
-                category_link(info.category),
-                escape_cell(info.covers)
-            );
-        }
+        let _ = write!(out, "\n### {}\n\n", group_title(group));
+        let rows: Vec<(String, String)> = CATEGORIES
+            .iter()
+            .filter(|info| info.group == group)
+            .map(|info| {
+                (category_link(info.category), format!("{} {}", escape_text(info.covers), defaults_sentence(info)))
+            })
+            .collect();
+        out.push_str(&name_list(&rows).join("\n"));
+        out.push('\n');
     }
     out.push_str("\n## Where each part of a record goes\n\n");
     let _ = writeln!(
@@ -482,32 +493,26 @@ fn area_page(group: CategoryGroup, parts: &[Part]) -> String {
          [Data categories]({SITE_FOLDER}) explains the detail levels and the sharing levels.",
         title.to_lowercase()
     );
-    out.push_str(
-        "\nThe Summary and Detail columns give the default for a coach. A dash (—) means the category has no such level.\n\n",
-    );
-    out.push_str("| Category | Covers | Summary | Detail | What it reveals |\n|---|---|---|---|---|\n");
+    out.push_str("\nEach section also gives the category's default for a coach at the summary and detail levels.\n\n");
+    let rows: Vec<(String, String)> = infos
+        .iter()
+        .map(|info| (format!("[`{}`](#{})", info.category, anchor(info.category.as_str())), escape_text(info.covers)))
+        .collect();
+    out.push_str(&name_list(&rows).join("\n"));
+    out.push('\n');
     for info in &infos {
-        let (summary, detail) = default_cells(info);
-        let _ = writeln!(
-            out,
-            "| [`{}`](#{}) | {} | {summary} | {detail} | {} |",
-            info.category,
-            anchor(info.category.as_str()),
-            escape_cell(info.covers),
-            escape_cell(info.reveals.unwrap_or(""))
-        );
-    }
-    for info in &infos {
-        let _ = write!(out, "\n## `{}`\n\n{}\n\n", info.category, escape_text(info.covers));
+        let _ = write!(out, "\n## `{}`\n\n{} {}\n\n", info.category, escape_text(info.covers), defaults_sentence(info));
+        if let Some(reveals) = info.reveals {
+            let _ = write!(out, "What it reveals: {}\n\n", escape_text(reveals));
+        }
         let rows: Vec<&Part> = parts.iter().filter(|part| is_in(part, info.category)).collect();
         if rows.is_empty() {
             out.push_str("No part of a record is in this category.\n");
             continue;
         }
-        out.push_str("| Part of a record | Level |\n|---|---|\n");
-        for part in rows {
-            let _ = writeln!(out, "| {} | {} |", part.text, level_text(part.class));
-        }
+        let rows: Vec<(String, String)> = rows.iter().map(|part| (level_text(part.class), part.text.clone())).collect();
+        out.push_str(&name_table("Level", "Part of a record", &rows).join("\n"));
+        out.push('\n');
     }
     out
 }
@@ -531,7 +536,7 @@ fn record_fields_page() -> String {
     out.push_str("\n\n");
     out.push_str(
         "Every Athletic Standard record type has a main data category. \
-         Each field of its data goes with the record, goes to another category, or follows its own rule, as the tables below say. \
+         Each field of its data goes with the record, goes to another category, or follows its own rule, as the lists below say. \
          A derived record, worked out from other records, also needs the category of every record it was worked out from.\n\n",
     );
     let _ = writeln!(
@@ -543,13 +548,13 @@ fn record_fields_page() -> String {
     for record_type in RecordType::ALL {
         let main = record_main(*record_type);
         let derived = if is_derived(*record_type) { " Derived: it also needs every input's category." } else { "" };
-        let _ = write!(
-            out,
-            "\n## `{record_type}`\n\nMain category: {main}.{derived}\n\n| Field | Where it goes |\n|---|---|\n"
-        );
-        for (field, value) in all_field_rules(*record_type) {
-            let _ = writeln!(out, "| `{field}` | {} |", rule(value));
-        }
+        let _ = write!(out, "\n## `{record_type}`\n\nMain category: {main}.{derived}\n\n");
+        let rows: Vec<(String, String)> = all_field_rules(*record_type)
+            .into_iter()
+            .map(|(field, value)| (format!("`{field}`"), rule(value)))
+            .collect();
+        out.push_str(&name_list(&rows).join("\n"));
+        out.push('\n');
     }
     out
 }
@@ -576,49 +581,90 @@ fn names_page() -> String {
     let _ = writeln!(
         out,
         "Some record types hold many kinds of data. For these, a quantity, a report type, or a name decides the category. \
-         These tables list each one. A name they do not list is unclassified, and Athletic Standard never shares it. \
+         These lists give each one. A name they do not list is unclassified, and Athletic Standard never shares it. \
          [Where each record field goes]({}) lists the record types themselves.",
         site_link(RECORD_FIELDS_NAME, None)
     );
-    out.push_str("\n## Quantities\n\n| Record type | Quantity | Category |\n|---|---|---|\n");
-    for quantity in PointMeasurementType::ALL {
-        let _ = writeln!(out, "| `point_measurement` | `{quantity}` | {} |", class(point_quantity_class(*quantity)));
+    // Every list on the page takes one layout: a table when every name fits
+    // a phone's first column, or else a list.
+    let mut sections: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    let code = |name: &str| format!("`{name}`");
+    sections.push((
+        "\n## Quantities\n\n### `point_measurement`\n\n".into(),
+        PointMeasurementType::ALL
+            .iter()
+            .map(|quantity| (code(quantity.as_str()), class(point_quantity_class(*quantity))))
+            .collect(),
+    ));
+    sections.push((
+        "\n### `measurement_sample`\n\n".into(),
+        SeriesQuantity::ALL
+            .iter()
+            .map(|quantity| (code(quantity.as_str()), class(series_quantity_class(*quantity))))
+            .collect(),
+    ));
+    sections.push((
+        "\n### `device_recording`\n\n".into(),
+        RecordingQuantity::ALL
+            .iter()
+            .map(|quantity| {
+                (
+                    code(quantity.as_str()),
+                    format!(
+                        "in a workout: {}; outside a workout: {}",
+                        class(recording_class(*quantity, true)),
+                        class(recording_class(*quantity, false))
+                    ),
+                )
+            })
+            .collect(),
+    ));
+    sections.push((
+        "\n## Athlete reports\n\n".into(),
+        AthleteReportType::ALL
+            .iter()
+            .map(|report_type| (code(report_type.as_str()), class(report_type_class(*report_type))))
+            .collect(),
+    ));
+    sections.push((
+        "\nA report with nothing but a note is `personal_notes`, except an injury or illness report.\n\n## Provider summaries\n\n".into(),
+        names::PROVIDER_SUMMARIES.iter().map(|(name, value)| (code(name), name_class(*value))).collect(),
+    ));
+    sections.push((
+        "\n## Provider scores\n\n".into(),
+        names::PROVIDER_SCORES.iter().map(|(name, value)| (code(name), name_class(*value))).collect(),
+    ));
+    for (heading, list) in
+        [("Source-reported summaries", names::SOURCE_SUMMARIES), ("Supplied fields", names::SUPPLIED_FIELDS)]
+    {
+        let mut first = true;
+        let mut record_types: Vec<RecordType> = Vec::new();
+        for (record_type, _, _) in list {
+            if !record_types.contains(record_type) {
+                record_types.push(*record_type);
+            }
+        }
+        for record_type in record_types {
+            let top = if first { format!("\n## {heading}\n\n") } else { String::new() };
+            first = false;
+            sections.push((
+                format!("{top}\n### `{record_type}`\n\n"),
+                list.iter()
+                    .filter(|(owner, _, _)| *owner == record_type)
+                    .map(|(_, name, value)| (code(name), name_class(*value)))
+                    .collect(),
+            ));
+        }
     }
-    for quantity in SeriesQuantity::ALL {
-        let _ = writeln!(out, "| `measurement_sample` | `{quantity}` | {} |", class(series_quantity_class(*quantity)));
+    let as_tables = sections.iter().all(|(_, rows)| fits_table(rows));
+    for (index, (before, rows)) in sections.iter().enumerate() {
+        let before = if index == 0 { before.clone() } else { before.trim_start_matches('\n').to_string() };
+        out.push_str(&before);
+        let lines = if as_tables { name_table("Name", "Category", rows) } else { name_list(rows) };
+        out.push_str(&lines.join("\n"));
+        out.push_str("\n\n");
     }
-    for quantity in RecordingQuantity::ALL {
-        let _ = writeln!(
-            out,
-            "| `device_recording` | `{quantity}` | in a workout: {}; outside a workout: {} |",
-            class(recording_class(*quantity, true)),
-            class(recording_class(*quantity, false))
-        );
-    }
-    out.push_str("\n## Athlete reports\n\n| `report_type` | Category |\n|---|---|\n");
-    for report_type in AthleteReportType::ALL {
-        let _ = writeln!(out, "| `{report_type}` | {} |", class(report_type_class(*report_type)));
-    }
-    out.push_str("\nA report with nothing but a note is `personal_notes`, except an injury or illness report.\n");
-    out.push_str("\n## Provider summaries\n\n| `summary_type` | Category |\n|---|---|\n");
-    for (name, value) in names::PROVIDER_SUMMARIES {
-        let _ = writeln!(out, "| `{name}` | {} |", name_class(*value));
-    }
-    out.push_str("\n## Provider scores\n\n| `metric` | Category |\n|---|---|\n");
-    for (name, value) in names::PROVIDER_SCORES {
-        let _ = writeln!(out, "| `{name}` | {} |", name_class(*value));
-    }
-    out.push_str("\n## Source-reported summaries\n\n| Record type | `summary_type` | Category |\n|---|---|---|\n");
-    for (record_type, name, value) in names::SOURCE_SUMMARIES {
-        let _ = writeln!(out, "| `{record_type}` | `{name}` | {} |", name_class(*value));
-    }
-    out.push_str("\n## Supplied fields\n\n| Record type | Key | Category |\n|---|---|---|\n");
-    for (record_type, name, value) in names::SUPPLIED_FIELDS {
-        let _ = writeln!(out, "| `{record_type}` | `{name}` | {} |", name_class(*value));
-    }
-    out.push_str(
-        "\n## Extensions\n\nThese extension keys are part of their record. Any other key is unclassified.\n\n",
-    );
+    out.push_str("## Extensions\n\nThese extension keys are part of their record. Any other key is unclassified.\n\n");
     for key in names::PUBLISHED_EXTENSIONS {
         let _ = writeln!(out, "- `{key}`");
     }

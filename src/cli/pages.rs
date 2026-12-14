@@ -13,7 +13,7 @@
 use super::help::command_usage;
 use super::spec::{self, ArgumentSpec, CommandSpec, OptionSpec};
 pub use crate::mdx::Page;
-use crate::mdx::{anchor, escape_cell, escape_code_cell, escape_text, sentence};
+use crate::mdx::{anchor, escape_cell, escape_code_cell, escape_text, name_table, sentence};
 
 /// The folder the pages are written to, from the repository root.
 pub const PAGES_FOLDER: &str = "docs/cli";
@@ -94,16 +94,18 @@ fn overview_page(root: &CommandSpec, notes: bool) -> String {
         lines.push(String::new());
         lines.push(format!("## {group}"));
         lines.push(String::new());
-        lines.push("| Command | What it does |".into());
-        lines.push("| --- | --- |".into());
-        for command in root.subcommands.iter().filter(|command| group_name(command) == group) {
-            lines.push(format!(
-                "| [`ath {}`](/cli/{}) | {} |",
-                command.name,
-                command.name,
-                escape_cell(&sentence(command.description))
-            ));
-        }
+        let rows: Vec<(String, String)> = root
+            .subcommands
+            .iter()
+            .filter(|command| group_name(command) == group)
+            .map(|command| {
+                (
+                    format!("[`ath {}`](/cli/{})", command.name, command.name),
+                    escape_cell(&sentence(command.description)),
+                )
+            })
+            .collect();
+        lines.extend(name_table("Command", "What it does", &rows));
     }
     finish(lines)
 }
@@ -160,16 +162,18 @@ fn command_sections(command: &CommandSpec, path: &[&str], level: usize) -> Vec<S
     }
     if !command.subcommands.is_empty() {
         lines.extend([String::new(), heading("Subcommands"), String::new()]);
-        lines.push("| Subcommand | What it does |".into());
-        lines.push("| --- | --- |".into());
-        for sub in command.subcommands {
-            let name = format!("{} {}", path.join(" "), sub.name);
-            lines.push(format!(
-                "| [`ath {name}`](#{}) | {} |",
-                anchor(&format!("ath {name}")),
-                escape_cell(&sentence(sub.description))
-            ));
-        }
+        let rows: Vec<(String, String)> = command
+            .subcommands
+            .iter()
+            .map(|sub| {
+                let name = format!("{} {}", path.join(" "), sub.name);
+                (
+                    format!("[`ath {name}`](#{})", anchor(&format!("ath {name}"))),
+                    escape_cell(&sentence(sub.description)),
+                )
+            })
+            .collect();
+        lines.extend(name_table("Subcommand", "What it does", &rows));
     }
     if let Some(examples) = command.examples {
         let (examples, details) = parse_examples(examples);
@@ -194,21 +198,22 @@ fn command_sections(command: &CommandSpec, path: &[&str], level: usize) -> Vec<S
 }
 
 fn arguments_table(arguments: &[ArgumentSpec]) -> Vec<String> {
-    let mut lines = vec!["| Argument | Required | What it is |".to_string(), "| --- | --- | --- |".to_string()];
-    for argument in arguments {
-        let name = if argument.variadic { format!("{}...", argument.name) } else { argument.name.to_string() };
-        lines.push(format!(
-            "| `{}` | {} | {} |",
-            escape_code_cell(&name),
-            if argument.required { "Yes" } else { "No" },
-            escape_cell(&sentence(argument.description))
-        ));
-    }
-    lines
+    let rows: Vec<(String, String)> = arguments
+        .iter()
+        .map(|argument| {
+            let name = if argument.variadic { format!("{}...", argument.name) } else { argument.name.to_string() };
+            let need = if argument.required { "Required." } else { "Optional." };
+            (
+                format!("`{}`", escape_code_cell(&name)),
+                format!("{} {need}", escape_cell(&sentence(argument.description))),
+            )
+        })
+        .collect();
+    name_table("Argument", "What it is", &rows)
 }
 
 fn options_table(options: &[OptionSpec]) -> Vec<String> {
-    let mut lines = vec!["| Option | What it does |".to_string(), "| --- | --- |".to_string()];
+    let mut rows = Vec::new();
     for option in options {
         let mut description = sentence(option.description);
         if option.mandatory {
@@ -219,10 +224,10 @@ fn options_table(options: &[OptionSpec]) -> Vec<String> {
         } else if let Some(default) = option.default_display().filter(|_| option.takes_value()) {
             description.push_str(&format!(" Default: `{default}`."));
         }
-        lines.push(format!("| `{}` | {} |", escape_code_cell(option.flags), escape_cell(description.trim())));
+        rows.push((format!("`{}`", escape_code_cell(option.flags)), escape_cell(description.trim())));
     }
-    lines.push("| `-h, --help` | Show this help in the terminal. |".into());
-    lines
+    rows.push(("`-h, --help`".to_string(), "Show this help in the terminal.".to_string()));
+    name_table("Option", "What it does", &rows)
 }
 
 /// One example from an examples file: what it shows, then its lines of code.

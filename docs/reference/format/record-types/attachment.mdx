@@ -10,12 +10,24 @@ A file the athlete attached, such as a photo. The bytes are kept outside the dat
 
 ## Fields
 
-These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
 
-| Field | Type | Required | What it holds |
-| --- | --- | --- | --- |
-| `file_name` | text, not empty | Yes | The file's original name. |
-| `media_type` | text, not empty | Yes | The file's media type, such as `image/jpeg`. |
-| `byte_count` | whole number, 0 or more | Yes | The file's size, in bytes. Zero or more. |
-| `sha256` | text | Yes | The SHA-256 digest of the file's bytes, as 64 lowercase hexadecimal characters. |
-| `description` | text, not empty | No | A description of the file. |
+<ResponseField name="file_name" type="text, not empty" required>
+  The file's original name.
+</ResponseField>
+
+<ResponseField name="media_type" type="text, not empty" required>
+  The file's media type, such as `image/jpeg`.
+</ResponseField>
+
+<ResponseField name="byte_count" type="whole number, 0 or more" required>
+  The file's size, in bytes. Zero or more.
+</ResponseField>
+
+<ResponseField name="sha256" type="text" required>
+  The SHA-256 digest of the file's bytes, as 64 lowercase hexadecimal characters.
+</ResponseField>
+
+<ResponseField name="description" type="text, not empty">
+  A description of the file.
+</ResponseField>

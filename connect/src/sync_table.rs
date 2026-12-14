@@ -3,26 +3,55 @@
 //! `docs/reference/providers/sync.mdx` and `ath connect list` both come from
 //! [`crate::providers::SYNC_TABLE`], so they cannot disagree.
 
-use athleticstandard_core::mdx::{escape_cell, escape_text, frontmatter, generated_note, without_decision_numbers};
+use athleticstandard_core::mdx::{
+    escape_cell, escape_text, frontmatter, generated_note, name_list, name_table, without_decision_numbers,
+};
 use serde_json::{json, Value};
 
 use crate::providers::{ProviderId, SyncRow, Syncs, CALLBACK_PATH, CALLBACK_PORT, FIRST_PULL_DAYS, LOOK_BACK_DAYS};
 
-fn syncs_text(syncs: Syncs) -> &'static str {
-    match syncs {
-        Syncs::Yes => "Yes",
-        Syncs::FileImport => "No: file import",
-        Syncs::No => "No",
+/// Who decided, then why.
+fn why_text(row: &SyncRow) -> Option<String> {
+    match (row.decided_by, row.reason) {
+        (Some(decided), Some(reason)) => Some(format!("{}. {reason}", decided.as_str())),
+        (Some(decided), None) => Some(decided.as_str().to_string()),
+        _ => None,
     }
 }
 
-/// The last column: who decided, then why.
-fn why_text(row: &SyncRow) -> String {
-    match (row.decided_by, row.reason) {
-        (Some(decided), Some(reason)) => format!("{}. {reason}", decided.as_str()),
-        (Some(decided), None) => decided.as_str().to_string(),
-        _ => "—".to_string(),
+/// The text with its first letter in lower case, to follow "You need". A
+/// first word in capitals, such as `FIT`, stays as it is.
+fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match (chars.next(), text.chars().nth(1)) {
+        (Some(_), Some(second)) if second.is_uppercase() => text.to_string(),
+        (Some(first), _) => first.to_lowercase().chain(chars).collect(),
+        (None, _) => String::new(),
     }
+}
+
+/// What a provider that does not sync offers instead, and why it does not
+/// sync, for its item in the list.
+fn not_syncing_text(row: &SyncRow) -> String {
+    let mut parts = Vec::new();
+    match row.syncs {
+        Syncs::FileImport => {
+            parts.push(format!("File import: {}.", row.how));
+            if row.need != "—" {
+                parts.push(format!("You need {}.", lower_first(row.need)));
+            }
+        }
+        _ => {
+            parts.push("No file import.".to_string());
+            if row.need != "—" {
+                parts.push(format!("{}.", row.need));
+            }
+        }
+    }
+    if let Some(why) = why_text(row) {
+        parts.push(format!("Why not: {}", without_decision_numbers(&why)));
+    }
+    escape_text(&parts.join(" "))
 }
 
 /// The page's path from the repository root.
@@ -54,7 +83,7 @@ pub fn page() -> String {
     out.push_str(
         "A provider is a company whose device or app records your training, such as Garmin or WHOOP. \
          The `ath` command reads some providers automatically, and imports files from others. \
-         `ath connect list` prints the same table as this page.\n\n",
+         `ath connect list` prints the same facts as this page.\n\n",
     );
     out.push_str(
         "A provider that syncs is read with your own credentials. \
@@ -66,22 +95,28 @@ pub fn page() -> String {
          `ath pull <provider>` reads new data. \
          `ath sync on <provider>` reads it on a schedule, after you confirm.\n\n",
     );
+    out.push_str("## Providers that sync\n\n");
+    out.push_str("These providers sync automatically. Each row says how `ath` connects, and what you need.\n\n");
+    let rows: Vec<(String, String)> = crate::providers::SYNC_TABLE
+        .iter()
+        .filter(|row| row.syncs == Syncs::Yes)
+        .map(|row| {
+            (escape_cell(row.provider), escape_cell(&format!("{}. You need {}.", row.how, lower_first(row.need))))
+        })
+        .collect();
+    out.push_str(&name_table("Provider", "How it connects", &rows).join("\n"));
+    out.push_str("\n\n## Providers that do not sync\n\n");
     out.push_str(
         "A provider that does not sync can still import its files, where it has them. \
-         The last column says why it does not sync, and who decided.\n\n",
+         Each item says what to do instead, why the provider does not sync, and who decided.\n\n",
     );
-    out.push_str("| Provider | Syncs automatically | How | What you need | If not, why, and who decided |\n");
-    out.push_str("|---|---|---|---|---|\n");
-    for row in crate::providers::SYNC_TABLE {
-        out.push_str(&format!(
-            "| {} | {} | {} | {} | {} |\n",
-            escape_cell(row.provider),
-            syncs_text(row.syncs),
-            escape_cell(row.how),
-            escape_cell(row.need),
-            escape_cell(&without_decision_numbers(&why_text(row)))
-        ));
-    }
+    let rows: Vec<(String, String)> = crate::providers::SYNC_TABLE
+        .iter()
+        .filter(|row| row.syncs != Syncs::Yes)
+        .map(|row| (format!("**{}**", escape_text(row.provider)), not_syncing_text(row)))
+        .collect();
+    out.push_str(&name_list(&rows).join("\n"));
+    out.push('\n');
     out.push_str("\n## What each connection reads\n\n");
     out.push_str(&format!(
         "The first pull reads {FIRST_PULL_DAYS} days, or fewer where the provider keeps less. \
@@ -168,12 +203,15 @@ mod tests {
     #[test]
     fn the_page_has_every_row_in_order() {
         let page = page();
-        let mut at = 0;
-        for row in crate::providers::SYNC_TABLE {
-            let found = page[at..].find(&format!("| {} |", row.provider)).expect(row.provider);
-            at += found;
+        for syncs in [true, false] {
+            let mut at = 0;
+            for row in crate::providers::SYNC_TABLE.iter().filter(|row| (row.syncs == Syncs::Yes) == syncs) {
+                let name = if syncs { format!("| {} |", row.provider) } else { format!("- **{}**:", row.provider) };
+                let found = page[at..].find(&name).expect(row.provider);
+                at += found;
+            }
         }
-        assert!(page.contains("| Strava | No: file import |"));
+        assert!(page.contains("- **Strava**: File import: `ath import` of the bulk export."));
         assert!(page.contains("The provider's terms. Its API agreement from 1 June 2026"));
         assert!(page.contains("The provider has no cloud API"));
         assert!(page.contains("The provider shut its API"));

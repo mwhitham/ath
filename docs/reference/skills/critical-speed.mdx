@@ -42,15 +42,13 @@ maximal, a saved reference keeps the note "efforts not confirmed as maximal".
 
 ## Method
 
-| `operation` | What it does | Basis |
-|---|---|---|
-| `critical_speed_linear_distance_time` | Least squares of distance against time | `model` |
-| `critical_speed_linear_inverse_time` | Least squares of speed against 1/time | `model` |
-| `critical_speed_hyperbolic` | Nonlinear fit of time against speed | `model` |
-| `critical_speed_three_parameter` | Nonlinear fit with a time offset | `model` |
-| `three_minute_all_out_running_test` | Speed over the last 30 s of a 180 s all-out run | `test` |
-| `critical_swim_speed_400_and_200_m` | `(400 − 200) / (T400 − T200)` | `test` |
-| `thirty_minute_running_time_trial` | Mean speed and heart rate over 30 minutes | `test` |
+- `critical_speed_linear_distance_time`: Least squares of distance against time. Basis: `model`.
+- `critical_speed_linear_inverse_time`: Least squares of speed against 1/time. Basis: `model`.
+- `critical_speed_hyperbolic`: Nonlinear fit of time against speed. Basis: `model`.
+- `critical_speed_three_parameter`: Nonlinear fit with a time offset. Basis: `model`.
+- `three_minute_all_out_running_test`: Speed over the last 30 s of a 180 s all-out run. Basis: `test`.
+- `critical_swim_speed_400_and_200_m`: `(400 − 200) / (T400 − T200)`. Basis: `test`.
+- `thirty_minute_running_time_trial`: Mean speed and heart rate over 30 minutes. Basis: `test`.
 
 The fits read the speed recordings of every workout with the sport and machine in
 the window, under the best-efforts gap rule. The distance above threshold
@@ -58,11 +56,9 @@ is saved as `distance_capacity_above_threshold`.
 
 ## Reading the result
 
-| Field | Meaning |
-|---|---|
-| `result` | `threshold_speed` in m/s, `distance_above_threshold` in m, standard errors, and `fit_acceptable`. |
-| `efforts`, `labels` | As for `critical-power`. |
-| `references_to_save` | What a person may save, and `confirm_before_saving`. |
+- `result`: `threshold_speed` in m/s, `distance_above_threshold` in m, standard errors, and `fit_acceptable`.
+- `efforts`, `labels`: As for `critical-power`.
+- `references_to_save`: What a person may save, and `confirm_before_saving`.
 
 Give speed as pace when the person thinks in pace: 4.05 m/s is 4:07 per km.
 

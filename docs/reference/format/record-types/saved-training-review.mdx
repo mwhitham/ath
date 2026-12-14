@@ -10,12 +10,24 @@ A review of training over a range of dates, with a summary. It is [authored work
 
 ## Fields
 
-These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
 
-| Field | Type | Required | What it holds |
-| --- | --- | --- | --- |
-| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote this record, when, from which records, and its status. |
-| `period_start` | calendar date | Yes | The first day of the period reviewed, a calendar day `YYYY-MM-DD`. |
-| `period_end` | calendar date | Yes | The last day of the period reviewed, a calendar day `YYYY-MM-DD`. |
-| `summary` | text, not empty | Yes | What the review found. |
-| `recommendations` | list of text, not empty | No | The review's recommendations, one per item. |
+<ResponseField name="authorship" type="AuthoredRecordMetadata" required>
+  Who wrote this record, when, from which records, and its status. [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) lists its fields.
+</ResponseField>
+
+<ResponseField name="period_start" type="calendar date" required>
+  The first day of the period reviewed, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="period_end" type="calendar date" required>
+  The last day of the period reviewed, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="summary" type="text, not empty" required>
+  What the review found.
+</ResponseField>
+
+<ResponseField name="recommendations" type="list of text, not empty">
+  The review's recommendations, one per item.
+</ResponseField>

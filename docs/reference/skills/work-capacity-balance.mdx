@@ -42,13 +42,11 @@ uncovered. A stored zero is a value, not a gap.
 
 ## Reading the result
 
-| Field | Meaning |
-|---|---|
-| `minimum_balance_kj`, `minimum_at` | The lowest balance and when it came. |
-| `final_balance_kj` | The balance at the end. |
-| `seconds_below_zero` | Seconds with a negative balance: more than the model's capacity was spent. |
-| `time_constant_s`, `mean_shortfall_below_threshold_w` | `τ` and `D`. |
-| `threshold`, `capacity` | The two intensity references used. |
+- `minimum_balance_kj`, `minimum_at`: The lowest balance and when it came.
+- `final_balance_kj`: The balance at the end.
+- `seconds_below_zero`: Seconds with a negative balance: more than the model's capacity was spent.
+- `time_constant_s`, `mean_shortfall_below_threshold_w`: `τ` and `D`.
+- `threshold`, `capacity`: The two intensity references used.
 
 A balance below zero means the threshold or the capacity in effect is too low
 for this athlete, not that the athlete did the impossible. Say so.

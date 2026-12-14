@@ -10,14 +10,32 @@ A tool's grade of a prediction against its result. It is [authored work](/refere
 
 ## Fields
 
-These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
 
-| Field | Type | Required | What it holds |
-| --- | --- | --- | --- |
-| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote this record, when, from which records, and its status. |
-| `prediction_result_link` | [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) | Yes | The prediction-to-result link this grade is for, at its exact revision. |
-| `signed_error` | number | Yes | The predicted value minus the actual value, in the benchmark's score unit, rounded to two decimal places. |
-| `absolute_error_percentage` | number, 0 or more | Yes | The size of the error as a percentage of the actual value, rounded to one decimal place. Zero or more. |
-| `result_in_predicted_range` | true or false | Yes | Whether the actual value fell inside the predicted range, ends included. False when the prediction has no range. |
-| `predicted_score` | [`Score`](/reference/format/record-types/shared-objects#score) | Yes | A copy of the predicted score. |
-| `actual_score` | [`Score`](/reference/format/record-types/shared-objects#score) | Yes | A copy of the actual result's score. |
+<ResponseField name="authorship" type="AuthoredRecordMetadata" required>
+  Who wrote this record, when, from which records, and its status. [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) lists its fields.
+</ResponseField>
+
+<ResponseField name="prediction_result_link" type="EvidenceReference" required>
+  The prediction-to-result link this grade is for, at its exact revision. [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) lists its fields.
+</ResponseField>
+
+<ResponseField name="signed_error" type="number" required>
+  The predicted value minus the actual value, in the benchmark's score unit, rounded to two decimal places.
+</ResponseField>
+
+<ResponseField name="absolute_error_percentage" type="number, 0 or more" required>
+  The size of the error as a percentage of the actual value, rounded to one decimal place. Zero or more.
+</ResponseField>
+
+<ResponseField name="result_in_predicted_range" type="true or false" required>
+  Whether the actual value fell inside the predicted range, ends included. False when the prediction has no range.
+</ResponseField>
+
+<ResponseField name="predicted_score" type="Score" required>
+  A copy of the predicted score. [`Score`](/reference/format/record-types/shared-objects#score) lists its fields.
+</ResponseField>
+
+<ResponseField name="actual_score" type="Score" required>
+  A copy of the actual result's score. [`Score`](/reference/format/record-types/shared-objects#score) lists its fields.
+</ResponseField>

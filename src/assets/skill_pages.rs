@@ -17,8 +17,8 @@ use super::skill::{read_frontmatter, FrontmatterValue};
 use super::{shipped_calculation, shipped_calculation_names};
 use crate::calculate::{CalculationFile, OneRecordCalculation};
 use crate::mdx::{
-    anchor, decision_numbers, escape_cell, escape_text, frontmatter, generated_note, without_decision_numbers, Page,
-    DESCRIPTION_LIMIT,
+    anchor, decision_numbers, escape_cell, escape_text, fit_tables, frontmatter, generated_note, name_table,
+    without_decision_numbers, Page, DESCRIPTION_LIMIT,
 };
 
 /// The folder the pages are written to, from the repository root.
@@ -269,7 +269,7 @@ fn render_markdown(text: &str, links: Option<&[&str]>) -> String {
         if prose.is_empty() {
             return;
         }
-        let mut text = escape_text(&without_decision_numbers(&without_history_paths(&prose.join("\n"))));
+        let mut text = fit_tables(&escape_text(&without_decision_numbers(&without_history_paths(&prose.join("\n")))));
         if let Some(names) = links {
             text = link_skill_names(&text, names);
         }
@@ -451,18 +451,18 @@ fn index_page(groups: &[SkillGroup], skills: &[SkillFile]) -> String {
             lines.push(escape_text(&group.description));
             lines.push(String::new());
         }
-        lines.push("| Skill | What it works out | Command |".into());
-        lines.push("| --- | --- | --- |".into());
-        for name in &group.skills {
-            let Some(skill) = skills.iter().find(|skill| skill.name == *name) else { continue };
-            lines.push(format!(
-                "| [{}]({SITE_FOLDER}/{}) | {} | `{}` |",
-                escape_cell(&skill.title),
-                skill.name,
-                escape_cell(&skill.short_description()),
-                skill.command_name()
-            ));
-        }
+        let rows: Vec<(String, String)> = group
+            .skills
+            .iter()
+            .filter_map(|name| skills.iter().find(|skill| skill.name == *name))
+            .map(|skill| {
+                (
+                    format!("[{}]({SITE_FOLDER}/{})", escape_cell(&skill.title), skill.name),
+                    format!("{} Run it with `{}`.", escape_cell(&skill.short_description()), skill.command_name()),
+                )
+            })
+            .collect();
+        lines.extend(name_table("Skill", "What it works out", &rows));
     }
     finish(lines)
 }

@@ -10,19 +10,44 @@ The athlete's profile: name, birth year, units, timezone, and preferences. It is
 
 ## Fields
 
-These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
 
-| Field | Type | Required | What it holds |
-| --- | --- | --- | --- |
-| `name` | text, not empty | No | The athlete's name. |
-| `birth_year` | whole number, 1900 to 2100 | No | The year the athlete was born, from 1900 to 2100. |
-| `sex` | one of `male`, `female` | No | The athlete's sex. |
-| `display_units` | one of `metric`, `imperial` | No | The units an app shows numbers in. Stored values keep their standard units. |
-| `default_time_zone` | time zone name | No | The IANA time zone name, such as `America/Chicago`, that calendar calculations use when no time zone is given. |
-| `preferences` | object | No | The athlete's own preferences. New in 3.0.0. |
-| `preferences.main_sports` | list of one of 9 names, listed below | No | The athlete's main sports, each listed once. |
-| `preferences.machine_defaults` | list of [`MachineDefault`](/reference/format/record-types/shared-objects#machinedefault) | No | The usual machine for each sport, with each sport listed once. |
-| `preferences.follow_up_questions` | one of `ask_all`, `ask_required_only`, `ask_none` | No | How many follow-up questions to ask. When absent, every question is asked. |
-| `preferences.communication` | text, not empty | No | How the athlete wants to be spoken to, as free text. |
+<ResponseField name="name" type="text, not empty">
+  The athlete's name.
+</ResponseField>
 
-Values of `preferences.main_sports`: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.
+<ResponseField name="birth_year" type="whole number, 1900 to 2100">
+  The year the athlete was born, from 1900 to 2100.
+</ResponseField>
+
+<ResponseField name="sex" type="one of 2 names">
+  The athlete's sex. Values: `male`, `female`.
+</ResponseField>
+
+<ResponseField name="display_units" type="one of 2 names">
+  The units an app shows numbers in. Stored values keep their standard units. Values: `metric`, `imperial`.
+</ResponseField>
+
+<ResponseField name="default_time_zone" type="time zone name">
+  The IANA time zone name, such as `America/Chicago`, that calendar calculations use when no time zone is given.
+</ResponseField>
+
+<ResponseField name="preferences" type="object">
+  The athlete's own preferences. New in 3.0.0.
+</ResponseField>
+
+<ResponseField name="preferences.main_sports" type="list of names, each one of 9">
+  The athlete's main sports, each listed once. Values: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.
+</ResponseField>
+
+<ResponseField name="preferences.machine_defaults" type="list of MachineDefault">
+  The usual machine for each sport, with each sport listed once. [`MachineDefault`](/reference/format/record-types/shared-objects#machinedefault) lists its fields.
+</ResponseField>
+
+<ResponseField name="preferences.follow_up_questions" type="one of 3 names">
+  How many follow-up questions to ask. When absent, every question is asked. Values: `ask_all`, `ask_required_only`, `ask_none`.
+</ResponseField>
+
+<ResponseField name="preferences.communication" type="text, not empty">
+  How the athlete wants to be spoken to, as free text.
+</ResponseField>

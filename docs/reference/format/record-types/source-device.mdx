@@ -10,16 +10,40 @@ A device behind a source's data, with its name, maker, and model. It is a [refer
 
 ## Fields
 
-These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
 
-| Field | Type | Required | What it holds |
-| --- | --- | --- | --- |
-| `source_id` | record ID | Yes | The record ID of the source this device wrote data under. |
-| `name` | text, not empty | No | The device's name, as the source gave it. |
-| `manufacturer` | text, not empty | No | The device's manufacturer, as the source gave it. |
-| `model` | text, not empty | No | The device's model, as the source gave it. |
-| `hardware` | text, not empty | No | The device's hardware identifier, as the source gave it, such as `Watch6,1`. |
-| `serial_number` | text, not empty | No | The device's serial number, as the source gave it. |
-| `coverage_start_date` | calendar date | No | The first day the import saw data from this device, a calendar day `YYYY-MM-DD`. |
-| `coverage_end_date` | calendar date | No | The last day the import saw data from this device, a calendar day `YYYY-MM-DD`. |
-| `accepted_record_count` | whole number, 0 or more | No | How many records the import stored from this device. Zero or more. |
+<ResponseField name="source_id" type="record ID" required>
+  The record ID of the source this device wrote data under.
+</ResponseField>
+
+<ResponseField name="name" type="text, not empty">
+  The device's name, as the source gave it.
+</ResponseField>
+
+<ResponseField name="manufacturer" type="text, not empty">
+  The device's manufacturer, as the source gave it.
+</ResponseField>
+
+<ResponseField name="model" type="text, not empty">
+  The device's model, as the source gave it.
+</ResponseField>
+
+<ResponseField name="hardware" type="text, not empty">
+  The device's hardware identifier, as the source gave it, such as `Watch6,1`.
+</ResponseField>
+
+<ResponseField name="serial_number" type="text, not empty">
+  The device's serial number, as the source gave it.
+</ResponseField>
+
+<ResponseField name="coverage_start_date" type="calendar date">
+  The first day the import saw data from this device, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="coverage_end_date" type="calendar date">
+  The last day the import saw data from this device, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="accepted_record_count" type="whole number, 0 or more">
+  How many records the import stored from this device. Zero or more.
+</ResponseField>

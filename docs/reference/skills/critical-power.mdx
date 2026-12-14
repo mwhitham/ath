@@ -47,17 +47,15 @@ maximal, a saved reference keeps the note "efforts not confirmed as maximal".
 Each operation is the arithmetic of `thresholds-from-rides-study.md`
 and `threshold-methods-supplement.md`, under its own name:
 
-| `operation` | What it does | Basis |
-|---|---|---|
-| `critical_power_linear_work_time` | Least squares of work against time, best efforts at 180 to 1200 s | `model` |
-| `critical_power_linear_inverse_time` | Least squares of power against 1/time | `model` |
-| `critical_power_hyperbolic` | Nonlinear fit of time against power | `model` |
-| `critical_power_three_parameter` | Nonlinear fit with a time offset, efforts from 30 s | `model` |
-| `fraction_of_best_20_minute_power` | A fraction, default 0.95, of the best 1200 s | `model` |
-| `fraction_of_best_8_minute_power` | A fraction, default 0.90, of the best 480 s | `model` |
-| `three_minute_all_out_cycling_test` | Mean power over the last 30 s of a 180 s all-out effort | `test` |
-| `three_minute_all_out_rowing_test` | The same test on a rowing machine | `test` |
-| `best_1_second_power`, `best_5_second_power` | The highest 1 s or 5 s mean power | `recorded` |
+- `critical_power_linear_work_time`: Least squares of work against time, best efforts at 180 to 1200 s. Basis: `model`.
+- `critical_power_linear_inverse_time`: Least squares of power against 1/time. Basis: `model`.
+- `critical_power_hyperbolic`: Nonlinear fit of time against power. Basis: `model`.
+- `critical_power_three_parameter`: Nonlinear fit with a time offset, efforts from 30 s. Basis: `model`.
+- `fraction_of_best_20_minute_power`: A fraction, default 0.95, of the best 1200 s. Basis: `model`.
+- `fraction_of_best_8_minute_power`: A fraction, default 0.90, of the best 480 s. Basis: `model`.
+- `three_minute_all_out_cycling_test`: Mean power over the last 30 s of a 180 s all-out effort. Basis: `test`.
+- `three_minute_all_out_rowing_test`: The same test on a rowing machine. Basis: `test`.
+- `best_1_second_power`, `best_5_second_power`: The highest 1 s or 5 s mean power. Basis: `recorded`.
 
 Best efforts come from the power recordings of every workout with the sport and
 machine that starts in the window, under the best-efforts gap rule: a reading
@@ -67,7 +65,7 @@ when every second is held.
 ## Reading the result
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | `result` | The method's values with the names and units of its study, such as `threshold_power` in W and `work_capacity_above_threshold` in kJ, with standard errors and `fit_acceptable`. |
 | `efforts` | Each best effort: duration, mean, start, end, recording, workout, and source. |
 | `labels` | `rides_used`, `overlapping_efforts`, and `sources_used`. |

@@ -20,21 +20,19 @@ ath repair [options] [file]
 
 ## Arguments
 
-| Argument | Required | What it is |
-| --- | --- | --- |
-| `file` | No | The record file to repair; without it, the one in this folder. |
+| Argument | What it is |
+| --- | --- |
+| `file` | The record file to repair; without it, the one in this folder. Optional. |
 
 ## Options
 
-| Option | What it does |
-| --- | --- |
-| `--file <path>` | Repair a record file other than the one in this folder. |
-| `-y, --yes` | Make the repair, after you read the preview. |
-| `--from-revision` | Also rebuild copies whose values differ from the saved version, such as after a direct edit to the database. |
-| `--confirm-revision-align <database-id>` | The record's database ID from the preview, typed exactly, to confirm --from-revision. |
-| `--dry-run` | Show how many records would change, and change nothing. |
-| `--json` | Print the preview as JSON, for an agent or a script; it never repairs. |
-| `-h, --help` | Show this help in the terminal. |
+- `--file <path>`: Repair a record file other than the one in this folder.
+- `-y, --yes`: Make the repair, after you read the preview.
+- `--from-revision`: Also rebuild copies whose values differ from the saved version, such as after a direct edit to the database.
+- `--confirm-revision-align <database-id>`: The record's database ID from the preview, typed exactly, to confirm --from-revision.
+- `--dry-run`: Show how many records would change, and change nothing.
+- `--json`: Print the preview as JSON, for an agent or a script; it never repairs.
+- `-h, --help`: Show this help in the terminal.
 
 ## Examples
 

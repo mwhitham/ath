@@ -9,108 +9,126 @@ keywords: ["health data", "data categories", "injury_illness", "mood_and_stress_
 
 These are the data categories in the health area. Each section lists every part of a record in the category, and the level a permission needs to show it. [Data categories](/reference/format/data-categories) explains the detail levels and the sharing levels.
 
-The Summary and Detail columns give the default for a coach. A dash (—) means the category has no such level.
+Each section also gives the category's default for a coach at the summary and detail levels.
 
-| Category | Covers | Summary | Detail | What it reveals |
-|---|---|---|---|---|
-| [`injury_illness`](#injury_illness) | Injury and illness reports. | Optional | Optional |  |
-| [`mood_and_stress_reports`](#mood_and_stress_reports) | Mood and stress the athlete reported. | Optional | — |  |
-| [`blood_pressure`](#blood_pressure) | Blood pressure. | Restricted | Restricted | Blood pressure is medical data. |
-| [`glucose_metabolic`](#glucose_metabolic) | Blood glucose and similar. | Restricted | Restricted | Glucose readings can reveal diabetes and diet. |
-| [`cardiac_medical`](#cardiac_medical) | ECG, AFib, rhythm and blood-pressure alerts, and vascular age. | Private | Private | Heart conditions. |
-| [`respiratory_medical`](#respiratory_medical) | Lung function, sleep apnea index, and snoring. | Private | Private | Breathing conditions. |
-| [`symptoms`](#symptoms) | Symptoms. | Private | Private | What the athlete felt when unwell. |
-| [`mental_health`](#mental_health) | State of mind, PHQ-9, GAD-7, and mindfulness. | Private | Private | Mental health. |
-| [`medications`](#medications) | Medications, immunizations, inhalers, and insulin. | Private | Private | What medicines the athlete takes. |
-| [`clinical_records`](#clinical_records) | Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests. | Private | Private | Medical history. |
-| [`mobility_and_falls`](#mobility_and_falls) | Walking steadiness, speed, step length and asymmetry, and falls. | Private | Private | Changes in how the athlete walks, and falls. |
-| [`hearing_exposure`](#hearing_exposure) | Sound exposure. | Private | Private | Where and how long the athlete was in loud places. |
+- [`injury_illness`](#injury_illness): Injury and illness reports.
+- [`mood_and_stress_reports`](#mood_and_stress_reports): Mood and stress the athlete reported.
+- [`blood_pressure`](#blood_pressure): Blood pressure.
+- [`glucose_metabolic`](#glucose_metabolic): Blood glucose and similar.
+- [`cardiac_medical`](#cardiac_medical): ECG, AFib, rhythm and blood-pressure alerts, and vascular age.
+- [`respiratory_medical`](#respiratory_medical): Lung function, sleep apnea index, and snoring.
+- [`symptoms`](#symptoms): Symptoms.
+- [`mental_health`](#mental_health): State of mind, PHQ-9, GAD-7, and mindfulness.
+- [`medications`](#medications): Medications, immunizations, inhalers, and insulin.
+- [`clinical_records`](#clinical_records): Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests.
+- [`mobility_and_falls`](#mobility_and_falls): Walking steadiness, speed, step length and asymmetry, and falls.
+- [`hearing_exposure`](#hearing_exposure): Sound exposure.
 
 ## `injury_illness`
 
-Injury and illness reports.
+Injury and illness reports. For a coach: summary is Optional, detail is Optional.
 
-| Part of a record | Level |
-|---|---|
-| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `injury` | `summary` |
-| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `illness` | `summary` |
+| Level | Part of a record |
+| --- | --- |
+| `summary` | An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `injury` |
+| `summary` | An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `illness` |
 
 ## `mood_and_stress_reports`
 
-Mood and stress the athlete reported.
+Mood and stress the athlete reported. For a coach: summary is Optional. It has no detail level.
 
-| Part of a record | Level |
-|---|---|
-| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `stress` | `summary` |
-| An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `mood` | `summary` |
+| Level | Part of a record |
+| --- | --- |
+| `summary` | An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `stress` |
+| `summary` | An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with `report_type` `mood` |
 
 ## `blood_pressure`
 
-Blood pressure.
+Blood pressure. For a coach: summary is Restricted, detail is Restricted.
 
-| Part of a record | Level |
-|---|---|
-| A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `blood_pressure_systolic` | `summary` |
-| A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `blood_pressure_diastolic` | `summary` |
+What it reveals: Blood pressure is medical data.
+
+| Level | Part of a record |
+| --- | --- |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `blood_pressure_systolic` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `blood_pressure_diastolic` |
 
 ## `glucose_metabolic`
 
-Blood glucose and similar.
+Blood glucose and similar. For a coach: summary is Restricted, detail is Restricted.
 
-| Part of a record | Level |
-|---|---|
-| A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `metabolic_score` | `summary` |
+What it reveals: Glucose readings can reveal diabetes and diet.
+
+| Level | Part of a record |
+| --- | --- |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `metabolic_score` |
 
 ## `cardiac_medical`
 
-ECG, AFib, rhythm and blood-pressure alerts, and vascular age.
+ECG, AFib, rhythm and blood-pressure alerts, and vascular age. For a coach: summary is Private, detail is Private.
 
-| Part of a record | Level |
-|---|---|
-| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `ecg_beats` | `detail` |
+What it reveals: Heart conditions.
+
+| Level | Part of a record |
+| --- | --- |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `ecg_beats` |
 
 ## `respiratory_medical`
 
-Lung function, sleep apnea index, and snoring.
+Lung function, sleep apnea index, and snoring. For a coach: summary is Private, detail is Private.
+
+What it reveals: Breathing conditions.
 
 No part of a record is in this category.
 
 ## `symptoms`
 
-Symptoms.
+Symptoms. For a coach: summary is Private, detail is Private.
+
+What it reveals: What the athlete felt when unwell.
 
 No part of a record is in this category.
 
 ## `mental_health`
 
-State of mind, PHQ-9, GAD-7, and mindfulness.
+State of mind, PHQ-9, GAD-7, and mindfulness. For a coach: summary is Private, detail is Private.
+
+What it reveals: Mental health.
 
 No part of a record is in this category.
 
 ## `medications`
 
-Medications, immunizations, inhalers, and insulin.
+Medications, immunizations, inhalers, and insulin. For a coach: summary is Private, detail is Private.
+
+What it reveals: What medicines the athlete takes.
 
 No part of a record is in this category.
 
 ## `clinical_records`
 
-Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests.
+Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests. For a coach: summary is Private, detail is Private.
+
+What it reveals: Medical history.
 
 No part of a record is in this category.
 
 ## `mobility_and_falls`
 
-Walking steadiness, speed, step length and asymmetry, and falls.
+Walking steadiness, speed, step length and asymmetry, and falls. For a coach: summary is Private, detail is Private.
 
-| Part of a record | Level |
-|---|---|
-| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `walking_speed` | `detail` |
-| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `walking_step_length` | `detail` |
-| A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `walking_asymmetry_percentage` | `detail` |
+What it reveals: Changes in how the athlete walks, and falls.
+
+| Level | Part of a record |
+| --- | --- |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `walking_speed` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `walking_step_length` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `walking_asymmetry_percentage` |
 
 ## `hearing_exposure`
 
-Sound exposure.
+Sound exposure. For a coach: summary is Private, detail is Private.
+
+What it reveals: Where and how long the athlete was in loud places.
 
 No part of a record is in this category.

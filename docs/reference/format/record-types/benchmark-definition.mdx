@@ -10,14 +10,32 @@ A named test, and how its score is measured. It is [authored work](/reference/fo
 
 ## Fields
 
-These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field tables](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-tables) explains each column, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
 
-| Field | Type | Required | What it holds |
-| --- | --- | --- | --- |
-| `authorship` | [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) | Yes | Who wrote this record, when, from which records, and its status. |
-| `benchmark_key` | text | Yes | A short name for the benchmark, unique in the record, such as `fran`. Lowercase letters, digits, hyphens, and underscores. |
-| `benchmark_type` | one of `named_wod`, `run`, `hyrox`, `lift`, `custom` | Yes | The kind of test. |
-| `score_type` | one of `time`, `reps`, `load`, `power`, `distance`, `energy` | Yes | What the score measures, and so which field of a score counts. |
-| `definition` | text, not empty | Yes | What the test is, in words, such as `5 kilometer run for time`. |
-| `tags` | list of text, not empty | No | Short labels for the test, such as `short` or `endurance`. |
-| `score_duration_s` | number, above 0 | No | How long a power, distance, or energy test lasts. |
+<ResponseField name="authorship" type="AuthoredRecordMetadata" required>
+  Who wrote this record, when, from which records, and its status. [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) lists its fields.
+</ResponseField>
+
+<ResponseField name="benchmark_key" type="text" required>
+  A short name for the benchmark, unique in the record, such as `fran`. Lowercase letters, digits, hyphens, and underscores.
+</ResponseField>
+
+<ResponseField name="benchmark_type" type="one of 5 names" required>
+  The kind of test. Values: `named_wod`, `run`, `hyrox`, `lift`, `custom`.
+</ResponseField>
+
+<ResponseField name="score_type" type="one of 6 names" required>
+  What the score measures, and so which field of a score counts. Values: `time`, `reps`, `load`, `power`, `distance`, `energy`.
+</ResponseField>
+
+<ResponseField name="definition" type="text, not empty" required>
+  What the test is, in words, such as `5 kilometer run for time`.
+</ResponseField>
+
+<ResponseField name="tags" type="list of text, not empty">
+  Short labels for the test, such as `short` or `endurance`.
+</ResponseField>
+
+<ResponseField name="score_duration_s" type="number, above 0">
+  How long a power, distance, or energy test lasts.
+</ResponseField>

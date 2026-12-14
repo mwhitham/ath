@@ -20,21 +20,19 @@ ath grade [options] <prediction-id>
 
 ## Arguments
 
-| Argument | Required | What it is |
-| --- | --- | --- |
-| `prediction-id` | Yes | The ID of the prediction. |
+| Argument | What it is |
+| --- | --- |
+| `prediction-id` | The ID of the prediction. Required. |
 
 ## Options
 
-| Option | What it does |
-| --- | --- |
-| `--result <record-id>` | The ID of the benchmark result to grade it against. Required. |
-| `--calculation-version <version>` | The version of the grading method. Default: `"prediction-grade-v1"`. |
-| `--file <path>` | Write into a record file other than the one in this folder. |
-| `-y, --yes` | Save the grade without asking, after you read the preview. |
-| `--dry-run` | Show what would be written, and write nothing. |
-| `--json` | Print the preview as JSON, for an agent or a script; it never writes. |
-| `-h, --help` | Show this help in the terminal. |
+- `--result <record-id>`: The ID of the benchmark result to grade it against. Required.
+- `--calculation-version <version>`: The version of the grading method. Default: `"prediction-grade-v1"`.
+- `--file <path>`: Write into a record file other than the one in this folder.
+- `-y, --yes`: Save the grade without asking, after you read the preview.
+- `--dry-run`: Show what would be written, and write nothing.
+- `--json`: Print the preview as JSON, for an agent or a script; it never writes.
+- `-h, --help`: Show this help in the terminal.
 
 ## Examples
 

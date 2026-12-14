@@ -86,6 +86,137 @@ pub fn escape_code_cell(text: &str) -> String {
     text.replace('|', "\\|")
 }
 
+/// The most characters one word of a table's first column may have.
+///
+/// Mintlify keeps every table column at least 150 pixels wide. On a phone,
+/// that width holds about 19 characters of code on one line, and a longer
+/// word breaks in the middle. A phone also has room for only two such
+/// columns, so a generated table has two columns at most.
+pub const FIRST_COLUMN_WORD_LIMIT: usize = 19;
+
+/// The most characters a table cell may show before its rows become a list.
+pub const CELL_LIMIT: usize = 220;
+
+/// The text a reader sees in a Markdown cell: link targets, backticks, bold
+/// marks, and escapes left out.
+pub fn visible_text(markdown: &str) -> String {
+    let mut out = String::new();
+    let mut rest = markdown;
+    while let Some(open) = rest.find("](") {
+        let Some(close) = rest[open..].find(')').map(|offset| open + offset) else { break };
+        out.push_str(&rest[..open]);
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    out.replace(['`', '['], "").replace("**", "").replace('\\', "")
+}
+
+/// True when a first-column cell fits a phone: it holds at most one code
+/// span, and none of its words is longer than [`FIRST_COLUMN_WORD_LIMIT`]
+/// characters.
+pub fn fits_first_column(markdown: &str) -> bool {
+    markdown.matches('`').count() <= 2
+        && visible_text(markdown).split_whitespace().all(|word| word.chars().count() <= FIRST_COLUMN_WORD_LIMIT)
+}
+
+/// The cells of one Markdown table row. A `|` inside a code span or escaped
+/// as `\|` stays in its cell.
+fn table_cells(line: &str) -> Vec<String> {
+    let inner = line.trim();
+    let inner = inner.strip_prefix('|').unwrap_or(inner);
+    let inner = if inner.ends_with('|') && !inner.ends_with("\\|") { &inner[..inner.len() - 1] } else { inner };
+    let mut cells = Vec::new();
+    let mut cell = String::new();
+    let mut code = false;
+    let mut chars = inner.chars().peekable();
+    while let Some(character) = chars.next() {
+        match character {
+            '`' => {
+                code = !code;
+                cell.push(character);
+            }
+            '\\' if chars.peek() == Some(&'|') => {
+                cell.push_str("\\|");
+                chars.next();
+            }
+            '|' if !code => cells.push(std::mem::take(&mut cell).trim().to_string()),
+            _ => cell.push(character),
+        }
+    }
+    cells.push(cell.trim().to_string());
+    cells
+}
+
+fn is_table_rule(line: &str) -> bool {
+    let line = line.trim();
+    line.starts_with('|') && line.contains("---") && line.chars().all(|c| matches!(c, '|' | '-' | ':' | ' '))
+}
+
+/// Markdown with every table made to fit a phone. A table keeps two
+/// columns; the cells after the second join the second, each after its
+/// heading, such as `Basis: model.` Then [`name_table`] keeps the table, or
+/// makes it a list when a name or a text is too long.
+pub fn fit_tables(markdown: &str) -> String {
+    let lines: Vec<&str> = markdown.split('\n').collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index];
+        let starts_table =
+            line.trim_start().starts_with('|') && lines.get(index + 1).is_some_and(|next| is_table_rule(next));
+        if !starts_table {
+            out.push(line.to_string());
+            index += 1;
+            continue;
+        }
+        let headings = table_cells(line);
+        let mut rows = Vec::new();
+        index += 2;
+        while index < lines.len() && lines[index].trim_start().starts_with('|') {
+            let cells = table_cells(lines[index]);
+            let mut text = cells.get(1).cloned().unwrap_or_default();
+            for (column, cell) in cells.iter().enumerate().skip(2) {
+                if cell.is_empty() || cell == "—" {
+                    continue;
+                }
+                let heading = headings.get(column).map(String::as_str).unwrap_or("");
+                let added = format!("{heading}: {}", sentence(cell));
+                text = if text.is_empty() { added } else { format!("{} {added}", sentence(&text)) };
+            }
+            rows.push((cells.first().cloned().unwrap_or_default(), text));
+            index += 1;
+        }
+        let heading = |column: usize| headings.get(column).map(String::as_str).unwrap_or("");
+        out.extend(name_table(heading(0), heading(1), &rows));
+    }
+    out.join("\n")
+}
+
+/// Rows of a name and its text, as a two-column table, or as a list when a
+/// name is too long for the first column or a text too long for a cell. Both
+/// cells are Markdown that is already escaped for a cell.
+pub fn name_table(name_heading: &str, text_heading: &str, rows: &[(String, String)]) -> Vec<String> {
+    if fits_table(rows) {
+        let mut lines = vec![format!("| {name_heading} | {text_heading} |"), "| --- | --- |".to_string()];
+        lines.extend(rows.iter().map(|(name, text)| format!("| {name} | {text} |")));
+        lines
+    } else {
+        name_list(rows)
+    }
+}
+
+/// True when rows of a name and its text fit a two-column table on a phone.
+/// A page with several such tables can ask once for all of them, so that
+/// they all keep one layout.
+pub fn fits_table(rows: &[(String, String)]) -> bool {
+    rows.iter().all(|(name, text)| fits_first_column(name) && visible_text(text).chars().count() <= CELL_LIMIT)
+}
+
+/// Rows of a name and its text as a list: the name, a colon, and the text.
+pub fn name_list(rows: &[(String, String)]) -> Vec<String> {
+    rows.iter().map(|(name, text)| format!("- {name}: {}", text.replace("\\|", "|"))).collect()
+}
+
 /// A Markdown document made safe for MDX: fenced code blocks are kept as they
 /// are, and every other run of lines is escaped with [`escape_text`]. A line
 /// that starts a fence keeps its fence and language.
@@ -251,6 +382,30 @@ mod tests {
             "run ath pull &lt;provider&gt; `ath pull <provider>`"
         );
         assert_eq!(escape_cell("a | b {c}"), "a \\| b \\{c\\}");
+    }
+
+    #[test]
+    fn long_names_and_long_text_make_a_list() {
+        let short = vec![("`--file <path>`".to_string(), "Use another file.".to_string())];
+        assert_eq!(
+            name_table("Option", "What it does", &short),
+            ["| Option | What it does |", "| --- | --- |", "| `--file <path>` | Use another file. |"]
+        );
+        let long = vec![("`--confirm-revision-align <id>`".to_string(), "A \\| B.".to_string())];
+        assert_eq!(name_table("Option", "What it does", &long), ["- `--confirm-revision-align <id>`: A | B."]);
+        assert_eq!(visible_text("[`body_size`](/a#b) and **c** \\|"), "body_size and c |");
+        assert!(!fits_first_column("`start_at`, `end_at`"));
+    }
+
+    #[test]
+    fn tables_keep_two_columns() {
+        let text = "Intro:\n\n| `operation` | What it does | Basis |\n|---|---|---|\n| `best` | The highest `a\\|b` | `model` |\n\nAfter.";
+        assert_eq!(
+            fit_tables(text),
+            "Intro:\n\n| `operation` | What it does |\n| --- | --- |\n| `best` | The highest `a\\|b`. Basis: `model`. |\n\nAfter."
+        );
+        let grouped = "| Field | Meaning |\n|---|---|\n| `start_at`, `end_at` | UTC instants. |";
+        assert_eq!(fit_tables(grouped), "- `start_at`, `end_at`: UTC instants.");
     }
 
     #[test]

@@ -20,59 +20,51 @@ Every record type belongs to one of four classes. Besides measured data and athl
 
 A device or a provider's service measured it. It must name its source record in `source_id`.
 
-| Record type | What it holds |
-| --- | --- |
-| [`point_measurement`](/reference/format/record-types/point-measurement) | One measured value, such as resting heart rate or body weight. |
-| [`measurement_sample`](/reference/format/record-types/measurement-sample) | One sample in a dense series, such as one heart-rate reading. |
-| [`sleep_session`](/reference/format/record-types/sleep-session) | One sleep, with its start, end, and the totals the source reported. |
-| [`workout_session`](/reference/format/record-types/workout-session) | One workout, with its start, end, and the totals the source reported. |
-| [`benchmark_result`](/reference/format/record-types/benchmark-result) | The measured score of one attempt at a benchmark. |
-| [`provider_summary`](/reference/format/record-types/provider-summary) | A total or duration a source reported, such as Apple active energy. |
-| [`provider_score`](/reference/format/record-types/provider-score) | A composite score from a provider, such as recovery, strain, or readiness. |
-| [`device_recording`](/reference/format/record-types/device-recording) | One device's recording of one quantity, such as a power meter's power. |
+- [`point_measurement`](/reference/format/record-types/point-measurement): One measured value, such as resting heart rate or body weight.
+- [`measurement_sample`](/reference/format/record-types/measurement-sample): One sample in a dense series, such as one heart-rate reading.
+- [`sleep_session`](/reference/format/record-types/sleep-session): One sleep, with its start, end, and the totals the source reported.
+- [`workout_session`](/reference/format/record-types/workout-session): One workout, with its start, end, and the totals the source reported.
+- [`benchmark_result`](/reference/format/record-types/benchmark-result): The measured score of one attempt at a benchmark.
+- [`provider_summary`](/reference/format/record-types/provider-summary): A total or duration a source reported, such as Apple active energy.
+- [`provider_score`](/reference/format/record-types/provider-score): A composite score from a provider, such as recovery, strain, or readiness.
+- [`device_recording`](/reference/format/record-types/device-recording): One device's recording of one quantity, such as a power meter's power.
 
 ## Athlete reports
 
 The athlete said it. It cannot name a source, because no device measured it.
 
-| Record type | What it holds |
-| --- | --- |
-| [`athlete_report`](/reference/format/record-types/athlete-report) | What the athlete said, such as sleep quality, soreness, effort, or an injury. |
-| [`nutrition_entry`](/reference/format/record-types/nutrition-entry) | What the athlete said they ate or drank, in their own words. |
-| [`attachment`](/reference/format/record-types/attachment) | A file the athlete attached, such as a photo. The bytes are kept outside the data. |
+- [`athlete_report`](/reference/format/record-types/athlete-report): What the athlete said, such as sleep quality, soreness, effort, or an injury.
+- [`nutrition_entry`](/reference/format/record-types/nutrition-entry): What the athlete said they ate or drank, in their own words.
+- [`attachment`](/reference/format/record-types/attachment): A file the athlete attached, such as a photo. The bytes are kept outside the data.
 
 ## Authored work
 
 Someone wrote it: the athlete, a coach, an agent, or a tool. Plans, predictions, and saved results are authored work.
 
-| Record type | What it holds |
-| --- | --- |
-| [`benchmark_definition`](/reference/format/record-types/benchmark-definition) | A named test, and how its score is measured. |
-| [`prediction`](/reference/format/record-types/prediction) | A predicted score for a benchmark, with a confidence and the reasoning. |
-| [`prediction_result_link`](/reference/format/record-types/prediction-result-link) | Links an exact prediction revision to an exact benchmark result revision. |
-| [`prediction_grade`](/reference/format/record-types/prediction-grade) | A tool's grade of a prediction against its result. |
-| [`prediction_error_analysis`](/reference/format/record-types/prediction-error-analysis) | Why a graded prediction missed, with evidence for each cause. |
-| [`training_plan`](/reference/format/record-types/training-plan) | A training plan with a title, an objective, and dates. |
-| [`planned_session`](/reference/format/record-types/planned-session) | One planned training session, with its date and blocks. |
-| [`coaching_note`](/reference/format/record-types/coaching-note) | A coaching note, which may apply over a range of dates. |
-| [`saved_training_review`](/reference/format/record-types/saved-training-review) | A review of training over a range of dates, with a summary. |
-| [`goal`](/reference/format/record-types/goal) | A goal, with an optional target date, target score, or event. |
-| [`nutrition_model_interpretation`](/reference/format/record-types/nutrition-model-interpretation) | An authored reading of a nutrition entry as foods and nutrients. |
-| [`intensity_reference`](/reference/format/record-types/intensity-reference) | One dated value that training intensity is set against, such as a threshold. |
-| [`event`](/reference/format/record-types/event) | A race or competition. |
-| [`approval`](/reference/format/record-types/approval) | The exact record versions a coach or the athlete approved. |
-| [`calculation_result`](/reference/format/record-types/calculation-result) | One saved calculation result, with the record revisions it read. |
+- [`benchmark_definition`](/reference/format/record-types/benchmark-definition): A named test, and how its score is measured.
+- [`prediction`](/reference/format/record-types/prediction): A predicted score for a benchmark, with a confidence and the reasoning.
+- [`prediction_result_link`](/reference/format/record-types/prediction-result-link): Links an exact prediction revision to an exact benchmark result revision.
+- [`prediction_grade`](/reference/format/record-types/prediction-grade): A tool's grade of a prediction against its result.
+- [`prediction_error_analysis`](/reference/format/record-types/prediction-error-analysis): Why a graded prediction missed, with evidence for each cause.
+- [`training_plan`](/reference/format/record-types/training-plan): A training plan with a title, an objective, and dates.
+- [`planned_session`](/reference/format/record-types/planned-session): One planned training session, with its date and blocks.
+- [`coaching_note`](/reference/format/record-types/coaching-note): A coaching note, which may apply over a range of dates.
+- [`saved_training_review`](/reference/format/record-types/saved-training-review): A review of training over a range of dates, with a summary.
+- [`goal`](/reference/format/record-types/goal): A goal, with an optional target date, target score, or event.
+- [`nutrition_model_interpretation`](/reference/format/record-types/nutrition-model-interpretation): An authored reading of a nutrition entry as foods and nutrients.
+- [`intensity_reference`](/reference/format/record-types/intensity-reference): One dated value that training intensity is set against, such as a threshold.
+- [`event`](/reference/format/record-types/event): A race or competition.
+- [`approval`](/reference/format/record-types/approval): The exact record versions a coach or the athlete approved.
+- [`calculation_result`](/reference/format/record-types/calculation-result): One saved calculation result, with the record revisions it read.
 
 ## Reference records
 
 It describes the athlete, or where measured data came from.
 
-| Record type | What it holds |
-| --- | --- |
-| [`athlete_profile`](/reference/format/record-types/athlete-profile) | The athlete's profile: name, birth year, units, timezone, and preferences. |
-| [`source`](/reference/format/record-types/source) | Where measured records came from: who wrote the data and by which route. |
-| [`source_device`](/reference/format/record-types/source-device) | A device behind a source's data, with its name, maker, and model. |
+- [`athlete_profile`](/reference/format/record-types/athlete-profile): The athlete's profile: name, birth year, units, timezone, and preferences.
+- [`source`](/reference/format/record-types/source): Where measured records came from: who wrote the data and by which route.
+- [`source_device`](/reference/format/record-types/source-device): A device behind a source's data, with its name, maker, and model.
 
 ## Fields every record shares
 
-Every record has the same fields around its `data`, such as its ID and its revision number. [Fields every record has](/reference/format/record-types/fields-every-record-has) lists them, with the value types the field tables use. [Shared objects](/reference/format/record-types/shared-objects) lists the objects that appear in more than one record type, such as the authorship of authored work.
+Every record has the same fields around its `data`, such as its ID and its revision number. [Fields every record has](/reference/format/record-types/fields-every-record-has) lists them, with the value types the field lists use. [Shared objects](/reference/format/record-types/shared-objects) lists the objects that appear in more than one record type, such as the authorship of authored work.
