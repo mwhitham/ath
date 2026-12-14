@@ -1,0 +1,160 @@
+---
+title: "Invite people and apps"
+description: "Let athletes create records on ath-host with invitation codes or open enrollment, and choose which apps and services may sign in."
+keywords: ["ath-host invite", "invitation code", "open_enrollment", "allowed_clients", "service_clients", "register app", "ath host connect", "client ID", "sync service"]
+---
+
+This guide sets who can use your `ath-host`, the Athletic Standard host program. Athletes need a record, which they create with an invitation code from you. If you turn on open enrollment, they can create one without a code.
+
+Apps and services need a client ID, the name your sign-in provider gives each app. You choose which client IDs the host accepts.
+
+Coaches need neither. A coach signs in through an app, and an athlete gives them a one-time code for access to chosen data. [Share with coaches and apps](/developers/host/share-with-coaches-and-apps) covers that part.
+
+## Before you start
+
+- The host runs, with a first owner. See [Install and start ath-host](/developers/host/install-and-start).
+- A sign-in provider is set up. See [Sign in with another provider](/developers/host/sign-in-with-another-provider).
+
+## Invite an athlete
+
+<Steps>
+  <Step title="Make an invitation code">
+    Run `invite` on the server, as the host's user:
+
+    ```bash
+    sudo -u ath-host ath-host invite --config /etc/ath-host/ath-host.json --days 14
+    ```
+
+    The command prints the code and when it expires, in Coordinated Universal Time (UTC):
+
+    ```text
+    c01bf5769e584cf4a0bb119a517589e4a862e6c553c34f8d928d35d95b7e3d84
+    expires 2026-12-27T21:09:41.796Z
+    ```
+
+    Your code and time will be different. A code lasts 7 days unless `--days` says otherwise. A number below 1 counts as 1, and a number above 90 counts as 90.
+
+    A code works once. The host keeps only a hash of it, a fingerprint it can check a code against. Nobody can read the code back from the host.
+  </Step>
+  <Step title="Give the code to the athlete">
+    Send the code to the person privately, such as in a direct message. Anyone who has the code and can sign in through your provider can use it.
+  </Step>
+  <Step title="Create the record with the code">
+    The athlete signs in through an app that works with your host, and enters the code. The app creates the record by sending the code to the host.
+
+    To test a code yourself, send the same request on the server. `$TOKEN` holds a person's access token, the short code that proves who signed in:
+
+    ```bash
+    curl -s -X POST http://127.0.0.1:8080/v1/athletes \
+      -H "Authorization: Bearer $TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{"invitation": "c01bf5769e584cf4a0bb119a517589e4a862e6c553c34f8d928d35d95b7e3d84", "display_name": "Second athlete"}'
+    ```
+
+    The host creates an empty record and answers with its ID and your `operator_disclosure`:
+
+    ```json
+    {
+      "athlete_id": "ath_65a9ceae07cf4cacb4143f9abb94c821",
+      "database_revision": 0,
+      "operator_disclosure": "This host is run by Example Rowing Club on a server the club manages. Records and their backups are stored on that server's disk."
+    }
+    ```
+
+    The app that created this record is the first app used with it. So it becomes the record's first main app, which can reach the whole record. The athlete can then load a backup into the empty record, and connect their own computer with [`ath host connect`](/cli/host).
+  </Step>
+</Steps>
+
+### Let anyone create a record
+
+To skip invitations, set `"open_enrollment": true` in the configuration file and restart the host. Anyone who can sign in through your provider can then create records, with no limit on how many.
+
+Turn this on only when your provider already limits who can sign in, such as the members of one club.
+
+## Let apps sign in
+
+Every access token names the app it was issued to, by its client ID. The host uses that name in two ways:
+
+- `allowed_clients` decides which apps may reach the host at all.
+- Each athlete's sharing names one app, so a coach sees the athlete only through that app.
+
+<Steps>
+  <Step title="Register the app with your provider">
+    Register each app with your sign-in provider, and note its client ID. An app that runs on a person's device, such as a phone app, a desktop app, or a command-line tool, is a public client. It keeps no client secret, the password a server app uses to prove which app it is.
+
+    A public client signs people in through the browser with Proof Key for Code Exchange (PKCE), a one-time secret that protects the sign-in.
+  </Step>
+  <Step title="Add it to the host">
+    Add the client ID to `sign_in.allowed_clients`, then restart the host:
+
+    ```json Part of ath-host.json
+    {
+      "sign_in": {
+        "issuer": "https://sign-in.example.org/realms/athletes",
+        "audience": "https://records.example.org",
+        "allowed_clients": ["athlete-app", "coach-app", "ath-cli"]
+      }
+    }
+    ```
+
+    When the list is empty, the host accepts any app your provider issued a token to. Removing an app from the list blocks it for everyone. To stop an app from signing a person in at all, also end its sessions at your provider.
+  </Step>
+</Steps>
+
+### Register the ath command
+
+Athletes keep a copy of their record on their own computer with [`ath host connect`](/cli/host) and `ath host sync`. To allow that, register `ath` as a public client:
+
+- **Redirect address:** `http://127.0.0.1/callback`, where the provider sends the browser after sign-in. Each time, `ath` waits on a free port that it picks, such as `http://127.0.0.1:52817/callback`. So your provider must accept any port on this address, which each provider allows in its own way.
+- **Scopes:** `ath` asks for the scopes, or kinds of access, `openid` and `offline_access`. `offline_access` lets it stay signed in, so a later sync does not open the browser.
+- **Audience:** `ath` asks for a token for your `public_url`, in the `resource` value of the sign-in request. If your provider ignores `resource`, its default audience, the address it writes into tokens, must still name the host.
+
+Add the client ID to `allowed_clients` if you use the list. Then give athletes your host's address and that client ID. They connect with:
+
+```bash
+ath host connect https://records.example.org --client-id ath-cli
+```
+
+[Work with a coach through a host](/guides/share/work-with-a-coach) shows what the athlete sees.
+
+## Add a service
+
+A service is a program that signs in as itself, not as a person, such as a sync service that fetches athletes' data from providers. An athlete grants it the right to add data in chosen [data categories](/reference/help/glossary#d), the named groups of data that athletes share.
+
+1. Register the service with your provider as a client that signs in with its own client ID and client secret. Providers call this the client credentials flow.
+2. Add its client ID to `sign_in.service_clients`, and to `allowed_clients` if you use that list:
+
+   ```json Part of ath-host.json
+   {
+     "sign_in": {
+       "issuer": "https://sign-in.example.org/realms/athletes",
+       "audience": "https://records.example.org",
+       "allowed_clients": ["athlete-app", "coach-app", "ath-cli", "sync-service"],
+       "service_clients": ["sync-service"]
+     }
+   }
+   ```
+
+3. Check that the service's tokens have its client ID as `sub`. Client credentials tokens usually do. The host refuses a service token whose `sub` is anything else.
+
+A service never owns a record. If it tries to create one, the host answers:
+
+```json
+{"error":{"code":"permission_denied","message":"A service adds data to records; it never owns one"}}
+```
+
+## What can go wrong
+
+**`This host needs an invitation to create a record`.** The app sent no code, or a code that is wrong, already used, or expired. Make a new code with `ath-host invite`. Every bad code gets this same answer, so the host never tells a stranger which codes exist.
+
+**`This host does not accept tokens issued to this app`.** The app's client ID is not in `allowed_clients`. Add it and restart the host.
+
+**`A service's token must name its client ID as the subject`.** A client in `service_clients` sent a token for a person. A person cannot sign in through a service's client. Use another client ID for apps that people use.
+
+**`ath host connect` fails at the provider's page with a redirect error.** The provider did not accept `ath`'s redirect address on this computer, with its port. Allow any port on `http://127.0.0.1/callback`, and write `127.0.0.1`, not `localhost`.
+
+## Next steps
+
+- [Share with coaches and apps](/developers/host/share-with-coaches-and-apps)
+- [How apps use a host](/developers/host/how-apps-use-a-host)
+- [Work with a coach through a host](/guides/share/work-with-a-coach), the athlete's side

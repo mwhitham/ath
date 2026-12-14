@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use super::spec::{CommandSpec, HELP_DESCRIPTION};
+use super::spec::{CommandSpec, HELP_COMMAND_DESCRIPTION, HELP_OPTION_DESCRIPTION};
 use crate::text::{is_js_whitespace, js_length, pad_end};
 
 /// Commander's width for output that is not a terminal.
@@ -104,7 +104,7 @@ fn format_help(command: &CommandSpec, path: &[&str], help_width: usize) -> Strin
 }
 
 /// `Help.commandUsage` with Commander's default `usage()`.
-fn command_usage(command: &CommandSpec, path: &[&str]) -> String {
+pub(crate) fn command_usage(command: &CommandSpec, path: &[&str]) -> String {
     let mut words = vec!["ath".to_string()];
     words.extend(path.iter().map(ToString::to_string));
     let mut usage = vec!["[options]".to_string()];
@@ -156,7 +156,7 @@ fn visible_options(command: &CommandSpec) -> Vec<Item> {
             Item { term: option.flags.to_string(), description }
         })
         .collect();
-    items.push(Item { term: "-h, --help".to_string(), description: HELP_DESCRIPTION.to_string() });
+    items.push(Item { term: "-h, --help".to_string(), description: HELP_OPTION_DESCRIPTION.to_string() });
     items
 }
 
@@ -200,7 +200,10 @@ fn command_sections(command: &CommandSpec) -> Vec<Section> {
         );
     }
     if command.has_help_command() {
-        add("Commands:", Some(Item { term: "help [command]".to_string(), description: HELP_DESCRIPTION.to_string() }));
+        add(
+            "Commands:",
+            Some(Item { term: "help [command]".to_string(), description: HELP_COMMAND_DESCRIPTION.to_string() }),
+        );
     }
     sections
 }

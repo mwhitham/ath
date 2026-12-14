@@ -1,4 +1,6 @@
-//! Every phone build file names the version the library reports (D152, D325).
+//! Every build file names the software version the library reports (D152,
+//! D325). A patch release changes that version and leaves the record format
+//! version alone (D366).
 
 use std::path::PathBuf;
 
@@ -20,6 +22,9 @@ fn the_phone_builds_name_the_library_version() {
         ("core/Cargo.toml", "version = "),
         ("mobile/Cargo.toml", "version = "),
         ("mobile/bindgen/Cargo.toml", "version = "),
+        ("connect/Cargo.toml", "version = "),
+        ("host/Cargo.toml", "version = "),
+        ("wasm/Cargo.toml", "version = "),
         ("mobile/android/gradle.properties", "athleticstandard.version="),
         ("mobile/android/example/gradle.properties", "athleticstandard.version="),
         ("packages/npm/package.json", "  \"version\": "),
@@ -28,4 +33,5 @@ fn the_phone_builds_name_the_library_version() {
         let found = found.trim_end_matches(',').trim_matches('"');
         assert_eq!(found, version, "{file} names {found}");
     }
+    assert_eq!(version, athleticstandard_core::model::package::SOFTWARE_VERSION);
 }

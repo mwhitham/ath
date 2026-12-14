@@ -1,0 +1,43 @@
+---
+title: "Body and nutrition data categories"
+sidebarTitle: "Body and nutrition"
+description: "The body and nutrition data categories: what each covers, its default for a coach, and every part of a record in it."
+keywords: ["body and nutrition data", "data categories", "body_size", "body_composition", "nutrition"]
+---
+
+{/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
+
+These are the data categories in the body and nutrition area. Each section lists every part of a record in the category, and the level a permission needs to show it. [Data categories](/reference/format/data-categories) explains the detail levels and the sharing levels.
+
+Each section also gives the category's default for a coach at the summary and detail levels.
+
+- [`body_size`](#body_size): Height and body weight.
+- [`body_composition`](#body_composition): Body fat, lean mass, and similar.
+- [`nutrition`](#nutrition): What the athlete ate or drank, and readings of it.
+
+## `body_size`
+
+Height and body weight. For a coach: summary is Optional. It has no detail level.
+
+| Level | Part of a record |
+| --- | --- |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `body_weight` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `height` |
+
+## `body_composition`
+
+Body fat, lean mass, and similar. For a coach: summary is Optional. It has no detail level.
+
+| Level | Part of a record |
+| --- | --- |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `lean_body_mass` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `body_fat_percentage` |
+
+## `nutrition`
+
+What the athlete ate or drank, and readings of it. For a coach: summary is Optional, detail is Optional.
+
+| Level | Part of a record |
+| --- | --- |
+| `summary` | A [`nutrition_entry`](/reference/format/data-categories/record-fields#nutrition_entry) record with reported items |
+| `summary` | A [`nutrition_model_interpretation`](/reference/format/data-categories/record-fields#nutrition_model_interpretation) record, which also needs every input's category |

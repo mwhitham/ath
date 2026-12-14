@@ -1,0 +1,119 @@
+---
+title: "Keep Athletic Standard up to date"
+description: "Update the ath command with ath --update, refresh the agent skills in each training folder, and upgrade an older record when ath asks you to."
+keywords: ["update Athletic Standard", "ath --update", "upgrade ath", "ath skill install", "new version", "skills out of date", "ath version"]
+---
+
+This guide updates the `ath` command, the Athletic Standard program, to the newest version, and updates the skills your AI agent reads. When you finish, your agent follows the instructions that match your `ath`.
+
+It takes a few minutes. Updating changes the program and the skill files. It does not change your record.
+
+## Before you start
+
+- Know how you installed `ath`: with npm, or from a download. See [Install Athletic Standard](/guides/basics/install).
+- `ath --update` contacts the npm registry, the public store of npm packages, to find the newest version. With an npm install, npm then downloads it from there. Neither step sends any of your data.
+
+## Steps
+
+<Steps>
+  <Step title="Check which version you have">
+    ```bash
+    ath --version
+    ```
+
+    ```text
+    3.2.1
+    ```
+
+    [`ath stats`](/cli/stats) shows a second number, such as "Athletic Standard 3.2.0". That is the version of the record format, which changes less often than the program. Version 3.2.1 of the program writes records in format 3.2.0.
+  </Step>
+  <Step title="Move into your training folder">
+    ```bash
+    cd ~/my-training
+    ```
+
+    `ath --update` also updates the skills in the folder you run it in, so start in the folder that holds your record.
+  </Step>
+  <Step title="Run the update">
+    ```bash
+    ath --update
+    ```
+
+    What happens next depends on how you installed `ath`.
+
+    **If you installed with npm**, `ath` checks the npm registry for a newer version:
+
+    - If there is one, it runs `npm install -g athleticstandard@latest` for you. Then it prints `updated ath from 3.2.0 to 3.2.1.`, with your own version numbers.
+    - Next, it updates the skills in this folder and prints `updated the skill in .agents/skills`.
+    - If you already have the newest version, it prints `ath 3.2.1 is the current version.` and installs nothing.
+
+    An install with pnpm or bun, two other tools like npm, updates through that tool in the same way.
+
+    **If you installed from a download**, `ath` changes nothing and tells you what to do. On a Mac with Apple silicon it prints:
+
+    ```text
+    ath: This ath was installed from a release archive, so nothing was changed.
+    To update it, download the newest archive for aarch64-apple-darwin from
+      https://github.com/mwhitham/ath/releases/latest
+    and replace /usr/local/bin/ath with the ath inside it.
+    Then run `ath skill install` in each folder that has the agent skill.
+    ```
+
+    The path names where your `ath` is. Follow the download steps in [Install Athletic Standard](/guides/basics/install#install-from-a-download) again with the new file. They replace the old `ath`.
+  </Step>
+  <Step title="Update the skills in your other folders">
+    If you keep records in more than one folder, move into each one and run:
+
+    ```bash
+    ath skill install
+    ```
+
+    It prints one line for each skill it updates. When every skill is already current, it prints:
+
+    ```text
+    left installed skill files unchanged
+    ```
+
+    If you installed from a download, run this in your training folder too.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath --version` again to see the new version. Then, in your training folder, run [`ath skill`](/cli/skill):
+
+```bash
+ath skill
+```
+
+Each skill shows `installed` with its version:
+
+```text
+agent skill, version 3.2.0 shipped with this ath
+
+  .agents/skills/athletic-standard         installed (3.2.0)
+  .agents/skills/baseline                  installed (3.2.0)
+  .agents/skills/best-efforts              installed (3.2.0)
+```
+
+This is the start of the output. The skills that come with `ath` 3.2.1 are marked 3.2.0, so `installed (3.2.0)` means a skill is current.
+
+## What can go wrong
+
+**`ath: the agent skill in .agents/skills is from 3.1.0, older than this ath (3.2.0); run ath skill install to update it`.** The `ath` command prints this before other output when a folder still holds skills from an older version. Your agent would read old instructions. Run `ath skill install` in that folder.
+
+**`ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.`** Your record was made by an older version of Athletic Standard, and its layout needs an upgrade. The numbers depend on how old the record is. [Upgrade your record](/guides/back-up/upgrade-your-record) shows how to run [`ath migrate`](/cli/migrate), which makes a backup before it changes anything.
+
+**A calculation skill shows `edited: kept, runs its own method`.** You or your agent changed that skill's file, so `ath` does not replace it. The calculation keeps using your version. To go back to the version that comes with Athletic Standard, delete that skill's folder in `.agents/skills`, then run `ath skill install`.
+
+**`ath: the npm registry could not be reached, so nothing was changed.`** Your computer is offline, or a network setting blocks the npm registry. Try again when you are online.
+
+**`ath: This ath was not installed globally, so nothing was changed.`** This `ath` is a copy inside one project, not the one installed for your whole computer. Install it for your whole computer with `npm install -g athleticstandard`.
+
+**`error: unknown option '--update'`.** Your `ath` is older than version 0.4.3, which added `--update`. Run `npm install -g athleticstandard@latest`, then run `ath skill install` in each folder that has skills.
+
+## Next steps
+
+- [Add the skills to your agent](/guides/ai/add-the-skills)
+- [Upgrade your record](/guides/back-up/upgrade-your-record)
+- [Release notes](/reference/help/release-notes)

@@ -1,0 +1,424 @@
+---
+title: "Migrate and back up a database"
+sidebarTitle: "Migrate and back up"
+description: "Preview and apply the upgrade of an older Athletic Standard database file, with a checked backup made first."
+keywords: ["migrate database", "database upgrade", "backup", "MigrationPreview", "ath migrate"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+A database made by an older version must be upgraded before it can be written. These functions preview the upgrade, make a checked backup, and apply it. The [`ath migrate`](/cli/migrate) command runs the same code.
+
+```ts
+import { databaseNeedsMigration, buildMigrationPreview, executeConfirmedDatabaseMigration } from "athleticstandard/database";
+```
+
+## databaseNeedsMigration()
+
+```ts
+function databaseNeedsMigration(metadata): boolean;
+```
+
+Returns true when the metadata's SQL schema version is older than
+[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
+
+This function needs no database. Pass it the metadata from
+[readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata).
+
+### Parameters
+
+**`metadata`**
+
+[`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)
+
+### Returns
+
+`boolean`
+
+## buildMigrationPreview()
+
+```ts
+function buildMigrationPreview(
+   metadata, 
+   localPath?, 
+   now?
+): MigrationPreview;
+```
+
+Builds the migration plan for a database with this metadata, without
+changing anything.
+
+The plan lists each SQL schema step to apply. It includes a backup path only
+when `localPath` is given and a migration can run. This function needs no
+open database.
+
+### Parameters
+
+**`metadata`**
+
+[`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)
+
+The database's metadata, from [readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata).
+
+**`localPath?`**
+
+`string`
+
+The database file path, used to name the planned backup.
+
+**`now?`**
+
+`Date` = `...`
+
+The time to put in the backup name. Defaults to the current
+time.
+
+### Returns
+
+[`MigrationPreview`](/developers/api/javascript/database/migrate-and-back-up#migrationpreview)
+
+## executeConfirmedDatabaseMigration()
+
+```ts
+function executeConfirmedDatabaseMigration(database, options?): Promise<ConfirmedMigrationResult>;
+```
+
+Makes a checked backup of the database, then applies every pending SQL
+schema step in one transaction.
+
+These are the steps `ath migrate` takes after the person confirms. Open the
+handle with `allowOutdatedSchema: true`, and review the plan from
+[buildMigrationPreview](/developers/api/javascript/database/migrate-and-back-up#buildmigrationpreview) first. When no migration is needed, it makes
+no backup and returns `migrated: false`.
+
+The migration changes nothing when the database changed after the backup
+was made. Any other failure undoes the whole migration, and the error names
+the backup.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`options?`**
+
+`backupPath` is the new backup file. By default, a name
+beside the database is made from `now`, which defaults to the current time.
+
+**`options?.backupPath?`**
+
+`string`
+
+**`options?.now?`**
+
+`Date`
+
+### Returns
+
+`Promise`\<[`ConfirmedMigrationResult`](/developers/api/javascript/database/migrate-and-back-up#confirmedmigrationresult)\>
+
+### Throws
+
+When the database changed after the backup, or when no migration
+path leads to [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
+
+## applyPendingDatabaseMigrations()
+
+```ts
+function applyPendingDatabaseMigrations(database): Promise<void>;
+```
+
+Applies every pending SQL schema step in one transaction, without making a
+backup.
+
+This changes the database file. It does nothing when the database is up to
+date. Open the handle with `allowOutdatedSchema: true`. Make your own backup
+first, or call [executeConfirmedDatabaseMigration](/developers/api/javascript/database/migrate-and-back-up#executeconfirmeddatabasemigration), which makes a
+checked backup before it migrates.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+### Returns
+
+`Promise`\<`void`\>
+
+### Throws
+
+When no migration path leads from the database's version to
+[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
+
+## migrateDatabase()
+
+```ts
+function migrateDatabase(database): Promise<void>;
+```
+
+Applies every pending SQL schema step without making a backup, as
+[applyPendingDatabaseMigrations](/developers/api/javascript/database/migrate-and-back-up#applypendingdatabasemigrations) does.
+
+Prefer [executeConfirmedDatabaseMigration](/developers/api/javascript/database/migrate-and-back-up#executeconfirmeddatabasemigration), which makes a checked
+backup first.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+### Returns
+
+`Promise`\<`void`\>
+
+## defaultMigrationBackupPath()
+
+```ts
+function defaultMigrationBackupPath(databasePath, now?): string;
+```
+
+Returns the default path of a migration backup for a database file.
+
+The path is `<database file>.migration-backup.<time>-<n>.sqlite`, beside
+the database. `<n>` is a counter this module keeps, so two names made in
+the same millisecond differ. This function creates no file.
+
+### Parameters
+
+**`databasePath`**
+
+`string`
+
+**`now?`**
+
+`Date` = `...`
+
+The time to put in the name. Defaults to the current time.
+
+### Returns
+
+`string`
+
+## formatMigrationBackupTimestamp()
+
+```ts
+function formatMigrationBackupTimestamp(date): string;
+```
+
+Formats a time as the short UTC text used in backup file names, such as
+`20260115T120000.123Z`.
+
+This function needs no database.
+
+### Parameters
+
+**`date`**
+
+`Date`
+
+### Returns
+
+`string`
+
+## createVerifiedSqliteBackup()
+
+```ts
+function createVerifiedSqliteBackup(
+   sourceDatabase, 
+   sourcePath, 
+   backupPath, 
+   sourceMetadata
+): Promise<void>;
+```
+
+Copies a database to a new backup file and checks the copy.
+
+The copy comes from one read snapshot of the database at `sourcePath`,
+through the SQLite backup feature. The check compares SQLite integrity,
+metadata, database ID, schema version, database revision, and record count.
+A copy that fails the check is removed.
+
+The backup is one file, with no write-ahead log beside it. Only its owner
+can read it. An existing file at `backupPath` is never replaced.
+
+### Parameters
+
+**`sourceDatabase`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+An open handle on the source database. It must name
+a local file.
+
+**`sourcePath`**
+
+`string`
+
+**`backupPath`**
+
+`string`
+
+**`sourceMetadata`**
+
+[`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)
+
+The metadata the copy must match, from
+[readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata).
+
+### Returns
+
+`Promise`\<`void`\>
+
+### Throws
+
+When `sourceDatabase` is closed or is not a local database.
+
+## sqlite3BackupDotCommand()
+
+```ts
+function sqlite3BackupDotCommand(backupPath): string;
+```
+
+Returns the `.backup` command that copies a database to `backupPath` with
+the `sqlite3` command-line program.
+
+The path is in double quotes, with quotes, backslashes, and line breaks
+escaped. The command ends with a line break. This package makes its own
+backups with the SQLite library instead; see [createVerifiedSqliteBackup](/developers/api/javascript/database/migrate-and-back-up#createverifiedsqlitebackup).
+
+### Parameters
+
+**`backupPath`**
+
+`string`
+
+### Returns
+
+`string`
+
+## MigrationPreview
+
+A migration plan, shown before anything changes.
+
+### Properties
+
+**`migration_needed`**
+
+```ts
+migration_needed: boolean;
+```
+
+True when the database's SQL schema version is older than this package's.
+
+**`source_sql_schema_version`**
+
+```ts
+source_sql_schema_version: number;
+```
+
+The database's SQL schema version now.
+
+**`target_sql_schema_version`**
+
+```ts
+target_sql_schema_version: number;
+```
+
+The SQL schema version after the migration, [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
+
+**`database_id`**
+
+```ts
+database_id: string;
+```
+
+The database ID.
+
+**`planned_steps`**
+
+```ts
+planned_steps: MigrationStepPreview[];
+```
+
+Each step the migration applies, in order.
+
+**`planned_backup_path`**
+
+```ts
+planned_backup_path: string | null;
+```
+
+Where the checked backup will be made. It is `null` when no migration can
+run, or when no path was planned.
+
+**`compatibility_effect`**
+
+```ts
+compatibility_effect: string;
+```
+
+What the migration means for the database, and for older programs that
+read it with SQL, in words.
+
+## MigrationStepPreview
+
+One step of a migration plan.
+
+### Properties
+
+**`target_sql_schema_version`**
+
+```ts
+target_sql_schema_version: number;
+```
+
+The SQL schema version this step reaches.
+
+**`migration_file`**
+
+```ts
+migration_file: string;
+```
+
+The name of the SQL file the step runs.
+
+**`description`**
+
+```ts
+description: string;
+```
+
+What the step changes, in words.
+
+## ConfirmedMigrationResult
+
+The result of [executeConfirmedDatabaseMigration](/developers/api/javascript/database/migrate-and-back-up#executeconfirmeddatabasemigration).
+
+### Properties
+
+**`backup_path`**
+
+```ts
+backup_path: string | null;
+```
+
+The path of the checked backup, or `null` when no migration was needed.
+
+**`migrated`**
+
+```ts
+migrated: boolean;
+```
+
+True when the migration ran.
+
+**`preview`**
+
+```ts
+preview: MigrationPreview;
+```
+
+The migration plan that was carried out.

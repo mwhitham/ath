@@ -2,7 +2,8 @@
 //! recovery data. SQLite is the live local record. JSON is the complete
 //! portable package.
 //!
-//! Module responsibilities are described in `docs/architecture.md`.
+//! Module responsibilities are described in
+//! `docs/project/contribute/how-ath-is-built.mdx`.
 
 pub mod assets;
 pub mod calculate;
@@ -17,7 +18,7 @@ pub mod import;
 pub mod input_policy;
 #[cfg(feature = "cli")]
 pub mod log;
-pub use athleticstandard_core::{access, json, model, model_enum, model_object};
+pub use athleticstandard_core::{access, json, mdx, model, model_enum, model_object};
 pub mod package;
 #[cfg(feature = "cli")]
 pub mod prediction;

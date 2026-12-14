@@ -1,0 +1,54 @@
+---
+title: "ath delete"
+description: "Hide one record from your current data; ath keeps the record and its whole history."
+keywords: ["ath delete"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/delete.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/delete.mdx`. */}
+
+import Notes from "/snippets/cli/delete.mdx";
+
+Hide one record from your current data; ath keeps the record and its whole history.
+
+<Notes />
+
+## Usage
+
+```bash
+ath delete [options] <record-id>
+```
+
+## Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `record-id` | The ID of the record to hide. Required. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--revision <number>` | The record's current revision, its version number, as ath records list shows it. Required. |
+| `--file <path>` | Change a record file other than the one in this folder. |
+| `-y, --yes` | Hide it without asking, after you read the preview. |
+| `--dry-run` | Show what would change, and change nothing. |
+| `--json` | Print the preview as JSON, for an agent or a script; it never writes. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Preview the deletion.
+
+```bash
+ath delete <record-id> --revision 2 --json
+```
+
+Hide the record from your current data, after you check the preview.
+
+```bash
+ath delete <record-id> --revision 2 --yes
+```
+
+## Details
+
+A deleted record keeps all of its data and its history, and `ath records list --include-deleted` still shows it. To remove a record's values for good, use `ath erase`. It is a separate command because it cannot be undone.

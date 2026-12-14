@@ -1,6 +1,6 @@
 Examples:
 
-  Predict Fran. Needs a gateway key in a bare terminal:
+  Predict your next Fran. In a plain terminal, this needs a gateway key:
     $ ath models
     $ ath predict fran --model qwen/qwen3-235b-a22b
 
@@ -8,13 +8,15 @@ Examples:
     $ ath models --default openai/gpt-oss-120b
     $ ath predict fran
 
-  Evidence for a harness, not a prediction. No key needed:
+  Print the evidence for an AI agent, with no prediction. No key needed:
     $ ath predict fran --json
 
-A prediction needs a model. In Claude Code, Cursor, or Codex the model
-is already there: pull evidence with --json, reason, write with
-`ath log`. In a bare terminal this command calls the model you chose,
-prints the number, and asks once before writing.
+A prediction needs an AI model. In Claude Code, Cursor, or Codex, the model
+is already there. The agent reads the evidence with --json, reasons about
+it, and saves its prediction with `ath log`.
 
---as-of hides everything after that day and does not write. Replaying
-the past is `ath backtest`.
+In a plain terminal, this command calls the model you chose, prints the
+predicted result, and asks once before it saves it.
+
+--as-of hides everything after that day, and saves nothing. To test
+predictions on your past results, use `ath backtest`.

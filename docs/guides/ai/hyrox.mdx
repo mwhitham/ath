@@ -1,0 +1,127 @@
+---
+title: "Use the HYROX coaching skill"
+sidebarTitle: "HYROX"
+description: "Add the HYROX coaching skill so your AI agent can plan race training, set a pacing plan, and show where your race time went from your splits."
+keywords: ["HYROX", "HYROX training", "HYROX coaching", "AI HYROX coach", "race splits", "Roxzone", "HYROX pacing", "HYROX stations", "fitness racing"]
+---
+
+The HYROX coaching skill lets your AI agent coach you for HYROX races from your record. It can plan training toward a race, help you train a station, and set a pacing plan. It can also advise a Doubles or Relay team and review a race from its splits.
+
+HYROX is an indoor fitness race. You run about 1 km eight times, and after each run you do one workout station.
+
+The skill follows the official HYROX rulebooks for the 2026/27 season. It saves its advice in your record only after you approve it.
+
+## Words this page uses
+
+The [glossary](/reference/help/glossary) explains more sport words and Athletic Standard words. These are the eight stations, in race order:
+
+| Station | What you do |
+| --- | --- |
+| SkiErg, 1,000 m | Pull two handles down on a ski machine, like the arm action in cross-country skiing. |
+| Sled Push, 4 × 12.5 m | Push a weighted sled down a 12.5 m lane and back, twice. |
+| Sled Pull, 4 × 12.5 m | Pull a weighted sled toward you with a rope, hand over hand. |
+| Burpee Broad Jumps, 80 m | Drop to the floor, stand, and jump forward with both feet, again and again. |
+| Rowing, 1,000 m | Row on a rowing machine. |
+| Farmers Carry, 200 m | Walk while you hold a kettlebell in each hand. |
+| Sandbag Lunges, 100 m | Lunge forward with a sandbag on your shoulders. |
+| Wall Balls, 100 repetitions | Squat, then throw a weighted ball up to a target on a wall: 2.70 m for women and 3.00 m for men. |
+
+- **Roxzone**: the area where you move between the running track and the stations. The rulebooks do not say where its timing starts or ends, so results pages split it in different ways.
+- **Splits**: the time for each part of a race, such as each run and each station.
+- **Singles**: one athlete races alone.
+- **Doubles**: two athletes run every run together and share the station work.
+- **Relay**: a team of four. Each member runs 2 km and does 2 stations.
+- **Adaptive**: divisions for athletes with a permanent impairment. HYROX decides who races in them.
+- **Divisions**: Open and Pro. Pro uses heavier loads. In Singles 2026/27, the sled push is 152 kg for men in Open and 202 kg for men in Pro, sled included.
+- **Simulation**: a practice race you do in training.
+
+## Add the skill
+
+In your training folder, run:
+
+```bash
+ath skill install hyrox
+```
+
+```text
+added skill files into /Users/alex/my-training/.agents/skills/hyrox
+version 3.2.0
+```
+
+Then start a new session in your agent, so it reads the new skill. [Add the skills to your agent](/guides/ai/add-the-skills) has more detail.
+
+## What to ask
+
+| You want to | Ask something like |
+| --- | --- |
+| Plan toward a race | "I have a HYROX race on 14 March 2027. Write me a plan." |
+| Improve a station | "How do I get better at sled pulls, and at running after the sleds?" |
+| Pace a race | "What pace should I run? What time can I do?" |
+| Race as a team | "We are racing Doubles. How should we split the work?" |
+| Race Adaptive | "I race Adaptive. What changes for my division?" |
+| Review a race | "Here are my splits. Where did I lose time, and what should I change?" |
+
+Before it writes a plan, the agent asks for your race date, format and division, training days and time, equipment, injuries, and HYROX experience. It asks one question at a time. It builds a time goal from your own races or simulations, and never from other athletes' averages alone.
+
+## See where your race time went
+
+To review a race, the agent logs your result with each split as its own part. It shows you a preview with `ath log --json`, and writes it with `ath log --yes` after you approve. For an invented men's Singles Open race on 24 October 2026, the write ends like this:
+
+```text
+wrote 2 records at database revision 2
+  01890f3e-e7d3-7cc0-88c8-000000000b01  benchmark_definition
+  01890f3e-e7d3-7cc0-88c8-000000000b02  benchmark_result
+```
+
+The first record describes the race format, so only comparable races share it. The second is the result. The agent then runs the `hyrox-race-splits` calculation skill on the result:
+
+```bash
+ath apply hyrox-race-splits --record 01890f3e-e7d3-7cc0-88c8-000000000b02
+```
+
+```text
+hyrox-race-splits on 01890f3e-e7d3-7cc0-88c8-000000000b02
+read score.duration_s: present
+read segments: present
+read extensions.org.athleticstandard/hyrox-race: present
+{"total_seconds":5809,"runs_seconds":2651,"stations_seconds":2685,"roxzone_seconds":470,"penalties_seconds":0,"unaccounted_seconds":3,"share_percent":{"runs":45.6,"stations":46.2,"roxzone":8.1,"penalties":0,"unaccounted":0.1},"runs":[{"label":"run_1","seconds":250},{"label":"run_2","seconds":318},{"label":"run_3","seconds":341},{"label":"run_4","seconds":332},{"label":"run_5","seconds":352},{"label":"run_6","seconds":330},{"label":"run_7","seconds":356},{"label":"run_8","seconds":372}],"run_summary":{"count":8,"mean_seconds":331.4,"fastest":{"label":"run_1","seconds":250},"slowest":{"label":"run_8","seconds":372},"spread_seconds":122,"first_run_seconds":250,"later_runs_mean_seconds":343},"stations":[{"label":"ski_erg","seconds":285,"share_percent":4.9},{"label":"sled_push","seconds":225,"share_percent":3.9},{"label":"sled_pull","seconds":330,"share_percent":5.7},{"label":"burpee_broad_jumps","seconds":380,"share_percent":6.5},{"label":"row","seconds":300,"share_percent":5.2},{"label":"farmers_carry","seconds":140,"share_percent":2.4},{"label":"sandbag_lunges","seconds":335,"share_percent":5.8},{"label":"wall_balls","seconds":690,"share_percent":11.9}],"season":"2026/27","format":"singles","division":"open"}
+```
+
+Here is what the numbers say:
+
+- The finish time was 5,809 seconds, or 1:36:49.
+- Running took 45.6% of the race, the stations 46.2%, and the Roxzone 8.1%. Three seconds were not covered by any split.
+- Run 1 took 4:10. Runs 2 to 8, each after a station, averaged 5:43.
+- Wall balls took 11:30, or 11.9% of the race: the slowest station by far.
+
+A careful answer gives more than one reason for the slower runs. The athlete may have started too fast, tired from the stations, or lacked running fitness. The splits alone cannot choose between them, so the agent names a training session or a test that would tell them apart.
+
+## How the agent answers
+
+Every answer keeps three kinds of statement apart, each with a label:
+
+| Label | What it means |
+| --- | --- |
+| Observed | What your records show. Example: "Run 1 took 4:10; runs 2 to 8 averaged 5:43." |
+| Evidence | A rule from the rulebook with its page, or a study or coaching practice with its strength. Example: "Run pace usually falls across the race (a study of 24 male Pro athletes)." |
+| Hypothesis | The agent's judgment for you, and how to test it. Example: "I think run 1 was too fast. We test it by capping run 1 in the next simulation." |
+
+The agent names the season and the rulebook behind every rule, because the rules change each season. It also tells you to check the current rulebook before a race. No good-quality study has tested HYROX training methods, and the skill says so when you ask what science says is best.
+
+The skill saves its advice as records that name their author and the records they used. It writes a plan as a `training_plan` with its `planned_session` records, a target as a `goal`, and a race review as a `saved_training_review`.
+
+## Safety and limits
+
+- **Not medical advice.** The agent sends you to a doctor or physiotherapist for pain, injury, illness, chest pain, dizziness, or fainting. It does the same for pregnancy and the months after birth, eating concerns, and heat illness. It can adapt training around their guidance, and it never diagnoses or treats.
+- **Adaptive divisions are for HYROX to decide.** The agent plans only for the division you say HYROX confirmed. It never decides whether you qualify.
+- **Nothing is written without your yes.** The agent shows each preview and waits for you to approve it.
+
+## Related pages
+
+- [Use the CrossFit coaching skill](/guides/ai/crossfit)
+- [HYROX race splits calculation](/reference/skills/hyrox-race-splits)
+- [Questions to ask your agent](/guides/ai/questions-to-ask)
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

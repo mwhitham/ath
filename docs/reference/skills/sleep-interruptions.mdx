@@ -1,0 +1,79 @@
+---
+title: "Sleep interruptions"
+description: "Reads how many times sleep was interrupted on one sleep session, as the source counted it."
+keywords: ["sleep-interruptions", "ath apply sleep-interruptions", "Sleep interruptions", "field", "calculation skill"]
+---
+
+{/* Generated from `skills/sleep-interruptions/SKILL.md` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change that file. */}
+
+This skill reads how many times sleep was interrupted on one sleep session, as the source counted it.
+
+How many times the source says sleep was interrupted during one session.
+
+`sleep-interruptions` is a calculation skill: a file that tells the `ath` program how to work out one result from your training record, the same way every time. Athletic Standard is not medical advice.
+
+- **Run it with:** `ath apply sleep-interruptions --record <sleep-session-id>`
+- **Operation:** `field`
+- **Group:** [Sleep](/reference/skills#sleep)
+
+## Run it
+
+```sh
+ath apply sleep-interruptions --record <sleep-session-id> --json
+```
+
+## Method
+
+Operation `field`: read `interruptions`. If it is absent, the result is null and
+`missing` names it.
+
+## Reading the result
+
+| Field | Meaning |
+| --- | --- |
+| `value` | The count of interruptions. |
+
+How to describe it:
+
+- Each source counts differently: some count every wake bout, some only longer
+  ones, and some count movement. Compare counts only within one source.
+- A count says how often, not how long. Pair it with awake minutes from
+  `sleep-stages` when the source supplies them.
+
+## Limits
+
+- A missing field is missing, not zero.
+- Short wakes that the athlete does not remember are normal. Several interruptions
+  are not a disorder. Persistent poor sleep is a question for a clinician.
+
+## Worked example
+
+Each example lists invented records in a short form, the calculation to run, and the result. The project's tests run every example and check the result shown here.
+
+```json
+{
+  "records": [
+    { "id": "night", "record_type": "sleep_session", "start": "2026-10-01T23:00:00.000Z", "end": "2026-10-02T07:00:00.000Z",
+      "interruptions": 3 }
+  ],
+  "apply": "night",
+  "result": { "value": 3 }
+}
+```
+
+The source counted three interruptions in the night.
+
+## Related skills
+
+[`sleep-stages`](/reference/skills/sleep-stages) for awake minutes, [`sleep-efficiency`](/reference/skills/sleep-efficiency) for sleep against time in
+bed.
+
+## Calculation settings
+
+The skill file ends with this block. `ath` reads the operation and its settings from it. `ath apply` first reads the copy in `.agents/skills/` inside the folder where you run it, so you can change a setting there. `ath skill install` keeps a copy you changed.
+
+```text
+name: sleep-interruptions
+use: field
+field: interruptions
+```

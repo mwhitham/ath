@@ -4,7 +4,7 @@
     "title": "Athletic Standard host API",
     "version": "1",
     "summary": "Read and write Athletic Standard records on an ath-host, within the athlete's grants.",
-    "description": "Generated from the Rust definitions in `host/src/operations.rs` and `host/src/shapes.rs` (D266). Do not edit by hand. The guide for this API is `docs/hosting.md` section 7. Every error answer is JSON with a stable code (`Error`). Records and revisions use the published package schemas of the record format version the host reports in `/v1/capabilities`.",
+    "description": "Generated from the Rust definitions in `host/src/operations.rs` and `host/src/shapes.rs` (D266). Do not edit by hand. The guide for this API is https://ath.fit/docs/developers/host/how-apps-use-a-host. Every error answer is JSON with a stable code (`Error`). Records and revisions use the published package schemas of the record format version the host reports in `/v1/capabilities`.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -14,31 +14,35 @@
   "tags": [
     {
       "name": "discovery",
-      "description": "Finding the sign-in provider, the host's features, and the signed-in person."
+      "description": "Find the host's sign-in provider, what the host supports, and who is signed in. An app calls these first."
     },
     {
       "name": "athletes",
-      "description": "Records the caller owns."
+      "description": "Create and list the records the caller owns. Each record holds one athlete's training and recovery data."
     },
     {
       "name": "records",
-      "description": "The owner's reads and writes. Every write goes through the Athletic Standard library."
+      "description": "Read and write the owner's own record: single records and their history, packages, staged writes, and attachments. Every write goes through the Athletic Standard library, which checks it first."
     },
     {
       "name": "grants",
-      "description": "Coach access, which the athlete offers and can revoke (D262)."
+      "description": "Share a record with coaches and services, and invite guardians (D262). A grant is the athlete's permission for one coach or service to see or add chosen data categories. The athlete offers each grant and can revoke it at any time."
     },
     {
       "name": "apps",
-      "description": "The apps the owner uses with a record, which the owner can disconnect (D270)."
+      "description": "Manage the apps the owner uses with a record (D270). The owner approves what each app may see, marks main apps, which get the whole record, and can disconnect any app."
+    },
+    {
+      "name": "shared",
+      "description": "Read and add data as the owner, a coach, an app, or a service. The host filters every answer, so each caller gets only the data categories they were allowed (D340)."
     },
     {
       "name": "coaching",
-      "description": "What a coach can do under a grant."
+      "description": "Read and add what a coach's grant allows: workouts, injury and illness reports, the training setup, programming, and notes."
     },
     {
       "name": "moves",
-      "description": "Moving a record to another host, with one writer at every step (D267)."
+      "description": "Move a record to another host. Only one host accepts writes at each step, so no change is lost (D267)."
     }
   ],
   "security": [
@@ -53,8 +57,8 @@
         "tags": [
           "discovery"
         ],
-        "summary": "Protected-resource metadata (RFC 9728), naming the sign-in provider.",
-        "description": "Who may call: anyone. No token is needed.",
+        "summary": "Get sign-in metadata",
+        "description": "Get the host's protected-resource metadata, the public facts defined by RFC 9728, an internet standard. It names the sign-in provider that gives apps their access tokens for this host.\n\nWho may call: anyone. No access token is needed.",
         "security": [],
         "responses": {
           "200": {
@@ -76,8 +80,8 @@
         "tags": [
           "discovery"
         ],
-        "summary": "The API version, record format version, storage, and enrollment.",
-        "description": "Who may call: anyone. No token is needed.",
+        "summary": "Get capabilities",
+        "description": "Get what this host supports: the host API version, the record format version, the kind of storage, and whether people need an invitation to create a record.\n\nWho may call: anyone. No access token is needed.",
         "security": [],
         "responses": {
           "200": {
@@ -99,8 +103,8 @@
         "tags": [
           "discovery"
         ],
-        "summary": "The signed-in person, the app, and the records they own that this app may see.",
-        "description": "Who may call: any signed-in person.",
+        "summary": "Get the signed-in person",
+        "description": "Get the signed-in person, the app their access token was issued to, and the records they own that this app may see.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
         "responses": {
           "200": {
             "description": "Success.",
@@ -127,8 +131,8 @@
         "tags": [
           "athletes"
         ],
-        "summary": "Create an empty record. Without open enrollment, an unused invitation is required. With `incoming`, the record is staged for a move.",
-        "description": "Who may call: any signed-in person.",
+        "summary": "Create an athlete record",
+        "description": "Create an empty record for an athlete. Unless the host lets anyone join, the request needs an unused invitation. With `incoming`, the host holds the new record ready to receive a record that is moving here from another host.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -183,8 +187,8 @@
         "tags": [
           "athletes"
         ],
-        "summary": "The caller's records, except retired ones and ones this app was disconnected from.",
-        "description": "Who may call: any signed-in person.",
+        "summary": "List athlete records",
+        "description": "List the records the caller owns. Retired records, which moved to another host, are left out, and so are records this app was disconnected from.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
         "responses": {
           "200": {
             "description": "Success.",
@@ -211,8 +215,8 @@
         "tags": [
           "athletes"
         ],
-        "summary": "The caller's role and the record's state. The owner also gets the database revision.",
-        "description": "Who may call: the owner, or a coach with an active grant through this app.",
+        "summary": "Get an athlete record",
+        "description": "Get the caller's role for a record and the record's state. The owner also gets the database revision, a counter that goes up by one each time anything in the record changes.\n\nWho may call: the owner, or a coach with an active grant through this app. A grant is the athlete's permission for a coach to see or add chosen parts of the record.",
         "parameters": [
           {
             "name": "id",
@@ -257,8 +261,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Restore a complete package into an empty record: the first transfer of an existing record.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Restore a package",
+        "description": "Restore a complete package into an empty record, to send an existing record to the host for the first time. A package is the complete copy of a record that `ath export` writes.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -325,8 +329,8 @@
         "tags": [
           "records"
         ],
-        "summary": "The complete package as a zip, or with `since` the partial package of what changed after that revision. `x-manifest-digest` is the SHA-256 of its manifest. A `since` the change list no longer reaches gets `409 stale`.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Export a package",
+        "description": "Download the complete package as a zip file. With `since`, download a partial package instead: only what changed after that database revision. The `x-manifest-digest` header holds the SHA-256 hash of the package's manifest, its list of files. If `since` is older than the oldest change the host still lists, the answer is `409 stale`.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -389,8 +393,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Merge a partial package of the owner's changes from another copy of this record (D313). A record that changed here too gets `409 stale`, and nothing changes. The same package again changes nothing.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Merge owner changes",
+        "description": "Merge a partial package of the owner's changes, made in another copy of this record (D313). If a record in the package also changed here, the answer is `409 stale`, and nothing changes. Sending the same package again changes nothing.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -454,8 +458,8 @@
         "tags": [
           "records"
         ],
-        "summary": "The record changes since a database revision, in order (D263). When `complete` is false, download the export.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "List changes",
+        "description": "List the record changes since a database revision, in the order they happened (D263). When `complete` is false, the list does not reach back that far, so download the export instead.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -517,8 +521,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Current records, oldest first.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "List records",
+        "description": "List the current records, oldest first.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -584,8 +588,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Create a record, with any uploaded attachments. New attachment records come first in the result.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Create a record",
+        "description": "Create a record, with any attachment files uploaded for it. The result lists the new attachment records first.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -655,8 +659,8 @@
         "tags": [
           "records"
         ],
-        "summary": "One record and its complete history.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Get a record",
+        "description": "Get one record and its complete history: every revision, or saved version, of the record.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -711,8 +715,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Correct a record. An out-of-date `expected_revision` gets `409 stale`.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Correct a record",
+        "description": "Correct a record by saving a new revision. If `expected_revision` is not the record's newest revision, the answer is `409 stale`, because the record changed in the meantime.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -792,8 +796,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Delete a record. Its history stays.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Delete a record",
+        "description": "Delete a record. Its history stays in the record.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -873,8 +877,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Erase a record and its history for privacy (D107). Without a key, a repeat fails because the record is gone.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Erase a record",
+        "description": "Erase a record and its whole history, for privacy (D107). This cannot be undone. Without an `Idempotency-Key`, a repeat fails, because the record is gone.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -954,8 +958,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Start a large write, such as a long ride's recordings, sent in pieces. Nothing is in the record until the commit.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Start a staged write",
+        "description": "Start a large write that is sent in pieces, such as the recordings of a long ride. The host holds the pieces, and nothing is in the record until the commit.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -1025,8 +1029,8 @@
         "tags": [
           "records"
         ],
-        "summary": "The pieces a staged write has received, so an interrupted upload can send only the missing ones.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Get a staged write",
+        "description": "Get the pieces a staged write has received, so an interrupted upload can send only the missing ones.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -1080,8 +1084,8 @@
         "tags": [
           "records"
         ],
-        "summary": "One piece of a recording's readings. Sending the same piece again changes nothing; a different piece under the same number gets `409 request_conflict`.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Send a piece of readings",
+        "description": "Send one piece of a recording's readings, the values a device measured over time. Sending the same piece again changes nothing. A different piece under the same number gets `409 request_conflict`.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -1178,8 +1182,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Write every record and its readings in one change. A repeat with the same key gets the first answer.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Commit a staged write",
+        "description": "Write every record of a staged write, with its readings, in one change. A repeat with the same `Idempotency-Key` gets the first answer.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -1245,8 +1249,8 @@
         "tags": [
           "records"
         ],
-        "summary": "Upload an attachment file. Name its `upload_id` when creating the record, within one hour.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Upload an attachment",
+        "description": "Upload an attachment file, such as a photo or a PDF. Name its `upload_id` in the record you create, within one hour.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -1316,8 +1320,8 @@
         "tags": [
           "records"
         ],
-        "summary": "An attachment's file, with its media type.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Download an attachment",
+        "description": "Download an attachment's file, with its media type.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -1371,9 +1375,9 @@
         "tags": [
           "grants"
         ],
-        "summary": "Offer a coach access through one app: data categories (D339), or 3.0.0 permission names, which convert with the same reach (D348). The code is shown once. A repeat makes a second offer.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
-        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
+        "summary": "Offer a coach access",
+        "description": "Offer a coach access to the record through one app. The offer names data categories (D339), or version 3.0.0 permission names, which the host turns into the categories with the same reach (D348). The answer holds a code for the coach, shown only once. A repeat makes a second offer.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
+        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The description says what a repeat does.",
         "parameters": [
           {
             "name": "id",
@@ -1440,8 +1444,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Offers nobody has accepted that have not expired. Codes are never shown again.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "List pending offers",
+        "description": "List the offers that nobody has accepted and that have not expired. Their codes are never shown again.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -1486,8 +1490,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Cancel a pending offer.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Cancel an offer",
+        "description": "Cancel a pending offer, one that nobody has accepted yet.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -1550,8 +1554,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Every grant for the record, revoked ones included.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "List grants",
+        "description": "List every grant for the record, revoked ones included.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -1596,8 +1600,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Revoke a grant. The coach's next request fails, and a coach write already waiting fails too.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Revoke a grant",
+        "description": "Revoke a grant. The coach's next request fails, and a coach write that is already waiting fails too.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -1660,8 +1664,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Switch 3.0.0 permissions off: keep only the categories the named permissions cover. Each kept permission must already be in the grant; a coach write already waiting fails.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Remove grant permissions",
+        "description": "Switch off version 3.0.0 permissions in a grant, so it keeps only the categories that the named permissions cover. Each permission you keep must already be in the grant. A coach write that is already waiting fails.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -1740,8 +1744,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Narrow a grant: a lower level, fewer operations, a shorter window, or an earlier end. Nothing may widen; a wider grant needs a new offer (D348).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Narrow a grant",
+        "description": "Narrow a grant: a lower level of detail, fewer operations, a shorter time window, or an earlier end. Nothing may widen. A wider grant needs a new offer (D348).\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -1820,8 +1824,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Let a service add measured data in some categories for the providers it fetches (D344). Garmin needs a service that serves this athlete only (D354).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Grant a service access",
+        "description": "Let a service add measured data in some data categories, for the providers it fetches from (D344). Garmin needs a service that serves this athlete only (D354).\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -1889,8 +1893,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Active service grants, each with the providers the service fetches.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "List service grants",
+        "description": "List the active service grants, each with the providers the service fetches from.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -1935,8 +1939,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "The yearly review: who can see what, and when the review is due (D345).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Get the access review",
+        "description": "Get the yearly access review: who can see what, and when the next review is due (D345).\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -1979,8 +1983,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Mark the yearly review done, revoking grants and disconnecting apps named in the same request.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Complete the access review",
+        "description": "Mark the yearly access review done. Grants and apps named in the same request are revoked or disconnected at the same time.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2050,8 +2054,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Who read what: reads counted by recipient, category, and day (D345).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Get the access log",
+        "description": "Get the access log: who read what, as counts of reads by recipient, data category, and day (D345). A recipient is a coach, app, or service that reads the record.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2119,8 +2123,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "What the owner is told: coach changes and withdrawals, and a guardian's setup when control passes (D346, D347).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "List owner notices",
+        "description": "List what the owner is told: a coach's changes and withdrawals, and a guardian's setup when control passes to the athlete (D346, D347).\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2165,9 +2169,9 @@
         "tags": [
           "grants"
         ],
-        "summary": "Invite a guardian who approves and removes coaches, apps, and services until the athlete reaches the host's age of control (D346). The code is shown once.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
-        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
+        "summary": "Invite a guardian",
+        "description": "Invite a guardian, who approves and removes coaches, apps, and services until the athlete reaches the host's age of control (D346). The answer holds an invitation code, shown only once.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
+        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The description says what a repeat does.",
         "parameters": [
           {
             "name": "id",
@@ -2234,8 +2238,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Accept a guardian invitation.",
-        "description": "Who may call: any signed-in person.",
+        "summary": "Accept a guardian invitation",
+        "description": "Accept a guardian invitation with its code.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -2289,8 +2293,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "The record's guardians, past and present.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "List guardians",
+        "description": "List the record's guardians, past and present.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2335,8 +2339,8 @@
         "tags": [
           "grants"
         ],
-        "summary": "Accept an offer, through the app it names.",
-        "description": "Who may call: any signed-in person.",
+        "summary": "Accept a grant offer",
+        "description": "Accept a grant offer with its code, through the app the offer names.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -2390,8 +2394,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "The apps the owner has used with this record.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "List apps",
+        "description": "List the apps the owner has used with this record.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2436,8 +2440,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "Disconnect an app from this record. Its next request gets `403 app_disconnected`. The last connected app cannot be disconnected.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Disconnect an app",
+        "description": "Disconnect an app from this record. The app's next request gets `403 app_disconnected`. The last connected app cannot be disconnected.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2499,8 +2503,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "Connect a disconnected app again, from an app that is still connected.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Reconnect an app",
+        "description": "Connect a disconnected app again. The request must come from an app that is still connected.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2564,8 +2568,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "The calling app asks for categories. The athlete approves or trims them from a main app (D343). Private categories are never offered to an app.",
-        "description": "Who may call: the owner, through any app that is not disconnected from the record (D343).",
+        "summary": "Request app access",
+        "description": "Ask for data categories for the calling app. The athlete approves them, or trims them, from a main app (D343). Private categories are never offered to an app.\n\nWho may call: the owner, through any app that is not disconnected from the record (D343). The app does not need to be a main app.",
         "parameters": [
           {
             "name": "id",
@@ -2635,8 +2639,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "Approve what an app may see and do, which may trim its request (D343).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Approve an app's access",
+        "description": "Approve what an app may see and do. The approval may trim what the app asked for (D343).\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2716,8 +2720,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "Mark an app as a main app: it gets the whole record (D343).",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Give main-app status",
+        "description": "Mark an app as a main app, which gets the whole record (D343).\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2779,8 +2783,8 @@
         "tags": [
           "apps"
         ],
-        "summary": "Remove the main-app mark. The last connected main app keeps it.",
-        "description": "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).",
+        "summary": "Remove main-app status",
+        "description": "Remove the main-app mark from an app. The last connected main app keeps its mark.\n\nWho may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.",
         "parameters": [
           {
             "name": "id",
@@ -2844,8 +2848,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "What the caller may see and do with this record.",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
+        "summary": "Get the caller's access",
+        "description": "Get what the caller may see and do with this record.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -2890,8 +2894,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "When each category the caller may see last arrived, and how each provider connection stands. No device names (D339).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
+        "summary": "Get data freshness",
+        "description": "Get when data last arrived in each data category the caller may see, and how each provider connection stands. Device names are left out (D339).\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -2936,8 +2940,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "Current records the caller may see, oldest first, each filtered: a part the caller may not see is left out (D340).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
+        "summary": "List shared records",
+        "description": "List the current records the caller may see, oldest first. The host filters each record, and leaves out any part the caller may not see (D340).\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3013,8 +3017,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "Add a record within the caller's categories: a coach's notes and programming, an app's records, or a service's measured data (D343, D344, D347).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
+        "summary": "Add a shared record",
+        "description": "Add a record within the caller's data categories (D343, D344, D347). A coach adds notes and programming, the training the coach plans. An app adds its own records, and a service adds measured data.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3084,8 +3088,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "One record the caller may see and its revisions, each filtered.",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
+        "summary": "Get a shared record",
+        "description": "Get one record the caller may see, with its revisions. The host filters each revision.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3140,8 +3144,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "Change a record: a coach only what they wrote, a service only what it added. The owner is told of a coach's change (D347).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
+        "summary": "Change a shared record",
+        "description": "Change a record. A coach may change only what they wrote, and a service only what it added. The owner is told of a coach's change (D347).\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3221,8 +3225,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "A coach withdraws a record they wrote: a new revision with status `cancelled`. Every version is kept, and the owner is told (D347).",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
+        "summary": "Withdraw a shared record",
+        "description": "Withdraw a record the calling coach wrote. The host saves a new revision with status `cancelled`. Every version is kept, and the owner is told (D347).\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3302,8 +3306,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "Delete a record: a service only what it added, an app within its categories. A coach withdraws instead.",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
+        "summary": "Delete a shared record",
+        "description": "Delete a record. A service may delete only what it added, and an app only records in its data categories. A coach withdraws a record instead.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3383,8 +3387,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "A recording's current readings, when the caller may see the recording.",
-        "description": "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).",
+        "summary": "Get a shared recording",
+        "description": "Get a recording's current readings, the values a device measured over time, when the caller may see the recording.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3439,8 +3443,8 @@
         "tags": [
           "shared"
         ],
-        "summary": "A service says how one provider connection stands: working, needs reconnecting, or failing (D344).",
-        "description": "Who may call: a service with an active service grant (D344).",
+        "summary": "Report a connection status",
+        "description": "Report how one provider connection stands: working, needs reconnecting, or failing (D344). A service calls this for each provider it fetches from.\n\nWho may call: a service with an active service grant (D344). A service is a program that adds data it fetches from providers, such as Garmin.",
         "parameters": [
           {
             "name": "id",
@@ -3519,8 +3523,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "Each record that granted the caller access through this app.",
-        "description": "Who may call: any signed-in person.",
+        "summary": "Get the roster",
+        "description": "Get the coach's roster: each record that granted the caller access through this app.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
         "responses": {
           "200": {
             "description": "Success.",
@@ -3547,8 +3551,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "Workout summaries, newest start first: exactly the fields the read grant allows.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_summaries` covered (D262, D348). Everything returned goes through the core filter (D340).",
+        "summary": "List workouts",
+        "description": "List workout summaries, newest start time first. Each summary holds exactly the fields the read grant allows.\n\nWho may call: a coach with an active grant through this app, whose data categories cover what the version 3.0.0 permission `read_workout_summaries` covered (D262, D348). A data category is a group of data, such as `daily_sleep` or `location`. The access filter in the Athletic Standard library checks everything the host returns, so the coach gets only what the grant allows (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3617,8 +3621,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "A workout and its recordings, each filtered by the core (D340). A route needs `location`.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_details` covered (D262, D348). Everything returned goes through the core filter (D340).",
+        "summary": "Get a workout's detail",
+        "description": "Get a workout and its recordings. The host filters each one by the coach's grant (D340). A route, the GPS path of the workout, needs the `location` category.\n\nWho may call: a coach with an active grant through this app, whose data categories cover what the version 3.0.0 permission `read_workout_details` covered (D262, D348). A data category is a group of data, such as `daily_sleep` or `location`. The access filter in the Athletic Standard library checks everything the host returns, so the coach gets only what the grant allows (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3673,8 +3677,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "A recording's current readings, when the coach may see the recording (D340).",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_workout_details` covered (D262, D348). Everything returned goes through the core filter (D340).",
+        "summary": "Get recording readings",
+        "description": "Get a recording's current readings, the values a device measured over time, when the coach may see the recording (D340).\n\nWho may call: a coach with an active grant through this app, whose data categories cover what the version 3.0.0 permission `read_workout_details` covered (D262, D348). A data category is a group of data, such as `daily_sleep` or `location`. The access filter in the Athletic Standard library checks everything the host returns, so the coach gets only what the grant allows (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3729,8 +3733,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "Current injury and illness reports, oldest first.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_injury_illness_reports` covered (D262, D348). Everything returned goes through the core filter (D340).",
+        "summary": "List injury and illness reports",
+        "description": "List the current injury and illness reports, oldest first.\n\nWho may call: a coach with an active grant through this app, whose data categories cover what the version 3.0.0 permission `read_injury_illness_reports` covered (D262, D348). A data category is a group of data, such as `daily_sleep` or `location`. The access filter in the Athletic Standard library checks everything the host returns, so the coach gets only what the grant allows (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3775,8 +3779,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "Current goals, events, intensity references, plans, planned sessions, and saved calculations.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `read_training_setup` covered (D262, D348). Everything returned goes through the core filter (D340).",
+        "summary": "Get the training setup",
+        "description": "Get the current goals, events, intensity references, plans, planned sessions, and saved calculations. An intensity reference is a value that training is measured against, such as maximum heart rate.\n\nWho may call: a coach with an active grant through this app, whose data categories cover what the version 3.0.0 permission `read_training_setup` covered (D262, D348). A data category is a group of data, such as `daily_sleep` or `location`. The access filter in the Athletic Standard library checks everything the host returns, so the coach gets only what the grant allows (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3821,8 +3825,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "Add an intensity reference, an event, or an approval of a plan or planned session. The host writes the coach author.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_programming` covered (D262, D348). Everything returned goes through the core filter (D340).",
+        "summary": "Add programming",
+        "description": "Add programming: an intensity reference, an event, or an approval of a plan or planned session. The host writes the coach as the author.\n\nWho may call: a coach with an active grant through this app, whose data categories cover what the version 3.0.0 permission `add_programming` covered (D262, D348). A data category is a group of data, such as `daily_sleep` or `location`. The access filter in the Athletic Standard library checks everything the host returns, so the coach gets only what the grant allows (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3892,8 +3896,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "Add a coach note. The host writes the coach author. Evidence needs the read grant too.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_coach_notes` covered (D262, D348). Everything returned goes through the core filter (D340).",
+        "summary": "Add a coach note",
+        "description": "Add a coach note. The host writes the coach as the author. A note that cites records as evidence needs the read grant for them too.\n\nWho may call: a coach with an active grant through this app, whose data categories cover what the version 3.0.0 permission `add_coach_notes` covered (D262, D348). A data category is a group of data, such as `daily_sleep` or `location`. The access filter in the Athletic Standard library checks everything the host returns, so the coach gets only what the grant allows (D340).",
         "parameters": [
           {
             "name": "id",
@@ -3963,8 +3967,8 @@
         "tags": [
           "coaching"
         ],
-        "summary": "Add a training plan and its planned sessions. The result lists the plan, then its sessions.",
-        "description": "Who may call: a coach with an active grant through this app whose categories cover what `add_programming` covered (D262, D348). Everything returned goes through the core filter (D340).",
+        "summary": "Add a training plan",
+        "description": "Add a training plan and its planned sessions. The result lists the plan first, then its sessions.\n\nWho may call: a coach with an active grant through this app, whose data categories cover what the version 3.0.0 permission `add_programming` covered (D262, D348). A data category is a group of data, such as `daily_sleep` or `location`. The access filter in the Athletic Standard library checks everything the host returns, so the coach gets only what the grant allows (D340).",
         "parameters": [
           {
             "name": "id",
@@ -4034,9 +4038,9 @@
         "tags": [
           "moves"
         ],
-        "summary": "On the source: stop writes and fix the final package. A repeat returns the same transfer.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
-        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
+        "summary": "Freeze the source record",
+        "description": "On the source host, the host the record is leaving: stop writes and fix the final package. A repeat returns the same transfer.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
+        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The description says what a repeat does.",
         "parameters": [
           {
             "name": "id",
@@ -4103,9 +4107,9 @@
         "tags": [
           "moves"
         ],
-        "summary": "On the source, before retiring: reopen the record for writes.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
-        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
+        "summary": "Cancel a move",
+        "description": "On the source host, before the record is retired: cancel the move, and accept writes again.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
+        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The description says what a repeat does.",
         "parameters": [
           {
             "name": "id",
@@ -4172,9 +4176,9 @@
         "tags": [
           "moves"
         ],
-        "summary": "On the source: retire the writer and issue a single-use activation code. A repeat issues a new code; only the newest works.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
-        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
+        "summary": "Retire the source record",
+        "description": "On the source host: retire the record, so it takes no more writes, and issue a single-use activation code. A repeat issues a new code, and only the newest code works.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
+        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The description says what a repeat does.",
         "parameters": [
           {
             "name": "id",
@@ -4241,9 +4245,9 @@
         "tags": [
           "moves"
         ],
-        "summary": "On the destination: ask the source to confirm the code, then accept writes.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
-        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
+        "summary": "Activate the moved record",
+        "description": "On the destination host, the host the record is moving to: ask the source host to confirm the activation code, then accept writes.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
+        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The description says what a repeat does.",
         "parameters": [
           {
             "name": "id",
@@ -4310,8 +4314,8 @@
         "tags": [
           "moves"
         ],
-        "summary": "On the source, after retiring: the retired record's package as a zip.",
-        "description": "Who may call: the record's owner, through an app not disconnected from the record (D270).",
+        "summary": "Get a recovery copy",
+        "description": "On the source host, after the record is retired: download the retired record's package as a zip file.\n\nWho may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).",
         "parameters": [
           {
             "name": "id",
@@ -4360,10 +4364,10 @@
         "tags": [
           "moves"
         ],
-        "summary": "Called by the destination host. The code works once, for the destination and digest it names.",
-        "description": "Who may call: anyone holding the activation code; the destination host calls it.",
+        "summary": "Verify an activation code",
+        "description": "Confirm an activation code. The destination host calls this on the source host. The code works once, for the destination and the package digest, or hash, that it names.\n\nWho may call: anyone who holds the single-use activation code. No access token is needed. The destination host, the host the record is moving to, makes this call.",
         "security": [],
-        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.",
+        "x-athleticstandard-repeat": "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The description says what a repeat does.",
         "parameters": [
           {
             "name": "transfer_id",

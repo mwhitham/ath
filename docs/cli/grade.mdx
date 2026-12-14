@@ -1,0 +1,64 @@
+---
+title: "ath grade"
+description: "Score a saved prediction against a benchmark result you logged; a result inside the predicted range is a hit."
+keywords: ["ath grade"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/grade.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/grade.mdx`. */}
+
+import Notes from "/snippets/cli/grade.mdx";
+
+Score a saved prediction against a benchmark result you logged; a result inside the predicted range is a hit.
+
+<Notes />
+
+## Usage
+
+```bash
+ath grade [options] <prediction-id>
+```
+
+## Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `prediction-id` | The ID of the prediction. Required. |
+
+## Options
+
+- `--result <record-id>`: The ID of the benchmark result to grade it against. Required.
+- `--calculation-version <version>`: The version of the grading method. Default: `"prediction-grade-v1"`.
+- `--file <path>`: Write into a record file other than the one in this folder.
+- `-y, --yes`: Save the grade without asking, after you read the preview.
+- `--dry-run`: Show what would be written, and write nothing.
+- `--json`: Print the preview as JSON, for an agent or a script; it never writes.
+- `-h, --help`: Show this help in the terminal.
+
+## Examples
+
+Find the IDs of the prediction and the result.
+
+```bash
+ath records list --type prediction
+ath records list --type benchmark_result
+```
+
+Preview the grade, and the link it makes.
+
+```bash
+ath grade <prediction-id> --result <result-id> --json
+```
+
+Save it after you check the preview.
+
+```bash
+ath grade <prediction-id> --result <result-id> --yes
+```
+
+## Details
+
+`ath grade` never logs a result. It grades two records you already have.
+
+It links the prediction to the result when they are not linked yet. Then it saves the arithmetic, tied to the exact revision of each record.
+
+A result inside the range the prediction gave is a hit. Anything else is a miss. To explain why a prediction missed, write a separate record as JSON with `ath log`, not with a grade option.

@@ -12,7 +12,7 @@
 //! - `permission`: what a permission says, and the 3.0.0 conversion.
 //! - `filter`: the filter.
 //! - `write`: which writes a recipient may make.
-//! - `page`: the generated `docs/data-categories.md`.
+//! - `page`: the generated pages in `docs/reference/format/data-categories/`.
 
 mod category;
 mod classify;
@@ -32,7 +32,7 @@ pub use classify::{
     Class, FieldRule,
 };
 pub use filter::{filter_records, record_arrival, record_type_of, Filter, MemoryLookup, RecordLookup};
-pub use page::categories_page;
+pub use page::{area_name, category_pages, group_title, CATEGORY_PAGES_FOLDER};
 pub use permission::{
     check_permission, coach_defaults, convert_legacy, holds, is_private, legacy_names_held, legacy_permission,
     merge_permissions, AccessDescription, AccessOperation, CategoryPermission, RecipientKind, LEGACY_PERMISSIONS,

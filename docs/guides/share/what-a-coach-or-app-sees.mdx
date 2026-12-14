@@ -1,0 +1,81 @@
+---
+title: "What a coach or app sees"
+description: "How data categories and detail levels decide what a coach, an app, or a service sees in your record, and what Athletic Standard never shares."
+keywords: ["data categories", "permissions", "privacy", "detail level", "coach access", "app access", "what is shared", "sharing levels"]
+---
+
+A coach, an app, or a service sees only the parts of your record that you allow. You allow data one category at a time, such as completed workouts or daily sleep, and you choose how much detail of each. You, the owner, always see the whole record.
+
+The same rules apply on a [host](/reference/help/glossary#h), a server that keeps a copy of your record for others to reach. They also apply to a shared copy you make with [`ath export --share`](/guides/share/share-part-of-your-record). One filter inside Athletic Standard applies them in both places, so the two cannot disagree.
+
+## Data categories
+
+Every part of a record belongs to one data category, a named kind of data. Here are five of them:
+
+- `completed_workouts`: Workouts without their route or free text: sport, times, laps, sets, device totals, and benchmark results. Example: a 23-minute CrossFit session, with Fran in 5:00.
+- `daily_heart`: Resting heart rate, heart-rate recovery, and daily heart rate variability, with each way of measuring it kept apart. Example: an RMSSD of 64 ms from WHOOP on 9 August 2026.
+- `daily_sleep`: Sleep sessions, their stage totals, and sleep scores. Example: 7 hours 30 minutes of sleep on the night of 8 August 2026.
+- `location`: Routes, position recordings, and time zone names. Example: the GPS route of a 10 km run.
+- `personal_notes`: Everything you write in your own words: workout names, notes, tags, and comments. Example: "sore quads after wall balls".
+
+Heart rate variability (HRV) is the small change in time between heartbeats. RMSSD is one of two common ways to measure it, and SDNN is the other. [Data categories](/reference/format/data-categories/index) lists every category and where each part of each record goes.
+
+One record can belong to several categories. A workout's sport and times are in `completed_workouts`, its route is in `location`, and its name is in `personal_notes`. A coach with only `completed_workouts` sees the workout without its route or its name.
+
+Three more rules apply to every category:
+
+- Anything you write in your own words is in `personal_notes`, which is private. You can share a soreness rating while its note stays out.
+- Anything Athletic Standard cannot place in a category is never shared, such as an unusual field from a provider.
+- A calculation, a prediction, or anything else built from other records shows only when the reader may see every record it was built from.
+
+## Three detail levels
+
+You share each category at one of three levels. Each level includes the ones before it. The examples are for the `daily_activity` category.
+
+| Level | What it shows |
+| --- | --- |
+| `status` | Only whether data exists, and when it last arrived. Example: step data last arrived on 8 December 2026. |
+| `summary` | One value per day or per session. Example: 11,240 steps on 8 December 2026. |
+| `detail` | Every reading. Example: steps minute by minute through the day. |
+
+Not every category has every level. `daily_sleep` has a summary, while `sleep_timeline`, your sleep stage by stage and minute by minute, has only detail.
+
+## How private each category is
+
+Some categories say more about you than others. Each one has a default for a coach, at the summary level and at the detail level:
+
+- **Allowed**: on by default when you share with a coach. You can switch it off. Examples: completed workouts, daily sleep, daily heart readings.
+- **Optional**: off by default, and listed with the others. Examples: body weight, nutrition, injury and illness reports.
+- **Restricted**: off by default. Listed apart, with a line that says what it reveals, and you confirm it. Examples: location, skin and body temperature, all-day heart rate.
+- **Private**: off. Shared only with one named person, one category at a time, and always with an end date. Never offered to apps or services. Examples: personal notes, menstrual cycle, medications, mental health.
+- **Never shared**: no permission can include it. Examples: emails, provider account IDs, device serial numbers, and other people's names.
+
+Each restricted or private category comes with a line that says what it reveals. For temperature, the line is "Temperature can reveal cycle phase, pregnancy, and illness."
+
+## Coaches, apps, and services
+
+Three kinds of reader can get access, and each can do different things:
+
+- **A coach** is one named person, who reads the categories you allowed. A coach can also add notes, plans, and similar records where you allowed it, and always sees what they wrote. [Work with a coach](/guides/share/work-with-a-coach) lists what a coach can write.
+- **An app** you sign in to on a host sees only the categories you approved for it. An app you mark as a main app sees your whole record, as you do. The app that first put your record on the host is a main app.
+- **A service**, such as one that pulls data from a provider for you, signs in as itself. It adds data in the categories you allowed, and reads nothing except when data last arrived.
+
+On a host, you also control when:
+
+- **A data window** limits which days are shared. A new offer to a coach covers the 90 days before it, plus everything new, unless you choose other days.
+- **An end date** stops access at a set time. A private category always needs one.
+- **A yearly review** comes due once a year. Your app then shows who can see what, and you can remove anyone in the same step.
+- **An access log** counts each read by who read it, which category, and which day. It keeps only the counts, never what was read.
+
+A shared copy is a file, so it works differently. Once you send it, the person keeps everything in it.
+
+## Related pages
+
+- [Share part of your record](/guides/share/share-part-of-your-record)
+- [Work with a coach](/guides/share/work-with-a-coach)
+- [Data categories](/reference/format/data-categories/index)
+- [What leaves your computer](/guides/privacy/what-leaves-your-computer)
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

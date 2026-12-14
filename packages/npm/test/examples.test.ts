@@ -31,7 +31,7 @@ function runExample(name: string): Record<string, unknown> {
 }
 
 describe("examples", () => {
-  it("runs the README imports against a real database", () => {
+  it("runs the main imports against a real database", () => {
     expect(runExample("readme.ts")).toEqual({
       measurements: 1,
       package_version: "3.2.0",

@@ -683,7 +683,7 @@ fn add_settings(
                 "author": {
                     "author_type": "tool",
                     "tool": "ath",
-                    "tool_version": ATHLETIC_STANDARD_VERSION,
+                    "tool_version": SOFTWARE_VERSION,
                     "calculation_version": SETTINGS_VERSION,
                 },
                 "authored_at": received_at,

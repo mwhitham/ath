@@ -91,7 +91,7 @@ fn connect_garmin(context: &mut Context<'_>, json: bool) -> CommandResult {
             Some(key) => key.to_string(),
             None => {
                 let prompt = crate::runtime::keyring::KeyAccount::Garmin.prompt();
-                (context.services.prompt_secret)(&prompt).map_err(|refusal| refuse(refusal.message))?.trim().to_string()
+                context.ask_secret(&prompt).map_err(|refusal| refuse(refusal.message))?.trim().to_string()
             }
         };
     if key.is_empty() {
@@ -139,7 +139,7 @@ fn connect_oauth(context: &mut Context<'_>, args: &Args, provider: ProviderId, j
         (Some(id), Some(secret)) if *id == client_id => secret.clone(),
         _ => {
             let prompt = crate::runtime::keyring::KeyAccount::Provider(provider).prompt();
-            (context.services.prompt_secret)(&prompt).map_err(|refusal| refuse(refusal.message))?.trim().to_string()
+            context.ask_secret(&prompt).map_err(|refusal| refuse(refusal.message))?.trim().to_string()
         }
     };
     if secret.is_empty() {

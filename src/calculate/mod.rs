@@ -136,7 +136,7 @@ pub fn result_record(result: &ApplyResult, file_text: &str) -> Result<crate::mod
             "author": {
                 "author_type": "tool",
                 "tool": "ath",
-                "tool_version": crate::model::ATHLETIC_STANDARD_VERSION,
+                "tool_version": crate::model::SOFTWARE_VERSION,
                 "calculation_version": result.operation,
             },
             "authored_at": crate::model::time::now_utc(),

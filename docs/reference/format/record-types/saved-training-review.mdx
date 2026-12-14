@@ -1,0 +1,33 @@
+---
+title: "saved_training_review"
+description: "What a saved_training_review record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["saved_training_review", "saved training review record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A review of training over a range of dates, with a summary. It is [authored work](/reference/format/record-types#authored-work): someone wrote it.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="authorship" type="AuthoredRecordMetadata" required>
+  Who wrote this record, when, from which records, and its status. [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) lists its fields.
+</ResponseField>
+
+<ResponseField name="period_start" type="calendar date" required>
+  The first day of the period reviewed, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="period_end" type="calendar date" required>
+  The last day of the period reviewed, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="summary" type="text, not empty" required>
+  What the review found.
+</ResponseField>
+
+<ResponseField name="recommendations" type="list of text, not empty">
+  The review's recommendations, one per item.
+</ResponseField>

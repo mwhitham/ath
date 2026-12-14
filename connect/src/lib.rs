@@ -9,8 +9,8 @@
 //! - `providers`: the provider table. Each row has the provider's addresses,
 //!   sign-in kind, scopes, the data it reads, window sizes, history limits,
 //!   rate budget, and its row in the sync table (D353).
-//! - `sync_table`: `docs/sync.md` and the text `ath connect list` prints, both
-//!   from the provider table.
+//! - `sync_table`: `docs/reference/providers/sync.mdx` and the text
+//!   `ath connect list` prints, both from the provider table.
 //! - `http`: the HTTP rules. Size and time limits, no redirects, HTTPS only
 //!   except to this computer, fixed error sentences, and credential-shaped
 //!   values withheld from responses.

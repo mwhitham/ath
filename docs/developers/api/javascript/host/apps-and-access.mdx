@@ -1,0 +1,311 @@
+---
+title: "Host apps, guardians, and access reviews"
+sidebarTitle: "Apps and access reviews"
+description: "The shapes HostConnection uses for connected apps, guardians, access reviews, the access log, and notices on a host."
+keywords: ["host apps", "main app", "guardian", "access review", "access log"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These are the shapes of the `HostConnection` methods that show and control who can reach an athlete's record: the apps connected to it, guardians, the yearly access review, the access log, and notices.
+
+```ts
+import type { HostApp, HostAccessReview, HostAccessLog } from "athleticstandard";
+```
+
+## HostApp
+
+An app the athlete has used with one record.
+
+### Properties
+
+**`client_id`**
+
+```ts
+client_id: string;
+```
+
+The app's client ID at the host's sign-in.
+
+**`state`**
+
+```ts
+state: "connected" | "disconnected";
+```
+
+Whether the app may still use the record.
+
+**`connected_at`**
+
+```ts
+connected_at: string;
+```
+
+When the app connected to the record, as a UTC time.
+
+**`last_used_at`**
+
+```ts
+last_used_at: string;
+```
+
+When the app last used the record. The host updates it at most once an hour.
+
+**`disconnected_at`**
+
+```ts
+disconnected_at: string | null;
+```
+
+When the athlete disconnected the app, or `null`.
+
+**`this_app`**
+
+```ts
+this_app: boolean;
+```
+
+True for the app the request came from.
+
+**`main?`**
+
+```ts
+main?: boolean;
+```
+
+True for a main app, which has the whole record.
+
+**`access?`**
+
+```ts
+access?: HostCategoryPermission[];
+```
+
+What the athlete approved for an app that is not a main app.
+
+**`requested?`**
+
+```ts
+requested?: HostCategoryPermission[];
+```
+
+What the app asked for with `requestAppAccess`.
+
+**`requested_at?`**
+
+```ts
+requested_at?: string;
+```
+
+When the app asked, as a UTC time.
+
+**`approved_at?`**
+
+```ts
+approved_at?: string;
+```
+
+When the athlete approved, as a UTC time.
+
+## HostAccessReview
+
+The yearly access review: who can see what, and when the review is due.
+
+### Properties
+
+**`due_at`**
+
+```ts
+due_at: string;
+```
+
+When the review is due, as a UTC time.
+
+**`reviewed_at`**
+
+```ts
+reviewed_at: string | null;
+```
+
+When the athlete last completed the review, or `null`.
+
+**`grants`**
+
+```ts
+grants: HostGrant[];
+```
+
+The active grants for coaches and services.
+
+**`apps`**
+
+```ts
+apps: HostApp[];
+```
+
+The connected apps.
+
+## HostAccessLog
+
+Who read what: read counts by recipient, app, data category, and day.
+The host keeps only counts, never what was read.
+
+### Properties
+
+**`entries`**
+
+```ts
+entries: object[];
+```
+
+One entry for each recipient, app, category, and day, newest day first.
+
+**`entries.recipient_kind`**
+
+```ts
+recipient_kind: string;
+```
+
+**`entries.recipient_id`**
+
+```ts
+recipient_id: string;
+```
+
+**`entries.client_id`**
+
+```ts
+client_id: string;
+```
+
+**`entries.category`**
+
+```ts
+category: string;
+```
+
+**`entries.day`**
+
+```ts
+day: string;
+```
+
+**`entries.reads`**
+
+```ts
+reads: number;
+```
+
+**`entries.last_read_at`**
+
+```ts
+last_read_at: string;
+```
+
+## HostNotice
+
+Something the owner is told about the record.
+
+### Properties
+
+**`notice_id`**
+
+```ts
+notice_id: string;
+```
+
+The notice's ID.
+
+**`kind`**
+
+```ts
+kind: string;
+```
+
+`coach_changed`, `coach_withdrew`, or `guardian_control_passed`.
+
+**`actor`**
+
+```ts
+actor: string;
+```
+
+Who acted: the coach's name, or `host`.
+
+**`record_id`**
+
+```ts
+record_id: string | null;
+```
+
+The record the notice is about, or `null`.
+
+**`revision`**
+
+```ts
+revision: number | null;
+```
+
+The record's revision the notice is about, or `null`.
+
+**`detail`**
+
+```ts
+detail: string;
+```
+
+The notice in words, ready to show to the athlete.
+
+**`created_at`**
+
+```ts
+created_at: string;
+```
+
+When the host made the notice, as a UTC time.
+
+## HostGuardian
+
+A guardian of a record.
+
+### Properties
+
+**`athlete_id`**
+
+```ts
+athlete_id: string;
+```
+
+The athlete ID of the record.
+
+**`guardian_principal_id`**
+
+```ts
+guardian_principal_id: string;
+```
+
+The guardian's ID at the host.
+
+**`control_passes_on`**
+
+```ts
+control_passes_on: string;
+```
+
+The day control passes to the athlete, as `YYYY-MM-DD`.
+
+**`created_at`**
+
+```ts
+created_at: string;
+```
+
+When the guardian accepted, as a UTC time.
+
+**`ended_at`**
+
+```ts
+ended_at: string | null;
+```
+
+When the guardian's control ended, or `null` while it lasts.
