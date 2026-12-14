@@ -815,7 +815,9 @@
   ],
   "footer": {
     "socials": {
-      "x": "https://x.com/miwhitham"
+      "x": "https://x.com/miwhitham",
+      "website": "https://ath.fit",
+      "github": "https://github.com/mwhitham"
     }
   }
 }
