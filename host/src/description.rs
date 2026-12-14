@@ -4,7 +4,7 @@
 //!
 //! The docs site's copy is [`bundled`]: the same description with the record schemas
 //! it points at copied in, because the site follows only references inside one file
-//! (D365).
+//! (D365). That copy also labels each tag's menu group and leaves out decision numbers.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -78,15 +78,7 @@ pub fn description() -> Value {
             "license": { "name": "MIT", "identifier": "MIT" }
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
-        "tags": [
-            { "name": "discovery", "description": "Finding the sign-in provider, the host's features, and the signed-in person." },
-            { "name": "athletes", "description": "Records the caller owns." },
-            { "name": "records", "description": "The owner's reads and writes. Every write goes through the Athletic Standard library." },
-            { "name": "grants", "description": "Coach access, which the athlete offers and can revoke (D262)." },
-            { "name": "apps", "description": "The apps the owner uses with a record, which the owner can disconnect (D270)." },
-            { "name": "coaching", "description": "What a coach can do under a grant." },
-            { "name": "moves", "description": "Moving a record to another host, with one writer at every step (D267)." }
-        ],
+        "tags": tags(false),
         "security": [{ "bearer": [] }],
         "paths": paths,
         "components": {
@@ -105,6 +97,73 @@ pub fn description() -> Value {
             }
         }
     })
+}
+
+/// One group of operations: the tag name that operations and page addresses use, the
+/// label the docs site shows for the group, and what the group is for.
+pub struct Tag {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub description: &'static str,
+}
+
+/// Every tag, in the order the description lists them. Each operation's tag is one
+/// of these.
+pub const TAGS: &[Tag] = &[
+    Tag {
+        name: "discovery",
+        label: "Discovery",
+        description: "Find the host's sign-in provider, what the host supports, and who is signed in. An app calls these first.",
+    },
+    Tag {
+        name: "athletes",
+        label: "Athletes",
+        description: "Create and list the records the caller owns. Each record holds one athlete's training and recovery data.",
+    },
+    Tag {
+        name: "records",
+        label: "Records",
+        description: "Read and write the owner's own record: single records and their history, packages, staged writes, and attachments. Every write goes through the Athletic Standard library, which checks it first.",
+    },
+    Tag {
+        name: "grants",
+        label: "Grants",
+        description: "Share a record with coaches and services, and invite guardians (D262). A grant is the athlete's permission for one coach or service to see or add chosen data categories. The athlete offers each grant and can revoke it at any time.",
+    },
+    Tag {
+        name: "apps",
+        label: "Apps",
+        description: "Manage the apps the owner uses with a record (D270). The owner approves what each app may see, marks main apps, which get the whole record, and can disconnect any app.",
+    },
+    Tag {
+        name: "shared",
+        label: "Shared records",
+        description: "Read and add data as the owner, a coach, an app, or a service. The host filters every answer, so each caller gets only the data categories they were allowed (D340).",
+    },
+    Tag {
+        name: "coaching",
+        label: "Coaching",
+        description: "Read and add what a coach's grant allows: workouts, injury and illness reports, the training setup, programming, and notes.",
+    },
+    Tag {
+        name: "moves",
+        label: "Moves",
+        description: "Move a record to another host. Only one host accepts writes at each step, so no change is lost (D267).",
+    },
+];
+
+/// The tags list. The docs site's copy also gives each tag its label, in the
+/// `x-group` field that Mintlify shows as the group's name in the menu. The label does
+/// not change a page's address, which uses the tag name.
+fn tags(labels: bool) -> Value {
+    let tags = TAGS
+        .iter()
+        .map(|tag| match labels {
+            true => json!({ "name": tag.name, "x-group": tag.label, "description": tag.description }),
+            false => json!({ "name": tag.name, "description": tag.description }),
+        })
+        .collect();
+    Value::Array(tags)
 }
 
 fn idempotency_key(required: bool) -> Value {
@@ -155,7 +214,7 @@ fn operation_object(operation: &Operation, named: &[(&'static str, SchemaRef)], 
     out.insert("operationId".into(), operation.id.into());
     out.insert("tags".into(), json!([operation.tag]));
     out.insert("summary".into(), operation.summary.into());
-    out.insert("description".into(), who(operation.who).into());
+    out.insert("description".into(), format!("{}\n\n{}", operation.description, who(operation.who)).into());
     if operation.who == Who::Anyone || operation.who == Who::CodeHolder {
         out.insert("security".into(), json!([]));
     }
@@ -186,7 +245,7 @@ fn operation_object(operation: &Operation, named: &[(&'static str, SchemaRef)], 
     if operation.key == Key::NotRemembered {
         out.insert(
             "x-athleticstandard-repeat".into(),
-            "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The summary says what a repeat does.".into(),
+            "Not answered from memory: the answer carries a one-time code that the host stores only as a hash. The description says what a repeat does.".into(),
         );
     }
     if !parameters.is_empty() {
@@ -295,24 +354,26 @@ fn error_statuses(operation: &Operation) -> Vec<u16> {
     statuses
 }
 
+/// Who may call an operation, in plain words, with each kind of caller explained.
 fn who(who: Who) -> String {
+    const FILTER: &str = "The access filter in the Athletic Standard library checks everything the host returns, so";
     match who {
-        Who::Anyone => "Who may call: anyone. No token is needed.".to_string(),
-        Who::SignedIn => "Who may call: any signed-in person.".to_string(),
+        Who::Anyone => "Who may call: anyone. No access token is needed.".to_string(),
+        Who::SignedIn => "Who may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.".to_string(),
         Who::Owner => {
-            "Who may call: the record's owner, through an app not disconnected from the record (D270).".to_string()
+            "Who may call: the record's owner, the athlete the record belongs to, through an app that is not disconnected from the record (D270).".to_string()
         }
-        Who::OwnerOrCoach => "Who may call: the owner, or a coach with an active grant through this app.".to_string(),
+        Who::OwnerOrCoach => "Who may call: the owner, or a coach with an active grant through this app. A grant is the athlete's permission for a coach to see or add chosen parts of the record.".to_string(),
         Who::Coach(permission) => format!(
-            "Who may call: a coach with an active grant through this app whose categories cover what `{}` covered (D262, D348). Everything returned goes through the core filter (D340).",
+            "Who may call: a coach with an active grant through this app, whose data categories cover what the version 3.0.0 permission `{}` covered (D262, D348). A data category is a group of data, such as `daily_sleep` or `location`. {FILTER} the coach gets only what the grant allows (D340).",
             permission.as_str()
         ),
-        Who::Recipient => "Who may call: the owner through any app, a coach, or a service. Everything returned goes through the core filter (D340).".to_string(),
-        Who::Controller => "Who may call: the owner through a main app, or the record's guardian while they have control (D343, D346).".to_string(),
-        Who::OwnerApp => "Who may call: the owner, through any app that is not disconnected from the record (D343).".to_string(),
-        Who::Service => "Who may call: a service with an active service grant (D344).".to_string(),
+        Who::Recipient => format!("Who may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. {FILTER} each caller gets only what they are allowed (D340)."),
+        Who::Controller => "Who may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.".to_string(),
+        Who::OwnerApp => "Who may call: the owner, through any app that is not disconnected from the record (D343). The app does not need to be a main app.".to_string(),
+        Who::Service => "Who may call: a service with an active service grant (D344). A service is a program that adds data it fetches from providers, such as Garmin.".to_string(),
         Who::CodeHolder => {
-            "Who may call: anyone holding the activation code; the destination host calls it.".to_string()
+            "Who may call: anyone who holds the single-use activation code. No access token is needed. The destination host, the host the record is moving to, makes this call.".to_string()
         }
     }
 }
@@ -343,8 +404,37 @@ pub fn generate_bundled() -> String {
 /// other file. The docs site builds its API pages from this copy, because it follows
 /// only references inside one file (D365). The published description in
 /// `schema/<version>/` keeps pointing at the published schemas.
+///
+/// The copy is also written for the site's readers. Each tag gets its label as the
+/// name of its menu group, and the text leaves out decision numbers, which readers of
+/// the site cannot follow.
 pub fn bundled() -> Value {
-    bundle(&description(), &record_schemas()).expect("the description's references to the record schemas resolve")
+    let mut document =
+        bundle(&description(), &record_schemas()).expect("the description's references to the record schemas resolve");
+    document["tags"] = tags(true);
+    without_decision_numbers(&mut document);
+    document
+}
+
+/// The keys whose text is prose for readers, as opposed to names, patterns, or values.
+const PROSE: &[&str] = &["summary", "description", "title"];
+
+/// Remove decision numbers, such as `(D270)`, from every prose text in `value`: the
+/// fields in [`PROSE`] and the description's own `x-athleticstandard-` notes.
+fn without_decision_numbers(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map.iter_mut() {
+                let prose = PROSE.contains(&key.as_str()) || key.starts_with("x-athleticstandard-");
+                match child {
+                    Value::String(text) if prose => *text = athleticstandard::mdx::without_decision_numbers(text),
+                    _ => without_decision_numbers(child),
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(without_decision_numbers),
+        _ => {}
+    }
 }
 
 /// The record schemas the description points at, by file name. They are built from

@@ -92,6 +92,104 @@ fn the_docs_site_copy_points_only_inside_itself() {
     assert!(found.iter().any(|(_, reference)| reference.starts_with("#/components/schemas/athleticstandard.")));
 }
 
+/// The longest title an operation may have. The docs site shows each title as a page
+/// title and a menu label, so a title must fit on one line of the menu.
+const TITLE_LIMIT: usize = 40;
+
+/// Every operation in a description, as (operationId, summary).
+fn operations(document: &Value) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for item in document["paths"].as_object().unwrap().values() {
+        for operation in item.as_object().unwrap().values() {
+            let id = operation["operationId"].as_str().unwrap().to_string();
+            found.push((id, operation["summary"].as_str().unwrap_or_default().to_string()));
+        }
+    }
+    found
+}
+
+/// Each operation's title is a short verb phrase: two to five words, at most
+/// [`TITLE_LIMIT`] characters, starting with a capital letter and ending without a full
+/// stop. No two operations share a title, because the menu would show the same label
+/// twice.
+#[test]
+fn every_operation_has_a_short_title_of_its_own() {
+    let document = bundled();
+    let found = operations(&document);
+    assert_eq!(found.len(), ath_host::operations::routes().len());
+    let mut problems = Vec::new();
+    let mut seen = std::collections::BTreeMap::new();
+    for (id, title) in &found {
+        let words = title.split_whitespace().count();
+        if title.chars().count() > TITLE_LIMIT {
+            problems.push(format!("{id}: \"{title}\" is longer than {TITLE_LIMIT} characters"));
+        }
+        if title.ends_with('.') {
+            problems.push(format!("{id}: \"{title}\" ends with a full stop"));
+        }
+        if !(2..=5).contains(&words) {
+            problems.push(format!("{id}: \"{title}\" has {words} words, not two to five"));
+        }
+        if !title.starts_with(|c: char| c.is_ascii_uppercase()) {
+            problems.push(format!("{id}: \"{title}\" does not start with a capital letter"));
+        }
+        if let Some(other) = seen.insert(title.clone(), id.clone()) {
+            problems.push(format!("{id}: \"{title}\" is also the title of {other}"));
+        }
+    }
+    assert!(problems.is_empty(), "these operation titles need changing:\n{}", problems.join("\n"));
+}
+
+/// Every text in a document, with where it is.
+fn texts(value: &Value, at: String, out: &mut Vec<(String, String)>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                texts(child, format!("{at}/{key}"), out);
+            }
+        }
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                texts(item, format!("{at}/{index}"), out);
+            }
+        }
+        Value::String(text) => out.push((at, text.clone())),
+        _ => {}
+    }
+}
+
+/// Readers of the docs site cannot follow decision numbers, so the docs copy has
+/// none. The published description may keep them.
+#[test]
+fn the_docs_site_copy_has_no_decision_numbers() {
+    let mut found = Vec::new();
+    texts(&bundled(), String::new(), &mut found);
+    let left: Vec<String> = found
+        .iter()
+        .filter_map(|(at, text)| {
+            let numbers = athleticstandard::mdx::decision_numbers(text);
+            (!numbers.is_empty()).then(|| format!("{at}: {}", numbers.join(", ")))
+        })
+        .collect();
+    assert!(left.is_empty(), "the docs copy still holds decision numbers:\n{}", left.join("\n"));
+}
+
+/// Each tag an operation uses is listed, with a description and a label for its menu
+/// group. The label is not the name, so the page addresses, which use the name, stay
+/// the same when a label changes.
+#[test]
+fn every_tag_in_the_docs_site_copy_has_a_label() {
+    let document = bundled();
+    let tags = document["tags"].as_array().unwrap();
+    for route in ath_host::operations::routes() {
+        let tag = route.operation.tag;
+        let listed = tags.iter().find(|listed| listed["name"] == tag);
+        let listed = listed.unwrap_or_else(|| panic!("{}: the tag {tag} is not listed", route.operation.id));
+        assert!(listed["x-group"].as_str().is_some_and(|label| !label.is_empty()), "{tag} has no label");
+        assert!(listed["description"].as_str().is_some_and(|text| !text.is_empty()), "{tag} has no description");
+    }
+}
+
 #[test]
 fn the_docs_site_copy_uses_the_published_record_schemas() {
     let folder = repository().join(generated_path()).parent().unwrap().to_path_buf();
