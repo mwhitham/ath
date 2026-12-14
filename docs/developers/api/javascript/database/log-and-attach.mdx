@@ -33,14 +33,31 @@ Pass the plan to [applyLogPlan](/developers/api/javascript/database/log-and-atta
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
-| `input` | \{ `text`: `string`; `actor`: [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort); `created_at?`: `string`; `benchmark?`: `string`; \} | `text` is the entry. `actor` is who made it. `created_at` is the exact UTC time of the entry, now by default. `benchmark` names the workout for a plain-text result. |
-| `input.text` | `string` | - |
-| `input.actor` | [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort) | - |
-| `input.created_at?` | `string` | - |
-| `input.benchmark?` | `string` | - |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+`text` is the entry. `actor` is who made it. `created_at` is
+the exact UTC time of the entry, now by default. `benchmark` names the
+workout for a plain-text result.
+
+##### text
+
+`string`
+
+##### actor
+
+[`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort)
+
+##### created_at?
+
+`string`
+
+##### benchmark?
+
+`string`
 
 ### Returns
 
@@ -63,10 +80,13 @@ revisions. To save attachment files too, call it inside
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `plan` | [`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### plan
+
+[`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan)
 
 ### Returns
 
@@ -106,12 +126,24 @@ Next, call [addAttachmentsToLogPlan](/developers/api/javascript/database/log-and
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
-| `paths` | readonly `string`[] | - |
-| `actor` | [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort) | - |
-| `createdAt` | `string` | The UTC time to store as each attachment record's `created_at`. |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### paths
+
+readonly `string`[]
+
+#### actor
+
+[`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort)
+
+#### createdAt
+
+`string`
+
+The UTC time to store as each attachment record's
+`created_at`.
 
 ### Returns
 
@@ -135,10 +167,13 @@ function needs no database. It returns a new plan, or the same plan when
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `plan` | [`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan) |
-| `attachments` | readonly [`PreparedAttachment`](/developers/api/javascript/database/log-and-attach#preparedattachment)[] |
+#### plan
+
+[`LogPlan`](/developers/api/javascript/database/log-and-attach#logplan)
+
+#### attachments
+
+readonly [`PreparedAttachment`](/developers/api/javascript/database/log-and-attach#preparedattachment)[]
 
 ### Returns
 
@@ -168,17 +203,23 @@ together, or none do. The database must be a local file.
 
 ### Type Parameters
 
-| Type Parameter |
-| ------ |
-| `T` |
+#### T
+
+`T`
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `attachments` | readonly [`PreparedAttachment`](/developers/api/javascript/database/log-and-attach#preparedattachment)[] |
-| `write` | () =\> `Promise`\<`T`\> |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### attachments
+
+readonly [`PreparedAttachment`](/developers/api/javascript/database/log-and-attach#preparedattachment)[]
+
+#### write
+
+() =\> `Promise`\<`T`\>
 
 ### Returns
 
@@ -192,11 +233,29 @@ The records a log entry would write, from [planLogEntry](/developers/api/javascr
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `inputs` | [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)[] | The records to create. |
-| `expected_current_revisions` | [`ExpectedCurrentRevision`](/developers/api/javascript/database/write-records#expectedcurrentrevision)[] | Records the plan depends on, at the revisions the plan saw. |
-| `interpretation` | `string` | How the entry was understood, such as `athlete note`. |
+#### inputs
+
+```ts
+inputs: WriteRecordInput[];
+```
+
+The records to create.
+
+#### expected\_current\_revisions
+
+```ts
+expected_current_revisions: ExpectedCurrentRevision[];
+```
+
+Records the plan depends on, at the revisions the plan saw.
+
+#### interpretation
+
+```ts
+interpretation: string;
+```
+
+How the entry was understood, such as `athlete note`.
 
 ## StructuredLogInput
 
@@ -207,15 +266,62 @@ them. A field not listed here is refused.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_type` | `string` | The record type. `prediction_result_link` and `prediction_grade` are refused; use [planPredictionGrade](/developers/api/javascript/database/predictions#planpredictiongrade) for those. |
-| `data` | `unknown` | The record's data. |
-| `record_id?` | `string` | The record ID. A new UUIDv7 by default. |
-| `created_at?` | `string` | When the record was created, a UTC instant. Defaults to the entry's time. |
-| `current_revision?` | `number` | Must be `1` when given. |
-| `is_deleted?` | `boolean` | Must be `false` when given. |
-| `extensions?` | `RecordExtensionsT` | The record's extension values. |
+#### record\_type
+
+```ts
+record_type: string;
+```
+
+The record type. `prediction_result_link` and `prediction_grade` are
+refused; use [planPredictionGrade](/developers/api/javascript/database/predictions#planpredictiongrade) for those.
+
+#### data
+
+```ts
+data: unknown;
+```
+
+The record's data.
+
+#### record\_id?
+
+```ts
+record_id?: string;
+```
+
+The record ID. A new UUIDv7 by default.
+
+#### created\_at?
+
+```ts
+created_at?: string;
+```
+
+When the record was created, a UTC instant. Defaults to the entry's time.
+
+#### current\_revision?
+
+```ts
+current_revision?: number;
+```
+
+Must be `1` when given.
+
+#### is\_deleted?
+
+```ts
+is_deleted?: boolean;
+```
+
+Must be `false` when given.
+
+#### extensions?
+
+```ts
+extensions?: RecordExtensionsT;
+```
+
+The record's extension values.
 
 ## PreparedAttachment
 
@@ -223,11 +329,29 @@ An attachment file read and checked by [prepareAttachments](/developers/api/java
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `input` | [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput) | The `attachment` record to create. |
-| `bytes` | `Buffer` | The file's contents. |
-| `final_path` | `string` | Where the file will be stored, in the `attachments` folder beside the database. |
+#### input
+
+```ts
+input: WriteRecordInput;
+```
+
+The `attachment` record to create.
+
+#### bytes
+
+```ts
+bytes: Buffer;
+```
+
+The file's contents.
+
+#### final\_path
+
+```ts
+final_path: string;
+```
+
+Where the file will be stored, in the `attachments` folder beside the database.
 
 ## MAX\_ATTACHMENT\_BYTES
 

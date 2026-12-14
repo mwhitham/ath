@@ -249,14 +249,18 @@ async function runTypeDoc() {
         hideGroupHeadings: true,
         useCodeBlocks: true,
         expandObjects: false,
-        parametersFormat: "table",
-        interfacePropertiesFormat: "table",
-        classPropertiesFormat: "table",
-        typeAliasPropertiesFormat: "table",
-        typeDeclarationFormat: "table",
-        propertyMembersFormat: "table",
-        enumMembersFormat: "table",
-        indexFormat: "table",
+        // A table of a name, a type, and a description has three or more
+        // columns, and Mintlify keeps every column at least 150 pixels wide,
+        // so on a phone it scrolls sideways. A list gives each parameter and
+        // property a short heading, with its type and description below.
+        parametersFormat: "list",
+        interfacePropertiesFormat: "list",
+        classPropertiesFormat: "list",
+        typeAliasPropertiesFormat: "list",
+        typeDeclarationFormat: "list",
+        propertyMembersFormat: "list",
+        enumMembersFormat: "list",
+        indexFormat: "list",
         sort: ["source-order"],
         sanitizeComments: true,
         validation: { notExported: false, invalidLink: true, rewrittenLink: true, unusedMergeModuleWith: true },
@@ -561,14 +565,14 @@ function indexPage(packageJson, problems) {
     const where = entry === undefined
       ? `[${FILES_PAGE.title}](${pageAddress(FILES_PAGE.slug)}#${file.heading.toLowerCase().replace(/[^a-z0-9]+/g, "-")})`
       : `[${entry.pages[0].sidebarTitle ?? entry.pages[0].title}](${pageAddress(entry.pages[0].slug)})`;
-    return [`| \`${specifierOf(subpath)}\` | ${(entry ?? file).summary} | ${where} |`];
+    return [`- \`${specifierOf(subpath)}\`: ${(entry ?? file).summary} Start at ${where}.`];
   });
   for (const item of [...ENTRY_POINTS, ...FILE_EXPORTS]) {
     if (!exported.includes(item.subpath)) {
       problems.push(`scripts/api-docs-pages.mjs describes ${item.subpath}, which package.json does not export`);
     }
   }
-  const table = ["| Import path | What it holds | Start at |", "| --- | --- | --- |", ...rows].join("\n");
+  const table = rows.join("\n");
   const lists = [...ENTRY_POINTS]
     .sort((left, right) => exported.indexOf(left.subpath) - exported.indexOf(right.subpath))
     .map((entry) => {
@@ -666,7 +670,11 @@ function headingAnchors(text) {
     const base = name.toLowerCase().replace(/[^a-z0-9 _-]/g, "").trim().replace(/ /g, "-");
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
-    anchors.push({ name: name.replace(/\(\)$/, ""), anchor: count === 0 ? base : `${base}-${count + 1}` });
+    anchors.push({
+      name: name.replace(/\(\)$/, ""),
+      anchor: count === 0 ? base : `${base}-${count + 1}`,
+      level: line.indexOf(" "),
+    });
   }
   return anchors;
 }
@@ -675,8 +683,11 @@ function headingAnchors(text) {
  * TypeDoc numbers repeated anchors across a whole module, before the module
  * is cut into pages, so a link can name `#databasestats-3` on a page where
  * Mintlify calls that heading `#databasestats-1`. Point every link at an anchor
- * that exists on its page: keep it if it does, otherwise use the heading whose
- * name is the link's text.
+ * that exists on its page: keep it if its heading has the link's text,
+ * otherwise use the export or method heading whose name is the link's text.
+ * A property heading can take an export's anchor first, as `sql_schema_version`
+ * does before `SQL_SCHEMA_VERSION`, since anchors are lower case. A link to a
+ * member, such as a property, keeps the anchor of the export that holds it.
  */
 function matchAnchorsToPages(output, problems) {
   const anchorsOf = new Map([...output.entries()].map(([file, text]) => [file, headingAnchors(text)]));
@@ -684,16 +695,22 @@ function matchAnchorsToPages(output, problems) {
   for (const [file, text] of output.entries()) {
     const fixed = text.replace(/\[([^\]]+)\]\((\/developers\/api\/javascript\/[^)#\s]+)#([^)\s]+)\)/g, (whole, label, path, anchor) => {
       const target = anchorsOf.get(`${path.slice(prefix.length)}.mdx`);
-      if (target === undefined || target.some((heading) => heading.anchor === anchor)) {
+      if (target === undefined) {
         return whole;
       }
       const name = label.replace(/`/g, "").replace(/\(\)$/, "").trim();
-      const match = target.find((heading) => heading.name === name);
-      if (match === undefined) {
-        problems.push(`${file} links to ${path}#${anchor}, which is no heading there`);
+      const current = target.find((heading) => heading.anchor === anchor);
+      if (current !== undefined && current.name === name) {
         return whole;
       }
-      return `[${label}](${path}#${match.anchor})`;
+      const match = target.find((heading) => heading.level <= 3 && heading.name === name);
+      if (match !== undefined) {
+        return `[${label}](${path}#${match.anchor})`;
+      }
+      if (current === undefined) {
+        problems.push(`${file} links to ${path}#${anchor}, which is no heading there`);
+      }
+      return whole;
     });
     output.set(file, fixed);
   }

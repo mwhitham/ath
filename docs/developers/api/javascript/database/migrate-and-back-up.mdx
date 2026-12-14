@@ -20,16 +20,16 @@ function databaseNeedsMigration(metadata): boolean;
 ```
 
 Returns true when the metadata's SQL schema version is older than
-[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
+[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
 
 This function needs no database. Pass it the metadata from
 [readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata).
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `metadata` | [`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata) |
+#### metadata
+
+[`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)
 
 ### Returns
 
@@ -54,11 +54,24 @@ open database.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `metadata` | [`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata) | The database's metadata, from [readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata). |
-| `localPath?` | `string` | The database file path, used to name the planned backup. |
-| `now?` | `Date` | The time to put in the backup name. Defaults to the current time. |
+#### metadata
+
+[`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)
+
+The database's metadata, from [readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata).
+
+#### localPath?
+
+`string`
+
+The database file path, used to name the planned backup.
+
+#### now?
+
+`Date` = `...`
+
+The time to put in the backup name. Defaults to the current
+time.
 
 ### Returns
 
@@ -84,12 +97,22 @@ the backup.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
-| `options?` | \{ `backupPath?`: `string`; `now?`: `Date`; \} | `backupPath` is the new backup file. By default, a name beside the database is made from `now`, which defaults to the current time. |
-| `options.backupPath?` | `string` | - |
-| `options.now?` | `Date` | - |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### options?
+
+`backupPath` is the new backup file. By default, a name
+beside the database is made from `now`, which defaults to the current time.
+
+##### backupPath?
+
+`string`
+
+##### now?
+
+`Date`
 
 ### Returns
 
@@ -98,7 +121,7 @@ the backup.
 ### Throws
 
 When the database changed after the backup, or when no migration
-path leads to [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
+path leads to [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
 
 ## applyPendingDatabaseMigrations()
 
@@ -116,9 +139,9 @@ checked backup before it migrates.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -127,7 +150,7 @@ checked backup before it migrates.
 ### Throws
 
 When no migration path leads from the database's version to
-[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
+[SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
 
 ## migrateDatabase()
 
@@ -143,9 +166,9 @@ backup first.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -165,10 +188,15 @@ the same millisecond differ. This function creates no file.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `databasePath` | `string` | - |
-| `now?` | `Date` | The time to put in the name. Defaults to the current time. |
+#### databasePath
+
+`string`
+
+#### now?
+
+`Date` = `...`
+
+The time to put in the name. Defaults to the current time.
 
 ### Returns
 
@@ -187,9 +215,9 @@ This function needs no database.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `date` | `Date` |
+#### date
+
+`Date`
 
 ### Returns
 
@@ -218,12 +246,27 @@ can read it. An existing file at `backupPath` is never replaced.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `sourceDatabase` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | An open handle on the source database. It must name a local file. |
-| `sourcePath` | `string` | - |
-| `backupPath` | `string` | - |
-| `sourceMetadata` | [`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata) | The metadata the copy must match, from [readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata). |
+#### sourceDatabase
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+An open handle on the source database. It must name
+a local file.
+
+#### sourcePath
+
+`string`
+
+#### backupPath
+
+`string`
+
+#### sourceMetadata
+
+[`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)
+
+The metadata the copy must match, from
+[readDatabaseMetadata](/developers/api/javascript/database/open-and-close#readdatabasemetadata).
 
 ### Returns
 
@@ -248,9 +291,9 @@ backups with the SQLite library instead; see [createVerifiedSqliteBackup](/devel
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `backupPath` | `string` |
+#### backupPath
+
+`string`
 
 ### Returns
 
@@ -262,15 +305,63 @@ A migration plan, shown before anything changes.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `migration_needed` | `boolean` | True when the database's SQL schema version is older than this package's. |
-| `source_sql_schema_version` | `number` | The database's SQL schema version now. |
-| `target_sql_schema_version` | `number` | The SQL schema version after the migration, [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version). |
-| `database_id` | `string` | The database ID. |
-| `planned_steps` | [`MigrationStepPreview`](/developers/api/javascript/database/migrate-and-back-up#migrationsteppreview)[] | Each step the migration applies, in order. |
-| `planned_backup_path` | `string` \| `null` | Where the checked backup will be made. It is `null` when no migration can run, or when no path was planned. |
-| `compatibility_effect` | `string` | What the migration means for the database, and for older programs that read it with SQL, in words. |
+#### migration\_needed
+
+```ts
+migration_needed: boolean;
+```
+
+True when the database's SQL schema version is older than this package's.
+
+#### source\_sql\_schema\_version
+
+```ts
+source_sql_schema_version: number;
+```
+
+The database's SQL schema version now.
+
+#### target\_sql\_schema\_version
+
+```ts
+target_sql_schema_version: number;
+```
+
+The SQL schema version after the migration, [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
+
+#### database\_id
+
+```ts
+database_id: string;
+```
+
+The database ID.
+
+#### planned\_steps
+
+```ts
+planned_steps: MigrationStepPreview[];
+```
+
+Each step the migration applies, in order.
+
+#### planned\_backup\_path
+
+```ts
+planned_backup_path: string | null;
+```
+
+Where the checked backup will be made. It is `null` when no migration can
+run, or when no path was planned.
+
+#### compatibility\_effect
+
+```ts
+compatibility_effect: string;
+```
+
+What the migration means for the database, and for older programs that
+read it with SQL, in words.
 
 ## MigrationStepPreview
 
@@ -278,11 +369,29 @@ One step of a migration plan.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `target_sql_schema_version` | `number` | The SQL schema version this step reaches. |
-| `migration_file` | `string` | The name of the SQL file the step runs. |
-| `description` | `string` | What the step changes, in words. |
+#### target\_sql\_schema\_version
+
+```ts
+target_sql_schema_version: number;
+```
+
+The SQL schema version this step reaches.
+
+#### migration\_file
+
+```ts
+migration_file: string;
+```
+
+The name of the SQL file the step runs.
+
+#### description
+
+```ts
+description: string;
+```
+
+What the step changes, in words.
 
 ## ConfirmedMigrationResult
 
@@ -290,8 +399,26 @@ The result of [executeConfirmedDatabaseMigration](/developers/api/javascript/dat
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `backup_path` | `string` \| `null` | The path of the checked backup, or `null` when no migration was needed. |
-| `migrated` | `boolean` | True when the migration ran. |
-| `preview` | [`MigrationPreview`](/developers/api/javascript/database/migrate-and-back-up#migrationpreview) | The migration plan that was carried out. |
+#### backup\_path
+
+```ts
+backup_path: string | null;
+```
+
+The path of the checked backup, or `null` when no migration was needed.
+
+#### migrated
+
+```ts
+migrated: boolean;
+```
+
+True when the migration ran.
+
+#### preview
+
+```ts
+preview: MigrationPreview;
+```
+
+The migration plan that was carried out.

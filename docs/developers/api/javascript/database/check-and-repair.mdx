@@ -31,9 +31,9 @@ It matches `ath check`, and it only reads.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -54,9 +54,9 @@ It matches `ath stats`, and it only reads.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -74,9 +74,9 @@ This function needs no database.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `stats` | [`DatabaseStats`](/developers/api/javascript/database/check-and-repair#databasestats-2) |
+#### stats
+
+[`DatabaseStats`](/developers/api/javascript/database/check-and-repair#databasestats-2)
 
 ### Returns
 
@@ -97,9 +97,9 @@ only reads.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -120,9 +120,9 @@ the current revision. This function only reads.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -141,9 +141,9 @@ This function only reads.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -167,9 +167,9 @@ backup first.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -194,10 +194,13 @@ when the database changed after the backup.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `options?` | `ExecuteConfirmedRepairOptions` |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### options?
+
+`ExecuteConfirmedRepairOptions` = `{}`
 
 ### Returns
 
@@ -213,12 +216,37 @@ The result of [checkDatabase](/developers/api/javascript/database/check-and-repa
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `metadata` | [`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata) \| `null` | The database metadata, or `null` when it cannot be read. |
-| `valid` | `boolean` | True when no issue has severity `error`. |
-| `record_count` | `number` | The number of records, deleted records included. |
-| `issues` | [`DatabaseCheckIssue`](/developers/api/javascript/database/check-and-repair#databasecheckissue)[] | The problems found: at most 1,000, then a final warning that counts the rest. |
+#### metadata
+
+```ts
+metadata: DatabaseMetadata | null;
+```
+
+The database metadata, or `null` when it cannot be read.
+
+#### valid
+
+```ts
+valid: boolean;
+```
+
+True when no issue has severity `error`.
+
+#### record\_count
+
+```ts
+record_count: number;
+```
+
+The number of records, deleted records included.
+
+#### issues
+
+```ts
+issues: DatabaseCheckIssue[];
+```
+
+The problems found: at most 1,000, then a final warning that counts the rest.
 
 ## DatabaseCheckIssue
 
@@ -226,12 +254,37 @@ One problem [checkDatabase](/developers/api/javascript/database/check-and-repair
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `severity` | `"error"` \| `"warning"` | `error` makes the database not valid. `warning` does not. |
-| `check` | `string` | The name of the check that found the problem. |
-| `message` | `string` | What is wrong, in words. |
-| `record_id?` | `string` | The record the problem concerns, when it concerns one record. |
+#### severity
+
+```ts
+severity: "error" | "warning";
+```
+
+`error` makes the database not valid. `warning` does not.
+
+#### check
+
+```ts
+check: string;
+```
+
+The name of the check that found the problem.
+
+#### message
+
+```ts
+message: string;
+```
+
+What is wrong, in words.
+
+#### record\_id?
+
+```ts
+record_id?: string;
+```
+
+The record the problem concerns, when it concerns one record.
 
 ## DatabaseStats
 
@@ -239,25 +292,141 @@ What a database holds, from [databaseStats](/developers/api/javascript/database/
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `athleticstandard_version` | `string` | The record format version of the database. |
-| `database_id` | `string` | The database ID. |
-| `database_revision` | `number` | The database revision, a number that rises by one with each change. |
-| `athlete` | `Record`\<`string`, `unknown`\> \| `null` | The athlete profile's data, or `null` when there is no profile. |
-| `current_records` | `object` | Counts of the records that are not deleted. |
-| `current_records.total` | `number` | The number of records that are not deleted. |
-| `current_records.by_type` | `Record`\<`string`, `number`\> | The number of those records of each record type. |
-| `sources` | [`SourceStats`](/developers/api/javascript/database/check-and-repair#sourcestats)[] | Each source, with how many measured records name it and when they happened. |
-| `baselines` | [`BaselineStats`](/developers/api/javascript/database/check-and-repair#baselinestats)[] | A 90-day baseline for each source and point-measurement quantity. |
-| `series` | [`SeriesCoverageStats`](/developers/api/javascript/database/check-and-repair#seriescoveragestats)[] | The coverage of each measurement-sample series, by source and quantity. |
-| `benchmarks` | `object` | Benchmark counts. |
-| `benchmarks.defined` | `number` | The number of benchmark definitions. |
-| `benchmarks.results` | `number` | The number of benchmark results. |
-| `predictions` | `object` | Prediction counts. |
-| `predictions.total` | `number` | The number of predictions. |
-| `predictions.graded` | `number` | The number of `prediction_grade` records. |
-| `predictions.by_author` | `object`[] | The number of predictions by each author, most first. |
+#### athleticstandard\_version
+
+```ts
+athleticstandard_version: string;
+```
+
+The record format version of the database.
+
+#### database\_id
+
+```ts
+database_id: string;
+```
+
+The database ID.
+
+#### database\_revision
+
+```ts
+database_revision: number;
+```
+
+The database revision, a number that rises by one with each change.
+
+#### athlete
+
+```ts
+athlete: Record<string, unknown> | null;
+```
+
+The athlete profile's data, or `null` when there is no profile.
+
+#### current\_records
+
+```ts
+current_records: object;
+```
+
+Counts of the records that are not deleted.
+
+##### total
+
+```ts
+total: number;
+```
+
+The number of records that are not deleted.
+
+##### by\_type
+
+```ts
+by_type: Record<string, number>;
+```
+
+The number of those records of each record type.
+
+#### sources
+
+```ts
+sources: SourceStats[];
+```
+
+Each source, with how many measured records name it and when they happened.
+
+#### baselines
+
+```ts
+baselines: BaselineStats[];
+```
+
+A 90-day baseline for each source and point-measurement quantity.
+
+#### series
+
+```ts
+series: SeriesCoverageStats[];
+```
+
+The coverage of each measurement-sample series, by source and quantity.
+
+#### benchmarks
+
+```ts
+benchmarks: object;
+```
+
+Benchmark counts.
+
+##### defined
+
+```ts
+defined: number;
+```
+
+The number of benchmark definitions.
+
+##### results
+
+```ts
+results: number;
+```
+
+The number of benchmark results.
+
+#### predictions
+
+```ts
+predictions: object;
+```
+
+Prediction counts.
+
+##### total
+
+```ts
+total: number;
+```
+
+The number of predictions.
+
+##### graded
+
+```ts
+graded: number;
+```
+
+The number of `prediction_grade` records.
+
+##### by\_author
+
+```ts
+by_author: object[];
+```
+
+The number of predictions by each author, most first.
 
 ## SourceStats
 
@@ -266,17 +435,77 @@ much of it there is.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_id` | `string` | The source record's ID. |
-| `source_type` | `string` | The kind of route the data came by. |
-| `data_writer` | `string` | The device, app, or service that wrote the data, such as `Apple Watch`. |
-| `data_route` | `string` | The path the data took into the record, such as `manual_entry`. |
-| `vendor` | `string` \| `null` | The company whose app, export, or service delivered the data, or `null`. |
-| `sensor_type` | `string` \| `null` | The sensor that measured the data, or `null`. |
-| `current_record_count` | `number` | The number of measured records, not deleted, that name this source. |
-| `first_recorded_at` | `string` \| `null` | The event time of the earliest of those records, or `null` when there are none. |
-| `last_recorded_at` | `string` \| `null` | The event time of the latest of those records, or `null` when there are none. |
+#### record\_id
+
+```ts
+record_id: string;
+```
+
+The source record's ID.
+
+#### source\_type
+
+```ts
+source_type: string;
+```
+
+The kind of route the data came by.
+
+#### data\_writer
+
+```ts
+data_writer: string;
+```
+
+The device, app, or service that wrote the data, such as `Apple Watch`.
+
+#### data\_route
+
+```ts
+data_route: string;
+```
+
+The path the data took into the record, such as `manual_entry`.
+
+#### vendor
+
+```ts
+vendor: string | null;
+```
+
+The company whose app, export, or service delivered the data, or `null`.
+
+#### sensor\_type
+
+```ts
+sensor_type: string | null;
+```
+
+The sensor that measured the data, or `null`.
+
+#### current\_record\_count
+
+```ts
+current_record_count: number;
+```
+
+The number of measured records, not deleted, that name this source.
+
+#### first\_recorded\_at
+
+```ts
+first_recorded_at: string | null;
+```
+
+The event time of the earliest of those records, or `null` when there are none.
+
+#### last\_recorded\_at
+
+```ts
+last_recorded_at: string | null;
+```
+
+The event time of the latest of those records, or `null` when there are none.
 
 ## BaselineStats
 
@@ -289,18 +518,85 @@ combined.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `source_id` | `string` | The record ID of the source. |
-| `quantity` | [`PointMeasurementType`](/developers/api/javascript/schema/profile-sources-measurements#pointmeasurementtype) | The point-measurement quantity, such as `hrv_rmssd`. |
-| `unit` | `string` | The standard unit of the values. |
-| `mean` | `number` | The mean of the values in the window, rounded to one decimal place. |
-| `standard_deviation` | `number` | The sample standard deviation of the values, rounded to one decimal place. |
-| `observation_count` | `number` | The number of values in the window. |
-| `from` | `string` | The time of the first value in the window. |
-| `to` | `string` | The time of the last value in the window. |
-| `window_days` | `90` | The length of the window in days. Always 90. |
-| `method` | `"sample_mean_and_standard_deviation"` | How the baseline is worked out. Always `sample_mean_and_standard_deviation`. |
+#### source\_id
+
+```ts
+source_id: string;
+```
+
+The record ID of the source.
+
+#### quantity
+
+```ts
+quantity: PointMeasurementType;
+```
+
+The point-measurement quantity, such as `hrv_rmssd`.
+
+#### unit
+
+```ts
+unit: string;
+```
+
+The standard unit of the values.
+
+#### mean
+
+```ts
+mean: number;
+```
+
+The mean of the values in the window, rounded to one decimal place.
+
+#### standard\_deviation
+
+```ts
+standard_deviation: number;
+```
+
+The sample standard deviation of the values, rounded to one decimal place.
+
+#### observation\_count
+
+```ts
+observation_count: number;
+```
+
+The number of values in the window.
+
+#### from
+
+```ts
+from: string;
+```
+
+The time of the first value in the window.
+
+#### to
+
+```ts
+to: string;
+```
+
+The time of the last value in the window.
+
+#### window\_days
+
+```ts
+window_days: 90;
+```
+
+The length of the window in days. Always 90.
+
+#### method
+
+```ts
+method: "sample_mean_and_standard_deviation";
+```
+
+How the baseline is worked out. Always `sample_mean_and_standard_deviation`.
 
 ## SeriesCoverageStats
 
@@ -308,14 +604,53 @@ The coverage of one measurement-sample series, in [DatabaseStats](/developers/ap
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `source_id` | `string` | The record ID of the source. |
-| `quantity` | `string` | The sample quantity, such as `heart_rate`. |
-| `unit` | `string` | The standard unit of the samples. |
-| `sample_count` | `number` | The number of samples that are not deleted. |
-| `from` | `string` | The time of the first sample. |
-| `to` | `string` | The time of the last sample. |
+#### source\_id
+
+```ts
+source_id: string;
+```
+
+The record ID of the source.
+
+#### quantity
+
+```ts
+quantity: string;
+```
+
+The sample quantity, such as `heart_rate`.
+
+#### unit
+
+```ts
+unit: string;
+```
+
+The standard unit of the samples.
+
+#### sample\_count
+
+```ts
+sample_count: number;
+```
+
+The number of samples that are not deleted.
+
+#### from
+
+```ts
+from: string;
+```
+
+The time of the first sample.
+
+#### to
+
+```ts
+to: string;
+```
+
+The time of the last sample.
 
 ## ProviderEncodingRepairResult
 
@@ -323,10 +658,21 @@ The result of [repairProviderEncoding](/developers/api/javascript/database/check
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `repaired_record_count` | `number` | The number of records whose rows were rebuilt. |
-| `database_revision` | `number` | The database revision after the repair. |
+#### repaired\_record\_count
+
+```ts
+repaired_record_count: number;
+```
+
+The number of records whose rows were rebuilt.
+
+#### database\_revision
+
+```ts
+database_revision: number;
+```
+
+The database revision after the repair.
 
 ## ConfirmedProviderRepairResult
 
@@ -334,9 +680,36 @@ The result of [executeConfirmedProviderEncodingRepair](/developers/api/javascrip
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `backup_path` | `string` | The path of the checked backup. It is empty text when nothing needed repair, so no backup was made. |
-| `repaired_record_count` | `number` | The number of records whose rows differed only in encoding, and were rebuilt. |
-| `revision_align_record_count` | `number` | The number of records whose rows disagreed in meaning, and were rebuilt from the current revision. |
-| `database_revision` | `number` | The database revision after the repair. |
+#### backup\_path
+
+```ts
+backup_path: string;
+```
+
+The path of the checked backup. It is empty text when nothing needed
+repair, so no backup was made.
+
+#### repaired\_record\_count
+
+```ts
+repaired_record_count: number;
+```
+
+The number of records whose rows differed only in encoding, and were rebuilt.
+
+#### revision\_align\_record\_count
+
+```ts
+revision_align_record_count: number;
+```
+
+The number of records whose rows disagreed in meaning, and were rebuilt
+from the current revision.
+
+#### database\_revision
+
+```ts
+database_revision: number;
+```
+
+The database revision after the repair.

@@ -19,16 +19,73 @@ What a host offers, from the `capabilities` method of [HostConnection](/develope
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `api_version` | `number` | The host API version, `1`. |
-| `athleticstandard_version` | `string` | The record format version the host writes, such as `3.2.0`. |
-| `storage` | `"directory"` \| `"libsql"` | How the host stores records: `directory` for SQLite files, or `libsql` for libSQL databases. |
-| `permissions` | [`HostPermission`](/developers/api/javascript/host/grants#hostpermission)[] | The seven permission names from format version 3.0.0, which the host still accepts. |
-| `operator_disclosure` | `string` | Who runs the host and its storage, in the operator's words. Show it to the person before they connect. |
-| `open_enrollment` | `boolean` | True when any signed-in person may create a record. When false, creating a record needs an invitation code from the host's operator. |
-| `categories?` | `string`[] | Every data category. Hosts from version 3.2.0 send it. |
-| `guardian_age?` | `number` | The age at which a guardian's control passes to the athlete. Hosts from version 3.2.0 send it. |
+#### api\_version
+
+```ts
+api_version: number;
+```
+
+The host API version, `1`.
+
+#### athleticstandard\_version
+
+```ts
+athleticstandard_version: string;
+```
+
+The record format version the host writes, such as `3.2.0`.
+
+#### storage
+
+```ts
+storage: "directory" | "libsql";
+```
+
+How the host stores records: `directory` for SQLite files, or `libsql` for
+libSQL databases.
+
+#### permissions
+
+```ts
+permissions: HostPermission[];
+```
+
+The seven permission names from format version 3.0.0, which the host still accepts.
+
+#### operator\_disclosure
+
+```ts
+operator_disclosure: string;
+```
+
+Who runs the host and its storage, in the operator's words. Show it
+to the person before they connect.
+
+#### open\_enrollment
+
+```ts
+open_enrollment: boolean;
+```
+
+True when any signed-in person may create a record. When false, creating a
+record needs an invitation code from the host's operator.
+
+#### categories?
+
+```ts
+categories?: string[];
+```
+
+Every data category. Hosts from version 3.2.0 send it.
+
+#### guardian\_age?
+
+```ts
+guardian_age?: number;
+```
+
+The age at which a guardian's control passes to the athlete. Hosts from
+version 3.2.0 send it.
 
 ## HostMe
 
@@ -36,12 +93,38 @@ Who the access token belongs to, from the `me` method of [HostConnection](/devel
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `principal_id` | `string` | The signed-in person's ID at the host. |
-| `client_id` | `string` | The app the token was issued to. Grants name this app. |
-| `coach_id` | `string` | The ID the host writes into this person's coach notes as the author. |
-| `athletes` | `string`[] | The athlete IDs of the records this person owns. Records this app was disconnected from are left out. |
+#### principal\_id
+
+```ts
+principal_id: string;
+```
+
+The signed-in person's ID at the host.
+
+#### client\_id
+
+```ts
+client_id: string;
+```
+
+The app the token was issued to. Grants name this app.
+
+#### coach\_id
+
+```ts
+coach_id: string;
+```
+
+The ID the host writes into this person's coach notes as the author.
+
+#### athletes
+
+```ts
+athletes: string[];
+```
+
+The athlete IDs of the records this person owns. Records this app was
+disconnected from are left out.
 
 ## HostAthlete
 
@@ -49,11 +132,31 @@ One record the signed-in person owns.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `athlete_id` | `string` | The record's athlete ID: `ath_` and 32 lowercase hexadecimal digits. |
-| `display_name` | `string` \| `null` | The name shown for the record, or `null` when it has none. |
-| `state` | `string` | `active`; `frozen` while the record moves to another host; or `staged` while it arrives from another host. A frozen or staged record takes no writes. |
+#### athlete\_id
+
+```ts
+athlete_id: string;
+```
+
+The record's athlete ID: `ath_` and 32 lowercase hexadecimal digits.
+
+#### display\_name
+
+```ts
+display_name: string | null;
+```
+
+The name shown for the record, or `null` when it has none.
+
+#### state
+
+```ts
+state: string;
+```
+
+`active`; `frozen` while the record moves to another host; or `staged`
+while it arrives from another host. A frozen or staged record takes no
+writes.
 
 ## HostAthleteSummary
 
@@ -61,14 +164,55 @@ One record's state and the caller's role in it.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `athlete_id` | `string` | The record's athlete ID. |
-| `role` | `"owner"` \| `"app"` \| `"coach"` \| `"service"` \| `"guardian"` | The caller's role. `owner` is the athlete through a main app. `app` is the athlete through another app. |
-| `state` | `string` | `active`, `frozen` while the record moves away, or `staged` while it arrives. |
-| `operator_disclosure` | `string` | Who runs the host and its storage, in the operator's words. |
-| `database_revision?` | `number` | The record's current database revision. Only the owner through a main app gets it. |
-| `access_review_due_at?` | `string` | When the yearly access review is due, as a UTC time. Only the owner through a main app gets it. |
+#### athlete\_id
+
+```ts
+athlete_id: string;
+```
+
+The record's athlete ID.
+
+#### role
+
+```ts
+role: "owner" | "app" | "coach" | "service" | "guardian";
+```
+
+The caller's role. `owner` is the athlete through a main app. `app` is the
+athlete through another app.
+
+#### state
+
+```ts
+state: string;
+```
+
+`active`, `frozen` while the record moves away, or `staged` while it arrives.
+
+#### operator\_disclosure
+
+```ts
+operator_disclosure: string;
+```
+
+Who runs the host and its storage, in the operator's words.
+
+#### database\_revision?
+
+```ts
+database_revision?: number;
+```
+
+The record's current database revision. Only the owner through a main app gets it.
+
+#### access\_review\_due\_at?
+
+```ts
+access_review_due_at?: string;
+```
+
+When the yearly access review is due, as a UTC time. Only the owner
+through a main app gets it.
 
 ## HostCreatedAthlete
 
@@ -76,11 +220,29 @@ A record that the `createAthlete` method of [HostConnection](/developers/api/jav
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `athlete_id` | `string` | The new record's athlete ID. |
-| `database_revision` | `number` | The new record's database revision. |
-| `operator_disclosure` | `string` | Who runs the host and its storage, in the operator's words. |
+#### athlete\_id
+
+```ts
+athlete_id: string;
+```
+
+The new record's athlete ID.
+
+#### database\_revision
+
+```ts
+database_revision: number;
+```
+
+The new record's database revision.
+
+#### operator\_disclosure
+
+```ts
+operator_disclosure: string;
+```
+
+Who runs the host and its storage, in the operator's words.
 
 ## HostExport
 
@@ -88,10 +250,22 @@ A package downloaded from the host.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `bytes` | `Uint8Array` | The package as a zip. |
-| `manifestDigest` | `string` | The SHA-256 digest of the package's manifest file, `export-manifest.json`, in hexadecimal. The host sends it in the `x-manifest-digest` header. |
+#### bytes
+
+```ts
+bytes: Uint8Array;
+```
+
+The package as a zip.
+
+#### manifestDigest
+
+```ts
+manifestDigest: string;
+```
+
+The SHA-256 digest of the package's manifest file, `export-manifest.json`,
+in hexadecimal. The host sends it in the `x-manifest-digest` header.
 
 ## HostChange
 
@@ -99,12 +273,37 @@ One entry in a record's change log.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `database_revision` | `number` | The database revision this change made. |
-| `record_id` | `string` | The ID of the record that changed. |
-| `record_revision` | `number` \| `null` | The record's revision after the change. An erasure has `0`. |
-| `kind` | `string` | `revision`, `deletion`, or `erasure`. |
+#### database\_revision
+
+```ts
+database_revision: number;
+```
+
+The database revision this change made.
+
+#### record\_id
+
+```ts
+record_id: string;
+```
+
+The ID of the record that changed.
+
+#### record\_revision
+
+```ts
+record_revision: number | null;
+```
+
+The record's revision after the change. An erasure has `0`.
+
+#### kind
+
+```ts
+kind: string;
+```
+
+`revision`, `deletion`, or `erasure`.
 
 ## HostChanges
 
@@ -112,12 +311,38 @@ The record changes after a database revision, in order.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `from` | `number` | The database revision the list starts after: the `since` you sent. |
-| `to` | `number` | The latest database revision in the list. Send it as the next `since`. |
-| `complete` | `boolean` | False when the log no longer reaches back to `from`. Download the complete package with `exportPackage` instead. |
-| `changes` | [`HostChange`](/developers/api/javascript/host/athletes-and-records#hostchange)[] | Each change, oldest first. |
+#### from
+
+```ts
+from: number;
+```
+
+The database revision the list starts after: the `since` you sent.
+
+#### to
+
+```ts
+to: number;
+```
+
+The latest database revision in the list. Send it as the next `since`.
+
+#### complete
+
+```ts
+complete: boolean;
+```
+
+False when the log no longer reaches back to `from`. Download the complete
+package with `exportPackage` instead.
+
+#### changes
+
+```ts
+changes: HostChange[];
+```
+
+Each change, oldest first.
 
 ## HostMergeResult
 
@@ -125,14 +350,54 @@ What a merge did, from the `mergeChanges` method of [HostConnection](/developers
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `from_revision` | `number` | The database revision before the merge. When it is the revision your copy last received, nothing else changed on the host in between. |
-| `database_revision` | `number` | The database revision after the merge. Use it as the next `since`. |
-| `added` | `number` | How many records the merge added. |
-| `changed` | `number` | How many records got new revisions. |
-| `deleted` | `string`[] | The IDs of the records the merge deleted. |
-| `erased` | `string`[] | The IDs of the records the merge erased. |
+#### from\_revision
+
+```ts
+from_revision: number;
+```
+
+The database revision before the merge. When it is the revision your copy
+last received, nothing else changed on the host in between.
+
+#### database\_revision
+
+```ts
+database_revision: number;
+```
+
+The database revision after the merge. Use it as the next `since`.
+
+#### added
+
+```ts
+added: number;
+```
+
+How many records the merge added.
+
+#### changed
+
+```ts
+changed: number;
+```
+
+How many records got new revisions.
+
+#### deleted
+
+```ts
+deleted: string[];
+```
+
+The IDs of the records the merge deleted.
+
+#### erased
+
+```ts
+erased: string[];
+```
+
+The IDs of the records the merge erased.
 
 ## HostNewRecord
 
@@ -140,12 +405,38 @@ A record for the `createRecord` method of [HostConnection](/developers/api/javas
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_type` | [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet) | The record type, such as `workout_session`. |
-| `data` | `Record`\<`string`, `unknown`\> | The record's data, in the shape the package schema gives for `record_type`. |
-| `record_id?` | `string` | The ID for the new record. Leave it out and the host makes one. |
-| `attachments?` | `string`[] | The `upload_id` values from earlier `upload` calls. The host stores each file as an attachment record linked to this record. |
+#### record\_type
+
+```ts
+record_type: RecordTypeT;
+```
+
+The record type, such as `workout_session`.
+
+#### data
+
+```ts
+data: Record<string, unknown>;
+```
+
+The record's data, in the shape the package schema gives for `record_type`.
+
+#### record\_id?
+
+```ts
+record_id?: string;
+```
+
+The ID for the new record. Leave it out and the host makes one.
+
+#### attachments?
+
+```ts
+attachments?: string[];
+```
+
+The `upload_id` values from earlier `upload` calls. The host stores each
+file as an attachment record linked to this record.
 
 ## HostUpload
 
@@ -153,12 +444,37 @@ A file the host holds until a new record names it.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `upload_id` | `string` | Name this in the `attachments` of `createRecord` within one hour. |
-| `byte_count` | `number` | The file's size in bytes. |
-| `sha256` | `string` | The file's SHA-256 digest as 64 lowercase hexadecimal digits. |
-| `media_type` | `string` | The file type the host read from the file's bytes, such as `application/pdf`. |
+#### upload\_id
+
+```ts
+upload_id: string;
+```
+
+Name this in the `attachments` of `createRecord` within one hour.
+
+#### byte\_count
+
+```ts
+byte_count: number;
+```
+
+The file's size in bytes.
+
+#### sha256
+
+```ts
+sha256: string;
+```
+
+The file's SHA-256 digest as 64 lowercase hexadecimal digits.
+
+#### media\_type
+
+```ts
+media_type: string;
+```
+
+The file type the host read from the file's bytes, such as `application/pdf`.
 
 ## HostAttachment
 
@@ -166,10 +482,21 @@ An attachment's file, downloaded from the host.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `bytes` | `Uint8Array` | The file's bytes. |
-| `mediaType` | `string` \| `null` | The file's media type from the host's reply, or `null` when the reply gave none. |
+#### bytes
+
+```ts
+bytes: Uint8Array;
+```
+
+The file's bytes.
+
+#### mediaType
+
+```ts
+mediaType: string | null;
+```
+
+The file's media type from the host's reply, or `null` when the reply gave none.
 
 ## HostStagedRecord
 
@@ -177,12 +504,39 @@ One record of a staged write.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_type` | [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet) | The record type, such as `device_recording`. |
-| `data` | `Record`\<`string`, `unknown`\> | The record's data. A device recording gives `reading_count` `0` and an empty `blocks` list, because its readings follow in pieces. |
-| `record_id?` | `string` | The ID for the new record. Leave it out and the host makes one. |
-| `piece_count?` | `number` | How many pieces of readings follow. A device recording needs it, and no other record may have it. |
+#### record\_type
+
+```ts
+record_type: RecordTypeT;
+```
+
+The record type, such as `device_recording`.
+
+#### data
+
+```ts
+data: Record<string, unknown>;
+```
+
+The record's data. A device recording gives `reading_count` `0` and an
+empty `blocks` list, because its readings follow in pieces.
+
+#### record\_id?
+
+```ts
+record_id?: string;
+```
+
+The ID for the new record. Leave it out and the host makes one.
+
+#### piece\_count?
+
+```ts
+piece_count?: number;
+```
+
+How many pieces of readings follow. A device recording needs it, and no
+other record may have it.
 
 ## HostStagedWrite
 
@@ -190,12 +544,49 @@ A staged write and the pieces it has received. Nothing in it is in the record un
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `write_id` | `string` | The staged write's ID. |
-| `record_count` | `number` | How many records the staged write holds. |
-| `pieces` | `object`[] | Each piece received so far, by the recording's position in `records` and the piece number. |
-| `expires_at` | `string` | When the host removes the staged write if it is not committed, as a UTC time. |
+#### write\_id
+
+```ts
+write_id: string;
+```
+
+The staged write's ID.
+
+#### record\_count
+
+```ts
+record_count: number;
+```
+
+How many records the staged write holds.
+
+#### pieces
+
+```ts
+pieces: object[];
+```
+
+Each piece received so far, by the recording's position in `records` and the piece number.
+
+##### record\_index
+
+```ts
+record_index: number;
+```
+
+##### piece
+
+```ts
+piece: number;
+```
+
+#### expires\_at
+
+```ts
+expires_at: string;
+```
+
+When the host removes the staged write if it is not committed, as a UTC time.
 
 ## HostReadingsPiece
 
@@ -204,8 +595,26 @@ keep rising from one piece to the next.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `offsets_ms` | `number`[] | Each reading's time, in milliseconds from the recording's `start_at`. |
-| `values` | (`number` \| \[`number`, `number`\])[] | Each reading's value. A position is `[latitude, longitude]`. |
-| `durations_ms?` | `number`[] | Each reading's duration in milliseconds. Leave it out when no reading has a duration. |
+#### offsets\_ms
+
+```ts
+offsets_ms: number[];
+```
+
+Each reading's time, in milliseconds from the recording's `start_at`.
+
+#### values
+
+```ts
+values: (number | [number, number])[];
+```
+
+Each reading's value. A position is `[latitude, longitude]`.
+
+#### durations\_ms?
+
+```ts
+durations_ms?: number[];
+```
+
+Each reading's duration in milliseconds. Leave it out when no reading has a duration.

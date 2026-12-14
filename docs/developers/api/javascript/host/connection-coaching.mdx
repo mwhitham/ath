@@ -21,9 +21,9 @@ The owner through any app, a coach, or a service may call it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
+### athleteId
+
+`string`
 
 ### Returns
 
@@ -42,9 +42,9 @@ The owner through any app, a coach, or a service may call it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
+### athleteId
+
+`string`
 
 ### Returns
 
@@ -74,14 +74,27 @@ connection as the host stored it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `provider` | `string` |
-| `status` | \{ `state`: `"working"` \| `"needs_reconnecting"` \| `"failing"`; `reason?`: `string`; \} |
-| `status.state` | `"working"` \| `"needs_reconnecting"` \| `"failing"` |
-| `status.reason?` | `string` |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### provider
+
+`string`
+
+### status
+
+### state
+
+`"working"` \| `"needs_reconnecting"` \| `"failing"`
+
+### reason?
+
+`string`
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -125,13 +138,23 @@ into the access log.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `options?` | \{ `record_type?`: [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet); `limit?`: `number`; `after?`: `string`; \} |
-| `options.record_type?` | [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet) |
-| `options.limit?` | `number` |
-| `options.after?` | `string` |
+### athleteId
+
+`string`
+
+### options?
+
+### record_type?
+
+[`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet)
+
+### limit?
+
+`number`
+
+### after?
+
+`string`
 
 ### Returns
 
@@ -151,10 +174,13 @@ service may call it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `recordId` | `string` |
+### athleteId
+
+`string`
+
+### recordId
+
+`string`
 
 ### Returns
 
@@ -173,10 +199,13 @@ The owner through any app, a coach, or a service may call it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `recordingId` | `string` |
+### athleteId
+
+`string`
+
+### recordingId
+
+`string`
 
 ### Returns
 
@@ -202,15 +231,34 @@ A write outside the caller's categories or operations gets
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `athleteId` | `string` | - |
-| `record` | \{ `record_type`: [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet); `data`: `Record`\<`string`, `unknown`\>; `record_id?`: `string`; `tool_version?`: `string`; \} | `tool_version` is the version of the service's program, such as `1.2.0`. Only a service gives it. |
-| `record.record_type` | [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet) | - |
-| `record.data` | `Record`\<`string`, `unknown`\> | - |
-| `record.record_id?` | `string` | - |
-| `record.tool_version?` | `string` | - |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+### athleteId
+
+`string`
+
+### record
+
+`tool_version` is the version of the service's program, such
+as `1.2.0`. Only a service gives it.
+
+### record_type
+
+[`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet)
+
+### data
+
+`Record`\<`string`, `unknown`\>
+
+### record_id?
+
+`string`
+
+### tool_version?
+
+`string`
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -235,15 +283,31 @@ changes only what it added, and must give `tool_version`. When
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `recordId` | `string` |
-| `change` | \{ `expected_revision`: `number`; `data`: `Record`\<`string`, `unknown`\>; `tool_version?`: `string`; \} |
-| `change.expected_revision` | `number` |
-| `change.data` | `Record`\<`string`, `unknown`\> |
-| `change.tool_version?` | `string` |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### recordId
+
+`string`
+
+### change
+
+### expected_revision
+
+`number`
+
+### data
+
+`Record`\<`string`, `unknown`\>
+
+### tool_version?
+
+`string`
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -268,13 +332,23 @@ instead of deleting it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `recordId` | `string` |
-| `withdrawal` | \{ `expected_revision`: `number`; \} |
-| `withdrawal.expected_revision` | `number` |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### recordId
+
+`string`
+
+### withdrawal
+
+### expected_revision
+
+`number`
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -299,14 +373,27 @@ uses `withdrawSharedRecord` instead.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `recordId` | `string` |
-| `deletion` | \{ `expected_revision`: `number`; `tool_version?`: `string`; \} |
-| `deletion.expected_revision` | `number` |
-| `deletion.tool_version?` | `string` |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### recordId
+
+`string`
+
+### deletion
+
+### expected_revision
+
+`number`
+
+### tool_version?
+
+`string`
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -326,12 +413,19 @@ page. A coach whose grant covers `read_workout_summaries` may call it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `options?` | \{ `limit?`: `number`; `after?`: `string`; \} |
-| `options.limit?` | `number` |
-| `options.after?` | `string` |
+### athleteId
+
+`string`
+
+### options?
+
+### limit?
+
+`number`
+
+### after?
+
+`string`
 
 ### Returns
 
@@ -351,10 +445,13 @@ every part the coach may not see.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `workoutId` | `string` |
+### athleteId
+
+`string`
+
+### workoutId
+
+`string`
 
 ### Returns
 
@@ -373,10 +470,13 @@ the coach may not see gets `permission_denied`.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `recordingId` | `string` |
+### athleteId
+
+`string`
+
+### recordingId
+
+`string`
 
 ### Returns
 
@@ -398,9 +498,9 @@ record requires can be missing.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
+### athleteId
+
+`string`
 
 ### Returns
 
@@ -425,9 +525,9 @@ out every part the coach may not see.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
+### athleteId
+
+`string`
 
 ### Returns
 
@@ -454,11 +554,17 @@ may see. Otherwise the host answers `refused`. A coach whose grant covers
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `note` | [`HostNoteRequest`](/developers/api/javascript/host/shared-data#hostnoterequest) |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### note
+
+[`HostNoteRequest`](/developers/api/javascript/host/shared-data#hostnoterequest)
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -482,11 +588,17 @@ whose grant covers `add_programming` may call it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `program` | [`HostProgramRequest`](/developers/api/javascript/host/shared-data#hostprogramrequest) |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### program
+
+[`HostProgramRequest`](/developers/api/javascript/host/shared-data#hostprogramrequest)
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -511,11 +623,17 @@ it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `programming` | [`HostProgrammingRequest`](/developers/api/javascript/host/shared-data#hostprogrammingrequest) |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### programming
+
+[`HostProgrammingRequest`](/developers/api/javascript/host/shared-data#hostprogrammingrequest)
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 

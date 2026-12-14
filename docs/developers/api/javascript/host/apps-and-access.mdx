@@ -19,19 +19,93 @@ An app the athlete has used with one record.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `client_id` | `string` | The app's client ID at the host's sign-in. |
-| `state` | `"connected"` \| `"disconnected"` | Whether the app may still use the record. |
-| `connected_at` | `string` | When the app connected to the record, as a UTC time. |
-| `last_used_at` | `string` | When the app last used the record. The host updates it at most once an hour. |
-| `disconnected_at` | `string` \| `null` | When the athlete disconnected the app, or `null`. |
-| `this_app` | `boolean` | True for the app the request came from. |
-| `main?` | `boolean` | True for a main app, which has the whole record. |
-| `access?` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] | What the athlete approved for an app that is not a main app. |
-| `requested?` | [`HostCategoryPermission`](/developers/api/javascript/host/grants#hostcategorypermission)[] | What the app asked for with `requestAppAccess`. |
-| `requested_at?` | `string` | When the app asked, as a UTC time. |
-| `approved_at?` | `string` | When the athlete approved, as a UTC time. |
+#### client\_id
+
+```ts
+client_id: string;
+```
+
+The app's client ID at the host's sign-in.
+
+#### state
+
+```ts
+state: "connected" | "disconnected";
+```
+
+Whether the app may still use the record.
+
+#### connected\_at
+
+```ts
+connected_at: string;
+```
+
+When the app connected to the record, as a UTC time.
+
+#### last\_used\_at
+
+```ts
+last_used_at: string;
+```
+
+When the app last used the record. The host updates it at most once an hour.
+
+#### disconnected\_at
+
+```ts
+disconnected_at: string | null;
+```
+
+When the athlete disconnected the app, or `null`.
+
+#### this\_app
+
+```ts
+this_app: boolean;
+```
+
+True for the app the request came from.
+
+#### main?
+
+```ts
+main?: boolean;
+```
+
+True for a main app, which has the whole record.
+
+#### access?
+
+```ts
+access?: HostCategoryPermission[];
+```
+
+What the athlete approved for an app that is not a main app.
+
+#### requested?
+
+```ts
+requested?: HostCategoryPermission[];
+```
+
+What the app asked for with `requestAppAccess`.
+
+#### requested\_at?
+
+```ts
+requested_at?: string;
+```
+
+When the app asked, as a UTC time.
+
+#### approved\_at?
+
+```ts
+approved_at?: string;
+```
+
+When the athlete approved, as a UTC time.
 
 ## HostAccessReview
 
@@ -39,12 +113,37 @@ The yearly access review: who can see what, and when the review is due.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `due_at` | `string` | When the review is due, as a UTC time. |
-| `reviewed_at` | `string` \| `null` | When the athlete last completed the review, or `null`. |
-| `grants` | [`HostGrant`](/developers/api/javascript/host/grants#hostgrant)[] | The active grants for coaches and services. |
-| `apps` | [`HostApp`](/developers/api/javascript/host/apps-and-access#hostapp)[] | The connected apps. |
+#### due\_at
+
+```ts
+due_at: string;
+```
+
+When the review is due, as a UTC time.
+
+#### reviewed\_at
+
+```ts
+reviewed_at: string | null;
+```
+
+When the athlete last completed the review, or `null`.
+
+#### grants
+
+```ts
+grants: HostGrant[];
+```
+
+The active grants for coaches and services.
+
+#### apps
+
+```ts
+apps: HostApp[];
+```
+
+The connected apps.
 
 ## HostAccessLog
 
@@ -53,9 +152,55 @@ The host keeps only counts, never what was read.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `entries` | `object`[] | One entry for each recipient, app, category, and day, newest day first. |
+#### entries
+
+```ts
+entries: object[];
+```
+
+One entry for each recipient, app, category, and day, newest day first.
+
+##### recipient\_kind
+
+```ts
+recipient_kind: string;
+```
+
+##### recipient\_id
+
+```ts
+recipient_id: string;
+```
+
+##### client\_id
+
+```ts
+client_id: string;
+```
+
+##### category
+
+```ts
+category: string;
+```
+
+##### day
+
+```ts
+day: string;
+```
+
+##### reads
+
+```ts
+reads: number;
+```
+
+##### last\_read\_at
+
+```ts
+last_read_at: string;
+```
 
 ## HostNotice
 
@@ -63,15 +208,61 @@ Something the owner is told about the record.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `notice_id` | `string` | The notice's ID. |
-| `kind` | `string` | `coach_changed`, `coach_withdrew`, or `guardian_control_passed`. |
-| `actor` | `string` | Who acted: the coach's name, or `host`. |
-| `record_id` | `string` \| `null` | The record the notice is about, or `null`. |
-| `revision` | `number` \| `null` | The record's revision the notice is about, or `null`. |
-| `detail` | `string` | The notice in words, ready to show to the athlete. |
-| `created_at` | `string` | When the host made the notice, as a UTC time. |
+#### notice\_id
+
+```ts
+notice_id: string;
+```
+
+The notice's ID.
+
+#### kind
+
+```ts
+kind: string;
+```
+
+`coach_changed`, `coach_withdrew`, or `guardian_control_passed`.
+
+#### actor
+
+```ts
+actor: string;
+```
+
+Who acted: the coach's name, or `host`.
+
+#### record\_id
+
+```ts
+record_id: string | null;
+```
+
+The record the notice is about, or `null`.
+
+#### revision
+
+```ts
+revision: number | null;
+```
+
+The record's revision the notice is about, or `null`.
+
+#### detail
+
+```ts
+detail: string;
+```
+
+The notice in words, ready to show to the athlete.
+
+#### created\_at
+
+```ts
+created_at: string;
+```
+
+When the host made the notice, as a UTC time.
 
 ## HostGuardian
 
@@ -79,10 +270,42 @@ A guardian of a record.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `athlete_id` | `string` | The athlete ID of the record. |
-| `guardian_principal_id` | `string` | The guardian's ID at the host. |
-| `control_passes_on` | `string` | The day control passes to the athlete, as `YYYY-MM-DD`. |
-| `created_at` | `string` | When the guardian accepted, as a UTC time. |
-| `ended_at` | `string` \| `null` | When the guardian's control ended, or `null` while it lasts. |
+#### athlete\_id
+
+```ts
+athlete_id: string;
+```
+
+The athlete ID of the record.
+
+#### guardian\_principal\_id
+
+```ts
+guardian_principal_id: string;
+```
+
+The guardian's ID at the host.
+
+#### control\_passes\_on
+
+```ts
+control_passes_on: string;
+```
+
+The day control passes to the athlete, as `YYYY-MM-DD`.
+
+#### created\_at
+
+```ts
+created_at: string;
+```
+
+When the guardian accepted, as a UTC time.
+
+#### ended\_at
+
+```ts
+ended_at: string | null;
+```
+
+When the guardian's control ended, or `null` while it lasts.

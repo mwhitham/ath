@@ -28,9 +28,12 @@ the runtime must provide it.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `module?` | `Uint8Array` | The WebAssembly module's bytes. Leave it out to use the shipped file. |
+#### module?
+
+`Uint8Array`
+
+The WebAssembly module's bytes. Leave it out to use the
+shipped file.
 
 ### Returns
 
@@ -66,10 +69,13 @@ text the shape would store, or `null` when the JSON is not valid. The
 
 ##### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `request` | \{ \[`input`: `string`\]: `unknown`; `op`: `string`; \} | `op` names the operation. The other fields are its inputs. |
-| `request.op` | `string` | - |
+##### request
+
+`op` names the operation. The other fields are its inputs.
+
+##### op
+
+`string`
 
 ##### Returns
 

@@ -93,12 +93,22 @@ record.
 
 #### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `request?` | \{ `display_name?`: `string`; `invitation?`: `string`; \} | The name shown for the record, and the invitation code. Both are optional. |
-| `request.display_name?` | `string` | - |
-| `request.invitation?` | `string` | - |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+#### request?
+
+The name shown for the record, and the invitation code.
+Both are optional.
+
+#### display_name?
+
+`string`
+
+#### invitation?
+
+`string`
+
+#### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 #### Returns
 
@@ -137,9 +147,9 @@ through a main app also gets `database_revision` and
 
 #### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
+#### athleteId
+
+`string`
 
 #### Returns
 
@@ -165,11 +175,19 @@ The owner calls it through a main app. A record that is not empty gets
 
 #### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `athleteId` | `string` | - |
-| `zip` | `Uint8Array` | The files `ath export` writes, zipped with the files at the root. |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+#### athleteId
+
+`string`
+
+#### zip
+
+`Uint8Array`
+
+The files `ath export` writes, zipped with the files at the root.
+
+#### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 #### Returns
 
@@ -190,9 +208,9 @@ The owner calls it through a main app. The result also carries
 
 #### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
+#### athleteId
+
+`string`
 
 #### Returns
 
@@ -213,10 +231,13 @@ no longer reaches gets `stale`. Download the complete package instead.
 
 #### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `since` | `number` |
+#### athleteId
+
+`string`
+
+#### since
+
+`number`
 
 #### Returns
 
@@ -238,10 +259,13 @@ the same package again changes nothing, so this method sends no
 
 #### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `zip` | `Uint8Array` |
+#### athleteId
+
+`string`
+
+#### zip
+
+`Uint8Array`
 
 #### Returns
 
@@ -261,10 +285,13 @@ it through a main app. A `since` beyond the current revision gets `stale`.
 
 #### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `since` | `number` |
+#### athleteId
+
+`string`
+
+#### since
+
+`number`
 
 #### Returns
 
@@ -289,11 +316,17 @@ within 24 hours. The owner calls it through a main app.
 
 #### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `records` | [`HostStagedRecord`](/developers/api/javascript/host/athletes-and-records#hoststagedrecord)[] |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+#### athleteId
+
+`string`
+
+#### records
+
+[`HostStagedRecord`](/developers/api/javascript/host/athletes-and-records#hoststagedrecord)[]
+
+#### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 #### Returns
 
@@ -312,10 +345,13 @@ owner calls it through a main app.
 
 #### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `writeId` | `string` |
+#### athleteId
+
+`string`
+
+#### writeId
+
+`string`
 
 #### Returns
 
@@ -342,13 +378,31 @@ Sending the same piece again changes nothing, so this method sends no
 
 #### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `athleteId` | `string` | - |
-| `writeId` | `string` | - |
-| `recordIndex` | `number` | The recording's position in the staged write's `records`, counted from 0. |
-| `piece` | `number` | The piece number, from 0 to the recording's `piece_count` minus 1. Pieces join in number order. |
-| `readings` | [`HostReadingsPiece`](/developers/api/javascript/host/athletes-and-records#hostreadingspiece) | - |
+#### athleteId
+
+`string`
+
+#### writeId
+
+`string`
+
+#### recordIndex
+
+`number`
+
+The recording's position in the staged write's
+`records`, counted from 0.
+
+#### piece
+
+`number`
+
+The piece number, from 0 to the recording's `piece_count`
+minus 1. Pieces join in number order.
+
+#### readings
+
+[`HostReadingsPiece`](/developers/api/javascript/host/athletes-and-records#hostreadingspiece)
 
 #### Returns
 
@@ -373,11 +427,17 @@ gone. The owner calls it through a main app.
 
 #### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `writeId` | `string` |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+#### athleteId
+
+`string`
+
+#### writeId
+
+`string`
+
+#### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 #### Returns
 

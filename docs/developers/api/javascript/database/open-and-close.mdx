@@ -28,12 +28,27 @@ recent changes in a side file.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `target` | `string` | A file path or a `file:` URL. A remote URL, such as `libsql://...`, is refused, because this package opens local files only. |
-| `options?` | \{ `databaseId?`: `string`; `createdAt?`: `string`; \} | `databaseId` is the database ID to store, a lowercase UUIDv7. A new one is made by default. `createdAt` is the creation time to store, a UTC instant such as `2026-01-02T03:04:05.678Z`. It is now by default. |
-| `options.databaseId?` | `string` | - |
-| `options.createdAt?` | `string` | - |
+#### target
+
+`string`
+
+A file path or a `file:` URL. A remote URL, such as
+`libsql://...`, is refused, because this package opens local files only.
+
+#### options?
+
+`databaseId` is the database ID to store, a lowercase
+UUIDv7. A new one is made by default. `createdAt` is the creation time to
+store, a UTC instant such as `2026-01-02T03:04:05.678Z`. It is now by
+default.
+
+##### databaseId?
+
+`string`
+
+##### createdAt?
+
+`string`
 
 ### Returns
 
@@ -64,10 +79,16 @@ path.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `target` | `string` | A file path or a `file:` URL. A remote URL, such as `libsql://...`, is refused, because this package opens local files only. |
-| `options?` | [`OpenDatabaseOptions`](/developers/api/javascript/database/open-and-close#opendatabaseoptions) | - |
+#### target
+
+`string`
+
+A file path or a `file:` URL. A remote URL, such as
+`libsql://...`, is refused, because this package opens local files only.
+
+#### options?
+
+[`OpenDatabaseOptions`](/developers/api/javascript/database/open-and-close#opendatabaseoptions) = `{}`
 
 ### Returns
 
@@ -96,10 +117,15 @@ this handle without opening the file again.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `target` | `string` | A file path or a `file:` URL. A remote URL is refused. |
-| `options?` | `Pick`\<[`OpenDatabaseOptions`](/developers/api/javascript/database/open-and-close#opendatabaseoptions), `"onSecurityWarning"`\> | - |
+#### target
+
+`string`
+
+A file path or a `file:` URL. A remote URL is refused.
+
+#### options?
+
+`Pick`\<[`OpenDatabaseOptions`](/developers/api/javascript/database/open-and-close#opendatabaseoptions), `"onSecurityWarning"`\> = `{}`
 
 ### Returns
 
@@ -125,9 +151,9 @@ Handles marked with [markSkipWalCheckpointOnRelease](/developers/api/javascript/
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -149,9 +175,9 @@ already skip that step.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -170,9 +196,9 @@ This function only reads.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -193,9 +219,9 @@ folder's real location, without symbolic links. On macOS, for example,
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `prefix` | `string` |
+#### prefix
+
+`string`
 
 ### Returns
 
@@ -214,9 +240,9 @@ A missing folder is not an error. The removal tries again up to five times,
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `path` | `string` |
+#### path
+
+`string`
 
 ### Returns
 
@@ -233,11 +259,29 @@ they did not make.
 
 ### Properties
 
-| Property | Modifier | Type | Description |
-| ------ | ------ | ------ | ------ |
-| `url` | `readonly` | `string` | The database file as a `file:` URL. |
-| `isLocal` | `readonly` | `boolean` | True when the handle names a local file. Handles this module makes are always local. |
-| `localPath?` | `readonly` | `string` | The absolute path of the database file. |
+#### url
+
+```ts
+readonly url: string;
+```
+
+The database file as a `file:` URL.
+
+#### isLocal
+
+```ts
+readonly isLocal: boolean;
+```
+
+True when the handle names a local file. Handles this module makes are always local.
+
+#### localPath?
+
+```ts
+readonly localPath?: string;
+```
+
+The absolute path of the database file.
 
 ### Methods
 
@@ -262,11 +306,43 @@ The options for [openDatabase](/developers/api/javascript/database/open-and-clos
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `onSecurityWarning?` | (`message`) =\> `void` | Called once for each security warning, such as a database file or folder that other local users can read. Defaults to `console.warn`. |
-| `allowOutdatedSchema?` | `boolean` | Open a database that still needs a SQL schema migration. When this is not true, the open throws [MigrationRequiredError](/developers/api/javascript/database/open-and-close#migrationrequirederror) instead. Later calls on the handle also accept the older schema. |
-| `deferWal?` | `boolean` | Leave the file's journal mode as it is, instead of switching it to write-ahead log (WAL) mode. Use it before a migration preview or a backup. |
+#### onSecurityWarning?
+
+```ts
+onSecurityWarning?: (message) => void;
+```
+
+Called once for each security warning, such as a database file or folder
+that other local users can read. Defaults to `console.warn`.
+
+##### Parameters
+
+##### message
+
+`string`
+
+##### Returns
+
+`void`
+
+#### allowOutdatedSchema?
+
+```ts
+allowOutdatedSchema?: boolean;
+```
+
+Open a database that still needs a SQL schema migration. When this is not
+true, the open throws [MigrationRequiredError](/developers/api/javascript/database/open-and-close#migrationrequirederror) instead. Later calls on
+the handle also accept the older schema.
+
+#### deferWal?
+
+```ts
+deferWal?: boolean;
+```
+
+Leave the file's journal mode as it is, instead of switching it to
+write-ahead log (WAL) mode. Use it before a migration preview or a backup.
 
 ## DatabaseMetadata
 
@@ -274,13 +350,45 @@ The metadata stored inside every database file.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `application_marker` | *typeof* `NATIVE_CONSTANTS.SQLITE_APPLICATION_MARKER` | Always `ATH1`. It marks the file as an Athletic Standard database. |
-| `sql_schema_version` | `number` | The SQL schema version of the file. Compare it with [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version). |
-| `athleticstandard_version` | `string` | The record format version that the file's SQL schema matches, such as `3.2.0`. |
-| `database_id` | `string` | The database ID, a lowercase UUIDv7. A restore from a package keeps the package's ID. |
-| `created_at` | `string` | When the database was created, a UTC instant. |
+#### application\_marker
+
+```ts
+application_marker: typeof NATIVE_CONSTANTS.SQLITE_APPLICATION_MARKER;
+```
+
+Always `ATH1`. It marks the file as an Athletic Standard database.
+
+#### sql\_schema\_version
+
+```ts
+sql_schema_version: number;
+```
+
+The SQL schema version of the file. Compare it with [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version-2).
+
+#### athleticstandard\_version
+
+```ts
+athleticstandard_version: string;
+```
+
+The record format version that the file's SQL schema matches, such as `3.2.0`.
+
+#### database\_id
+
+```ts
+database_id: string;
+```
+
+The database ID, a lowercase UUIDv7. A restore from a package keeps the package's ID.
+
+#### created\_at
+
+```ts
+created_at: string;
+```
+
+When the database was created, a UTC instant.
 
 ## MigrationRequiredError
 
@@ -308,9 +416,11 @@ Makes the error from a migration plan.
 
 ##### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `preview` | [`MigrationPreview`](/developers/api/javascript/database/migrate-and-back-up#migrationpreview) | The migration plan the error describes. |
+##### preview
+
+[`MigrationPreview`](/developers/api/javascript/database/migrate-and-back-up#migrationpreview)
+
+The migration plan the error describes.
 
 ##### Returns
 
@@ -322,9 +432,13 @@ Makes the error from a migration plan.
 
 ### Properties
 
-| Property | Modifier | Type | Description |
-| ------ | ------ | ------ | ------ |
-| `preview` | `readonly` | [`MigrationPreview`](/developers/api/javascript/database/migrate-and-back-up#migrationpreview) | The migration plan: the SQL schema steps to apply, and the planned backup path. |
+#### preview
+
+```ts
+readonly preview: MigrationPreview;
+```
+
+The migration plan: the SQL schema steps to apply, and the planned backup path.
 
 ## SQL\_SCHEMA\_VERSION
 

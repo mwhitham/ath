@@ -71,26 +71,113 @@ The standard unit of each point measurement quantity, such as `ms` for `hrv_rmss
 
 ### Type Declaration
 
-| Name | Type | Default value |
-| ------ | ------ | ------ |
-| `hrv_rmssd` | `"ms"` | `"ms"` |
-| `hrv_sdnn` | `"ms"` | `"ms"` |
-| `resting_heart_rate` | `"bpm"` | `"bpm"` |
-| `body_weight` | `"kg"` | `"kg"` |
-| `respiratory_rate` | `"brpm"` | `"brpm"` |
-| `vo2_max` | `"ml/kg/min"` | `"ml/kg/min"` |
-| `hr_recovery` | `"bpm"` | `"bpm"` |
-| `walking_heart_rate` | `"bpm"` | `"bpm"` |
-| `oxygen_saturation` | `"%"` | `"%"` |
-| `body_temperature` | `"°C"` | `"°C"` |
-| `skin_temperature` | `"°C"` | `"°C"` |
-| `wrist_temperature_sleeping` | `"°C"` | `"°C"` |
-| `temperature_deviation` | `"°C"` | `"°C"` |
-| `height` | `"cm"` | `"cm"` |
-| `lean_body_mass` | `"kg"` | `"kg"` |
-| `body_fat_percentage` | `"%"` | `"%"` |
-| `blood_pressure_systolic` | `"mmHg"` | `"mmHg"` |
-| `blood_pressure_diastolic` | `"mmHg"` | `"mmHg"` |
+#### hrv\_rmssd
+
+```ts
+readonly hrv_rmssd: "ms" = "ms";
+```
+
+#### hrv\_sdnn
+
+```ts
+readonly hrv_sdnn: "ms" = "ms";
+```
+
+#### resting\_heart\_rate
+
+```ts
+readonly resting_heart_rate: "bpm" = "bpm";
+```
+
+#### body\_weight
+
+```ts
+readonly body_weight: "kg" = "kg";
+```
+
+#### respiratory\_rate
+
+```ts
+readonly respiratory_rate: "brpm" = "brpm";
+```
+
+#### vo2\_max
+
+```ts
+readonly vo2_max: "ml/kg/min" = "ml/kg/min";
+```
+
+#### hr\_recovery
+
+```ts
+readonly hr_recovery: "bpm" = "bpm";
+```
+
+#### walking\_heart\_rate
+
+```ts
+readonly walking_heart_rate: "bpm" = "bpm";
+```
+
+#### oxygen\_saturation
+
+```ts
+readonly oxygen_saturation: "%" = "%";
+```
+
+#### body\_temperature
+
+```ts
+readonly body_temperature: "°C" = "°C";
+```
+
+#### skin\_temperature
+
+```ts
+readonly skin_temperature: "°C" = "°C";
+```
+
+#### wrist\_temperature\_sleeping
+
+```ts
+readonly wrist_temperature_sleeping: "°C" = "°C";
+```
+
+#### temperature\_deviation
+
+```ts
+readonly temperature_deviation: "°C" = "°C";
+```
+
+#### height
+
+```ts
+readonly height: "cm" = "cm";
+```
+
+#### lean\_body\_mass
+
+```ts
+readonly lean_body_mass: "kg" = "kg";
+```
+
+#### body\_fat\_percentage
+
+```ts
+readonly body_fat_percentage: "%" = "%";
+```
+
+#### blood\_pressure\_systolic
+
+```ts
+readonly blood_pressure_systolic: "mmHg" = "mmHg";
+```
+
+#### blood\_pressure\_diastolic
+
+```ts
+readonly blood_pressure_diastolic: "mmHg" = "mmHg";
+```
 
 ## PointMeasurementType
 
@@ -121,32 +208,149 @@ The standard unit of each measurement sample quantity, such as `bpm` for `heart_
 
 ### Type Declaration
 
-| Name | Type | Default value |
-| ------ | ------ | ------ |
-| `heart_rate` | `"bpm"` | `"bpm"` |
-| `hrv_beats` | `"ms"` | `"ms"` |
-| `ecg_beats` | `"ms"` | `"ms"` |
-| `hrv_sdnn` | `"ms"` | `"ms"` |
-| `respiratory_rate` | `"brpm"` | `"brpm"` |
-| `oxygen_saturation` | `"%"` | `"%"` |
-| `steps` | `"count"` | `"count"` |
-| `active_energy` | `"kcal"` | `"kcal"` |
-| `distance_walking_running` | `"m"` | `"m"` |
-| `distance_cycling` | `"m"` | `"m"` |
-| `distance_swimming` | `"m"` | `"m"` |
-| `running_speed` | `"m/s"` | `"m/s"` |
-| `running_power` | `"W"` | `"W"` |
-| `running_stride_length` | `"m"` | `"m"` |
-| `running_vertical_oscillation` | `"cm"` | `"cm"` |
-| `running_ground_contact_time` | `"ms"` | `"ms"` |
-| `physical_effort` | `"MET"` | `"MET"` |
-| `basal_energy` | `"kcal"` | `"kcal"` |
-| `exercise_time` | `"min"` | `"min"` |
-| `flights_climbed` | `"count"` | `"count"` |
-| `walking_speed` | `"m/s"` | `"m/s"` |
-| `walking_step_length` | `"m"` | `"m"` |
-| `walking_asymmetry_percentage` | `"%"` | `"%"` |
-| `time_in_daylight` | `"min"` | `"min"` |
+#### heart\_rate
+
+```ts
+readonly heart_rate: "bpm" = "bpm";
+```
+
+#### hrv\_beats
+
+```ts
+readonly hrv_beats: "ms" = "ms";
+```
+
+#### ecg\_beats
+
+```ts
+readonly ecg_beats: "ms" = "ms";
+```
+
+#### hrv\_sdnn
+
+```ts
+readonly hrv_sdnn: "ms" = "ms";
+```
+
+#### respiratory\_rate
+
+```ts
+readonly respiratory_rate: "brpm" = "brpm";
+```
+
+#### oxygen\_saturation
+
+```ts
+readonly oxygen_saturation: "%" = "%";
+```
+
+#### steps
+
+```ts
+readonly steps: "count" = "count";
+```
+
+#### active\_energy
+
+```ts
+readonly active_energy: "kcal" = "kcal";
+```
+
+#### distance\_walking\_running
+
+```ts
+readonly distance_walking_running: "m" = "m";
+```
+
+#### distance\_cycling
+
+```ts
+readonly distance_cycling: "m" = "m";
+```
+
+#### distance\_swimming
+
+```ts
+readonly distance_swimming: "m" = "m";
+```
+
+#### running\_speed
+
+```ts
+readonly running_speed: "m/s" = "m/s";
+```
+
+#### running\_power
+
+```ts
+readonly running_power: "W" = "W";
+```
+
+#### running\_stride\_length
+
+```ts
+readonly running_stride_length: "m" = "m";
+```
+
+#### running\_vertical\_oscillation
+
+```ts
+readonly running_vertical_oscillation: "cm" = "cm";
+```
+
+#### running\_ground\_contact\_time
+
+```ts
+readonly running_ground_contact_time: "ms" = "ms";
+```
+
+#### physical\_effort
+
+```ts
+readonly physical_effort: "MET" = "MET";
+```
+
+#### basal\_energy
+
+```ts
+readonly basal_energy: "kcal" = "kcal";
+```
+
+#### exercise\_time
+
+```ts
+readonly exercise_time: "min" = "min";
+```
+
+#### flights\_climbed
+
+```ts
+readonly flights_climbed: "count" = "count";
+```
+
+#### walking\_speed
+
+```ts
+readonly walking_speed: "m/s" = "m/s";
+```
+
+#### walking\_step\_length
+
+```ts
+readonly walking_step_length: "m" = "m";
+```
+
+#### walking\_asymmetry\_percentage
+
+```ts
+readonly walking_asymmetry_percentage: "%" = "%";
+```
+
+#### time\_in\_daylight
+
+```ts
+readonly time_in_daylight: "min" = "min";
+```
 
 ## SeriesQuantity
 

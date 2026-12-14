@@ -13,17 +13,15 @@ The package needs Node.js 22 or later. The functions that open a record run the 
 
 ## Import paths
 
-| Import path | What it holds | Start at |
-| --- | --- | --- |
-| `athleticstandard` | The host client and the package version. Also re-exports `athleticstandard/schema`, and `athleticstandard/database` as `database`. | [Package root](/developers/api/javascript/root) |
-| `athleticstandard/database` | Open a local record file, then read, write, query, calculate, export, and import. | [Open and close](/developers/api/javascript/database/open-and-close) |
-| `athleticstandard/schema` | Zod schemas and TypeScript types for every record, revision, and package file. | [Versions and IDs](/developers/api/javascript/schema/versions-and-ids) |
-| `athleticstandard/core` | Load the record core as WebAssembly, for places the `ath` program cannot run. | [WebAssembly core](/developers/api/javascript/core) |
-| `athleticstandard/core/wasm` | The WebAssembly build of the record core, which `loadCore` reads. | [Files in the package](/developers/api/javascript/files#webassembly-core-module) |
-| `athleticstandard/json-schema` | The JSON Schema for `athlete.ath.json`, the main file of an exported package. | [Files in the package](/developers/api/javascript/files#package-json-schema) |
-| `athleticstandard/json-schema/export-manifest` | The JSON Schema for `export-manifest.json`, the list of files and record counts in an exported package. | [Files in the package](/developers/api/javascript/files#export-manifest-json-schema) |
-| `athleticstandard/json-schema/measurement-series` | The JSON Schema for the measurement-series files in an exported package's `series/` folder. | [Files in the package](/developers/api/javascript/files#measurement-series-json-schema) |
-| `athleticstandard/skill` | `SKILL.md`, the agent skill that teaches an AI agent to use the `ath` command. | [Files in the package](/developers/api/javascript/files#agent-skill) |
+- `athleticstandard`: The host client and the package version. Also re-exports `athleticstandard/schema`, and `athleticstandard/database` as `database`. Start at [Package root](/developers/api/javascript/root).
+- `athleticstandard/database`: Open a local record file, then read, write, query, calculate, export, and import. Start at [Open and close](/developers/api/javascript/database/open-and-close).
+- `athleticstandard/schema`: Zod schemas and TypeScript types for every record, revision, and package file. Start at [Versions and IDs](/developers/api/javascript/schema/versions-and-ids).
+- `athleticstandard/core`: Load the record core as WebAssembly, for places the `ath` program cannot run. Start at [WebAssembly core](/developers/api/javascript/core).
+- `athleticstandard/core/wasm`: The WebAssembly build of the record core, which `loadCore` reads. Start at [Files in the package](/developers/api/javascript/files#webassembly-core-module).
+- `athleticstandard/json-schema`: The JSON Schema for `athlete.ath.json`, the main file of an exported package. Start at [Files in the package](/developers/api/javascript/files#package-json-schema).
+- `athleticstandard/json-schema/export-manifest`: The JSON Schema for `export-manifest.json`, the list of files and record counts in an exported package. Start at [Files in the package](/developers/api/javascript/files#export-manifest-json-schema).
+- `athleticstandard/json-schema/measurement-series`: The JSON Schema for the measurement-series files in an exported package's `series/` folder. Start at [Files in the package](/developers/api/javascript/files#measurement-series-json-schema).
+- `athleticstandard/skill`: `SKILL.md`, the agent skill that teaches an AI agent to use the `ath` command. Start at [Files in the package](/developers/api/javascript/files#agent-skill).
 
 Each entry point is a separate import path. Import only the ones you use:
 

@@ -29,10 +29,13 @@ It matches `ath calculate`.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `options` | [`CalculateOptions`](/developers/api/javascript/database/calculate#calculateoptions) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### options
+
+[`CalculateOptions`](/developers/api/javascript/database/calculate#calculateoptions)
 
 ### Returns
 
@@ -55,9 +58,9 @@ This function needs no database.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `calculation` | [`CalculationResult`](/developers/api/javascript/database/calculate#calculationresult) |
+#### calculation
+
+[`CalculationResult`](/developers/api/javascript/database/calculate#calculationresult)
 
 ### Returns
 
@@ -69,20 +72,109 @@ The options for [calculate](/developers/api/javascript/database/calculate#calcul
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `operation` | [`CalculationOperation`](/developers/api/javascript/database/calculate#calculationoperation) | The calculation to run, one of [CALCULATION\_OPERATIONS](/developers/api/javascript/database/calculate#calculation_operations). |
-| `quantity` | `string` | The measurement quantity, provider metric, or summary type to read, such as `hrv_rmssd`. |
-| `record_kind?` | [`CalculationRecordKind`](/developers/api/javascript/database/calculate#calculationrecordkind) | Which kind of record to read. Defaults to `measurement`. |
-| `provider_period_type?` | [`ProviderPeriodType`](/developers/api/javascript/database/calculate#providerperiodtype) | The provider reporting period type to group by, such as `oura_sleep_day`. Required for `provider-period-summary`, and refused for every other operation. |
-| `source_id?` | `string` | Read only this source, by its record ID. Required for `compare-sources`. Without it, every source that is not manual is read. |
-| `compare_source_id?` | `string` | The second source, by its record ID. Required for `compare-sources`. For `correlation`, it is the source of `other_quantity`. |
-| `other_quantity?` | `string` | The second quantity. Required for `correlation`. |
-| `workout_session_id?` | `string` | The record ID of the workout session to read. Required for `workout-drift`. |
-| `from?` | `string` | The start of the window: a calendar day, `YYYY-MM-DD`, from its first moment, or an exact UTC instant. Absent means no start. |
-| `to?` | `string` | The end of the window: a calendar day, read to its last moment, or an exact UTC instant. Absent means no end. |
-| `time_zone?` | `string` | The IANA time zone name for calendar days, such as `Europe/London`. Defaults to the athlete profile's time zone. A calendar day with neither is refused. |
-| `group?` | [`CalculationGroup`](/developers/api/javascript/database/calculate#calculationgroup) | The calendar grouping for `summary` and `baseline`. Defaults to `none`. |
+#### operation
+
+```ts
+operation: CalculationOperation;
+```
+
+The calculation to run, one of [CALCULATION\_OPERATIONS](/developers/api/javascript/database/calculate#calculation_operations).
+
+#### quantity
+
+```ts
+quantity: string;
+```
+
+The measurement quantity, provider metric, or summary type to read, such as `hrv_rmssd`.
+
+#### record\_kind?
+
+```ts
+record_kind?: CalculationRecordKind;
+```
+
+Which kind of record to read. Defaults to `measurement`.
+
+#### provider\_period\_type?
+
+```ts
+provider_period_type?: ProviderPeriodType;
+```
+
+The provider reporting period type to group by, such as `oura_sleep_day`.
+Required for `provider-period-summary`, and refused for every other
+operation.
+
+#### source\_id?
+
+```ts
+source_id?: string;
+```
+
+Read only this source, by its record ID. Required for `compare-sources`.
+Without it, every source that is not manual is read.
+
+#### compare\_source\_id?
+
+```ts
+compare_source_id?: string;
+```
+
+The second source, by its record ID. Required for `compare-sources`. For
+`correlation`, it is the source of `other_quantity`.
+
+#### other\_quantity?
+
+```ts
+other_quantity?: string;
+```
+
+The second quantity. Required for `correlation`.
+
+#### workout\_session\_id?
+
+```ts
+workout_session_id?: string;
+```
+
+The record ID of the workout session to read. Required for `workout-drift`.
+
+#### from?
+
+```ts
+from?: string;
+```
+
+The start of the window: a calendar day, `YYYY-MM-DD`, from its first
+moment, or an exact UTC instant. Absent means no start.
+
+#### to?
+
+```ts
+to?: string;
+```
+
+The end of the window: a calendar day, read to its last moment, or an
+exact UTC instant. Absent means no end.
+
+#### time\_zone?
+
+```ts
+time_zone?: string;
+```
+
+The IANA time zone name for calendar days, such as `Europe/London`.
+Defaults to the athlete profile's time zone. A calendar day with neither
+is refused.
+
+#### group?
+
+```ts
+group?: CalculationGroup;
+```
+
+The calendar grouping for `summary` and `baseline`. Defaults to `none`.
 
 ## CalculationResult
 
@@ -90,26 +182,152 @@ The result of [calculate](/developers/api/javascript/database/calculate#calculat
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `calculation_version` | `"ath-runtime-v1"` \| `"ath-runtime-v2"` | The version of the calculation rules that made the result. This package writes `ath-runtime-v2`, which adds result fields to `ath-runtime-v1`. |
-| `operation` | [`CalculationOperation`](/developers/api/javascript/database/calculate#calculationoperation) | The calculation that ran. |
-| `record_kind` | [`CalculationRecordKind`](/developers/api/javascript/database/calculate#calculationrecordkind) | The kind of record read. |
-| `provider_period_type?` | [`ProviderPeriodType`](/developers/api/javascript/database/calculate#providerperiodtype) | The provider reporting period type that `provider-period-summary` grouped by. Absent for every other operation. |
-| `method` | `string` | The method in words, such as `count, minimum, maximum, mean, and sum per source`. |
-| `quantity` | `string` | The measurement quantity, provider metric, or summary type read. |
-| `unit` | `string` | The standard unit of the values read, such as `ms` or `bpm`. |
-| `range` | `object` | The window read, and the time zone used for calendar days. |
-| `range.from?` | `string` | The start of the window, included. Absent when the window has no start. |
-| `range.to?` | `string` | The end of the window, included. Absent when the window has no end. |
-| `range.time_zone?` | `string` | The IANA time zone name used for calendar days. Absent when none was used. |
-| `sources` | `string`[] | The record IDs of the sources the inputs came from, sorted. |
-| `input` | `object` | How many records the calculation used, and which revisions. |
-| `input.record_count` | `number` | The number of records used. |
-| `input.record_references` | `object`[] | The exact record revisions used, in input order, at most 1,000. |
-| `input.references_truncated` | `boolean` | True when `record_references` stops at its 1,000 limit. The arithmetic still uses every input. |
-| `exclusions` | `string`[] | What the calculation left out, in words, such as `manual sources excluded`. |
-| `result` | `unknown` | The operation's own result. Its shape depends on `operation`. |
+#### calculation\_version
+
+```ts
+calculation_version: "ath-runtime-v1" | "ath-runtime-v2";
+```
+
+The version of the calculation rules that made the result. This package
+writes `ath-runtime-v2`, which adds result fields to `ath-runtime-v1`.
+
+#### operation
+
+```ts
+operation: CalculationOperation;
+```
+
+The calculation that ran.
+
+#### record\_kind
+
+```ts
+record_kind: CalculationRecordKind;
+```
+
+The kind of record read.
+
+#### provider\_period\_type?
+
+```ts
+provider_period_type?: ProviderPeriodType;
+```
+
+The provider reporting period type that `provider-period-summary` grouped
+by. Absent for every other operation.
+
+#### method
+
+```ts
+method: string;
+```
+
+The method in words, such as `count, minimum, maximum, mean, and sum per source`.
+
+#### quantity
+
+```ts
+quantity: string;
+```
+
+The measurement quantity, provider metric, or summary type read.
+
+#### unit
+
+```ts
+unit: string;
+```
+
+The standard unit of the values read, such as `ms` or `bpm`.
+
+#### range
+
+```ts
+range: object;
+```
+
+The window read, and the time zone used for calendar days.
+
+##### from?
+
+```ts
+from?: string;
+```
+
+The start of the window, included. Absent when the window has no start.
+
+##### to?
+
+```ts
+to?: string;
+```
+
+The end of the window, included. Absent when the window has no end.
+
+##### time\_zone?
+
+```ts
+time_zone?: string;
+```
+
+The IANA time zone name used for calendar days. Absent when none was used.
+
+#### sources
+
+```ts
+sources: string[];
+```
+
+The record IDs of the sources the inputs came from, sorted.
+
+#### input
+
+```ts
+input: object;
+```
+
+How many records the calculation used, and which revisions.
+
+##### record\_count
+
+```ts
+record_count: number;
+```
+
+The number of records used.
+
+##### record\_references
+
+```ts
+record_references: object[];
+```
+
+The exact record revisions used, in input order, at most 1,000.
+
+##### references\_truncated
+
+```ts
+references_truncated: boolean;
+```
+
+True when `record_references` stops at its 1,000 limit. The arithmetic
+still uses every input.
+
+#### exclusions
+
+```ts
+exclusions: string[];
+```
+
+What the calculation left out, in words, such as `manual sources excluded`.
+
+#### result
+
+```ts
+result: unknown;
+```
+
+The operation's own result. Its shape depends on `operation`.
 
 ## CalculationOperation
 

@@ -37,11 +37,17 @@ saves together with its file.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `inputs` | readonly [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)[] |
-| `options?` | [`WriteRecordsOptions`](/developers/api/javascript/database/write-records#writerecordsoptions) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### inputs
+
+readonly [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)[]
+
+#### options?
+
+[`WriteRecordsOptions`](/developers/api/javascript/database/write-records#writerecordsoptions) = `{}`
 
 ### Returns
 
@@ -73,10 +79,13 @@ Writes one new record. It calls [writeRecords](/developers/api/javascript/databa
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `input` | [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+[`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)
 
 ### Returns
 
@@ -105,10 +114,13 @@ prepared attachment record saves together with its file.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `input` | [`WriteRecordChangesInput`](/developers/api/javascript/database/write-records#writerecordchangesinput) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+[`WriteRecordChangesInput`](/developers/api/javascript/database/write-records#writerecordchangesinput)
 
 ### Returns
 
@@ -140,10 +152,13 @@ The record keeps its ID, and its earlier revisions stay. Leave out
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `input` | [`CorrectRecordInput`](/developers/api/javascript/database/write-records#correctrecordinput) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+[`CorrectRecordInput`](/developers/api/javascript/database/write-records#correctrecordinput)
 
 ### Returns
 
@@ -179,10 +194,13 @@ revisions stay in the database. To remove a record's values for good, use
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `input` | [`DeleteRecordInput`](/developers/api/javascript/database/write-records#deleterecordinput) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+[`DeleteRecordInput`](/developers/api/javascript/database/write-records#deleterecordinput)
 
 ### Returns
 
@@ -213,9 +231,12 @@ after older ones.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `now?` | `number` | The time to put in the ID, in whole milliseconds since 1970-01-01 UTC. Defaults to the current time. |
+#### now?
+
+`number`
+
+The time to put in the ID, in whole milliseconds since
+1970-01-01 UTC. Defaults to the current time.
 
 ### Returns
 
@@ -232,16 +253,70 @@ One new record for [writeRecords](/developers/api/javascript/database/write-reco
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_type` | [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet) | The record type. It sets the shape of `data`. |
-| `data` | `unknown` | The record's data. A measured record must name its source in `source_id`. An athlete report cannot name a source. |
-| `changed_by` | [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort) | Who wrote the record: the athlete, an agent, a tool, or a coach. |
-| `extensions?` | `RecordExtensionsT` | The record's extension values. |
-| `record_id?` | `string` | The record ID, a lowercase UUIDv7. A new one is made by default. |
-| `created_at?` | `string` | When the record was created, a UTC instant. Defaults to now. |
-| `became_known_at?` | `string` | When the database learned the record, a UTC instant. Defaults to `created_at`. |
-| `became_known_at_basis?` | `"local_write"` \| `"provider_import"` | How the record arrived. Defaults to `local_write`. |
+#### record\_type
+
+```ts
+record_type: RecordTypeT;
+```
+
+The record type. It sets the shape of `data`.
+
+#### data
+
+```ts
+data: unknown;
+```
+
+The record's data. A measured record must name its source in `source_id`.
+An athlete report cannot name a source.
+
+#### changed\_by
+
+```ts
+changed_by: RecordActorT;
+```
+
+Who wrote the record: the athlete, an agent, a tool, or a coach.
+
+#### extensions?
+
+```ts
+extensions?: RecordExtensionsT;
+```
+
+The record's extension values.
+
+#### record\_id?
+
+```ts
+record_id?: string;
+```
+
+The record ID, a lowercase UUIDv7. A new one is made by default.
+
+#### created\_at?
+
+```ts
+created_at?: string;
+```
+
+When the record was created, a UTC instant. Defaults to now.
+
+#### became\_known\_at?
+
+```ts
+became_known_at?: string;
+```
+
+When the database learned the record, a UTC instant. Defaults to `created_at`.
+
+#### became\_known\_at\_basis?
+
+```ts
+became_known_at_basis?: "local_write" | "provider_import";
+```
+
+How the record arrived. Defaults to `local_write`.
 
 ## WriteRecordsOptions
 
@@ -253,9 +328,13 @@ The options for [writeRecords](/developers/api/javascript/database/write-records
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `expected_current_revisions?` | readonly [`ExpectedCurrentRevision`](/developers/api/javascript/database/write-records#expectedcurrentrevision)[] | Records that must still be at these revisions when the write saves. Otherwise nothing is saved. |
+#### expected\_current\_revisions?
+
+```ts
+expected_current_revisions?: readonly ExpectedCurrentRevision[];
+```
+
+Records that must still be at these revisions when the write saves. Otherwise nothing is saved.
 
 ## WriteRecordChangesInput
 
@@ -268,11 +347,33 @@ one new record.
 
 ### Properties
 
-| Property | Type | Description | Inherited from |
-| ------ | ------ | ------ | ------ |
-| `corrections?` | readonly [`CorrectRecordInput`](/developers/api/javascript/database/write-records#correctrecordinput)[] | Corrections to existing records. Each keeps the record's extension values. | - |
-| `records?` | readonly [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput)[] | New records to create. Their `extensions` are not saved. | - |
-| `expected_current_revisions?` | readonly [`ExpectedCurrentRevision`](/developers/api/javascript/database/write-records#expectedcurrentrevision)[] | Records that must still be at these revisions when the write saves. Otherwise nothing is saved. | [`WriteRecordsOptions`](/developers/api/javascript/database/write-records#writerecordsoptions).[`expected_current_revisions`](/developers/api/javascript/database/write-records#writerecordsoptions) |
+#### corrections?
+
+```ts
+corrections?: readonly CorrectRecordInput[];
+```
+
+Corrections to existing records. Each keeps the record's extension values.
+
+#### records?
+
+```ts
+records?: readonly WriteRecordInput[];
+```
+
+New records to create. Their `extensions` are not saved.
+
+#### expected\_current\_revisions?
+
+```ts
+expected_current_revisions?: readonly ExpectedCurrentRevision[];
+```
+
+Records that must still be at these revisions when the write saves. Otherwise nothing is saved.
+
+##### Inherited from
+
+[`WriteRecordsOptions`](/developers/api/javascript/database/write-records#writerecordsoptions).[`expected_current_revisions`](/developers/api/javascript/database/write-records#writerecordsoptions)
 
 ## CorrectRecordInput
 
@@ -281,15 +382,64 @@ New data for an existing record, for [correctRecord](/developers/api/javascript/
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_id` | `string` | The ID of the record to correct. |
-| `expected_revision` | `number` | The record's current revision, as you last read it. The correction is refused when the record is at a different revision. |
-| `data` | `unknown` | The complete new `data` of the record. It replaces the old data as a whole. |
-| `extensions?` | `RecordExtensionsT` | New extension values. Leave this out to keep the record's current ones. [writeRecordChanges](/developers/api/javascript/database/write-records#writerecordchanges) always keeps them. |
-| `changed_by` | [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort) | Who made the correction: the athlete, an agent, a tool, or a coach. |
-| `became_known_at?` | `string` | When the database learned the new state, a UTC instant. Defaults to now. It cannot be earlier than the revision before it. |
-| `became_known_at_basis?` | `"local_write"` \| `"provider_import"` \| `"package_merge"` | How the new state arrived. Defaults to `local_write`. |
+#### record\_id
+
+```ts
+record_id: string;
+```
+
+The ID of the record to correct.
+
+#### expected\_revision
+
+```ts
+expected_revision: number;
+```
+
+The record's current revision, as you last read it. The correction is
+refused when the record is at a different revision.
+
+#### data
+
+```ts
+data: unknown;
+```
+
+The complete new `data` of the record. It replaces the old data as a whole.
+
+#### extensions?
+
+```ts
+extensions?: RecordExtensionsT;
+```
+
+New extension values. Leave this out to keep the record's current ones.
+[writeRecordChanges](/developers/api/javascript/database/write-records#writerecordchanges) always keeps them.
+
+#### changed\_by
+
+```ts
+changed_by: RecordActorT;
+```
+
+Who made the correction: the athlete, an agent, a tool, or a coach.
+
+#### became\_known\_at?
+
+```ts
+became_known_at?: string;
+```
+
+When the database learned the new state, a UTC instant. Defaults to now.
+It cannot be earlier than the revision before it.
+
+#### became\_known\_at\_basis?
+
+```ts
+became_known_at_basis?: "local_write" | "provider_import" | "package_merge";
+```
+
+How the new state arrived. Defaults to `local_write`.
 
 ## DeleteRecordInput
 
@@ -297,12 +447,38 @@ The record to delete with [deleteRecord](/developers/api/javascript/database/wri
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_id` | `string` | The ID of the record to delete. |
-| `expected_revision` | `number` | The record's current revision, as you last read it. The deletion is refused when the record is at a different revision. |
-| `deleted_by` | [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort) | Who deleted the record. A coach cannot delete a record. |
-| `deleted_at?` | `string` | When the record was deleted, a UTC instant. Defaults to now. |
+#### record\_id
+
+```ts
+record_id: string;
+```
+
+The ID of the record to delete.
+
+#### expected\_revision
+
+```ts
+expected_revision: number;
+```
+
+The record's current revision, as you last read it. The deletion is
+refused when the record is at a different revision.
+
+#### deleted\_by
+
+```ts
+deleted_by: RecordActorT;
+```
+
+Who deleted the record. A coach cannot delete a record.
+
+#### deleted\_at?
+
+```ts
+deleted_at?: string;
+```
+
+When the record was deleted, a UTC instant. Defaults to now.
 
 ## ExpectedCurrentRevision
 
@@ -312,7 +488,18 @@ Otherwise the write is refused, and nothing is saved.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_id` | `string` | The record's ID. |
-| `revision` | `number` | The revision the record must be at. The record must also not be deleted. |
+#### record\_id
+
+```ts
+record_id: string;
+```
+
+The record's ID.
+
+#### revision
+
+```ts
+revision: number;
+```
+
+The revision the record must be at. The record must also not be deleted.

@@ -29,11 +29,19 @@ This function only reads. Pass the preview to [eraseRecord](/developers/api/java
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
-| `recordId` | `string` | - |
-| `expectedRevision` | `number` | The record's current revision, as you reviewed it. |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### recordId
+
+`string`
+
+#### expectedRevision
+
+`number`
+
+The record's current revision, as you reviewed it.
 
 ### Returns
 
@@ -65,10 +73,13 @@ reason code. This cannot be undone from the database. It matches
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `input` | [`EraseRecordInput`](/developers/api/javascript/database/erase#eraserecordinput) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+[`EraseRecordInput`](/developers/api/javascript/database/erase#eraserecordinput)
 
 ### Returns
 
@@ -94,13 +105,46 @@ Pass it unchanged to [eraseRecord](/developers/api/javascript/database/erase#era
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `root_record_id` | `string` | The ID of the record you asked to erase. |
-| `root_expected_revision` | `number` | The revision of that record the preview was built for. |
-| `database_revision` | `number` | The database revision the preview was built at. The erasure is refused when the database changed after it. |
-| `records` | [`ErasureRecord`](/developers/api/javascript/database/erase#erasurerecord)[] | Every record the erasure removes: the record you named, and each record that depends on it. |
-| `attachments` | [`ErasureAttachment`](/developers/api/javascript/database/erase#erasureattachment)[] | Every attachment file the erasure removes. |
+#### root\_record\_id
+
+```ts
+root_record_id: string;
+```
+
+The ID of the record you asked to erase.
+
+#### root\_expected\_revision
+
+```ts
+root_expected_revision: number;
+```
+
+The revision of that record the preview was built for.
+
+#### database\_revision
+
+```ts
+database_revision: number;
+```
+
+The database revision the preview was built at. The erasure is refused
+when the database changed after it.
+
+#### records
+
+```ts
+records: ErasureRecord[];
+```
+
+Every record the erasure removes: the record you named, and each record that depends on it.
+
+#### attachments
+
+```ts
+attachments: ErasureAttachment[];
+```
+
+Every attachment file the erasure removes.
 
 ## ErasureRecord
 
@@ -108,11 +152,29 @@ One record an erasure removes.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_id` | `string` | The record's ID. |
-| `record_type` | [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)\[`"record_type"`\] | The record's type. |
-| `current_revision` | `number` | The record's revision when the preview was built. |
+#### record\_id
+
+```ts
+record_id: string;
+```
+
+The record's ID.
+
+#### record\_type
+
+```ts
+record_type: CurrentRecordT["record_type"];
+```
+
+The record's type.
+
+#### current\_revision
+
+```ts
+current_revision: number;
+```
+
+The record's revision when the preview was built.
 
 ## ErasureAttachment
 
@@ -120,11 +182,29 @@ One attachment file an erasure removes.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `record_id` | `string` | The ID of the attachment record that names the file. |
-| `path` | `string` | The file's path, in the `attachments` folder beside the database. |
-| `present` | `boolean` | True when the file exists now. |
+#### record\_id
+
+```ts
+record_id: string;
+```
+
+The ID of the attachment record that names the file.
+
+#### path
+
+```ts
+path: string;
+```
+
+The file's path, in the `attachments` folder beside the database.
+
+#### present
+
+```ts
+present: boolean;
+```
+
+True when the file exists now.
 
 ## EraseRecordInput
 
@@ -132,8 +212,26 @@ The input of [eraseRecord](/developers/api/javascript/database/erase#eraserecord
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `preview` | [`ErasurePreview`](/developers/api/javascript/database/erase#erasurepreview) | The preview from [previewRecordErasure](/developers/api/javascript/database/erase#previewrecorderasure), unchanged. |
-| `reason_code` | `"athlete_request"` \| `"legal_requirement"` \| `"recorded_in_error"` \| `"other"` | Why the records are erased. The marker each erased record leaves keeps this code. |
-| `erased_at?` | `string` | When the erasure happened, a UTC instant. Defaults to now. |
+#### preview
+
+```ts
+preview: ErasurePreview;
+```
+
+The preview from [previewRecordErasure](/developers/api/javascript/database/erase#previewrecorderasure), unchanged.
+
+#### reason\_code
+
+```ts
+reason_code: "athlete_request" | "legal_requirement" | "recorded_in_error" | "other";
+```
+
+Why the records are erased. The marker each erased record leaves keeps this code.
+
+#### erased\_at?
+
+```ts
+erased_at?: string;
+```
+
+When the erasure happened, a UTC instant. Defaults to now.

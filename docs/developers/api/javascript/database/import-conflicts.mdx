@@ -28,10 +28,13 @@ file and returns `null`.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `preview` | [`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### preview
+
+[`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview)
 
 ### Returns
 
@@ -54,9 +57,9 @@ Reads the saved conflict file beside the database.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -84,11 +87,17 @@ Call it before you import with saved choices. This function only reads.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `state` | [`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset) |
-| `preview` | [`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### state
+
+[`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset)
+
+#### preview
+
+[`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview)
 
 ### Returns
 
@@ -122,11 +131,17 @@ This function only reads.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `preview` | [`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview) |
-| `recordId` | `string` |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### preview
+
+[`PackageImportPreview`](/developers/api/javascript/database/export-and-import#packageimportpreview)
+
+#### recordId
+
+`string`
 
 ### Returns
 
@@ -162,12 +177,23 @@ data does not change until [importRecords](/developers/api/javascript/database/e
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
-| `state` | [`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset) | The conflict set, from [readPackageConflictSet](/developers/api/javascript/database/import-conflicts#readpackageconflictset). |
-| `recordId` | `string` | - |
-| `resolution` | [`PackageImportResolution`](/developers/api/javascript/database/export-and-import#packageimportresolution) | - |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### state
+
+[`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset)
+
+The conflict set, from [readPackageConflictSet](/developers/api/javascript/database/import-conflicts#readpackageconflictset).
+
+#### recordId
+
+`string`
+
+#### resolution
+
+[`PackageImportResolution`](/developers/api/javascript/database/export-and-import#packageimportresolution)
 
 ### Returns
 
@@ -188,12 +214,21 @@ Another name for [resolvePackageConflict](/developers/api/javascript/database/im
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `state` | [`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset) |
-| `recordId` | `string` |
-| `resolution` | [`PackageImportResolution`](/developers/api/javascript/database/export-and-import#packageimportresolution) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### state
+
+[`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset)
+
+#### recordId
+
+`string`
+
+#### resolution
+
+[`PackageImportResolution`](/developers/api/javascript/database/export-and-import#packageimportresolution)
 
 ### Returns
 
@@ -212,9 +247,9 @@ Conflicts without a choice are left out. This function needs no database.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `state` | [`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset) |
+#### state
+
+[`PackageConflictSet`](/developers/api/javascript/database/import-conflicts#packageconflictset)
 
 ### Returns
 
@@ -232,9 +267,9 @@ It does nothing for a database that is not a local file.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -251,9 +286,9 @@ Returns the path of the conflict file beside the database,
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
 
 ### Returns
 
@@ -274,13 +309,102 @@ database, with the choices made so far.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `conflict_set_version` | `1` | The version of this file's layout. Always `1`. |
-| `source_path` | `string` | The path of the package the conflicts came from. |
-| `source_fingerprint` | `string` | The package's fingerprint at the preview. |
-| `source_database_id` | `string` | The package's database ID. |
-| `source_database_revision` | `number` | The package's database revision. |
-| `destination_database_id` | `string` | The ID of the database the package is imported into. |
-| `destination_database_revision` | `number` | That database's revision at the preview. Saved choices go stale when it changes. |
-| `conflicts` | `object`[] | One entry per conflicting record. |
+#### conflict\_set\_version
+
+```ts
+conflict_set_version: 1;
+```
+
+The version of this file's layout. Always `1`.
+
+#### source\_path
+
+```ts
+source_path: string;
+```
+
+The path of the package the conflicts came from.
+
+#### source\_fingerprint
+
+```ts
+source_fingerprint: string;
+```
+
+The package's fingerprint at the preview.
+
+#### source\_database\_id
+
+```ts
+source_database_id: string;
+```
+
+The package's database ID.
+
+#### source\_database\_revision
+
+```ts
+source_database_revision: number;
+```
+
+The package's database revision.
+
+#### destination\_database\_id
+
+```ts
+destination_database_id: string;
+```
+
+The ID of the database the package is imported into.
+
+#### destination\_database\_revision
+
+```ts
+destination_database_revision: number;
+```
+
+That database's revision at the preview. Saved choices go stale when it changes.
+
+#### conflicts
+
+```ts
+conflicts: object[];
+```
+
+One entry per conflicting record.
+
+##### record\_id
+
+```ts
+record_id: string;
+```
+
+The ID of the conflicting record.
+
+##### message
+
+```ts
+message: string;
+```
+
+Why the record conflicts, in words.
+
+##### resolution?
+
+```ts
+resolution?: 
+  | {
+  choice: "local";
+}
+  | {
+  choice: "imported";
+}
+  | {
+  choice: "corrected";
+  data: unknown;
+}
+  | undefined;
+```
+
+The choice made: keep the `local` record, take the `imported` one, or
+save `corrected` data. Absent until a choice is made.

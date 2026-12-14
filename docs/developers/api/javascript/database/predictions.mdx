@@ -32,14 +32,32 @@ This is evidence, not a prediction. It needs no network, and it only reads.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
-| `input` | \{ `benchmark`: `string`; `as_of?`: `string`; `limit?`: `number`; `window_days?`: `number`; \} | `benchmark` is a benchmark definition record ID or benchmark key. `as_of` is the cut-off, now by default. `window_days` is how many days of measurements, reports, and sessions to read before the cut-off, 90 by default. `limit` caps the records read, 100,000 by default. |
-| `input.benchmark` | `string` | - |
-| `input.as_of?` | `string` | - |
-| `input.limit?` | `number` | - |
-| `input.window_days?` | `number` | - |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+`benchmark` is a benchmark definition record ID or benchmark
+key. `as_of` is the cut-off, now by default. `window_days` is how many days
+of measurements, reports, and sessions to read before the cut-off, 90 by
+default. `limit` caps the records read, 100,000 by default.
+
+##### benchmark
+
+`string`
+
+##### as_of?
+
+`string`
+
+##### limit?
+
+`number`
+
+##### window_days?
+
+`number`
 
 ### Returns
 
@@ -57,10 +75,13 @@ This function only reads.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `input` | [`EvidenceReferenceT`](/developers/api/javascript/schema/versions-and-ids#evidencereferencet) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+[`EvidenceReferenceT`](/developers/api/javascript/schema/versions-and-ids#evidencereferencet)
 
 ### Returns
 
@@ -84,15 +105,36 @@ It matches `ath grade`.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
-| `input` | \{ `prediction_id`: `string`; `result_id`: `string`; `actor`: [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort); `calculation_version?`: `string`; `created_at?`: `string`; \} | `prediction_id` and `result_id` name the two records. `actor` is who grades. `calculation_version` names the grade rule, `prediction-grade-v1` by default. `created_at` is the write time, now by default. |
-| `input.prediction_id` | `string` | - |
-| `input.result_id` | `string` | - |
-| `input.actor` | [`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort) | - |
-| `input.calculation_version?` | `string` | - |
-| `input.created_at?` | `string` | - |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+`prediction_id` and `result_id` name the two records. `actor`
+is who grades. `calculation_version` names the grade rule,
+`prediction-grade-v1` by default. `created_at` is the write time, now by
+default.
+
+##### prediction_id
+
+`string`
+
+##### result_id
+
+`string`
+
+##### actor
+
+[`RecordActorT`](/developers/api/javascript/schema/actors-and-authors#recordactort)
+
+##### calculation_version?
+
+`string`
+
+##### created_at?
+
+`string`
 
 ### Returns
 
@@ -115,10 +157,13 @@ Make the plan with [planPredictionGrade](/developers/api/javascript/database/pre
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) |
-| `plan` | [`PredictionGradePlan`](/developers/api/javascript/database/predictions#predictiongradeplan) |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### plan
+
+[`PredictionGradePlan`](/developers/api/javascript/database/predictions#predictiongradeplan)
 
 ### Returns
 
@@ -156,14 +201,31 @@ The backtest only reads, so athlete data never changes. Save the report with
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `database` | [`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase) | - |
-| `input` | \{ `models`: readonly `string`[]; `gateway`: `"vercel"` \| `"openrouter"`; `complete`: (`request`) =\> `Promise`\<`CompleteResponse`\>; `created_at?`: `string`; \} | `models` names the models to ask. `gateway` is passed on to `complete` in each request. `complete` sends one request to a model and returns its reply. `created_at` is the report time, now by default. |
-| `input.models` | readonly `string`[] | - |
-| `input.gateway` | `"vercel"` \| `"openrouter"` | - |
-| `input.complete` | (`request`) =\> `Promise`\<`CompleteResponse`\> | - |
-| `input.created_at?` | `string` | - |
+#### database
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+#### input
+
+`models` names the models to ask. `gateway` is passed on to
+`complete` in each request. `complete` sends one request to a model and
+returns its reply. `created_at` is the report time, now by default.
+
+##### models
+
+readonly `string`[]
+
+##### gateway
+
+`"vercel"` \| `"openrouter"`
+
+##### complete
+
+(`request`) =\> `Promise`\<`CompleteResponse`\>
+
+##### created_at?
+
+`string`
 
 ### Returns
 
@@ -184,10 +246,15 @@ replaced. This function needs no open handle.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `databasePath` | `string` | The local database file path. A remote URL is refused. |
-| `report` | [`V1BacktestReport`](/developers/api/javascript/database/predictions#v1backtestreport) | - |
+#### databasePath
+
+`string`
+
+The local database file path. A remote URL is refused.
+
+#### report
+
+[`V1BacktestReport`](/developers/api/javascript/database/predictions#v1backtestreport)
 
 ### Returns
 
@@ -200,19 +267,107 @@ What the database knew about one benchmark at a cut-off time, from
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `purpose` | `"prediction_evidence"` | Always `prediction_evidence`. |
-| `is_prediction` | `false` | Always false. This is evidence, not a prediction. |
-| `as_of` | `string` | The cut-off time, a UTC instant. |
-| `benchmark` | `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"benchmark_definition"`; \}\> | The benchmark definition. |
-| `prior_results` | `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"benchmark_result"`; \}\>[] | Results of this benchmark from before the cut-off. |
-| `device_measurements` | `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"point_measurement"`; \}\>[] | Point measurements in the window. Measurements from manual sources are left out. |
-| `athlete_reports` | `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"athlete_report"`; \}\>[] | Athlete reports in the window. They are what the athlete said, never measured evidence. |
-| `sleep_sessions` | `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"sleep_session"`; \}\>[] | Sleep sessions in the window. |
-| `workout_sessions` | `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"workout_session"`; \}\>[] | Workout sessions in the window. |
-| `prior_predictions` | `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"prediction"`; \}\>[] | Predictions for this benchmark from before the cut-off. |
-| `gaps` | `string`[] | Missing evidence, in words, such as `No earlier result exists for this benchmark.` |
+#### purpose
+
+```ts
+purpose: "prediction_evidence";
+```
+
+Always `prediction_evidence`.
+
+#### is\_prediction
+
+```ts
+is_prediction: false;
+```
+
+Always false. This is evidence, not a prediction.
+
+#### as\_of
+
+```ts
+as_of: string;
+```
+
+The cut-off time, a UTC instant.
+
+#### benchmark
+
+```ts
+benchmark: Extract<CurrentRecordT, {
+  record_type: "benchmark_definition";
+}>;
+```
+
+The benchmark definition.
+
+#### prior\_results
+
+```ts
+prior_results: Extract<CurrentRecordT, {
+  record_type: "benchmark_result";
+}>[];
+```
+
+Results of this benchmark from before the cut-off.
+
+#### device\_measurements
+
+```ts
+device_measurements: Extract<CurrentRecordT, {
+  record_type: "point_measurement";
+}>[];
+```
+
+Point measurements in the window. Measurements from manual sources are left out.
+
+#### athlete\_reports
+
+```ts
+athlete_reports: Extract<CurrentRecordT, {
+  record_type: "athlete_report";
+}>[];
+```
+
+Athlete reports in the window. They are what the athlete said, never measured evidence.
+
+#### sleep\_sessions
+
+```ts
+sleep_sessions: Extract<CurrentRecordT, {
+  record_type: "sleep_session";
+}>[];
+```
+
+Sleep sessions in the window.
+
+#### workout\_sessions
+
+```ts
+workout_sessions: Extract<CurrentRecordT, {
+  record_type: "workout_session";
+}>[];
+```
+
+Workout sessions in the window.
+
+#### prior\_predictions
+
+```ts
+prior_predictions: Extract<CurrentRecordT, {
+  record_type: "prediction";
+}>[];
+```
+
+Predictions for this benchmark from before the cut-off.
+
+#### gaps
+
+```ts
+gaps: string[];
+```
+
+Missing evidence, in words, such as `No earlier result exists for this benchmark.`
 
 ## EvidenceReferenceResolution
 
@@ -249,11 +404,29 @@ applies.
 }
 ```
 
-| Name | Type | Description |
-| ------ | ------ | ------ |
-| `status` | `"available"` | The revision exists. |
-| `reference` | [`EvidenceReferenceT`](/developers/api/javascript/schema/versions-and-ids#evidencereferencet) | The reference you asked about. |
-| `revision` | [`RecordRevisionT`](/developers/api/javascript/schema/revisions#recordrevisiont) | The exact record revision the reference names. |
+##### status
+
+```ts
+status: "available";
+```
+
+The revision exists.
+
+##### reference
+
+```ts
+reference: EvidenceReferenceT;
+```
+
+The reference you asked about.
+
+##### revision
+
+```ts
+revision: RecordRevisionT;
+```
+
+The exact record revision the reference names.
 
 #### Type Literal
 
@@ -265,11 +438,29 @@ applies.
 }
 ```
 
-| Name | Type | Description |
-| ------ | ------ | ------ |
-| `status` | `"erased"` | The record was erased. |
-| `reference` | [`EvidenceReferenceT`](/developers/api/javascript/schema/versions-and-ids#evidencereferencet) | The reference you asked about. |
-| `erasure_marker` | [`RecordErasureMarkerT`](/developers/api/javascript/schema/revisions#recorderasuremarkert) | The marker the erasure left: the record ID, the time, and the reason code. |
+##### status
+
+```ts
+status: "erased";
+```
+
+The record was erased.
+
+##### reference
+
+```ts
+reference: EvidenceReferenceT;
+```
+
+The reference you asked about.
+
+##### erasure\_marker
+
+```ts
+erasure_marker: RecordErasureMarkerT;
+```
+
+The marker the erasure left: the record ID, the time, and the reason code.
 
 #### Type Literal
 
@@ -280,10 +471,21 @@ applies.
 }
 ```
 
-| Name | Type | Description |
-| ------ | ------ | ------ |
-| `status` | `"missing"` | No such record revision exists, and no erasure marker explains why. |
-| `reference` | [`EvidenceReferenceT`](/developers/api/javascript/schema/versions-and-ids#evidencereferencet) | The reference you asked about. |
+##### status
+
+```ts
+status: "missing";
+```
+
+No such record revision exists, and no erasure marker explains why.
+
+##### reference
+
+```ts
+reference: EvidenceReferenceT;
+```
+
+The reference you asked about.
 
 ## PredictionGradePlan
 
@@ -292,14 +494,62 @@ A checked grade from [planPredictionGrade](/developers/api/javascript/database/p
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `prediction` | `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"prediction"`; \}\> | The prediction, at its current revision. |
-| `result` | `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"benchmark_result"`; \}\> | The benchmark result, at its current revision. |
-| `existing_link` | \| `Extract`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt), \{ `record_type`: `"prediction_result_link"`; \}\> \| `null` | The link already saved between this prediction and this result, or `null`. |
-| `link_input` | [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput) \| `null` | A new link to create, or `null` when a link already exists. |
-| `link_correction` | [`CorrectRecordInput`](/developers/api/javascript/database/write-records#correctrecordinput) \| `null` | A correction to the existing link, when the result was corrected after it was linked. Otherwise `null`. |
-| `grade_input` | [`WriteRecordInput`](/developers/api/javascript/database/write-records#writerecordinput) | The grade record to create. |
+#### prediction
+
+```ts
+prediction: Extract<CurrentRecordT, {
+  record_type: "prediction";
+}>;
+```
+
+The prediction, at its current revision.
+
+#### result
+
+```ts
+result: Extract<CurrentRecordT, {
+  record_type: "benchmark_result";
+}>;
+```
+
+The benchmark result, at its current revision.
+
+#### existing\_link
+
+```ts
+existing_link: 
+  | Extract<CurrentRecordT, {
+  record_type: "prediction_result_link";
+}>
+  | null;
+```
+
+The link already saved between this prediction and this result, or `null`.
+
+#### link\_input
+
+```ts
+link_input: WriteRecordInput | null;
+```
+
+A new link to create, or `null` when a link already exists.
+
+#### link\_correction
+
+```ts
+link_correction: CorrectRecordInput | null;
+```
+
+A correction to the existing link, when the result was corrected after it
+was linked. Otherwise `null`.
+
+#### grade\_input
+
+```ts
+grade_input: WriteRecordInput;
+```
+
+The grade record to create.
 
 ## V1BacktestReport
 
@@ -307,15 +557,94 @@ The report of [runV1Backtest](/developers/api/javascript/database/predictions#ru
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `athleticstandard_version` | *typeof* [`ATHLETIC_STANDARD_VERSION`](/developers/api/javascript/schema/versions-and-ids#athletic_standard_version) | The record format version that made the report. |
-| `created_at` | `string` | When the report was made, a UTC instant. |
-| `models` | `string`[] | The models asked. |
-| `replayable_result_count` | `number` | The number of results replayed: every benchmark result except the first of each benchmark. |
-| `skipped_first_result_count` | `number` | The number of first results skipped, one for each benchmark that has results. |
-| `replays` | [`BacktestReplay`](/developers/api/javascript/database/predictions#backtestreplay)[] | Each model's attempt at each result. |
-| `summary` | `object`[] | One summary for each model. |
+#### athleticstandard\_version
+
+```ts
+athleticstandard_version: typeof ATHLETIC_STANDARD_VERSION;
+```
+
+The record format version that made the report.
+
+#### created\_at
+
+```ts
+created_at: string;
+```
+
+When the report was made, a UTC instant.
+
+#### models
+
+```ts
+models: string[];
+```
+
+The models asked.
+
+#### replayable\_result\_count
+
+```ts
+replayable_result_count: number;
+```
+
+The number of results replayed: every benchmark result except the first of each benchmark.
+
+#### skipped\_first\_result\_count
+
+```ts
+skipped_first_result_count: number;
+```
+
+The number of first results skipped, one for each benchmark that has results.
+
+#### replays
+
+```ts
+replays: BacktestReplay[];
+```
+
+Each model's attempt at each result.
+
+#### summary
+
+```ts
+summary: object[];
+```
+
+One summary for each model.
+
+##### model
+
+```ts
+model: string;
+```
+
+The model.
+
+##### completed
+
+```ts
+completed: number;
+```
+
+The number of replays that returned a prediction.
+
+##### failed
+
+```ts
+failed: number;
+```
+
+The number of replays that failed.
+
+##### median\_absolute\_error\_percentage
+
+```ts
+median_absolute_error_percentage: number | null;
+```
+
+The median error percentage of the completed replays, rounded to one
+decimal place. It is `null` when no replay completed.
 
 ## BacktestReplay
 
@@ -323,13 +652,67 @@ One model's attempt at one past benchmark result in a backtest.
 
 ### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| `model` | `string` | The model asked. |
-| `benchmark_result_id` | `string` | The record ID of the benchmark result replayed. |
-| `benchmark_key` | `string` | The benchmark's key, from its definition. |
-| `as_of` | `string` | The replay cut-off. The model saw only what the database knew at this time. |
-| `predicted_value?` | `number` | The value the model predicted. Absent when the request failed. |
-| `actual_value` | `number` | The result's actual value. |
-| `absolute_error_percentage?` | `number` | The size of the error as a percentage of the actual value, rounded to one decimal place. Absent when the request failed. |
-| `error?` | `string` | Why the request failed. Absent when it succeeded. |
+#### model
+
+```ts
+model: string;
+```
+
+The model asked.
+
+#### benchmark\_result\_id
+
+```ts
+benchmark_result_id: string;
+```
+
+The record ID of the benchmark result replayed.
+
+#### benchmark\_key
+
+```ts
+benchmark_key: string;
+```
+
+The benchmark's key, from its definition.
+
+#### as\_of
+
+```ts
+as_of: string;
+```
+
+The replay cut-off. The model saw only what the database knew at this time.
+
+#### predicted\_value?
+
+```ts
+predicted_value?: number;
+```
+
+The value the model predicted. Absent when the request failed.
+
+#### actual\_value
+
+```ts
+actual_value: number;
+```
+
+The result's actual value.
+
+#### absolute\_error\_percentage?
+
+```ts
+absolute_error_percentage?: number;
+```
+
+The size of the error as a percentage of the actual value, rounded to one
+decimal place. Absent when the request failed.
+
+#### error?
+
+```ts
+error?: string;
+```
+
+Why the request failed. Absent when it succeeded.

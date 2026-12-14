@@ -25,12 +25,19 @@ host's page size, and there is no next page. To read every record, use
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `options?` | \{ `record_type?`: [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet); `limit?`: `number`; \} |
-| `options.record_type?` | [`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet) |
-| `options.limit?` | `number` |
+### athleteId
+
+`string`
+
+### options?
+
+### record_type?
+
+[`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet)
+
+### limit?
+
+`number`
 
 ### Returns
 
@@ -53,10 +60,13 @@ The owner calls it through a main app.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `recordId` | `string` |
+### athleteId
+
+`string`
+
+### recordId
+
+`string`
 
 ### Returns
 
@@ -86,11 +96,17 @@ athlete report or a nutrition entry can have attachments.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `record` | [`HostNewRecord`](/developers/api/javascript/host/athletes-and-records#hostnewrecord) |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### record
+
+[`HostNewRecord`](/developers/api/javascript/host/athletes-and-records#hostnewrecord)
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -115,14 +131,27 @@ version so they can review it.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `recordId` | `string` |
-| `correction` | \{ `expected_revision`: `number`; `data`: `Record`\<`string`, `unknown`\>; \} |
-| `correction.expected_revision` | `number` |
-| `correction.data` | `Record`\<`string`, `unknown`\> |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### recordId
+
+`string`
+
+### correction
+
+### expected_revision
+
+`number`
+
+### data
+
+`Record`\<`string`, `unknown`\>
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -146,13 +175,23 @@ record's current revision, the host answers `stale`.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `recordId` | `string` |
-| `deletion` | \{ `expected_revision`: `number`; \} |
-| `deletion.expected_revision` | `number` |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### recordId
+
+`string`
+
+### deletion
+
+### expected_revision
+
+`number`
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -180,14 +219,30 @@ same `Idempotency-Key` fails, because the record is gone.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `athleteId` | `string` | - |
-| `recordId` | `string` | - |
-| `erasure` | \{ `expected_revision`: `number`; `reason_code`: `string`; \} | `reason_code` is `athlete_request`, `legal_requirement`, `recorded_in_error`, or `other`. |
-| `erasure.expected_revision` | `number` | - |
-| `erasure.reason_code` | `string` | - |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) | - |
+### athleteId
+
+`string`
+
+### recordId
+
+`string`
+
+### erasure
+
+`reason_code` is `athlete_request`, `legal_requirement`,
+`recorded_in_error`, or `other`.
+
+### expected_revision
+
+`number`
+
+### reason_code
+
+`string`
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -213,11 +268,17 @@ gets `refused`. The owner calls it through a main app.
 
 ### Parameters
 
-| Parameter | Type |
-| ------ | ------ |
-| `athleteId` | `string` |
-| `bytes` | `Uint8Array` |
-| `options?` | [`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions) |
+### athleteId
+
+`string`
+
+### bytes
+
+`Uint8Array`
+
+### options?
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
 
 ### Returns
 
@@ -235,10 +296,16 @@ The owner calls it through a main app.
 
 ### Parameters
 
-| Parameter | Type | Description |
-| ------ | ------ | ------ |
-| `athleteId` | `string` | - |
-| `attachmentRecordId` | `string` | The ID of the attachment record, not of the record it belongs to. |
+### athleteId
+
+`string`
+
+### attachmentRecordId
+
+`string`
+
+The ID of the attachment record, not of the record
+it belongs to.
 
 ### Returns
 
