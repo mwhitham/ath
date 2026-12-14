@@ -19,7 +19,7 @@ It takes about 10 minutes. Swift Package Manager, the tool Xcode uses to add pac
 
 <Steps>
   <Step title="Add the package">
-    In Xcode, choose **File > Add Package Dependencies**. Enter `https://github.com/mwhitham/ath`, set the version rule to **Up to Next Major Version** from `3.2.1`, and click **Add Package**.
+    In Xcode, choose **File > Add Package Dependencies**. Enter `https://github.com/mwhitham/ath`, set the version rule to **Up to Next Major Version** from `3.3.0`, and click **Add Package**.
 
     When Xcode asks which products to add, add `AthleticStandard` to your app's target. Add `AthleticStandardHost` too only if your app will connect to a host, a server that keeps a copy of a record to share.
 
@@ -27,7 +27,7 @@ It takes about 10 minutes. Swift Package Manager, the tool Xcode uses to add pac
 
     {/* names the version */}
     ```swift Package.swift
-    dependencies: [.package(url: "https://github.com/mwhitham/ath", from: "3.2.1")],
+    dependencies: [.package(url: "https://github.com/mwhitham/ath", from: "3.3.0")],
     targets: [
         .target(name: "MyApp", dependencies: [.product(name: "AthleticStandard", package: "ath")]),
     ],

@@ -57,6 +57,9 @@ const STEP_8_TABLES: [&str; 9] = [
     "record_links",
 ];
 
+/// The table step 11 adds (D369). It starts empty, like the step 8 tables.
+const STEP_11_TABLES: [&str; 1] = ["nutrition_targets"];
+
 /// Every row of every table, except the new lookup table and the version row,
 /// which the step changes on purpose. Table definitions are not compared.
 fn every_row(path: &Path) -> BTreeMap<String, Vec<String>> {
@@ -68,11 +71,12 @@ fn every_row(path: &Path) -> BTreeMap<String, Vec<String>> {
     tables
         .into_iter()
         .filter(|table| table != "record_types" && table != "database_metadata")
-        // A table step 8 adds is compared only for being empty.
+        // A table step 8 or step 11 adds is compared only for being empty.
         .filter(|table| {
             let empty = maintenance_support::dump_table(&connection, table).is_empty();
-            !STEP_8_TABLES.contains(&table.as_str()) || {
-                assert!(empty, "{table} is new in step 8 and must start empty");
+            let added = STEP_8_TABLES.contains(&table.as_str()) || STEP_11_TABLES.contains(&table.as_str());
+            !added || {
+                assert!(empty, "{table} is new in step 8 or step 11 and must start empty");
                 false
             }
         })
@@ -221,6 +225,9 @@ fn step_8_runs_from_the_published_file_with_foreign_keys_off() {
     // Step 10 records the version (D337).
     let step_10 = fs::read_to_string(repository().join("spec/sql/migrations/010-version-3-2-0.sql")).unwrap();
     connection.execute_batch(&format!("BEGIN IMMEDIATE; {step_10} PRAGMA user_version = 10; COMMIT;")).unwrap();
+    // Step 11 records the version (D369).
+    let step_11 = fs::read_to_string(repository().join("spec/sql/migrations/011-version-3-3-0.sql")).unwrap();
+    connection.execute_batch(&format!("BEGIN IMMEDIATE; {step_11} PRAGMA user_version = 11; COMMIT;")).unwrap();
     drop(connection);
     assert_eq!(every_row(&path), before);
     let store = Store::open(&path, OpenOptions { read_only: true, allow_outdated_schema: false }).unwrap();

@@ -25,11 +25,11 @@ It takes about 10 minutes. Gradle, Android's build tool, downloads the library a
     {/* names the version */}
     ```kotlin build.gradle.kts
     dependencies {
-        implementation("ai.athleticstandard:athleticstandard:3.2.1")
+        implementation("ai.athleticstandard:athleticstandard:3.3.0")
     }
     ```
 
-    Use version 3.2.1 or later. The Android library was first published at 3.2.1, so no version 3.2.0 exists to download.
+    Use version 3.3.0 or later, so your app can open records in format 3.3.0. The Android library was first published at 3.2.1, so no version 3.2.0 exists to download.
 
     The library brings JNA (Java Native Access), which its Kotlin code uses to call its native code, the part built for the phone's processor. It also carries its own rules for R8, the tool that shrinks a release build. So your release build needs no extra rule for it.
   </Step>

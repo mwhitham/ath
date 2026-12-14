@@ -226,7 +226,7 @@ export interface HostCategoryPermission {
 export interface HostCapabilities {
   /** The host API version, `1`. */
   api_version: number;
-  /** The record format version the host writes, such as `3.2.0`. */
+  /** The record format version the host writes, such as `3.3.0`. */
   athleticstandard_version: string;
   /**
    * How the host stores records: `directory` for SQLite files, or `libsql` for

@@ -121,7 +121,7 @@ fn rule(value: FieldRule) -> String {
         FieldRule::Links => "links: each kept when the linked record is visible".into(),
         FieldRule::Authorship => "with the record; another person's name is never shared".into(),
         FieldRule::Actor => "another person's name is never shared".into(),
-        FieldRule::Preferences => "with the record; `communication` is free text".into(),
+        FieldRule::Parts(_) => "each part by its own rule, in the rows below".into(),
         FieldRule::SourceId => "always kept".into(),
     }
 }
@@ -396,14 +396,11 @@ fn parts() -> Vec<Part> {
     for record_type in RecordType::ALL.iter().copied() {
         for (field, value) in all_field_rules(record_type) {
             match value {
-                FieldRule::In(value) => push(value, field_of(field, record_type, true)),
-                FieldRule::FreeText => push(free_text(), field_of(field, record_type, true)),
-                FieldRule::Preferences => {
-                    push(free_text(), field_of(&format!("{field}.communication"), record_type, true))
-                }
+                FieldRule::In(value) => push(value, field_of(&field, record_type, true)),
+                FieldRule::FreeText => push(free_text(), field_of(&field, record_type, true)),
                 FieldRule::Authorship | FieldRule::Actor => push(
                     Class::NeverShared,
-                    format!("Another person's name in {}", field_of(field, record_type, false)),
+                    format!("Another person's name in {}", field_of(&field, record_type, false)),
                 ),
                 _ => {}
             }
@@ -434,15 +431,27 @@ fn parts() -> Vec<Part> {
 
 /// The rules of every field of a record type: the fields every measured
 /// record shares first, then its own.
-fn all_field_rules(record_type: RecordType) -> Vec<(&'static str, FieldRule)> {
+fn all_field_rules(record_type: RecordType) -> Vec<(String, FieldRule)> {
     let mut rules = Vec::new();
     if is_measured(record_type) {
         for field in MEASURED_FIELDS {
-            rules.push((field, field_rule(record_type, field).expect("shared fields are classified")));
+            rules.push((field.to_string(), field_rule(record_type, field).expect("shared fields are classified")));
         }
     }
-    rules.extend(field_rules(record_type).iter().copied());
+    push_rules(&mut rules, "", field_rules(record_type));
     rules
+}
+
+/// Each rule in `list`, and after an object field, the rules of its parts
+/// with dotted names, such as `preferences.communication`.
+fn push_rules(rules: &mut Vec<(String, FieldRule)>, prefix: &str, list: &[(&str, FieldRule)]) {
+    for (field, rule) in list {
+        let name = format!("{prefix}{field}");
+        rules.push((name.clone(), *rule));
+        if let FieldRule::Parts(parts) = rule {
+            push_rules(rules, &format!("{name}."), parts);
+        }
+    }
 }
 
 /// The first field of a record type with this rule.

@@ -7,7 +7,7 @@ keywords: ["Swift API", "Kotlin API", "iOS library", "Android library", "Databas
 
 This page lists the calls of the Athletic Standard libraries for iPhone and Android apps. They cover opening a record file, writing and reading records, calculations, checks, data categories, picked files, app values, and errors.
 
-Most names come from code that UniFFI, a code generator, makes from the Athletic Standard Rust library. The rest come from a few Swift and Kotlin files written by hand. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0.
+Most names come from code that UniFFI, a code generator, makes from the Athletic Standard Rust library. The rest come from a few Swift and Kotlin files written by hand. The libraries are version 3.3.0, and they read and write records in the record format 3.3.0.
 
 Each item gives the Swift name, the Kotlin name, and one line on what it does. A name shown once is the same in both languages. "Swift only" or "Kotlin only" marks a name that one platform does not have.
 
@@ -73,7 +73,7 @@ A `Database` is one open `athlete.ath.sqlite` file.
 - `isClosed()`: True after the file is closed.
 - `close()`, Kotlin only: Frees the Kotlin object's native memory. `use { }` calls it for you.
 - `fileSha256(path:)` in Swift, `fileSha256(path)` in Kotlin: The SHA-256 fingerprint of a file's bytes, as lowercase hexadecimal. It tells whether a file changed.
-- `libraryVersion()`: The library's software version, such as `3.2.1`. The record format version is in `DatabaseInfo`.
+- `libraryVersion()`: The library's software version, such as `3.3.0`. The record format version is in `DatabaseInfo`.
 
 ## Writes and their results
 

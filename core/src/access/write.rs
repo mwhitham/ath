@@ -15,6 +15,7 @@ pub const COACH_RECORD_TYPES: &[RecordType] = &[
     RecordType::Approval,
     RecordType::IntensityReference,
     RecordType::Event,
+    RecordType::NutritionTarget,
 ];
 
 /// The record types a service may add: measured data and the sources and
@@ -66,7 +67,7 @@ pub fn check_write(
         RecipientKind::Person => {
             if !COACH_RECORD_TYPES.contains(&record_type) {
                 return Err(format!(
-                    "a coach writes coaching notes, plans, sessions, approvals, events, and intensity references, not a {record_type}"
+                    "a coach writes coaching notes, plans, sessions, approvals, events, intensity references, and nutrition targets, not a {record_type}"
                 ));
             }
             if operation == AccessOperation::Delete {

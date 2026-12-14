@@ -8,7 +8,7 @@ JSON exists only as an explicit complete export or import package. It is not a l
 copy and does not stay synchronized.
 
 The full public field reference is `SPEC.md`. Exhaustive generated schemas are in
-`schema/3.2.0/`.
+`schema/3.3.0/`.
 
 ## Common record fields
 
@@ -17,7 +17,7 @@ A current logical record is:
 ```json
 {
   "record_id": "<lowercase UUIDv7>",
-  "record_type": "<one of 29 types>",
+  "record_type": "<one of 30 types>",
   "created_at": "2026-10-13T04:00:00.000Z",
   "current_revision": 1,
   "is_deleted": false,
@@ -71,6 +71,8 @@ Authored records carry `authorship`, with author, time, ordered evidence,
 - `saved_training_review`
 - `goal`
 - `nutrition_model_interpretation`
+- `intensity_reference`, `event`, `approval`, and `calculation_result` (3.0.0)
+- `nutrition_target` (3.3.0)
 
 `prediction_result_link` carries its own creator, exact prediction and result
 revisions, link time, content version, and status.
@@ -83,17 +85,18 @@ An author or a revision's `changed_by` is the athlete, an agent, a tool, or, sin
 ```
 
 A host assigns `coach_id`. A coach can author and change only `coaching_note`,
-`training_plan`, and `planned_session` records, and cannot delete a record. A package
-with a coach author declares 2.1.3 or later.
+`training_plan`, `planned_session`, `intensity_reference`, `event`, `approval`, and
+`nutrition_target` records, and cannot delete a record. A package with a coach author
+declares 2.1.3 or later.
 
 The remaining records are `athlete_profile`, `source`, `source_device`, and
 `attachment`.
 
-## The 29 record types
+## The 30 record types
 
 | Type | Main `data` fields |
 |---|---|
-| `athlete_profile` | `name`, `birth_year`, `sex`, `display_units`, `default_time_zone` |
+| `athlete_profile` | `name`, `birth_year`, `sex`, `display_units`, `default_time_zone`, `preferences` (3.0.0), and the athlete's `equipment`, `training_schedule`, and food needs in `nutrition` (3.3.0) |
 | `source` | `source_type`, `data_writer`, `data_route`, optional vendor, sensor, detail |
 | `source_device` | `source_id`, device description, coverage dates, accepted count |
 | `point_measurement` | measured fields, `quantity`, optional `recorded_at`, input timestamp receipt, source value, optional calculations |
@@ -122,6 +125,7 @@ The remaining records are `athlete_profile`, `source`, `source_device`, and
 | `approval` | authorship by a coach or the athlete, the exact `{record_id, revision}` subjects approved, note (3.0.0) |
 | `calculation_result` | authorship with every record read as evidence, calculation, method, method file hash, parameters, period, results (3.0.0) |
 | `device_recording` | measured fields, quantity, unit, reading kind, start and end, window length, reading count, optional workout and device IDs, pauses, and its list of blocks; the readings are in blocks, read with `ath recordings` (3.0.0). A GPS route is a `position` recording linked to its workout, with altitude and speed recordings when the points have them (3.2.0) |
+| `nutrition_target` | authorship by the athlete or a coach, nutrient name, daily amount and unit, effective date, optional note (3.3.0) |
 
 ## Measured value receipts
 

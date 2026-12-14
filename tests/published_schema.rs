@@ -1,5 +1,8 @@
-//! The generated JSON Schema must match the 3.1.0 files except for the version
-//! list and the schema IDs, because 3.2.0 changes no record field (D337). The
+//! The generated JSON Schema must match the published 3.2.0 files except for
+//! the version list, the schema IDs, and the 3.3.0 additions that
+//! `remove_3_3_0_additions` names (D369). The published 3.2.0 files must
+//! match the 3.1.0 files except for those markers, because 3.2.0 changes no
+//! record field (D337). The
 //! 3.1.0 files must match the published 3.0.0 files except for those markers,
 //! because 3.1.0 changes no record field (D334). The published 3.0.0 files
 //! must match the published 2.1.3 files
@@ -186,6 +189,42 @@ fn remove_3_0_0_additions(value: &mut Value) -> usize {
     removed
 }
 
+/// Remove exactly the 3.3.0 additions: the `nutrition_target` record type and
+/// its name in the record-type lists (D371), and the athlete profile's
+/// `equipment`, `training_schedule`, and `nutrition` (D370). Returns how many
+/// it removed.
+fn remove_3_3_0_additions(value: &mut Value) -> usize {
+    let mut removed = 0;
+    match value {
+        Value::Array(items) => {
+            let before = items.len();
+            items.retain(|item| {
+                let is_new_name = item.as_str() == Some("nutrition_target");
+                let is_new_variant = item["properties"]["record_type"]["const"].as_str() == Some("nutrition_target");
+                !(is_new_name || is_new_variant)
+            });
+            removed += before - items.len();
+            for item in items.iter_mut() {
+                removed += remove_3_3_0_additions(item);
+            }
+        }
+        Value::Object(map) => {
+            if let Some(Value::Object(properties)) = map.get_mut("properties") {
+                if properties.contains_key("display_units") && properties.contains_key("default_time_zone") {
+                    for key in ["equipment", "training_schedule", "nutrition"] {
+                        removed += usize::from(properties.remove(key).is_some());
+                    }
+                }
+            }
+            for item in map.values_mut() {
+                removed += remove_3_3_0_additions(item);
+            }
+        }
+        _ => {}
+    }
+    removed
+}
+
 fn first_difference(expected: &str, actual: &str, name: &str) {
     if expected != actual {
         let out = std::env::temp_dir().join(format!("generated-{name}"));
@@ -195,11 +234,13 @@ fn first_difference(expected: &str, actual: &str, name: &str) {
     }
 }
 
-/// Compare a generated document with the 3.1.0 file.
-fn compare(generated: Value, name: &str) {
+/// Compare a generated document with the published 3.2.0 file, after
+/// removing `additions` 3.3.0 additions.
+fn compare(generated: Value, name: &str, additions: usize) {
     let mut generated = generated;
-    rewrite_versions(&mut generated, package::ATHLETIC_STANDARD_VERSION, "3.1.0");
-    first_difference(&json::to_pretty(&published("3.1.0", name)), &json::to_pretty(&generated), name);
+    rewrite_versions(&mut generated, package::ATHLETIC_STANDARD_VERSION, "3.2.0");
+    assert_eq!(remove_3_3_0_additions(&mut generated), additions, "{name}: the 3.3.0 additions");
+    first_difference(&json::to_pretty(&published("3.2.0", name)), &json::to_pretty(&generated), name);
 }
 
 #[test]
@@ -211,6 +252,9 @@ fn package_schema_matches_published_layout() {
     compare(
         json_schema::document(package::package_schema(), &id, "Athletic Standard portable package document"),
         "athleticstandard.schema.json",
+        // The nutrition_target variants for current records and revisions, and
+        // the profile's three new fields in each of those two places.
+        2 + 2 * 3,
     );
 }
 
@@ -227,6 +271,7 @@ fn series_schema_matches_published_layout() {
             "Athletic Standard measurement-series file",
         ),
         "measurement-series.schema.json",
+        0,
     );
 }
 
@@ -240,6 +285,8 @@ fn manifest_schema_matches_published_layout() {
     compare(
         json_schema::document(package::ExportManifest::schema(), &id, "Athletic Standard export manifest"),
         "export-manifest.schema.json",
+        // nutrition_target in the record-count type list.
+        1,
     );
 }
 
@@ -294,6 +341,15 @@ fn the_published_2_1_2_files_match_2_1_1_except_versions_and_additions() {
         rewrite_versions(&mut document, "2.1.2", "2.1.1");
         assert_eq!(remove_2_1_2_additions(&mut document), additions, "{name}: the 2.1.2 additions");
         first_difference(&json::to_pretty(&published("2.1.1", name)), &json::to_pretty(&document), name);
+    }
+}
+
+#[test]
+fn the_published_3_2_0_files_match_3_1_0_except_versions() {
+    for name in ["athleticstandard.schema.json", "measurement-series.schema.json", "export-manifest.schema.json"] {
+        let mut document = published("3.2.0", name);
+        rewrite_versions(&mut document, "3.2.0", "3.1.0");
+        first_difference(&json::to_pretty(&published("3.1.0", name)), &json::to_pretty(&document), name);
     }
 }
 

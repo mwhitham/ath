@@ -24,23 +24,23 @@ import { RecordExtensions, validateExtensionsForRecordType } from "./extensions.
  * `athleticstandard_version`. It names the data format, not the version of this npm package. A
  * patch release of the software leaves it unchanged.
  */
-export const ATHLETIC_STANDARD_VERSION = "3.2.0";
+export const ATHLETIC_STANDARD_VERSION = "3.3.0";
 
 /**
  * The record format versions these schemas accept in `athleticstandard_version`, from `1.0.0` to
  * {@link ATHLETIC_STANDARD_VERSION}. New writes declare {@link ATHLETIC_STANDARD_VERSION}.
  */
-export const ACCEPTED_RECORD_VERSIONS = ["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"] as const;
+export const ACCEPTED_RECORD_VERSIONS = ["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0", "3.3.0"] as const;
 
 /**
  * The package versions that `ath import` restores, from `2.0.0` to
  * {@link ATHLETIC_STANDARD_VERSION}. Each later version keeps the packages of the earlier versions
  * in this list valid.
  */
-export const IMPORTABLE_PACKAGE_VERSIONS = ["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", ATHLETIC_STANDARD_VERSION] as const;
+export const IMPORTABLE_PACKAGE_VERSIONS = ["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0", ATHLETIC_STANDARD_VERSION] as const;
 
 /**
- * Checks a record format version in `athleticstandard_version`, such as `3.2.0`. It accepts each
+ * Checks a record format version in `athleticstandard_version`, such as `3.3.0`. It accepts each
  * version in {@link ACCEPTED_RECORD_VERSIONS}.
  */
 export const RecordFormatVersion = z.enum(ACCEPTED_RECORD_VERSIONS);
@@ -133,6 +133,7 @@ export const RecordType = z.enum([
   "approval",
   "calculation_result",
   "device_recording",
+  "nutrition_target",
 ]);
 
 /**
@@ -240,6 +241,7 @@ const COACH_RECORD_TYPES: readonly string[] = [
   "approval",
   "intensity_reference",
   "event",
+  "nutrition_target",
 ];
 
 /** Where a record, revision, or deletion names an actor or author. */
@@ -277,7 +279,7 @@ function addCoachRecordTypeIssues(recordType: string, value: unknown, context: z
     context.addIssue({
       code: "custom",
       path: [...path],
-      message: `A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, and event records, not ${recordType}`,
+      message: `A coach may write only coaching_note, training_plan, planned_session, approval, intensity_reference, event, and nutrition_target records, not ${recordType}`,
     });
   }
 }
@@ -840,10 +842,97 @@ function isIanaTimeZone(value: string): boolean {
   }
 }
 
+/** A list of nonempty text in which each item appears once (D370). */
+function onceEachList(field: string) {
+  return z
+    .array(z.string().min(1))
+    .superRefine((items, context) => {
+      if (items.length === 0) {
+        context.addIssue({ code: "custom", message: `${field} needs at least one item when present` });
+      }
+      const seen = new Set<string>();
+      for (const item of items) {
+        if (seen.has(item)) {
+          context.addIssue({ code: "custom", message: `${field} names ${item} twice` });
+        }
+        seen.add(item);
+      }
+    })
+    .optional();
+}
+
+/** Where the athlete can use a piece of equipment: `home`, `gym`, `work`, or `outdoors`. New in 3.3.0. */
+export const EquipmentPlace = z.enum(["home", "gym", "work", "outdoors"]);
+
+/** Checks one piece of equipment the athlete has or can use. New in 3.3.0 (D370). */
+export const EquipmentItem = z.strictObject({
+  name: z.string().min(1),
+  detail: z.string().min(1).optional(),
+  place: EquipmentPlace.optional(),
+});
+
+/** A day of the week, from `monday` to `sunday`. New in 3.3.0. */
+export const Weekday = z.enum(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
+
+/**
+ * Checks when the athlete can train: days a week (1 to 7), how long a session can last in seconds,
+ * preferred days, and a note. It needs at least one of them. New in 3.3.0 (D370).
+ */
+export const TrainingSchedule = z
+  .strictObject({
+    days_per_week: z.number().int().min(1).max(7).optional(),
+    session_duration_s: z.number().positive().optional(),
+    preferred_days: z.array(Weekday).optional(),
+    note: z.string().min(1).optional(),
+  })
+  .superRefine((value, context) => {
+    if (Object.keys(value).length === 0) {
+      context.addIssue({
+        code: "custom",
+        message: "training_schedule needs at least one of days_per_week, session_duration_s, preferred_days, or note",
+      });
+    }
+    const days = value.preferred_days;
+    if (days !== undefined) {
+      if (days.length === 0) {
+        context.addIssue({ code: "custom", path: ["preferred_days"], message: "preferred_days needs at least one item when present" });
+      }
+      const seen = new Set<string>();
+      for (const day of days) {
+        if (seen.has(day)) {
+          context.addIssue({ code: "custom", path: ["preferred_days"], message: `preferred_days names ${day} twice` });
+        }
+        seen.add(day);
+      }
+    }
+  });
+
+/**
+ * Checks what the athlete eats and the foods they must or want to avoid: diets, food allergies,
+ * food intolerances, and foods avoided. Each is a list of nonempty text, each item once. It needs at
+ * least one of them. New in 3.3.0 (D370).
+ */
+export const NutritionNeeds = z
+  .strictObject({
+    diets: onceEachList("diets"),
+    food_allergies: onceEachList("food_allergies"),
+    food_intolerances: onceEachList("food_intolerances"),
+    foods_avoided: onceEachList("foods_avoided"),
+  })
+  .superRefine((value, context) => {
+    if (Object.keys(value).length === 0) {
+      context.addIssue({
+        code: "custom",
+        message: "nutrition needs at least one of diets, food_allergies, food_intolerances, or foods_avoided",
+      });
+    }
+  });
+
 /**
  * Checks the `data` of an `athlete_profile` record: the athlete's name, birth year, sex, display
- * units, time zone, and preferences. Every field is optional. `preferences` needs at least one
- * preference and names each sport once.
+ * units, time zone, preferences, equipment, training schedule, and food needs. Every field is
+ * optional. `preferences` needs at least one preference and names each sport once. `equipment`
+ * names each name and place together once.
  */
 export const AthleteProfileData = z.strictObject({
   name: z.string().min(1).optional(),
@@ -890,6 +979,28 @@ export const AthleteProfileData = z.strictObject({
       }
     })
     .optional(),
+  /** The equipment the athlete has or can use. New in 3.3.0 (D370). */
+  equipment: z
+    .array(EquipmentItem)
+    .superRefine((items, context) => {
+      if (items.length === 0) {
+        context.addIssue({ code: "custom", message: "equipment needs at least one item when present" });
+      }
+      const seen = new Set<string>();
+      for (const item of items) {
+        const key = `${item.name}\u0000${item.place ?? ""}`;
+        if (seen.has(key)) {
+          const at = item.place === undefined ? "" : ` at ${item.place}`;
+          context.addIssue({ code: "custom", message: `equipment names ${item.name}${at} twice` });
+        }
+        seen.add(key);
+      }
+    })
+    .optional(),
+  /** When the athlete can train. New in 3.3.0 (D370). */
+  training_schedule: TrainingSchedule.optional(),
+  /** What the athlete eats, and the foods they must or want to avoid. New in 3.3.0 (D370). */
+  nutrition: NutritionNeeds.optional(),
 });
 
 /**
@@ -2109,6 +2220,33 @@ export const CalculationResultData = z
     }
   });
 
+// ---- 3.3.0: nutrition_target (D371) ---------------------------------------
+
+/**
+ * Checks the `data` of a `nutrition_target` record: one daily amount of one nutrient that the
+ * athlete aims for, from a date. The athlete or a coach sets it; an agent or a tool cannot. New in
+ * 3.3.0.
+ */
+export const NutritionTargetData = z
+  .strictObject({
+    ...authoredRecordFields,
+    nutrient_name: z.string().min(1),
+    amount: z.number().positive(),
+    unit: z.string().min(1),
+    effective_date: CalendarDate,
+    note: z.string().min(1).optional(),
+  })
+  .superRefine((value, context) => {
+    const author = value.authorship.author.author_type;
+    if (author !== "athlete" && author !== "coach") {
+      context.addIssue({
+        code: "custom",
+        path: ["authorship", "author"],
+        message: `A nutrition target is set by the athlete or a coach, not by ${/^[aeiou]/.test(author) ? "an" : "a"} ${author}`,
+      });
+    }
+  });
+
 // ---- 3.0.0: device_recording (spec section 4.7, D305) -------------------
 
 const RECORDING_UNITS: Record<string, readonly string[]> = {
@@ -2442,6 +2580,12 @@ export const CalculationResultRecord = currentRecordVariant("calculation_result"
  */
 export const DeviceRecordingRecord = currentRecordVariant("device_recording", DeviceRecordingData);
 
+/**
+ * Checks a current `nutrition_target` record: the shared record fields, `record_type`
+ * `nutrition_target`, and {@link NutritionTargetData} as `data`. A coach may author it.
+ */
+export const NutritionTargetRecord = currentRecordVariant("nutrition_target", NutritionTargetData);
+
 const nonSampleRecordSchemas = [
   AthleteProfileRecord,
   SourceRecord,
@@ -2471,6 +2615,7 @@ const nonSampleRecordSchemas = [
   ApprovalRecord,
   CalculationResultRecord,
   DeviceRecordingRecord,
+  NutritionTargetRecord,
 ] as const;
 
 /**
@@ -2779,6 +2924,12 @@ export const CalculationResultRevision = recordRevisionVariant("calculation_resu
  */
 export const DeviceRecordingRevision = recordRevisionVariant("device_recording", DeviceRecordingData);
 
+/**
+ * Checks one saved revision of a `nutrition_target` record: the shared revision fields,
+ * `record_type` `nutrition_target`, and {@link NutritionTargetData} as `data`. A coach may change it.
+ */
+export const NutritionTargetRevision = recordRevisionVariant("nutrition_target", NutritionTargetData);
+
 const nonSampleRevisionSchemas = [
   AthleteProfileRevision,
   SourceRevision,
@@ -2808,6 +2959,7 @@ const nonSampleRevisionSchemas = [
   ApprovalRevision,
   CalculationResultRevision,
   DeviceRecordingRevision,
+  NutritionTargetRevision,
 ] as const;
 
 /**
@@ -3213,7 +3365,41 @@ export const AthleticStandardPackage = z
         });
       }
     }
+    // The record type and profile fields 3.3.0 adds (D369, D370, D371).
+    if (ACCEPTED_RECORD_VERSIONS.indexOf(declared) < ACCEPTED_RECORD_VERSIONS.indexOf("3.3.0")) {
+      for (const list of ["records", "record_revisions"] as const) {
+        (value[list] as ReadonlyArray<{ record_type?: unknown; data?: unknown }>).forEach((item, index) => {
+          const recordType = item.record_type;
+          if (typeof recordType === "string" && RECORD_TYPES_FROM_3_3_0.includes(recordType)) {
+            context.addIssue({
+              code: "custom",
+              path: [list, index, "record_type"],
+              message: `A ${recordType} record needs Athletic Standard 3.3.0 or later; this package declares ${declared}`,
+            });
+            return;
+          }
+          if (recordType !== "athlete_profile" || typeof item.data !== "object" || item.data === null) {
+            return;
+          }
+          for (const field of PROFILE_FIELDS_FROM_3_3_0) {
+            if (field in item.data) {
+              context.addIssue({
+                code: "custom",
+                path: [list, index, "data", field],
+                message: `${field} needs Athletic Standard 3.3.0 or later; this package declares ${declared}`,
+              });
+            }
+          }
+        });
+      }
+    }
   });
+
+/** The record types that first appear in 3.3.0. */
+const RECORD_TYPES_FROM_3_3_0: readonly string[] = ["nutrition_target"];
+
+/** The athlete profile fields that first appear in 3.3.0. */
+const PROFILE_FIELDS_FROM_3_3_0: readonly string[] = ["equipment", "training_schedule", "nutrition"];
 
 /** The record types that first appear in 3.0.0. */
 const RECORD_TYPES_FROM_3_0_0: readonly string[] = [

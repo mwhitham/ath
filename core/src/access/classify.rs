@@ -68,8 +68,11 @@ pub enum FieldRule {
     Authorship,
     /// Who made a change. Another person's name is account identity.
     Actor,
-    /// The athlete's preferences: the communication preference is free text.
-    Preferences,
+    /// An object whose own fields each have a rule, such as the athlete's
+    /// preferences, whose `communication` is free text. A field the list does
+    /// not name is unclassified and never shared. An object left with no field
+    /// is left out.
+    Parts(&'static [(&'static str, FieldRule)]),
     /// `source_id`: kept, because every measured record names one and a random
     /// ID alone says nothing.
     SourceId,
@@ -89,6 +92,27 @@ const MEASURED: &[(&str, FieldRule)] = &[
     ("field_basis", Record),
 ];
 
+/// The parts of the athlete's preferences (D297).
+const PREFERENCES: &[(&str, FieldRule)] = &[
+    ("main_sports", Record),
+    ("machine_defaults", Record),
+    ("follow_up_questions", Record),
+    ("communication", FreeText),
+];
+
+/// The parts of the athlete's training schedule (D370, D372).
+const TRAINING_SCHEDULE: &[(&str, FieldRule)] =
+    &[("days_per_week", Record), ("session_duration_s", Record), ("preferred_days", Record), ("note", FreeText)];
+
+/// The parts of the athlete's food needs (D370, D372). A food allergy or
+/// intolerance is health information: `clinical_records`.
+const NUTRITION_NEEDS: &[(&str, FieldRule)] = &[
+    ("diets", In(Class::In(C::Nutrition, DetailLevel::Summary))),
+    ("food_allergies", In(Class::In(C::ClinicalRecords, DetailLevel::Summary))),
+    ("food_intolerances", In(Class::In(C::ClinicalRecords, DetailLevel::Summary))),
+    ("foods_avoided", In(Class::In(C::Nutrition, DetailLevel::Summary))),
+];
+
 /// The rules for each record type's own fields, after the shared ones.
 pub fn field_rules(record_type: RecordType) -> &'static [(&'static str, FieldRule)] {
     match record_type {
@@ -98,7 +122,10 @@ pub fn field_rules(record_type: RecordType) -> &'static [(&'static str, FieldRul
             ("sex", Record),
             ("display_units", Record),
             ("default_time_zone", In(Class::In(C::Location, DetailLevel::Summary))),
-            ("preferences", Preferences),
+            ("preferences", Parts(PREFERENCES)),
+            ("equipment", Record),
+            ("training_schedule", Parts(TRAINING_SCHEDULE)),
+            ("nutrition", Parts(NUTRITION_NEEDS)),
         ],
         RecordType::Source => &[
             ("source_type", Record),
@@ -376,6 +403,14 @@ pub fn field_rules(record_type: RecordType) -> &'static [(&'static str, FieldRul
             ("pauses", Record),
             ("blocks", Record),
         ],
+        RecordType::NutritionTarget => &[
+            ("authorship", Authorship),
+            ("nutrient_name", Record),
+            ("amount", Record),
+            ("unit", Record),
+            ("effective_date", Record),
+            ("note", Record),
+        ],
     }
 }
 
@@ -499,6 +534,7 @@ pub fn is_derived(record_type: RecordType) -> bool {
             | RecordType::IntensityReference
             | RecordType::Approval
             | RecordType::CalculationResult
+            | RecordType::NutritionTarget
     )
 }
 
@@ -559,7 +595,7 @@ pub fn record_class(record_type: RecordType, data: &Value) -> Class {
         RecordType::CoachingNote => summary(C::CoachingNotes),
         RecordType::SavedTrainingReview => summary(C::TrainingLoad),
         RecordType::Goal | RecordType::Event => summary(C::GoalsAndEvents),
-        RecordType::NutritionModelInterpretation => summary(C::Nutrition),
+        RecordType::NutritionModelInterpretation | RecordType::NutritionTarget => summary(C::Nutrition),
         // A saved calculation takes only its inputs' categories (D341). With
         // no inputs it is unclassified.
         RecordType::CalculationResult => {
@@ -649,7 +685,7 @@ pub fn record_day(record_type: RecordType, data: &Value, created_at: Option<&str
         RecordType::SleepSession | RecordType::WorkoutSession | RecordType::DeviceRecording => first(&["start_at"]),
         RecordType::AthleteReport | RecordType::NutritionEntry => first(&["reported_at"]),
         RecordType::Attachment => created_at.map(str::to_string),
-        RecordType::IntensityReference => first(&["effective_date"]),
+        RecordType::IntensityReference | RecordType::NutritionTarget => first(&["effective_date"]),
         RecordType::Event => first(&["start_date"]),
         RecordType::PlannedSession => first(&["scheduled_date", "scheduled_start_at"]),
         RecordType::TrainingPlan => first(&["start_date"]),
@@ -709,6 +745,48 @@ mod tests {
             let shared = if is_measured(*record_type) { MEASURED } else { &[] };
             for (name, _) in shared.iter().chain(field_rules(*record_type)) {
                 assert!(fields.contains(name), "{record_type}.{name} is classified but is not a field");
+            }
+        }
+    }
+
+    /// The field names of an object shape.
+    fn object_fields(schema: crate::model::schema::SchemaRef) -> Vec<&'static str> {
+        match &schema.kind {
+            Kind::Object { fields } => fields.iter().map(|field| field.name).collect(),
+            _ => panic!("a field with parts is an object"),
+        }
+    }
+
+    /// Check the parts of an object field both ways, and the parts of its
+    /// parts.
+    fn check_parts(path: &str, schema: crate::model::schema::SchemaRef, rules: &[(&str, FieldRule)]) {
+        let fields = object_fields(schema);
+        for field in &fields {
+            assert!(
+                rules.iter().any(|(name, _)| name == field),
+                "{path}.{field} has no class; add it to core/src/access/classify.rs"
+            );
+        }
+        for (name, rule) in rules {
+            assert!(fields.contains(name), "{path}.{name} is classified but is not a field");
+            if let FieldRule::Parts(inner) = rule {
+                let Kind::Object { fields } = &schema.kind else { unreachable!() };
+                let field = fields.iter().find(|field| field.name == *name).expect("the field exists");
+                check_parts(&format!("{path}.{name}"), field.schema, inner);
+            }
+        }
+    }
+
+    #[test]
+    fn every_part_of_every_object_field_has_a_rule() {
+        for record_type in RecordType::ALL {
+            let schema = crate::model::data_schema(*record_type);
+            let Kind::Object { fields } = &schema.kind else { continue };
+            for (name, rule) in field_rules(*record_type) {
+                if let FieldRule::Parts(rules) = rule {
+                    let field = fields.iter().find(|field| field.name == *name).expect("the field exists");
+                    check_parts(&format!("{record_type}.{name}"), field.schema, rules);
+                }
             }
         }
     }

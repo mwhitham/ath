@@ -64,7 +64,16 @@ model_object! {
         default_time_zone?: String = iana_time_zone(),
         /// The athlete's own preferences (D297). New in 3.0.0.
         preferences?: AthletePreferences,
+        /// The equipment the athlete has or can use, each name and place together
+        /// listed once (D370). New in 3.3.0.
+        equipment?: Vec<EquipmentItem>,
+        /// When the athlete can train (D370). New in 3.3.0.
+        training_schedule?: TrainingSchedule,
+        /// What the athlete eats, and the foods they must or want to avoid (D370).
+        /// New in 3.3.0.
+        nutrition?: NutritionNeeds,
     }
+    refine(refine_equipment)
 }
 
 model_enum! {

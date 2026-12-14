@@ -14,7 +14,7 @@ The package supports iOS 17 and later, and macOS 14 and later. It needs Xcode 16
 later, for Swift 6. In a `Package.swift`:
 
 ```swift
-dependencies: [.package(url: "https://github.com/mwhitham/ath", from: "3.2.1")],
+dependencies: [.package(url: "https://github.com/mwhitham/ath", from: "3.3.0")],
 ```
 
 | Folder | What it holds |

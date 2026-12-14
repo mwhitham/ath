@@ -27,19 +27,20 @@ pub const SOFTWARE_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// A minor or major release sets it to the release's version. A patch release
 /// leaves it alone, so it can be lower than [`SOFTWARE_VERSION`] (D152, D290,
 /// D366).
-pub const ATHLETIC_STANDARD_VERSION: &str = "3.2.0";
+pub const ATHLETIC_STANDARD_VERSION: &str = "3.3.0";
 
 /// Record files this software can read. New writes use `ATHLETIC_STANDARD_VERSION`.
 pub const ACCEPTED_RECORD_VERSIONS: &[&str] =
-    &["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"];
+    &["1.0.0", "2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0", "3.3.0"];
 
 /// Package versions `ath import` restores. 2.1.x and 2.0.0 packages share the
 /// same fields. 3.0.0 adds record types and fields, and every 2.x package
 /// stays valid (D290). 3.1.0 packages have the 3.0.0 fields (D334). 3.2.0
 /// packages have them too; an older package's routes move into recordings
-/// after the import (D337, D350).
+/// after the import (D337, D350). 3.3.0 adds a record type and profile
+/// fields, and every earlier package stays valid (D369).
 pub const IMPORTABLE_PACKAGE_VERSIONS: &[&str] =
-    &["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0"];
+    &["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0", "3.3.0"];
 
 model_enum! {
     /// A version of the record format, as written in `athleticstandard_version`.
@@ -62,6 +63,8 @@ model_enum! {
         V3_1_0 = "3.1.0",
         /// Stored as `3.2.0`.
         V3_2_0 = "3.2.0",
+        /// Stored as `3.3.0`.
+        V3_3_0 = "3.3.0",
     }
 }
 
@@ -560,6 +563,7 @@ fn refine_package(value: &Value, issues: &mut Vec<Issue>) {
     }
     coach_version_issues(value, issues);
     version_3_issues(value, issues);
+    version_3_3_issues(value, issues);
 }
 
 /// A coach author or actor first appears in 2.1.3 (D255). A package that
@@ -690,6 +694,45 @@ fn version_3_issues(value: &Value, issues: &mut Vec<Issue>) {
                 full.extend(path);
                 let tail: Vec<&str> = full.iter().map(String::as_str).collect();
                 issue(issues, at(&[list], index, &tail), &message);
+            }
+        }
+    }
+}
+
+/// The record types that first appear in 3.3.0 (D369, D371). A package that
+/// declares an earlier version cannot contain one.
+pub const RECORD_TYPES_FROM_3_3_0: &[RecordType] = &[RecordType::NutritionTarget];
+
+/// The athlete profile fields that first appear in 3.3.0 (D370).
+pub const PROFILE_FIELDS_FROM_3_3_0: &[&str] = &["equipment", "training_schedule", "nutrition"];
+
+/// A package that declares a version before 3.3.0 cannot hold a 3.3.0 record
+/// type or profile field, because a program of that version would refuse it.
+fn version_3_3_issues(value: &Value, issues: &mut Vec<Issue>) {
+    let declared = text(value, "athleticstandard_version");
+    if !RecordFormatVersion::parse(declared).is_some_and(|version| version < RecordFormatVersion::V3_3_0) {
+        return;
+    }
+    for list in ["records", "record_revisions"] {
+        for (index, item) in array(value, list).iter().enumerate() {
+            let record_type = item.get("record_type").and_then(Value::as_str).and_then(RecordType::parse);
+            if let Some(record_type) = record_type.filter(|record_type| RECORD_TYPES_FROM_3_3_0.contains(record_type)) {
+                let message = format!(
+                    "A {} record needs Athletic Standard 3.3.0 or later; this package declares {declared}",
+                    record_type.as_str()
+                );
+                issue(issues, at(&[list], index, &["record_type"]), &message);
+                continue;
+            }
+            if record_type != Some(RecordType::AthleteProfile) {
+                continue;
+            }
+            for field in PROFILE_FIELDS_FROM_3_3_0 {
+                if item.get("data").and_then(|data| data.get(*field)).is_some() {
+                    let message =
+                        format!("{field} needs Athletic Standard 3.3.0 or later; this package declares {declared}");
+                    issue(issues, at(&[list], index, &["data", field]), &message);
+                }
             }
         }
     }

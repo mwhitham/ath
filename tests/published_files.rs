@@ -16,7 +16,8 @@
 //! `schema/3.0.0/host-api.json`, are pinned below.
 //! The current SQL migration step is still part of this build. When a version
 //! is released, or the build moves past it, its files join the list below.
-//! 3.1.0 joined when the build moved to 3.2.0 (D337).
+//! 3.1.0 joined when the build moved to 3.2.0 (D337), and 3.2.0 when it moved
+//! to 3.3.0 (D369). The 3.2.0 host API description is pinned as 3.2.1 ships it.
 
 use std::path::{Path, PathBuf};
 
@@ -38,6 +39,7 @@ const PUBLISHED: &[(&str, &str)] = &[
     ("spec/sql/migrations/007-version-2-1-3.sql", "384822e53105cc8eb6a5c7a27d00a107e6b50cec775db34f6467aaa63fc99397"),
     ("spec/sql/migrations/008-version-3-0-0.sql", "ec3cf1801657a964572e76ce5873063e9dcc12317273285c67af5053280b8eb9"),
     ("spec/sql/migrations/009-version-3-1-0.sql", "a7595492a02c02e29d01681a477f3c9f129bc6195ac2f350805fcdb877f6274c"),
+    ("spec/sql/migrations/010-version-3-2-0.sql", "ff14a38ce613b12ccbc4e1109bfbef955d2fb90fb4d8694a079976d645bf5233"),
     ("schema/0.4.3/athleticstandard.schema.json", "9b8675c8bf69fe3bc4b9d9957bab617a10dbd665af67c17ea098415b94901c32"),
     ("schema/1.0.0/athleticstandard.schema.json", "68ebd0c8a0f6b1659d7d3df78cfcc9d9851937d38351ca182d72432d678af56e"),
     ("schema/1.0.0/export-manifest.schema.json", "22be5db19afec81fd4a2a68f1925974833ff474c245a31310f88eaa67666d236"),
@@ -65,6 +67,10 @@ const PUBLISHED: &[(&str, &str)] = &[
     ("schema/3.1.0/export-manifest.schema.json", "9f9077e996c168c6dbdf1f749bf49555ed7cbb1d6891cdf4258e0c5a12cdf59d"),
     ("schema/3.1.0/measurement-series.schema.json", "e0e9f8a5f8b21a8b28da5478db2aab2c6c3b5cafd49fe43b892006b801044a14"),
     ("schema/3.1.0/host-api.json", "bed9d8c28fd8d60e5b14ee54b3defc8dedbb2baf44eb19210897f8859b89b8a0"),
+    ("schema/3.2.0/athleticstandard.schema.json", "e92a52c248477172a2cb203cfd6ea7322d0d3e86d4a6b9da033549d0b5623ab7"),
+    ("schema/3.2.0/export-manifest.schema.json", "530822e0c0b9d2c47d32d6eec782706e9ba9309ac9aba8563128914fb33191e5"),
+    ("schema/3.2.0/measurement-series.schema.json", "ff0b59d3b53a9cc148989888fa8e2b1de76cbdc6401d12dbc7e3e58cc9284b1e"),
+    ("schema/3.2.0/host-api.json", "abb1e6e2fc3d59f359e036eb9ac670e958e5f6e5636c68805e0da1142e9a479a"),
     ("schema/host-api/1/openapi.json", "15c96d65d3a23b28bc9a02a02259f521f01d9e2a6b80d826b8a1ab1a0fe1053a"),
 ];
 

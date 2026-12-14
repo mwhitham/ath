@@ -402,3 +402,103 @@ fn the_category_pages_name_every_category() {
         assert!(text_of(&area).contains(&format!("\n## `{category}`\n")), "{category}");
     }
 }
+
+/// The athlete profile's equipment, schedule, and food needs (D370, D372),
+/// with a marker in every part that needs more than `profile_basics`.
+fn profile() -> Value {
+    record(
+        "01930000-0000-7000-8000-000000000081",
+        "athlete_profile",
+        json!({
+            "display_units": "metric",
+            "preferences": { "main_sports": ["rowing"], "communication": "MARKER-COMMUNICATION" },
+            "equipment": [{ "name": "dumbbells", "detail": "pairs from 5 to 25 kg", "place": "home" }],
+            "training_schedule": { "days_per_week": 4, "preferred_days": ["monday"], "note": "MARKER-SCHEDULE-NOTE" },
+            "nutrition": {
+                "diets": ["MARKER-DIET vegetarian"],
+                "food_allergies": ["MARKER-ALLERGY peanuts"],
+                "food_intolerances": ["MARKER-INTOLERANCE lactose"],
+                "foods_avoided": ["MARKER-AVOIDED mushrooms"]
+            }
+        }),
+    )
+}
+
+#[test]
+fn profile_basics_shows_equipment_and_the_schedule_but_no_food_needs() {
+    let records = vec![profile()];
+    let id = "01930000-0000-7000-8000-000000000081";
+    let access = coach(vec![read(Category::ProfileBasics, DetailLevel::Summary)]);
+    let filtered = shown(&access, &records, id).unwrap();
+    let data = &filtered["data"];
+    assert_eq!(data["equipment"][0]["name"], "dumbbells");
+    assert_eq!(data["training_schedule"]["days_per_week"], 4);
+    assert_eq!(data["preferences"]["main_sports"][0], "rowing");
+    assert!(data.get("nutrition").is_none(), "an object left with no part is left out");
+    assert!(!text(&Some(filtered.clone())).contains("MARKER"), "{filtered}");
+}
+
+#[test]
+fn food_allergies_need_clinical_records_and_the_rest_needs_nutrition() {
+    let records = vec![profile()];
+    let id = "01930000-0000-7000-8000-000000000081";
+    let nutrition = coach(vec![
+        read(Category::ProfileBasics, DetailLevel::Summary),
+        read(Category::Nutrition, DetailLevel::Summary),
+    ]);
+    let output = text(&shown(&nutrition, &records, id));
+    assert!(output.contains("MARKER-DIET") && output.contains("MARKER-AVOIDED"), "{output}");
+    assert!(!output.contains("MARKER-ALLERGY") && !output.contains("MARKER-INTOLERANCE"), "{output}");
+
+    let mut clinical = read(Category::ClinicalRecords, DetailLevel::Summary);
+    clinical.ends_at = Some("2027-01-01T00:00:00.000Z".into());
+    let health = coach(vec![read(Category::ProfileBasics, DetailLevel::Summary), clinical]);
+    let output = text(&shown(&health, &records, id));
+    assert!(output.contains("MARKER-ALLERGY") && output.contains("MARKER-INTOLERANCE"), "{output}");
+    assert!(!output.contains("MARKER-DIET") && !output.contains("MARKER-AVOIDED"), "{output}");
+
+    // Every part also needs the profile's own category (D340).
+    let without_basics = coach(vec![read(Category::Nutrition, DetailLevel::Summary)]);
+    assert!(shown(&without_basics, &records, id).is_none());
+}
+
+#[test]
+fn the_schedule_note_and_communication_are_personal_notes() {
+    let records = vec![profile()];
+    let id = "01930000-0000-7000-8000-000000000081";
+    let mut notes = read(Category::PersonalNotes, DetailLevel::Summary);
+    notes.ends_at = Some("2027-01-01T00:00:00.000Z".into());
+    let access = coach(vec![read(Category::ProfileBasics, DetailLevel::Summary), notes]);
+    let output = text(&shown(&access, &records, id));
+    assert!(output.contains("MARKER-SCHEDULE-NOTE") && output.contains("MARKER-COMMUNICATION"), "{output}");
+}
+
+#[test]
+fn a_nutrition_target_is_nutrition_and_a_coach_may_write_their_own() {
+    let target = |coach_id: &str| {
+        json!({
+            "authorship": authorship(json!({ "author_type": "coach", "coach": "C", "coach_id": coach_id }), json!([])),
+            "nutrient_name": "protein", "amount": 140, "unit": "g", "effective_date": "2026-11-20"
+        })
+    };
+    let records = vec![record("01930000-0000-7000-8000-000000000082", "nutrition_target", target(COACH))];
+    let id = "01930000-0000-7000-8000-000000000082";
+    assert!(shown(&coach(vec![read(Category::Nutrition, DetailLevel::Summary)]), &records, id).is_some());
+    let other = AccessDescription {
+        author_id: Some(OTHER_COACH.into()),
+        ..coach(vec![read(Category::GoalsAndEvents, DetailLevel::Detail)])
+    };
+    assert!(shown(&other, &records, id).is_none());
+
+    let mut write = read(Category::Nutrition, DetailLevel::Summary);
+    write.operations = vec![AccessOperation::Read, AccessOperation::Add, AccessOperation::Change];
+    let access = coach(vec![write]);
+    let target_type = crate::model::RecordType::NutritionTarget;
+    assert!(check_write(&access, AccessOperation::Add, target_type, &target(COACH), None, NOW).is_ok());
+    assert!(check_write(&access, AccessOperation::Add, target_type, &target(OTHER_COACH), None, NOW).is_err());
+    let profile_data = profile()["data"].clone();
+    let profile_type = crate::model::RecordType::AthleteProfile;
+    assert!(
+        check_write(&access, AccessOperation::Change, profile_type, &profile_data, Some(&profile_data), NOW).is_err()
+    );
+}

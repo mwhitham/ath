@@ -281,7 +281,8 @@ pub type StageMinutes = crate::json::JsonObject;
 model_enum! {
     /// The kind of a record. It selects the shape of the record's `data`.
     pub enum RecordType {
-        /// The athlete's profile: name, birth year, units, timezone, and preferences.
+        /// The athlete's profile: name, birth year, units, timezone, preferences,
+        /// equipment, training schedule, and food needs.
         /// Stored as `athlete_profile`.
         AthleteProfile = "athlete_profile",
         /// Where measured records came from: who wrote the data and by which route.
@@ -368,6 +369,10 @@ model_enum! {
         /// One device's recording of one quantity, such as a power meter's power.
         /// Stored as `device_recording`.
         DeviceRecording = "device_recording",
+        /// One daily amount of a nutrient the athlete aims for, set by the athlete or
+        /// a coach (D371).
+        /// Stored as `nutrition_target`.
+        NutritionTarget = "nutrition_target",
     }
 }
 

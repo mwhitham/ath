@@ -755,7 +755,7 @@ fn coach_writes(record_type: RecordType) -> ApiResult<()> {
         Ok(())
     } else {
         Err(ApiError::permission_denied(format!(
-            "a coach writes coaching notes, plans, sessions, approvals, events, and intensity references, not a {record_type}"
+            "a coach writes coaching notes, plans, sessions, approvals, events, intensity references, and nutrition targets, not a {record_type}"
         )))
     }
 }

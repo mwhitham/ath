@@ -277,15 +277,16 @@ pub const COLUMNS_ADDED_AFTER_2_1_0: &[(&str, &str)] = &[
     ("planned_sessions", "machine"),
 ];
 
-/// The record types 3.0.0 adds. A 2.1.0 manifest did not count them.
-pub const RECORD_TYPES_ADDED_IN_3_0_0: [&str; 5] =
-    ["intensity_reference", "event", "approval", "calculation_result", "device_recording"];
+/// The record types 3.0.0 and 3.3.0 add. A 2.1.0 manifest did not count them.
+pub const RECORD_TYPES_ADDED_AFTER_2_1_0: [&str; 6] =
+    ["intensity_reference", "event", "approval", "calculation_result", "device_recording", "nutrition_target"];
 
-/// Remove the manifest's count entries for the record types 3.0.0 adds, when
-/// every count in them is zero, so a manifest reads as a 2.1.0 one did.
+/// Remove the manifest's count entries for the record types 3.0.0 and 3.3.0
+/// add, when every count in them is zero, so a manifest reads as a 2.1.0 one
+/// did.
 pub fn without_3_0_0_zero_counts(text: &str) -> String {
     let mut out = text.to_string();
-    for record_type in RECORD_TYPES_ADDED_IN_3_0_0 {
+    for record_type in RECORD_TYPES_ADDED_AFTER_2_1_0 {
         let marker = format!("\"record_type\": \"{record_type}\"");
         let Some(position) = out.find(&marker) else { continue };
         let open = out[..position].rfind('{').expect("the count object opens");

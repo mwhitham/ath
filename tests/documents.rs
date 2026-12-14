@@ -15,11 +15,11 @@ fn read(relative: &str) -> String {
 #[test]
 fn documents_state_the_record_type_count() {
     let count = RecordType::ALL.len();
-    assert_eq!(count, 29);
+    assert_eq!(count, 30);
     for file in DOCUMENTS {
         let text = read(file);
         assert!(text.contains(&count.to_string()), "{file} does not state {count}");
-        assert!(!text.contains("28 record types") && !text.contains("one of 28"), "{file} names the old count");
+        assert!(!text.contains("29 record types") && !text.contains("one of 29"), "{file} names the old count");
     }
 }
 

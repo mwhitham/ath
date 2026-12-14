@@ -1672,6 +1672,34 @@
               206
             ]
           ]
+        },
+        {
+          "record_type": "nutrition_target",
+          "record_id": "01890f3e-e7d3-7cc0-88c8-000000000025",
+          "created_at": "2026-08-11T09:25:00.000Z",
+          "changed_by": {
+            "author_type": "coach",
+            "coach": "Demo Coach",
+            "coach_id": "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f"
+          },
+          "data": {
+            "authorship": {
+              "author": {
+                "author_type": "coach",
+                "coach": "Demo Coach",
+                "coach_id": "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f"
+              },
+              "authored_at": "2026-08-11T09:25:00.000Z",
+              "evidence": [],
+              "content_version": 1,
+              "status": "active"
+            },
+            "nutrient_name": "protein",
+            "amount": 140,
+            "unit": "g",
+            "effective_date": "2026-08-11",
+            "note": "Set for the training block that starts this week."
+          }
         }
       ]
     }
