@@ -1380,7 +1380,7 @@ impl ProviderPreview {
             return Err(Error::stale("The import preview was built for another database; preview it again"));
         }
         let layout = store.layout();
-        let changed_by = RecordActor::Tool { tool: "ath".into(), tool_version: ATHLETIC_STANDARD_VERSION.to_string() };
+        let changed_by = RecordActor::Tool { tool: "ath".into(), tool_version: SOFTWARE_VERSION.to_string() };
         let correction_basis = match self.route.policy {
             MatchPolicy::Provider => BecameKnownAtBasis::ProviderImport,
             MatchPolicy::Keyed(policy) => policy.correction_basis,

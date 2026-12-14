@@ -1,0 +1,583 @@
+---
+title: "Shared objects"
+description: "The objects that appear in more than one Athletic Standard record type, such as the authorship of authored work, with every field of each."
+keywords: ["shared objects", "authorship", "evidence reference", "nested fields", "record format"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+Some objects appear in more than one place in an Athletic Standard record, such as the authorship of authored work. Each one is listed once here, and every field that holds one links to it. [Fields every record has](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how to read the field lists.
+
+## `After`
+
+What was already done, counted from the start of the session or event. The field that holds it says what it is for: a threshold applies after it, a block starts after it, a key effort comes after it.
+
+<ResponseField name="time_s" type="number, 0 or more">
+  The time already passed since the start, in seconds. Zero or more.
+</ResponseField>
+
+<ResponseField name="distance_m" type="number, 0 or more">
+  The distance already covered since the start, in metres. Zero or more.
+</ResponseField>
+
+<ResponseField name="work_kj" type="number, 0 or more">
+  The work already done since the start, in kilojoules. Zero or more.
+</ResponseField>
+
+<ResponseField name="work_above_threshold_kj" type="number, 0 or more">
+  The work already done above the threshold that `threshold_reference` names, in kilojoules. Zero or more. Needs `threshold_reference`.
+</ResponseField>
+
+<ResponseField name="threshold_reference" type="EvidenceReference">
+  The exact version of the threshold that `work_above_threshold_kj` is counted above, as a record ID and revision. Used only with `work_above_threshold_kj`. [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) lists its fields.
+</ResponseField>
+
+## `AuthoredRecordMetadata`
+
+Who wrote an authored record, when, from what evidence, and its status.
+
+<ResponseField name="author" type="object, one of 4 shapes chosen by author_type" required>
+  Who wrote the record: the athlete, an agent, a tool, or a coach.
+</ResponseField>
+
+<ResponseField name="author.author_type" type="one of 4 names" required>
+  Who it was: `athlete`, `agent`, `tool`, or `coach`. Values: `athlete`, `agent`, `tool`, `coach`.
+</ResponseField>
+
+<ResponseField name="author.agent" type="text, not empty">
+  The agent's name. Only when `author_type` is `agent`.
+</ResponseField>
+
+<ResponseField name="author.agent_version" type="text">
+  The agent's version, a semantic version such as `1.2.3`. Absent when not given. Only when `author_type` is `agent`.
+</ResponseField>
+
+<ResponseField name="author.model" type="text, not empty">
+  The name of the model the agent used. Only when `author_type` is `agent`.
+</ResponseField>
+
+<ResponseField name="author.model_version" type="text, not empty">
+  The model's version, as nonempty text. Absent when not given. Only when `author_type` is `agent`.
+</ResponseField>
+
+<ResponseField name="author.tool" type="text, not empty">
+  The tool's name, such as `ath`. Only when `author_type` is `tool`.
+</ResponseField>
+
+<ResponseField name="author.tool_version" type="text">
+  The tool's version, a semantic version such as `1.0.0`. Only when `author_type` is `tool`.
+</ResponseField>
+
+<ResponseField name="author.calculation_version" type="text, not empty">
+  The name and version of the calculation the tool ran, such as `prediction-grade-v1`. Only when `author_type` is `tool`.
+</ResponseField>
+
+<ResponseField name="author.coach" type="text, not empty">
+  The coach's name as shown when the change or record was written. Only when `author_type` is `coach`.
+</ResponseField>
+
+<ResponseField name="author.coach_id" type="text">
+  The ID the host that accepted the change gave the coach: a lowercase UUID in the 8-4-4-4-12 form. It grants no access. Only when `author_type` is `coach`.
+</ResponseField>
+
+<ResponseField name="authored_at" type="UTC time" required>
+  When it was written, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+</ResponseField>
+
+<ResponseField name="evidence" type="list of EvidenceReference" required>
+  The exact record revisions the author used, in order. [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) lists its fields.
+</ResponseField>
+
+<ResponseField name="content_version" type="whole number, above 0" required>
+  The version of the authored content, a whole number from 1 up.
+</ResponseField>
+
+<ResponseField name="status" type="one of 5 names" required>
+  Where the record stands: draft, active, completed, superseded, or cancelled. Values: `draft`, `active`, `completed`, `superseded`, `cancelled`.
+</ResponseField>
+
+## `Environment`
+
+The surroundings: altitude, temperature, humidity, and whether it was indoors. It says nothing about the athlete.
+
+<ResponseField name="altitude_m" type="number">
+  The altitude, in metres.
+</ResponseField>
+
+<ResponseField name="temperature_c" type="number">
+  The temperature of the surroundings, in degrees Celsius.
+</ResponseField>
+
+<ResponseField name="humidity_pct" type="number, 0 to 100">
+  The humidity, in percent, from 0 to 100.
+</ResponseField>
+
+<ResponseField name="indoor" type="true or false">
+  True when the activity was indoors. Set only from an explicit indoor flag, never from the machine.
+</ResponseField>
+
+## `EvidenceReference`
+
+A record and the exact revision used.
+
+<ResponseField name="record_id" type="record ID" required>
+  The ID of the record used, a lowercase UUID version 7.
+</ResponseField>
+
+<ResponseField name="revision" type="whole number, above 0" required>
+  The exact revision of that record used, a whole number from 1 up.
+</ResponseField>
+
+## `FieldBasis`
+
+The basis this program assigns to a stored value. It is not a supplied field.
+
+<ResponseField name="activity_type" type="one of 2 names">
+  Where a workout's activity type came from. Values: `aggregator_normalized`, `provider_label`.
+</ResponseField>
+
+<ResponseField name="value" type="one of 6 names">
+  On what basis the record's value was stored. Every measured record that an import or `ath log` writes from 2.1.0 on has it. Values: `provider_or_aggregator`, `provider`, `hrv_mean_rmssd`, `provider_documented_rmssd`, `calculated_on_import`, `entered_by_hand`.
+</ResponseField>
+
+<ResponseField name="route_summaries" type="text">
+  How a workout's route summaries were made. The only value is `calculated_on_import`. Always `calculated_on_import`.
+</ResponseField>
+
+<ResponseField name="machine" type="one of 4 names">
+  How a workout's machine was filled. New in 3.0.0. Values: `source`, `athlete`, `preference_default`, `assumed`.
+</ResponseField>
+
+## `InputTimestampReceipt`
+
+The time text a source wrote, and how it was read.
+
+<ResponseField name="timestamp_text" type="text, not empty">
+  The time exactly as the source wrote it. Absent when the source gave none; `timestamp_missing_reason` then says why.
+</ResponseField>
+
+<ResponseField name="utc_offset_text" type="text, not empty">
+  The UTC offset exactly as the source wrote it, such as `-04:00`. Absent when the source gave none; `utc_offset_missing_reason` then says why.
+</ResponseField>
+
+<ResponseField name="utc_offset_meaning" type="one of 4 names">
+  What the offset means. Required with `utc_offset_text`, and allowed only with it. Values: `documented_recording_offset`, `provider_cycle_offset`, `route_rendering_offset`, `meaning_not_documented`.
+</ResponseField>
+
+<ResponseField name="source_time_zone" type="text, not empty">
+  The timezone name the source wrote, such as Apple Health's `HKTimeZone`. Present only together with `source_time_zone_meaning`.
+</ResponseField>
+
+<ResponseField name="source_time_zone_meaning" type="one name">
+  What the source timezone name means. Present only with `source_time_zone`. Values: `apple_health_object_creation_time_zone`.
+</ResponseField>
+
+<ResponseField name="timestamp_basis" type="one of 4 names">
+  How the time text was read as an instant. Required with `timestamp_text`. Values: `source_instant`, `source_offset_timestamp`, `source_local_timestamp_with_documented_offset`, `reconstructed_from_series_start`.
+</ResponseField>
+
+<ResponseField name="timestamp_missing_reason" type="one of 3 names">
+  Why there is no time text. Required when `timestamp_text` is absent, and not allowed with it. Values: `not_provided_by_source`, `not_exposed_by_route`, `not_applicable`.
+</ResponseField>
+
+<ResponseField name="utc_offset_missing_reason" type="one of 3 names">
+  Why there is no offset text. Required when `utc_offset_text` is absent, and not allowed with it. Values: `not_provided_by_source`, `not_exposed_by_route`, `not_applicable`.
+</ResponseField>
+
+## `MachineDefault`
+
+The machine the athlete uses for a sport unless they say otherwise.
+
+<ResponseField name="sport" type="one of 9 names" required>
+  The sport this default is for. Values: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.
+</ResponseField>
+
+<ResponseField name="machine" type="one of 8 names" required>
+  The machine the athlete uses for that sport unless they say otherwise. Values: `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown`.
+</ResponseField>
+
+<ResponseField name="machine_details" type="MachineDetails">
+  Who made the machine and which model it is. [`MachineDetails`](/reference/format/record-types/shared-objects#machinedetails) lists its fields.
+</ResponseField>
+
+## `MachineDetails`
+
+Who made a machine and which model it is, as the source or the athlete supplied them.
+
+<ResponseField name="manufacturer" type="text, not empty">
+  The company that made the machine. At least one of `manufacturer` and `model` is present.
+</ResponseField>
+
+<ResponseField name="model" type="text, not empty">
+  The machine's model name.
+</ResponseField>
+
+## `PlannedChildBlock`
+
+<ResponseField name="block_type" type="text, not empty" required>
+  The kind of block, as free text, such as `warm_up`, `strength`, or `skill`.
+</ResponseField>
+
+<ResponseField name="title" type="text, not empty" required>
+  The block's short name.
+</ResponseField>
+
+<ResponseField name="instructions" type="text, not empty">
+  What to do in the block, as free text.
+</ResponseField>
+
+<ResponseField name="planned_duration_s" type="number, above 0">
+  The planned length of the block, in seconds. More than 0.
+</ResponseField>
+
+<ResponseField name="planned_distance_m" type="number, above 0">
+  The planned distance, in metres. More than 0.
+</ResponseField>
+
+<ResponseField name="planned_reps" type="whole number, above 0">
+  The planned number of repetitions. More than 0.
+</ResponseField>
+
+<ResponseField name="planned_weight_kg" type="number, above 0">
+  The planned fixed load, in kilograms. More than 0.
+</ResponseField>
+
+<ResponseField name="blocks" type="list of object">
+  The child blocks, run as a group as `group_format` says. At least one when present.
+</ResponseField>
+
+<ResponseField name="blocks[].block_type" type="text, not empty" required>
+  The kind of block, as free text, such as `warm_up`, `strength`, or `skill`.
+</ResponseField>
+
+<ResponseField name="blocks[].title" type="text, not empty" required>
+  The block's short name.
+</ResponseField>
+
+<ResponseField name="blocks[].instructions" type="text, not empty">
+  What to do in the block, as free text.
+</ResponseField>
+
+<ResponseField name="blocks[].planned_duration_s" type="number, above 0">
+  The planned length of the block, in seconds. More than 0.
+</ResponseField>
+
+<ResponseField name="blocks[].planned_distance_m" type="number, above 0">
+  The planned distance, in metres. More than 0.
+</ResponseField>
+
+<ResponseField name="blocks[].planned_reps" type="whole number, above 0">
+  The planned number of repetitions. More than 0.
+</ResponseField>
+
+<ResponseField name="blocks[].planned_weight_kg" type="number, above 0">
+  The planned fixed load, in kilograms. More than 0.
+</ResponseField>
+
+<ResponseField name="blocks[].group_format" type="one of 4 names">
+  How the group of child `blocks` runs. Required with `blocks` and used only with them. Values: `rounds`, `amrap`, `emom`, `for_time`.
+</ResponseField>
+
+<ResponseField name="blocks[].round_count" type="whole number, above 0">
+  The number of rounds. Required for `rounds`. Allowed for `emom` and `for_time`. Not allowed for `amrap`.
+</ResponseField>
+
+<ResponseField name="blocks[].time_cap_s" type="number, above 0">
+  The time limit, in seconds. Required for `amrap`. Allowed for `for_time`. More than 0.
+</ResponseField>
+
+<ResponseField name="blocks[].round_interval_s" type="number, above 0">
+  The time from the start of one round to the start of the next, in seconds. Required for `emom` and used only with it.
+</ResponseField>
+
+<ResponseField name="blocks[].block_role" type="one of 5 names">
+  What the block is for in the session, such as warm-up or work. Values: `warm_up`, `work`, `recovery`, `rest`, `cool_down`.
+</ResponseField>
+
+<ResponseField name="blocks[].movement" type="text, not empty">
+  The movement, in the same words as strength sets, such as `back squat`.
+</ResponseField>
+
+<ResponseField name="blocks[].sport" type="one of 9 names">
+  What the body does in this block. A target relative to a threshold needs a sport here, on a parent block, or on the session. Values: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.
+</ResponseField>
+
+<ResponseField name="blocks[].machine" type="one of 8 names">
+  The machine used in this block. Required wherever `sport` is present. Values: `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown`.
+</ResponseField>
+
+<ResponseField name="blocks[].machine_details" type="MachineDetails">
+  Who made the machine and which model it is. Needs `machine`. [`MachineDetails`](/reference/format/record-types/shared-objects#machinedetails) lists its fields.
+</ResponseField>
+
+<ResponseField name="blocks[].reps_by_round" type="list of whole number, above 0">
+  The planned repetitions for each round, each more than 0. With `round_count`, it lists one number for each round.
+</ResponseField>
+
+<ResponseField name="blocks[].planned_energy_kcal" type="number, above 0">
+  The planned energy, in kilocalories, such as a calorie amount on a rowing machine. More than 0.
+</ResponseField>
+
+<ResponseField name="blocks[].ends_by" type="one of 5 names">
+  What ends the block: time, distance, reps, energy, or `open`. Values: `time`, `distance`, `reps`, `energy`, `open`.
+</ResponseField>
+
+<ResponseField name="blocks[].targets" type="list of PlannedTarget">
+  The ranges the block asks for. At least one when present. [`PlannedTarget`](/reference/format/record-types/shared-objects#plannedtarget) lists its fields.
+</ResponseField>
+
+<ResponseField name="blocks[].after" type="After">
+  How much of the session is already done when this block starts. [`After`](/reference/format/record-types/shared-objects#after) lists its fields.
+</ResponseField>
+
+<ResponseField name="group_format" type="one of 4 names">
+  How the group of child `blocks` runs. Required with `blocks` and used only with them. Values: `rounds`, `amrap`, `emom`, `for_time`.
+</ResponseField>
+
+<ResponseField name="round_count" type="whole number, above 0">
+  The number of rounds. Required for `rounds`. Allowed for `emom` and `for_time`. Not allowed for `amrap`.
+</ResponseField>
+
+<ResponseField name="time_cap_s" type="number, above 0">
+  The time limit, in seconds. Required for `amrap`. Allowed for `for_time`. More than 0.
+</ResponseField>
+
+<ResponseField name="round_interval_s" type="number, above 0">
+  The time from the start of one round to the start of the next, in seconds. Required for `emom` and used only with it.
+</ResponseField>
+
+<ResponseField name="block_role" type="one of 5 names">
+  What the block is for in the session, such as warm-up or work. Values: `warm_up`, `work`, `recovery`, `rest`, `cool_down`.
+</ResponseField>
+
+<ResponseField name="movement" type="text, not empty">
+  The movement, in the same words as strength sets, such as `back squat`.
+</ResponseField>
+
+<ResponseField name="sport" type="one of 9 names">
+  What the body does in this block. A target relative to a threshold needs a sport here, on a parent block, or on the session. Values: `running`, `walking`, `cycling`, `swimming`, `rowing`, `cross_country_skiing`, `strength`, `functional_fitness`, `other`.
+</ResponseField>
+
+<ResponseField name="machine" type="one of 8 names">
+  The machine used in this block. Required wherever `sport` is present. Values: `none`, `treadmill`, `stationary_bike`, `air_bike`, `rowing_machine`, `ski_erg`, `other`, `unknown`.
+</ResponseField>
+
+<ResponseField name="machine_details" type="MachineDetails">
+  Who made the machine and which model it is. Needs `machine`. [`MachineDetails`](/reference/format/record-types/shared-objects#machinedetails) lists its fields.
+</ResponseField>
+
+<ResponseField name="reps_by_round" type="list of whole number, above 0">
+  The planned repetitions for each round, each more than 0. With `round_count`, it lists one number for each round.
+</ResponseField>
+
+<ResponseField name="planned_energy_kcal" type="number, above 0">
+  The planned energy, in kilocalories, such as a calorie amount on a rowing machine. More than 0.
+</ResponseField>
+
+<ResponseField name="ends_by" type="one of 5 names">
+  What ends the block: time, distance, reps, energy, or `open`. Values: `time`, `distance`, `reps`, `energy`, `open`.
+</ResponseField>
+
+<ResponseField name="targets" type="list of PlannedTarget">
+  The ranges the block asks for. At least one when present. [`PlannedTarget`](/reference/format/record-types/shared-objects#plannedtarget) lists its fields.
+</ResponseField>
+
+<ResponseField name="after" type="After">
+  How much of the session is already done when this block starts. [`After`](/reference/format/record-types/shared-objects#after) lists its fields.
+</ResponseField>
+
+## `PlannedTarget`
+
+A range a block asks for: fixed, or a percent of an intensity reference. One value is written as the same number twice.
+
+<ResponseField name="quantity" type="one of 7 names" required>
+  What the target measures. Values: `power`, `heart_rate`, `speed`, `cadence`, `load`, `effort`, `work_capacity_used`.
+</ResponseField>
+
+<ResponseField name="low" type="number" required>
+  The low end of the range, in `unit`. Zero or more.
+</ResponseField>
+
+<ResponseField name="high" type="number" required>
+  The high end of the range, in `unit`. Not below `low`. One value is the same number in `low` and `high`.
+</ResponseField>
+
+<ResponseField name="unit" type="text, not empty" required>
+  The unit of `low` and `high`: the quantity's own unit, or `%` for a percent of an intensity reference.
+</ResponseField>
+
+<ResponseField name="relative_to" type="one of 12 names">
+  For a `%` target: the intensity reference quantity it is a percent of, such as `threshold_power`. Required with `%` and used only with it. Values: `threshold_power`, `threshold_heart_rate`, `threshold_speed`, `maximum_heart_rate`, `one_rep_max`, `work_capacity_above_threshold`, `peak_power`, `time_to_exhaustion`, `aerobic_threshold_heart_rate`, `aerobic_threshold_power`, `aerobic_threshold_speed`, `distance_capacity_above_threshold`.
+</ResponseField>
+
+<ResponseField name="relative_to_record" type="EvidenceReference">
+  For a `%` target: one exact intensity reference version to use, as a record ID and revision. When absent, the target uses the value in effect on the session date, as known when the session started. [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) lists its fields.
+</ResponseField>
+
+<ResponseField name="method" type="text, not empty">
+  The name of the method that works out the target. Required for `work_capacity_used`.
+</ResponseField>
+
+## `ProviderReportingPeriod`
+
+A period a provider assigned to a value, such as a WHOOP cycle or an Oura day.
+
+<ResponseField name="period_type" type="one of 6 names" required>
+  The kind of period, such as a WHOOP cycle or an Oura sleep day. Values: `whoop_physiological_cycle`, `oura_activity_day`, `oura_sleep_day`, `oura_calendar_day`, `oura_day_unspecified`, `apple_activity_summary_day`.
+</ResponseField>
+
+<ResponseField name="provider_period_id" type="text, not empty">
+  The provider's own ID for the period. A period needs at least one of this ID, `provider_date`, or `start_at`.
+</ResponseField>
+
+<ResponseField name="provider_date" type="calendar date">
+  The day the provider assigned, `YYYY-MM-DD`. It is the provider's day, not a calendar day in a timezone.
+</ResponseField>
+
+<ResponseField name="start_at" type="UTC time">
+  When the period starts, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+</ResponseField>
+
+<ResponseField name="end_at" type="UTC time">
+  When the period ends, a UTC instant. It cannot be before `start_at`. Absent when the provider gave no end.
+</ResponseField>
+
+<ResponseField name="input_start_timestamp" type="InputTimestampReceipt">
+  The start time as the provider wrote it, and how it was read. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="input_end_timestamp" type="InputTimestampReceipt">
+  The end time as the provider wrote it, and how it was read. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="timezone_offset_text" type="text, not empty">
+  The UTC offset text the provider gave for the period, exactly as written.
+</ResponseField>
+
+<ResponseField name="timezone_offset_meaning" type="one of 4 names">
+  What the offset means. Required with `timezone_offset_text`. Values: `documented_recording_offset`, `provider_cycle_offset`, `route_rendering_offset`, `meaning_not_documented`.
+</ResponseField>
+
+<ResponseField name="timezone_offset_missing_reason" type="one of 3 names">
+  Why there is no offset text. Not allowed with `timezone_offset_text`. Values: `not_provided_by_source`, `not_exposed_by_route`, `not_applicable`.
+</ResponseField>
+
+## `ReportedNutritionItem`
+
+One food or drink, with any amount and nutrients given for it.
+
+<ResponseField name="food_description" type="text, not empty" required>
+  The food or drink, in words.
+</ResponseField>
+
+<ResponseField name="amount" type="number">
+  How much was eaten or drunk, in `amount_unit`.
+</ResponseField>
+
+<ResponseField name="amount_unit" type="text, not empty">
+  The unit of `amount`, such as `ml`.
+</ResponseField>
+
+<ResponseField name="nutrients" type="list of object">
+  The nutrients in this item.
+</ResponseField>
+
+<ResponseField name="nutrients[].nutrient_name" type="text, not empty" required>
+  The nutrient's name.
+</ResponseField>
+
+<ResponseField name="nutrients[].amount" type="number" required>
+  The amount of the nutrient, in `unit`.
+</ResponseField>
+
+<ResponseField name="nutrients[].unit" type="text, not empty" required>
+  The unit of `amount`.
+</ResponseField>
+
+## `Score`
+
+A benchmark score: time, repetitions, load, or, from 3.0.0, mean power, distance, or energy. Zero is refused.
+
+<ResponseField name="duration_s" type="number, above 0">
+  A time, in seconds, above 0.
+</ResponseField>
+
+<ResponseField name="reps" type="whole number, above 0">
+  A repetition count, 1 or more.
+</ResponseField>
+
+<ResponseField name="weight_kg" type="number, above 0">
+  A load, in kilograms, above 0.
+</ResponseField>
+
+<ResponseField name="power_w" type="number, above 0">
+  Mean power, in watts, above 0. New in 3.0.0.
+</ResponseField>
+
+<ResponseField name="distance_m" type="number, above 0">
+  A distance, in metres, above 0. New in 3.0.0.
+</ResponseField>
+
+<ResponseField name="energy_kcal" type="number, above 0">
+  Energy, in kilocalories, above 0. New in 3.0.0.
+</ResponseField>
+
+## `SourceReportedSummary`
+
+A summary value a source reported, such as a total distance.
+
+<ResponseField name="standard_value" type="number" required>
+  The value in the standard unit for the summary.
+</ResponseField>
+
+<ResponseField name="standard_unit" type="text, not empty" required>
+  The standard unit, such as `bpm` or `m`.
+</ResponseField>
+
+<ResponseField name="input_value" type="number">
+  The value exactly as the source gave it. Absent when the source gave none; `input_value_missing_reason` then says why.
+</ResponseField>
+
+<ResponseField name="input_unit" type="text, not empty">
+  The unit the source gave. Absent when the source gave none; `input_unit_missing_reason` then says why.
+</ResponseField>
+
+<ResponseField name="input_value_missing_reason" type="one of 3 names">
+  Why there is no input value. Present exactly when `input_value` is absent. Values: `not_provided_by_source`, `not_exposed_by_route`, `not_applicable`.
+</ResponseField>
+
+<ResponseField name="input_unit_missing_reason" type="one of 3 names">
+  Why there is no input unit. Present exactly when `input_unit` is absent. Values: `not_provided_by_source`, `not_exposed_by_route`, `not_applicable`.
+</ResponseField>
+
+<ResponseField name="summary_type" type="text, not empty" required>
+  What the summary measures, such as `average_heart_rate`, `distance`, or `sleep_duration`.
+</ResponseField>
+
+## `SourceValue`
+
+A measured value in its standard unit, with the value and unit the source wrote.
+
+<ResponseField name="standard_value" type="number" required>
+  The value in the standard unit for its quantity.
+</ResponseField>
+
+<ResponseField name="standard_unit" type="text, not empty" required>
+  The standard unit, such as `bpm`, `ms`, or `kg`.
+</ResponseField>
+
+<ResponseField name="input_value" type="number">
+  The value exactly as the source gave it. Absent when the source gave none; `input_value_missing_reason` then says why.
+</ResponseField>
+
+<ResponseField name="input_unit" type="text, not empty">
+  The unit the source gave. Absent when the source gave none; `input_unit_missing_reason` then says why.
+</ResponseField>
+
+<ResponseField name="input_value_missing_reason" type="one of 3 names">
+  Why there is no input value. Present exactly when `input_value` is absent. Values: `not_provided_by_source`, `not_exposed_by_route`, `not_applicable`.
+</ResponseField>
+
+<ResponseField name="input_unit_missing_reason" type="one of 3 names">
+  Why there is no input unit. Present exactly when `input_unit` is absent. Values: `not_provided_by_source`, `not_exposed_by_route`, `not_applicable`.
+</ResponseField>

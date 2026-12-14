@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadCore } from "../src/core.js";
+import { ATH_PACKAGE_VERSION } from "../src/version.js";
 
 // The module CI builds with `cargo build -p athleticstandard-wasm --target
 // wasm32-unknown-unknown --release`, or the one ATH_CORE_WASM names. The
@@ -17,7 +18,8 @@ describe.skipIf(!existsSync(modulePath))("the WebAssembly core", () => {
     const core = await loadCore(new Uint8Array(readFileSync(modulePath)));
     expect(core.call({ op: "version" })).toEqual({
       ok: true,
-      result: { athleticstandard_version: "3.2.0", sql_schema_version: 10 },
+      // The record format version, and the software version of this build (D366).
+      result: { athleticstandard_version: "3.2.0", sql_schema_version: 10, software_version: ATH_PACKAGE_VERSION },
     });
     const fit = core.call({
       op: "thresholds.critical_power_linear_work_time",

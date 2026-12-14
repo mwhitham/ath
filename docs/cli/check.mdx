@@ -1,0 +1,60 @@
+---
+title: "ath check"
+description: "Check that your record still follows every rule of the Athletic Standard format."
+keywords: ["ath check"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/check.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/check.mdx`. */}
+
+import Notes from "/snippets/cli/check.mdx";
+
+Check that your record still follows every rule of the Athletic Standard format.
+
+<Notes />
+
+## Usage
+
+```bash
+ath check [options] [file]
+```
+
+## Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `file` | The record file to check; without it, the one in this folder. Optional. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--file <path>` | Check a record file other than the one in this folder. |
+| `--validate-export` | Also write a complete package to a temporary folder, check it, then delete it. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Check the record in this folder.
+
+```bash
+ath check
+```
+
+Check a record somewhere else.
+
+```bash
+ath check ~/training/athlete.ath.sqlite
+```
+
+Also write a complete package to a temporary folder, and check it too.
+
+```bash
+ath check --validate-export
+```
+
+## Details
+
+An error means your record breaks a rule of the format, and it names the rule. A warning points out something worth knowing, but the record is still valid.
+
+The check covers the database file itself, its version, and the links between tables and between records. It also checks the rules of each record type, the history of each record, the order of sessions, and attached files.

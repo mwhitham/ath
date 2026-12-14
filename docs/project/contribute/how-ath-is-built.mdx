@@ -1,0 +1,130 @@
+---
+title: "How Athletic Standard is built"
+description: "The parts of the Athletic Standard code, which folder owns each job, the rules that keep them apart, and how a correction and an import reach the database."
+keywords: ["architecture", "code structure", "Rust crates", "athleticstandard-core", "WebAssembly", "ath-host", "contributor guide", "where to change"]
+---
+
+Athletic Standard is one Rust core, one Rust library with the `ath` program built on it, and a few programs and packages around them. This page names the folder that owns each job, and follows a correction and an import from the command to the database file.
+
+Read this page to find where to change something. Read the decisions in [`build-history/`](https://github.com/mwhitham/ath/tree/main/build-history) to learn why it is built this way.
+
+Paths are from the top folder of the [repository](https://github.com/mwhitham/ath). A crate is one Rust package; the repository holds several. An athlete's record is a SQLite database, a small database kept in one file.
+
+## The parts
+
+Each folder below holds one part. Each Rust folder is one crate. The crate in `src/` is `athleticstandard`, and each other crate is named for its folder, such as `athleticstandard-core` for `core/` and `athleticstandard-wasm` for `wasm/`.
+
+| Folder | What it holds |
+| --- | --- |
+| `core/` | **The core**: record shapes and checks, the arithmetic, and the calculations. It has no file, database, or network access, so it runs everywhere (D312). |
+| `src/` | **The library and `ath`**: the SQLite store, imports, packages, and the `ath` command. |
+| `wasm/` | **The WebAssembly build**: the core, built to run in a web browser or other JavaScript engine. It has no logic of its own. |
+| `connect/` | **Provider connections**: the provider table, sign-in, token and HTTP rules, pacing, and data windows for live connections (D357). It holds no file or database code. |
+| `host/` | **The host**: `ath-host`, an optional server that keeps many athletes' records, so coaches and apps can reach the parts each athlete allows. |
+| `mobile/` | **The phone libraries**: the Swift package and the Android library, made with UniFFI. UniFFI is a tool that writes the Swift and Kotlin code that calls Rust code. |
+| `packages/npm/` | **The npm package**, which is not a crate: the launcher that runs `ath`, the JavaScript client, and the loader for the WebAssembly core. It holds no second copy of the logic. |
+
+## Who owns each job
+
+Each folder or file below owns one job.
+
+- `core/src/model/`: record shapes, checks, and JSON Schema.
+- `core/src/save.rs`: the typed rows of a record, and the statements that save them.
+- `core/src/thresholds.rs`: threshold and maximum heart rate arithmetic.
+- `core/src/engine.rs`: one JSON request in, one answer out, for every caller of the core.
+- `core/src/calculate/`: calculation settings, methods, range arithmetic, receipts, and the reader for supplied records.
+- `core/src/calendar.rs`: calendar days, time zones, and range bounds.
+- `core/src/access/`: data categories, and the one filter that decides what a coach, app, or service sees.
+- `core/src/assets.rs`: the shipped skills, built into every platform.
+- `src/files/`: private files, staging, safe writes, and attachment files.
+- `src/store/`: SQLite connections, writes, reads, migrations, backup, check, repair, and stats.
+- `src/import/`: provider imports, with detection, readers, matching, staging, preview, and write.
+- `src/package/`: complete JSON packages, conflicts, attachments, and erasure.
+- `src/calculate/`: the SQLite reader for calculations, and the `ath apply` and `ath calculate` entry points.
+- `src/view/`: series and record views.
+- `src/prediction/`: prediction evidence, grading, and backtests.
+- `src/log.rs`: planning for `ath log`.
+- `src/runtime/`: the password store, model gateways (services that pass a request to an AI model), updates, and a local copy of a hosted record.
+- `src/protocol/`: the protocol operations that the npm client and the phone libraries call.
+- `src/assets/`: installed skill copies and shipped mapping files.
+- `src/input_policy.rs`: limits on input that cannot be trusted.
+- `src/cli/`: arguments, help, prompts, and output.
+
+To add something, start here:
+
+- **A new optional field**: declare it in `core/src/model/data.rs`, and give it a column in `core/src/save.rs` only if direct SQL needs one. Then write the generated files again. See [Change the format](/project/contribute/change-the-format).
+- **A new provider file**: write a reader that implements `ProviderReader`, and a detection rule. It needs no SQL and no command code. [`src/import/README.md`](https://github.com/mwhitham/ath/blob/main/src/import/README.md) explains the reader's calls.
+- **A new command**: add it to the command table in `src/cli/spec.rs`, and a handler in `src/cli/commands/` that calls one library operation.
+- **A new calculation**: see [Add a calculation skill](/project/contribute/add-a-calculation-skill).
+
+## Rules that keep the parts apart
+
+- `core/` has no database, terminal, network, or process dependency, so the WebAssembly build runs the same code. `tests/wasm_gate.rs` checks it.
+- `src/store/` never prompts and never calls a model. It keeps its SQLite connection and transactions private (D223). Code outside the library that needs SQL opens its own connection to the file, as any direct SQL client does.
+- Readers in `src/import/` produce typed candidates. They never write SQL.
+- `src/cli/` holds no rule about records, matching, grading, or history. It reads the arguments, calls one library operation, and shows the result.
+- Commands that work on the local record never start a network client or open the password store.
+- The `cli` feature, on by default, holds `src/cli/`, `src/import/`, `src/runtime/`, `src/prediction/`, `src/log.rs`, and package zip files. The phone library builds without it, so the store, packages, calculations, and views must not depend on those modules (D327). `mobile/tests/dependencies.rs` checks it.
+- A calculation reads only through the `CalculationReader` interface (D326). The SQLite reader is in `src/calculate/sqlite.rs`, and `core/src/calculate/memory.rs` answers the same requests from supplied records. `tests/calculate_readers.rs` runs every case on both and compares the results.
+- `protocol::run_in_process` runs a protocol operation on a store the caller holds open. The phone library uses it, so a change made on a phone goes through the same code as one made through the npm client.
+- `host/` never writes record tables with its own SQL. It calls the library for every record operation.
+
+## How a record is saved
+
+A record's current state lives in three places that must agree:
+
+- its complete JSON, in `record_revisions`
+- a typed row, in its record type's table, such as `workout_sessions`
+- ordered child rows for its lists, such as a workout's segments
+
+`core/src/save.rs` is the only code that maps a record onto those rows. `src/store/encode.rs` runs its statements inside the write. [`ath check`](/cli/check) compares the same mapping with what is stored, and [`ath repair`](/cli/repair) rebuilds rows from it.
+
+Here is one correction, `ath correct <record-id> --revision 3 --data '{...}' --yes`, from the command to the file:
+
+1. `src/cli/parse.rs` reads the arguments, using the command table in `src/cli/spec.rs`. `src/cli/commands/edit.rs` finds the record file and opens it for writing, through `Context` in `src/cli/runtime.rs`. The command refuses an outdated database, or offers `ath migrate` in a terminal.
+2. The command reads the current record and checks `--data` against the record type's shape, with `RecordData::decode` in `core/src/model/record.rs`. A bad field stops here, with a message such as `data.end_at: Workout session end cannot precede its start`.
+3. The command shows the preview and asks for confirmation, unless `--yes` was given. With `--json`, it prints the preview and writes nothing.
+4. `package::apply_with_attachments` writes any attachment files first, then calls `Store::apply` in `src/store/write.rs`. In one SQLite transaction, the store checks that the record is still at revision 3, and checks the complete new record. It stores revision 4, writes the typed and child rows, checks links to other records, and raises the database revision once.
+5. SQLite's own triggers still refuse a broken revision chain, or an athlete report that claims a source, even if this code were bypassed. The file stays readable by its owner only.
+
+## How an import reaches the database
+
+Here is one import, `ath import ./whoop-export --yes`:
+
+1. `src/cli/commands/write.rs` opens the record and calls `import::preview` in `src/import/provider.rs`. No write lock is held while the export is read.
+2. `src/import/detect.rs` decides what the input is: a package, a provider's export, or a single file. `src/import/input.rs` reads folders and zip files within the limits in `src/input_policy.rs`.
+3. The provider's reader, here `src/import/whoop.rs`, reads the rows and sends one typed candidate for each record. Each candidate carries its complete data, a key to find it again, and the source that measured it. The reader reports each skipped row with a reason and an example.
+4. The import checks each candidate as a complete record. It keeps the candidates in a private temporary SQLite file, `src/import/staging.rs`, so a large export never sits in memory.
+5. The import compares each candidate with the record by its key: new, matching, changed, or a conflict. Two devices that describe one workout stay two records, from two sources.
+6. The preview names the database revision it was made from. With confirmation, one write transaction refuses the plan if that revision moved, writes in batches, and raises the database revision once. A plan with nothing to write changes nothing.
+
+Packages work the same way. `src/package/` exports one consistent snapshot to a private folder, writes the manifest last, and publishes the folder by renaming it. A restore writes through the same mapping in `save.rs`.
+
+## Contracts outside the code
+
+Some files are promises to people outside the code. Tests keep each one true. For each group of files, the list says what it promises, and what keeps the promise true.
+
+- `spec/sql/migrations/*.sql`
+  - Promise: the steps that build and upgrade a database. `ath` runs them unchanged.
+  - Kept true by: published files never change. A new step adds a file.
+- `spec/sql/contract.json`
+  - Promise: what a direct SQL client may rely on. See [Database tables](/reference/format/database-tables).
+  - Kept true by: tests that compare it with new and upgraded databases.
+- `schema/<version>/`
+  - Promise: the published JSON Schema files. See [JSON Schema files](/reference/format/json-schema).
+  - Kept true by: generating them from `core/src/model/`. Earlier versions never change.
+- `skills/` and `mappings/`
+  - Promise: the shipped skills and mapping files.
+  - Kept true by: building them into the program. `tests/skill_examples.rs` runs every worked example.
+- `tests/vectors/` and `tests/golden/`
+  - Promise: the recorded behaviour of version 2.1.0, which the Rust code is compared with.
+  - Kept true by: the programs in `tools/reference/` that recorded them.
+
+`tests/generated.rs` is the one place that writes generated files. `ATH_WRITE_GENERATED=1 cargo test --test generated` writes them, and the same command without the setting fails when a committed copy is behind.
+
+## Related pages
+
+- [How to contribute](/project/contribute/how-to-contribute)
+- [Change the format](/project/contribute/change-the-format)
+- [What ath-host does](/developers/host/what-ath-host-does)
+- [What the phone library includes](/developers/mobile/what-the-phone-library-includes)

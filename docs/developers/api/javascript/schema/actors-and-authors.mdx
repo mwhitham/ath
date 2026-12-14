@@ -1,0 +1,114 @@
+---
+title: "Actors and authors"
+description: "The Zod schemas that say who changed a record and who wrote authored work: the athlete, a coach, an agent, or a tool."
+keywords: ["RecordActor", "author", "authorship", "agent", "coach"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+An actor is whoever made a change: the athlete, a coach, an AI agent, or a tool. An author is whoever wrote a piece of authored work, such as a plan or a prediction. These schemas check both.
+
+```ts
+import { AthleteActor, AgentActor, ToolActor } from "athleticstandard/schema";
+```
+
+## AthleteActor
+
+```ts
+const AthleteActor: ZodObject;
+```
+
+Checks the athlete as an actor or author: an object whose `author_type` is `athlete`, with no
+other fields.
+
+## AgentActor
+
+```ts
+const AgentActor: ZodObject;
+```
+
+Checks an agent as an actor: its name in `agent` and, when given, its semantic version in
+`agent_version`. [AgentAuthor](/developers/api/javascript/schema/actors-and-authors#agentauthor) adds the model for an agent that authors a record.
+
+## ToolActor
+
+```ts
+const ToolActor: ZodObject;
+```
+
+Checks a tool as an actor: its name in `tool`, such as `ath`, and its semantic version in
+`tool_version`. [ToolAuthor](/developers/api/javascript/schema/actors-and-authors#toolauthor) adds the calculation for a tool that authors a record.
+
+## RecordActor
+
+```ts
+const RecordActor: ZodDiscriminatedUnion;
+```
+
+Checks who made a change: the athlete, an agent, a tool, or a coach, chosen by `author_type`. A
+coach has a name in `coach` and an ID in `coach_id`: a lowercase UUID from the host program that
+accepted the change. Revisions use it in `changed_by`, deletions in `deleted_by`, and prediction
+result links in `created_by`.
+
+## RecordActorT
+
+```ts
+type RecordActorT = z.infer<typeof RecordActor>;
+```
+
+The TypeScript type of a value parsed by [RecordActor](/developers/api/javascript/schema/actors-and-authors#recordactor).
+
+## AgentAuthor
+
+```ts
+const AgentAuthor: ZodObject;
+```
+
+Checks an agent as the author of a record: an [AgentActor](/developers/api/javascript/schema/actors-and-authors#agentactor) plus the name of the model it
+used in `model`. `model_version` is optional.
+
+## ToolAuthor
+
+```ts
+const ToolAuthor: ZodObject;
+```
+
+Checks a tool as the author of a record: a [ToolActor](/developers/api/javascript/schema/actors-and-authors#toolactor) plus `calculation_version`. That
+field names the calculation the tool ran and its version, such as `prediction-grade-v1`.
+
+## AuthoredRecordAuthor
+
+```ts
+const AuthoredRecordAuthor: ZodDiscriminatedUnion;
+```
+
+Checks who wrote an authored record: the athlete, an agent with its model, a tool with its
+calculation, or a coach. `author_type` selects the shape. Authored records hold it in
+`authorship.author`.
+
+## AuthoredRecordAuthorT
+
+```ts
+type AuthoredRecordAuthorT = z.infer<typeof AuthoredRecordAuthor>;
+```
+
+The TypeScript type of a value parsed by [AuthoredRecordAuthor](/developers/api/javascript/schema/actors-and-authors#authoredrecordauthor).
+
+## AuthoredRecordStatus
+
+```ts
+const AuthoredRecordStatus: ZodEnum;
+```
+
+Where an authored record stands: `draft`, `active`, `completed`, `superseded`, or `cancelled`. A
+`draft` is still being decided, and `superseded` means a newer version replaces it.
+
+## AuthoredRecordMetadata
+
+```ts
+const AuthoredRecordMetadata: ZodObject;
+```
+
+Checks the `authorship` of an authored record: who wrote it, when, which record revisions it
+used, its content version, and its status. Every authored record type has it except
+`prediction_result_link`, which uses `created_by`.

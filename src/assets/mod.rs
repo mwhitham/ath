@@ -13,6 +13,7 @@
 #[cfg(feature = "cli")]
 pub mod reference;
 pub mod skill;
+pub mod skill_pages;
 
 use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};

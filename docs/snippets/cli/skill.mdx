@@ -1,0 +1,22 @@
+## What it does
+
+`ath skill` lists the [skills](/reference/help/glossary) in the folder you are in, and `ath skill install` copies them there. A skill is a folder of instructions that an AI agent reads, so it uses your record the right way. Skills belong to a folder, not to your computer, so install them in the training folder where you start your agent.
+
+`ath skill` gives each skill one of these states:
+
+- `installed (3.2.0)`: the skill is here, at that version.
+- `missing`: the skill is not here. `ath skill install` adds it.
+- `available: coaching, installed only when named`: a coaching skill. Install it by name, such as `ath skill install crossfit`.
+- `installed (3.2.0), edited: kept, runs its own method`: someone changed this calculation skill, and `ath` leaves it as it is.
+
+The guide [Add the skills to your agent](/guides/ai/add-the-skills) walks through it. For the coaching skills, see [Use the CrossFit coaching skill](/guides/ai/crossfit) and [Use the HYROX coaching skill](/guides/ai/hyrox).
+
+## What can go wrong
+
+**`ath: no shipped skill named crossfitt. Shipped skills: …`.** The name is misspelled. The message lists every skill that comes with `ath`. The two coaching skills are `crossfit` and `hyrox`.
+
+**`ath: the agent skill in .agents/skills is from 3.1.0, older than this ath (3.2.0); run ath skill install to update it`.** Any command can print this. The skills in this folder are older than the program, so your agent would read old instructions. Run `ath skill install` here.
+
+**A calculation skill keeps your edited version after an update.** `ath` never replaces a calculation skill that someone edited. To go back to the one that comes with Athletic Standard, delete that skill's folder in `.agents/skills`. Then run `ath skill install`.
+
+**Your agent does not use the skills.** An agent reads its skills when a session starts, so start a new session in your training folder. If that does not help, make the agent's own folder, such as `.claude`, and run `ath skill install` again. [Set up your AI agent](/guides/ai/set-up-your-agent) lists each agent's folder.

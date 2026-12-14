@@ -1,0 +1,178 @@
+---
+title: "Share with coaches and apps"
+description: "How athletes share data on ath-host: what a permission says, offers and grants for coaches, app approvals and main apps, and service grants."
+keywords: ["grants", "grant offer", "coach access", "revoke access", "main app", "approve app", "service grant", "data categories", "permissions", "sharing"]
+---
+
+On `ath-host`, the Athletic Standard host program, the athlete decides who sees what in their record. They make each choice in a main app, an app that can reach their whole record. That app calls the routes on this page, the addresses of the host's web API that change sharing.
+
+This page is for operators, the people who run a host, who need to know what the host enforces. It is also for developers who build sharing screens.
+
+As the operator, you set one thing here: `service_clients`, the services the host knows. Everything else is the athlete's choice. To check and audit who can see a record, and to name a guardian, see [Review access](/developers/host/review-access).
+
+The examples use the JavaScript client from [How apps use a host](/developers/host/how-apps-use-a-host), signed in as the athlete through a main app, against a test host.
+
+## What a permission says
+
+Every permission answers five questions:
+
+- **Who**: one named person, one app, or one service. There are no teams.
+- **What**: a [data category](/reference/help/glossary#d), such as `completed_workouts` or `daily_sleep`.
+- **How much detail**: one of three levels. Each level includes the ones before it.
+  - `status`: only whether data exists and when it last arrived.
+  - `summary`: one value per day or session.
+  - `detail`: every reading.
+- **What they may do**: `read`, `add`, `change`, or `delete`.
+- **When**: a data window, from `window_start` to `window_end`, and an end date, `ends_at`.
+
+In JSON, one permission looks like this:
+
+```json
+{ "category": "completed_workouts", "detail": "summary", "operations": ["read"], "window_start": "2026-01-01" }
+```
+
+Without a window, a new offer or app approval covers the 90 days before it, plus everything new. Each category also has a default sharing level for coaches:
+
+| Level | What it means |
+| --- | --- |
+| Allowed | On by default when sharing with a coach. The athlete can switch it off. |
+| Optional | Off by default, shown in the main list. |
+| Restricted | Off by default. The app must show what the category reveals, and send it in `confirm_restricted`. |
+| Private | Shared only with one named person, with an end date. Never offered to apps or services. |
+| Never shared | `account_identity`: emails, account IDs, and other people's names. |
+
+Anything the category table does not name is never shared. [Data categories](/reference/format/data-categories) lists all 43 categories, their levels, and where each part of a record belongs.
+
+## Share with a coach
+
+A coach gets access through a grant: the categories one coach may use in one record, through one app. The athlete makes an offer and gives the coach its code. The coach then accepts the code in the app the offer names, and the offer becomes a grant.
+
+**Make an offer.** [`POST /v1/athletes/{id}/grant-offers`](/api-reference/grants/create-grant-offer) takes the categories, the app the coach must use in `client_id`, and an optional `coach_label`, `ends_at`, and `valid_seconds`:
+
+```js
+const offer = await host.createGrantOffer(athleteId, {
+  client_id: "coach-app",
+  coach_label: "Rowing coach",
+  access: [
+    { category: "completed_workouts", detail: "summary", operations: ["read"], window_start: "2026-01-01" },
+    { category: "coaching_notes", detail: "summary", operations: ["add"] },
+  ],
+});
+console.log(offer.code, offer.expires_at);
+```
+
+```text
+2459254d644b4efbba5553857062514732d5596340844bb48a8a14d218027238 2026-12-20T21:19:13.722Z
+```
+
+The host shows the code once. It keeps only a hash of it, a scrambled form that cannot be turned back into the code. The code lasts 7 days, or what `valid_seconds` says, from 60 seconds to 30 days.
+
+Sending the same request again makes a second offer.
+
+`copy_from_grant` starts from another coach's grant. Offers also take the seven permission names from version 3.0.0, which convert as the list on [Upgrade a host](/developers/host/upgrade-a-host) shows.
+
+**Accept it.** The coach accepts the code in the named app, as [Ask for access](/developers/host/ask-for-access#accept-an-offer-from-a-coach) shows. The code works once.
+
+**Track offers.** [`GET /v1/athletes/{id}/grant-offers/pending`](/api-reference/grants/list-pending-offers) lists offers nobody has accepted, without their codes. [`DELETE /v1/athletes/{id}/grant-offers/{offer_id}`](/api-reference/grants/cancel-grant-offer) cancels one. The JavaScript client has no method for these two yet, so call them with `fetch` and the same token.
+
+**List grants.** [`GET /v1/athletes/{id}/grants`](/api-reference/grants/list-grants) lists every grant, revoked ones and service grants too.
+
+**Narrow a grant.** [`PUT /v1/athletes/{id}/grants/{grant_id}/access`](/api-reference/grants/set-grant-access) sets a lower level, fewer operations, a shorter window, or an earlier end date. Nothing may widen, so a wider grant needs a new offer. Here `grant` is one entry from `listGrants`, and `grantId` is its `grant_id`:
+
+```js
+await host.setGrantAccess(athleteId, grantId, {
+  access: grant.access.map((p) => (p.category === "planned_workouts" ? { ...p, operations: ["read"] } : p)),
+  ends_at: "2027-06-30T00:00:00.000Z",
+});
+```
+
+A grant made with 3.0.0 names can also drop names with [`PUT /v1/athletes/{id}/grants/{grant_id}/permissions`](/api-reference/grants/narrow-grant).
+
+**Revoke a grant.** [`DELETE /v1/athletes/{id}/grants/{grant_id}`](/api-reference/grants/revoke-grant) ends it at once:
+
+```js
+console.log(await host.revokeGrant(athleteId, grantId));
+```
+
+```text
+{ revoked: 'grant_2d9b861e0bff48709351fdb768c7f11d', access_epoch: 2 }
+```
+
+The coach's next request gets `404 not_found`. A coach write that was already waiting gets `409 stale` and writes nothing. Narrowing a grant works the same way.
+
+The host cannot take back data the coach already read.
+
+`access_epoch` is a counter in the athlete's database. Revoking, narrowing, and disconnecting raise it, and a waiting write checks it before it commits.
+
+## Approve apps and choose main apps
+
+The first app the athlete uses with a record becomes its first main app, with the whole record. That is usually the app that creates the record. Every other app the athlete signs in to reads only what the athlete approved for it:
+
+1. The app asks with [`PUT /v1/athletes/{id}/app-request`](/api-reference/apps/request-app-access). [Ask for access](/developers/host/ask-for-access) shows this side.
+2. A main app lists the apps and their requests with [`GET /v1/athletes/{id}/apps`](/api-reference/apps/list-apps).
+3. The athlete approves the request, or a shorter one, with [`PUT /v1/athletes/{id}/apps/{client_id}/access`](/api-reference/apps/approve-app).
+
+The athlete can make another app a main app with [`PUT /v1/athletes/{id}/apps/{client_id}/main`](/api-reference/apps/make-main-app), and remove the mark with [`DELETE /v1/athletes/{id}/apps/{client_id}/main`](/api-reference/apps/remove-main-app). [`DELETE /v1/athletes/{id}/apps/{client_id}`](/api-reference/apps/disconnect-app) disconnects an app, and [`PUT /v1/athletes/{id}/apps/{client_id}`](/api-reference/apps/connect-app) connects it again from another app.
+
+The record always keeps one connected main app, so the athlete never loses their way in. Disconnecting the last one fails:
+
+```text
+422 refused This is the only main app connected to this record. Make another app a main app before disconnecting this one
+```
+
+A disconnected app gets `403 app_disconnected` on its next request, and cannot connect itself again. To stop an app from signing anyone in at all, remove it at the sign-in provider too.
+
+## Let a service add data
+
+A service is a program that signs in as itself, such as a sync service that fetches data from a provider. List its client ID, the name the sign-in provider gives the program, in `service_clients` in the host's sign-in settings. [Invite people and apps](/developers/host/invite-people-and-apps) shows how to add one.
+
+The subject of the service's token, the ID the token gives the caller, must be its client ID. Tokens for programs usually work this way.
+
+The athlete then grants it categories with [`POST /v1/athletes/{id}/service-grants`](/api-reference/grants/create-service-grant):
+
+```js
+const grant = await host.createServiceGrant(athleteId, {
+  client_id: "sync-service",
+  providers: ["polar"],
+  label: "Polar sync",
+  access: [
+    { category: "completed_workouts", detail: "summary", operations: ["add", "change", "delete"] },
+    { category: "daily_heart", detail: "summary", operations: ["add", "change", "delete"] },
+  ],
+});
+console.log(grant.access.map((p) => p.category));
+```
+
+```text
+[ 'completed_workouts', 'daily_heart', 'data_freshness' ]
+```
+
+The host adds read access to `data_freshness`. A service:
+
+- adds measured data only in its categories, and changes or deletes only records it added;
+- reads nothing else, so a permission with `read` gets `422 refused`;
+- reports how each provider connection stands with [`PUT /v1/athletes/{id}/connections/{provider}`](/api-reference/shared/set-connection-status): `working`, `needs_reconnecting`, or `failing`;
+- never owns a record and never accepts an offer.
+
+Garmin's terms allow a personal key only for the account holder's own use, so a grant that names `garmin` needs `single_athlete: true`. [`GET /v1/athletes/{id}/service-grants`](/api-reference/grants/list-service-grants) lists active service grants.
+
+## What can go wrong
+
+**`422 refused`: `location is restricted: … Confirm it by listing it in confirm_restricted`.** The offer or approval holds a restricted category. Show the athlete what it reveals, then send it in `confirm_restricted`.
+
+**`422 refused`: `menstrual_cycle is private, so sharing it needs an end date`.** A private category goes to one person only, with `ends_at` on that category.
+
+**`422 refused`: `This change widens the grant; a wider grant needs a new offer the athlete approves`.** A grant can only narrow. Make a new offer instead.
+
+**`422 refused`: `Garmin's personal-key terms allow a service only when it serves this athlete alone; set single_athlete`.** Set `single_athlete: true` for a service that fetches Garmin data.
+
+**`400 invalid`: `sync-service is not a service this host knows`.** The client ID is not in `service_clients`. Add it, and restart the host.
+
+**`403 app_limited`.** These routes need a main app. Make the app a main app from a main app.
+
+## Related pages
+
+- [Review access](/developers/host/review-access)
+- [Ask for access](/developers/host/ask-for-access)
+- [Data categories and permissions](/developers/concepts/data-categories-and-permissions)
+- [Upgrade a host](/developers/host/upgrade-a-host), for grants made before version 3.2.0

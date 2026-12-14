@@ -1,0 +1,85 @@
+---
+title: "JavaScript API reference"
+sidebarTitle: "Overview"
+description: "Every function, type, and constant the athleticstandard npm package exports, grouped by entry point and topic."
+keywords: ["athleticstandard npm", "JavaScript API", "TypeScript API", "API reference", "Node.js library"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+The `athleticstandard` npm package lets a Node.js program read and write an Athletic Standard record and check records against the format. It also works with a record on a host. These pages list every function, type, and constant the package exports, with the doc comment from its source code.
+
+The package needs Node.js 22 or later. The functions that open a record run the native `ath` program that the package installs, so the record is checked by the same code as the `ath` command.
+
+## Import paths
+
+- `athleticstandard`: The host client and the package version. Also re-exports `athleticstandard/schema`, and `athleticstandard/database` as `database`. Start at [Package root](/developers/api/javascript/root).
+- `athleticstandard/database`: Open a local record file, then read, write, query, calculate, export, and import. Start at [Open and close](/developers/api/javascript/database/open-and-close).
+- `athleticstandard/schema`: Zod schemas and TypeScript types for every record, revision, and package file. Start at [Versions and IDs](/developers/api/javascript/schema/versions-and-ids).
+- `athleticstandard/core`: Load the record core as WebAssembly, for places the `ath` program cannot run. Start at [WebAssembly core](/developers/api/javascript/core).
+- `athleticstandard/core/wasm`: The WebAssembly build of the record core, which `loadCore` reads. Start at [Files in the package](/developers/api/javascript/files#webassembly-core-module).
+- `athleticstandard/json-schema`: The JSON Schema for `athlete.ath.json`, the main file of an exported package. Start at [Files in the package](/developers/api/javascript/files#package-json-schema).
+- `athleticstandard/json-schema/export-manifest`: The JSON Schema for `export-manifest.json`, the list of files and record counts in an exported package. Start at [Files in the package](/developers/api/javascript/files#export-manifest-json-schema).
+- `athleticstandard/json-schema/measurement-series`: The JSON Schema for the measurement-series files in an exported package's `series/` folder. Start at [Files in the package](/developers/api/javascript/files#measurement-series-json-schema).
+- `athleticstandard/skill`: `SKILL.md`, the agent skill that teaches an AI agent to use the `ath` command. Start at [Files in the package](/developers/api/javascript/files#agent-skill).
+
+Each entry point is a separate import path. Import only the ones you use:
+
+```ts
+import { connectHost } from "athleticstandard";
+import { openDatabase, listRecords } from "athleticstandard/database";
+import { CurrentRecord, type CurrentRecordT } from "athleticstandard/schema";
+```
+
+The package root also exports everything in `athleticstandard/schema`, and all of `athleticstandard/database` as the namespace `database`.
+
+## `athleticstandard`
+
+- [athleticstandard](/developers/api/javascript/root): The exports of the athleticstandard package root: the package version and the client that connects to a host.
+- [HostConnection: athletes and packages](/developers/api/javascript/host/connection): The HostConnection methods that read the host's settings, manage athletes, move whole packages, and send large writes in pieces.
+- [HostConnection: records and attachments](/developers/api/javascript/host/connection-records): The HostConnection methods that list, read, add, correct, delete, and erase records on a host, and upload and download attachments.
+- [HostConnection: sharing and access](/developers/api/javascript/host/connection-sharing): The HostConnection methods that offer, list, narrow, and end grants, manage apps and guardians, and review who can see the record.
+- [HostConnection: shared data and coaching](/developers/api/javascript/host/connection-coaching): The HostConnection methods a coach or app uses to read shared records and workouts, and to add notes, plans, and records.
+- [Host athletes and records](/developers/api/javascript/host/athletes-and-records): The shapes HostConnection uses for athletes, records, exports, changes, attachments, and large writes on a host.
+- [Host grants and permissions](/developers/api/javascript/host/grants): The shapes HostConnection uses for permissions, data categories, grant offers, grants, and service grants on a host.
+- [Host apps, guardians, and access reviews](/developers/api/javascript/host/apps-and-access): The shapes HostConnection uses for connected apps, guardians, access reviews, the access log, and notices on a host.
+- [Host shared data and coaching](/developers/api/javascript/host/shared-data): The shapes HostConnection uses when a coach or app reads shared records and workouts, or adds notes and programming.
+
+## `athleticstandard/database`
+
+- [Open and close a database](/developers/api/javascript/database/open-and-close): Create, open, inspect, and close an Athletic Standard SQLite database file from JavaScript with athleticstandard/database.
+- [Migrate and back up a database](/developers/api/javascript/database/migrate-and-back-up): Preview and apply the upgrade of an older Athletic Standard database file, with a checked backup made first.
+- [Write and change records](/developers/api/javascript/database/write-records): Add records, correct them, and delete them in an Athletic Standard database, with checks that nothing changed underneath.
+- [Read records](/developers/api/javascript/database/read-records): Read one record, list records by type, and read a record's saved revisions and links in an Athletic Standard database.
+- [Query measurements, series, and sessions](/developers/api/javascript/database/query): Find measurements, sample series, and sleep and workout sessions by time range and source, or as they stood at a past time.
+- [Check, count, and repair a database](/developers/api/javascript/database/check-and-repair): Check an Athletic Standard database for problems, count what it holds, and repair records that older imports saved wrongly.
+- [Calculate](/developers/api/javascript/database/calculate): Run the built-in calculations, such as a baseline, trend, or source comparison, over the records in an Athletic Standard database.
+- [Log entries and attachments](/developers/api/javascript/database/log-and-attach): Turn a short text note into planned records, add photos or files to it, and save them in an Athletic Standard database.
+- [Predictions, evidence, and backtests](/developers/api/javascript/database/predictions): Gather the evidence for a benchmark prediction, grade a prediction against its result, and replay past results with a model.
+- [Export and import packages](/developers/api/javascript/database/export-and-import): Export a complete Athletic Standard database as a JSON package, and preview and import a package into a database.
+- [Settle import conflicts](/developers/api/javascript/database/import-conflicts): Save the conflicts a package import found, choose which version of each record to keep, and import with those choices.
+- [Import provider exports](/developers/api/javascript/database/provider-imports): Preview and import an Apple Health, WHOOP, or Oura export file into an Athletic Standard database from JavaScript.
+- [Erase records](/developers/api/javascript/database/erase): Preview and permanently erase a record, the records that depend on it, and their attachments from an Athletic Standard database.
+
+## `athleticstandard/schema`
+
+- [Versions, IDs, and times](/developers/api/javascript/schema/versions-and-ids): The format version constants and the Zod schemas for record IDs, timestamps, record types, and evidence references.
+- [Actors and authors](/developers/api/javascript/schema/actors-and-authors): The Zod schemas that say who changed a record and who wrote authored work: the athlete, a coach, an agent, or a tool.
+- [Timestamps and source fields](/developers/api/javascript/schema/time-and-source-fields): The Zod schemas for how a source gave a time, a provider's reporting period, values as the provider sent them, and field basis.
+- [Shared training shapes](/developers/api/javascript/schema/training-shapes): The Zod schemas for the shapes many record types share: sport, machine, environment, intensity, sets, samples, and route points.
+- [Profile, sources, and measurements](/developers/api/javascript/schema/profile-sources-measurements): The Zod schemas for the athlete profile, data sources and devices, point measurements, and measurement samples.
+- [Sessions, results, and recordings](/developers/api/javascript/schema/sessions-and-results): The Zod schemas for sleep and workout sessions, benchmark results, provider summaries and scores, and device recordings.
+- [Athlete reports, nutrition, and attachments](/developers/api/javascript/schema/athlete-reports): The Zod schemas for what the athlete reports: notes, how they feel, injuries, food and drink, and attached files.
+- [Benchmarks, predictions, and calculation results](/developers/api/javascript/schema/benchmarks-and-predictions): The Zod schemas for benchmark definitions, predictions, their links, grades, and error analyses, and saved calculation results.
+- [Plans, coaching, goals, and events](/developers/api/javascript/schema/plans-and-coaching): The Zod schemas for training plans, planned sessions, coaching notes, reviews, goals, intensity references, events, and approvals.
+- [Current records](/developers/api/javascript/schema/records): The Zod schemas for a current record of each record type, and the unions that accept any record.
+- [Revisions, deletions, and erasure markers](/developers/api/javascript/schema/revisions): The Zod schemas for saved record revisions, deletions, erasure markers, and the import keys that match provider data.
+- [Packages and manifests](/developers/api/javascript/schema/packages): The Zod schemas for an exported package: the main athlete.ath.json document, measurement-series files, and the export manifest.
+
+## `athleticstandard/core`
+
+- [athleticstandard/core](/developers/api/javascript/core): Load the WebAssembly build of the Athletic Standard record core to check records where the ath program cannot run, such as an edge function.
+
+## Files
+
+- [Files in the package](/developers/api/javascript/files): The JSON Schema files, the agent skill, and the WebAssembly module that the athleticstandard npm package exports as files.

@@ -1,0 +1,21 @@
+## What it does
+
+`ath repair` rebuilds the part of your record that commands read, so it matches each record's saved version again. Run it when [`ath check`](/cli/check) reports `typed_table` or `typed_denormalized` errors, or when [`ath migrate`](/cli/migrate) tells you to.
+
+The preview counts two kinds of record. `repair_candidates` differ only in the order of their fields, and `--yes` fixes them. `revision_align_candidates` differ in their values, and also need `--from-revision`.
+
+**What can and cannot be undone.** A repair never changes a record's saved versions, and adds no new version. With `--from-revision`, the command replaces a value that someone edited straight into the database file with the saved version.
+
+To undo a repair, put the backup file it names in place of `athlete.ath.sqlite`. [Repair records from Athletic Standard 1.0.0 imports](/guides/back-up/repair-old-imports) walks through it.
+
+## What can go wrong
+
+**`ath: 1 record(s) need --from-revision and --confirm-revision-align …`.** Some records differ in their values, not only in order. Read the IDs in the preview, then add `--from-revision` and `--confirm-revision-align` with the database ID the message names.
+
+**`ath: pass --confirm-revision-align … to align typed tables from the current revision`.** You used `--from-revision` without the database ID. Add `--confirm-revision-align` with the ID the message names.
+
+**`ath: second confirmation did not exactly match the database ID; nothing was repaired`.** The ID you passed is not your record's ID. Copy it from the message again, with every character.
+
+**`no provider-encoding repair is required`.** Every part matches its saved version, so there is nothing to repair.
+
+**`ath: Database SQL schema 1 must be upgraded to 10 before other commands can run. Run ath migrate.`** The repair worked, but the record still uses an older layout. Upgrade it with [`ath migrate`](/cli/migrate).

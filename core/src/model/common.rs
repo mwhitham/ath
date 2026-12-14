@@ -692,35 +692,47 @@ impl AuthoredRecordAuthor {
     }
 }
 
-fn field(name: &'static str, schema: SchemaRef, optional: bool) -> Field {
-    Field { name, schema, optional }
+fn field(name: &'static str, schema: SchemaRef, optional: bool, description: &'static str) -> Field {
+    Field { name, schema, optional, description }
 }
 
+const AUTHOR_TYPE: &str = "Who it was: `athlete`, `agent`, `tool`, or `coach`.";
+
 fn athlete_actor_fields() -> Vec<Field> {
-    vec![field("author_type", literal("athlete"), false)]
+    vec![field("author_type", literal("athlete"), false, AUTHOR_TYPE)]
 }
 
 fn agent_actor_fields() -> Vec<Field> {
     vec![
-        field("author_type", literal("agent"), false),
-        field("agent", text(), false),
-        field("agent_version", semver(), true),
+        field("author_type", literal("agent"), false, AUTHOR_TYPE),
+        field("agent", text(), false, "The agent's name."),
+        field(
+            "agent_version",
+            semver(),
+            true,
+            "The agent's version, a semantic version such as `1.2.3`. Absent when not given.",
+        ),
     ]
 }
 
 fn tool_actor_fields() -> Vec<Field> {
     vec![
-        field("author_type", literal("tool"), false),
-        field("tool", text(), false),
-        field("tool_version", semver(), false),
+        field("author_type", literal("tool"), false, AUTHOR_TYPE),
+        field("tool", text(), false, "The tool's name, such as `ath`."),
+        field("tool_version", semver(), false, "The tool's version, a semantic version such as `1.0.0`."),
     ]
 }
 
 fn coach_actor_fields() -> Vec<Field> {
     vec![
-        field("author_type", literal("coach"), false),
-        field("coach", text(), false),
-        field("coach_id", coach_id(), false),
+        field("author_type", literal("coach"), false, AUTHOR_TYPE),
+        field("coach", text(), false, "The coach's name as shown when the change or record was written."),
+        field(
+            "coach_id",
+            coach_id(),
+            false,
+            "The ID the host that accepted the change gave the coach: a lowercase UUID in the 8-4-4-4-12 form. It grants no access.",
+        ),
     ]
 }
 
@@ -756,8 +768,13 @@ pub fn coach_actor() -> SchemaRef {
 pub fn agent_author() -> SchemaRef {
     static SCHEMA: LazyLock<&'static Schema> = LazyLock::new(|| {
         let mut fields = agent_actor_fields();
-        fields.push(field("model", text(), false));
-        fields.push(field("model_version", text(), true));
+        fields.push(field("model", text(), false, "The name of the model the agent used."));
+        fields.push(field(
+            "model_version",
+            text(),
+            true,
+            "The model's version, as nonempty text. Absent when not given.",
+        ));
         leak(Schema::new(Kind::Object { fields }))
     });
     &SCHEMA
@@ -767,7 +784,12 @@ pub fn agent_author() -> SchemaRef {
 pub fn tool_author() -> SchemaRef {
     static SCHEMA: LazyLock<&'static Schema> = LazyLock::new(|| {
         let mut fields = tool_actor_fields();
-        fields.push(field("calculation_version", text(), false));
+        fields.push(field(
+            "calculation_version",
+            text(),
+            false,
+            "The name and version of the calculation the tool ran, such as `prediction-grade-v1`.",
+        ));
         leak(Schema::new(Kind::Object { fields }))
     });
     &SCHEMA

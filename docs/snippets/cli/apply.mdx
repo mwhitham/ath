@@ -1,0 +1,23 @@
+## What it does
+
+`ath apply` runs one [calculation skill](/reference/help/glossary) on your data, and prints the result with the exact fields it read. It reads the skill's file from `.agents/skills` in the folder you are in. When that folder has no copy, it uses the copy that comes with `ath`.
+
+On its own, it changes nothing. With `--save --yes`, it saves the result in your record as a `calculation_result`, which names the record and the skill it came from.
+
+When your data lacks something the skill needs, the result is `null`, and a `missing:` line says what is missing. [Run a calculation skill](/guides/calculate/run-a-calculation-skill) walks through it, and [Calculation skills](/reference/skills) lists what each skill needs.
+
+## What can go wrong
+
+**`ath: no calculation skill named heart-rate-zone`.** Check the spelling. Skill names use hyphens, such as `heart-rate-zones`.
+
+**`error: required option '--record <id>' not specified`.** This skill works on one record. Add `--record` with the record's ID.
+
+**`missing: maximum_heart_rate: no maximum_heart_rate is in effect on 2026-08-10; …`.** Your data has no value the skill needs. Here, no maximum heart rate was set for the day of the workout. The line names what is missing, and often how to add it.
+
+**`missing: this calculation runs on a workout_session, not a athlete_profile`.** The ID belongs to the wrong kind of record. Use a record of the kind the line names.
+
+**`missing: needs --set sport=<sport>`.** A threshold calculation, such as `critical-power`, needs a setting. Add it with `--set`, such as `--set sport=cycling`. If the line says `it takes no --record`, leave `--record` out.
+
+**`ath: sleep-duration has no result to save: asleep_seconds`.** The result is `null`, so there is nothing to save. The message names the field that was missing.
+
+**`ath: --yes saves a result only with --save`.** Add `--save` as well as `--yes`.

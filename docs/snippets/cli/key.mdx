@@ -1,0 +1,17 @@
+## What it does
+
+`ath key` keeps the keys that let `ath` reach Garmin or an AI [gateway](/reference/help/glossary), a service that passes requests to an AI model. It reads and changes only your computer's password store, such as Keychain on a Mac, Credential Manager on Windows, or the Secret Service on Linux. It never reads or changes your record.
+
+`ath key set` asks you to paste the key. Nothing shows on the screen while you paste, so nobody can read the key over your shoulder. Press Enter when you have pasted it.
+
+Most people need no key, because an AI agent such as Claude Code brings its own model. [Choose a model for predictions](/guides/predict/choose-a-model) says when you need a gateway key, and how to get one.
+
+## What can go wrong
+
+**`ath: there is no terminal to paste a key into. …`.** An AI agent or a script ran `ath key set`, and there is nowhere for you to paste. Run it yourself in a terminal window. A script can set the key in `AI_GATEWAY_API_KEY` or `OPENROUTER_API_KEY` instead.
+
+**`ath: unknown gateway 'vercell'. Use vercel or openrouter.`** Check the spelling. For a Garmin key, type `ath key set garmin`.
+
+**`ath: no key was entered, so nothing was saved.`** You pressed Enter before you pasted. Run the command again, paste the key, then press Enter.
+
+**`ath: this computer has no password store we can use, so the key was not saved. …`.** This happens on Linux without the Secret Service. Install `secret-tool`, or set the key in `AI_GATEWAY_API_KEY` or `OPENROUTER_API_KEY`.

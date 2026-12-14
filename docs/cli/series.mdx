@@ -1,0 +1,69 @@
+---
+title: "ath series"
+description: "Show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with --raw."
+keywords: ["ath series"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/series.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/series.mdx`. */}
+
+import Notes from "/snippets/cli/series.mdx";
+
+Show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with --raw.
+
+<Notes />
+
+## Usage
+
+```bash
+ath series [options] <quantity>
+```
+
+## Arguments
+
+- `quantity`: The kind of reading, one of: heart_rate, hrv_beats, ecg_beats, hrv_sdnn, respiratory_rate, oxygen_saturation, steps, active_energy, distance_walking_running, distance_cycling, distance_swimming, running_speed, running_power, running_stride_length, running_vertical_oscillation, running_ground_contact_time, physical_effort, basal_energy, exercise_time, flights_climbed, walking_speed, walking_step_length, walking_asymmetry_percentage, time_in_daylight. Required.
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--from <time>` | The first day to read, such as 2026-01-31, or an exact UTC time. |
+| `--to <time>` | The last day to read, such as 2026-01-31, or an exact UTC time. |
+| `--source <id>` | Readings from one source only, the device or app they came from, when two measured the same thing; ath stats lists the IDs. |
+| `--timezone <name>` | The time zone that decides where each day starts, such as America/Chicago; without it, the one in your athlete profile. |
+| `--limit <count>` | The most readings to read. Default: `10000`. |
+| `--raw` | Show every reading, not one row per day. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `--file <path>` | Use a record file other than the one in this folder. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+One row per day.
+
+```bash
+ath series heart_rate
+```
+
+One month, from one device (ath stats lists each source's ID).
+
+```bash
+ath series hrv_beats --from 2026-08-01 --to 2026-08-31 --source <source-id>
+```
+
+Every reading, not a daily summary.
+
+```bash
+ath series heart_rate --raw --from 2026-08-14 --to 2026-08-14
+```
+
+Days in a time zone other than the one in your athlete profile.
+
+```bash
+ath series heart_rate --from 2026-08-14 --to 2026-08-14 --timezone America/Denver
+```
+
+## Details
+
+A series is a run of frequent readings from a device, such as heart rate through the day. A source is the device or app the readings came from.
+
+This command reads a series. A provider's own summary of the same workout or night stays as it is. `ath stats` lists the series your record has.

@@ -1,0 +1,102 @@
+---
+title: "ath key"
+description: "Save or show your keys: an AI gateway key to call a model, or your Garmin Personal API key; keys stay in your password store, never in your record."
+keywords: ["ath key", "ath key set", "ath key clear"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/key.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/key.mdx`. */}
+
+import Notes from "/snippets/cli/key.mdx";
+
+Save or show your keys: an AI gateway key to call a model, or your Garmin Personal API key; keys stay in your password store, never in your record.
+
+<Notes />
+
+## Usage
+
+```bash
+ath key [options] [command]
+```
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Subcommands
+
+| Subcommand | What it does |
+| --- | --- |
+| [`ath key set`](#ath-key-set) | Save a key in your computer's password store: a Vercel or OpenRouter gateway key, or your Garmin Personal API key. |
+| [`ath key clear`](#ath-key-clear) | Delete a saved AI gateway key from your computer's password store. |
+
+## Examples
+
+Save a Vercel or OpenRouter key in your computer's password store.
+
+```bash
+ath key set vercel
+ath key set openrouter
+```
+
+Save your Garmin Personal API key, for `ath pull garmin --date`.
+
+```bash
+ath key set garmin
+```
+
+See which AI gateway has a saved key, without showing the key.
+
+```bash
+ath key
+```
+
+Delete the saved gateway keys.
+
+```bash
+ath key clear
+```
+
+## Details
+
+An AI gateway, such as Vercel AI Gateway or OpenRouter, runs AI models for you with one key. ath needs a gateway key only to call a model from a plain terminal, for `ath models`, `ath predict`, and `ath backtest`. Inside an AI agent you do not need one.
+
+The key comes from your own account with the gateway. Athletic Standard itself needs no account.
+
+A key never goes in your record, because AI agents read your record. If your computer has no password store, the command stops. It never writes a key to a plain file.
+
+A key in AI_GATEWAY_API_KEY or OPENROUTER_API_KEY still works, for scripts. To delete a saved Garmin key, run `ath disconnect garmin`.
+
+## ath key set
+
+Save a key in your computer's password store: a Vercel or OpenRouter gateway key, or your Garmin Personal API key.
+
+### Usage
+
+```bash
+ath key set [options] <gateway>
+```
+
+### Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `gateway` | Vercel or openrouter for an AI gateway key, or garmin for your Garmin Personal API key. Required. |
+
+## ath key clear
+
+Delete a saved AI gateway key from your computer's password store.
+
+### Usage
+
+```bash
+ath key clear [options] [gateway]
+```
+
+### Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `gateway` | Vercel or openrouter; without it, both are deleted. Optional. |
