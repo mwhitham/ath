@@ -48,7 +48,7 @@ The versions before it are released: 3.1.0 on 5 December 2026, and 3.2.0 on
 
 ## Step 3: the Android POM
 
-- The POM names one developer, `ATH.FIT contributors`, with no email address.
+- The POM names one developer, `Athletic Standard contributors`, with no email address.
 - The check in `stage-android.sh` ran against a POM written from the Gradle
   publication settings, and against six copies, each missing one required field: the
   name, the description, the `url`, the licenses, the developers, or the `scm`. The
@@ -92,6 +92,9 @@ The versions before it are released: 3.1.0 on 5 December 2026, and 3.2.0 on
   are written by `ATH_WRITE_GENERATED=1 cargo test --test generated`. The JavaScript
   API pages are written by `npm run docs` in `packages/npm`. Each command page also
   shows a hand-written notes file from `docs/snippets/cli/` (D365).
+- In prose the project is Athletic Standard everywhere: the pages, the site name in
+  `docs/docs.json`, the command help, the generated pages, the README, and
+  `AGENTS.md`. `ath.fit` appears only as the website address (D364).
 - The help of every command is plain English, and `ath --help` lists the commands in
   the six groups of the docs menu. Only words change. The help tests check each help
   text's shape instead of its words. The changes are in

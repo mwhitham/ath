@@ -1,17 +1,17 @@
 ---
 title: "Disconnect a provider"
 sidebarTitle: "Disconnect"
-description: "Stop ATH.FIT from reading a provider: cancel the sign-in, delete it from your computer, and switch off its scheduled pulls with ath disconnect."
+description: "Stop reading a provider: cancel the sign-in, delete it from your computer, and switch off its scheduled pulls with ath disconnect."
 keywords: ["ath disconnect", "disconnect provider", "revoke access", "remove connection", "stop sync", "delete Garmin key", "remove app access"]
 ---
 
-This guide stops ATH.FIT from reading a provider. [`ath disconnect`](/cli/disconnect) cancels your sign-in at the provider where it can, deletes your sign-in details from this computer, and switches off the provider's scheduled pulls.
+This guide stops `ath` from reading a provider. [`ath disconnect`](/cli/disconnect) cancels your sign-in at the provider where it can, deletes your sign-in details from this computer, and switches off the provider's scheduled pulls.
 
 The records you already pulled stay in your record. Disconnecting takes a minute, and you can connect again later.
 
 ## Before you start
 
-- ATH is installed, and you connected the provider on this computer. See [How connections work](/guides/connect/how-connections-work).
+- The `ath` command is installed, and you connected the provider on this computer. See [How connections work](/guides/connect/how-connections-work).
 - You have a [terminal](/guides/basics/use-the-terminal) open, the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
 - You can work in any folder, because your sign-in details belong to the computer, not to one record.
 
@@ -25,16 +25,16 @@ The records you already pulled stay in your record. Disconnecting takes a minute
     ath disconnect polar
     ```
 
-    For Polar, ATH cancels your sign-in at Polar, then deletes it here:
+    For Polar, the command cancels your sign-in at Polar, then deletes it here:
 
     ```text
     cancelled the Polar login at Polar.
     deleted the Polar login from the password store. Records already pulled stay.
     ```
 
-    ATH can cancel the sign-in itself at Polar, WHOOP, Ultrahuman, and Google Health. Garmin and Withings give apps no way to do that.
+    The command can cancel the sign-in itself at Polar, WHOOP, Ultrahuman, and Google Health. Garmin and Withings give apps no way to do that.
 
-    For Garmin and Withings, ATH deletes the sign-in here and tells you to finish at the provider. With a Withings scheduled pull switched on, it prints:
+    For Garmin and Withings, the command deletes the sign-in here and tells you to finish at the provider. With a Withings scheduled pull switched on, it prints:
 
     ```text
     Withings gives no way for an app to cancel a login. Remove it in your Withings account settings.
@@ -77,9 +77,9 @@ No scheduled pulls. They stay off until you run ath sync on <provider>.
 
 ## What can go wrong
 
-**`the login was not cancelled at Polar (…). Remove it in your Polar account settings.`** ATH could not reach the provider, for example because the computer was offline. It still deleted the sign-in here. Remove your app's access in the provider's account settings, or connect and disconnect again later.
+**`the login was not cancelled at Polar (…). Remove it in your Polar account settings.`** The command could not reach the provider, for example because the computer was offline. It still deleted the sign-in here. Remove your app's access in the provider's account settings, or connect and disconnect again later.
 
-**`ath: strava is not a provider ath connects to. Name one of garmin, polar, whoop, withings, ultrahuman, or google, or see ath connect list`.** ATH never connects to that provider, so there is nothing to disconnect. Files you imported from it stay in your record.
+**`ath: strava is not a provider ath connects to. Name one of garmin, polar, whoop, withings, ultrahuman, or google, or see ath connect list`.** The `ath` command never connects to that provider, so there is nothing to disconnect. Files you imported from it stay in your record.
 
 **You want the pulled records gone, too.** Disconnecting keeps them. To remove records, see [Erase a record](/guides/fix/erase-a-record). Erasing removes data for good, so read that guide first.
 

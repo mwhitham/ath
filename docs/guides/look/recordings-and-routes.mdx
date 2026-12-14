@@ -7,17 +7,17 @@ keywords: ["ath recordings", "device recording", "GPS route", "position", "power
 
 The `ath recordings` command reads the readings a device stored during a workout, such as power from a bike's power meter or your GPS route. You can read one whole recording, a few minutes of it, or one kind of reading across all your workouts in a range of days.
 
-Each [device recording](/reference/help/glossary#d) in your ATH.FIT record holds one quantity from one device. A quantity is the thing measured, such as power or heart rate.
+Each [device recording](/reference/help/glossary#d) in your record holds one quantity from one device. A quantity is the thing measured, such as power or heart rate.
 
-A GPS route is a recording too: ATH stores it as a `position` recording, one latitude and longitude for each moment. The command only reads your record and changes nothing.
+A GPS route is a recording too: your record stores it as a `position` recording, one latitude and longitude for each moment. The command only reads your record and changes nothing.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - Your record holds a workout with readings from a device, from an export, a provider connection, or a GPX or FIT file. GPX and FIT files are the route and workout files that apps and watches save. See [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit) and [How provider connections work](/guides/connect/how-connections-work).
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. The examples also import a short invented run from a GPX file. Your IDs and readings will be different.
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. The examples also import a short invented run from a GPX file. Your IDs and readings will be different.
 
 ## Steps
 
@@ -84,7 +84,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
 
 ## Check that it worked
 
-The number at the end of the first line counts the readings ATH printed. Compare it with the number in `ath records list`.
+The number at the end of the first line counts the readings the command printed. Compare it with the number in `ath records list`.
 
 They match when you read a whole recording. With `--from` and `--to`, the count is smaller.
 
@@ -114,7 +114,7 @@ This is a shortened copy.
 
 ## Keep your routes private
 
-A route shows where you train, and often where you live. ATH puts routes in the `location` [data category](/reference/format/data-categories), a group of data you share or keep private as one.
+A route shows where you train, and often where you live. Athletic Standard puts routes in the `location` [data category](/reference/format/data-categories), a group of data you share or keep private as one.
 
 When you share your record with a coach, this category is off until you switch it on and confirm. See [What a coach or app sees](/guides/share/what-a-coach-or-app-sees).
 
@@ -122,7 +122,7 @@ To remove a route for good, see [Erase a record](/guides/fix/erase-a-record). If
 
 ## What can go wrong
 
-**`ath: name a recording ID, or pass --quantity with --from and --to`.** ATH needs to know which readings to show. Give a recording ID, or give `--quantity` with both dates.
+**`ath: name a recording ID, or pass --quantity with --from and --to`.** `ath recordings` needs to know which readings to show. Give a recording ID, or give `--quantity` with both dates.
 
 **``ath: no heart_rate readings in that range. `ath records list --type device_recording` lists the recordings.``** No recording of that quantity covers those days. Check the dates, and use the list command in the message to see which recordings you have.
 
@@ -137,5 +137,5 @@ To remove a route for good, see [Erase a record](/guides/fix/erase-a-record). If
 - [Find a record](/guides/look/find-a-record)
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

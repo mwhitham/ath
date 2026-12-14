@@ -5,20 +5,20 @@ description: "A dated study of what WHOOP, Oura, Garmin, Apple, Polar, and other
 keywords: ["wearable data access", "Apple Health HRV", "WHOOP API", "Oura API", "Garmin Personal API", "Polar AccessLink", "Open Wearables", "RMSSD", "SDNN", "wearable accuracy"]
 ---
 
-This study records what each provider shares with its users, and through which path. Its main finding: Apple Health holds less than each provider's own export file or API, because providers keep their heart rate variability out of it. ATH.FIT therefore reads each provider directly and keeps every device as its own source.
+This study records what each provider shares with its users, and through which path. Its main finding: Apple Health holds less than each provider's own export file or API, because providers keep their heart rate variability out of it. Athletic Standard therefore reads each provider directly and keeps every device as its own source.
 
-The study was first researched in August 2026. It was updated in December 2026, when ATH 3.2.0 added live connections. Providers change their apps and their terms often, so check the sources at the end before you rely on a detail.
+The study was first researched in August 2026. It was updated in December 2026, when Athletic Standard 3.2.0 added live connections. Providers change their apps and their terms often, so check the sources at the end before you rely on a detail.
 
 These words come up throughout:
 
 - A [provider](/reference/help/glossary) is a company whose device or app measures data, such as WHOOP or Garmin.
 - An **export file** is a copy of your data that a provider lets you download.
-- An **API** (application programming interface) is a way for a program to ask a provider for data over the internet. A **live connection** in ATH uses one.
+- An **API** (application programming interface) is a way for a program to ask a provider for data over the internet. A **live connection** in Athletic Standard uses one.
 - **Apple Health** is the Health app on an iPhone. Other apps can write their data into it. HealthKit is Apple's name for the data store behind it.
 - An **aggregator** is a service that collects data from many providers in one place, such as Open Wearables.
 - **Heart rate variability (HRV)** is the small change in the time between heartbeats. **RMSSD** and **SDNN** are two different ways to measure it, and they give different numbers.
 
-[What each provider gives you](/reference/providers/what-each-provider-gives-you) lists, for athletes, what ATH reads from each provider today. This page explains why.
+[What each provider gives you](/reference/providers/what-each-provider-gives-you) lists, for athletes, what the `ath` command reads from each provider today. This page explains why.
 
 ## Apple Health holds less than each provider
 
@@ -30,23 +30,23 @@ Every major wearable that writes to Apple Health leaves its HRV out. Most also l
 
 **Apple Watch is the exception.** For the watch's own data, Apple Health is the direct path, and Apple holds nothing back.
 
-Apple has no cloud API: the data lives only on the iPhone. So the export file from the Health app is how ATH reads it.
+Apple has no cloud API: the data lives only on the iPhone. So the export file from the Health app is how Athletic Standard reads it.
 
-Because each device is its own source in ATH, several paths can feed one record without counting anything twice. An athlete can bring workouts from Apple Health and recovery data from a WHOOP export. Each reading keeps the name of the device that measured it.
+Because each device is its own source in the record, several paths can feed one record without counting anything twice. An athlete can bring workouts from Apple Health and recovery data from a WHOOP export. Each reading keeps the name of the device that measured it.
 
 ## HRV differs by statistic and by device
 
 **Two statistics.** Apple Watch stores its HRV readings as SDNN (Apple, HealthKit documentation). WHOOP, Oura, Polar, Withings, Ultrahuman, and Google document theirs as RMSSD. The two never share a baseline, the usual value that a new reading is compared with.
 
-In 2026, HealthKit also added an RMSSD type, and newer Apple Watch models show a reading called Recovery HRV. Apple has not said whether Recovery HRV is RMSSD, or whether the watch writes the new type. ATH 3.2.1 does not read that type, and its import preview lists it as skipped.
+In 2026, HealthKit also added an RMSSD type, and newer Apple Watch models show a reading called Recovery HRV. Apple has not said whether Recovery HRV is RMSSD, or whether the watch writes the new type. Athletic Standard 3.2.1 does not read that type, and its import preview lists it as skipped.
 
-Apple's export does hold the beat-to-beat times under each SDNN reading. ATH works out RMSSD from those beats and marks it as calculated on import. So an Apple Watch wearer gets an RMSSD that they can follow over time.
+Apple's export does hold the beat-to-beat times under each SDNN reading. The import works out RMSSD from those beats and marks it as calculated on import. So an Apple Watch wearer gets an RMSSD that they can follow over time.
 
 WHOOP, Oura, and Garmin wearers get no HRV at all through Apple Health.
 
 **Garmin does not name its statistic.** Garmin's pages describe an overnight HRV average but do not say whether it is RMSSD. One study states that Garmin reports RMSSD (Dial and colleagues, 2025), but Garmin itself does not.
 
-So ATH keeps Garmin's HRV under Garmin's own names, and never stores it as RMSSD or SDNN.
+So the record keeps Garmin's HRV under Garmin's own names, and never stores it as RMSSD or SDNN.
 
 **Accuracy is a separate question.** A better statistic from the same sensor is still that sensor's data.
 
@@ -57,11 +57,11 @@ So ATH keeps Garmin's HRV under Garmin's own names, and never stores it as RMSSD
 
 Mean absolute percentage error is the average size of the miss, as a share of the true value. An ECG (electrocardiogram) records the heart's electrical signal, so the chest strap's beat times serve as the reference.
 
-Two devices disagree about HRV by more than the day-to-day change an athlete wants to see. Each provider also measures over a different window of the night. So ATH works out each baseline from one source only, and never averages readings from two devices.
+Two devices disagree about HRV by more than the day-to-day change an athlete wants to see. Each provider also measures over a different window of the night. So each baseline is worked out from one source only, and never averages readings from two devices.
 
 ## What each provider offered in August 2026
 
-These tables record what each path offered at the time of the first study. "Yes" means the path carried the data. They describe the providers, not what ATH reads; the reference page lists that.
+These tables record what each path offered at the time of the first study. "Yes" means the path carried the data. They describe the providers, not what Athletic Standard reads; the reference page lists that.
 
 ### WHOOP
 
@@ -104,7 +104,7 @@ VO2 max is the most oxygen the body can use during hard exercise, in millilitres
 
 A FIT file is the workout file most watches and bike computers record. It holds every reading the device took, second by second, with the laps and the device's settings. Body Battery is Garmin's own score for your energy reserve.
 
-In August 2026, Garmin's API was open only to approved companies. Later in 2026, Garmin added a Personal API key, which one person can create for their own data (Garmin Personal API). ATH's live connection uses that key.
+In August 2026, Garmin's API was open only to approved companies. Later in 2026, Garmin added a Personal API key, which one person can create for their own data (Garmin Personal API). The Garmin live connection in Athletic Standard uses that key.
 
 ### Apple Watch
 
@@ -118,11 +118,11 @@ In August 2026, Garmin's API was open only to approved companies. Later in 2026,
 
 ## What live connections return
 
-ATH 3.2.0 added live connections for six providers. Each athlete signs in with their own developer app or key.
+Athletic Standard 3.2.0 added live connections for six providers. Each athlete signs in with their own developer app or key.
 
 A live connection stores each value under the same name that a file import uses. So one value means the same thing, whichever path brought it.
 
-| Provider | What the connection returns | How ATH stores it |
+| Provider | What the connection returns | How the record stores it |
 | --- | --- | --- |
 | Garmin (Personal API) | Daily summaries; sleep with naps and the sleep score; stress and Body Battery; the overnight HRV summary; activities with their FIT files | Daily totals under Garmin's names, such as `steps`, `average_stress_level`, and `body_battery_highest`. HRV under Garmin's names, such as `last_night_hrv_average`. Sleep sessions, with naps as their own sessions. The `sleep_score`. Workouts read from the FIT file, with every reading, lap, total, and zone setting. |
 | Polar (AccessLink) | Exercises with readings, zones, and routes; sleep; Nightly Recharge, Polar's overnight recovery measure; daily activity; cardio load; physical settings | Workouts with second-by-second heart rate, speed, step or pedal rate, altitude, power, temperature, and distance, plus the route. Sleep sessions with the `sleep_score` and `sleep_charge`. HRV as RMSSD and breathing rate from Nightly Recharge. The maximum heart rate setting. VO2 max. |
@@ -131,19 +131,19 @@ A live connection stores each value under the same name that a file import uses.
 | Ultrahuman (Partner API) | Daily ring data | Sleep sessions. HRV as RMSSD. Heart rate and steps through the day. Skin temperature, resting heart rate, VO2 max, and temperature change from normal. The `recovery_index`, `movement_index`, and `metabolic_score` scores. |
 | Google Health (API version 4) | Daily steps and distance; resting heart rate and HRV; breathing, blood oxygen, sleep temperature, VO2 max, weight, and body fat; sleep; exercise | Daily totals. Single readings, with HRV as RMSSD or SDNN from the field that names each. Sleep sessions with stages. Workouts. |
 
-A value a person typed into the provider's app, such as a weight, goes under ATH's manual source, not under the device. A maximum heart rate setting becomes an intensity reference, a value that training is measured against.
+A value a person typed into the provider's app, such as a weight, goes under the record's manual source, not under the device. A maximum heart rate setting becomes an intensity reference, a value that training is measured against.
 
-Polar's aerobic and anaerobic threshold settings name no sport. ATH keeps a threshold for one sport, so it leaves those two out and says so in the preview.
+Polar's aerobic and anaerobic threshold settings name no sport. The record keeps a threshold for one sport, so the import leaves those two out and says so in the preview.
 
 ### What only one path gives
 
 | Provider | Only the live connection | Only the export file |
 | --- | --- | --- |
-| Garmin | Each day's summary, sleep score, naps, stress, Body Battery, and overnight HRV, with no account export to request | Years of activities in one download. ATH reads only the activity files from it. |
-| Polar | Nightly Recharge, cardio load, sleep charge, and the physical settings | History older than the API keeps, which is 30 days of exercises and 28 days of sleep. ATH has no reader for Polar's own export. |
+| Garmin | Each day's summary, sleep score, naps, stress, Body Battery, and overnight HRV, with no account export to request | Years of activities in one download. The `ath` command reads only the activity files from it. |
+| Polar | Nightly Recharge, cardio load, sleep charge, and the physical settings | History older than the API keeps, which is 30 days of exercises and 28 days of sleep. Athletic Standard has no reader for Polar's own export. |
 | WHOOP | Each cycle's start and end with WHOOP's own time offset; time in heart rate zones; how often sleep was disturbed | Journal answers, which the API does not serve |
-| Withings | Overnight HRV readings | Nothing: ATH has no Withings export reader |
-| Ultrahuman | Everything | Nothing: ATH has no Ultrahuman export reader |
+| Withings | Overnight HRV readings | Nothing: Athletic Standard has no Withings export reader |
+| Ultrahuman | Everything | Nothing: Athletic Standard has no Ultrahuman export reader |
 | Google Health | Everything | Nothing: the Fitbit Web API it replaced is shut |
 
 **Routes.** A Garmin activity's route arrives inside its FIT file. A Polar exercise's route is requested with the exercise. WHOOP, Withings, Ultrahuman, and Google Health give no workout routes through their APIs.
@@ -152,11 +152,11 @@ Polar's aerobic and anaerobic threshold settings name no sport. ATH keeps a thre
 
 **Open Wearables** is an open-source server, under the MIT licence, that a person runs themselves. It signs in to many providers, collects their data in one place, and removes duplicates. It needs a computer that stays on, and a developer app registered with each provider.
 
-ATH imports Open Wearables files through a mapping file, a short file that says where each field goes. An earlier plan was for ATH to pull from an Open Wearables server. ATH now reads each provider itself, so no extra server holds every sign-in.
+Athletic Standard imports Open Wearables files through a mapping file, a short file that says where each field goes. An earlier plan was for it to pull from an Open Wearables server. It now reads each provider itself, so no extra server holds every sign-in.
 
-Open Wearables remains the source of many field tables and bug-fix rules that ATH's readers adapt, as `NOTICE.md` records.
+Open Wearables remains the source of many field tables and bug-fix rules that the Athletic Standard readers adapt, as `NOTICE.md` records.
 
-Some providers give ATH no live connection, for these reasons:
+Some providers give Athletic Standard no live connection, for these reasons:
 
 | Provider | Reason |
 | --- | --- |
@@ -167,7 +167,7 @@ Some providers give ATH no live connection, for these reasons:
 | Apple Health, Health Connect, and Samsung Health | The data lives only on the phone. There is no cloud API. |
 | Fitbit Web API | Google turned it off on 2 November 2026. The Google Health API replaces it. |
 
-MCP, the Model Context Protocol, is a standard way for AI tools to reach data. Strava, Oura, Suunto, and COROS still let athletes download their own data. ATH reads those export files, or FIT files from the device, on the athlete's computer.
+MCP, the Model Context Protocol, is a standard way for AI tools to reach data. Strava, Oura, Suunto, and COROS still let athletes download their own data. The `ath` command reads those export files, or FIT files from the device, on the athlete's computer.
 
 ## Sources
 
@@ -199,5 +199,5 @@ The decisions behind the first study's findings are D17 to D22 and D26 to D31, i
 - [Ways to add your data](/guides/add-data/ways-to-add-data)
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what devices measured. Talk to a doctor about any health concern.
 </Note>

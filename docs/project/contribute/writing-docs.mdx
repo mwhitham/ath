@@ -1,6 +1,6 @@
 ---
 title: "Write the docs"
-description: "The writing rules for every ATH.FIT docs page: who the reader is, how pages are built, and the checks each change must pass."
+description: "The writing rules for every Athletic Standard docs page: who the reader is, how pages are built, and the checks each change must pass."
 keywords: ["style guide", "writing rules", "plain English", "plain language", "docs contributor guide"]
 ---
 
@@ -10,19 +10,20 @@ These rules build on two older project rules, listed with the other sources at t
 
 ## Who you are writing for
 
-Assume the reader has never used ATH.FIT. They may never have opened a terminal, the text window where you type commands. They may not know what a database is.
+Assume the reader has never used Athletic Standard. They may never have opened a terminal, the text window where you type commands. They may not know what a database is.
 
 - Explain more rather than assume. Then stop. A short page that explains every step is better than a long page that explains nothing new.
 - Put each explanation where the reader needs it. Do not send them to another page to learn a word they need in this sentence.
 - Respect the reader. They are a capable adult who is new to this. Never write "simply", "just", "easy", or "obviously". Those words make a stuck reader feel worse.
 
-Readers are athletes who keep their own training record, and developers who build apps on ATH. Many are both. Write with the care of someone who trains: use sport words correctly, and use examples that look like real training.
+Readers are athletes who keep their own training record, and developers who build apps on Athletic Standard. Many are both. Write with the care of someone who trains: use sport words correctly, and use examples that look like real training.
 
 ## Names
 
-- Write "ATH.FIT" the first time on a page, then "ATH".
-- Write "Athletic Standard" only where a page explains where the name comes from.
-- In code, the name stays `athleticstandard`: the npm package, the file extension `.ath.sqlite`, and the version field. The command is `ath`.
+- Write "Athletic Standard" for the project. Do not shorten it.
+- Where the full name would repeat or read badly, name the thing itself instead, such as "your record", "the `ath` command", or "`ath-host`".
+- `ath.fit` is the address of the website, not a name for the project. Write it only as an address, such as `https://ath.fit/docs`.
+- In code, the name stays `athleticstandard`: the npm package, the file extension `.ath.sqlite`, and the version field. The command is `ath`, and the record file is `athlete.ath.sqlite`.
 - Name the exact thing every time. Write "the maximum heart rate the watch uses for zones", not "the maximum". Shorthand that leaves the reader guessing is not allowed, even when it saves words.
 
 ## Pages
@@ -45,7 +46,7 @@ Each page is one of four types. Pick the type before you write, and use its temp
 
 - Give each sentence one idea. Aim for 15 to 20 words. Never go over 25.
 - Keep paragraphs to 3 sentences or fewer.
-- Write to the reader as "you". Use active voice and the present tense. Say who does what: "ATH saves the record", not "the record is saved".
+- Write to the reader as "you". Use active voice and the present tense. Say who does what: "`ath` saves the record", not "the record is saved".
 - Put the most important thing first, in the page, the section, and the sentence.
 
 ## Words
@@ -92,7 +93,7 @@ Write out each abbreviation the first time, then use the short form every time a
 
 - Say plainly what cannot be undone. `ath erase` removes data for good, so its pages say so before the command.
 - Say what needs a backup first, and what sends data off the computer.
-- Pages about health readings carry this note: ATH.FIT is not medical advice.
+- Pages about health readings carry this note: Athletic Standard is not medical advice.
 - Never promise more accuracy than a device or a study supports. Name the source of every claim.
 
 ## Links and accessibility
@@ -111,7 +112,7 @@ Write out each abbreviation the first time, then use the short form every time a
 
 ## Generated pages
 
-Some pages are written by a program from the code, so they cannot drift from what ATH does. Do not edit them by hand. Change the source, then run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the result.
+Some pages are written by a program from the code, so they cannot drift from what the code does. Do not edit them by hand. Change the source, then run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the result.
 
 | Pages | Source |
 | --- | --- |

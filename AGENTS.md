@@ -1,6 +1,6 @@
 # Agent Onboarding
 
-ATH.FIT, or ATH: an open, local-first record for a functional-fitness athlete's
+Athletic Standard: an open, local-first record for a functional-fitness athlete's
 training and recovery state, designed for AI agents to reason over, plus a reference
 agent that proves the format works. SQLite (`.ath.sqlite`) is the live local record.
 JSON (`.ath.json`) is the complete portable import and export format. Not an app, not
@@ -30,7 +30,7 @@ Read these before making decisions — they are the project's memory and outrank
 13. **`build-history/*/decisions.md`** — every decision with the alternatives that were rejected and why (D1 onward, numbered continuously across version folders). Do not relitigate these without new information; if a decision is superseded, append a new D-number in the current version's file. Don't rewrite earlier entries. Don't create addendum files.
 14. **`build-history/*/appendix/`** — the long-form studies that informed decisions. Link each study from its D-number. Do not move the decision into the appendix, and do not trim the study down to the decision line.
 15. **`build-history/*/progress.md`** — what's done and what's next.
-16. **`docs/project/research/how-each-provider-shares-data.mdx`** — per-provider data research (what WHOOP/Oura/Garmin/Apple Health each provide via which path). `docs/reference/providers/what-each-provider-gives-you.mdx` lists what ATH reads from each provider today.
+16. **`docs/project/research/how-each-provider-shares-data.mdx`** — per-provider data research (what WHOOP/Oura/Garmin/Apple Health each provide via which path). `docs/reference/providers/what-each-provider-gives-you.mdx` lists what Athletic Standard reads from each provider today.
 17. **`SPEC.md`** — the public field-level format reference. The normative model for version 3.2.0 is the Rust model in `core/src/model/` with its semantic checks. JSON Schema and the npm protocol declarations are generated from it. The Zod schemas in `packages/npm/src/schema.ts` are 2.1.x compatibility code for JavaScript callers (D209); they mirror the Rust model, including the 2.1.2 optional fields (D238, D239) and the 2.1.3 coach author (D255), are tested against the Rust validator, and are not where records are designed.
 
 For v1 storage, IDs, revisions, import behavior, and final schema names, D82–D105 supersede the relevant
@@ -43,7 +43,7 @@ D83's native use of Zod and D93's local libSQL adapter.
 - **The two-tier wall:** measured records and athlete reports never mix. Measured records require a `source` reference; athlete reports structurally cannot claim one. Never weaken this.
 - **`build-history/` is append-only.** New plans get a new version folder, named for the format version it produces (`v0.2.0/`, `v1.0.0/`). D-numbers continue across folders — D25 follows D24. Within a version, append new decisions to `decisions.md`. Supporting research goes in `appendix/` and is linked from the D-number. Don't rewrite earlier D-numbers or earlier version folders. A draft that was not approved goes, unchanged, into the `appendix/` of the version that replaced it, as `draft-<version>/` (D224).
 - **The Rust model is the source of truth.** After changing the model (`core/src/model/`), a command or its help (`src/cli/`), a protocol operation (`src/protocol/`), or a host API operation or body (`host/src/operations.rs`, `host/src/shapes.rs`), run `ATH_WRITE_GENERATED=1 cargo test --test generated` and commit the regenerated files: JSON Schema in `schema/3.2.0/` and `schema/athleticstandard.schema.json`, `packages/npm/src/generated/protocol.ts`, `skills/athletic-standard/references/cli.md` (D80), the host API description in `schema/3.2.0/host-api.json` (D266, D324), the generated docs pages listed under [Docs](#docs), and the demo database in `examples/demo-athlete/`. `cargo test --test generated` fails when a committed copy is behind. Generators never rewrite a published historical schema, `spec/sql/`, or `tests/fixtures/`.
-- **Naming:** "ATH.FIT" the first time in prose, then "ATH" (D364). "Athletic Standard" appears only where a text explains the name. Code names stay `athleticstandard` (the npm package, the file extension, and the version field) and `AthleticStandard` (code identifiers); `ath` is the command.
+- **Naming:** "Athletic Standard" in prose; `athleticstandard` for the npm package, file extension, and version field; `ath` is the CLI command; `AthleticStandard` in code identifiers. `ath.fit` is only the website address (D364).
 - **Keep the repo impersonal:** no personal objectives, audience/positioning framing, or individual names in committed content.
 - **Never commit real health data.** Real exports stay outside Git, including private repositories. Public tests use only the synthetic files listed in `tools/public-data-allowlist.json`; `tests/public_data.rs` enforces the list and the `.gitignore` rules.
 - **Sanitize validation evidence.** A public decision may state the rule and a rounded technical result. It must omit exact workout dates, routes, birth dates, travel clues, device inventories, and sample values from real exports.

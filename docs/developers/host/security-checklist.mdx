@@ -4,7 +4,7 @@ description: "Check an ath-host server before athletes use it: the network, the 
 keywords: ["ath-host security", "hardening", "TLS", "HTTPS", "secrets", "file permissions", "operator disclosure", "privacy", "health data security"]
 ---
 
-Go through this list before athletes put their records on your server that runs `ath-host`, the ATH.FIT host program. Go through it again after each change to the server. Each item says what to do, then why, because a mistake here exposes real people's health records.
+Go through this list before athletes put their records on your server that runs `ath-host`, the Athletic Standard host program. Go through it again after each change to the server. Each item says what to do, then why, because a mistake here exposes real people's health records.
 
 Whoever runs the host and its storage can read every record on it. The host does not hide records from its own operator. Say so plainly to athletes, as the first item asks.
 
@@ -24,7 +24,7 @@ Whoever runs the host and its storage can read every record on it. The host does
 ## Secure the machine
 
 - **Run the host as its own system user.** The host keeps its data folder readable by its owner only, and each database file too. No other account on the machine can then read the records.
-- **Give the data folder a real path.** The ATH library refuses a path that passes through a symbolic link. It also refuses a database in a folder that other users can write. On macOS, for example, write `/private/tmp` rather than `/tmp`.
+- **Give the data folder a real path.** The Athletic Standard library refuses a path that passes through a symbolic link. It also refuses a database in a folder that other users can write. On macOS, for example, write `/private/tmp` rather than `/tmp`.
 - **Run one host per data folder.** A second one refuses to start with `another ath-host is using this data folder`. SQLite allows one writer per file.
 - **Size the machine for the largest record.** The host holds an uploaded package, and a package it exports, in memory. The largest request is `limits.body_bytes`, 64 mebibytes (MiB) by default.
 

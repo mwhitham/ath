@@ -1,21 +1,21 @@
 ---
-title: "Upgrade your record after you update ATH"
+title: "Upgrade your record after you update Athletic Standard"
 sidebarTitle: "Upgrade your record"
-description: "Upgrade a record made by an older ATH with ath migrate: preview the plan, let ATH make a checked backup, confirm, and go back if you need to."
-keywords: ["ath migrate", "upgrade", "migration", "schema", "older version", "update ATH", "must be upgraded", "roll back"]
+description: "Upgrade a record made by an older version with ath migrate: preview the plan, let it make a checked backup, confirm, and go back if you need to."
+keywords: ["ath migrate", "upgrade", "migration", "schema", "older version", "update Athletic Standard", "must be upgraded", "roll back"]
 ---
 
-This guide upgrades a record that an older version of ATH.FIT made, so the version you have now can write to it. You need it when ATH says your record "must be upgraded".
+This guide upgrades a record that an older version of Athletic Standard made, so the version you have now can write to it. You need it when `ath` says your record "must be upgraded".
 
-Each version of ATH stores the record in a numbered layout. When a new version changes the layout, it asks you to upgrade before it writes anything.
+Each version of Athletic Standard stores the record in a numbered layout. When a new version changes the layout, it asks you to upgrade before it writes anything.
 
 The upgrade shows its plan first, makes a checked backup, and asks you to confirm. It takes a few seconds for most records.
 
 ## Before you start
 
-- You have updated ATH. See [Keep ATH up to date](/guides/basics/keep-ath-up-to-date).
-- You know the version of ATH you used before. You need it only if you want to go back.
-- ATH makes its own backup before it changes anything. For a second backup, run [`ath export`](/cli/export) with your old version of ATH, before you update. The new version cannot export the record until it is upgraded.
+- You have updated Athletic Standard. See [Keep Athletic Standard up to date](/guides/basics/keep-ath-up-to-date).
+- You know the version of Athletic Standard you used before. You need it only if you want to go back.
+- `ath migrate` makes its own backup before it changes anything. For a second backup, run [`ath export`](/cli/export) with your old version, before you update. The new version cannot export the record until it is upgraded.
 
 ## Steps
 
@@ -27,7 +27,7 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
     ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.
     ```
 
-    "SQL schema" is the layout number, named after SQL, the language the database uses. This record uses layout 4, from ATH 2.1.0. ATH 3.2.1 uses layout 10.
+    "SQL schema" is the layout number, named after SQL, the language the database uses. This record uses layout 4, from Athletic Standard 2.1.0. Version 3.2.1 uses layout 10.
   </Step>
   <Step title="Preview the upgrade">
     In your training folder, run:
@@ -36,7 +36,7 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
     ath migrate
     ```
 
-    ATH prints the plan and changes nothing:
+    The command prints the plan and changes nothing:
 
     ```text
     {
@@ -86,9 +86,9 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
 
     Read these lines:
 
-    - **`planned_steps`** lists each layout change, one for each version of ATH that changed the layout. The last step moves the GPS route of each workout into its own recordings, and keeps the old version of the workout in its history.
-    - **`planned_backup_path`** is where ATH will put a copy of your record before it changes anything. The name holds the date and time.
-    - **`database_id`** is the name ATH gave your record when it created it. You type it in the next step.
+    - **`planned_steps`** lists each layout change, one for each version of Athletic Standard that changed the layout. The last step moves the GPS route of each workout into its own recordings, and keeps the old version of the workout in its history.
+    - **`planned_backup_path`** is where the command will put a copy of your record before it changes anything. The name holds the date and time.
+    - **`database_id`** is the name `ath` gave your record when it created it. You type it in the next step.
   </Step>
   <Step title="Apply the upgrade">
     Run `ath migrate` again with `--yes`, and give it your database ID from the preview:
@@ -97,15 +97,15 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
     ath migrate --yes --confirm-migration 01890f3e-e7d3-7cc0-88c8-000000000001
     ```
 
-    You can also run `ath migrate --yes` alone. In a terminal, ATH then asks you to type the database ID.
+    You can also run `ath migrate --yes` alone. In a terminal, it then asks you to type the database ID.
 
-    ATH prints the plan again, makes the backup, checks it, and upgrades the record in one go. The last line says where the backup is:
+    The command prints the plan again, makes the backup, checks it, and upgrades the record in one go. The last line says where the backup is:
 
     ```text
     migrated SQL schema 4 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T202837.007Z-1.sqlite
     ```
 
-    The upgrade asks for the database ID on purpose. An older ATH cannot open an upgraded record, so ATH makes sure you meant it.
+    The upgrade asks for the database ID on purpose. An older version of `ath` cannot open an upgraded record, so the command makes sure you meant it.
   </Step>
 </Steps>
 
@@ -121,13 +121,13 @@ ath check
 /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (25 records)
 ```
 
-The record now uses the 3.2.0 format. Run `ath migrate` once more, and it ends with `no migration is required`. ATH 3.2.1 writes the same 3.2.0 format as ATH 3.2.0, so a 3.2.0 record never needs this step.
+The record now uses the 3.2.0 format. Run `ath migrate` once more, and it ends with `no migration is required`. Version 3.2.1 writes the same 3.2.0 format as version 3.2.0, so a 3.2.0 record never needs this step.
 
 ## Go back to the older version
 
 The backup is your record exactly as it was before the upgrade. It does not hold anything you added after the upgrade.
 
-1. Install the version of ATH you used before, for example `npm install -g athleticstandard@3.0.0`. Use your own old version number.
+1. Install the version of Athletic Standard you used before, for example `npm install -g athleticstandard@3.0.0`. Use your own old version number.
 2. In your training folder, make a folder for the upgraded copy, so you keep it:
 
    ```bash
@@ -146,17 +146,17 @@ The backup is your record exactly as it was before the upgrade. It does not hold
    cp athlete.ath.sqlite.migration-backup.20261213T202837.007Z-1.sqlite athlete.ath.sqlite
    ```
 
-Your older ATH now opens the record as it was.
+Your older version of `ath` now opens the record as it was.
 
 ## What can go wrong
 
-**`ath: second confirmation is required in non-interactive use; pass --confirm-migration …`.** ATH could not ask you to type the database ID, for example because an agent ran the command. Add `--confirm-migration` with the ID the message names.
+**`ath: second confirmation is required in non-interactive use; pass --confirm-migration …`.** The command could not ask you to type the database ID, for example because an agent ran the command. Add `--confirm-migration` with the ID the message names.
 
 **`ath: second confirmation did not exactly match the database ID; nothing was migrated`.** The ID you typed is not your record's ID. Copy it from the `database_id` line of the preview, and try again.
 
-**`ath: database metadata is invalid during export`.** You tried to back up a record that is not upgraded yet. Upgrade it first, or export it with the older ATH.
+**`ath: database metadata is invalid during export`.** You tried to back up a record that is not upgraded yet. Upgrade it first, or export it with the older version of `ath`.
 
-**`… has a typed-table mismatch that is not key-order only; run ath repair --from-revision …`.** Part of the record does not agree with its own history, so ATH stopped before it changed the record. See [Repair old imports](/guides/back-up/repair-old-imports).
+**`… has a typed-table mismatch that is not key-order only; run ath repair --from-revision …`.** Part of the record does not agree with its own history, so the command stopped before it changed the record. See [Repair old imports](/guides/back-up/repair-old-imports).
 
 ## Next steps
 

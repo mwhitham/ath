@@ -4,7 +4,7 @@ description: "Find the cause of common ath-host problems from the message you se
 keywords: ["ath-host troubleshooting", "ath-host errors", "sign_in_required", "500 internal", "host will not start", "InvalidAudience", "ExpiredSignature", "data folder locked"]
 ---
 
-This page lists the problems that operators of `ath-host`, the ATH.FIT host program, meet most, by the message they see. An operator is the person who runs the host. Each entry says what the message means and what to do, and every message here is one the host really prints.
+This page lists the problems that operators of `ath-host`, the Athletic Standard host program, meet most, by the message they see. An operator is the person who runs the host. Each entry says what the message means and what to do, and every message here is one the host really prints.
 
 The host writes its own messages to standard error, the program's error output. With systemd, read them with `journalctl -u ath-host`. An app sees only the error code and a short message, so check the host's log for an `internal` error.
 

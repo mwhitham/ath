@@ -1,6 +1,6 @@
 ## What it does
 
-`ath check` reads your whole record and tests it against the rules of the ATH.FIT format. It changes nothing. Run it after you copy or restore a record, after an upgrade, or when a command reports something odd.
+`ath check` reads your whole record and tests it against the rules of the Athletic Standard format. It changes nothing. Run it after you copy or restore a record, after an upgrade, or when a command reports something odd.
 
 Each problem prints on its own line, starting with `error` or `warning` and the name of the test that failed. The last line says `valid` or `INVALID`, with the number of errors. When it finds an error, the command ends with exit status 1, a number that tells a script the check failed.
 
@@ -10,12 +10,12 @@ Each problem prints on its own line, starting with `error` or `warning` and the 
 
 **`error  attachment …: referenced attachment is missing: …`.** A photo or document is gone from the `attachments` folder next to your record. This often happens when you copy the record but not the folder. Copy it back from your backup, into the same folder as the record.
 
-**`error  schema_version: database metadata schema version is 3, expected 10`.** An older version of ATH made this record. Upgrade it with [`ath migrate`](/cli/migrate).
+**`error  schema_version: database metadata schema version is 3, expected 10`.** An older version of Athletic Standard made this record. Upgrade it with [`ath migrate`](/cli/migrate).
 
 **`error  typed_table …: goals.data_json does not match the current revision`.** The copy of a record that commands read no longer matches its saved version. This often follows an edit to the database file with another program. [`ath repair`](/cli/repair) rebuilds that part from the saved version.
 
 **`warning  pending_file_operation`.** An erasure removed a record but could not yet delete one of its files. The next command that writes to your record tries again.
 
-**`ath: File is not an Athletic Standard database: metadata table is missing`.** The file's name ends in `.ath.sqlite`, but it is not an ATH record. Check the path.
+**`ath: File is not an Athletic Standard database: metadata table is missing`.** The file's name ends in `.ath.sqlite`, but it is not an Athletic Standard record. Check the path.
 
-**`ath: the live athlete record must be a .ath.sqlite SQLite file, not …`.** You named a file that is not an ATH record. Pass the file that ends in `.ath.sqlite`.
+**`ath: the live athlete record must be a .ath.sqlite SQLite file, not …`.** You named a file that is not an Athletic Standard record. Pass the file that ends in `.ath.sqlite`.

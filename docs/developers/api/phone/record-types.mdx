@@ -1,13 +1,13 @@
 ---
 title: "Phone record and result types"
 sidebarTitle: "Record and result types"
-description: "Every record, part of a record, calculation result, access type, and list of allowed values in the ATH.FIT iPhone and Android libraries."
+description: "Every record, part of a record, calculation result, access type, and list of allowed values in the Athletic Standard iPhone and Android libraries."
 keywords: ["Swift types", "Kotlin types", "record types", "RecordData", "CurrentRecord", "ApplyResult", "CalculationReceipt", "enums", "allowed values", "phone API reference"]
 ---
 
-This page lists every type in the ATH.FIT libraries for iPhone and Android apps. That covers record types, parts of records, calculation results, access types, and lists of allowed values.
+This page lists every type in the Athletic Standard libraries for iPhone and Android apps. That covers record types, parts of records, calculation results, access types, and lists of allowed values.
 
-UniFFI, a code generator, makes these types from ATH's record model, so each one has the same name in Swift and Kotlin. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0. Each row gives the Swift name, the Kotlin name, and one line on what it is.
+UniFFI, a code generator, makes these types from the Athletic Standard record model, so each one has the same name in Swift and Kotlin. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0. Each row gives the Swift name, the Kotlin name, and one line on what it is.
 
 A Swift record type is a struct and a Kotlin one is a data class. A list of allowed values is a Swift enum and a Kotlin enum class.
 
@@ -16,7 +16,7 @@ A Swift record type is a struct and a Kotlin one is a data class. A list of allo
 | Swift | Kotlin | What it is |
 | --- | --- | --- |
 | `CurrentRecord` | `CurrentRecord` | One record as it stands now: ID, creation time, current revision, deleted or not, app values, and data. |
-| `RecordRevision` | `RecordRevision` | One kept revision of a record, with who changed it and when ATH learned of it. |
+| `RecordRevision` | `RecordRevision` | One kept revision of a record, with who changed it and when the library learned of it. |
 | `RecordData` | `RecordData` | A record's data, with one case for each record type. |
 | `RecordType` | `RecordType` | The kind of a record, such as `workout_session`. It decides the shape of the record's data. |
 | `RecordActor` | `RecordActor` | Who made a change: the athlete, an agent, a tool, or a coach. |
@@ -28,7 +28,7 @@ A Swift record type is a struct and a Kotlin one is a data class. A list of allo
 | `RecordLinkRole` | `RecordLinkRole` | Why one record names another inside its data, such as an approval naming what it approves. |
 | `RecordFormatVersion` | `RecordFormatVersion` | A version of the record format, such as `3.2.0`. |
 | `EvidenceReference` | `EvidenceReference` | A record and the exact revision that was used. |
-| `FieldBasis` | `FieldBasis` | How ATH knows some stored values, such as where a workout's activity type came from. |
+| `FieldBasis` | `FieldBasis` | How the library knows some stored values, such as where a workout's activity type came from. |
 | `ValueBasis` | `ValueBasis` | How a stored value was found, such as reported by the provider or calculated on import. |
 
 ## Record data, one type for each record type
@@ -74,10 +74,10 @@ These types are parts of record data. The [shared objects page](/reference/forma
 | Swift | Kotlin | What it is |
 | --- | --- | --- |
 | `SourceValue` | `SourceValue` | A measured value in its standard unit, with the value and unit the source wrote. |
-| `InputTimestampReceipt` | `InputTimestampReceipt` | The time text a source wrote, and how ATH read it. |
+| `InputTimestampReceipt` | `InputTimestampReceipt` | The time text a source wrote, and how the library read it. |
 | `AuthoredRecordMetadata` | `AuthoredRecordMetadata` | Who wrote an authored record, when, from what evidence, and its status. |
 | `AuthoredRecordAuthor` | `AuthoredRecordAuthor` | The author of an authored record: the athlete, an agent, a tool, or a coach. |
-| `PointMeasurementCalculation` | `PointMeasurementCalculation` | How ATH calculated a point measurement from other data, such as RMSSD from the time between heartbeats. |
+| `PointMeasurementCalculation` | `PointMeasurementCalculation` | How the library calculated a point measurement from other data, such as RMSSD from the time between heartbeats. |
 | `ProviderReportingPeriod` | `ProviderReportingPeriod` | A period a provider gave a value, such as a WHOOP cycle or an Oura day. |
 | `SourceReportedSummary` | `SourceReportedSummary` | A summary value a source reported, such as a total distance. |
 | `WorkoutSessionSegment` | `WorkoutSessionSegment` | One part of a workout, such as a lap, with its own totals. |

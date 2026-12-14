@@ -1,10 +1,10 @@
 ---
 title: "Export and import packages"
-description: "Export a complete ATH record as a JSON package from Node.js, then preview and import that package into a new record."
+description: "Export a complete record as a JSON package from Node.js, then preview and import that package into a new record."
 keywords: ["exportRecords", "importRecords", "loadAthleticStandardPackage", "previewPackageImport", "athlete.ath.json", "backup", "restore", "JSON export"]
 ---
 
-This page shows a Node.js script that exports an ATH.FIT record as a package, then restores the package into a new, empty record. A package is the complete copy of a record as a folder of JSON files, with its history and attached files. Use it for backups, for moving a record, and for reading a record without SQLite.
+This page shows a Node.js script that exports an Athletic Standard record as a package, then restores the package into a new, empty record. A package is the complete copy of a record as a folder of JSON files, with its history and attached files. Use it for backups, for moving a record, and for reading a record without SQLite.
 
 It takes about 10 minutes. The export only reads the record it copies. The import writes to the new record.
 
@@ -92,7 +92,7 @@ It takes about 10 minutes. The export only reads the record it copies. The impor
 
 **An import into the same record is a merge.** When the package and the record have the same database ID, the import adds what is new and saves changed records as new revisions. In a test run, a newer export of the demo record, with one corrected record, previewed as 0 new, 29 matching, and 1 changed.
 
-**A package from a different record is a conflict.** ATH does not merge two records with different database IDs, so the preview reports a conflict and ATH refuses the import. [Settle import conflicts](/developers/api/javascript/database/import-conflicts) in the API reference shows how to choose a version for each conflicting record.
+**A package from a different record is a conflict.** An import never merges two records with different database IDs. The preview reports a conflict, and `importRecords` refuses the import. [Settle import conflicts](/developers/api/javascript/database/import-conflicts) in the API reference shows how to choose a version for each conflicting record.
 
 The preview counts 30 new records. The demo record holds a deleted athlete report, which the package keeps with its history, so the restored record shows 29 current records.
 

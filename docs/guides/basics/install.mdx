@@ -1,17 +1,17 @@
 ---
-title: "Install ATH"
+title: "Install Athletic Standard"
 description: "Install the ath command on macOS, Windows, or Linux, with npm or from a download that needs no Node.js, and check that it works."
-keywords: ["install ATH", "install ath", "npm install athleticstandard", "athleticstandard", "download ath", "macOS", "Windows", "Linux", "Node.js"]
+keywords: ["install Athletic Standard", "install ath", "npm install athleticstandard", "athleticstandard", "download ath", "macOS", "Windows", "Linux", "Node.js"]
 ---
 
-This guide installs the `ath` command, the program that reads and writes your ATH.FIT record. When you finish, you can type `ath` in any terminal window.
+This guide installs the `ath` command, the program that reads and writes your record. When you finish, you can type `ath` in any terminal window.
 
-It takes about 5 minutes. Installing ATH adds one program to your computer. It does not create a record or read any of your data.
+It takes about 5 minutes. Installing Athletic Standard adds one program to your computer. It does not create a record or read any of your data.
 
 ## Before you start
 
 - A terminal, the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
-- One of these systems. ATH has no version for any other system, such as a Mac with an Intel processor.
+- One of these systems. The `ath` command has no version for any other system, such as a Mac with an Intel processor.
 
 | System | Processor |
 | --- | --- |
@@ -19,9 +19,9 @@ It takes about 5 minutes. Installing ATH adds one program to your computer. It d
 | Windows | 64-bit Intel or AMD |
 | Linux | 64-bit Intel or AMD, on Ubuntu 22.04 or newer, or a system of the same age or newer |
 
-There are two ways to install ATH. Use npm if you can, because then [`ath --update`](/guides/basics/keep-ath-up-to-date) can update ATH for you later.
+There are two ways to install `ath`. Use npm if you can, because then [`ath --update`](/guides/basics/keep-ath-up-to-date) can update it for you later.
 
-[npm](/reference/help/glossary) is the tool that installs ATH. It comes with Node.js, a program that runs JavaScript. If you do not want Node.js, [install from a download](#install-from-a-download) instead.
+[npm](/reference/help/glossary) is the tool that installs `ath`. It comes with Node.js, a program that runs JavaScript. If you do not want Node.js, [install from a download](#install-from-a-download) instead.
 
 ## Install with npm
 
@@ -37,7 +37,7 @@ There are two ways to install ATH. Use npm if you can, because then [`ath --upda
 
         If it prints `v22` or a higher number, such as `v24.11.1`, go to the next step. If it prints `command not found`, or a lower number, open [nodejs.org](https://nodejs.org), download the installer marked LTS, for long-term support, and run it. Then close Terminal and open it again.
       </Step>
-      <Step title="Install ATH">
+      <Step title="Install Athletic Standard">
         ```bash
         npm install -g athleticstandard
         ```
@@ -60,7 +60,7 @@ There are two ways to install ATH. Use npm if you can, because then [`ath --upda
       <Step title="Open PowerShell">
         Open the Start menu, type `PowerShell`, and open Windows PowerShell. If it was open already, close it and open it again, so it finds Node.js.
       </Step>
-      <Step title="Install ATH">
+      <Step title="Install Athletic Standard">
         ```powershell
         npm install -g athleticstandard
         ```
@@ -78,7 +78,7 @@ There are two ways to install ATH. Use npm if you can, because then [`ath --upda
 
         If it prints `v22` or a higher number, go to the next step. Many Linux systems offer an older Node.js. If yours is older than 22, or missing, follow the steps for your system on [nodejs.org](https://nodejs.org).
       </Step>
-      <Step title="Install ATH">
+      <Step title="Install Athletic Standard">
         ```bash
         npm install -g athleticstandard
         ```
@@ -90,19 +90,19 @@ There are two ways to install ATH. Use npm if you can, because then [`ath --upda
 </Tabs>
 
 <Warning>
-  Type `athleticstandard`, not `ath`. The npm package named `ath` is a different program that has nothing to do with ATH.FIT.
+  Type `athleticstandard`, not `ath`. The npm package named `ath` is a different program that has nothing to do with Athletic Standard.
 </Warning>
 
 ## Install from a download
 
-Each release of ATH has a download for each system on its [releases page](https://github.com/mwhitham/ath/releases/latest). The download holds the `ath` program, with its license and a README file. You put the program in a folder where your terminal looks for programs.
+Each release of Athletic Standard has a download for each system on its [releases page](https://github.com/mwhitham/ath/releases/latest). The download holds the `ath` program, with its license and a README file. You put the program in a folder where your terminal looks for programs.
 
 The file names include the version number, such as `3.2.1`. If you download a newer version, use its name in the commands below.
 
 <Tabs>
   <Tab title="macOS">
     <Steps>
-      <Step title="Download ATH">
+      <Step title="Download Athletic Standard">
         On the [releases page](https://github.com/mwhitham/ath/releases/latest), download the file whose name ends in `aarch64-apple-darwin.tar.gz`. Your browser saves it in your Downloads folder.
       </Step>
       <Step title="Unpack it and move ath into place">
@@ -121,7 +121,7 @@ The file names include the version number, such as `3.2.1`. If you download a ne
   </Tab>
   <Tab title="Windows">
     <Steps>
-      <Step title="Download ATH">
+      <Step title="Download Athletic Standard">
         On the [releases page](https://github.com/mwhitham/ath/releases/latest), download the file whose name ends in `x86_64-pc-windows-msvc.zip`. Your browser saves it in your Downloads folder.
       </Step>
       <Step title="Unpack it and move ath into place">
@@ -147,7 +147,7 @@ The file names include the version number, such as `3.2.1`. If you download a ne
   </Tab>
   <Tab title="Linux">
     <Steps>
-      <Step title="Download ATH">
+      <Step title="Download Athletic Standard">
         On the [releases page](https://github.com/mwhitham/ath/releases/latest), download the file whose name ends in `x86_64-unknown-linux-gnu.tar.gz`.
       </Step>
       <Step title="Unpack it and move ath into place">
@@ -201,7 +201,7 @@ This is the start of the output.
 
 **`EACCES: permission denied` during `npm install -g`.** Some ways of installing Node.js keep its programs in a folder your account cannot change. Install Node.js with a version manager, a tool that keeps Node.js in your own folders, as [nodejs.org](https://nodejs.org) describes. Then run the install again, and do not add `sudo` to it.
 
-**`athleticstandard has no native ath for darwin-x64`.** The ending names your system, and ATH has no version for it. `darwin-x64` is a Mac with an Intel processor. The systems ATH supports are listed in [Before you start](#before-you-start).
+**`athleticstandard has no native ath for darwin-x64`.** The ending names your system, and `ath` has no version for it. `darwin-x64` is a Mac with an Intel processor. The systems `ath` supports are listed in [Before you start](#before-you-start).
 
 **macOS says it cannot verify the developer of `ath`.** This can happen with a file downloaded in a web browser. Remove the download mark that macOS adds with `xattr -d com.apple.quarantine /usr/local/bin/ath`, then run `ath --version` again.
 
@@ -213,4 +213,4 @@ This is the start of the output.
 
 - [Create your record](/guides/basics/create-your-record)
 - [Quickstart: your first record](/start/quickstart)
-- [Keep ATH up to date](/guides/basics/keep-ath-up-to-date)
+- [Keep Athletic Standard up to date](/guides/basics/keep-ath-up-to-date)

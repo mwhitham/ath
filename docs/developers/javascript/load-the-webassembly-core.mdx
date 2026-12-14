@@ -1,10 +1,10 @@
 ---
 title: "Load the WebAssembly core"
-description: "Load ATH's record checks and threshold arithmetic as WebAssembly, in Node.js, in a bundled or edge function, or in a browser page."
-keywords: ["athleticstandard/core", "loadCore", "WebAssembly", "wasm", "browser", "edge function", "ATH core"]
+description: "Load the record checks and threshold arithmetic as WebAssembly, in Node.js, in a bundled or edge function, or in a browser page."
+keywords: ["athleticstandard/core", "loadCore", "WebAssembly", "wasm", "browser", "edge function", "Athletic Standard core"]
 ---
 
-This page loads the ATH.FIT core in three places: Node.js, a function that ships the module's bytes itself, and a browser page. The core is the part of ATH that checks records and does threshold arithmetic. It is built as WebAssembly, a compact program format that browsers and JavaScript runtimes can run, so it works where the `ath` program cannot.
+This page loads the Athletic Standard core in three places: Node.js, a function that ships the module's bytes itself, and a browser page. The core is the part of Athletic Standard that checks records and does threshold arithmetic. It is built as WebAssembly, a compact program format that browsers and JavaScript runtimes can run, so it works where the `ath` program cannot.
 
 It takes about 15 minutes. The core reads only the requests you send it. It opens no file and makes no network request.
 
@@ -92,7 +92,7 @@ The module needs no other files and imports nothing. It exports three functions:
     Save this as `ath-core.js`. It does what `loadCore` does, with web APIs only:
 
     ```javascript ath-core.js
-    // Load the ATH.FIT core in a browser. This file uses only web APIs.
+    // Load the Athletic Standard core in a browser. This file uses only web APIs.
     export async function loadCoreFromUrl(url) {
       const { instance } = await WebAssembly.instantiateStreaming(fetch(url), {});
       const { memory, ath_alloc, ath_call, ath_free } = instance.exports;
@@ -122,7 +122,7 @@ The module needs no other files and imports nothing. It exports three functions:
     ```html index.html
     <!doctype html>
     <meta charset="utf-8">
-    <title>ATH core</title>
+    <title>Athletic Standard core</title>
     <pre id="out"></pre>
     <script type="module">
       import { loadCoreFromUrl } from "./ath-core.js";

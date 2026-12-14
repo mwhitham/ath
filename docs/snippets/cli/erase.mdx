@@ -2,7 +2,7 @@
 
 `ath erase` is for data you must not keep, such as private details you logged by mistake. It removes one record, every version of it, every record that depends on it, and their attached files. It leaves only a marker without values, so [`ath lookup`](/cli/lookup) can still answer `erased`.
 
-**Erasing cannot be undone.** No command brings an erased record back, and ATH.FIT keeps no copy of it.
+**Erasing cannot be undone.** No command brings an erased record back, and `ath` keeps no copy of it.
 
 Copies made before you erase still hold the data. These include backups of your training folder, packages from [`ath export`](/cli/export), and copies on another computer or with a coach. Delete or replace those too.
 
@@ -10,7 +10,7 @@ For a mistake or a duplicate, [`ath delete`](/cli/delete) is safer: it hides the
 
 ## What can go wrong
 
-**`ath: second confirmation is required in non-interactive use; pass --confirm-erasure …`.** A script or an agent ran the command with `--yes` only. Add `--confirm-erasure` with the record ID. ATH erased nothing.
+**`ath: second confirmation is required in non-interactive use; pass --confirm-erasure …`.** A script or an agent ran the command with `--yes` only. Add `--confirm-erasure` with the record ID. The command erased nothing.
 
 **`ath: second confirmation did not exactly match the record ID; nothing was erased`.** The ID you typed or passed does not match. Copy it again, with every character.
 
@@ -20,6 +20,6 @@ For a mistake or a duplicate, [`ath delete`](/cli/delete) is safer: it hides the
 
 **`ath: unknown erasure reason 'oops'. Use athlete_request, legal_requirement, recorded_in_error, other`.** Use one of the reasons in the message after `--reason`.
 
-**The preview lists more records than you expected.** Each record in the list depends on the one you named, so ATH must erase them together. To keep them, hide the record with `ath delete` instead.
+**The preview lists more records than you expected.** Each record in the list depends on the one you named, so `ath` must erase them together. To keep them, hide the record with `ath delete` instead.
 
-**`… but 1 attachment file could not be removed (…). The removal stays pending: …`.** ATH erased the records, but could not delete a file yet. The next command that writes to your record tries again. `ath check` shows the file as `pending_file_operation` until then.
+**`… but 1 attachment file could not be removed (…). The removal stays pending: …`.** The command erased the records, but could not delete a file yet. The next command that writes to your record tries again. `ath check` shows the file as `pending_file_operation` until then.

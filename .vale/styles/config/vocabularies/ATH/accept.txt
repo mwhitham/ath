@@ -1,8 +1,6 @@
 # Names Vale treats as correct in the docs: the product, providers and
 # devices, sports, health measures, file formats, and the tools the docs name.
 # Each line is a case-sensitive pattern. A period matches only a period.
-ATH
-ATH.FIT
 Athletic Standard
 Apple Health
 Apple Watch

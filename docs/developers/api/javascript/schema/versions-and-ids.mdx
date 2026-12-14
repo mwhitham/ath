@@ -7,7 +7,7 @@ keywords: ["athleticstandard/schema", "Zod", "record ID", "UTC timestamp", "form
 
 {/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
 
-`athleticstandard/schema` holds Zod schemas for the ATH.FIT format. Zod is a JavaScript library that checks a value against a schema and returns a typed result. Each schema here has a TypeScript type of the parsed value, named with a `T` at the end where the package exports one. The native `ath` program does the full check on every write; these schemas let your own code check values early. The field-by-field format is on the [record types](/reference/format/record-types) page.
+`athleticstandard/schema` holds Zod schemas for the Athletic Standard format. Zod is a JavaScript library that checks a value against a schema and returns a typed result. Each schema here has a TypeScript type of the parsed value, named with a `T` at the end where the package exports one. The native `ath` program does the full check on every write; these schemas let your own code check values early. The field-by-field format is on the [record types](/reference/format/record-types) page.
 
 ```ts
 import { ATHLETIC_STANDARD_VERSION, ACCEPTED_RECORD_VERSIONS, IMPORTABLE_PACKAGE_VERSIONS } from "athleticstandard/schema";

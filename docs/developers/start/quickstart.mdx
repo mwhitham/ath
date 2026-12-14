@@ -2,10 +2,10 @@
 title: "Quickstart: read a workout from Node.js"
 sidebarTitle: "Quickstart"
 description: "Install the athleticstandard package, open a copy of the demo record from Node.js, and print the last workout and the Fran result inside it."
-keywords: ["ATH quickstart", "developer quickstart", "Node.js", "athleticstandard", "npm", "openDatabase", "querySessions", "demo record", "tutorial"]
+keywords: ["Athletic Standard quickstart", "developer quickstart", "Node.js", "athleticstandard", "npm", "openDatabase", "querySessions", "demo record", "tutorial"]
 ---
 
-In this tutorial you write a short Node.js script that opens a copy of the ATH.FIT demo record and prints its last workout. Then you find the benchmark result recorded inside that workout, and see why the two show different times.
+In this tutorial you write a short Node.js script that opens a copy of the Athletic Standard demo record and prints its last workout. Then you find the benchmark result recorded inside that workout, and see why the two show different times.
 
 It takes about 10 minutes. You need no account. The only network use is the two downloads: the npm package and the demo record.
 
@@ -25,7 +25,7 @@ cd ath-quickstart
 chmod 700 .
 ```
 
-A record holds health data, so ATH warns when other people who use the computer could read the record or its folder. On Windows, skip every `chmod` command in this tutorial.
+A record holds health data, so the package warns when other people who use the computer could read the record or its folder. On Windows, skip every `chmod` command in this tutorial.
 
 Install the package:
 
@@ -44,7 +44,7 @@ added 2 packages in 352ms
 
 The two packages are `athleticstandard` and `zod`, which its schemas use. `athleticstandard` holds the `ath` program, already built for your system, so nothing is compiled.
 
-Now download the demo record, an invented athlete's record that the ATH project keeps for testing:
+Now download the demo record, an invented athlete's record that the Athletic Standard project keeps for testing:
 
 <CodeGroup>
 ```bash macOS and Linux
@@ -173,7 +173,7 @@ The result's `workout_session_id` field names the workout, and that link is what
 
 The workout also holds the band's own view of the Fran. Its first segment, the part of the workout labeled `Fran`, carries a `duration` summary of 300 seconds that the band reported. That number lives in `segments[0].source_reported_summaries`, and it belongs to the band, not to the athlete's result.
 
-So a card should show 23 minutes from the workout and 5:00 from the result, side by side. Do not subtract one from the other, or copy one into the other's record. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains why ATH keeps each source apart.
+So a card should show 23 minutes from the workout and 5:00 from the result, side by side. Do not subtract one from the other, or copy one into the other's record. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains why the record keeps each source apart.
 
 ## What you did
 

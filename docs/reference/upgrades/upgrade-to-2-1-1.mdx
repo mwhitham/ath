@@ -1,33 +1,33 @@
 ---
 title: "Upgrade from version 1 through 2.1.1"
 sidebarTitle: "Upgrade to 2.1.1"
-description: "Learn what the 2.1.1 rebuild changed for your ATH program and record, and move a version 1 record to the current version safely."
+description: "Learn what the 2.1.1 rebuild changed for your `ath` program and record, and move a version 1 record to the current version safely."
 keywords: ["upgrade", "update", "ath migrate", "2.1.1", "native program", "rebuild", "install without Node.js", "1.1.0", "version 1"]
 ---
 
-This guide is for you if your ATH.FIT program is version 1, such as 1.1.0. It says what the 2.1.1 rebuild changed, then walks you through a safe upgrade to the current version.
+This guide is for you if your `ath` program is version 1, such as 1.1.0. It says what the 2.1.1 rebuild changed, then walks you through a safe upgrade to the current version.
 
 Version 2.1.1 was never published on its own. Its changes first reached npm, the public store of JavaScript packages, inside version 2.1.3, on 24 November 2026.
 
-Today you install ATH 3.2.1, and one upgrade runs every step from your version to the 3.2.0 record. It takes about 15 minutes.
+Today you install Athletic Standard 3.2.1, and one upgrade runs every step from your version to the 3.2.0 record. It takes about 15 minutes.
 
 ## What changes in 2.1.1
 
 Version 2.1.1 replaces the program, not your record. No field in your record changes.
 
-- **ATH is one program.** Before, `ath` ran on Node.js, a tool that runs JavaScript programs, with a helper written in the Rust programming language. Now it is one program built from one Rust library, with the same commands, options, and outputs.
+- **`ath` is one program.** Before, `ath` ran on Node.js, a tool that runs JavaScript programs, with a helper written in the Rust programming language. Now it is one program built from one Rust library, with the same commands, options, and outputs.
 - **Installing compiles and downloads nothing.** The npm package holds a ready-built `ath` for Linux and Windows on Intel or AMD processors, and for Macs with Apple silicon. On any other system it stops with an error that names the system.
 - **Node.js is optional.** You can download `ath` from the [GitHub releases page](https://github.com/mwhitham/ath/releases) and run it with no Node.js. A copy installed that way prints the steps to replace it when you run `ath --update`.
 - **Upgrades need no extra tools.** `ath migrate` makes its backup with SQLite's own copy function, so it no longer needs the separate `sqlite3` program. SQLite is the database format your record uses.
-- **The upgrade adds one internal table.** ATH uses it to finish or undo an interrupted change to an attachment, a file such as a photo that your record keeps. Your records and their history do not change.
-- **A few messages are clearer.** ATH prints each refusal message once. `ath init` with no terminal to ask in now stops with a message, instead of stopping silently.
+- **The upgrade adds one internal table.** `ath` uses it to finish or undo an interrupted change to an attachment, a file such as a photo that your record keeps. Your records and their history do not change.
+- **A few messages are clearer.** `ath` prints each refusal message once. `ath init` with no terminal to ask in now stops with a message, instead of stopping silently.
 
 If you write JavaScript that uses the `athleticstandard` package, every function and type the package offers keeps its name and the way you call it. See [Install the JavaScript package](/developers/javascript/install).
 
 ## Before you start
 
-- ATH version 1 is installed. Check with `ath --version`.
-- Node.js 22 or later, if you install with npm. See [Install ATH](/guides/basics/install) for other ways.
+- Version 1 of the `ath` command is installed. Check with `ath --version`.
+- Node.js 22 or later, if you install with npm. See [Install Athletic Standard](/guides/basics/install) for other ways.
 - About 15 minutes, and free disk space for two more copies of your record.
 - No AI agent or other `ath` command is using your record while you upgrade.
 
@@ -41,14 +41,14 @@ If you write JavaScript that uses the `athleticstandard` package, every function
     cd ~/my-training
     ```
   </Step>
-  <Step title="Back up your record with the ATH you have now">
+  <Step title="Back up your record with the version of ath you have now">
     The new program cannot export a record until you upgrade it, so export a complete copy first:
 
     ```bash
     ath export ~/ath-backup-before-upgrade
     ```
 
-    ATH 1.1.0 prints:
+    Version 1.1.0 of `ath` prints:
 
     ```text
     exported database revision 2 to /Users/you/ath-backup-before-upgrade
@@ -58,7 +58,7 @@ If you write JavaScript that uses the `athleticstandard` package, every function
 
     The folder name must be new. The copy holds all of your health data, so keep it somewhere private.
   </Step>
-  <Step title="Update ATH and your agent skills">
+  <Step title="Update Athletic Standard and your agent skills">
     From 0.4.3, 1.0.0, or 1.1.0, run `ath --update`. An older version has no `--update`, so run `npm install -g athleticstandard@latest` instead. Then check the version:
 
     ```bash
@@ -69,14 +69,14 @@ If you write JavaScript that uses the `athleticstandard` package, every function
     3.2.1
     ```
 
-    An update from version 1 cannot replace the agent skills, the folders of instructions your AI agent reads. Run `ath skill install` in each folder where your AI agent uses ATH. It ends with the line `version 3.2.0`.
+    An update from version 1 cannot replace the agent skills, the folders of instructions your AI agent reads. Run `ath skill install` in each folder where your AI agent uses `ath`. It ends with the line `version 3.2.0`.
   </Step>
   <Step title="Preview the upgrade">
     ```bash
     ath migrate
     ```
 
-    ATH reads your record, changes nothing, and prints the plan. A record from 1.1.0 needs eight steps, one for each version it missed. This is a shortened copy:
+    The command reads your record, changes nothing, and prints the plan. A record from 1.1.0 needs eight steps, one for each version it missed. This is a shortened copy:
 
     ```text
     {
@@ -103,20 +103,20 @@ If you write JavaScript that uses the `athleticstandard` package, every function
 
     The SQL schema number counts changes to how the file is laid out. Step 5 belongs to 2.1.1.
 
-    `database_id` is your record's ID, which you type to confirm. `planned_backup_path` is where ATH saves its own backup. Your ID, times, and folder will be different.
+    `database_id` is your record's ID, which you type to confirm. `planned_backup_path` is where `ath` saves its own backup. Your ID, times, and folder will be different.
   </Step>
   <Step title="Confirm the upgrade">
     ```bash
     ath migrate --yes
     ```
 
-    ATH prints the preview again, then asks:
+    The command prints the preview again, then asks:
 
     ```text
     Type the database ID 01a2711f-ef54-79ff-9894-a650bcdf4e60 to confirm migration:
     ```
 
-    Type or paste the ID from your preview, then press Enter. ATH makes its backup, checks it, and runs every step at once. If anything fails, your record stays as it was.
+    Type or paste the ID from your preview, then press Enter. `ath` makes its backup, checks it, and runs every step at once. If anything fails, your record stays as it was.
 
     When it finishes, it prints:
 
@@ -144,9 +144,9 @@ Keep the backup file from `ath migrate` until you are sure everything works. It 
 
 **`athleticstandard has no native ath for` your system.** The npm package has no ready-built `ath` for this computer, such as a Mac with an Intel processor. The message lists the supported systems, and says that nothing was downloaded.
 
-**`ath: Database SQL schema 2 must be upgraded to 10 before other commands can run. Run ath migrate.`** You updated ATH, but you have not upgraded the record yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
+**`ath: Database SQL schema 2 must be upgraded to 10 before other commands can run. Run ath migrate.`** You updated `ath`, but you have not upgraded the record yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
 
-**`ath: database metadata is invalid during export`.** The new ATH cannot export a record until you upgrade it. To back up before the upgrade, copy your training folder, with `athlete.ath.sqlite` and its `attachments` folder.
+**`ath: database metadata is invalid during export`.** The new version of `ath` cannot export a record until you upgrade it. To back up before the upgrade, copy your training folder, with `athlete.ath.sqlite` and its `attachments` folder.
 
 **A message that says `database is locked`.** Another `ath` command is restoring a package into this record. Other commands wait up to 5 seconds for it, then stop, so run yours again when the restore finishes.
 
@@ -164,5 +164,5 @@ Keep the backup file from `ath migrate` until you are sure everything works. It 
 ## Next steps
 
 - [Upgrade from version 1 through 2.1.2](/reference/upgrades/upgrade-to-2-1-2), for the calculation repairs that came next
-- [Keep ATH up to date](/guides/basics/keep-ath-up-to-date)
+- [Keep Athletic Standard up to date](/guides/basics/keep-ath-up-to-date)
 - [Release notes](/reference/help/release-notes)

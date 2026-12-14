@@ -1,10 +1,10 @@
 ---
 title: "Set up your AI agent"
-description: "Get Claude Code, Codex, Cursor, Gemini CLI, or another AI agent ready to read your ATH.FIT record, and approve the commands it runs."
+description: "Get Claude Code, Codex, Cursor, Gemini CLI, or another AI agent ready to read your Athletic Standard record, and approve the commands it runs."
 keywords: ["AI agent", "Claude Code", "Codex", "Cursor", "Gemini CLI", "GitHub Copilot", "agent skills", "AI coach", "LLM", "ChatGPT"]
 ---
 
-This guide gets your AI agent ready to answer questions from your ATH.FIT record. When you finish, your agent runs `ath` in your training folder and tells you which records its answers come from.
+This guide gets your AI agent ready to answer questions from your record. When you finish, your agent runs `ath` in your training folder and tells you which records its answers come from.
 
 It takes about 5 minutes. Your agent needs no special settings. It needs to start in the folder that holds your record and skills.
 
@@ -14,7 +14,7 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in a folder such as `~/my-training`. See [Create your record](/guides/basics/create-your-record).
 - You have an AI agent that can run commands on your computer. Claude Code, Codex, Cursor, Gemini CLI, and GitHub Copilot in Visual Studio Code all can. A chat in a web browser cannot run `ath`, so it cannot read your record.
 
@@ -22,7 +22,7 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
 
 <Steps>
   <Step title="Check that the skills are in your folder">
-    A [skill](/reference/help/glossary) is a folder of instructions your agent reads. `ath init` puts the ATH skills in your training folder. Check them:
+    A [skill](/reference/help/glossary) is a folder of instructions your agent reads. `ath init` puts the Athletic Standard skills in your training folder. Check them:
 
     ```bash
     cd ~/my-training
@@ -42,7 +42,7 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
     If a line says `missing`, run `ath skill install`. [Add the skills to your agent](/guides/ai/add-the-skills) explains each kind of skill.
   </Step>
   <Step title="Give your agent its own copy, if it uses one">
-    ATH always puts the skills in `.agents/skills`, a folder that Claude Code, Cursor, Codex, and Gemini CLI read. Some agents read only a folder of their own. ATH copies the skills into that folder too, when the folder is already there:
+    `ath` always puts the skills in `.agents/skills`, a folder that Claude Code, Cursor, Codex, and Gemini CLI read. Some agents read only a folder of their own. `ath` copies the skills into that folder too, when the folder is already there:
 
     | Agent | Its folder |
     | --- | --- |
@@ -59,7 +59,7 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
     ath skill install
     ```
 
-    ATH prints a line for each skill it adds. The output starts like this:
+    The command prints a line for each skill it adds. The output starts like this:
 
     ```text
     added skill files into /Users/alex/my-training/.claude/skills/athletic-standard
@@ -87,7 +87,7 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
     Which version of ath is installed, and what is in my record?
     ```
 
-    The ATH skill tells your agent to check `ath --version` first, then run `ath stats --json`. Your agent asks before it runs each command, unless you told it not to ask.
+    The Athletic Standard skill tells your agent to check `ath --version` first, then run `ath stats --json`. Your agent asks before it runs each command, unless you told it not to ask.
   </Step>
   <Step title="Approve commands with care">
     Read each command before you say yes. Commands that only read your record cannot change it. Commands that write show a preview first, and write only when the agent adds `--yes`:
@@ -99,7 +99,7 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
     | `ath check`, `ath skill`, `ath --version` | `ath correct`, `ath delete` |
     | | `ath erase`, which removes data for good |
 
-    The ATH skill tells your agent to show you each preview and wait for your yes before it writes. [`ath erase`](/cli/erase) also needs the exact record ID typed a second time. Never approve an erase you did not ask for.
+    The Athletic Standard skill tells your agent to show you each preview and wait for your yes before it writes. [`ath erase`](/cli/erase) also needs the exact record ID typed a second time. Never approve an erase you did not ask for.
   </Step>
 </Steps>
 
@@ -109,9 +109,9 @@ Your agent's answer names your sources and gives counts that match what [`ath st
 
 ## What can go wrong
 
-**The agent says `ath` is not found.** The agent's terminal cannot find the program. Install ATH, then start a new agent session. The ATH skill tells your agent to ask you before it installs anything.
+**The agent says `ath` is not found.** The agent's terminal cannot find the program. Install Athletic Standard, then start a new agent session. The Athletic Standard skill tells your agent to ask you before it installs anything.
 
-**The agent opens your record file with other tools, or does the arithmetic itself.** It has not read the ATH skill. Tell it to use the `athletic-standard` skill in `.agents/skills`. If that does not help, make your agent's own folder as in step 2, run `ath skill install`, and start a new session.
+**The agent opens your record file with other tools, or does the arithmetic itself.** It has not read the Athletic Standard skill. Tell it to use the `athletic-standard` skill in `.agents/skills`. If that does not help, make your agent's own folder as in step 2, run `ath skill install`, and start a new session.
 
 **``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** The agent is working in a folder that has no record. Quit the agent, move into your training folder with `cd`, and start it again.
 

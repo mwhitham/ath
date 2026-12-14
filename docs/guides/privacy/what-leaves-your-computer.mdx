@@ -1,10 +1,10 @@
 ---
 title: "What leaves your computer"
-description: "Each time ATH sends data off your computer: a provider pull, a model call for a prediction, a host sync, and a file you send. Nothing else leaves."
-keywords: ["privacy", "data sharing", "network", "offline", "what does ATH send", "telemetry", "local-first", "AI model"]
+description: "Each time Athletic Standard sends data off your computer: a provider pull, a model call for a prediction, a host sync, and a file you send. Nothing else leaves."
+keywords: ["privacy", "data sharing", "network", "offline", "what does Athletic Standard send", "telemetry", "local-first", "AI model"]
 ---
 
-ATH.FIT sends data off your computer only when you run a command that needs the internet, or when you send a file yourself. Every other command works without a connection and sends nothing. ATH has no account, no server of its own, and no usage tracking.
+Athletic Standard sends data off your computer only when you run a command that needs the internet, or when you send a file yourself. Every other command works without a connection and sends nothing. Athletic Standard has no account, no server of its own, and no usage tracking.
 
 This page lists each case: the commands, what goes out, and where it goes. [Where your data lives](/guides/privacy/where-your-data-lives) lists what stays on your computer.
 
@@ -19,15 +19,15 @@ A provider is a company whose device or app measured your data, such as Polar or
 
 **What goes out:** your sign-in, and a request for a range of days. Polar also gets a random member ID the first time you connect. Nothing from your record goes to the provider.
 
-**What comes back:** your data from that provider, which ATH previews before it writes.
+**What comes back:** your data from that provider, which `ath` previews before it writes.
 
-Importing a file with [`ath import`](/cli/import), such as an Apple Health export, sends nothing. ATH reads the file on your computer.
+Importing a file with [`ath import`](/cli/import), such as an Apple Health export, sends nothing. `ath` reads the file on your computer.
 
 ## Asking a model for a prediction
 
 [`ath predict`](/cli/predict) in a terminal asks an AI model to predict a benchmark result. [`ath backtest`](/cli/backtest) does the same for many past results.
 
-Both send the evidence for the prediction to a model gateway, a service that passes requests on to many AI models. ATH works with two: Vercel AI Gateway and OpenRouter.
+Both send the evidence for the prediction to a model gateway, a service that passes requests on to many AI models. `ath` works with two: Vercel AI Gateway and OpenRouter.
 
 **What goes out:** the benchmark, your earlier results for it, and earlier predictions. It also includes the device readings, your reports, sleep, and workouts from the 90 days before the prediction.
 
@@ -59,13 +59,13 @@ A host is a server that keeps a copy of your record, so a coach can see the part
 
 When an AI agent, such as Claude Code, Cursor, or Codex, runs `ath`, it reads what `ath` prints. Most agents send what they read to the company that runs their model.
 
-ATH does not control this. Check your agent's privacy settings before you ask it about your health data.
+Athletic Standard does not control this. Check your agent's privacy settings before you ask it about your health data.
 
 ## Everything else stays on your computer
 
 Every other `ath` command works without an internet connection and sends nothing. That covers creating, importing, logging, correcting, reading, checking, calculating, exporting, upgrading, and repairing your record.
 
-Installing ATH with `npm install -g athleticstandard` downloads it from npm, the public store of JavaScript packages. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number, then npm, or the tool you installed ATH with, downloads it. Neither sends anything from your record.
+Installing Athletic Standard with `npm install -g athleticstandard` downloads it from npm, the public store of JavaScript packages. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number, then npm, or the tool you installed `ath` with, downloads it. Neither sends anything from your record.
 
 ## Related pages
 

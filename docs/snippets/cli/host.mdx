@@ -2,7 +2,7 @@
 
 `ath host` keeps your record in step with a [host](/reference/help/glossary). A host is a server that holds a copy, so a coach or an app can reach the parts you allow. `ath host connect` signs you in through your browser, and downloads your record into a new file on this computer.
 
-Changes do not move on their own. `ath host sync` gets the host's changes, then sends yours over the internet to the host. When one record changed in both places, ATH.FIT holds it back until you choose with `ath host resolve`, and syncs everything else.
+Changes do not move on their own. `ath host sync` gets the host's changes, then sends yours over the internet to the host. When one record changed in both places, `ath` holds it back until you choose with `ath host resolve`, and syncs everything else.
 
 [Work with a coach through a host](/guides/share/work-with-a-coach) walks through it. To run a host yourself, see [What ath-host does](/developers/host/what-ath-host-does).
 
@@ -12,7 +12,7 @@ Changes do not move on their own. `ath host sync` gets the host's changes, then 
 
 **`ath: A host address must start with https://, or name this computer for a test host`.** Check the address. A real host always starts with `https://`.
 
-**`ath: Could not read the host's sign-in metadata at …`.** ATH could not reach the host. Check the address and your internet connection.
+**`ath: Could not read the host's sign-in metadata at …`.** The command could not reach the host. Check the address and your internet connection.
 
 **`ath: … already exists. Connect to a new file, so no local record is replaced`.** The folder already holds a record. Run `ath host connect` in a new, empty folder, or name a new file with `--to`.
 

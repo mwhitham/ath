@@ -4,21 +4,21 @@ description: "Answer or skip the questions ath log asks about a one-rep max, an 
 keywords: ["ath log", "follow-up questions", "--answer", "--assume", "one-rep max", "1RM", "injury", "illness", "ask_none", "preferences"]
 ---
 
-Some entries need a few more facts before ATH.FIT saves them, so `ath log` asks follow-up questions. This guide shows how to answer them, skip them, or answer them in one command. A question you skip stays empty, and ATH never fills it with a guess.
+Some entries need a few more facts before `ath log` saves them, so it asks follow-up questions. This guide shows how to answer them, skip them, or answer them in one command. A question you skip stays empty, and `ath log` never fills it with a guess.
 
-ATH asks questions for three kinds of entry:
+`ath log` asks questions for three kinds of entry:
 
-| What you log | What ATH asks |
+| What you log | What `ath log` asks |
 | --- | --- |
 | A one-rep max lift, such as `140 kg back squat one-rep max`. A one-rep max is the most weight you can lift once. | `one_full_rep`: was it one full repetition, with no help? `plan_from_it`: should your training percentages be planned from it? |
-| An injury or an illness, such as `left knee pain since Tuesday` | `same_problem`: is it the same problem as an earlier report that is not yet resolved? ATH asks this only when there is one. `onset`: did it start suddenly or gradually? `onset_date`: what day did it start, when your words do not say? `training_impact`: over the past 7 days, did you train fully, train less, or not train? |
+| An injury or an illness, such as `left knee pain since Tuesday` | `same_problem`: is it the same problem as an earlier report that is not yet resolved? It asks this only when there is one. `onset`: did it start suddenly or gradually? `onset_date`: what day did it start, when your words do not say? `training_impact`: over the past 7 days, did you train fully, train less, or not train? |
 | A workout written as JSON, a text format that names every value, with a sport and no machine | `machine_0`: which machine was it on, such as a rowing machine or none? The number counts the workouts in the entry, from 0. |
 
-The examples use the demo record, an invented athlete that comes with the ATH source code.
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
 - You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
 
@@ -32,7 +32,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     ath log 140 kg back squat one-rep max
     ```
 
-    ATH says how many questions there are, then asks them one at a time. Type each answer and press Enter. This is a shortened copy of the output, without the two records ATH shows:
+    The command says how many questions there are, then asks them one at a time. Type each answer and press Enter. This is a shortened copy of the output, without the two records it shows:
 
     ```text
     2 follow-up questions. Press Enter to skip any of them.
@@ -49,7 +49,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
       01a27120-45e9-7776-aa99-1c947afd56c5  intensity_reference
     ```
 
-    With two yeses, ATH saves two records: the workout, and an intensity reference. With a no or a skip, it saves only the workout.
+    With two yeses, the command saves two records: the workout, and an intensity reference. With a no or a skip, it saves only the workout.
 
     An intensity reference is a value your training is planned from. For example, a plan that says "80% of your back squat one-rep max" works out the weight from it.
   </Step>
@@ -92,9 +92,9 @@ The examples use the demo record, an invented athlete that comes with the ATH so
       01a27120-547d-7264-808b-e91c51f917cf  athlete_report
     ```
 
-    ATH read the knee, the left side, and the day from your words. It worked out the date of "Tuesday" from today's date, so yours will differ.
+    The command read the knee, the left side, and the day from your words. It worked out the date of "Tuesday" from today's date, so yours will differ.
 
-    ATH lists the skipped question again, and the report has no `onset` field. These are your own words, not a diagnosis.
+    It lists the skipped question again, and the report has no `onset` field. These are your own words, not a diagnosis.
   </Step>
 </Steps>
 
@@ -142,11 +142,11 @@ An [AI agent](/reference/help/glossary), or a script, cannot answer in the termi
   </Step>
 </Steps>
 
-## Choose how many questions ATH asks
+## Choose how many questions `ath log` asks
 
 Your athlete profile, the record that holds your own details and settings, can say how many questions you want. Your agent saves this setting only after you confirm it. To change it yourself, see [Correct a record](/guides/fix/correct-a-record).
 
-| Setting | What ATH does |
+| Setting | What `ath log` does |
 | --- | --- |
 | `ask_all`, or no setting | Asks every question. |
 | `ask_required_only` | Asks only the questions that change which records are saved, such as `one_full_rep`. |
@@ -179,5 +179,5 @@ An agent can never assume an answer that changes which records are saved, and ne
 - [Correct a record](/guides/fix/correct-a-record), to change an answer after it is saved.
 
 <Note>
-  ATH.FIT is not medical advice. It stores what you report and what your devices measured. Talk to a doctor about any injury or illness.
+  Athletic Standard is not medical advice. It stores what you report and what your devices measured. Talk to a doctor about any injury or illness.
 </Note>

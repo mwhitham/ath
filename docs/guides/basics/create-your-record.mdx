@@ -1,16 +1,16 @@
 ---
 title: "Create your record"
-description: "Make a private folder for your training data and create your ATH.FIT record in it with ath init, which asks four optional questions."
-keywords: ["create record", "ath init", "new record", "athlete.ath.sqlite", "set up ATH", "athlete profile", "time zone"]
+description: "Make a private folder for your training data and create your record in it with ath init, which asks four optional questions."
+keywords: ["create record", "ath init", "new record", "athlete.ath.sqlite", "set up Athletic Standard", "athlete profile", "time zone"]
 ---
 
-This guide creates your ATH.FIT record in a folder called `my-training` in your home folder. When you finish, the folder holds your record, a file called `athlete.ath.sqlite`, and the skills your AI agent reads.
+This guide creates your record in a folder called `my-training` in your home folder. When you finish, the folder holds your record, a file called `athlete.ath.sqlite`, and the skills your AI agent reads.
 
 It takes about 2 minutes. [`ath init`](/cli/init) only creates new files. It never replaces a record that is already there.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a terminal open. If you are new to it, see [Use the terminal](/guides/basics/use-the-terminal).
 
 ## Steps
@@ -30,25 +30,25 @@ It takes about 2 minutes. [`ath init`](/cli/init) only creates new files. It nev
     chmod 700 ~/my-training
     ```
 
-    It prints nothing. Without it, ATH prints a warning on every command that other people who use this computer could read the folder.
+    It prints nothing. Without it, `ath` prints a warning on every command that other people who use this computer could read the folder.
 
-    On Windows, skip this step. ATH makes this check only on a Mac or Linux.
+    On Windows, skip this step. The `ath` command makes this check only on a Mac or Linux.
   </Step>
   <Step title="Move into the folder">
     ```bash
     cd ~/my-training
     ```
 
-    ATH works on the record in the folder you are in. Every later guide starts from this folder.
+    The `ath` command works on the record in the folder you are in. Every later guide starts from this folder.
   </Step>
   <Step title="Create the record and answer the questions">
     ```bash
     ath init
     ```
 
-    ATH asks four questions. Each one is optional. Type an answer and press Enter, or press Enter to skip it:
+    The command asks four questions. Each one is optional. Type an answer and press Enter, or press Enter to skip it:
 
-    | Question | What to type | What ATH uses it for |
+    | Question | What to type | What `ath` uses it for |
     | --- | --- | --- |
     | Name | Your name, such as `Alex Rivera` | The record says whose it is. It is shown at the top of `ath stats`. |
     | Birth year | Four digits, such as `1994` | The age formula for maximum heart rate, the highest heart rate you can reach. It runs only when you ask for it. |
@@ -78,22 +78,22 @@ It takes about 2 minutes. [`ath init`](/cli/init) only creates new files. It nev
   </Step>
 </Steps>
 
-## What ATH created
+## What `ath init` created
 
-`ath init` made these, all inside `my-training`:
+The command made these, all inside `my-training`:
 
 - **`athlete.ath.sqlite`, your record.** It already holds:
   - your profile, with the answers you gave;
   - a manual [source](/reference/help/glossary), for numbers you type yourself, such as a Fran time;
   - seven benchmark workouts to log results against. They are Fran, Grace, Helen, and Murph from CrossFit, a 5 km run, a 1 mile run, and a full HYROX race.
 - **`.agents/skills`, the skills.** These folders teach your AI agent the record and the commands. They are the tool skill and 31 calculation skills. See [Add the skills to your agent](/guides/ai/add-the-skills).
-- **`.agents/mappings`, two mapping files.** They let ATH read JSON files, a plain-text data format, from Open Wearables and Junction. Those are two tools that gather data from many devices.
+- **`.agents/mappings`, two mapping files.** They let `ath` read JSON files, a plain-text data format, from Open Wearables and Junction. Those are two tools that gather data from many devices.
 
 On a Mac and on Linux, the file browser hides folders whose names start with a dot. They are still there.
 
-After you use the record, two more files can appear next to it, ending in `-shm` and `-wal`. SQLite, the database inside ATH, uses them while it works. Leave them where they are, and never delete them.
+After you use the record, two more files can appear next to it, ending in `-shm` and `-wal`. SQLite, the database format of your record, uses them while it works. Leave them where they are, and never delete them.
 
-You do not need to choose units now. ATH always stores metric values. To see pounds and miles, create the record with `ath init --units imperial`.
+You do not need to choose units now. Your record always stores metric values. To see pounds and miles, create the record with `ath init --units imperial`.
 
 ## Check that it worked
 
@@ -123,9 +123,9 @@ The long code is the source's record ID, and yours will be different. "Athletic 
 
 ## What can go wrong
 
-**`ath: …/my-training/athlete.ath.sqlite already exists, and overwriting it would lose whatever is in it.`** This folder already has a record, and ATH will not replace it. Look at it with `ath stats`. To keep a second record in the same folder, give it its own name: `ath init --file second.ath.sqlite`.
+**`ath: …/my-training/athlete.ath.sqlite already exists, and overwriting it would lose whatever is in it.`** This folder already has a record, and `ath` will not replace it. Look at it with `ath stats`. To keep a second record in the same folder, give it its own name: `ath init --file second.ath.sqlite`.
 
-**`ath: could not create a valid v1 database: data.default_time_zone: IANA timezone. Nothing was kept.`** The time zone is not one ATH knows. Use a name in the form `Region/City`, such as `Europe/London`, `America/New_York`, or `Australia/Sydney`. Then run `ath init` again.
+**`ath: could not create a valid v1 database: data.default_time_zone: IANA timezone. Nothing was kept.`** The time zone is not one `ath` knows. Use a name in the form `Region/City`, such as `Europe/London`, `America/New_York`, or `Australia/Sydney`. Then run `ath init` again.
 
 **`ath: could not create a valid v1 database: data.birth_year: Invalid input: expected number, received NaN. Nothing was kept.`** The birth year was not a number. Type four digits, such as `1994`.
 

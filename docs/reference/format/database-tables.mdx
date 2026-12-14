@@ -1,10 +1,10 @@
 ---
 title: "Database tables"
-description: "What a program that reads or writes an ATH record with SQL may rely on: settings, migration steps, read views, writable tables, and write steps."
+description: "What a program that reads or writes an Athletic Standard record with SQL may rely on: settings, migration steps, read views, writable tables, and write steps."
 keywords: ["SQLite", "SQL", "database schema", "athlete.ath.sqlite", "contract.json", "direct SQL", "migrations", "read views", "sql_v1_active_records", "PRAGMA user_version"]
 ---
 
-An ATH.FIT record, `athlete.ath.sqlite`, is a SQLite database file. SQLite is a small database that lives in one file, and many programming languages can read it. This page lists what a program that reads or writes the file with SQL, the language databases use, may rely on.
+An Athletic Standard record, `athlete.ath.sqlite`, is a SQLite database file. SQLite is a small database that lives in one file, and many programming languages can read it. This page lists what a program that reads or writes the file with SQL, the language databases use, may rely on.
 
 The facts come from two files in the repository: [`spec/sql/contract.json`](https://github.com/mwhitham/ath/blob/main/spec/sql/contract.json) and [`spec/sql/README.md`](https://github.com/mwhitham/ath/blob/main/spec/sql/README.md). The tests check that every new and upgraded database matches the contract exactly: every listed table, view, column, and trigger exists, and nothing else does.
 
@@ -17,7 +17,7 @@ Most programs do not need SQL. `ath`, the npm package, and the phone libraries c
 | Minimum SQLite | 3.45.0 | Use this version or newer, with support for `STRICT` tables. |
 | `PRAGMA foreign_keys` | `ON` | Turn this on for every connection, so SQLite checks foreign keys, the links between tables. |
 | `PRAGMA busy_timeout` | `5000` | Wait up to 5,000 ms when another program is writing, instead of failing at once. |
-| `PRAGMA application_id` | `0x41544831`, which is 1096042545 | Marks the file as an ATH record. The four bytes spell `ATH1`. |
+| `PRAGMA application_id` | `0x41544831`, which is 1096042545 | Marks the file as an Athletic Standard record. The four bytes spell `ATH1`. |
 | `PRAGMA user_version` | The SQL schema step, now 10 | SQLite keeps this copy of `sql_schema_version` in the file's header. |
 
 The record format version and the SQL schema step are separate numbers. [Version rules](/reference/format/version-rules) explains both.

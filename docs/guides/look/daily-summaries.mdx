@@ -5,17 +5,17 @@ description: "Use ath series to see heart rate, steps, and other frequent readin
 keywords: ["ath series", "daily summary", "heart rate samples", "steps per day", "raw samples", "time series", "intraday data"]
 ---
 
-The `ath series` command reads back a sample series from your ATH.FIT record. A sample series is a run of frequent readings, such as heart rate every few minutes or step counts through the day. It shows one row per day for each device, with the number of readings, the average, the lowest, and the highest.
+The `ath series` command reads back a sample series from your record. A sample series is a run of frequent readings, such as heart rate every few minutes or step counts through the day. It shows one row per day for each device, with the number of readings, the average, the lowest, and the highest.
 
 Add `--raw` to see every reading. The command only reads your record and changes nothing.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record with data from a device. See [Ways to add your data](/guides/add-data/ways-to-add-data).
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 
-The examples on this page use the demo record, an invented athlete that comes with the ATH source code. It also holds the invented Apple Health export from [Import an Apple Health export](/guides/add-data/import-apple-health). Your numbers, dates, and IDs will be different.
+The examples on this page use the demo record, an invented athlete that comes with the Athletic Standard source code. It also holds the invented Apple Health export from [Import an Apple Health export](/guides/add-data/import-apple-health). Your numbers, dates, and IDs will be different.
 
 ## Steps
 
@@ -56,7 +56,7 @@ The examples on this page use the demo record, an invented athlete that comes wi
 
     Each row is one day from one source, with heart rate in beats per minute (bpm). `n` is the number of readings that day. `mean` is their average, and `min` and `max` are the lowest and highest.
 
-    Two sources measured heart rate on 9 August 2026: a WHOOP band and an Apple Watch. ATH gives each its own row and never averages them together. Two devices measuring one thing give two answers, so a mixed average would describe neither.
+    Two sources measured heart rate on 9 August 2026: a WHOOP band and an Apple Watch. `ath series` gives each its own row and never averages them together. Two devices measuring one thing give two answers, so a mixed average would describe neither.
   </Step>
   <Step title="Read every reading">
     Add `--raw` to see each reading instead of a daily summary:
@@ -95,9 +95,9 @@ The examples on this page use the demo record, an invented athlete that comes wi
   </Step>
 </Steps>
 
-## How ATH decides which day a reading belongs to
+## How `ath series` decides which day a reading belongs to
 
-ATH groups readings by the calendar day in your own time zone. It uses the time zone saved in your athlete profile. The first line of the output names it, such as `by calendar day in America/Chicago`.
+`ath series` groups readings by the calendar day in your own time zone. It uses the time zone saved in your athlete profile. The first line of the output names it, such as `by calendar day in America/Chicago`.
 
 To group by another time zone, add `--timezone` with a time zone name. For example, while you travel:
 
@@ -140,9 +140,9 @@ date        source                                n       mean      min       ma
 
 Read those with [`ath calculate`](/cli/calculate). See [Run a quick calculation](/guides/calculate/quick-calculations).
 
-**`result reached --limit; narrow the time range or raise the limit`.** ATH reads at most 10,000 readings at a time. Choose fewer days with `--from` and `--to`, or raise the limit, such as `--limit 50000`.
+**`result reached --limit; narrow the time range or raise the limit`.** `ath series` reads at most 10,000 readings at a time. Choose fewer days with `--from` and `--to`, or raise the limit, such as `--limit 50000`.
 
-**A workout's second-by-second readings are missing.** ATH keeps the readings a device stored during one workout, such as power or GPS position, as device recordings. Read them with [`ath recordings`](/cli/recordings). See [Read recordings and routes](/guides/look/recordings-and-routes).
+**A workout's second-by-second readings are missing.** Your record keeps the readings a device stored during one workout, such as power or GPS position, as device recordings. Read them with [`ath recordings`](/cli/recordings). See [Read recordings and routes](/guides/look/recordings-and-routes).
 
 ## Next steps
 
@@ -151,5 +151,5 @@ Read those with [`ath calculate`](/cli/calculate). See [Run a quick calculation]
 - [See what's in your record](/guides/look/whats-in-your-record)
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

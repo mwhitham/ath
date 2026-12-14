@@ -1,17 +1,16 @@
-# ATH.FIT
+# Athletic Standard
 
-ATH.FIT keeps an athlete's training and recovery data in one open file on their own
-computer. ATH, for short, brings workouts, benchmark results, sleep, and device
-readings together in that file, and each record says where it came from. An AI agent
-reads the record through the `ath` command, and developers build apps on the same
-record.
+Athletic Standard keeps an athlete's training and recovery data in one open file on
+their own computer. It brings workouts, benchmark results, sleep, and device readings
+together in that file, and each record says where it came from. An AI agent reads the
+record through the `ath` command, and developers build apps on the same record.
 
-ATH is free and open source. Local use needs no account and no internet connection.
-ATH keeps what a device measured apart from what the athlete reports: a measured
-record names the device or service it came from, and an athlete's own report cannot.
-ATH is not an app, not a coach, and not medical advice.
+Athletic Standard is free and open source. Local use needs no account and no internet
+connection. It keeps what a device measured apart from what the athlete reports: a
+measured record names the device or service it came from, and an athlete's own report
+cannot. Athletic Standard is not an app, not a coach, and not medical advice.
 
-The record holds health data, and ATH does not encrypt it. Turn on your computer's
+The record holds health data, and `ath` does not encrypt it. Turn on your computer's
 disk encryption.
 
 ## Install
@@ -25,8 +24,8 @@ npm install -g athleticstandard
 `ath` runs on macOS with Apple silicon, and on 64-bit Windows and Linux. To install
 without Node.js, download the file for your system from the
 [releases page](https://github.com/mwhitham/ath/releases/latest).
-[Install ATH](https://ath.fit/docs/guides/basics/install) gives the steps for each
-system.
+[Install Athletic Standard](https://ath.fit/docs/guides/basics/install) gives the
+steps for each system.
 
 ## Start
 

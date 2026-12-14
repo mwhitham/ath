@@ -1,10 +1,10 @@
 ---
 title: "Questions to ask your agent"
-description: "Good questions to ask your AI agent about your ATH.FIT record, the ath commands it runs to answer them, and what a careful answer says."
+description: "Questions to ask your AI agent about your Athletic Standard record, the ath commands it runs to answer them, and what a careful answer says."
 keywords: ["questions for AI agent", "ask about training data", "HRV question", "resting heart rate", "benchmark progress", "AI coach prompts", "example prompts"]
 ---
 
-Your AI agent answers a question about your ATH.FIT record by running `ath` commands, reading the results, and telling you what they show. This page gives questions that work well, the commands your agent runs for each, and what a careful answer says.
+Your AI agent answers a question about your record by running `ath` commands, reading the results, and telling you what they show. This page gives questions that work well, the commands your agent runs for each, and what a careful answer says.
 
 The examples use an invented athlete, Alex, with six weeks of WHOOP data and two Fran results. Record IDs in your record will be different.
 
@@ -14,11 +14,11 @@ Three habits make answers better:
 
 - **Name the day.** "On 8 December 2026" is clearer than "recently".
 - **Name the device** when you have more than one, such as "from my WHOOP".
-- **Ask which records it used.** A careful agent names them anyway, and the ATH skill tells it to.
+- **Ask which records it used.** A careful agent names them anyway, and the Athletic Standard skill tells it to.
 
 ## Ask what is in your record
 
-> What is in my ATH record, and where did it come from?
+> What is in my Athletic Standard record, and where did it come from?
 
 Your agent runs [`ath stats`](/cli/stats):
 
@@ -145,7 +145,7 @@ With the [CrossFit coaching skill](/guides/ai/crossfit), your agent also checks 
 
 > Log today's Fran: 4:41, Rx.
 
-Your agent asks ATH for a preview first. Nothing is written yet:
+Your agent asks `ath` for a preview first. Nothing is written yet:
 
 ```bash
 ath log Fran in 4:41 rx --json
@@ -177,12 +177,12 @@ wrote 1 record at database revision 6
   01a27125-ab12-7194-a8ab-484dd9fe9d43  benchmark_result
 ```
 
-You can log how you feel the same way, such as "Log sore quads, 3 out of 5". ATH keeps that as your own report, apart from device readings. See [Log a workout or a result](/guides/log/workout-or-result).
+You can log how you feel the same way, such as "Log sore quads, 3 out of 5". Your record keeps that as your own report, apart from device readings. See [Log a workout or a result](/guides/log/workout-or-result).
 
 ## What your agent should not do
 
-- **Diagnose or treat.** ATH and its skills describe data. For pain, illness, or a worrying reading, see a doctor. See [Not medical advice](/guides/privacy/not-medical-advice).
-- **Write a training plan with no coaching skill.** The ATH tool skill gives no training advice. If you ask for a plan, your agent should offer to install the [CrossFit](/guides/ai/crossfit) or [HYROX](/guides/ai/hyrox) coaching skill.
+- **Diagnose or treat.** Athletic Standard and its skills describe data. For pain, illness, or a worrying reading, see a doctor. See [Not medical advice](/guides/privacy/not-medical-advice).
+- **Write a training plan with no coaching skill.** The Athletic Standard tool skill gives no training advice. If you ask for a plan, your agent should offer to install the [CrossFit](/guides/ai/crossfit) or [HYROX](/guides/ai/hyrox) coaching skill.
 - **Mix two kinds of HRV.** RMSSD and SDNN are two different measures of HRV. An Apple Watch records SDNN, and WHOOP and Oura record RMSSD. Your agent never averages or compares them.
 - **Treat a missing day as a rest day.** No recorded workout means nothing was recorded. It does not prove you rested.
 - **Write without your yes.** Every write starts with a preview. If your agent writes without showing one, stop it and check with [`ath records`](/cli/records).
@@ -194,5 +194,5 @@ You can log how you feel the same way, such as "Log sore quads, 3 out of 5". ATH
 - [Calculation skills](/reference/skills/index)
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

@@ -1,11 +1,11 @@
 ---
 title: "Pull new data from a provider"
 sidebarTitle: "Pull new data"
-description: "Read what is new from a provider you connected, check the preview, and write it to your ATH.FIT record with ath pull."
+description: "Read what is new from a provider you connected, check the preview, and write it to your record with ath pull."
 keywords: ["ath pull", "sync now", "pull data", "get new data", "Garmin pull", "Polar pull", "WHOOP pull", "Withings pull", "Ultrahuman pull", "Google Health pull"]
 ---
 
-This guide reads what is new from a provider you connected, and adds it to your ATH.FIT record. A provider is a company whose device or app records your training, such as Garmin or WHOOP.
+This guide reads what is new from a provider you connected, and adds it to your record. A provider is a company whose device or app records your training, such as Garmin or WHOOP.
 
 Every pull starts with a preview, and nothing in your record changes until you confirm. A pull takes from a few seconds to a few minutes, depending on the provider and how many days it reads.
 
@@ -33,17 +33,17 @@ Every pull starts with a preview, and nothing in your record changes until you c
     ath pull polar
     ```
 
-    For each kind of data, ATH starts 3 days before your newest Polar record of that kind. The 3 extra days catch a late night, or sleep that Polar scores again. The first pull reads the last 90 days instead.
+    For each kind of data, the pull starts 3 days before your newest Polar record of that kind. The 3 extra days catch a late night, or sleep that Polar scores again. The first pull reads the last 90 days instead.
 
-    ATH then prints a preview, and writes nothing:
+    The command then prints a preview, and writes nothing:
 
     - The first line names the provider, such as `polar pull`.
     - Then comes one line for each kind of data, such as `sleep` or `exercises`. Each line gives the first and last day read, and how many records are new, changed, and unchanged.
-    - A line that starts with `left out:` names data ATH did not keep, and says why.
+    - A line that starts with `left out:` names data that `ath` did not keep, and says why.
     - A line that starts with `not read:` names a day or kind of data the provider would not give. The next pull tries it again.
     - The last line is `nothing written; pass --yes after reviewing this preview`.
 
-    New records are not in your record yet. Changed records are in your record, but the provider now sends a different value, and ATH keeps the old value in the record's history. Unchanged records are already in your record, so ATH will not store them twice.
+    New records are not in your record yet. Changed records are in your record, but the provider now sends a different value, and the old value stays in the record's history. Unchanged records are already in your record, so `ath` will not store them twice.
   </Step>
   <Step title="Write the records">
     When the preview looks right, run the same command with `--yes`:
@@ -52,7 +52,7 @@ Every pull starts with a preview, and nothing in your record changes until you c
     ath pull polar --yes
     ```
 
-    ATH reads the same days from the provider again, and writes them. The last line says `written`.
+    The command reads the same days from the provider again, and writes them. The last line says `written`.
   </Step>
 </Steps>
 
@@ -67,7 +67,7 @@ ath pull --all
 ath pull --all --yes
 ```
 
-ATH prints one block for each provider. If one provider stops, for example because its login no longer works, ATH carries on with the others.
+Each command prints one block for each provider. If one provider stops, for example because its login no longer works, the pull carries on with the others.
 
 ### Pull the days you choose
 
@@ -77,7 +77,7 @@ To read certain days, give the first day with `--from` and the last day with `--
 ath pull whoop --from 2026-11-01 --to 2026-11-30
 ```
 
-ATH still reads only what the provider keeps. If you ask for older days, the preview says so, and starts on the oldest day the provider gives. Polar, for example, gives only 30 days of exercises and 28 days of sleep.
+The command still reads only what the provider keeps. If you ask for older days, the preview says so, and starts on the oldest day the provider gives. Polar, for example, gives only 30 days of exercises and 28 days of sleep.
 
 ## Check that it worked
 
@@ -115,5 +115,5 @@ A connector is a live connection to a provider, as opposed to an imported file.
 - [`ath pull`](/cli/pull) lists every option.
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

@@ -4,7 +4,7 @@ description: "When a package from another copy of your record changed the same r
 keywords: ["ath conflicts", "import conflict", "merge conflict", "restore a package", "two computers", "ath import package", "record revision history differs"]
 ---
 
-A conflict happens when you import a package from another copy of your ATH.FIT record, and both copies changed the same record. ATH does not guess which value is right.
+A conflict happens when you import a package from another copy of your record, and both copies changed the same record. `ath import` does not guess which value is right.
 
 The `ath conflicts` commands show you both values and let you choose one for each conflict. Then the import can finish.
 
@@ -12,11 +12,11 @@ A [package](/reference/help/glossary#p) is the complete portable copy of your re
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 - You have the package folder you want to import. See [Back up your record](/guides/back-up/back-up-your-record).
 
-The examples use two copies of the demo record, an invented athlete that comes with the ATH source code. Paths and IDs on your computer will be different.
+The examples use two copies of the demo record, an invented athlete that comes with the Athletic Standard source code. Paths and IDs on your computer will be different.
 
 Both copies changed the goal "Fran under 4:30", a target time for the CrossFit benchmark workout Fran. This copy changed it to "Fran under 4:20". The other copy changed it to "Fran under 4:40", and `ath export` then made a package from it.
 
@@ -45,14 +45,14 @@ Both copies changed the goal "Fran under 4:30", a target time for the CrossFit b
     nothing written; pass --yes after reviewing this preview
     ```
 
-    The indented line names each record that changed in both copies. ATH saves the list of conflicts in a file next to your record, called `athlete.ath.sqlite.import-conflicts.json`. Nothing in your record has changed.
+    The indented line names each record that changed in both copies. The command saves the list of conflicts in a file next to your record, called `athlete.ath.sqlite.import-conflicts.json`. Nothing in your record has changed.
   </Step>
   <Step title="See both values">
     ```bash
     ath conflicts show
     ```
 
-    ATH prints each conflict with the full record from both copies. `local` is the record in this copy, and `imported` is the record in the package. For this goal, the parts that differ read:
+    The command prints each conflict with the full record from both copies. `local` is the record in this copy, and `imported` is the record in the package. For this goal, the parts that differ read:
 
     ```text
           "local": {
@@ -101,13 +101,13 @@ Both copies changed the goal "Fran under 4:30", a target time for the CrossFit b
     ath import ~/Backups/athlete-package --yes
     ```
 
-    ATH shows the preview again, then ends:
+    The command shows the preview again, then ends:
 
     ```text
     imported package at database revision 6
     ```
 
-    ATH deletes the conflicts file once the import is done.
+    `ath import` deletes the conflicts file once the import is done.
   </Step>
 </Steps>
 
@@ -140,7 +140,7 @@ Revision 2 is the local value, "Fran under 4:20", kept in the history. Revision 
 
 Conflicts from a device export, such as `provider import key points to a normally deleted record`, cannot be settled here. See [Hide a record](/guides/fix/hide-a-record).
 
-**The package or your record changed after you chose.** ATH treats every saved choice as out of date. Preview the import again and choose again.
+**The package or your record changed after you chose.** `ath import` treats every saved choice as out of date. Preview the import again and choose again.
 
 ## Next steps
 

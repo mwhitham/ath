@@ -4,7 +4,7 @@ description: "Add, correct, delete, and erase records in an athlete's own record
 keywords: ["owner writes", "create record", "correct record", "delete record", "erase record", "upload attachment", "staged write", "large write", "device recording upload"]
 ---
 
-This guide writes to an athlete's own record on `ath-host`, the ATH.FIT host program, from the athlete's main app. It adds a report with a photo, corrects it, deletes it, and erases it. It then sends a device recording in pieces and writes it in one change.
+This guide writes to an athlete's own record on `ath-host`, the Athletic Standard host program, from the athlete's main app. It adds a report with a photo, corrects it, deletes it, and erases it. It then sends a device recording in pieces and writes it in one change.
 
 The routes on this page, the host addresses your app calls, need the whole record. So call them through a main app: the first app the athlete used with the record, or another the athlete made a main app. Any other app of the athlete's gets `403 app_limited`.
 
@@ -16,7 +16,7 @@ See [How apps use a host](/developers/host/how-apps-use-a-host) for the roles, a
 - The athlete ID from `host.me()`.
 - Record data in the shape the record format gives for each type. See [Record types](/reference/format/record-types/index).
 
-The host runs every write through the ATH library, with the same checks as `ath`. That includes the [two-tier wall](/reference/help/glossary#t): a measured record must name its source, and an athlete report cannot claim one.
+The host runs every write through the Athletic Standard library, with the same checks as `ath`. That includes the [two-tier wall](/reference/help/glossary#t): a measured record must name its source, and an athlete report cannot claim one.
 
 Every write that changes a record needs an `Idempotency-Key`, a request key that lets you retry without writing twice. The JavaScript client makes one for you, or takes yours.
 

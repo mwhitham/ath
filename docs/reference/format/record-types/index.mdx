@@ -1,18 +1,18 @@
 ---
 title: "Record types"
-description: "Every record type in an ATH.FIT record, grouped by class: measured data, athlete reports, authored work, and reference records."
+description: "Every Athletic Standard record type, grouped by class: measured data, athlete reports, authored work, and reference records."
 keywords: ["record types", "record format", "data model", "two-tier wall", "measured data", "athlete reports"]
 ---
 
 {/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
 
-ATH.FIT stores your training data as records, and each record has one of 29 record types. The type says what the record holds and which fields its `data` has. Each record type has its own page that lists every field.
+Athletic Standard stores your training data as records, and each record has one of 29 record types. The type says what the record holds and which fields its `data` has. Each record type has its own page that lists every field.
 
-These pages are built from the code that checks each record. The published JSON Schema, a file that other programs use to check records, comes from the same code. So the fields, types, and rules on these pages are the ones ATH checks.
+These pages are built from the code that checks each record. The published JSON Schema, a file that other programs use to check records, comes from the same code. So the fields, types, and rules on these pages are the ones that code checks.
 
 ## Measured data and athlete reports
 
-ATH keeps two kinds of fact apart, a rule called the two-tier wall. A measured record comes from a device or a provider's service, and it must name its source. An athlete report is what the athlete said, and it can never name a source.
+Athletic Standard keeps two kinds of fact apart, a rule called the two-tier wall. A measured record comes from a device or a provider's service, and it must name its source. An athlete report is what the athlete said, and it can never name a source.
 
 Every record type belongs to one of four classes. Besides measured data and athlete reports, authored work is what someone wrote, such as a plan or a prediction. Reference records describe the athlete, or where measured data came from.
 

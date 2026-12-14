@@ -5,13 +5,13 @@ description: "Use ath stats to count your records, see which devices and apps th
 keywords: ["ath stats", "record summary", "overview", "what data do I have", "sources", "baselines", "record count"]
 ---
 
-The `ath stats` command prints a one-page summary of your ATH.FIT record. It counts your records by type, lists the devices and apps they came from, and shows your recent normal value for each measurement.
+The `ath stats` command prints a one-page summary of your record. It counts your records by type, lists the devices and apps they came from, and shows your recent normal value for each measurement.
 
 The command only reads your record. It never changes anything, so you can run it as often as you like.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
 - You know how to open a terminal, the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
 
@@ -30,7 +30,7 @@ The command only reads your record. It never changes anything, so you can run it
     ath stats
     ```
 
-    The examples on this page use the demo record, an invented athlete that comes with the ATH source code. For the demo record, it prints:
+    The examples on this page use the demo record, an invented athlete that comes with the Athletic Standard source code. For the demo record, it prints:
 
     ```text
     Demo Athlete · Athletic Standard 3.2.0
@@ -93,26 +93,26 @@ The command only reads your record. It never changes anything, so you can run it
 
 Each line below it counts one record type. For example, `workout_session` is one workout, `sleep_session` is one night of sleep, and `point_measurement` is one reading, such as your resting heart rate. [Record types](/reference/format/record-types) explains every type.
 
-**Sources.** A [source](/reference/help/glossary#s) is the device or app that wrote the data, plus the way the data reached ATH. `WHOOP via whoop_csv (wearable)` means a WHOOP band measured it, and it came in from WHOOP's export files.
+**Sources.** A [source](/reference/help/glossary#s) is the device or app that wrote the data, plus the way the data reached your record. `WHOOP via whoop_csv (wearable)` means a WHOOP band measured it, and it came in from WHOOP's export files.
 
 `ath via manual_entry (manual)` means you typed it yourself with [`ath log`](/cli/log). Each line ends with the number of records and the first and last day they cover.
 
 The long code at the start of each source line is the source's ID. Other commands take it with `--source`, when you want readings from one device only.
 
-**Baselines.** A [baseline](/reference/help/glossary#b) is your normal value for one measurement. ATH works it out for each source on its own, over the 90 days up to that source's newest reading:
+**Baselines.** A [baseline](/reference/help/glossary#b) is your normal value for one measurement. `ath stats` works it out for each source on its own, over the 90 days up to that source's newest reading:
 
 - `hrv_rmssd` is heart rate variability (HRV), the small changes in the time between heartbeats. RMSSD is one of two common ways to measure it.
 - `64ms` is the average.
 - `sd 0` is the standard deviation, how far the readings usually sit from the average.
 - `n=1` is the number of readings. One reading is too few to call a normal, so treat this baseline with care.
 
-ATH never averages two devices together. Two devices that measure the same thing give two different answers, so each keeps its own baseline.
+Athletic Standard never averages two devices together. Two devices that measure the same thing give two different answers, so each keeps its own baseline.
 
 **Sample series.** A sample series is a run of many readings, such as heart rate every few minutes. Read one back with [`ath series`](/cli/series). See [Read daily summaries and samples](/guides/look/daily-summaries).
 
 **Benchmarks and predictions.** A benchmark is a fixed workout you repeat to test your fitness. Fran is one: 21, 15, and 9 repetitions of thrusters and pull-ups, done as fast as you can. A thruster is a front squat that flows into an overhead press.
 
-The last lines count benchmark results, predictions, and grades. ATH counts predictions by the agent and model that made them, so you can see whose predictions you have.
+The last lines count benchmark results, predictions, and grades. `ath stats` counts predictions by the agent and model that made them, so you can see whose predictions you have.
 
 ## Give the summary to your agent
 
@@ -146,7 +146,7 @@ This is a shortened copy. The rest holds the same counts, sources, baselines, an
 
 **`ath: warning: Sensitive athlete data path is readable by other local users`.** Other accounts on this computer can open your training folder. On a Mac or Linux, make the folder private to you with `chmod 700 ~/my-training`. The summary still prints.
 
-**A source you expected is missing.** ATH lists only sources that wrote records into this file. Check that the import finished: it ends with a line that starts with `imported`. See [Ways to add your data](/guides/add-data/ways-to-add-data).
+**A source you expected is missing.** `ath stats` lists only sources that wrote records into this file. Check that the import finished: it ends with a line that starts with `imported`. See [Ways to add your data](/guides/add-data/ways-to-add-data).
 
 ## Next steps
 
@@ -155,5 +155,5 @@ This is a shortened copy. The rest holds the same counts, sources, baselines, an
 - [Check your record for problems](/guides/look/check-your-record)
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

@@ -4,7 +4,7 @@ description: "Sign a person in to an ath-host server through the system browser,
 keywords: ["sign in", "OAuth", "PKCE", "authorization code flow", "access token", "refresh token", "native app sign-in", "loopback redirect", "RFC 8252"]
 ---
 
-This guide signs a person in to `ath-host`, the ATH.FIT host program, from a native, desktop, or command-line app. When you finish, your app holds an access token, a short-lived code it sends to the host to show who signed in. It also holds a refresh token, which gets a new access token when the old one runs out.
+This guide signs a person in to `ath-host`, the Athletic Standard host program, from a native, desktop, or command-line app. When you finish, your app holds an access token, a short-lived code it sends to the host to show who signed in. It also holds a refresh token, which gets a new access token when the old one runs out.
 
 The person signs in on the sign-in provider's own page, in their browser. Your app never sees their password. The steps use plain `fetch` in Node.js, so you can follow them in any language.
 

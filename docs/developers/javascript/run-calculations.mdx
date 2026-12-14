@@ -1,10 +1,10 @@
 ---
 title: "Run calculations"
-description: "Run ATH's built-in calculations, such as a summary or a trend of resting heart rate, over a record from Node.js, and read what each result used."
-keywords: ["calculate", "renderCalculation", "baseline", "trend", "summary statistics", "resting heart rate trend", "ATH calculations"]
+description: "Run the built-in calculations, such as a summary or a trend of resting heart rate, over a record from Node.js, and read what each result used."
+keywords: ["calculate", "renderCalculation", "baseline", "trend", "summary statistics", "resting heart rate trend", "Athletic Standard calculations"]
 ---
 
-This page shows a Node.js script that runs two of ATH.FIT's built-in calculations, a summary and a trend. It runs them over a week of resting heart rate readings. Each result says which records it read, so anyone can check the numbers.
+This page shows a Node.js script that runs two built-in calculations, a summary and a trend. It runs them over a week of resting heart rate readings. Each result says which records it read, so anyone can check the numbers.
 
 It takes about 10 minutes. Calculations only read. They never change the record.
 
@@ -159,7 +159,7 @@ saved 8 records at database revision 1
 - **`input`** counts the records read, and `input.record_references` names the exact revision of each one, up to 1,000.
 - **`exclusions`** says what was left out. Readings from manual sources, typed in by hand, never enter a device calculation.
 
-Two rules hold for every calculation. ATH never combines readings from different sources, so two devices give two entries. One request reads one quantity, and ATH refuses readings in mixed units.
+Two rules hold for every calculation. A calculation never combines readings from different sources, so two devices give two entries. One request reads one quantity, and the library refuses readings in mixed units.
 
 ## Other calculations
 
@@ -198,5 +198,5 @@ These errors have the `code` `ATH_ERROR`. Their messages name the options of the
 - The [trend](/reference/skills/trend) and [summary](/reference/skills/summary) pages describe each method and its limits.
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
 </Note>

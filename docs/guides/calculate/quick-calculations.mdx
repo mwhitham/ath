@@ -5,17 +5,17 @@ description: "Use ath calculate to get a baseline, trend, summary, coverage, sou
 keywords: ["ath calculate", "baseline", "trend", "summary", "coverage", "compare sources", "correlation", "HRV baseline", "resting heart rate trend", "RMSSD", "SDNN"]
 ---
 
-The `ath calculate` command works out one number or a few, over a range of days, from the readings in your ATH.FIT record. It can give your normal value, a trend, totals, missing days, a comparison of two devices, or how two measurements move together.
+The `ath calculate` command works out one number or a few, over a range of days, from the readings in your record. It can give your normal value, a trend, totals, missing days, a comparison of two devices, or how two measurements move together.
 
 Each answer is worked out separately for each device. The command only reads your record and saves nothing.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - Your record holds readings from a device over several days. See [Ways to add your data](/guides/add-data/ways-to-add-data).
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 
-The examples use a copy of the demo record, an invented athlete that comes with the ATH source code. The copy also holds invented readings from 25 November to 8 December 2026, from a WHOOP band and an Oura ring.
+The examples use a copy of the demo record, an invented athlete that comes with the Athletic Standard source code. The copy also holds invented readings from 25 November to 8 December 2026, from a WHOOP band and an Oura ring.
 
 In the commands, `01a27119-1197-…` is the WHOOP band and `01a27119-11df-…` is the Oura ring. Your IDs and numbers will be different.
 
@@ -83,7 +83,7 @@ In the commands, `01a27119-1197-…` is the WHOOP band and `01a27119-11df-…` i
     ```
   </Step>
   <Step title="Read the result">
-    The first lines say what ATH calculated, which method it used, how many readings it read, and from which sources. Then there is one block for each source.
+    The first lines say what `ath` calculated, which method it used, how many readings it read, and from which sources. Then there is one block for each source.
 
     `hrv_rmssd` is heart rate variability (HRV), the small changes in the time between heartbeats, measured as RMSSD. RMSSD is one of two common ways to measure HRV. For the WHOOP band, the normal was 63.5 milliseconds (ms) over 14 days.
 
@@ -201,7 +201,7 @@ The end of the output is:
 }
 ```
 
-Above these lines, ATH lists a summary for each device. The `paired` part uses only the 13 days both devices covered.
+Above these lines, the command lists a summary for each device. The `paired` part uses only the 13 days both devices covered.
 
 On those days, the WHOOP band read 2 bpm higher than the Oura ring. A steady gap like this is normal. It does not say which device is right.
 
@@ -228,13 +228,13 @@ With only 14 days, this number is very unsure. It shows that two things moved to
 
 ## Why each device stays apart
 
-ATH never averages two devices into one number. A WHOOP band and an Oura ring measure at different times, in different ways, so they give different answers. A mixed average would describe neither.
+The `ath` command never averages two devices into one number. A WHOOP band and an Oura ring measure at different times, in different ways, so they give different answers. A mixed average would describe neither.
 
 That is why every result above has one block for each source.
 
 The same rule keeps other readings apart:
 
-- **RMSSD and SDNN.** These are two different ways to measure HRV. An Apple Watch reports SDNN, and WHOOP and Oura report RMSSD. ATH stores them apart, as `hrv_sdnn` and `hrv_rmssd`, so a calculation reads only one and never averages them together.
+- **RMSSD and SDNN.** These are two different ways to measure HRV. An Apple Watch reports SDNN, and WHOOP and Oura report RMSSD. Your record stores them apart, as `hrv_sdnn` and `hrv_rmssd`, so a calculation reads only one and never averages them together.
 - **What you typed yourself.** A reading you logged by hand, such as `ath log RMSSD 61 ms`, is never mixed into these device calculations.
 - **Different kinds of temperature and distance.** Skin temperature and body temperature stay apart, and so do walking, cycling, and swimming distance.
 
@@ -255,5 +255,5 @@ The same rule keeps other readings apart:
 - [Questions to ask your agent](/guides/ai/questions-to-ask)
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

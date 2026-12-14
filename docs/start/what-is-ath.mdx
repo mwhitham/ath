@@ -1,16 +1,16 @@
 ---
-title: "What ATH.FIT is"
-description: "What ATH.FIT does with your training data, who it is for, what is free and open source, and why it is not an app, a coach, or medical advice."
-keywords: ["ATH.FIT", "ATH", "Athletic Standard", "what is ATH", "training record", "open source fitness data", "local-first", "own your training data"]
+title: "What Athletic Standard is"
+description: "What Athletic Standard does with your training data, who it is for, what is free and open source, and why it is not an app, a coach, or medical advice."
+keywords: ["Athletic Standard", "what is Athletic Standard", "training record", "open source fitness data", "local-first", "own your training data"]
 ---
 
-ATH.FIT keeps your training and recovery data in one file on your own computer, called your ATH record. A program called `ath` reads and writes it. Your AI agent, an AI assistant that can run commands on your computer, can run `ath` for you.
+Athletic Standard keeps your training and recovery data in one file on your own computer, called your record. A program called `ath` reads and writes it. Your AI agent, an AI assistant that can run commands on your computer, can run `ath` for you.
 
-ATH is short for Athletic Standard, the name of the open format the record follows. You see that name at the top of [`ath stats`](/cli/stats), next to the version of the format.
+Athletic Standard is also the name of the open format the record follows. You see that name at the top of [`ath stats`](/cli/stats), next to the version of the format.
 
-## What ATH does
+## What Athletic Standard does
 
-ATH has two parts: the record, a file called `athlete.ath.sqlite`, and the `ath` command. With them you can:
+Athletic Standard has two parts: the record, a file called `athlete.ath.sqlite`, and the `ath` command. With them you can:
 
 - **Bring your data together.** Import files from Apple Health, WHOOP, Oura, Garmin, and Strava. Or connect Garmin, Polar, WHOOP, Withings, Ultrahuman, or Google Health and pull new data from them.
 - **Log what devices miss.** Type a result, such as `ath log Fran in 4:41 rx` for the CrossFit benchmark workout Fran, done with the written weights (`rx`). Or type how you feel, such as `ath log sore quads 4/5`.
@@ -18,13 +18,13 @@ ATH has two parts: the record, a file called `athlete.ath.sqlite`, and the `ath`
 - **Run calculations you can check.** Each calculation states its method and the records it read. One example is the change in your heart rate variability ([HRV](/reference/help/glossary)), the small changes in the time between heartbeats.
 - **Share part of it.** A host, a server that keeps a copy, lets a coach read the parts you choose.
 
-## What ATH is not
+## What Athletic Standard is not
 
 "Not an app, not a coach, not medical advice" names three rules. Each one is stated below in plain words.
 
 ### Not an app
 
-ATH has no screens, no account, and no server you must use. It is a file and a command that work without an internet connection.
+Athletic Standard has no screens, no account, and no server you must use. It is a file and a command that work without an internet connection.
 
 This keeps your record readable by any program, now and later. Other people can build apps on the same format.
 
@@ -32,37 +32,37 @@ This keeps your record readable by any program, now and later. Other people can 
 
 The record and the `ath` command describe what your data shows. They never tell you how to train. Training advice comes only from a coaching skill you choose to install.
 
-A coaching skill is a folder of coaching instructions for your AI agent. ATH has two: [CrossFit](/guides/ai/crossfit), and [HYROX](/guides/ai/hyrox), an indoor fitness race of running and workout stations.
+A coaching skill is a folder of coaching instructions for your AI agent. Athletic Standard comes with two: [CrossFit](/guides/ai/crossfit), and [HYROX](/guides/ai/hyrox), an indoor fitness race of running and workout stations.
 
-When a coaching skill gives advice, ATH saves it as a record that names who wrote it and which of your records it used. You can always tell a device reading from an opinion about it.
+When a coaching skill gives advice, `ath` saves it as a record that names who wrote it and which of your records it used. You can always tell a device reading from an opinion about it.
 
 ### Not medical advice
 
-ATH stores and calculates. It does not diagnose or treat anything.
+Athletic Standard stores and calculates. It does not diagnose or treat anything.
 
 A device reading can be wrong, and a calculation is only as good as the readings behind it. Talk to a doctor about any health concern.
 
 ## Who it is for
 
 - **Athletes** who want their training data in one place, whatever the sport: CrossFit, HYROX, running, cycling, strength, and more. You do not need to write code. You type a few commands, or your agent types them.
-- **People who use an AI agent**, such as Claude Code, Codex, Cursor, or Gemini CLI. ATH comes with skills, folders of instructions that teach your agent the record. See [Set up your AI agent](/guides/ai/set-up-your-agent).
+- **People who use an AI agent**, such as Claude Code, Codex, Cursor, or Gemini CLI. Athletic Standard comes with skills, folders of instructions that teach your agent the record. See [Set up your AI agent](/guides/ai/set-up-your-agent).
 - **Coaches** who work with athletes through a host.
 - **Developers** who build fitness apps. The libraries for JavaScript, iPhone, and Android read and write the same record.
 
 ## What is free and open source
 
-Everything that makes up ATH is open source under the MIT License. That license lets anyone use, copy, change, and share it. It covers:
+Everything that makes up Athletic Standard is open source under the MIT License. That license lets anyone use, copy, change, and share it. It covers:
 
 - the record format and its rules;
 - the `ath` command and its skills;
 - the JavaScript, iPhone, and Android libraries;
 - `ath-host`, the optional host program.
 
-You need no account to use ATH, and local use needs no internet connection. The source code is on [GitHub](https://github.com/mwhitham/ath). Because the format is open, another program can read your record, so your history does not depend on one app.
+You need no account to use Athletic Standard, and local use needs no internet connection. The source code is on [GitHub](https://github.com/mwhitham/ath). Because the format is open, another program can read your record, so your history does not depend on one app.
 
 ## Related pages
 
 - [Quickstart: your first record](/start/quickstart)
 - [How your record works](/start/how-it-works)
-- [Install ATH](/guides/basics/install)
+- [Install Athletic Standard](/guides/basics/install)
 - [Not medical advice](/guides/privacy/not-medical-advice)

@@ -1,17 +1,17 @@
 ---
 title: "Read records"
 description: "List records by type, find measurements and sessions in a time range, and read one record with its history, from Node.js."
-keywords: ["listRecords", "readRecord", "queryMeasurements", "querySessions", "readRecordRevisions", "read ATH records", "query training data"]
+keywords: ["listRecords", "readRecord", "queryMeasurements", "querySessions", "readRecordRevisions", "read Athletic Standard records", "query training data"]
 ---
 
-This page shows a Node.js script that reads an ATH.FIT record in four ways. It lists every record of one type, finds measurements and sessions in a time range, and reads one record with its history.
+This page shows a Node.js script that reads an Athletic Standard record in four ways. It lists every record of one type, finds measurements and sessions in a time range, and reads one record with its history.
 
 It takes about 10 minutes. Every function on this page only reads, so the record does not change.
 
 ## Before you start
 
 - The `athleticstandard` package installed. See [Install the JavaScript package](/developers/javascript/install).
-- A copy of the demo record. The demo record is an invented athlete that comes with the ATH source code. These commands download it into a folder called `demo`:
+- A copy of the demo record. The demo record is an invented athlete that comes with the Athletic Standard source code. These commands download it into a folder called `demo`:
 
 ```bash
 mkdir -p demo/attachments
@@ -108,7 +108,7 @@ Every record has the same outer fields: `record_id`, `record_type`, `created_at`
 
 A measured record, such as a heart rate variability (HRV) reading, names the device or app that measured it in `data.source_id`. HRV is the small change in time between heartbeats. In the output, the reading of 64 ms came from the WHOOP source ending in `03`.
 
-The quantity `hrv_rmssd` is RMSSD, one of two common ways to measure HRV. ATH never mixes it with the other, `hrv_sdnn`. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains why every reading names its source.
+The quantity `hrv_rmssd` is RMSSD, one of two common ways to measure HRV. The library never mixes it with the other, `hrv_sdnn`. [Measured data and athlete reports](/developers/concepts/measured-data-and-athlete-reports) explains why every reading names its source.
 
 Each call starts the `ath` program once, so one call that returns many records is faster than many calls that return one each. Use the `limit` option to cap a long list.
 
@@ -131,5 +131,5 @@ To read records as the file knew them at a past time, use `queryRecordsAsOf`. It
 - [Read records](/developers/api/javascript/database/read-records) and [Query measurements, series, and sessions](/developers/api/javascript/database/query) in the API reference list every option.
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
 </Note>

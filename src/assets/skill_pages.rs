@@ -354,7 +354,7 @@ fn skill_page(skill: &SkillFile, group: Option<&SkillGroup>, all: &[SkillFile]) 
     }
     lines.push(format!(
         "`{}` is a calculation skill: a file that tells the `ath` program how to work out one result from your \
-         training record, the same way every time. ATH.FIT is not medical advice.",
+         training record, the same way every time. Athletic Standard is not medical advice.",
         skill.name
     ));
     lines.push(String::new());
@@ -411,7 +411,7 @@ fn index_page(groups: &[SkillGroup], skills: &[SkillFile]) -> String {
     let count = skills.len();
     let mut lines = vec![frontmatter(
         "Calculation skills",
-        "Every calculation skill that comes with ATH.FIT, grouped by what it works out, with the command that runs it.",
+        "Every calculation skill that comes with Athletic Standard, grouped by what it works out, with the command that runs it.",
         &[
             "calculation skills".to_string(),
             "calculations".to_string(),
@@ -425,9 +425,9 @@ fn index_page(groups: &[SkillGroup], skills: &[SkillFile]) -> String {
     lines.push(generated_note("each `skills/<name>/SKILL.md` and `skills.sh.json`", "those files"));
     lines.push(String::new());
     lines.push(format!(
-        "ATH.FIT comes with {count} calculation skills. A calculation skill is a file that tells the `ath` program \
+        "Athletic Standard comes with {count} calculation skills. A calculation skill is a file that tells the `ath` program \
          how to work out one result from your training record, the same way every time. \
-         The results describe your own data, and ATH is not medical advice."
+         The results describe your own data, and Athletic Standard is not medical advice."
     ));
     lines.push(String::new());
     lines.push(
@@ -440,7 +440,7 @@ fn index_page(groups: &[SkillGroup], skills: &[SkillFile]) -> String {
     lines.push(String::new());
     lines.push(
         "Several skills use heart rate variability (HRV), the small changes in the time between heartbeats. \
-         RMSSD and SDNN are two different ways to measure HRV, and ATH never mixes them."
+         RMSSD and SDNN are two different ways to measure HRV, and Athletic Standard never mixes them."
             .into(),
     );
     for group in groups {

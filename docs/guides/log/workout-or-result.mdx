@@ -1,19 +1,19 @@
 ---
 title: "Log a workout or a result"
 sidebarTitle: "Log a workout or result"
-description: "Use ath log to add a benchmark result, such as your Fran time, or a whole workout to your ATH record by hand."
+description: "Use ath log to add a benchmark result, such as your Fran time, or a whole workout to your record by hand."
 keywords: ["ath log", "log a workout", "log a result", "benchmark result", "Fran", "Rx", "scaled", "manual entry", "training log"]
 ---
 
-This guide adds a benchmark result, such as your time for Fran, and a whole workout to your ATH.FIT record with the `ath log` command. When you finish, both are in your record and marked as entered by hand.
+This guide adds a benchmark result, such as your time for Fran, and a whole workout to your record with the `ath log` command. When you finish, both are in your record and marked as entered by hand.
 
 Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and pull-ups, done as fast as you can. A thruster is a front squat that flows straight into an overhead press. A [benchmark](/reference/help/glossary) is a workout you repeat in the same way, so you can compare your scores over time.
 
-`ath log` shows you what it will write and asks before it writes anything. A result takes about a minute. The examples use the demo record, an invented athlete that comes with the ATH source code.
+`ath log` shows you what it will write and asks before it writes anything. A result takes about a minute. The examples use the demo record, an invented athlete that comes with the Athletic Standard source code.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
 - You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
 
@@ -36,7 +36,7 @@ Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and
     ath log Fran in 4:41 rx
     ```
 
-    ATH shows the record it will write, then asks:
+    The command shows the record it will write, then asks:
 
     ```text
     understood: fran benchmark result
@@ -66,7 +66,7 @@ Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and
     Write these records? [y] yes  [n] no
     ```
 
-    Check the first line. `fran benchmark result` means ATH read it as your Fran score. ATH stores the score in seconds: 4:41 is 281 seconds.
+    Check the first line. `fran benchmark result` means `ath log` read it as your Fran score. It stores the score in seconds: 4:41 is 281 seconds.
   </Step>
   <Step title="Confirm">
     Type `y` and press Enter:
@@ -80,7 +80,7 @@ Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and
   </Step>
 </Steps>
 
-ATH saves the result at the time you run the command. To log a result from an earlier day, add `--at` and the time you finished.
+`ath log` saves the result at the time you run the command. To log a result from an earlier day, add `--at` and the time you finished.
 
 Write the time in UTC (Coordinated Universal Time, the world's reference clock), with seconds and milliseconds. For example, 1:30 PM in New York in December is 18:30 UTC:
 
@@ -88,17 +88,17 @@ Write the time in UTC (Coordinated Universal Time, the world's reference clock),
 ath log Fran in 4:41 rx --at 2026-12-08T18:30:00.000Z
 ```
 
-ATH knows the benchmarks your record defines. A new record starts with seven: `fran`, `grace`, `helen`, `murph`, `5k-run`, `1-mile-run`, and `hyrox-full`.
+`ath log` knows the benchmarks your record defines. A new record starts with seven: `fran`, `grace`, `helen`, `murph`, `5k-run`, `1-mile-run`, and `hyrox-full`.
 
-If you log a name ATH does not know, such as `ath log 2k row in 7:05`, ATH also creates a new benchmark called `2k-row`. The preview then shows 2 records to write.
+If you log a name it does not know, such as `ath log 2k row in 7:05`, it also creates a new benchmark called `2k-row`. The preview then shows 2 records to write.
 
 Plain text works for results scored by time. For a score in repetitions or weight, ask your [AI agent](/reference/help/glossary) to log it in the structured form below.
 
-If you saved a prediction for this benchmark, and it is the only open one, ATH grades it in the same step. The preview then shows the extra records. See [Grade a prediction](/guides/predict/grade-a-prediction).
+If you saved a prediction for this benchmark, and it is the only open one, `ath log` grades it in the same step. The preview then shows the extra records. See [Grade a prediction](/guides/predict/grade-a-prediction).
 
 ## Log a whole workout
 
-Plain text creates a workout only for a one-rep max lift, the most weight you can lift once. [Answer follow-up questions](/guides/log/follow-up-questions) shows how. To log a whole session, write it as [JSON](/reference/help/glossary), a text format that names every value, and ATH checks each field.
+Plain text creates a workout only for a one-rep max lift, the most weight you can lift once. [Answer follow-up questions](/guides/log/follow-up-questions) shows how. To log a whole session, write it as [JSON](/reference/help/glossary), a text format that names every value, and `ath log` checks each field.
 
 You can ask your AI agent to write it for you. This section shows what the agent writes, so you can check it.
 
@@ -161,7 +161,7 @@ You can ask your AI agent to write it for you. This section shows what the agent
     ath log < class.json
     ```
 
-    ATH checks every field, shows the record, and asks before it writes. The end of the output looks like this:
+    The command checks every field, shows the record, and asks before it writes. The end of the output looks like this:
 
     ```text
           "name": "CrossFit class",
@@ -174,7 +174,7 @@ You can ask your AI agent to write it for you. This section shows what the agent
       01a27127-607f-7221-a7bd-d776d92d4452  workout_session
     ```
 
-    ATH added `"field_basis": {"value": "entered_by_hand"}` to the record, so it always shows that you typed it.
+    `ath log` added `"field_basis": {"value": "entered_by_hand"}` to the record, so it always shows that you typed it.
   </Step>
 </Steps>
 
@@ -200,11 +200,11 @@ To see one in full, run [`ath records show`](/cli/records) with its record ID.
 
 ## What can go wrong
 
-**`ath: record: Invalid ISO datetime`.** The time after `--at` is not in the form ATH needs. Write the full time in UTC, with milliseconds and a `Z` at the end: `2026-12-08T18:30:00.000Z`.
+**`ath: record: Invalid ISO datetime`.** The time after `--at` is not in the form `ath log` needs. Write the full time in UTC, with milliseconds and a `Z` at the end: `2026-12-08T18:30:00.000Z`.
 
 **`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** The command ran where it cannot ask you, such as in a script. Check the preview, then run the command again with `--yes`.
 
-**`ath: structured log item 1 is invalid: data.source_reported_summaries: Invalid input: expected array, received undefined`.** A field the workout needs is missing, and the message names it. Add it and log the file again. ATH wrote nothing.
+**`ath: structured log item 1 is invalid: data.source_reported_summaries: Invalid input: expected array, received undefined`.** A field the workout needs is missing, and the message names it. Add it and log the file again. `ath log` wrote nothing.
 
 **You logged the wrong time or score.** Do not log the result again, because that adds a second result. Fix the one you have with [Correct a record](/guides/fix/correct-a-record).
 

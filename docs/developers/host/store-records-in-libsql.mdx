@@ -1,10 +1,10 @@
 ---
 title: "Store records in libSQL"
-description: "Keep each athlete's ATH record in its own libSQL database on Turso Cloud or your own server, so several copies of ath-host can serve the same athletes."
+description: "Keep each athlete's record in its own libSQL database on Turso Cloud or your own server, so several copies of ath-host can serve the same athletes."
 keywords: ["remote mode", "libSQL", "Turso", "Turso Cloud", "sqld", "libsql-server", "url_template", "provision", "several hosts", "horizontal scaling"]
 ---
 
-libSQL storage keeps each athlete's ATH.FIT record in its own database on a server that speaks libSQL, such as Turso Cloud. [libSQL](/reference/help/glossary#l) is a database related to SQLite that can run on a server. The host keeps only short-lived copies on its own disk, so several copies of the host can serve the same athletes.
+libSQL storage keeps each athlete's Athletic Standard record in its own database on a server that speaks libSQL, such as Turso Cloud. [libSQL](/reference/help/glossary#l) is a database related to SQLite that can run on a server. The host keeps only short-lived copies on its own disk, so several copies of the host can serve the same athletes.
 
 This guide sets up the databases, the access tokens, and the host's settings. Attachment files go in a separate bucket, which [Store attachments in S3](/developers/host/store-attachments-in-s3) sets up.
 
@@ -15,7 +15,7 @@ This guide sets up the databases, the access tokens, and the host's settings. At
 ## How libSQL storage works
 
 - **Working copies.** For each athlete in use, the host builds a working copy of the database in `<data folder>/working/<athlete ID>/`. It reads every table from the server, then keeps the copy up to date. The host deletes a copy that is not used for `limits.working_copy_idle_seconds`, 900 seconds by default, and deletes every copy when `serve` starts.
-- **Writes.** The host runs each change on the working copy, with the same ATH library as the `ath` command. It then sends the changed rows to the server in one transaction: the server applies them all together, or none. The transaction first checks that nobody else changed the record or its access in the meantime.
+- **Writes.** The host runs each change on the working copy, with the same Athletic Standard library as the `ath` command. It then sends the changed rows to the server in one transaction: the server applies them all together, or none. The transaction first checks that nobody else changed the record or its access in the meantime.
 - **Retries.** If another copy of the host wrote first, the host refreshes its working copy and tries again. It tries at most three times in all.
 - **Several copies of the host.** They share the athletes' databases, the directory database, and the bucket. Each copy needs its own data folder, and enough disk for the working copies of the athletes it serves.
 - **Uploads stay with one copy.** An uploaded file waits up to one hour on the disk of the copy that received it. The pieces of a large write wait there up to 24 hours. Send each person's requests to the same copy, with the sticky sessions setting of your load balancer, which spreads requests over the copies.

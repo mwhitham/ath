@@ -1,10 +1,10 @@
 ---
 title: "How a record is organized"
-description: "How an ATH.FIT record is laid out: one SQLite file per athlete, typed records with IDs and revisions, four classes of record, sources, and links."
-keywords: ["ATH data model", "record structure", "athlete.ath.sqlite", "SQLite", "record envelope", "record types", "sources", "record links", "JSON package"]
+description: "How an Athletic Standard record is laid out: one SQLite file per athlete, typed records with IDs and revisions, four classes of record, sources, and links."
+keywords: ["Athletic Standard data model", "record structure", "athlete.ath.sqlite", "SQLite", "record envelope", "record types", "sources", "record links", "JSON package"]
 ---
 
-An ATH.FIT record holds one athlete's training and recovery data in one SQLite file, `athlete.ath.sqlite`. SQLite is a database that keeps all of its tables in a single file.
+An Athletic Standard record holds one athlete's training and recovery data in one SQLite file, `athlete.ath.sqlite`. SQLite is a database that keeps all of its tables in a single file.
 
 Inside it, every fact is a record: a JSON object with an ID that never changes, a revision number, and a [record type](/reference/help/glossary#r). A revision is one saved version of the record. The type sets the shape of the record's `data` object.
 
@@ -45,7 +45,7 @@ Each record has the same fields around its `data`. This is the demo's workout, s
 
 There are 29 record types. `record_type` says which one, and the type fixes the fields `data` may hold.
 
-ATH refuses a field the type does not list, so a value the format has no field for goes in the record's `extensions` instead. [Fields every record has](/reference/format/record-types/fields-every-record-has) lists the fields around `data`, and [Record types](/reference/format/record-types/index) lists each type's fields.
+The library refuses a field the type does not list, so a value the format has no field for goes in the record's `extensions` instead. [Fields every record has](/reference/format/record-types/fields-every-record-has) lists the fields around `data`, and [Record types](/reference/format/record-types/index) lists each type's fields.
 
 All times are in Coordinated Universal Time (UTC), written with milliseconds, such as `2026-08-10T17:25:00.000Z`. A record also keeps the time text its source sent, such as `2026-08-10T12:25:00-05:00`, in a separate field.
 

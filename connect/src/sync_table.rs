@@ -32,7 +32,7 @@ pub const SYNC_PAGE: &str = "docs/reference/providers/sync.mdx";
 pub fn page() -> String {
     let mut out = frontmatter(
         "Which providers sync",
-        "Which providers ATH.FIT reads automatically with your own credentials, what each one needs, and why the others do not sync.",
+        "Which providers Athletic Standard reads automatically with your own credentials, what each one needs, and why the others do not sync.",
         &[
             "sync".to_string(),
             "providers".to_string(),
@@ -53,7 +53,7 @@ pub fn page() -> String {
     out.push_str("\n\n");
     out.push_str(
         "A provider is a company whose device or app records your training, such as Garmin or WHOOP. \
-         ATH.FIT reads some providers automatically, and imports files from others. \
+         The `ath` command reads some providers automatically, and imports files from others. \
          `ath connect list` prints the same table as this page.\n\n",
     );
     out.push_str(

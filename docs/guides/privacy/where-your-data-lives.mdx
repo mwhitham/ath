@@ -1,21 +1,21 @@
 ---
 title: "Where your data lives"
-description: "Every place ATH keeps your training data: the record file and the files beside it, the computer's password store, and the copies you make."
+description: "Every place Athletic Standard keeps your training data: the record file and the files beside it, the computer's password store, and the copies you make."
 keywords: ["where is my data", "data storage", "local-first", "athlete.ath.sqlite", "privacy", "password store", "Keychain", "encryption"]
 ---
 
-Your ATH.FIT record is one file on your computer, `athlete.ath.sqlite`, in the folder where you created it. ATH has no account and no server of its own. Your data stays on your computer unless you run a command that sends it, or you send a file yourself.
+Your record is one file on your computer, `athlete.ath.sqlite`, in the folder where you created it. Athletic Standard has no account and no server of its own. Your data stays on your computer unless you run a command that sends it, or you send a file yourself.
 
-This page lists every place ATH keeps something: your training folder, a few places outside it, and the copies you choose to make. [What leaves your computer](/guides/privacy/what-leaves-your-computer) covers the commands that send data.
+This page lists every place Athletic Standard keeps something: your training folder, a few places outside it, and the copies you choose to make. [What leaves your computer](/guides/privacy/what-leaves-your-computer) covers the commands that send data.
 
 ## Your training folder
 
-ATH keeps your record and a few working files in the folder where you ran [`ath init`](/cli/init). Most of them appear only after you use a feature:
+The `ath` command keeps your record and a few working files in the folder where you ran [`ath init`](/cli/init). Most of them appear only after you use a feature:
 
 | File or folder | What it holds | When it appears |
 | --- | --- | --- |
 | `athlete.ath.sqlite` | Your record: every workout, reading, report, and result, with its history. | Always |
-| `athlete.ath.sqlite-wal` and `athlete.ath.sqlite-shm` | Working files that SQLite, the database program inside ATH, uses while the record is open. They belong with the record. | While ATH uses the record |
+| `athlete.ath.sqlite-wal` and `athlete.ath.sqlite-shm` | Working files that SQLite, the database program inside `ath`, uses while the record is open. They belong with the record. | While `ath` uses the record |
 | `attachments/` | Photos and PDF files attached to your reports. | When you attach a file |
 | `athlete.ath.sqlite.migration-backup.<time>.sqlite` | A full copy of your record from before an upgrade. | After [`ath migrate`](/cli/migrate) |
 | `athlete.ath.sqlite.repair-backup.<time>.sqlite` | A full copy of your record from before a repair. | After [`ath repair`](/cli/repair) |
@@ -34,9 +34,9 @@ A few things live elsewhere on your computer, because they belong to the compute
 
 - **Keys and sign-ins** go in the computer's password store: Keychain on a Mac, Credential Manager on Windows, and the Secret Service on Linux. This covers keys for AI model gateways, sign-ins to providers such as Polar, your Garmin key, and your host sign-in. The operating system encrypts them.
 - **Scheduled pulls** are entries in the computer's own scheduler. On a Mac that is a file in `~/Library/LaunchAgents`, on Linux a timer in `~/.config/systemd/user`, and on Windows a Task Scheduler task. Each entry holds the provider name and the path to your record, not your data.
-- **A lock file** sits in the system's temporary folder while ATH refreshes a provider sign-in, so two pulls never refresh it at once. It holds no data.
+- **A lock file** sits in the system's temporary folder while `ath` refreshes a provider sign-in, so two pulls never refresh it at once. It holds no data.
 
-If a computer has no password store, ATH refuses to save a key rather than write it to a file.
+If a computer has no password store, `ath` refuses to save a key rather than write it to a file.
 
 ## Copies you make
 
@@ -49,11 +49,11 @@ Your data is also wherever you put a copy:
 
 ## Keep your record private
 
-ATH does not encrypt your record, so anyone who can open the file can read your health data.
+Athletic Standard does not encrypt your record, so anyone who can open the file can read your health data.
 
 Turn on disk encryption, which locks your disk to your password: FileVault on a Mac, or BitLocker on Windows. Then a lost or stolen computer does not expose your record.
 
-On a Mac or Linux, ATH makes its files readable only by you. If other accounts on the computer can open your record or its folder, ATH warns you each time it opens the record:
+On a Mac or Linux, `ath` makes its files readable only by you. If other accounts on the computer can open your record or its folder, it warns you each time it opens the record:
 
 ```text
 ath: warning: Sensitive athlete data path is readable by other local users: /Users/you/my-training/athlete.ath.sqlite
@@ -72,4 +72,4 @@ chmod 600 ~/my-training/athlete.ath.sqlite*
 - [What leaves your computer](/guides/privacy/what-leaves-your-computer)
 - [Back up your record](/guides/back-up/back-up-your-record)
 - [Move to a new computer](/guides/back-up/move-to-a-new-computer)
-- [ATH.FIT is not medical advice](/guides/privacy/not-medical-advice)
+- [Athletic Standard is not medical advice](/guides/privacy/not-medical-advice)

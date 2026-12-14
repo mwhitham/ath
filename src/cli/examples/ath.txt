@@ -11,5 +11,5 @@ A prediction needs an AI model. Inside an AI agent, such as Claude Code, the
 agent's own model makes it. In a plain terminal, `ath predict` calls a model
 with a key from your own Vercel or OpenRouter account.
 
-ATH itself needs no account. It is not an app, not a coach, and not medical
-advice.
+Athletic Standard itself needs no account. It is not an app, not a coach, and
+not medical advice.

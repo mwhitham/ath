@@ -1,10 +1,10 @@
 ---
 title: "Open or create a record"
 description: "Create a new athlete.ath.sqlite file from Node.js, or open one that exists, and close it safely when your program is done."
-keywords: ["createDatabase", "openDatabase", "releaseLocalDatabase", "athlete.ath.sqlite", "open SQLite file", "ATH record file"]
+keywords: ["createDatabase", "openDatabase", "releaseLocalDatabase", "athlete.ath.sqlite", "open SQLite file", "Athletic Standard record file"]
 ---
 
-This page shows a Node.js script that creates an ATH.FIT record the first time it runs and opens the same record every time after. The record is one SQLite file, `athlete.ath.sqlite`, that holds one athlete's training and recovery data.
+This page shows a Node.js script that creates an Athletic Standard record the first time it runs and opens the same record every time after. The record is one SQLite file, `athlete.ath.sqlite`, that holds one athlete's training and recovery data.
 
 It takes about 5 minutes. Creating a record writes a new file. Opening a record changes none of the data in it.
 
@@ -52,7 +52,7 @@ A few words used on this page:
 
     `createDatabase` makes the file, and any missing folders, readable only by your user account. It refuses to replace a file that already exists, so you cannot overwrite a record by mistake.
 
-    `openDatabase` checks the file before it returns: that it is an ATH record, and that its schema step matches this package.
+    `openDatabase` checks the file before it returns: that it is an Athletic Standard record, and that its schema step matches this package.
   </Step>
   <Step title="Run it twice">
     ```bash
@@ -93,7 +93,7 @@ console.log(await readDatabaseMetadata(database));
 await releaseLocalDatabase(database);
 ```
 
-Run `node inspect.mjs`. It prints the record's metadata, including `ATH1`, the marker every ATH record holds:
+Run `node inspect.mjs`. It prints the record's metadata, including `ATH1`, the marker every Athletic Standard record holds:
 
 ```text
 {
@@ -119,7 +119,7 @@ Warnings go to `console.warn`, unless you pass your own function as `onSecurityW
 
 **`No such file or directory (os error 2)`.** The error `code` is `ATH_IO`. `openDatabase` found no file at the path. A relative path, such as `my-training/athlete.ath.sqlite`, starts from the folder you run `node` in.
 
-**`File is not an Athletic Standard database: metadata table is missing`.** The file is a SQLite file, or another kind of file, but not an ATH record.
+**`File is not an Athletic Standard database: metadata table is missing`.** The file is a SQLite file, or another kind of file, but not an Athletic Standard record.
 
 **`Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.`** The record was made by an older version. The error is a `MigrationRequiredError`. Run [`ath migrate`](/cli/migrate), or see [Handle errors](/developers/javascript/handle-errors).
 

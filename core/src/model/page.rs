@@ -165,7 +165,7 @@ fn index_page() -> String {
     let count = RecordType::ALL.len();
     let mut out = frontmatter(
         "Record types",
-        "Every record type in an ATH.FIT record, grouped by class: measured data, athlete reports, authored work, and reference records.",
+        "Every Athletic Standard record type, grouped by class: measured data, athlete reports, authored work, and reference records.",
         &[
             "record types".to_string(),
             "record format".to_string(),
@@ -180,19 +180,19 @@ fn index_page() -> String {
     out.push_str("\n\n");
     let _ = writeln!(
         out,
-        "ATH.FIT stores your training data as records, and each record has one of {count} record types. \
+        "Athletic Standard stores your training data as records, and each record has one of {count} record types. \
          The type says what the record holds and which fields its `data` has. \
          Each record type has its own page that lists every field."
     );
     out.push_str(
         "\nThese pages are built from the code that checks each record. \
          The published JSON Schema, a file that other programs use to check records, comes from the same code. \
-         So the fields, types, and rules on these pages are the ones ATH checks.\n",
+         So the fields, types, and rules on these pages are the ones that code checks.\n",
     );
 
     out.push_str("\n## Measured data and athlete reports\n\n");
     out.push_str(
-        "ATH keeps two kinds of fact apart, a rule called the two-tier wall. \
+        "Athletic Standard keeps two kinds of fact apart, a rule called the two-tier wall. \
          A measured record comes from a device or a provider's service, and it must name its source. \
          An athlete report is what the athlete said, and it can never name a source.\n\n",
     );
@@ -231,7 +231,7 @@ fn index_page() -> String {
 fn fields_page(shared: &[SchemaRef]) -> String {
     let mut out = frontmatter(
         "Fields every record has",
-        "The fields around the data of every ATH.FIT record and revision, the value types the field tables use, and how to read those tables.",
+        "The fields around the data of every Athletic Standard record and revision, the value types the field tables use, and how to read those tables.",
         &[
             "record fields".to_string(),
             "revision fields".to_string(),
@@ -246,7 +246,7 @@ fn fields_page(shared: &[SchemaRef]) -> String {
     out.push_str("\n\n");
     let _ = writeln!(
         out,
-        "Every ATH.FIT record has the same fields around its `data`, such as its ID and its revision number. \
+        "Every Athletic Standard record has the same fields around its `data`, such as its ID and its revision number. \
          Each [record type's page]({SITE_FOLDER}) lists the fields of its `data`. \
          This page lists the fields around it, the fields of each earlier version, and the value types that every field table uses."
     );
@@ -257,7 +257,7 @@ fn fields_page(shared: &[SchemaRef]) -> String {
 
     out.push_str("\n## Fields of every revision\n\n");
     out.push_str(
-        "ATH keeps each earlier version of a record as a revision. \
+        "Athletic Standard keeps each earlier version of a record as a revision. \
          A correction adds a revision, and the earlier ones stay.\n\n",
     );
     out.push_str(&field_table(revision_variant(RecordType::AthleteProfile).fields(), shared, None, true));
@@ -286,7 +286,7 @@ fn fields_page(shared: &[SchemaRef]) -> String {
     );
     out.push_str(
         "\"Required\" means the field must be there whenever the object around it is there. \
-         ATH refuses a field that its table does not list. \
+         The record check refuses a field that its table does not list. \
          Extra values go in `extensions` instead.\n\n",
     );
     let _ = writeln!(
@@ -302,7 +302,7 @@ fn fields_page(shared: &[SchemaRef]) -> String {
 fn shared_objects_page(shared: &[SchemaRef]) -> String {
     let mut out = frontmatter(
         "Shared objects",
-        "The objects that appear in more than one ATH.FIT record type, such as the authorship of authored work, with every field of each.",
+        "The objects that appear in more than one Athletic Standard record type, such as the authorship of authored work, with every field of each.",
         &[
             "shared objects".to_string(),
             "authorship".to_string(),
@@ -316,7 +316,7 @@ fn shared_objects_page(shared: &[SchemaRef]) -> String {
     out.push_str("\n\n");
     let _ = writeln!(
         out,
-        "Some objects appear in more than one place in an ATH.FIT record, such as the authorship of authored work. \
+        "Some objects appear in more than one place in an Athletic Standard record, such as the authorship of authored work. \
          Each one is listed once here, and every field that holds one links to it. \
          [Fields every record has]({}) explains how to read the tables.",
         site_link(FIELDS_NAME, Some("How to read the field tables"))

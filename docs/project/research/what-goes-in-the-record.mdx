@@ -1,10 +1,10 @@
 ---
 title: "What goes in the record"
-description: "The ordered questions this project asks before it adds a new kind of data to the ATH record format, with the decision behind each rule."
+description: "The ordered questions this project asks before it adds a new kind of data to the Athletic Standard record format, with the decision behind each rule."
 keywords: ["record format design", "new field", "new record type", "extension", "format proposal", "data model", "two-tier wall", "naming rules"]
 ---
 
-Ask these questions, in this order, when someone wants ATH.FIT to hold a new kind of data. The answers say whether the data belongs in the record format, in an extension, or in a skill.
+Ask these questions, in this order, when someone wants Athletic Standard to hold a new kind of data. The answers say whether the data belongs in the record format, in an extension, or in a skill.
 
 In short, the record holds facts that athletes in many sports need to read the same way. Methods, coaching judgment, and one sport's details go in skills and extensions.
 
@@ -12,7 +12,7 @@ Each rule names the decision it comes from, such as D291, which adopted every ru
 
 Four words come up on every line below:
 
-- A **record** is one entry in an athlete's ATH record, such as one workout or one night of sleep. Its **record type** says what kind of entry it is, such as `workout_session`.
+- A **record** is one entry in an athlete's record, such as one workout or one night of sleep. Its **record type** says what kind of entry it is, such as `workout_session`.
 - A **field** is one named value inside a record, such as `start_at`.
 - An **extension** is a set of extra values on a record, under a name that the writer owns, such as `org.example/threshold`.
 - A **skill** is a file that an AI agent reads. A calculation skill holds a method that `ath` runs. A coaching skill holds training advice.

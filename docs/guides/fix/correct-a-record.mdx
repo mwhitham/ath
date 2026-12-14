@@ -1,22 +1,22 @@
 ---
 title: "Correct a record"
-description: "Use ath correct to fix a wrong value, such as a mistyped benchmark score. ATH keeps the old value as an earlier revision."
+description: "Use ath correct to fix a wrong value, such as a mistyped benchmark score. Your record keeps the old value as an earlier revision."
 keywords: ["ath correct", "fix a mistake", "edit a record", "change a score", "revision", "typo", "update a record"]
 ---
 
-The `ath correct` command replaces the data in one record of your ATH.FIT record, such as a benchmark score you typed wrong. The record keeps its ID. The old value stays in the record's history as an earlier [revision](/reference/help/glossary#r), so nothing is lost.
+The `ath correct` command replaces the data in one record, such as a benchmark score you typed wrong. The record keeps its ID. The old value stays in the record's history as an earlier [revision](/reference/help/glossary#r), so nothing is lost.
 
-ATH shows you the record before and after the change, and writes nothing until you confirm. This page fixes a Fran time logged as 4:25 that should have been 4:52.
+The command shows you the record before and after the change, and writes nothing until you confirm. This page fixes a Fran time logged as 4:25 that should have been 4:52.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 - You know the ID of the record to fix. See [Find a record](/guides/look/find-a-record).
 
 The commands on this page are for a Mac or Linux. On Windows, or to skip editing the data yourself, ask your agent instead. For example: "Correct my Fran on 8 December 2026 to 4:52, and show me the preview first."
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. Your IDs will be different.
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. Your IDs will be different.
 
 ## Steps
 
@@ -72,7 +72,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
       "input_score_text": "4:52",
     ```
 
-    Keep every other line as it was. ATH replaces the whole data, so it removes any line you leave out.
+    Keep every other line as it was. `ath correct` replaces the whole data, so it removes any line you leave out.
   </Step>
   <Step title="Preview the correction">
     Run `ath correct` with the record's ID, the current revision, and the file. Add `--dry-run` to see the change without writing it:
@@ -81,7 +81,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     ath correct 01a2711b-1551-7487-ae84-0e301c9de01b --revision 1 --data "$(cat fran-fix.json)" --dry-run
     ```
 
-    ATH prints the record's data `before` and `after`. The parts that changed read:
+    The command prints the record's data `before` and `after`. The parts that changed read:
 
     ```text
       "before": {
@@ -105,7 +105,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     This is a shortened copy. The last line is `nothing written (--dry-run)`.
   </Step>
   <Step title="Write the correction">
-    Run the same command without `--dry-run`. In a terminal, ATH asks `Write this correction?`. Type `y`.
+    Run the same command without `--dry-run`. In a terminal, `ath` asks `Write this correction?`. Type `y`.
 
     From a script or an agent, add `--yes` instead:
 

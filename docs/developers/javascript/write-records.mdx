@@ -1,10 +1,10 @@
 ---
 title: "Write records"
-description: "Save a device reading with its source, save what an athlete reports, and correct a record from Node.js, with ATH checking every record."
+description: "Save a device reading with its source, save what an athlete reports, and correct a record from Node.js, with the library checking every record."
 keywords: ["writeRecords", "writeRecord", "correctRecord", "deleteRecord", "add records", "save measurement", "athlete report", "two-tier wall"]
 ---
 
-This page shows a Node.js script that writes three kinds of change to an ATH.FIT record. It saves a resting heart rate reading with the source that measured it, saves a soreness report from the athlete, and then corrects that report.
+This page shows a Node.js script that writes three kinds of change to an Athletic Standard record. It saves a resting heart rate reading with the source that measured it, saves a soreness report from the athlete, and then corrects that report.
 
 It takes about 10 minutes. The script changes the record, so run it on a record made for practice.
 
@@ -12,7 +12,7 @@ It takes about 10 minutes. The script changes the record, so run it on a record 
 
 - A record at `my-training/athlete.ath.sqlite`. [Open or create a record](/developers/javascript/open-or-create-a-record) makes one.
 
-ATH keeps two kinds of data apart. This rule is called the two-tier wall:
+Athletic Standard keeps two kinds of data apart. This rule is called the two-tier wall:
 
 - A **measured record**, such as a heart rate reading, must name its **source**, the device or app that measured it, in `data.source_id`.
 - An **athlete report**, such as how sore the athlete feels, cannot name a source.
@@ -190,5 +190,5 @@ Each of these messages comes from a real run against a practice record.
 - [Write and change records](/developers/api/javascript/database/write-records) in the API reference lists every option, including `expected_current_revisions`.
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
 </Note>

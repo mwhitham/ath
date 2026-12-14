@@ -8,11 +8,12 @@ The 3.2.0 changes are in [the 3.2.0 list](../../v3.2.0/appendix/cli-changes.md).
 
 Every command's, argument's, and option's description in `src/cli/spec.rs`, and
 every examples file in `src/cli/examples/`, is rewritten for a reader who has never
-used ATH.FIT, under the writing rules of D364. `ath pull` was rewritten first and
-set the style. Only words change. Every command, argument, option flag, default,
+used Athletic Standard, under the writing rules of D364. `ath pull` was rewritten
+first and set the style. Only words change. Every command, argument, option flag, default,
 required option, and behavior stays as it was.
 
-- The root description names the project ATH.FIT, under the naming rule of D364.
+- The root description names the project Athletic Standard, under the naming rule of
+  D364.
 - The built-in `-h, --help` option says "show this help", and the implicit
   `help [command]` says "show the help for a command". Both said "display help for
   command".

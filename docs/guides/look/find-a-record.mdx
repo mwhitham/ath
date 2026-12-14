@@ -4,17 +4,17 @@ description: "Find a record's ID with ath records list, read it and its history 
 keywords: ["ath records", "ath records list", "ath records show", "ath lookup", "record ID", "revision history", "find a workout", "reference"]
 ---
 
-Every record in your ATH.FIT record has an ID that never changes. You need that ID to read one record in full, or to correct, hide, or erase it. This page shows how to find the ID, read the record and its history, and check a reference that someone else wrote.
+Every record in your record file has an ID that never changes. You need that ID to read one record in full, or to correct, hide, or erase it. This page shows how to find the ID, read the record and its history, and check a reference that someone else wrote.
 
 All three commands only read your record. They change nothing.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
 - You have a terminal open in that folder. See [Use the terminal](/guides/basics/use-the-terminal).
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. Your IDs will be different.
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. Your IDs will be different.
 
 ## Steps
 
@@ -97,7 +97,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
 
     This record is one heart rate variability reading from a WHOOP band: 64 milliseconds (ms), measured as RMSSD. Heart rate variability is the small change in the time between heartbeats, and RMSSD is one common way to measure it. The history shows two revisions.
 
-    Both came from a WHOOP import. A later import brought a new value, so ATH kept the first one as revision 1.
+    Both came from a WHOOP import. A later import brought a new value, so your record kept the first one as revision 1.
   </Step>
   <Step title="Read an earlier revision">
     Add `--revision` and the number to see what the record held then:
@@ -163,7 +163,7 @@ changed since: revision 1 is kept, and revision 2 is current since 2026-08-10T12
 
 The note used the first value, 62 ms. The record now says 64 ms. Read both before you trust the note.
 
-You can also pass a record ID from this record, with `@` and a revision if you want one. ATH prints the full reference for you:
+You can also pass a record ID from this record, with `@` and a revision if you want one. `ath lookup` prints the full reference for you:
 
 ```bash
 ath lookup 01890f3e-e7d3-7cc0-88c8-00000000000b
@@ -189,7 +189,7 @@ The second line always starts with one of these answers:
 
 **`ath: record not found: …`.** No record with that ID is in this file now. Check that you copied the whole ID.
 
-If the record was erased, look it up with the full reference that starts with `athleticstandard:`. ATH then answers `erased`.
+If the record was erased, look it up with the full reference that starts with `athleticstandard:`. `ath lookup` then answers `erased`.
 
 **A record you hid is missing from the list.** `ath records list` leaves out records hidden with `ath delete`. Add `--include-deleted` to see them, marked `[deleted]`.
 

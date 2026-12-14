@@ -8,14 +8,14 @@ The guide [Create your record](/guides/basics/create-your-record) walks through 
 
 ## What can go wrong
 
-**``ath: …/athlete.ath.sqlite already exists, and overwriting it would lose whatever is in it. Read it with `ath stats`, or start a second file with `--file <name>.ath.sqlite`.``** This folder already has a record, and ATH.FIT will not replace it. Look at it with [`ath stats`](/cli/stats). To keep a second record here, give it its own name, such as `ath init --file second.ath.sqlite`.
+**``ath: …/athlete.ath.sqlite already exists, and overwriting it would lose whatever is in it. Read it with `ath stats`, or start a second file with `--file <name>.ath.sqlite`.``** This folder already has a record, and `ath init` will not replace it. Look at it with [`ath stats`](/cli/stats). To keep a second record here, give it its own name, such as `ath init --file second.ath.sqlite`.
 
 **`ath: the live database name must end in .ath.sqlite: …`.** The name after `--file` must end in `.ath.sqlite`, such as `second.ath.sqlite`.
 
-**`ath: could not create a valid v1 database: data.default_time_zone: IANA timezone. Nothing was kept.`** ATH does not know that time zone. Use a name in the form Region/City, such as `Europe/London` or `America/Chicago`.
+**`ath: could not create a valid v1 database: data.default_time_zone: IANA timezone. Nothing was kept.`** `ath` does not know that time zone. Use a name in the form Region/City, such as `Europe/London` or `America/Chicago`.
 
 **`ath: could not create a valid v1 database: data.birth_year: …`.** The birth year is not a year from 1900 on. The end of the message gives the reason, such as `expected number, received NaN`. Type the year in four digits, such as `1994`.
 
 **`ath: there is no terminal to ask on, so nothing was created. Pass --yes to skip the questions.`** An AI agent or a script ran `ath init`, and it cannot answer questions. Give the answers as options, with `--yes`: `ath init --yes --birth-year 1994 --timezone Europe/London`.
 
-**The profile leaves out your sex or your units.** ATH keeps a sex only when it is exactly `male` or `female`, and imperial units only for exactly `imperial`. It leaves out any other value, such as `Female`, without a message. Fix the profile with [`ath correct`](/cli/correct).
+**The profile leaves out your sex or your units.** `ath init` keeps a sex only when it is exactly `male` or `female`, and imperial units only for exactly `imperial`. It leaves out any other value, such as `Female`, without a message. Fix the profile with [`ath correct`](/cli/correct).

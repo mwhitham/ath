@@ -4,18 +4,18 @@ description: "Use ath apply to run one calculation skill, such as HRV change or 
 keywords: ["ath apply", "calculation skill", "HRV change", "heart rate zones", "best efforts", "critical power", "save a calculation", "calculation_result"]
 ---
 
-The `ath apply` command runs one calculation skill on one record in your ATH.FIT record. A [calculation skill](/reference/help/glossary#c) is a file that tells ATH how to work out one result, the same way every time. For example, `hrv-change` compares one morning's heart rate variability (HRV) with your own recent normal.
+The `ath apply` command runs one calculation skill on one of your records. A [calculation skill](/reference/help/glossary#c) is a file that tells `ath` how to work out one result, the same way every time. For example, `hrv-change` compares one morning's heart rate variability (HRV) with your own recent normal.
 
-ATH prints the result, the fields it read, and the records it compared. It writes nothing unless you ask it to save the result.
+The command prints the result, the fields it read, and the records it compared. It writes nothing unless you ask it to save the result.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - Your record holds data from a device. See [Ways to add your data](/guides/add-data/ways-to-add-data).
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 - You know which skill you want. [Calculation skills](/reference/skills) lists all of them, with what each one needs.
 
-The examples use a copy of the demo record, an invented athlete that comes with the ATH source code. The copy also holds 14 days of invented readings from a WHOOP band and an Oura ring. Your IDs and numbers will be different.
+The examples use a copy of the demo record, an invented athlete that comes with the Athletic Standard source code. The copy also holds 14 days of invented readings from a WHOOP band and an Oura ring. Your IDs and numbers will be different.
 
 ## Steps
 
@@ -72,7 +72,7 @@ The examples use a copy of the demo record, an invented athlete that comes with 
     The [HRV change](/reference/skills/hrv-change) page explains each field and how to describe it. Every skill has a page like it.
   </Step>
   <Step title="Save the result, if you want to keep it">
-    A result you do not save is worked out fresh each time. To keep this one in your record, add `--save`. ATH first shows what it would save:
+    A result you do not save is worked out fresh each time. To keep this one in your record, add `--save`. The command first shows what it would save:
 
     ```bash
     ath apply hrv-change --record 01a27119-11a3-74e0-938d-0f1ff62b14b2 --save
@@ -121,7 +121,7 @@ Here, `sport=cycling` chooses rides, and `machine=none` chooses rides done witho
 
 ## Use your own copy of a skill
 
-ATH has a built-in copy of every calculation skill. If your training folder has its own copy, ATH runs that copy instead. It looks in `.agents/skills/`, in a folder named after the skill, for a file called `SKILL.md`.
+The `ath` command has a built-in copy of every calculation skill. If your training folder has its own copy, `ath` runs that copy instead. It looks in `.agents/skills/`, in a folder named after the skill, for a file called `SKILL.md`.
 
 Some skills have settings you can change in that file. `hrv-change`, for example, lets you change how many days count as your normal. [Add the skills to your agent](/guides/ai/add-the-skills) shows how to put the skill files in your folder.
 
@@ -148,5 +148,5 @@ Add more data, or pick a different record. Each skill page lists what it needs.
 - [Questions to ask your agent](/guides/ai/questions-to-ask)
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

@@ -4,7 +4,7 @@ description: "Recognize each kind of error the athleticstandard package throws i
 keywords: ["error handling", "ZodError", "MigrationRequiredError", "PackageRepresentationError", "ATH_STALE", "error codes", "athleticstandard errors"]
 ---
 
-This page shows how to tell apart the errors that `athleticstandard`, the JavaScript package for ATH.FIT, throws. Every function that fails rejects with one of a few kinds of error, and each kind has a different fix. A Node.js script on this page turns each one into a next step.
+This page shows how to tell apart the errors that `athleticstandard`, the JavaScript package for Athletic Standard, throws. Every function that fails rejects with one of a few kinds of error, and each kind has a different fix. A Node.js script on this page turns each one into a next step.
 
 It takes about 10 minutes. The script corrects one record in your copy of the demo record, so use a copy.
 
@@ -20,7 +20,7 @@ It takes about 10 minutes. The script corrects one record in your copy of the de
 | Upgrade needed | `error instanceof MigrationRequiredError` | The record was made by an older version. `error.preview` holds the upgrade plan. | Upgrade the record, as shown below. |
 | Package not readable | `error instanceof PackageRepresentationError` | A package holds fields or records this version cannot import. `error.unknown_fields` and `error.unrepresentable_records` list them. | Import with the version that wrote the package, or a newer one. Nothing was imported. |
 | Changed meanwhile | `error.code === "ATH_STALE"` | The record, a package, or an export changed after you read or previewed it. | Read or preview again, then retry. |
-| Refused | `error.code === "ATH_REFUSED"` | ATH will not do this, such as replace a record file or open a file in an unsafe folder. | Read the message. Retrying the same call fails the same way. |
+| Refused | `error.code === "ATH_REFUSED"` | The library will not do this, such as replace a record file or open a file in an unsafe folder. | Read the message. Retrying the same call fails the same way. |
 | Not found | `error.code === "ATH_NOT_FOUND"` | A path does not exist, such as a provider export. | Check the path. |
 | File system | `error.code === "ATH_IO"` | The operating system could not read or write a file, such as a record file that is not there. | Check the path and its permissions. |
 | Database | `error.code === "ATH_DATABASE"` | SQLite refused the change, such as a `source_id` that names no record. | Check the IDs the record points to. |
@@ -126,7 +126,7 @@ Treat any code or error you do not know as a failure, and show its message.
 
 ## Upgrade an older record
 
-A record made by an older version of ATH throws `MigrationRequiredError` when you open it. The upgrade changes the file, so ask the person before you run it.
+A record made by an older version of Athletic Standard throws `MigrationRequiredError` when you open it. The upgrade changes the file, so ask the person before you run it.
 
 `executeConfirmedDatabaseMigration` makes a checked backup first, then applies every step in one change. Save this as `upgrade.mjs`:
 
@@ -157,7 +157,7 @@ try {
 await releaseLocalDatabase(database);
 ```
 
-The [ATH source code](https://github.com/mwhitham/ath) keeps a version 2.1.0 record in the folder `tests/fixtures/version-2-1-0`. With a copy of it in a folder called `old`, `node upgrade.mjs` prints this:
+The [Athletic Standard source code](https://github.com/mwhitham/ath) keeps a version 2.1.0 record in the folder `tests/fixtures/version-2-1-0`. With a copy of it in a folder called `old`, `node upgrade.mjs` prints this:
 
 ```text
 Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.

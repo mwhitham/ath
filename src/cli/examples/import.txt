@@ -27,11 +27,11 @@ records show as matching. A row the provider has changed since is saved as a
 new revision, a new version of its record.
 
 A mapping file says which field in another app's JSON file is which field in
-ATH. --mapping looks for one by name in .agents/mappings, then among the
-ones ATH ships in mappings/. It also takes a path.
+your record. --mapping looks for one by name in .agents/mappings, then among
+the ones that come with ath, in mappings/. It also takes a path.
 
-A mapped field gets its ATH name. Every other field keeps the name it arrived
-with. The import lists each object it left out, and why.
+A mapped field gets its Athletic Standard name. Every other field keeps the
+name it arrived with. The import lists each object it left out, and why.
 
 A package is the folder `ath export` writes: your whole record as JSON
 files. An empty record, made with `ath init --empty`, takes the package's
@@ -42,8 +42,8 @@ An import never deletes a record only because the package leaves it out. A
 package with a different database ID is refused, because it may belong to
 another athlete.
 
-The preview lists any field or record this version of ATH cannot hold. They
-stop the write, and no option drops them.
+The preview lists any field or record this version of Athletic Standard
+cannot hold. They stop the write, and no option drops them.
 
-ATH imports packages from version 2.0.0 or later. Files from earlier
-versions, such as 0.x JSON files, are refused.
+This command imports packages from version 2.0.0 or later. Files from
+earlier versions, such as 0.x JSON files, are refused.

@@ -1,12 +1,12 @@
 ---
 title: "Data categories and permissions"
-description: "How ATH.FIT decides what a coach, an app, or a service sees: 43 data categories, three detail levels, and one access filter used everywhere."
+description: "How Athletic Standard decides what a coach, an app, or a service sees: 43 data categories, three detail levels, and one access filter used everywhere."
 keywords: ["data categories", "permissions", "access control", "sharing", "privacy", "coach access", "app access", "service grant", "main app", "access filter", "detail levels"]
 ---
 
-Every part of an ATH.FIT record belongs to one of 43 [data categories](/reference/help/glossary#d), or groups of data, such as `completed_workouts` or `daily_sleep`. A coach, an app, or a service sees a part only when the athlete's permission includes its category, at a high enough detail level.
+Every part of an Athletic Standard record belongs to one of 43 [data categories](/reference/help/glossary#d), or groups of data, such as `completed_workouts` or `daily_sleep`. A coach, an app, or a service sees a part only when the athlete's permission includes its category, at a high enough detail level.
 
-One filter makes that decision everywhere ATH shares data. It lives in the core, the Rust code that every ATH program and library shares. So a [host](/reference/help/glossary#h), a server that keeps records for sharing, and a shared copy file always agree on what a recipient sees.
+One filter makes that decision everywhere Athletic Standard shares data. It lives in the core, the Rust code that every Athletic Standard program and library shares. So a [host](/reference/help/glossary#h), a server that keeps records for sharing, and a shared copy file always agree on what a recipient sees.
 
 The athlete, as owner, always sees the whole record.
 

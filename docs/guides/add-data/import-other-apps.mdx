@@ -1,24 +1,24 @@
 ---
 title: "Import data from other apps with a mapping file"
 sidebarTitle: "Import other apps"
-description: "Import a JSON file from Open Wearables, Junction, or another app into your ATH record, using a mapping file that says where each field goes."
+description: "Import a JSON file from Open Wearables, Junction, or another app into your record, using a mapping file that says where each field goes."
 keywords: ["mapping file", "ath import --mapping", "Open Wearables", "Junction", "JSON import", "other apps", "custom import"]
 ---
 
-This guide imports a JSON file from another app into your ATH.FIT record. JSON is a text format that programs use to pass data to each other.
+This guide imports a JSON file from another app into your record. JSON is a text format that programs use to pass data to each other.
 
-ATH reads the file through a mapping file. A mapping file is a short text file that says where each field in the other app's file goes in your record. A field is one named value, such as the start time of a sleep.
+The `ath` command reads the file through a mapping file. A mapping file is a short text file that says where each field in the other app's file goes in your record. A field is one named value, such as the start time of a sleep.
 
-ATH comes with two mapping files:
+Athletic Standard comes with two mapping files:
 
 - **`open-wearables`**, for Open Wearables, a free, open-source server you run yourself. It collects data from many wearables, the watches, rings, and straps that measure your body.
 - **`junction`**, for Junction, a service that collects data from many wearables for apps. Its mapping file reads sleep only.
 
-ATH does not connect to either one. You save the data as a JSON file, then import it. As with every import, ATH shows a preview first, and nothing changes until you confirm.
+The `ath` command does not connect to either one. You save the data as a JSON file, then import it. As with every import, `ath` shows a preview first, and nothing changes until you confirm.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
 - You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
 - You have a JSON file from Open Wearables or Junction. Whoever runs the server or app can save one for you, or your AI agent can.
@@ -49,7 +49,7 @@ ATH does not connect to either one. You save the data as a JSON file, then impor
     ath import ~/Downloads/open-wearables.json --mapping open-wearables
     ```
 
-    ATH reads the file and prints a preview. With the invented file, it prints:
+    The command reads the file and prints a preview. With the invented file, it prints:
 
     ```text
     open-wearables import
@@ -68,11 +68,11 @@ ATH does not connect to either one. You save the data as a JSON file, then impor
 
     Here is what each line means:
 
-    - **understood** lists the fields the mapping file sent to ATH's own named fields.
-    - **kept under original names** lists fields the mapping file does not name. ATH still keeps them, under the name the file used.
-    - **left out** names each item ATH did not store, and why. Here, ATH left out:
+    - **understood** lists the fields the mapping file sent to the record's own named fields.
+    - **kept under original names** lists fields the mapping file does not name. The import still keeps them, under the name the file used.
+    - **left out** names each item the import did not store, and why. Here, it left out:
       - one workout that someone typed in by hand, because it is not a device measurement;
-      - readings that were averages, or that ATH could not confirm were single readings;
+      - readings that were averages, or that the import could not confirm were single readings;
       - kinds of data that have no line in the mapping file;
       - one reading with the wrong unit.
     - **outcome** counts the records that are new, changed, or already in your record.
@@ -86,7 +86,7 @@ ATH does not connect to either one. You save the data as a JSON file, then impor
     ath import ~/Downloads/open-wearables.json --mapping open-wearables --yes
     ```
 
-    ATH prints the preview again. The last two lines say what it wrote:
+    The command prints the preview again. The last two lines say what it wrote:
 
     ```text
     outcome: 22 new, 0 changed, 0 unchanged
@@ -111,13 +111,13 @@ Save your file in the folder `.agents/mappings` inside your training folder, suc
 
 [`ath init`](/cli/init) copies the two shipped mapping files into `.agents/mappings` when it installs the agent skills, the instructions your AI agent reads. You can start from one of those mapping files.
 
-ATH checks every mapping file before it reads anything. For example, it stops when a line sends a field named only `hrv` to RMSSD, one of two common ways to measure heart rate variability:
+The `ath` command checks every mapping file before it reads anything. For example, it stops when a line sends a field named only `hrv` to RMSSD, one of two common ways to measure heart rate variability:
 
 ```text
 ath: refusing to map hrv onto hrv_rmssd; the field does not name the statistic
 ```
 
-The other way is SDNN. The two give different numbers, so ATH never mixes them. [Mapping files](/reference/format/mapping-files) lists every rule.
+The other way is SDNN. The two give different numbers, so `ath` never mixes them. [Mapping files](/reference/format/mapping-files) lists every rule.
 
 ## Check that it worked
 
@@ -132,11 +132,11 @@ sources: 5
   01a27125-162d-730a-8c50-3a858c26586f: oura via open_wearables (export_file) — 10 records, 2026-08-09 → 2026-08-09
 ```
 
-This is a shortened copy, and your IDs will be different. One file held data from an Oura ring, a Garmin watch, and two Apple devices. ATH keeps each device apart, so a reading always says which device measured it.
+This is a shortened copy, and your IDs will be different. One file held data from an Oura ring, a Garmin watch, and two Apple devices. Your record keeps each device apart, so a reading always says which device measured it.
 
 ## What can go wrong
 
-**A long merge preview that ends `nothing written; every unknown field and unrepresentable record must be resolved`.** You left out `--mapping`. Without it, ATH reads a JSON file as a package, the complete copy of a record that `ath export` writes. Run the command again with `--mapping` and the mapping file's name.
+**A long merge preview that ends `nothing written; every unknown field and unrepresentable record must be resolved`.** You left out `--mapping`. Without it, `ath` reads a JSON file as a package, the complete copy of a record that `ath export` writes. Run the command again with `--mapping` and the mapping file's name.
 
 **`ath: no mapping file named openwearables`.** The name is wrong. The shipped names are `open-wearables` and `junction`.
 
@@ -153,5 +153,5 @@ This is a shortened copy, and your IDs will be different. One file held data fro
 - [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit), if your app exports workout files.
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

@@ -1,10 +1,10 @@
 ---
 title: "Revisions and IDs"
-description: "How ATH.FIT names records with UUIDv7 IDs, keeps every change as a revision, counts database revisions, and refuses an edit made from an old copy."
+description: "How Athletic Standard names records with UUIDv7 IDs, keeps every change as a revision, counts database revisions, and refuses an edit made from an old copy."
 keywords: ["record ID", "UUIDv7", "revisions", "record history", "database revision", "expected_revision", "ATH_STALE", "optimistic concurrency", "evidence", "record reference"]
 ---
 
-Every ATH.FIT record has an ID that never changes, and a revision number that goes up by one with each change. ATH keeps every earlier revision, so a plan or a prediction can point at the exact version of a record it used. The whole database has its own revision counter too, which goes up once with each saved change.
+Every Athletic Standard record has an ID that never changes, and a revision number that goes up by one with each change. The library keeps every earlier revision, so a plan or a prediction can point at the exact version of a record it used. The whole database has its own revision counter too, which goes up once with each saved change.
 
 ## Record IDs
 

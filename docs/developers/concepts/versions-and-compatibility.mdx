@@ -1,12 +1,12 @@
 ---
 title: "Versions and compatibility"
-description: "What ATH.FIT software 3.2.1 and record format 3.2.0 mean, what each kind of release changes, which databases ATH opens, and how migrations work."
+description: "What Athletic Standard software 3.2.1 and record format 3.2.0 mean, what each kind of release changes, which databases it opens, and how migrations work."
 keywords: ["versions", "compatibility", "semantic versioning", "record format version", "software version", "SQL schema version", "migration", "ath migrate", "MigrationRequiredError", "upgrade"]
 ---
 
-ATH.FIT uses three version numbers. The software version, 3.2.1, names the program and its packages. The record format version, 3.2.0, names the data, and a patch release leaves it unchanged.
+Athletic Standard uses three version numbers. The software version, 3.2.1, names the program and its packages. The record format version, 3.2.0, names the data, and a patch release leaves it unchanged.
 
-The third number is the SQL schema step, which names the layout of the database's tables. It is 10 in this release. A database with a lower step must be migrated, which means upgraded in place, before ATH writes to it.
+The third number is the SQL schema step, which names the layout of the database's tables. It is 10 in this release. A database with a lower step must be migrated, which means upgraded in place, before the library writes to it.
 
 ## Three numbers, and where you see them
 
@@ -67,14 +67,14 @@ The version number says what kind of change a release makes:
 
 After a minor or a major release, the software, the record format, and the database share one version. After a patch, the software's version is the higher one. So far, every minor and major release has added a SQL schema step.
 
-## Which databases ATH 3.2.1 opens
+## Which databases Athletic Standard 3.2.1 opens
 
 - **A database at step 10,** written by 3.2.0 or 3.2.1, opens with no upgrade. A database that 3.2.1 creates also opens in 3.2.0.
 - **An older database,** from version 1.0.0 through 3.1.0, must be migrated first. Until then, the library refuses to work on it.
-- **A newer database,** at a step above 10, was written by a newer version of ATH. The library refuses to open it, so update your app.
-- **A JSON package** from version 2.0.0 through 3.2.0 imports. ATH refuses a document from a 0.x version, and leaves it unchanged.
+- **A newer database,** at a step above 10, was written by a newer version of Athletic Standard. The library refuses to open it, so update your app.
+- **A JSON package** from version 2.0.0 through 3.2.0 imports. The library refuses a document from a 0.x version, and leaves it unchanged.
 
-In JavaScript, `openDatabase` throws a `MigrationRequiredError` for an older database. This is the 2.1.0 test record that the ATH repository keeps:
+In JavaScript, `openDatabase` throws a `MigrationRequiredError` for an older database. This is the 2.1.0 test record that the Athletic Standard repository keeps:
 
 ```javascript
 import { openDatabase, MigrationRequiredError } from "athleticstandard/database";
@@ -111,7 +111,7 @@ Older software refuses a migrated file. For example, software before 3.2.0 refus
 
 - **Check the numbers when you open a file.** `readDatabaseMetadata` in JavaScript, and `info()` on a phone, return the record format version and the SQL schema step.
 - **Stay within one major version.** A dependency range such as `^3.2.1` takes patch and minor releases, which never make existing data invalid.
-- **Do not add your own fields.** ATH refuses a field the format does not list. Keep your app's values in [extensions](/developers/concepts/extensions), which every version keeps.
+- **Do not add your own fields.** The library refuses a field the format does not list. Keep your app's values in [extensions](/developers/concepts/extensions), which every version keeps.
 - **Read the release notes before you update.** A release that adds a SQL schema step means athletes' files need a migration.
 
 ## Related pages

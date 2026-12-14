@@ -236,7 +236,7 @@ const fn optional_variadic(name: &'static str, description: &'static str) -> Arg
 /// The root command, `ath`.
 pub static ROOT: CommandSpec = CommandSpec {
     name: "ath",
-    description: "ATH.FIT keeps your training and recovery data in one file on your computer, in an open format that you and your AI agent can read. It keeps what a device measured apart from what you report yourself.",
+    description: "Athletic Standard keeps your training and recovery data in one file on your computer, in an open format you and your AI agent can read. It keeps what a device measured apart from what you report yourself.",
     group: None,
     arguments: &[],
     options: &[
@@ -297,7 +297,7 @@ pub const INIT: CommandSpec = CommandSpec {
         value("name", "--name <name>", "your name, so the record says whose it is"),
         value("birth_year", "--birth-year <year>", "your birth year, which some calculations need, such as maximum heart rate by age"),
         value("sex", "--sex <sex>", "male or female, which some calculations also need"),
-        value("units", "--units <units>", "metric or imperial, for showing values; ATH always stores them in metric units")
+        value("units", "--units <units>", "metric or imperial, for showing values; your record always stores them in metric units")
             .default_text("metric"),
         value("timezone", "--timezone <name>", "your usual time zone, such as America/Chicago, which decides where each day starts and ends"),
         value("file", "--file <path>", "create the record at this path instead")
@@ -749,7 +749,7 @@ pub const ERASE: CommandSpec = CommandSpec {
 
 pub const CHECK: CommandSpec = CommandSpec {
     name: "check",
-    description: "check that your record still follows every rule of the ATH format",
+    description: "check that your record still follows every rule of the Athletic Standard format",
     group: Some(GROUP_LOOK),
     arguments: &[optional("file", "the record file to check; without it, the one in this folder")],
     options: &[

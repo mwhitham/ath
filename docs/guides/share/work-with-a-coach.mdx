@@ -1,17 +1,17 @@
 ---
 title: "Work with a coach through a host"
 sidebarTitle: "Work with a coach"
-description: "Keep your ATH record on a host so a coach can see the data you choose and add notes and plans, while you keep working on your own computer."
+description: "Keep your record on a host so a coach can see the data you choose and add notes and plans, while you keep working on your own computer."
 keywords: ["coach", "ath host", "ath-host", "share with coach", "sync", "host connect", "coaching notes", "training plan"]
 ---
 
-This guide connects your ATH.FIT record to a host, so a coach can read the data you choose and add notes and plans. A host is a server that runs the `ath-host` program and keeps a copy of your record. You keep a copy on your own computer, and [`ath host sync`](/cli/host) keeps the two the same.
+This guide connects your record to a host, so a coach can read the data you choose and add notes and plans. A host is a server that runs the `ath-host` program and keeps a copy of your record. You keep a copy on your own computer, and [`ath host sync`](/cli/host) keeps the two the same.
 
-Someone you trust runs the host, such as your gym or your coach. The ATH project does not run one. Once the host is ready, connecting takes about 10 minutes.
+Someone you trust runs the host, such as your gym or your coach. The Athletic Standard project does not run one. Once the host is ready, connecting takes about 10 minutes.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have the host's address, such as `https://records.example.org`, and the app ID it gives `ath` for sign-in. The person who runs the host gives you both.
 - Your record is on the host. An app that works with the host creates it there. That app can also load a backup you made with [`ath export`](/guides/back-up/back-up-your-record) into the new, empty record.
 
@@ -35,14 +35,14 @@ Someone you trust runs the host, such as your gym or your coach. The ATH project
     ath host connect https://records.example.org --client-id <app ID>
     ```
 
-    ATH opens your browser at the host's sign-in page. After you sign in, the page says `You are signed in. You can close this window and go back to the terminal.` ATH then downloads your whole record and prints:
+    The command opens your browser at the host's sign-in page. After you sign in, the page says `You are signed in. You can close this window and go back to the terminal.` It then downloads your whole record and prints:
 
     ```text
     connected /Users/you/my-training-hosted/athlete.ath.sqlite to record ath_fb2a183f17a446d1a9ee39c810236f1f on https://records.example.org
     30 records at database revision 4. Every ath command now works on this copy, offline too; run ath host sync to send and receive changes.
     ```
 
-    The code that starts with `ath_` names your record on the host. Yours will be different. ATH keeps your sign-in in the computer's password store, such as Keychain on a Mac, so later syncs do not open the browser.
+    The code that starts with `ath_` names your record on the host. Yours will be different. `ath` keeps your sign-in in the computer's password store, such as Keychain on a Mac, so later syncs do not open the browser.
   </Step>
   <Step title="Work on your copy as usual">
     Every `ath` command works on the copy, with or without an internet connection. For example, log a result for Fran, a CrossFit benchmark workout, done as written (Rx) in 4:41:
@@ -68,7 +68,7 @@ Someone you trust runs the host, such as your gym or your coach. The ATH project
     ath host sync
     ```
 
-    ATH first receives what changed on the host, such as a new note from your coach. Then it sends what changed on your computer:
+    The command first receives what changed on the host, such as a new note from your coach. Then it sends what changed on your computer:
 
     ```text
     received 0 changed records; sent 1
@@ -138,7 +138,7 @@ Here the coach added one note and a plan with one session. [`ath records show`](
 
 ## What can go wrong
 
-**`record … changed here and on the host. It stays as it is here and is not sent. Choose with ath host resolve … --keep host, or --keep mine`.** You changed one record on your computer, and someone changed it on the host before you synced. ATH holds that record until you choose, and syncs everything else.
+**`record … changed here and on the host. It stays as it is here and is not sent. Choose with ath host resolve … --keep host, or --keep mine`.** You changed one record on your computer, and someone changed it on the host before you synced. `ath host sync` holds that record until you choose, and syncs everything else.
 
 `ath host status` lists the record under `waiting for your choice`. Choose which version to keep:
 

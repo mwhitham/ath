@@ -29,8 +29,9 @@ site (D368). Only words change.
 - The hidden key prompt works on macOS and Linux. It reads the standard input the
   command already holds, Ctrl-C ends it, and the terminal settings always come back.
 - The help of every `ath` command is written in plain English, for a reader who has
-  never used ATH.FIT. `ath --help` lists the commands in the six groups of the docs
-  menu (D368). [appendix/cli-changes.md](appendix/cli-changes.md) lists each change.
+  never used Athletic Standard. `ath --help` lists the commands in the six groups of
+  the docs menu (D368). [appendix/cli-changes.md](appendix/cli-changes.md) lists each
+  change.
 
 ## What 3.2.1 is not
 

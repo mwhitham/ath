@@ -19,4 +19,4 @@ less. Each later pull starts 3 days before your newest record from that
 provider. That way a late night, or sleep the provider scores again, still
 arrives. A reading that arrives twice is matched with the one you have, not
 stored twice. Keys and sign-ins stay in your computer's password store, and
-ATH never prints them.
+ath never prints them.

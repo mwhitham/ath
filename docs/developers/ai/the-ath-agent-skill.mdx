@@ -1,12 +1,12 @@
 ---
-title: "The ATH agent skill"
-description: "What the athletic-standard tool skill teaches an AI agent, which reference files come with it, and how an agent that builds on ATH.FIT gets it."
+title: "The Athletic Standard agent skill"
+description: "What the athletic-standard tool skill teaches an AI agent, which reference files come with it, and how an agent that builds on Athletic Standard gets it."
 keywords: ["athletic-standard skill", "agent skill", "SKILL.md", "tool skill", "AI agent", "Claude Code", "Cursor", "Codex", "ath skill install", "agent instructions"]
 ---
 
-`athletic-standard` is the ATH.FIT tool skill: a folder of instructions that teaches an AI agent the record's rules and every `ath` command. A skill is a folder with a `SKILL.md` file, in the open [Agent Skills](https://agentskills.io) format. An agent reads it when a task matches the skill's description.
+`athletic-standard` is the Athletic Standard tool skill: a folder of instructions that teaches an AI agent the record's rules and every `ath` command. A skill is a folder with a `SKILL.md` file, in the open [Agent Skills](https://agentskills.io) format. An agent reads it when a task matches the skill's description.
 
-Give it to a coding agent that writes code for ATH, so the agent knows the rules your code must keep. Give it also to any agent in your product that reads an athlete's record through `ath`.
+Give it to a coding agent that writes code for Athletic Standard, so the agent knows the rules your code must keep. Give it also to any agent in your product that reads an athlete's record through `ath`.
 
 ## What the skill holds
 
@@ -63,7 +63,7 @@ added skill files into /Users/you/my-app/.claude/skills/athletic-standard
 version 3.2.0
 ```
 
-ATH always writes `.agents/skills/`, the shared folder that many agents read. It also writes into each of `.claude`, `.cursor`, `.codex`, `.gemini`, and `.github` that already exists in the folder. [`ath init`](/cli/init) installs the same skill, with the calculation skills, when it creates a record.
+`ath skill install` always writes `.agents/skills/`, the shared folder that many agents read. It also writes into each of `.claude`, `.cursor`, `.codex`, `.gemini`, and `.github` that already exists in the folder. [`ath init`](/cli/init) installs the same skill, with the calculation skills, when it creates a record.
 
 ## Keep it up to date
 
@@ -73,7 +73,7 @@ After you update the package, run `npx ath skill install` again. It replaces an 
 
 ## Related pages
 
-- [Give your coding agent the ATH.FIT docs](/developers/ai/docs-for-your-coding-agent)
+- [Give your coding agent the Athletic Standard docs](/developers/ai/docs-for-your-coding-agent)
 - [Calculation skills](/reference/skills/index)
 - [Add the skills to your agent](/guides/ai/add-the-skills), the athletes' guide
 - [Versions and compatibility](/developers/concepts/versions-and-compatibility)

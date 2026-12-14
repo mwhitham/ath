@@ -1,10 +1,10 @@
 ---
 title: "What the core can do"
-description: "The requests the ATH WebAssembly core answers in a browser or edge function, with real answers, and the work that still needs the ath program."
+description: "The requests the Athletic Standard WebAssembly core answers in a browser or edge function, with real answers, and the work that still needs the ath program."
 keywords: ["athleticstandard/core", "WebAssembly core", "model.validate", "save.statements", "thresholds", "critical power", "browser validation"]
 ---
 
-The ATH.FIT WebAssembly core is the part of ATH built to run in browsers and edge functions. WebAssembly is a compiled program format that browsers can load. An edge function is a small program that a hosting platform runs close to its users.
+The WebAssembly core is the part of Athletic Standard built to run in browsers and edge functions. WebAssembly is a compiled program format that browsers can load. An edge function is a small program that a hosting platform runs close to its users.
 
 The core answers four kinds of request. It reports its version, and checks JSON data against the format. It also lists the database statements that store a record, and does threshold arithmetic such as critical power.
 
@@ -220,7 +220,7 @@ INSERT INTO point_measurements (record_id, record_type, source_id, quantity, rec
 ]
 ```
 
-These statements cover only the record's typed row and its child rows. They do not add the revision to the record's history or raise the database revision, so they are not a whole save on their own. To save a record in an ATH file, use `athleticstandard/database` or a host.
+These statements cover only the record's typed row and its child rows. They do not add the revision to the record's history or raise the database revision, so they are not a whole save on their own. To save a record in an `athlete.ath.sqlite` file, use `athleticstandard/database` or a host.
 
 ## What needs the `ath` program
 
@@ -243,5 +243,5 @@ Leaving files, databases, and the network out keeps the core small enough for ed
 - [WebAssembly core](/developers/api/javascript/core) in the API reference
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
 </Note>

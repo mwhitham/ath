@@ -4,13 +4,13 @@ description: "The format of a mapping file, how ath import --mapping finds one, 
 keywords: ["mapping file", "ath-mapping", "ath import --mapping", "Open Wearables", "Junction", "JSON import", "custom import", ".agents/mappings"]
 ---
 
-A mapping file tells [`ath import --mapping`](/cli/import) how to read a JSON file from another app. It names where each field in the other app's file goes in an ATH.FIT record, and in which unit. JSON is a plain-text format that programs use to pass data to each other.
+A mapping file tells [`ath import --mapping`](/cli/import) how to read a JSON file from another app. It names where each field in the other app's file goes in an Athletic Standard record, and in which unit. JSON is a plain-text format that programs use to pass data to each other.
 
 This page lists every setting and rule. To import a file step by step, see [Import data from other apps](/guides/add-data/import-other-apps).
 
 A mapping file is data. Nothing in it runs as code. `ath` reads and checks the whole file before it reads the JSON file or writes anything.
 
-ATH ships two mapping files, [`open-wearables`](https://github.com/mwhitham/ath/blob/main/mappings/open-wearables.md) and [`junction`](https://github.com/mwhitham/ath/blob/main/mappings/junction.md). Both are in the repository's `mappings/` folder, and both are good starting points for a new one.
+Athletic Standard comes with two mapping files, [`open-wearables`](https://github.com/mwhitham/ath/blob/main/mappings/open-wearables.md) and [`junction`](https://github.com/mwhitham/ath/blob/main/mappings/junction.md). Both are in the repository's `mappings/` folder, and both are good starting points for a new one.
 
 ## How `--mapping` finds a file
 
@@ -178,7 +178,7 @@ Every line except workout text names two units: the unit in the other app's file
 | `ml_kg_min` | `ml/kg/min` | None |
 | `s` | `min` | Divided by 60 |
 
-Body weight, height, lean mass, and blood pressure use units with no pair, so a mapping file cannot write them in ATH 3.2.1. In `[timeseries]`, each row's own unit must equal `their_unit`, or the row is left out.
+Body weight, height, lean mass, and blood pressure use units with no pair, so a mapping file cannot write them in Athletic Standard 3.2.1. In `[timeseries]`, each row's own unit must equal `their_unit`, or the row is left out.
 
 ### Options
 
@@ -186,7 +186,7 @@ Body weight, height, lean mass, and blood pressure use units with no pair, so a 
 | --- | --- |
 | `basis B` | Says how the value was found. Allowed on `activity_type`, on `hrv_rmssd` and `hrv_sdnn`, and on a summary in `bpm`. The values are `provider` and `provider_or_aggregator`. `hrv_rmssd` may also use `hrv_mean_rmssd` or `provider_documented_rmssd`. |
 | `scale S` | The range of a provider score, such as `0-100`. Required on every `provider_score` line, and allowed nowhere else. |
-| `category C` | The [data category](/reference/format/data-categories/index) of a summary or score name the line creates, such as `daily_sleep`. It must agree with ATH's own table. Without it, a new name has no category, and sharing never shows it. |
+| `category C` | The [data category](/reference/format/data-categories/index) of a summary or score name the line creates, such as `daily_sleep`. It must agree with the category table that `ath` uses. Without it, a new name has no category, and sharing never shows it. |
 | `when-absent` | Use this line only when no earlier line wrote the same field. A field can have one such line. |
 | `when-writer a,b` | Use this line only for rows whose writer is in the list. It wins over a line for the same field without `when-writer`. |
 
@@ -197,8 +197,8 @@ For each of their fields, the first line that writes our field wins, and `when-a
 `ath` refuses a mapping file that breaks one of these rules, and writes nothing:
 
 1. **A person's own report never becomes a measurement.** A file cannot have an `athlete_report` or `nutrition_entry` section, or write `source_id`, `report_type`, `reported_via`, or `rating`. A JSON file whose rows carry `report_type` or `reported_via` is refused too. This keeps the two-tier wall: what a device measured and what a person reports never mix.
-2. **HRV is RMSSD or SDNN only when the field says so.** RMSSD and SDNN are two different ways to measure HRV, and they give different numbers. So ATH never guesses which one a field holds. A line writes `hrv_rmssd` or `hrv_sdnn` only when their field's own name names that statistic. For RMSSD, a `when-writer` line with the basis `hrv_mean_rmssd` or `provider_documented_rmssd` is also allowed.
-3. **Sleep efficiency is worked out, never mapped.** ATH calculates it from time asleep and time in bed.
+2. **HRV is RMSSD or SDNN only when the field says so.** RMSSD and SDNN are two different ways to measure HRV, and they give different numbers. So `ath` never guesses which one a field holds. A line writes `hrv_rmssd` or `hrv_sdnn` only when their field's own name names that statistic. For RMSSD, a `when-writer` line with the basis `hrv_mean_rmssd` or `provider_documented_rmssd` is also allowed.
+3. **Sleep efficiency is worked out, never mapped.** `ath` calculates it from time asleep and time in bed.
 4. **A provider's highest heart rate never becomes the athlete's maximum.** A line cannot write `maximum_heart_rate_bpm`.
 
 These are some of the messages you see:
@@ -223,7 +223,7 @@ Each message names the field from the line it refuses, such as `hrv`, `eff`, or 
 ## What the import does with each row
 
 - **A session row** needs its ID, its writer, and a start and an end with a time zone offset, such as `+00:00`. `ath` leaves out a row without them, or one that ends before it starts, and gives the reason.
-- **A timeseries row** is left out when it has `aggregate_field`, which marks an average over a period. It is also left out when it has `window_field` on a page that does not name its resolution. ATH cannot then confirm that it is a single reading.
+- **A timeseries row** is left out when it has `aggregate_field`, which marks an average over a period. It is also left out when it has `window_field` on a page that does not name its resolution. `ath` cannot then confirm that it is a single reading.
 - **A reading** must be above zero, except `temperature_deviation`, which can be negative.
 - **Fields no line uses** stay on the record in `supplied_fields`, under the names they arrived with. The preview lists them as `kept under original names`.
 - **A list in the file with no matching section** is left out, with the line `left out: <name>: no mapping section`.

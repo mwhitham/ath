@@ -5,15 +5,15 @@ description: "Use ath link to attach a benchmark result, such as your Fran time,
 keywords: ["ath link", "link a result", "benchmark result", "workout session", "attach result", "Fran", "connect score to workout"]
 ---
 
-This guide attaches a [benchmark result](/reference/help/glossary) to the workout session it happened in, with the `ath link` command. When you finish, your ATH.FIT record knows that your time of 4:41 for Fran, a CrossFit benchmark workout, came from that evening's class. Your AI agent can then look at the score next to the session's readings, such as heart rate.
+This guide attaches a [benchmark result](/reference/help/glossary) to the workout session it happened in, with the `ath link` command. When you finish, your record knows that your time of 4:41 for Fran, a CrossFit benchmark workout, came from that evening's class. Your AI agent can then look at the score next to the session's readings, such as heart rate.
 
-You need two record IDs, the long codes that name each record: one for the result and one for the session. ATH shows the change and asks before it writes. It takes about 5 minutes.
+You need two record IDs, the long codes that name each record: one for the result and one for the session. `ath link` shows the change and asks before it writes. It takes about 5 minutes.
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. Before the steps below, the examples log a Fran result with `--at 2026-12-08T18:30:00.000Z`. They also add the CrossFit class from [Log a workout or a result](/guides/log/workout-or-result).
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. Before the steps below, the examples log a Fran result with `--at 2026-12-08T18:30:00.000Z`. They also add the CrossFit class from [Log a workout or a result](/guides/log/workout-or-result).
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
 - The result is in your record. See [Log a workout or a result](/guides/log/workout-or-result).
 - The session is in your record, from a device import or logged by hand. See [Ways to add your data](/guides/add-data/ways-to-add-data).
@@ -84,7 +84,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     ath link 01a2711d-afe7-7000-ae1b-54bb2b0d9caf 01a2711d-aff1-72b2-92a2-6a2a822d26ff --revision 1
     ```
 
-    ATH shows the change, then asks:
+    The command shows the change, then asks:
 
     ```text
     result 01a2711d-afe7-7000-ae1b-54bb2b0d9caf revision 1
@@ -101,11 +101,11 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     linked 01a2711d-afe7-7000-ae1b-54bb2b0d9caf to 01a2711d-aff1-72b2-92a2-6a2a822d26ff at revision 2
     ```
 
-    The link is part of the result. ATH saved it as revision 2 of the result, and kept revision 1 in the record's history.
+    The link is part of the result. `ath link` saved it as revision 2 of the result, and kept revision 1 in the record's history.
   </Step>
 </Steps>
 
-ATH does not check that the result's time falls inside the session. Check the session's start and end before you link. To move a link to another session, run `ath link` again with the new session's ID and the result's current revision.
+`ath link` does not check that the result's time falls inside the session. Check the session's start and end before you link. To move a link to another session, run `ath link` again with the new session's ID and the result's current revision.
 
 ## Check that it worked
 
@@ -131,7 +131,7 @@ The last line is the new link. The other two lines point to the Fran benchmark a
 
 ## What can go wrong
 
-**`ath: Record 01a2711d-afe7-7000-ae1b-54bb2b0d9caf is at revision 2, not expected revision 1`.** The result changed after you looked, for example because you already linked it. ATH refuses, so it never overwrites a newer change. List the results again and use the current revision.
+**`ath: Record 01a2711d-afe7-7000-ae1b-54bb2b0d9caf is at revision 2, not expected revision 1`.** The result changed after you looked, for example because you already linked it. `ath link` refuses, so it never overwrites a newer change. List the results again and use the current revision.
 
 **`ath: 01890f3e-e7d3-7cc0-88c8-00000000000b is not a current workout session`.** The second ID is not a session. Check that the result's ID comes first and the session's ID second.
 

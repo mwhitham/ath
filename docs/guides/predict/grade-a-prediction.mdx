@@ -4,17 +4,17 @@ description: "Use ath grade to compare a prediction with the score you got, see 
 keywords: ["ath grade", "grade a prediction", "prediction error", "hit or miss", "prediction accuracy", "benchmark result"]
 ---
 
-A [grade](/reference/help/glossary#g) says how close a prediction was to the score you really got. ATH.FIT works out the error, and checks whether your score fell inside the predicted range. A score inside the range is a hit, and anything else is a miss.
+A [grade](/reference/help/glossary#g) says how close a prediction was to the score you really got. Athletic Standard works out the error, and checks whether your score fell inside the predicted range. A score inside the range is a hit, and anything else is a miss.
 
-Often you do not need to run anything. When you log a result and its benchmark has exactly one open prediction, one not graded yet, ATH grades it for you. Use [`ath grade`](/cli/grade) when there are two or more open predictions, or when the result came in another way, such as an import.
+Often you do not need to run anything. When you log a result and its benchmark has exactly one open prediction, one not graded yet, `ath log` grades it for you. Use [`ath grade`](/cli/grade) when there are two or more open predictions, or when the result came in another way, such as an import.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - Your record has a prediction for the benchmark. See [Predict a benchmark](/guides/predict/predict-a-benchmark).
 - You have done the workout and know your score.
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. Before this page, two invented models each predicted a Fran time.
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. Before this page, two invented models each predicted a Fran time.
 
 Fran is 21, 15, and 9 repetitions of thrusters and pull-ups, for time, which means as fast as you can. A thruster is a front squat that flows into pressing the bar overhead.
 
@@ -30,7 +30,7 @@ One model predicted 4:50, and the other 4:35. Your IDs will be different.
     ath log Fran in 4:52 rx
     ```
 
-    `rx` means you did the workout as written, with no changes. ATH shows what it understood and asks before it writes. With two open predictions, it writes the result only:
+    `rx` means you did the workout as written, with no changes. The command shows what it understood and asks before it writes. With two open predictions, it writes the result only:
 
     ```text
     understood: fran benchmark result
@@ -86,7 +86,7 @@ One model predicted 4:50, and the other 4:35. Your IDs will be different.
     This is a shortened copy. Above it, the preview shows the link it makes between the prediction and the result. The last line is `nothing written (--dry-run)`.
   </Step>
   <Step title="Write the grade">
-    Run the same command without `--dry-run`. In a terminal, ATH shows the preview and asks `Write this grade?`. Type `y` to write it.
+    Run the same command without `--dry-run`. In a terminal, `ath grade` shows the preview and asks `Write this grade?`. Type `y` to write it.
 
     From a script or an agent, add `--yes` instead:
 
@@ -116,7 +116,7 @@ One model predicted 4:50, and the other 4:35. Your IDs will be different.
 
 ## Read the grade
 
-ATH keeps scores in seconds, so 4:52 is 292 seconds.
+Your record keeps scores in seconds, so 4:52 is 292 seconds.
 
 - **Signed error** is the predicted score minus the real score. The first model predicted 290 seconds, and the real time was 292, so the signed error is -2. For a timed workout, a negative error means the prediction was faster than you were.
 - **Absolute error** is the size of the error as a share of your real score. 2 seconds out of 292 is 0.7%.
@@ -135,13 +135,13 @@ predictions: 3 · grades: 3
 
 ## What can go wrong
 
-**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** ATH could not ask you, because it ran from a script or an agent. Read the preview, then run the command again with `--yes`.
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** The command could not ask you, because it ran from a script or an agent. Read the preview, then run the command again with `--yes`.
 
 **`ath: 01890f3e-e7d3-7cc0-88c8-000000000024 is not a benchmark result`.** The ID after `--result` belongs to another kind of record. Copy the ID from `ath records list --type benchmark_result`.
 
 **`error: required option '--result <record-id>' not specified`.** Add `--result` and the result's ID.
 
-**You graded the same pair twice.** ATH does not stop you. It reuses the link and writes a second grade with the same numbers. To remove the extra grade, see [Hide a record](/guides/fix/hide-a-record).
+**You graded the same pair twice.** `ath grade` does not stop you. It reuses the link and writes a second grade with the same numbers. To remove the extra grade, see [Hide a record](/guides/fix/hide-a-record).
 
 ## Next steps
 

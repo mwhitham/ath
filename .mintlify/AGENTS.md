@@ -1,7 +1,7 @@
-# Writing the ATH.FIT docs
+# Writing the Athletic Standard docs
 
-These instructions are for an agent that writes or updates pages on the ATH.FIT docs
-site. The site is built from `docs/` in this repository and served at
+These instructions are for an agent that writes or updates pages on the Athletic
+Standard docs site. The site is built from `docs/` in this repository and served at
 `https://ath.fit/docs`. `docs/docs.json` holds the menu and the redirects.
 
 ## Follow the writing rules
@@ -9,8 +9,8 @@ site. The site is built from `docs/` in this repository and served at
 Read `docs/project/contribute/writing-docs.mdx` before you write. Every page follows
 it: who the reader is, the four page types, sentence length, banned words, how to
 explain technical and sport words, names, examples, and safety notes. In prose, write
-"ATH.FIT" the first time on a page, then "ATH". Code names stay `athleticstandard`,
-and the command is `ath`.
+"Athletic Standard", never a short form. `ath.fit` is only the website address. Code
+names stay `athleticstandard`, and the command is `ath`.
 
 ## Write for one side
 

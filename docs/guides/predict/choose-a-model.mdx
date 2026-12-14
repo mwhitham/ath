@@ -5,7 +5,7 @@ description: "Decide whether your AI agent or a model you call with your own key
 keywords: ["ath key", "ath models", "AI model", "gateway key", "OpenRouter", "Vercel AI Gateway", "API key", "default model", "prediction model"]
 ---
 
-A prediction in ATH.FIT needs a [model](/reference/help/glossary#m): an AI program that reads your evidence and suggests a score. You can use the AI agent you already work with, such as Claude Code, Cursor, or Codex. Or ATH can call a model for you from a plain terminal, with a key.
+A prediction in Athletic Standard needs a [model](/reference/help/glossary#m): an AI program that reads your evidence and suggests a score. You can use the AI agent you already work with, such as Claude Code, Cursor, or Codex. Or the `ath` command can call a model for you from a plain terminal, with a key.
 
 This page helps you choose, and sets up a key if you need one. You get the key from a [gateway](/reference/help/glossary#g), a service that passes your request to AI models. Once you have it, saving it takes a few minutes.
 
@@ -15,19 +15,19 @@ This page helps you choose, and sets up a key if you need one. You get the key f
 
 If you work this way, you are done here. Go to [Predict a benchmark](/guides/predict/predict-a-benchmark).
 
-**Call a model from the terminal. You need a key.** A gateway reaches AI models from many companies with one key. ATH works with two: Vercel AI Gateway and OpenRouter.
+**Call a model from the terminal. You need a key.** A gateway reaches AI models from many companies with one key. `ath` works with two: Vercel AI Gateway and OpenRouter.
 
 You make an account with one of them and get a key there. Use this way if you work without an agent, or to compare many models with [`ath backtest`](/cli/backtest).
 
 <Warning>
-  When ATH calls a model, it sends the evidence for that benchmark to the gateway and to the company that runs the model. The evidence holds your earlier results and recent readings from your record.
+  When `ath` calls a model, it sends the evidence for that benchmark to the gateway and to the company that runs the model. The evidence holds your earlier results and recent readings from your record.
 
   An agent also sends what it reads to the company that runs it. See [What leaves your computer](/guides/privacy/what-leaves-your-computer).
 </Warning>
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 - To call a model from the terminal: an account and a key from Vercel AI Gateway or OpenRouter. Each site explains how to make a key.
 
@@ -39,7 +39,7 @@ You make an account with one of them and get a key there. Use this way if you wo
     ath key
     ```
 
-    With no key saved, ATH prints:
+    With no key saved, the command prints:
 
     ```text
     A gateway key is only for calling a model from a bare terminal.
@@ -60,14 +60,14 @@ You make an account with one of them and get a key there. Use this way if you wo
     ath key set openrouter
     ```
 
-    ATH asks you to paste your key. It saves the key in your computer's password store: Keychain on a Mac, Credential Manager on Windows, or the Secret Service on Linux. The key never goes in your record, because agents read that file.
+    The command asks you to paste your key. It saves the key in your computer's password store: Keychain on a Mac, Credential Manager on Windows, or the Secret Service on Linux. The key never goes in your record, because agents read that file.
   </Step>
   <Step title="List the models you can use">
     ```bash
     ath models
     ```
 
-    ATH asks the gateway for its current list of text models that can reason, and prints their names. Open-weight models, which anyone can download and run, are on the list too. The list changes as companies add and retire models, so ATH fetches it fresh each time.
+    The command asks the gateway for its current list of text models that can reason, and prints their names. Open-weight models, which anyone can download and run, are on the list too. The list changes as companies add and retire models, so `ath models` fetches it fresh each time.
 
     This page does not show the list, because it needs a real key and changes often.
   </Step>
@@ -78,7 +78,7 @@ You make an account with one of them and get a key there. Use this way if you wo
     ath models --default openai/gpt-oss-120b
     ```
 
-    ATH checks the name against the gateway's list. Then it writes the name to a small file called `athlete.ath.model`, next to your record. [`ath predict`](/cli/predict) and [`ath backtest`](/cli/backtest) use that model when you do not name one.
+    The command checks the name against the gateway's list. Then it writes the name to a small file called `athlete.ath.model`, next to your record. [`ath predict`](/cli/predict) and [`ath backtest`](/cli/backtest) use that model when you do not name one.
   </Step>
 </Steps>
 
@@ -86,7 +86,7 @@ You make an account with one of them and get a key there. Use this way if you wo
 
 Run `ath key` again. It names the gateway whose key is saved.
 
-Then run [`ath predict`](/cli/predict) for a benchmark, such as `ath predict fran`. ATH calls your usual model and shows its prediction before it writes anything. See [Predict a benchmark](/guides/predict/predict-a-benchmark).
+Then run [`ath predict`](/cli/predict) for a benchmark, such as `ath predict fran`. It calls your usual model and shows its prediction before it writes anything. See [Predict a benchmark](/guides/predict/predict-a-benchmark).
 
 To remove a saved key, run `ath key clear`.
 
@@ -104,7 +104,8 @@ Or set AI_GATEWAY_API_KEY or OPENROUTER_API_KEY in the environment.
 
 In Claude Code, Cursor, or Codex the model is already there. Run
 `ath predict <benchmark> --json` for the evidence, then write the
-prediction with `ath log`. You do not need a key, and ATH itself needs no account.
+prediction with `ath log`. You do not need a key, and Athletic Standard
+itself needs no account.
 ```
 
 **`ath: there is no terminal to paste a key into. Run this somewhere you can type, or set AI_GATEWAY_API_KEY / OPENROUTER_API_KEY in the environment.`** You ran `ath key set` from a script or an agent. Run it yourself in a terminal window.

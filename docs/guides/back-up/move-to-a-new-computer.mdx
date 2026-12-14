@@ -1,16 +1,16 @@
 ---
 title: "Move to a new computer"
-description: "Move your ATH record to a new computer with a complete backup, then set up the keys, sign-ins, and scheduled pulls that stay behind."
+description: "Move your record to a new computer with a complete backup, then set up the keys, sign-ins, and scheduled pulls that stay behind."
 keywords: ["new computer", "new laptop", "move record", "transfer", "migrate computer", "copy record", "restore"]
 ---
 
-This guide moves your ATH.FIT record from one computer to another. When you finish, the new computer holds the same record, with the same history and the same database ID, the name ATH gives your record.
+This guide moves your record from one computer to another. When you finish, the new computer holds the same record, with the same history and the same database ID, the name `ath` gives your record.
 
-You make a backup on the old computer, then restore it on the new one. ATH checks every file as it restores, so you know nothing was lost on the way. Plan on about 15 minutes, plus the time to connect providers such as Polar or WHOOP again.
+You make a backup on the old computer, then restore it on the new one. The `ath` command checks every file as it restores, so you know nothing was lost on the way. Plan on about 15 minutes, plus the time to connect providers such as Polar or WHOOP again.
 
 ## Before you start
 
-- The old computer still works, and ATH runs on it.
+- The old computer still works, and the `ath` command runs on it.
 - You have a way to carry a folder between the computers, such as a USB drive or a private cloud folder.
 - If your record is kept on a host, a server that keeps a copy, you do not need a backup to move. Run `ath host sync` on the old computer so the host has your latest changes. Then connect the new computer to the host to get the whole record, as [Work with a coach](/guides/share/work-with-a-coach) shows.
 
@@ -25,7 +25,7 @@ You make a backup on the old computer, then restore it on the new one. ATH check
     ath export ~/ath-backup-2026-12-08
     ```
 
-    ATH prints:
+    The export prints:
 
     ```text
     exported database revision 4 to /Users/you/ath-backup-2026-12-08
@@ -36,14 +36,14 @@ You make a backup on the old computer, then restore it on the new one. ATH check
     Your revision number and path will be different. [Back up your record](/guides/back-up/back-up-your-record) explains what the folder holds.
   </Step>
   <Step title="Carry the backup folder to the new computer">
-    Copy the whole `ath-backup-2026-12-08` folder to the new computer's home folder. If you zipped it on the way, unzip it there. ATH reads the folder, not a zip file.
+    Copy the whole `ath-backup-2026-12-08` folder to the new computer's home folder. If you zipped it on the way, unzip it there. The `ath` command reads the folder, not a zip file.
 
     <Warning>
-      The backup holds all of your health data, and ATH does not encrypt it. Delete any copy you leave on a shared drive once the move has worked.
+      The backup holds all of your health data, and `ath` does not encrypt it. Delete any copy you leave on a shared drive once the move has worked.
     </Warning>
   </Step>
-  <Step title="Install ATH on the new computer">
-    Follow [Install ATH](/guides/basics/install). Use the same version as the old computer, or a newer one. Check it with:
+  <Step title="Install Athletic Standard on the new computer">
+    Follow [Install Athletic Standard](/guides/basics/install). Use the same version as the old computer, or a newer one. Check it with:
 
     ```bash
     ath --version
@@ -62,7 +62,7 @@ You make a backup on the old computer, then restore it on the new one. ATH check
     ath init --yes --empty
     ```
 
-    The output starts like this, then lists the agent skills ATH added:
+    The output starts like this, then lists the agent skills the command added:
 
     ```text
     created /Users/you/my-training/athlete.ath.sqlite
@@ -94,7 +94,7 @@ You make a backup on the old computer, then restore it on the new one. ATH check
     ath import ~/ath-backup-2026-12-08 --yes
     ```
 
-    ATH prints the preview again, then:
+    The command prints the preview again, then:
 
     ```text
     restored package at database revision 4
@@ -141,7 +141,7 @@ To remove a provider sign-in from the old computer, run [`ath disconnect`](/cli/
 
 **`… differs from package …; live databases are not merged`.** You ran `ath init` without `--empty`, or the folder already held a record. Make a new, empty folder and run `ath init --yes --empty` there.
 
-**`ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.`** You copied the record file itself from an older version of ATH. Follow [Upgrade your record](/guides/back-up/upgrade-your-record).
+**`ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.`** You copied the record file itself from an older version of Athletic Standard. Follow [Upgrade your record](/guides/back-up/upgrade-your-record).
 
 ## Next steps
 

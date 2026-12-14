@@ -1,22 +1,22 @@
 ---
 title: "Quickstart: your first record"
 sidebarTitle: "Quickstart"
-description: "Install ATH.FIT, create a practice record, add an invented Apple Health export, and ask your AI agent a first question, in about 10 minutes."
-keywords: ["ATH quickstart", "getting started", "first record", "ath init", "ath import", "ath stats", "tutorial", "AI agent"]
+description: "Install Athletic Standard, create a practice record, add an invented Apple Health export, and ask your AI agent a first question, in about 10 minutes."
+keywords: ["Athletic Standard quickstart", "getting started", "first record", "ath init", "ath import", "ath stats", "tutorial", "AI agent"]
 ---
 
-In this tutorial you install ATH.FIT and create a practice record. You fill it with an invented Apple Health export, then ask your AI agent a question about it.
+In this tutorial you install Athletic Standard and create a practice record. You fill it with an invented Apple Health export, then ask your AI agent a question about it.
 
 It takes about 10 minutes. The practice record holds only invented data, so you can delete it when you finish.
 
 ## What you need
 
-- A Mac with Apple silicon, such as an M1 chip or newer, a Windows PC, or a Linux PC. [Install ATH](/guides/basics/install) lists the exact systems.
-- Node.js 22 or newer, a program that runs JavaScript. It comes with npm, the tool that installs ATH. [Install ATH](/guides/basics/install) shows how to check for Node.js and how to get it.
+- A Mac with Apple silicon, such as an M1 chip or newer, a Windows PC, or a Linux PC. [Install Athletic Standard](/guides/basics/install) lists the exact systems.
+- Node.js 22 or newer, a program that runs JavaScript. It comes with npm, the tool that installs the `ath` command. [Install Athletic Standard](/guides/basics/install) shows how to check for Node.js and how to get it.
 - An AI agent that can run commands on your computer, such as Claude Code, Codex, Cursor, or Gemini CLI.
 - A terminal, the window where you type commands. If you have never used one, read [Use the terminal](/guides/basics/use-the-terminal) first.
 
-## 1. Install ATH
+## 1. Install Athletic Standard
 
 Open a terminal and type this command, then press Enter:
 
@@ -24,7 +24,7 @@ Open a terminal and type this command, then press Enter:
 npm install -g athleticstandard
 ```
 
-npm downloads ATH and prints one line when it finishes. The time will be different for you:
+npm downloads the `ath` command and prints one line when it finishes. The time will be different for you:
 
 ```text
 added 2 packages in 314ms
@@ -53,7 +53,7 @@ mkdir ath-practice
 cd ath-practice
 ```
 
-On a Mac or Linux, also make the folder private to you. Without this, ATH prints a warning that other people who use this computer could read it. On Windows, skip this command.
+On a Mac or Linux, also make the folder private to you. Without this, `ath` prints a warning that other people who use this computer could read it. On Windows, skip this command.
 
 ```bash
 chmod 700 .
@@ -65,9 +65,9 @@ Now create the record:
 ath init
 ```
 
-ATH asks four questions. Every answer is optional, so press Enter at each one to skip it. You can give your details when you [create your real record](/guides/basics/create-your-record).
+The command asks four questions. Every answer is optional, so press Enter at each one to skip it. You can give your details when you [create your real record](/guides/basics/create-your-record).
 
-ATH then prints what it made:
+It then prints what it made:
 
 ```text
 Name (optional):
@@ -89,11 +89,11 @@ created /Users/alex/ath-practice/athlete.ath.sqlite
 This is a shortened copy, and the paths show your own folder. The folder now holds two things:
 
 - `athlete.ath.sqlite`, your record. It already holds seven benchmark workouts, named workouts you repeat to measure progress. They include Fran, a short CrossFit workout, and a full HYROX race, an indoor race of running and workout stations.
-- `.agents/skills`, the skills. A [skill](/reference/help/glossary) is a folder of instructions that teaches your agent how to use ATH.
+- `.agents/skills`, the skills. A [skill](/reference/help/glossary) is a folder of instructions that teaches your agent how to use `ath`.
 
 ## 3. Add an invented Apple Health export
 
-The ATH project keeps an invented Apple Health export for testing. Download it into your folder:
+The Athletic Standard project keeps an invented Apple Health export for testing. Download it into your folder:
 
 <CodeGroup>
 ```bash macOS and Linux
@@ -105,13 +105,13 @@ curl.exe -fsSL -o export.xml https://raw.githubusercontent.com/mwhitham/ath/main
 ```
 </CodeGroup>
 
-The command prints nothing when it works. Now ask ATH what it would add:
+The command prints nothing when it works. Now ask `ath` what it would add:
 
 ```bash
 ath import export.xml
 ```
 
-ATH reads the file and prints a preview. It writes nothing yet:
+The command reads the file and prints a preview. It writes nothing yet:
 
 ```text
 Apple Health export preview
@@ -130,7 +130,7 @@ Apple Health export preview
 nothing written; pass --yes after reviewing this preview
 ```
 
-The invented file has 131 readings and workouts that ATH can keep. The 6 skipped rows are kinds of data ATH does not store, each with its reason. [Import an Apple Health export](/guides/add-data/import-apple-health) explains every line.
+The invented file has 131 readings and workouts that your record can keep. The 6 skipped rows are kinds of data the record does not store, each with its reason. [Import an Apple Health export](/guides/add-data/import-apple-health) explains every line.
 
 Write the records by running the same command with `--yes`:
 
@@ -138,7 +138,7 @@ Write the records by running the same command with `--yes`:
 ath import export.xml --yes
 ```
 
-ATH prints the preview again, then one line that says what it wrote:
+The command prints the preview again, then one line that says what it wrote:
 
 ```text
 imported Apple Health export: 131 new, 0 changed, 0 matching at database revision 2
@@ -195,7 +195,7 @@ Then ask about your resting heart rate, your heart rate at full rest:
 What was my resting heart rate on 9 August 2026, and which device measured it?
 ```
 
-The agent reads the ATH skill, then runs `ath` commands such as `ath stats --json` and `ath records list`. Most agents ask before they run each command. These commands only read the record, so you can say yes.
+The agent reads the `athletic-standard` skill, then runs `ath` commands such as `ath stats --json` and `ath records list`. Most agents ask before they run each command. These commands only read the record, so you can say yes.
 
 A good answer gives two readings: 51 beats per minute (bpm) from the Apple Watch and 49 bpm from the WHOOP band. It keeps them apart and does not average them, because two devices measure the same thing in different ways. If your agent gives one number with no device, ask it which device measured it.
 
@@ -213,5 +213,5 @@ When you are done, you can delete the `ath-practice` folder. Your real record be
 - Read [how your record works](/start/how-it-works).
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

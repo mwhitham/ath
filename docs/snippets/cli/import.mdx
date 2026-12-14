@@ -4,23 +4,23 @@
 
 Use it for an export you downloaded from a provider's app or website, or to restore a backup. It also reads GPX and FIT files, the route and workout files that watches and bike computers save.
 
-To have ATH.FIT fetch new data from a provider for you, use [`ath connect`](/cli/connect) and [`ath pull`](/cli/pull) instead. To add something you did or felt, use [`ath log`](/cli/log).
+To have `ath` fetch new data from a provider for you, use [`ath connect`](/cli/connect) and [`ath pull`](/cli/pull) instead. To add something you did or felt, use [`ath log`](/cli/log).
 
 [Ways to add your data](/guides/add-data/ways-to-add-data) helps you choose, and links to a guide for each provider, such as [Import an Apple Health export](/guides/add-data/import-apple-health). To restore a backup, see [Back up your record](/guides/back-up/back-up-your-record).
 
 ## What can go wrong
 
-**`ath: notes.txt is not a supported export. Pass an Apple Health export.zip, a WHOOP CSV export, or an Oura CSV export.`** ATH does not know this kind of file. The message names the file you passed. Check that you chose the export file itself, not a file next to it.
+**`ath: notes.txt is not a supported export. Pass an Apple Health export.zip, a WHOOP CSV export, or an Oura CSV export.`** `ath import` does not know this kind of file. The message names the file you passed. Check that you chose the export file itself, not a file next to it.
 
-**`ath: bk.zip is a zip, but not one we recognize. …`.** The zip file holds no export that ATH reads. A backup from `ath export` is a folder, so unzip it and import the folder.
+**`ath: bk.zip is a zip, but not one we recognize. …`.** The zip file holds no export that `ath` reads. A backup from `ath export` is a folder, so unzip it and import the folder.
 
 **`ath: no such file or directory: …`.** The path is wrong. On a Mac, type `ath import ` with a space at the end, then drag the file from Finder into the terminal window.
 
-**A merge preview that ends `nothing written; every unknown field and unrepresentable record must be resolved`.** You imported another app's JSON file without `--mapping`, so ATH read it as an ATH backup. Run the command again with `--mapping` and the mapping file's name, such as `open-wearables`. See [Import data from other apps with a mapping file](/guides/add-data/import-other-apps).
+**A merge preview that ends `nothing written; every unknown field and unrepresentable record must be resolved`.** You imported another app's JSON file without `--mapping`, so `ath` read it as a backup from `ath export`. Run the command again with `--mapping` and the mapping file's name, such as `open-wearables`. See [Import data from other apps with a mapping file](/guides/add-data/import-other-apps).
 
-**`ath: no mapping file named openwearables`.** The name is wrong. The mapping files that come with ATH are `open-wearables` and `junction`.
+**`ath: no mapping file named openwearables`.** The name is wrong. The mapping files that come with Athletic Standard are `open-wearables` and `junction`.
 
-**`ath: import has 1 unresolved conflict; use ath conflicts show and ath conflicts resolve`.** The backup and your record both changed the same record, and ATH cannot choose between them. ATH wrote nothing. Choose with [`ath conflicts`](/cli/conflicts), then import with `--yes` again.
+**`ath: import has 1 unresolved conflict; use ath conflicts show and ath conflicts resolve`.** The backup and your record both changed the same record, and `ath` cannot choose between them. The command wrote nothing. Choose with [`ath conflicts`](/cli/conflicts), then import with `--yes` again.
 
 **`destination database … differs from package …; live databases are not merged`.** The backup comes from a different record than the one in this folder. To restore it, make a new, empty folder, run `ath init --yes --empty` there, and import into that record.
 

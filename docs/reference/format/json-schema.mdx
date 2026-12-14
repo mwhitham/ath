@@ -1,11 +1,11 @@
 ---
 title: "JSON Schema files"
 sidebarTitle: "JSON Schema"
-description: "The JSON Schema files in the schema folder, what each one checks in an exported ATH package, and where to get them."
+description: "The JSON Schema files in the schema folder, what each one checks in an exported Athletic Standard package, and where to get them."
 keywords: ["JSON Schema", "schema", "athleticstandard.schema.json", "export-manifest.schema.json", "measurement-series.schema.json", "validate JSON", "athleticstandard/json-schema", "$id"]
 ---
 
-The `schema/` folder of the repository holds JSON Schema files for the parts of an exported ATH.FIT package. JSON Schema is a standard way to describe the shape of a JSON file, so that any program can check a file against it. ATH writes these files from its Rust record model, so they always match what `ath` writes.
+The `schema/` folder of the repository holds JSON Schema files for the parts of an exported Athletic Standard package. JSON Schema is a standard way to describe the shape of a JSON file, so that any program can check a file against it. A program in the repository writes these files from the Rust record model, so they always match what `ath` writes.
 
 A schema checks shape: which fields exist, their types, and their allowed values. It does not check every rule. `ath` also checks rules that span several fields or records, such as a workout that ends before it starts.
 

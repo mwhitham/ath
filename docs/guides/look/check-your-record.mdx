@@ -5,17 +5,17 @@ description: "Use ath check to make sure your record still follows every rule of
 keywords: ["ath check", "check record", "validate", "integrity check", "corrupt file", "missing attachment", "validate export"]
 ---
 
-The `ath check` command makes sure your ATH.FIT record still follows every rule of the format. It tells you the record is valid, or it names each problem and the record it affects.
+The `ath check` command makes sure your record still follows every rule of the Athletic Standard format. It tells you the record is valid, or it names each problem and the record it affects.
 
 Run it after a large import, before you make a backup, after you move your record to a new computer, or whenever something looks wrong. The command only reads your record and changes nothing.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
 - You have a terminal open in that folder. See [Use the terminal](/guides/basics/use-the-terminal).
 
-The examples use the demo record, an invented athlete that comes with the ATH source code.
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code.
 
 ## Steps
 
@@ -25,7 +25,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     ath check
     ```
 
-    For a healthy record, ATH prints one line:
+    For a healthy record, the command prints one line:
 
     ```text
     /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (30 records)
@@ -36,7 +36,7 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     The count includes records you hid with [`ath delete`](/cli/delete). That is why it can be higher than the count from [`ath stats`](/cli/stats). The demo record has one hidden record, so `ath stats` shows 29.
   </Step>
   <Step title="Check a backup copy as well">
-    Add `--validate-export` to test a full export too. ATH writes a complete [package](/reference/help/glossary#p), the portable copy that [`ath export`](/cli/export) makes, into a temporary folder. It checks that package, then deletes it.
+    Add `--validate-export` to test a full export too. `ath check` writes a complete [package](/reference/help/glossary#p), the portable copy that [`ath export`](/cli/export) makes, into a temporary folder. It checks that package, then deletes it.
 
     A package holds your record as JSON, a plain-text format for data.
 
@@ -49,13 +49,13 @@ The examples use the demo record, an invented athlete that comes with the ATH so
     ok  export: complete JSON package validated
     ```
 
-    Use this before you rely on an export as your backup. It takes longer on a large record, because ATH builds the whole package.
+    Use this before you rely on an export as your backup. It takes longer on a large record, because the command builds the whole package.
   </Step>
 </Steps>
 
 ## Read a problem report
 
-ATH reports two kinds of problem:
+`ath check` reports two kinds of problem:
 
 - An **error** means the record breaks a rule of the format. The last line then says `INVALID`, with the number of errors.
 - A **warning** means something is worth knowing, but the record is still valid.
@@ -70,7 +70,7 @@ error  attachment 01890f3e-e7d3-7cc0-88c8-00000000000e: referenced attachment is
 
 Each problem line gives the kind of problem, the check that found it, the record ID, and what is wrong. Here, the `attachment` check found that record `01890f3e-…-00000000000e` names a photo that is no longer on disk.
 
-ATH checks:
+`ath check` makes sure:
 
 - that the database file is not damaged;
 - that the record format version and the database layout match;
@@ -119,7 +119,7 @@ Then restore the record from a backup, or ask for help and include the error lin
 
 **``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** The folder you are in has no record. Move into your training folder with `cd`, or name the file: `ath check ~/training/athlete.ath.sqlite`.
 
-**`ath: the live athlete record must be a .ath.sqlite SQLite file, not …`.** You named a file that is not an ATH record. Check the path. Pass the file that ends in `.ath.sqlite`.
+**`ath: the live athlete record must be a .ath.sqlite SQLite file, not …`.** You named a file that is not an Athletic Standard record. Check the path. Pass the file that ends in `.ath.sqlite`.
 
 ## Next steps
 

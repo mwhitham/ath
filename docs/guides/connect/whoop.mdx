@@ -1,10 +1,10 @@
 ---
 title: "Connect WHOOP"
-description: "Register your own WHOOP developer app, connect it with ath connect whoop, and pull your WHOOP recovery, sleep, strain, and workouts into your ATH.FIT record."
+description: "Register your own WHOOP developer app, connect it with ath connect whoop, and pull your WHOOP recovery, sleep, strain, and workouts into your record."
 keywords: ["WHOOP", "WHOOP API", "WHOOP developer dashboard", "WHOOP sync", "ath connect whoop", "ath pull whoop", "WHOOP recovery", "WHOOP strain", "WHOOP sleep"]
 ---
 
-This guide connects WHOOP to your ATH.FIT record with your own WHOOP developer app. When you finish, [`ath pull whoop`](/cli/pull) reads your recovery, sleep and naps, day strain, workouts, and body measurements.
+This guide connects WHOOP to your record with your own WHOOP developer app. When you finish, [`ath pull whoop`](/cli/pull) reads your recovery, sleep and naps, day strain, workouts, and body measurements.
 
 Recovery is WHOOP's daily score for how ready your body is. It comes with your resting heart rate, heart rate variability (HRV), blood oxygen, and skin temperature.
 
@@ -14,10 +14,10 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
 - You have a WHOOP account.
-- You have a web browser on the computer where you run ATH.
+- You have a web browser on the computer where you run `ath`.
 
 ## Steps
 
@@ -27,7 +27,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
     1. Go to [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com) and sign in with your WHOOP account.
     2. If WHOOP asks you to create a team first, select **Get Started**, type any name, and select **Create Team**.
-    3. Start a new app. Any name works, such as `My ATH record`.
+    3. Start a new app. Any name works, such as `My training record`.
     4. Under scopes, tick these five scopes, the kinds of data your app may read:
        - `read:recovery`
        - `read:cycles`
@@ -40,7 +40,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
        http://127.0.0.1:48120/callback
        ```
 
-       The redirect address is where WHOOP sends your browser after you sign in. This one points at ATH on your own computer. [How connections work](/guides/connect/how-connections-work) explains why.
+       The redirect address is where WHOOP sends your browser after you sign in. This one points at `ath` on your own computer. [How connections work](/guides/connect/how-connections-work) explains why.
     6. Select **Create**.
     7. Copy the client ID and the client secret. The client secret works like a password for your app, so keep it private.
 
@@ -62,7 +62,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
     ath connect whoop --client-id <your client ID>
     ```
 
-    ATH prints a note, then asks for the client secret:
+    The command prints a note, then asks for the client secret:
 
     ```text
     ath: Register your own app at developer.whoop.com with the redirect address http://127.0.0.1:48120/callback.
@@ -71,7 +71,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
     Paste the secret and press Enter. The secret does not appear on the screen.
 
-    ATH then opens WHOOP's sign-in page in your browser. It also prints the page's address, in case the browser does not open:
+    Next, `ath` opens WHOOP's sign-in page in your browser. It also prints the page's address, in case the browser does not open:
 
     ```text
     ath: opening your browser to sign in to WHOOP.
@@ -81,7 +81,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
     This guide used the invented client ID `example-client-id`. Your address holds your own client ID. It ends in a long random code that changes each time, shortened here to `…`.
 
-    The address also asks for `offline`. That lets ATH stay signed in, so you do not sign in again before each pull.
+    The address also asks for `offline`. That lets `ath` stay signed in, so you do not sign in again before each pull.
   </Step>
   <Step title="Sign in to WHOOP and allow access">
     In the browser, sign in with your WHOOP account. WHOOP lists the data your app asks to read. Allow it.
@@ -92,13 +92,13 @@ Connecting reads no data, and the first pull shows a preview before it writes an
     You are signed in. You can close this window and go back to the terminal.
     ```
 
-    In the terminal, ATH saves your client ID, secret, and sign-in in your computer's password store, such as Keychain on a Mac. Then it prints:
+    In the terminal, `ath` saves your client ID, secret, and sign-in in your computer's password store, such as Keychain on a Mac. Then it prints:
 
     ```text
     connected WHOOP. Nothing was read yet: run ath pull whoop. Scheduled pulls stay off until you run ath sync on whoop.
     ```
 
-    ATH waits 5 minutes for you to finish in the browser.
+    You have 5 minutes to finish in the browser.
   </Step>
   <Step title="Preview the first pull">
     Type:
@@ -107,14 +107,14 @@ Connecting reads no data, and the first pull shows a preview before it writes an
     ath pull whoop
     ```
 
-    The first pull reads the last 90 days. ATH prints a preview and writes nothing yet:
+    The first pull reads the last 90 days. The command prints a preview and writes nothing yet:
 
     - The first line is `whoop pull`.
     - Then comes one line for each kind of data: `cycles`, `recovery`, `sleep`, `workouts`, and `body`. Each line gives the first and last day read, and how many records are new, changed, and unchanged.
-    - A line that starts with `left out:` names data ATH did not keep, and says why.
+    - A line that starts with `left out:` names data that `ath` did not keep, and says why.
     - The last line is `nothing written; pass --yes after reviewing this preview`.
 
-    A cycle is WHOOP's word for one day, the span it scores for day strain. New records are not in your record yet. Unchanged records are already there, so ATH will not store them twice.
+    A cycle is WHOOP's word for one day, the span it scores for day strain. New records are not in your record yet. Unchanged records are already there, so `ath` will not store them twice.
   </Step>
   <Step title="Write the records">
     When the preview looks right, run the same command with `--yes`:
@@ -123,7 +123,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
     ath pull whoop --yes
     ```
 
-    ATH reads the same days again and writes them. The last line says `written`.
+    This time it reads the same days again and writes them. The last line says `written`.
   </Step>
 </Steps>
 
@@ -147,13 +147,13 @@ Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that 
 
 **`ath: name your own WHOOP app's client ID with --client-id`.** You left out `--client-id`. Copy the client ID from your app on the WHOOP Developer Dashboard, and run the command again with it.
 
-**WHOOP's page says the redirect address is wrong.** The redirect address in your app must match ATH's exactly. Open your app on the dashboard, and check that it reads `http://127.0.0.1:48120/callback`, with no space before or after it.
+**WHOOP's page says the redirect address is wrong.** The redirect address in your app must match the one `ath` uses exactly. Open your app on the dashboard, and check that it reads `http://127.0.0.1:48120/callback`, with no space before or after it.
 
 **`ath: the provider did not finish the sign-in (access_denied). Nothing was saved`.** You chose not to allow access on WHOOP's page. Run the same `ath connect` command again, and allow access.
 
-**`ath: the sign-in was not finished in the browser in time. Nothing was saved`.** ATH waits 5 minutes for you to sign in. Run the same `ath connect` command again, and finish in the browser within 5 minutes.
+**`ath: the sign-in was not finished in the browser in time. Nothing was saved`.** The command waits 5 minutes for you to sign in. Run the same `ath connect` command again, and finish in the browser within 5 minutes.
 
-**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using port 48120, the numbered channel ATH listens on for the browser. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
+**`ath: port 48120 on this computer is in use, so ath cannot wait for the browser. Close what uses it and try again`.** Another program is using port 48120, the numbered channel `ath` listens on for the browser. Often it is an earlier `ath connect` still waiting in another terminal window. Close that window, then try again.
 
 ## Next steps
 
@@ -162,5 +162,5 @@ Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that 
 - For your journal answers, the daily questions you answer in the WHOOP app, [import your WHOOP export](/guides/add-data/import-whoop). WHOOP does not give them to apps.
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

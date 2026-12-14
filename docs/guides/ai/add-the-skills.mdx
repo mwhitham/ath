@@ -1,11 +1,11 @@
 ---
 title: "Add the skills to your agent"
 sidebarTitle: "Add the skills"
-description: "Install the ATH tool skill, the calculation skills, and the CrossFit or HYROX coaching skill into your training folder, and check which ones you have."
+description: "Install the Athletic Standard tool skill, the calculation skills, and a CrossFit or HYROX coaching skill in your training folder, and check which you have."
 keywords: ["agent skills", "ath skill", "ath skill install", "calculation skills", "coaching skills", "CrossFit skill", "HYROX skill", "SKILL.md"]
 ---
 
-This guide puts the ATH.FIT skills in your training folder and adds a coaching skill if you want one. A [skill](/reference/help/glossary) is a folder of instructions that your AI agent reads. When you finish, your agent knows how to read your record, run calculations, and, if you add one, coach your sport.
+This guide puts the Athletic Standard skills in your training folder and adds a coaching skill if you want one. A [skill](/reference/help/glossary) is a folder of instructions that your AI agent reads. When you finish, your agent knows how to read your record, run calculations, and, if you add one, coach your sport.
 
 It takes about 2 minutes. The skills come inside the `ath` program, so nothing is downloaded. Installing skills never changes your record.
 
@@ -31,7 +31,7 @@ Coaching skills are never installed unless you ask. The record and the tool skil
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have a training folder, such as `~/my-training`. See [Create your record](/guides/basics/create-your-record).
 
 ## Steps
@@ -42,14 +42,14 @@ Coaching skills are never installed unless you ask. The record and the tool skil
     cd ~/my-training
     ```
 
-    Skills belong to a folder. ATH installs them in the folder you are in, and your agent reads them when it starts there.
+    Skills belong to a folder. `ath` installs them in the folder you are in, and your agent reads them when it starts there.
   </Step>
   <Step title="See which skills you have">
     ```bash
     ath skill
     ```
 
-    ATH lists every skill it knows and where it is. This is a shortened copy:
+    The command lists every skill it knows and where it is. This is a shortened copy:
 
     ```text
     agent skill, version 3.2.0 shipped with this ath
@@ -80,7 +80,7 @@ Coaching skills are never installed unless you ask. The record and the tool skil
     ath skill install
     ```
 
-    ATH adds each missing skill and prints one line for it. With one skill missing, the output is:
+    The command adds each missing skill and prints one line for it. With one skill missing, the output is:
 
     ```text
     added skill files into /Users/alex/my-training/.agents/skills/sleep-timing
@@ -113,17 +113,17 @@ Coaching skills are never installed unless you ask. The record and the tool skil
 
 Run `ath skill` again. Every skill you wanted now shows `installed (3.2.0)`.
 
-Then ask your agent "Which ATH skills can you use?" It should name the tool skill and any coaching skill you added.
+Then ask your agent "Which Athletic Standard skills can you use?" It should name the tool skill and any coaching skill you added.
 
 ## What can go wrong
 
 **`ath: the agent skill in .agents/skills is from 3.1.0, older than this ath (3.2.0); run ath skill install to update it`.** This folder still has skills from an older `ath`, so your agent would read old instructions. Run `ath skill install` here.
 
-**A calculation skill shows `installed (3.2.0), edited: kept, runs its own method`.** Someone changed that skill's `SKILL.md` file. ATH never replaces a skill you edited, and the calculation now uses your version. To go back to the version that comes with ATH, delete that skill's folder in `.agents/skills` and run `ath skill install`.
+**A calculation skill shows `installed (3.2.0), edited: kept, runs its own method`.** Someone changed that skill's `SKILL.md` file. `ath` never replaces a skill you edited, and the calculation now uses your version. To go back to the version that comes with Athletic Standard, delete that skill's folder in `.agents/skills` and run `ath skill install`.
 
 **Your agent does not seem to know the skills.** Some agents read only their own folder, such as `.claude` for Claude Code. Make that folder, run `ath skill install`, and start a new session. [Set up your AI agent](/guides/ai/set-up-your-agent) lists each agent's folder.
 
-**A skill tells your agent that `ath` is missing or too old.** Every skill runs `ath`, version 3.2.0 or later. Install or update it: see [Install ATH](/guides/basics/install) and [Keep ATH up to date](/guides/basics/keep-ath-up-to-date).
+**A skill tells your agent that `ath` is missing or too old.** Every skill runs `ath`, version 3.2.0 or later. Install or update it: see [Install Athletic Standard](/guides/basics/install) and [Keep Athletic Standard up to date](/guides/basics/keep-ath-up-to-date).
 
 ## Next steps
 

@@ -4,13 +4,13 @@ description: "Write an access file that names the data a coach may see, then mak
 keywords: ["share data", "shared copy", "access file", "ath export --share", "send data to coach", "privacy", "data categories"]
 ---
 
-This guide makes a shared copy of your ATH.FIT record: one file that holds only the kinds of data you choose. Send it to a coach or training partner who does not use a host, a server that keeps a copy of your record.
+This guide makes a shared copy of your record: one file that holds only the kinds of data you choose. Send it to a coach or training partner who does not use a host, a server that keeps a copy of your record.
 
 You list what to share in an access file. It names data categories, the kinds of data in a record, such as completed workouts or daily sleep. Making the copy changes nothing in your record, and the copy stays on your computer until you send it yourself.
 
 ## Before you start
 
-- ATH is installed, and you have a record. See [Install ATH](/guides/basics/install) and [Create your record](/guides/basics/create-your-record).
+- The `ath` command is installed, and you have a record. See [Install Athletic Standard](/guides/basics/install) and [Create your record](/guides/basics/create-your-record).
 - You have a text editor that saves plain text, such as TextEdit in plain text mode on a Mac, or Notepad on Windows.
 - You know which kinds of data you want to share. [What a coach or app sees](/guides/share/what-a-coach-or-app-sees) explains the categories and the three detail levels.
 
@@ -44,9 +44,9 @@ You list what to share in an access file. It names data categories, the kinds of
     | `detail` | How much of the category: `status`, `summary`, or `detail`. Some categories have only one or two of these. | `summary` |
     | `operations` | What the person may do. For a shared copy, only `read` matters. | `["read"]` |
     | `window_start` and `window_end` | Optional. The first and last day of data to include. Leave them out to include every day. | Daily heart readings start on 1 June 2026 |
-    | `ends_at` | Optional, for the whole file or one category. A time such as `2027-03-31T00:00:00.000Z`, after which ATH leaves that data out of any copy you make. | Not used |
+    | `ends_at` | Optional, for the whole file or one category. A time such as `2027-03-31T00:00:00.000Z`, after which `ath export` leaves that data out of any copy you make. | Not used |
 
-    Some categories are private, such as `personal_notes` and `menstrual_cycle`. ATH shares a private category only with a `person`, and only when that category has its own `ends_at`.
+    Some categories are private, such as `personal_notes` and `menstrual_cycle`. `ath export` shares a private category only with a `person`, and only when that category has its own `ends_at`.
   </Step>
   <Step title="Make the shared copy">
     Type `ath export`, a name for a new folder, then `--share` and your access file:
@@ -55,7 +55,7 @@ You list what to share in an access file. It names data categories, the kinds of
     ath export ~/for-coach --share coach-access.json
     ```
 
-    ATH prints:
+    The command prints:
 
     ```text
     wrote a shared copy of 13 records at database revision 5 to /Users/you/for-coach/shared-copy.json
@@ -75,7 +75,7 @@ You list what to share in an access file. It names data categories, the kinds of
 
 ## What the shared copy holds
 
-The copy holds the current version of each record in the categories you listed, at the level you chose. ATH runs each record through the same filter a host uses. It removes each part of a record that belongs to a category you did not list.
+The copy holds the current version of each record in the categories you listed, at the level you chose. `ath export` runs each record through the same filter a host uses. It removes each part of a record that belongs to a category you did not list.
 
 For example, the soreness rating in the record holds a rating and a note. The rating belongs to `session_feedback`. The note is free text, which belongs to the private `personal_notes` category.
 
@@ -103,7 +103,7 @@ A shared copy always leaves out:
 - The readings inside a recording. The copy says a recording exists, what it measured, and how many readings it holds, but not the readings.
 - Attached photos and files.
 - Account details: email addresses, provider account IDs, device serial numbers, and other people's names. No access file can include them.
-- Any part of a record that ATH cannot place in a category.
+- Any part of a record that Athletic Standard cannot place in a category.
 - A saved calculation or prediction, unless you share every record it was built from.
 
 A shared copy is not a backup. [`ath import`](/cli/import) refuses it, so nobody can load it as a record. To make a backup, see [Back up your record](/guides/back-up/back-up-your-record).
@@ -147,5 +147,5 @@ The `access` part repeats your access file, so your coach can see what you chose
 - [What leaves your computer](/guides/privacy/what-leaves-your-computer)
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

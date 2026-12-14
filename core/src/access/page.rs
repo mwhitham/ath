@@ -9,7 +9,8 @@
 //! record in each. `record-fields.mdx` lists each record type's main category
 //! and where each of its fields goes. `names.mdx` lists the category of each
 //! quantity, report type, summary name, score name, supplied field, and
-//! extension. All of it comes from the tables ATH uses to decide what to share.
+//! extension. All of it comes from the tables the access filter uses to decide
+//! what to share.
 
 use std::fmt::Write;
 
@@ -211,7 +212,7 @@ pub fn category_pages() -> Vec<Page> {
 fn index_page() -> String {
     let mut out = frontmatter(
         "Data categories",
-        "What a data category is, the three detail levels, the default sharing levels for a coach, and every category in an ATH.FIT record.",
+        "What a data category is, the three detail levels, the default sharing levels for a coach, and every category in an Athletic Standard record.",
         &[
             "data categories".to_string(),
             "sharing".to_string(),
@@ -225,13 +226,13 @@ fn index_page() -> String {
     out.push_str(&note());
     out.push_str("\n\n");
     out.push_str(
-        "Every part of an ATH.FIT record belongs to one data category, such as `daily_sleep` or `nutrition`. \
+        "Every part of an Athletic Standard record belongs to one data category, such as `daily_sleep` or `nutrition`. \
          A coach, an app, or a service sees a part only when its permission includes that category at the part's level. \
          You, the owner, always see the whole record.\n\n",
     );
     out.push_str(
-        "Anything these pages do not name is unclassified, and ATH never shares it. \
-         These pages are built from the same table that ATH uses to decide what to share, so the two cannot differ.\n",
+        "Anything these pages do not name is unclassified, and Athletic Standard never shares it. \
+         These pages are built from the same table that decides what to share, so the two cannot differ.\n",
     );
     out.push_str("\n## Detail levels\n\n");
     out.push_str(
@@ -466,7 +467,7 @@ fn area_page(group: CategoryGroup, parts: &[Part]) -> String {
         &format!("{title} data categories"),
         title,
         &format!(
-            "The {} data categories: what each covers, its default for a coach, and every part of an ATH.FIT record in it.",
+            "The {} data categories: what each covers, its default for a coach, and every part of a record in it.",
             title.to_lowercase()
         ),
         &keywords,
@@ -477,7 +478,7 @@ fn area_page(group: CategoryGroup, parts: &[Part]) -> String {
     let _ = writeln!(
         out,
         "These are the data categories in the {} area. \
-         Each section lists every part of an ATH.FIT record in the category, and the level a permission needs to show it. \
+         Each section lists every part of a record in the category, and the level a permission needs to show it. \
          [Data categories]({SITE_FOLDER}) explains the detail levels and the sharing levels.",
         title.to_lowercase()
     );
@@ -516,7 +517,7 @@ fn record_fields_page() -> String {
     let mut out = frontmatter_with_sidebar(
         "Where each record field goes",
         "Record fields",
-        "Each ATH.FIT record type's main data category, and the category each field of its data goes to when you share the record.",
+        "Each Athletic Standard record type's main data category, and the category each field of its data goes to when you share the record.",
         &[
             "record fields".to_string(),
             "field classification".to_string(),
@@ -529,7 +530,7 @@ fn record_fields_page() -> String {
     out.push_str(&note());
     out.push_str("\n\n");
     out.push_str(
-        "Every ATH.FIT record type has a main data category. \
+        "Every Athletic Standard record type has a main data category. \
          Each field of its data goes with the record, goes to another category, or follows its own rule, as the tables below say. \
          A derived record, worked out from other records, also needs the category of every record it was worked out from.\n\n",
     );
@@ -574,8 +575,8 @@ fn names_page() -> String {
     out.push_str("\n\n");
     let _ = writeln!(
         out,
-        "Some ATH.FIT record types hold many kinds of data, so ATH reads a quantity, a report type, or a name to find the category. \
-         These tables list each one. A name they do not list is unclassified, and ATH never shares it. \
+        "Some record types hold many kinds of data. For these, a quantity, a report type, or a name decides the category. \
+         These tables list each one. A name they do not list is unclassified, and Athletic Standard never shares it. \
          [Where each record field goes]({}) lists the record types themselves.",
         site_link(RECORD_FIELDS_NAME, None)
     );

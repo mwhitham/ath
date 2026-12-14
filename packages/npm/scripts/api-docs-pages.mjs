@@ -19,7 +19,7 @@ export const INDEX_PAGE = {
   description: "Every function, type, and constant the athleticstandard npm package exports, grouped by entry point and topic.",
   keywords: ["athleticstandard npm", "JavaScript API", "TypeScript API", "API reference", "Node.js library"],
   intro: `
-The \`athleticstandard\` npm package lets a Node.js program read and write an ATH.FIT record, check records against the format, and work with a record on a host. These pages list every function, type, and constant the package exports, with the doc comment from its source code.
+The \`athleticstandard\` npm package lets a Node.js program read and write an Athletic Standard record and check records against the format. It also works with a record on a host. These pages list every function, type, and constant the package exports, with the doc comment from its source code.
 
 The package needs Node.js 22 or later. The functions that open a record run the native \`ath\` program that the package installs, so the record is checked by the same code as the \`ath\` command.
 `,
@@ -338,7 +338,7 @@ const DATABASE_PAGES = [
     slug: "database/open-and-close",
     title: "Open and close a database",
     sidebarTitle: "Open and close",
-    description: "Create, open, inspect, and close an ATH.FIT SQLite database file from JavaScript with athleticstandard/database.",
+    description: "Create, open, inspect, and close an Athletic Standard SQLite database file from JavaScript with athleticstandard/database.",
     keywords: ["openDatabase", "createDatabase", "AthleticDatabase", "athlete.ath.sqlite", "SQLite"],
     intro: `
 Every other function in \`athleticstandard/database\` takes the \`AthleticDatabase\` handle these functions return. The handle names a local SQLite file, such as \`athlete.ath.sqlite\`. Each call runs the native \`ath\` program, which opens and checks the file again.
@@ -365,7 +365,7 @@ Every other function in \`athleticstandard/database\` takes the \`AthleticDataba
     slug: "database/migrate-and-back-up",
     title: "Migrate and back up a database",
     sidebarTitle: "Migrate and back up",
-    description: "Preview and apply the upgrade of an older ATH.FIT database file, with a checked backup made first.",
+    description: "Preview and apply the upgrade of an older Athletic Standard database file, with a checked backup made first.",
     keywords: ["migrate database", "database upgrade", "backup", "MigrationPreview", "ath migrate"],
     intro: `
 A database made by an older version must be upgraded before it can be written. These functions preview the upgrade, make a checked backup, and apply it. The [\`ath migrate\`](/cli/migrate) command runs the same code.
@@ -389,7 +389,7 @@ A database made by an older version must be upgraded before it can be written. T
     slug: "database/write-records",
     title: "Write and change records",
     sidebarTitle: "Write records",
-    description: "Add records, correct them, and delete them in an ATH.FIT database, with checks that nothing changed underneath.",
+    description: "Add records, correct them, and delete them in an Athletic Standard database, with checks that nothing changed underneath.",
     keywords: ["writeRecords", "correctRecord", "deleteRecord", "record revision", "UUIDv7"],
     intro: `
 These functions add new records and change existing ones. A new record starts at revision 1. A correction keeps the record's ID and saves the next revision, so the earlier versions stay. Each call that writes raises the database revision by one, however many records it writes.
@@ -412,7 +412,7 @@ These functions add new records and change existing ones. A new record starts at
   {
     slug: "database/read-records",
     title: "Read records",
-    description: "Read one record, list records by type, and read a record's saved revisions and links in an ATH.FIT database.",
+    description: "Read one record, list records by type, and read a record's saved revisions and links in an Athletic Standard database.",
     keywords: ["readRecord", "listRecords", "record revisions", "record links", "getRecord"],
     intro: `
 These functions read records without changing the database. A record you read is its current revision; \`readRecordRevisions\` returns every saved revision.
@@ -462,7 +462,7 @@ These functions find records by time, quantity, and source. They only read. \`re
     slug: "database/check-and-repair",
     title: "Check, count, and repair a database",
     sidebarTitle: "Check and repair",
-    description: "Check an ATH.FIT database for problems, count what it holds, and repair records that older imports saved wrongly.",
+    description: "Check an Athletic Standard database for problems, count what it holds, and repair records that older imports saved wrongly.",
     keywords: ["checkDatabase", "databaseStats", "repair", "ath check", "ath stats"],
     intro: `
 These functions check a database, count its records, and repair two kinds of stored problem: provider records that version 1.0.0 of this package saved in the wrong form, and table columns that no longer match a record's current revision. The [\`ath check\`](/cli/check), [\`ath stats\`](/cli/stats), and [\`ath repair\`](/cli/repair) commands run the same code.
@@ -489,7 +489,7 @@ These functions check a database, count its records, and repair two kinds of sto
   {
     slug: "database/calculate",
     title: "Calculate",
-    description: "Run the built-in calculations, such as a baseline, trend, or source comparison, over the records in an ATH.FIT database.",
+    description: "Run the built-in calculations, such as a baseline, trend, or source comparison, over the records in an Athletic Standard database.",
     keywords: ["calculate", "baseline", "trend", "CalculationResult", "ath calculate"],
     intro: `
 \`calculate\` runs one of the built-in calculations over a time range and returns the result with the records it used. It only reads the database. The [\`ath calculate\`](/cli/calculate) command runs the same code.
@@ -511,7 +511,7 @@ These functions check a database, count its records, and repair two kinds of sto
     slug: "database/log-and-attach",
     title: "Log entries and attachments",
     sidebarTitle: "Log and attach files",
-    description: "Turn a short text note into planned records, add photos or files to it, and save them in an ATH.FIT database.",
+    description: "Turn a short text note into planned records, add photos or files to it, and save them in an Athletic Standard database.",
     keywords: ["planLogEntry", "applyLogPlan", "attachments", "ath log", "athlete report"],
     intro: `
 A log entry is something the athlete tells you in words, such as a workout result or how they slept. \`planLogEntry\` turns it into planned records without saving anything. \`applyLogPlan\` saves the plan. The [\`ath log\`](/cli/log) command runs the same code.
@@ -555,7 +555,7 @@ A prediction is a forecast of a benchmark result, such as a time for Fran, a wel
     slug: "database/export-and-import",
     title: "Export and import packages",
     sidebarTitle: "Export and import",
-    description: "Export a complete ATH.FIT database as a JSON package, and preview and import a package into a database.",
+    description: "Export a complete Athletic Standard database as a JSON package, and preview and import a package into a database.",
     keywords: ["export", "import package", "athlete.ath.json", "ath export", "ath import"],
     intro: `
 A package is a folder that holds a complete copy of a record as JSON files, with \`athlete.ath.json\` as its main file. Export writes one. Import first previews what a package would change, then writes it. The [\`ath export\`](/cli/export) command, and [\`ath import\`](/cli/import) for a package, run the same code.
@@ -602,7 +602,7 @@ A conflict is a record that the package and the database both changed in differe
     slug: "database/provider-imports",
     title: "Import provider exports",
     sidebarTitle: "Provider imports",
-    description: "Preview and import an Apple Health, WHOOP, or Oura export file into an ATH.FIT database from JavaScript.",
+    description: "Preview and import an Apple Health, WHOOP, or Oura export file into an Athletic Standard database from JavaScript.",
     keywords: ["Apple Health import", "WHOOP import", "Oura import", "previewProviderImport", "importProviderRecords"],
     intro: `
 A provider is a company whose device or app measured the data, such as Apple Health, WHOOP, or Oura. These functions read a provider's export file, preview the records it would add or change, and then save them.
@@ -612,7 +612,7 @@ A provider is a company whose device or app measured the data, such as Apple Hea
   {
     slug: "database/erase",
     title: "Erase records",
-    description: "Preview and permanently erase a record, the records that depend on it, and their attachments from an ATH.FIT database.",
+    description: "Preview and permanently erase a record, the records that depend on it, and their attachments from an Athletic Standard database.",
     keywords: ["erase record", "privacy erasure", "delete permanently", "ath erase"],
     intro: `
 Erasing removes a record's values for good, with every saved revision and every record that depends on it. It cannot be undone. Preview the erasure first, then pass the preview to \`eraseRecord\`. The [\`ath erase\`](/cli/erase) command runs the same code.
@@ -629,7 +629,7 @@ const SCHEMA_PAGES = [
     description: "The format version constants and the Zod schemas for record IDs, timestamps, record types, and evidence references.",
     keywords: ["athleticstandard/schema", "Zod", "record ID", "UTC timestamp", "format version"],
     intro: `
-\`athleticstandard/schema\` holds Zod schemas for the ATH.FIT format. Zod is a JavaScript library that checks a value against a schema and returns a typed result. Each schema here has a TypeScript type of the parsed value, named with a \`T\` at the end where the package exports one. The native \`ath\` program does the full check on every write; these schemas let your own code check values early. The field-by-field format is on the [record types](/reference/format/record-types) page.
+\`athleticstandard/schema\` holds Zod schemas for the Athletic Standard format. Zod is a JavaScript library that checks a value against a schema and returns a typed result. Each schema here has a TypeScript type of the parsed value, named with a \`T\` at the end where the package exports one. The native \`ath\` program does the full check on every write; these schemas let your own code check values early. The field-by-field format is on the [record types](/reference/format/record-types) page.
 `,
     members: [
       "ATHLETIC_STANDARD_VERSION",
@@ -960,7 +960,7 @@ const CORE_PAGES = [
     slug: "core",
     title: "athleticstandard/core",
     sidebarTitle: "WebAssembly core",
-    description: "Load the WebAssembly build of the ATH.FIT record core to check records where the ath program cannot run, such as an edge function.",
+    description: "Load the WebAssembly build of the Athletic Standard record core to check records where the ath program cannot run, such as an edge function.",
     keywords: ["athleticstandard/core", "WebAssembly", "loadCore", "edge function", "record checks"],
     intro: `
 \`athleticstandard/core\` loads the record core as WebAssembly, a compact program format that runs inside JavaScript engines. The core checks records and works out the database changes a save needs, with no file, database, or network access. Use it where the native \`ath\` program cannot run, such as an edge function.

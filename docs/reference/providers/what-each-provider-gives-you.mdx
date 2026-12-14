@@ -1,11 +1,11 @@
 ---
 title: "What each provider gives you"
 sidebarTitle: "What each provider gives"
-description: "For each provider, the data that reaches your ATH.FIT record from its export file and from a live connection, and what stays out."
+description: "For each provider, the data that reaches your record from its export file and from a live connection, and what stays out."
 keywords: ["providers", "export file", "live connection", "Apple Health", "Garmin", "WHOOP", "Oura", "Strava", "Polar", "Withings", "Ultrahuman", "Google Health", "Fitbit", "COROS", "Suunto"]
 ---
 
-This page lists, for each provider, what reaches your ATH.FIT record from its export file and from a live connection. A [provider](/reference/help/glossary) is a company whose device or app measures your data, such as Garmin or WHOOP. The lists describe ATH 3.2.1.
+This page lists, for each provider, what reaches your record from its export file and from a live connection. A [provider](/reference/help/glossary) is a company whose device or app measures your data, such as Garmin or WHOOP. The lists describe Athletic Standard 3.2.1.
 
 There are two ways to bring a provider's data in:
 
@@ -14,13 +14,13 @@ There are two ways to bring a provider's data in:
 
 A few words come up often below:
 
-- **Heart rate variability (HRV)** is the small change in the time between heartbeats. [RMSSD](/reference/help/glossary) and [SDNN](/reference/help/glossary) are two different ways to measure it. ATH stores each under its own name and never mixes them.
-- A **provider score** is a provider's own score, such as WHOOP's recovery or Oura's readiness. ATH keeps it under the provider's name.
+- **Heart rate variability (HRV)** is the small change in the time between heartbeats. [RMSSD](/reference/help/glossary) and [SDNN](/reference/help/glossary) are two different ways to measure it. Your record keeps each under its own name and never mixes them.
+- A **provider score** is a provider's own score, such as WHOOP's recovery or Oura's readiness. `ath` keeps it under the provider's name.
 - A **device recording** is every reading of one thing, such as heart rate or power, second by second through a workout.
 - An **intensity reference** is a value that training is measured against, such as the maximum heart rate your watch uses for its zones.
 - **VO2 max** is the most oxygen your body can use during hard exercise. Devices estimate it from your heart rate and pace.
 
-ATH labels data you typed into a provider's app, such as your weight, as entered by hand, not as measured by the device.
+`ath` labels data you typed into a provider's app, such as your weight, as entered by hand, not as measured by the device.
 
 ## Providers with a file and a connection
 
@@ -33,7 +33,7 @@ ATH labels data you typed into a provider's app, such as your weight, as entered
 | Export file: account export | Each activity in the account export's activity files, with its route. The account export's sleep, HRV, and other daily files are not read. |
 | Live connection | Daily summaries: steps, distance, calories, floors, resting, lowest, and highest heart rate, stress, Body Battery, intensity minutes, blood oxygen, and breathing rate. Sleep with its stages, naps, and the sleep score. The overnight HRV summary, under Garmin's own names. Each activity with its FIT file, so it arrives with everything a FIT file holds. |
 
-Garmin does not say whether its HRV is RMSSD or SDNN, so ATH keeps it under Garmin's names, such as `last_night_hrv_average`. Body Battery is Garmin's own score for your energy reserve. See [Import Garmin](/guides/add-data/import-garmin) and [Connect Garmin](/guides/connect/garmin).
+Garmin does not say whether its HRV is RMSSD or SDNN, so `ath` keeps it under Garmin's names, such as `last_night_hrv_average`. Body Battery is Garmin's own score for your energy reserve. See [Import Garmin](/guides/add-data/import-garmin) and [Connect Garmin](/guides/connect/garmin).
 
 ### WHOOP
 
@@ -42,7 +42,7 @@ Garmin does not say whether its HRV is RMSSD or SDNN, so ATH keeps it under Garm
 | Export file | Recovery score, from 0 to 100, and day strain, from 0 to 21. HRV as RMSSD, resting heart rate, breathing rate, skin temperature, and blood oxygen at wake. Sleep with stage times and efficiency. Workouts with their strain. Your journal answers, as your own reports. |
 | Live connection | Everything the export file has except the journal. It also adds the sleep performance and sleep consistency scores, how often sleep was disturbed, WHOOP's time in each heart rate zone, and the maximum heart rate setting WHOOP uses for its zones. |
 
-WHOOP's journal answers are your words, not measurements, so ATH stores them as reports from you. See [Import WHOOP](/guides/add-data/import-whoop) and [Connect WHOOP](/guides/connect/whoop).
+WHOOP's journal answers are your words, not measurements, so `ath` saves them as reports from you. See [Import WHOOP](/guides/add-data/import-whoop) and [Connect WHOOP](/guides/connect/whoop).
 
 ## Providers with a file only
 
@@ -53,9 +53,9 @@ WHOOP's journal answers are your words, not measurements, so ATH stores them as 
 | Export file: `export.zip` from the Health app | Workouts with laps, routes, kilometre splits, and climb. Heart rate, HRV as SDNN, breathing rate, blood oxygen, steps, energy, distances, and running form readings through the day. Resting heart rate, walking heart rate, heart rate recovery, weight, body fat, height, VO2 max, and temperatures. Blood pressure. Sleep stages, joined into nights. Activity ring totals. |
 | Live connection | None. The data lives only on the iPhone. |
 
-ATH also works out HRV as RMSSD from the beat-to-beat times under each SDNN reading, and marks it as calculated on import. An electrocardiogram (ECG) is a recording of the heart's electrical rhythm that some watches take. An ECG in normal rhythm gives beat times and an RMSSD, under its own source.
+The import also works out HRV as RMSSD from the beat-to-beat times under each SDNN reading, and marks it as calculated on import. An electrocardiogram (ECG) is a recording of the heart's electrical rhythm that some watches take. An ECG in normal rhythm gives beat times and an RMSSD, under its own source.
 
-Apple Health also holds data that other apps wrote into it, such as Oura or a Withings scale, and each one stays a separate source. ATH skips clinical records, and Apple data types it has no place for, and lists them in the preview. See [Import Apple Health](/guides/add-data/import-apple-health).
+Apple Health also holds data that other apps wrote into it, such as Oura or a Withings scale, and each one stays a separate source. The import skips clinical records, and Apple data types it has no place for, and lists them in the preview. See [Import Apple Health](/guides/add-data/import-apple-health).
 
 ### Oura
 
@@ -64,7 +64,7 @@ Apple Health also holds data that other apps wrote into it, such as Oura or a Wi
 | Export file from the Membership Hub | Sleep with stage times, time in bed, and efficiency. HRV as RMSSD, resting heart rate, breathing rate, blood oxygen, VO2 max, and temperature change from normal. The readiness, sleep, and activity scores, from 0 to 100, with the readiness and sleep contributors. |
 | Live connection | None. Oura's developer terms do not allow it. |
 
-ATH does not store Oura's activity columns, breathing disturbance, cardiovascular age, or daily resilience. The preview counts each one, so nothing is left out without a note. See [Import Oura](/guides/add-data/import-oura).
+`ath import` does not store Oura's activity columns, breathing disturbance, cardiovascular age, or daily resilience. The preview counts each one, so nothing is left out without a note. See [Import Oura](/guides/add-data/import-oura).
 
 ### Strava
 
@@ -73,7 +73,7 @@ ATH does not store Oura's activity columns, breathing disturbance, cardiovascula
 | Export file: the bulk export of your account | Each activity as a workout. Where Strava kept the original FIT file, every reading, lap, and total. Where it kept a GPX file, the route and heart rate. |
 | Live connection | None. Strava's developer terms do not allow it. |
 
-Strava may estimate power on a ride with no power meter, and its activity list does not say so. So ATH keeps Strava's power columns under Strava's own names, and takes power totals only from an original file with power readings. See [Import Strava](/guides/add-data/import-strava).
+Strava may estimate power on a ride with no power meter, and its activity list does not say so. So `ath` keeps Strava's power columns under Strava's own names, and takes power totals only from an original file with power readings. See [Import Strava](/guides/add-data/import-strava).
 
 ### COROS, Suunto, and other devices
 
@@ -95,7 +95,7 @@ JSON is a common text format for data. A mapping file is a short text file that 
 
 ## Providers with a connection only
 
-ATH has no reader for these providers' own export files. If a provider's app lets you export a single workout as a FIT or GPX file, you can import that file.
+`ath` has no reader for these providers' own export files. If a provider's app lets you export a single workout as a FIT or GPX file, you can import that file.
 
 ### Polar
 
@@ -103,7 +103,7 @@ ATH has no reader for these providers' own export files. If a provider's app let
 | --- | --- |
 | Live connection | Workouts with second-by-second heart rate, speed, cadence (steps or pedal turns per minute), altitude, power, temperature, distance, and the route. Sleep with its stages, the sleep score, and sleep charge. Nightly Recharge: HRV as RMSSD, breathing rate, and Polar's recharge scores. Daily activity and cardio load. The maximum heart rate setting, VO2 max, and the weight and height you typed in. |
 
-Polar keeps only the last 30 days of workouts and 28 days of sleep for a connection, so pull at least every few weeks. Polar's aerobic and anaerobic threshold settings name no sport, so ATH leaves them out and says so in the preview. See [Connect Polar](/guides/connect/polar).
+Polar keeps only the last 30 days of workouts and 28 days of sleep for a connection, so pull at least every few weeks. Polar's aerobic and anaerobic threshold settings name no sport, so `ath` leaves them out and says so in the preview. See [Connect Polar](/guides/connect/polar).
 
 ### Withings
 
@@ -129,11 +129,11 @@ Ultrahuman gives no workouts. See [Connect Ultrahuman](/guides/connect/ultrahuma
 
 Google Health replaced Fitbit's old service for apps, which Fitbit shut on 2 November 2026. See [Connect Google Health](/guides/connect/google-health).
 
-## Providers ATH cannot read
+## Providers Athletic Standard cannot read
 
 | Provider | Why |
 | --- | --- |
-| Health Connect, on Android | The data lives only on the phone. It has no online service and no export file ATH reads. |
+| Health Connect, on Android | The data lives only on the phone. It has no online service and no export file that `ath` reads. |
 | Samsung Health | The data lives only on the phone. |
 
 [Which providers sync](/reference/providers/sync) lists every provider's connection, and why some have none.
@@ -145,5 +145,5 @@ Google Health replaced Fitbit's old service for apps, which Fitbit shut on 2 Nov
 - [How each provider shares data](/project/research/how-each-provider-shares-data), the study behind this page
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

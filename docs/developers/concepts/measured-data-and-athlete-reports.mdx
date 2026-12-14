@@ -4,7 +4,7 @@ description: "The two-tier wall in plain words: a measured record must name its 
 keywords: ["two-tier wall", "measured data", "athlete reports", "source_id", "manual source", "data sources", "self-reported data", "device data", "data integrity"]
 ---
 
-ATH.FIT keeps two kinds of fact apart, a rule called the two-tier wall. A measured record, such as a heart rate reading or a workout, must name the source that produced it. A source is a record that names the device, export, or form the data came from.
+Athletic Standard keeps two kinds of fact apart, a rule called the two-tier wall. A measured record, such as a heart rate reading or a workout, must name the source that produced it. A source is a record that names the device, export, or form the data came from.
 
 An athlete report, such as a soreness rating or a meal in the athlete's own words, has no source field and can never claim one.
 
@@ -27,7 +27,7 @@ A coach is an author too. A coach can write coaching notes, training plans, plan
 
 A result the athlete times and types in, such as 5:00 for Fran, is measured data. It names the `manual` source, a source whose `source_type` is `manual`. Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups, for time.
 
-ATH never counts the manual source as a device. A device baseline is the normal range worked out from one device's readings, and it leaves the manual source out.
+The calculations never count the manual source as a device. A device baseline is the normal range worked out from one device's readings, and it leaves the manual source out.
 
 The query functions leave it out too, unless you pass `include_manual: true`. So a typed number cannot shift the baseline of a watch or a band.
 
@@ -37,9 +37,9 @@ Use the report type that fits, such as `soreness` or `session_effort`, and link 
 
 ## How the code enforces it
 
-Three parts of ATH hold the rule in place:
+Three parts of Athletic Standard hold the rule in place:
 
-1. **The record model.** Each record type's shape lists its fields. A measured shape requires `source_id`. A report shape has no such field, so the check refuses it as an unknown field. The same Rust code runs in the `ath` program, the JavaScript client, the phone libraries, and the host. It also runs in the WebAssembly core, the build of ATH that runs in a browser.
+1. **The record model.** Each record type's shape lists its fields. A measured shape requires `source_id`. A report shape has no such field, so the check refuses it as an unknown field. The same Rust code runs in the `ath` program, the JavaScript client, the phone libraries, and the host. It also runs in the WebAssembly core, the build of the library that runs in a browser.
 2. **The database.** The tables for measured records declare `source_id` as `NOT NULL`. Triggers, rules inside SQLite that run on every write, refuse an athlete report whose saved JSON holds `source_id`. They stop it with the message `athlete-reported record data cannot contain source_id`.
 3. **The calculations.** A calculation reads one source at a time, unless its job is to compare sources. The manual source never enters a device baseline. RMSSD and SDNN, two different measures of heart rate variability, never share a calculation.
 

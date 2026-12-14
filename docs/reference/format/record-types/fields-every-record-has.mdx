@@ -1,12 +1,12 @@
 ---
 title: "Fields every record has"
-description: "The fields around the data of every ATH.FIT record and revision, the value types the field tables use, and how to read those tables."
+description: "The fields around the data of every Athletic Standard record and revision, the value types the field tables use, and how to read those tables."
 keywords: ["record fields", "revision fields", "record ID", "revisions", "value types", "field tables"]
 ---
 
 {/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
 
-Every ATH.FIT record has the same fields around its `data`, such as its ID and its revision number. Each [record type's page](/reference/format/record-types) lists the fields of its `data`. This page lists the fields around it, the fields of each earlier version, and the value types that every field table uses.
+Every Athletic Standard record has the same fields around its `data`, such as its ID and its revision number. Each [record type's page](/reference/format/record-types) lists the fields of its `data`. This page lists the fields around it, the fields of each earlier version, and the value types that every field table uses.
 
 ## Fields of every record
 
@@ -24,7 +24,7 @@ Every record has these fields around its `data`.
 
 ## Fields of every revision
 
-ATH keeps each earlier version of a record as a revision. A correction adds a revision, and the earlier ones stay.
+Athletic Standard keeps each earlier version of a record as a revision. A correction adds a revision, and the earlier ones stay.
 
 | Field | Type | Required | What it holds |
 | --- | --- | --- | --- |
@@ -61,6 +61,6 @@ Some text fields have a fixed format. The tables name them with these types. The
 
 Each table lists a field's name, its type, whether it is required, and what it holds. A name with a dot, such as `preferences.communication`, is a field inside another field. A name with `[]`, such as `laps[].start`, is a field of each item in a list.
 
-"Required" means the field must be there whenever the object around it is there. ATH refuses a field that its table does not list. Extra values go in `extensions` instead.
+"Required" means the field must be there whenever the object around it is there. The record check refuses a field that its table does not list. Extra values go in `extensions` instead.
 
 Some objects appear in many record types, such as the authorship of authored work. Each of these is listed once on [Shared objects](/reference/format/record-types/shared-objects), and the tables link to it.

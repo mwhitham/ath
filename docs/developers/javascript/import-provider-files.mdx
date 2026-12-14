@@ -1,10 +1,10 @@
 ---
 title: "Import provider files"
-description: "Preview and import an Apple Health, WHOOP, or Oura export into an ATH record from Node.js, with a preview before anything is written."
+description: "Preview and import an Apple Health, WHOOP, or Oura export into a record from Node.js, with a preview before anything is written."
 keywords: ["previewProviderImport", "importProviderRecords", "WHOOP export", "Apple Health export", "Oura export", "import wearable data", "provider import"]
 ---
 
-This page shows a Node.js script that reads a WHOOP export, previews what it would add to an ATH.FIT record, and then imports it. The same two functions read Apple Health and Oura exports.
+This page shows a Node.js script that reads a WHOOP export, previews what it would add to an Athletic Standard record, and then imports it. The same two functions read Apple Health and Oura exports.
 
 It takes about 10 minutes. The preview writes nothing. Only the import changes the record.
 
@@ -16,7 +16,7 @@ It takes about 10 minutes. The preview writes nothing. Only the import changes t
   - **WHOOP**: the folder of CSV files from a WHOOP data export. A CSV file is a text file that holds a table.
   - **Oura**: the folder of CSV files from an Oura export.
 
-To try the script without your own data, use the invented WHOOP export in the [ATH source code](https://github.com/mwhitham/ath), in the folder `tests/fixtures/exports/whoop`. Put its four CSV files in a folder called `exports/whoop`.
+To try the script without your own data, use the invented WHOOP export in the [Athletic Standard source code](https://github.com/mwhitham/ath), in the folder `tests/fixtures/exports/whoop`. Put its four CSV files in a folder called `exports/whoop`.
 
 <Warning>
   A real export holds all of an athlete's health data. Keep it private, and never commit it to a code repository.
@@ -122,7 +122,7 @@ Each record from the export falls into one group:
 - **Matching** records are already saved with the same values, so they are not stored twice.
 - **Changed** records are saved, but the export now has a different value. The import saves a new revision, a new saved version of the record, and the old value stays in its history.
 - **Conflicts** block the import until they are settled.
-- **Skipped** counts the data ATH does not keep, by reason, with an example. The invented WHOOP export skips nothing. An Apple Health export usually skips some rows, such as kinds of data ATH has no place for.
+- **Skipped** counts the data the import does not keep, by reason, with an example. The invented WHOOP export skips nothing. An Apple Health export usually skips some rows, such as kinds of data the format has no place for.
 
 The import keeps measured records, data the device measured, apart from athlete reports, what the athlete said. WHOOP's heart rate and sleep become measured records that name the new WHOOP source. Answers from the WHOOP journal, such as whether the athlete stretched or drank alcohol, become athlete reports and nutrition entries, which name no source.
 
@@ -138,7 +138,7 @@ The package installs that command too, so this works in your project folder:
 npx ath import exports/strava --file my-training/athlete.ath.sqlite
 ```
 
-The [ATH source code](https://github.com/mwhitham/ath) has an invented Strava export in `tests/fixtures/exports/strava`. Copied to `exports/strava`, it prints a preview and writes nothing:
+The [Athletic Standard source code](https://github.com/mwhitham/ath) has an invented Strava export in `tests/fixtures/exports/strava`. Copied to `exports/strava`, it prints a preview and writes nothing:
 
 ```text
 strava import
@@ -164,5 +164,5 @@ Run it again with `--yes` to write the records.
 - [Import provider exports](/developers/api/javascript/database/provider-imports) in the API reference lists every field of the preview.
 
 <Note>
-  ATH.FIT is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+  Athletic Standard is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
 </Note>

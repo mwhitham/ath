@@ -1,11 +1,11 @@
 ---
 title: "Extensions: your app's own values"
 sidebarTitle: "Extensions"
-description: "Keep your app's own values on an ATH.FIT record under a key that names your app, within the size limits, and know who can see them."
+description: "Keep your app's own values on an Athletic Standard record under a key that names your app, within the size limits, and know who can see them."
 keywords: ["extensions", "custom fields", "app data", "namespaced keys", "reverse domain name", "metadata", "record extensions", "custom metadata"]
 ---
 
-An extension is a value your app keeps on an ATH.FIT record, under a key that names your app, such as `com.example.boxlog/template`. Use one for data the format does not define and other apps do not need. The ATH library checks the key and the size, and keeps the value through every save, export, and import.
+An extension is a value your app keeps on an Athletic Standard record, under a key that names your app, such as `com.example.boxlog/template`. Use one for data the format does not define and other apps do not need. The Athletic Standard library checks the key and the size, and keeps the value through every save, export, and import.
 
 Extensions stay with the athlete and the apps that see the whole record. The access filter is the code that decides what each recipient of shared data sees. It never gives extensions to a coach, a service, or an app that reads only the [data categories](/reference/help/glossary#d) the athlete approved.
 
@@ -15,7 +15,7 @@ Extensions stay with the athlete and the apps that see the whole record. The acc
 - **Do not use one for a value every app would want.** Propose it as a field of the format instead. [What goes in the record](/project/research/what-goes-in-the-record) explains how the project decides.
 - **Do not use one for something a device measured.** That is a [measured record](/reference/help/glossary#m), which names the device or provider it came from.
 
-ATH publishes two extensions of its own, for benchmark results: `org.athleticstandard/crossfit-score` and `org.athleticstandard/hyrox-race`. They hold details such as a CrossFit time cap or HYROX race splits. Because ATH publishes them, the access filter treats them as part of their record and shares them with it.
+The Athletic Standard project publishes two extensions of its own, for benchmark results: `org.athleticstandard/crossfit-score` and `org.athleticstandard/hyrox-race`. They hold details such as a CrossFit time cap or HYROX race splits. Because the project publishes them, the access filter treats them as part of their record and shares them with it.
 
 ## Name the key
 
@@ -108,7 +108,7 @@ Some rules about keeping values:
 
 - `correctRecord` replaces the extensions when you pass `extensions`, so spread the record's current ones in first, as above. Leave `extensions` out to keep the current ones.
 - `writeRecordChanges` always keeps a corrected record's extensions. A new record in that call saves without its extensions, so write a new record that has extensions with `writeRecords`.
-- Keys from other apps stay on the record. ATH keeps a valid key it does not know through every save, export, and import.
+- Keys from other apps stay on the record. The library keeps a valid key it does not know through every save, export, and import.
 
 The phone libraries have the same rules. In Swift and Kotlin, `extensionJson` reads one key and `withExtensionJson` sets one. Swift adds `Codable` helpers, and Kotlin adds `extension` and `withExtension`.
 

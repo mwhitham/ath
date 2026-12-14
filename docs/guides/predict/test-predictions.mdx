@@ -5,13 +5,13 @@ description: "Use ath backtest to replay your past benchmark results with one or
 keywords: ["ath backtest", "backtest", "compare models", "prediction accuracy", "replay history", "ath share", "median error"]
 ---
 
-The `ath backtest` command tests how well a [model](/reference/help/glossary#m) would have predicted your past benchmark scores. For each past result, it shows the model only what your ATH.FIT record held right before that day's workout. Then it compares the model's prediction with the score you really got.
+The `ath backtest` command tests how well a [model](/reference/help/glossary#m) would have predicted your past benchmark scores. For each past result, it shows the model only what your record held right before that day's workout. Then it compares the model's prediction with the score you really got.
 
 Run it with several models to see which one predicts your training best. A backtest writes a report file next to your record. It never changes the record itself.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You saved a key for a [gateway](/reference/help/glossary#g), a service that passes your request to AI models, with `ath key set`. A backtest always calls models from the terminal, even if you use an agent day to day. See [Choose a model](/guides/predict/choose-a-model).
 - Your record has at least two results for the same benchmark. See [Log a workout or a result](/guides/log/workout-or-result).
 
@@ -21,7 +21,7 @@ Run it with several models to see which one predicts your training best. A backt
 
 ## Which results get replayed
 
-ATH skips the first result for each benchmark, because there is nothing earlier to predict it from. ATH replays every later result.
+`ath backtest` skips the first result for each benchmark, because there is nothing earlier to predict it from. It replays every later result.
 
 For each replay, the model sees the evidence as it stood one millisecond before the result was recorded. It cannot see the result, or anything that came after it. That is the same evidence [`ath predict`](/cli/predict) gives with `--as-of`.
 
@@ -35,7 +35,7 @@ For each replay, the model sees the evidence as it stood one millisecond before 
     ath stats
     ```
 
-    For the demo record, an invented athlete that comes with the ATH source code, it reads:
+    For the demo record, an invented athlete that comes with the Athletic Standard source code, it reads:
 
     ```text
     benchmarks defined: 1 · results recorded: 1
@@ -50,11 +50,11 @@ For each replay, the model sees the evidence as it stood one millisecond before 
     ath backtest --model qwen/qwen3-235b-a22b --model openai/gpt-oss-120b
     ```
 
-    ATH prints how many results it replayed and with how many models. Then it prints one line for each model: replays completed, replays failed, and the median absolute error. The last line names the report file it wrote.
+    The command prints how many results it replayed and with how many models. Then it prints one line for each model: replays completed, replays failed, and the median absolute error. The last line names the report file it wrote.
 
     This page does not show that output, because a backtest needs a real key and calls real models. The next step explains the median absolute error.
 
-    To test every text model on the gateway's list that can reason, use `ath backtest --all`. ATH first asks `Run a backtest with … models?`, with the number of models.
+    To test every text model on the gateway's list that can reason, use `ath backtest --all`. It first asks `Run a backtest with … models?`, with the number of models.
 
     Type `y` to start. That can be a long run with many requests.
   </Step>
@@ -67,7 +67,7 @@ For each replay, the model sees the evidence as it stood one millisecond before 
 
 ## Find the report
 
-ATH writes the report next to your record. Its name starts with `backtest-` and holds the date and time, such as `backtest-2026-12-08T183000123Z.json`.
+`ath backtest` writes the report next to your record. Its name starts with `backtest-` and holds the date and time, such as `backtest-2026-12-08T183000123Z.json`.
 
 It lists every replay, with the model, the predicted and real scores, and the error. At the end is a summary for each model.
 
@@ -94,9 +94,9 @@ Run `ath backtest` first. The shareable part of a report is its summary.
 
 **`ath: A prediction needs a model, and this terminal has no gateway key.`** A backtest always needs a key. Save one with `ath key set`. See [Choose a model](/guides/predict/choose-a-model).
 
-**ATH replays 0 results.** Each benchmark has only one result, so there is nothing to replay. Log more results first.
+**`ath backtest` replays 0 results.** Each benchmark has only one result, so there is nothing to replay. Log more results first.
 
-**A model shows failed replays.** The model did not return a prediction ATH could read, or the gateway refused the request. The report gives the reason for each failed replay.
+**A model shows failed replays.** The model did not return a prediction `ath backtest` could read, or the gateway refused the request. The report gives the reason for each failed replay.
 
 ## Next steps
 

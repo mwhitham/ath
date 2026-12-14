@@ -8,16 +8,16 @@ The package holds `athlete.ath.json`, `export-manifest.json`, and folders for fr
 
 ## What can go wrong
 
-**`ath: export directory already exists: …`.** ATH.FIT never writes into a folder that already exists. Choose a new name, such as one with today's date: `ath export ./backup-2026-12-08`.
+**`ath: export directory already exists: …`.** `ath export` never writes into a folder that already exists. Choose a new name, such as one with today's date: `ath export ./backup-2026-12-08`.
 
 **`ath: No such file or directory (os error 2)`.** The new folder would sit inside a folder that does not exist yet. Create that folder first, such as with `mkdir ~/ath-backups`.
 
 **`ath: attachment file is missing: …`.** A file attached to one of your records is gone from the `attachments` folder. Put it back, from an older backup if you have one, then export again. [`ath check`](/cli/check) lists every missing file.
 
-**`ath: record: Invalid ISO datetime`.** The time after `--exported-at` is not in the form ATH needs. Write the full time in Coordinated Universal Time (UTC), with milliseconds and a `Z`, such as `2026-12-08T09:00:00.000Z`.
+**`ath: record: Invalid ISO datetime`.** The time after `--exported-at` is not in the form `ath` needs. Write the full time in Coordinated Universal Time (UTC), with milliseconds and a `Z`, such as `2026-12-08T09:00:00.000Z`.
 
 **`ath: cannot read the access file …: No such file or directory (os error 2)`.** The path after `--share` is wrong. Check the name and the folder of your access file.
 
 **`ath: the access file is not an access description: …`.** A part of the access file is missing or misspelled, and the message names it. [Share part of your record](/guides/share/share-part-of-your-record) lists the common mistakes.
 
-**`ath: database metadata is invalid during export`.** An older version of ATH made this record. Upgrade it with [`ath migrate`](/cli/migrate) first, or export it with the older version.
+**`ath: database metadata is invalid during export`.** An older version of Athletic Standard made this record. Upgrade it with [`ath migrate`](/cli/migrate) first, or export it with the older version.

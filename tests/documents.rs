@@ -3,8 +3,9 @@
 use athleticstandard::model::package::ATHLETIC_STANDARD_VERSION;
 use athleticstandard::model::RecordType;
 
-/// The documents that describe the format. `README.md` only introduces ATH.FIT and
-/// links to the docs site, whose format pages are generated from the model.
+/// The documents that describe the format. `README.md` only introduces Athletic
+/// Standard and links to the docs site, whose format pages are generated from the
+/// model.
 const DOCUMENTS: &[&str] = &["SPEC.md", "skills/athletic-standard/references/format.md"];
 
 fn read(relative: &str) -> String {

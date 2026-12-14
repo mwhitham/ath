@@ -9,9 +9,10 @@ branch merged. Their numbers and text did not change.
 
 ## D364. The docs are written for a first-time reader, in plain English
 
-Every page on the docs site is written for a reader who has never used ATH.FIT and may
-never have used a terminal or a database. The rules are on the site itself, in
-[Write the docs](../../docs/project/contribute/writing-docs.mdx), and they extend D24:
+Every page on the docs site is written for a reader who has never used Athletic
+Standard and may never have used a terminal or a database. The rules are on the site
+itself, in [Write the docs](../../docs/project/contribute/writing-docs.mdx), and they
+extend D24:
 
 - Each page is one of four types: a tutorial, a how-to, a reference page, or an
   explanation. Each type has a template in `.mintlify/templates/`.
@@ -25,10 +26,11 @@ never have used a terminal or a database. The rules are on the site itself, in
   and problem pages, and in explanations that answer a question readers ask.
 - Each page has a one-sentence description and keywords, and answers its main question
   in its first paragraph, so search engines and AI tools can find and quote it.
-- In prose the project is "ATH.FIT" the first time on a page, then "ATH". "Athletic
-  Standard" appears only where a page explains the name. Names in code stay
-  `athleticstandard`, and the command stays `ath`. The command help text follows the
-  same naming, because the command pages are built from it (D365).
+- In prose the project is "Athletic Standard", with no short form. `ath.fit` is the
+  address of the website and is written only as an address. Names in code stay
+  `athleticstandard`, the command stays `ath`, and the record file stays
+  `athlete.ath.sqlite`. The command help text follows the same naming, because the
+  command pages are built from it (D365).
 
 Vale, a prose checker, enforces the word list and warns on reading level. Mintlify's
 own checks and `tests/docs_site.rs` enforce the page rules that a program can check. A
@@ -44,16 +46,18 @@ Rejected alternatives:
 
 - Write for developers only, and link newcomers to outside tutorials. Rejected because
   athletes who keep their own record are a main reader, and an outside tutorial cannot
-  explain ATH's own words.
+  explain this project's own words.
 - Use a published style guide as it is, such as Google's. Rejected because none covers
   this project's needs: sport words, health measures that must stay apart, and
   invented-data rules. The rules cite those guides where they agree.
 - Questions as every heading, which some AI search guides advise. Rejected because
   task headings that start with a verb are easier to scan, and GOV.UK advises against
   question headings. Questions stay where readers ask them.
-- Keep "Athletic Standard" as the name in prose. Rejected because the site, the
-  website, and the address are ATH.FIT, and one project should have one name in front
-  of readers.
+- Call the project "ATH.FIT", the name of the website, the first time on a page, and
+  "ATH" after that. Rejected because the open source project is Athletic Standard, and
+  ATH.FIT names the website. The package, the version field, and the format already
+  carry the Athletic Standard name, and one project should have one name in front of
+  readers.
 
 ## D365. One docs site at ath.fit/docs, organized by task, with generated reference pages
 
@@ -196,8 +200,8 @@ Rejected alternatives:
 
 The POM of `ai.athleticstandard:athleticstandard` names one developer. The POM is the
 file that describes the library to Maven. The developer's name is
-`ATH.FIT contributors`, and its ID and address are the repository owner's GitHub
-account. It has no email address. The Maven name does not change.
+`Athletic Standard contributors`, and its ID and address are the repository owner's
+GitHub account. It has no email address. The Maven name does not change.
 
 `mobile/scripts/stage-android.sh` reads the POM as XML right after Gradle writes it,
 beside the JNA check. It fails when the POM lacks a field Maven Central requires:
@@ -230,10 +234,10 @@ Rejected alternatives:
 ## D368. The command help is plain English, and tests check its shape
 
 The help of every `ath` command follows the writing rules of D364. Its descriptions
-and examples are written for a reader who has never used ATH.FIT. The root
-description names ATH.FIT. Each command's description is short enough to be its
-docs page's description: 160 characters or fewer once the generator starts it with a
-capital and ends it with a full stop. Only words change. Every command, argument,
+and examples are written for a reader who has never used Athletic Standard. The root
+description names Athletic Standard. Each command's description is short enough to be
+its docs page's description: 160 characters or fewer once the generator starts it with
+a capital and ends it with a full stop. Only words change. Every command, argument,
 option flag, default, and behavior stays as it was, and so does every error message
 and every other output.
 

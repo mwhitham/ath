@@ -1,10 +1,10 @@
 ---
 title: "Choose your platform"
 description: "Compare Node.js, the browser or edge, iPhone, Android, and a host: what runs where, whose permission each needs, and what each one includes."
-keywords: ["ATH platforms", "Node.js", "WebAssembly", "browser", "edge function", "iOS", "Swift", "Android", "Kotlin", "ath-host", "host API", "SDK comparison"]
+keywords: ["Athletic Standard platforms", "Node.js", "WebAssembly", "browser", "edge function", "iOS", "Swift", "Android", "Kotlin", "ath-host", "host API", "SDK comparison"]
 ---
 
-ATH.FIT runs in five places: Node.js, a browser or edge function, an iPhone app, an Android app, and a host. The places differ in where the athlete's record lives, who must allow your app to reach it, and which parts come with them.
+Athletic Standard runs in five places: Node.js, a browser or edge function, an iPhone app, an Android app, and a host. The places differ in where the athlete's record lives, who must allow your app to reach it, and which parts come with them.
 
 An edge function is a small program that a hosting platform runs close to its users. A host is a server that runs `ath-host` and keeps athletes' records, so coaches and apps can reach the parts each athlete allows.
 
@@ -15,7 +15,7 @@ The same Rust code checks records in all five. A record written on a phone passe
 | Platform | Install | Runs on | Where the record lives | Whose permission your app needs |
 | --- | --- | --- | --- | --- |
 | Node.js | `npm install athleticstandard` | Node.js 22 or later, on macOS (Apple silicon), Linux (x64), or Windows (x64) | An `athlete.ath.sqlite` file on the same computer | The athlete's. They run your program on their own file, or give you a copy of it. |
-| Browser or edge | `athleticstandard/core`, in the same npm package | Any JavaScript runtime with WebAssembly, a format for compiled code that browsers and edge platforms run | Nowhere. The core reads only the request you pass it. | None from ATH. The core touches no stored record. |
+| Browser or edge | `athleticstandard/core`, in the same npm package | Any JavaScript runtime with WebAssembly, a format for compiled code that browsers and edge platforms run | Nowhere. The core reads only the request you pass it. | No one's. The core touches no stored record. |
 | iPhone | The Swift package `https://github.com/mwhitham/ath`, from 3.2.1 | iOS 17 or later, and macOS 14 or later | A file in your app's storage, or a file the person picks | The person's. They create the file in your app, or pick one in the system file picker. |
 | Android | `implementation("ai.athleticstandard:athleticstandard:3.2.1")` | Android 7.0 (API level 24) or later, on 64-bit phones and emulators only | A file in your app's storage, or a file the person picks | The person's, as on iPhone. |
 | Through a host | `ath-host` on a server, and a host client in your app | A server that you, or someone the athlete trusts, runs | On the host | The athlete's, through sign-in and grants, the permissions the athlete gives. A main app, such as the first app the athlete uses with the record, sees all of it. Any other app sees only the [data categories](/reference/help/glossary), such as `daily_sleep`, that the athlete approves. |

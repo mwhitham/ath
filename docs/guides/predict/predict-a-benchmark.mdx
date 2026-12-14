@@ -4,17 +4,17 @@ description: "Gather the evidence for your next benchmark score with ath predict
 keywords: ["ath predict", "predict a benchmark", "Fran prediction", "benchmark score", "prediction evidence", "AI prediction", "workout prediction"]
 ---
 
-The `ath predict` command helps you predict your next score on a benchmark, such as your Fran time. A [benchmark](/reference/help/glossary#b) is a fixed workout you repeat to test your fitness. ATH.FIT gathers the evidence from your record, an AI [model](/reference/help/glossary#m) makes the prediction, and ATH saves it for later.
+The `ath predict` command helps you predict your next score on a benchmark, such as your Fran time. A [benchmark](/reference/help/glossary#b) is a fixed workout you repeat to test your fitness. `ath predict` gathers the evidence from your record, and an AI [model](/reference/help/glossary#m) makes the prediction. The command then saves it for later.
 
 After you do the workout and log your score, you grade the prediction against it with [`ath grade`](/cli/grade). Over time, you see how close each agent and model has been. Nothing is written until you approve it.
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You have chosen how to get a model: your AI agent, or a key for the terminal. See [Choose a model](/guides/predict/choose-a-model).
 - Your record has at least one earlier result for the benchmark. A prediction with no earlier result has little to go on. See [Log a workout or a result](/guides/log/workout-or-result).
 
-The examples use the demo record, an invented athlete that comes with the ATH source code. Its only benchmark is Fran: 21, 15, and 9 repetitions of thrusters and pull-ups, for time. A thruster is a front squat that flows into pressing the bar overhead, and "for time" means as fast as you can.
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. Its only benchmark is Fran: 21, 15, and 9 repetitions of thrusters and pull-ups, for time. A thruster is a front squat that flows into pressing the bar overhead, and "for time" means as fast as you can.
 
 ## Steps
 
@@ -82,13 +82,13 @@ The examples use the demo record, an invented athlete that comes with the ATH so
 
 ## Predict from the terminal with a key
 
-If you saved a key with `ath key set`, ATH can call a model itself. Leave off `--json`:
+If you saved a key with `ath key set`, `ath predict` can call a model itself. Leave off `--json`:
 
 ```bash
 ath predict fran
 ```
 
-ATH sends the evidence to your usual model and prints the prediction it gets back. Then it asks `Save this prediction?`. Type `y` to save it, or `n` to stop.
+The command sends the evidence to your usual model and prints the prediction it gets back. Then it asks `Save this prediction?`. Type `y` to save it, or `n` to stop.
 
 To pick a model for one run, add `--model` and its name. Add `--dry-run` to see the prediction and save nothing.
 
@@ -100,7 +100,7 @@ This page does not show that output, because it needs a real key.
 
 ## Look at an earlier day
 
-Add `--as-of` and a date to see the evidence as it stood at the end of that day. ATH hides everything recorded after it. With `--as-of`, ATH writes nothing:
+Add `--as-of` and a date to see the evidence as it stood at the end of that day. It hides everything recorded after it. With `--as-of`, `ath predict` writes nothing:
 
 ```bash
 ath predict fran --json --as-of 2026-08-10
@@ -131,5 +131,5 @@ The day ends at midnight in your own time zone, the one in your athlete profile.
 - [Use the CrossFit coaching skill](/guides/ai/crossfit) or [the HYROX coaching skill](/guides/ai/hyrox)
 
 <Note>
-  ATH.FIT is not medical advice and not a coach. A prediction is a model's estimate from your own data. You decide what to do with it.
+  Athletic Standard is not medical advice and not a coach. A prediction is a model's estimate from your own data. You decide what to do with it.
 </Note>

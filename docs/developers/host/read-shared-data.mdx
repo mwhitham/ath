@@ -4,7 +4,7 @@ description: "Read the records, workouts, and device recordings an athlete share
 keywords: ["read shared records", "coach roster", "workout summaries", "device recordings", "shared data", "filtered records", "paging"]
 ---
 
-This guide reads what an athlete shared with you on `ath-host`, the ATH.FIT host program. A coach reads through the coach routes and the shared routes, two sets of addresses in the host's web API. An app the athlete approved reads through the shared routes only.
+This guide reads what an athlete shared with you on `ath-host`, the Athletic Standard host program. A coach reads through the coach routes and the shared routes, two sets of addresses in the host's web API. An app the athlete approved reads through the shared routes only.
 
 Either way, the host shows only the data categories, levels of detail, and dates the athlete allowed. A data category is a named group of data, such as `completed_workouts`.
 
@@ -12,7 +12,7 @@ You need an access token and some access already, from [Sign in from an app](/de
 
 ## What the filter does
 
-Every record, revision, and reading these routes return goes through one filter in the ATH core, the library at the center of ATH. It is the same filter that `ath export --share` uses. The filter leaves out each part you may not see:
+Every record, revision, and reading these routes return goes through one filter in the core, the library at the center of Athletic Standard. It is the same filter that `ath export --share` uses. The filter leaves out each part you may not see:
 
 - A field in a category you were not given is missing from the record.
 - A record outside your data window, the dates you may see, is not listed.

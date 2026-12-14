@@ -105,7 +105,7 @@ publishing {
                 developers {
                     developer {
                         id.set("mwhitham")
-                        name.set("ATH.FIT contributors")
+                        name.set("Athletic Standard contributors")
                         url.set("https://github.com/mwhitham")
                     }
                 }

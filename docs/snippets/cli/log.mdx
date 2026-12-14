@@ -1,6 +1,6 @@
 ## What it does
 
-`ath log` adds something you tell ATH.FIT yourself: a benchmark result, a reading you took, how you feel, or a note. ATH saves a score or a reading you type, such as `Fran 4:41` or `RMSSD 61 ms`, under the source `ath via manual_entry`. A feeling or a note becomes an [athlete report](/reference/help/glossary), which can never claim that a device measured it.
+`ath log` adds something you report yourself: a benchmark result, a reading you took, how you feel, or a note. It saves a score or a reading you type, such as `Fran 4:41` or `RMSSD 61 ms`, under the source `ath via manual_entry`. A feeling or a note becomes an [athlete report](/reference/help/glossary), which can never claim that a device measured it.
 
 This keeps what you say apart from what your devices measured. For the same reason, [`ath calculate`](/cli/calculate) leaves readings you typed out of its baselines.
 
@@ -12,12 +12,12 @@ Use it for what no device recorded, such as a lift, a benchmark score, or how so
 
 **`ath: body_weight must be logged in kg; 'lb' is not converted by plain-text log`.** A reading you type takes one unit only. Convert the number first, such as 150 lb to 68 kg.
 
-**`ath: record: Invalid ISO datetime`.** The time after `--at` is not in the form ATH needs. Write the full time in Coordinated Universal Time (UTC), with milliseconds and a `Z`, such as `2026-12-08T18:30:00.000Z`.
+**`ath: record: Invalid ISO datetime`.** The time after `--at` is not in the form `ath` needs. Write the full time in Coordinated Universal Time (UTC), with milliseconds and a `Z`, such as `2026-12-08T18:30:00.000Z`.
 
 **`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** An AI agent or a script ran the command, and nobody could answer its question. Read the preview, then run the same command again with `--yes`.
 
 **`ath: attachment exceeds 26214400 bytes: …`.** The file is larger than 26,214,400 bytes, about 25 megabytes, the most one attachment can hold. Make the picture smaller, or split the document.
 
-**`ath: structured log item 1 is invalid: data.authorship: Invalid input: expected object, received undefined`.** A JSON record from an agent has a missing or wrong field, and the message names each one. ATH wrote nothing from the batch. Ask the agent to fix the fields and log the batch again.
+**`ath: structured log item 1 is invalid: data.authorship: Invalid input: expected object, received undefined`.** A JSON record from an agent has a missing or wrong field, and the message names each one. The command wrote nothing from the batch. Ask the agent to fix the fields and log the batch again.
 
 **You logged the wrong time or score.** Logging it again adds a second record. Fix the one you have with [`ath correct`](/cli/correct), or hide it with [`ath delete`](/cli/delete).

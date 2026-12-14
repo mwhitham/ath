@@ -10,7 +10,7 @@ Use it for questions about a stretch of time. Examples are your usual value, a t
 
 ## What can go wrong
 
-**`ath: Unknown quantity 'hrv'. Known quantities: …`.** The name is not a measurement ATH.FIT knows. For HRV, name the exact measure: `hrv_rmssd` or `hrv_sdnn`. For a provider's score, such as WHOOP recovery, add `--record-kind provider-score`.
+**`ath: Unknown quantity 'hrv'. Known quantities: …`.** The name is not a measurement that `ath` knows. For HRV, name the exact measure: `hrv_rmssd` or `hrv_sdnn`. For a provider's score, such as WHOOP recovery, add `--record-kind provider-score`.
 
 **`ath: No current measurement hrv_rmssd records with an instant matched. Date-only records require provider-period-summary.`** No readings matched the dates and sources you chose. Readings you typed with [`ath log`](/cli/log) never count, so a record that holds only those gives this message too. A provider's daily score that has only a date needs `provider-period-summary`.
 

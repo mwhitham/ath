@@ -1,8 +1,8 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
-  "name": "ATH.FIT",
-  "description": "ATH.FIT keeps an athlete's training and recovery data in one open file. Use it with your AI agent, or build fitness apps on it.",
+  "name": "Athletic Standard",
+  "description": "Athletic Standard keeps an athlete's training and recovery data in one open file. Use it with your AI agent, or build fitness apps on it.",
   "colors": {
     "primary": "#C42B28"
   },

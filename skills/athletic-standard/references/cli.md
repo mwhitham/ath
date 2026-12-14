@@ -44,7 +44,7 @@ is offered, it shows the write and writes nothing.
 - [ath records list](#ath-records-list) — list the current records with their IDs, always in the same order
 - [ath records show](#ath-records-show) — show one record, an earlier version of it, its history, or the records it links to
 - [ath lookup](#ath-lookup) — check where a reference to a record leads: available, changed since, deleted, erased, not found, or another database
-- [ath check](#ath-check) — check that your record still follows every rule of the ATH format
+- [ath check](#ath-check) — check that your record still follows every rule of the Athletic Standard format
 - [ath apply](#ath-apply) — run one calculation skill, such as heart-rate-zones, on your data; a calculation skill is an installed file that describes one calculation
 - [ath calculate](#ath-calculate) — run a built-in calculation on your readings, such as a baseline or a trend; it changes nothing in your record
 - [ath predict](#ath-predict) — predict your next result on a benchmark, a named workout such as Fran; --json prints the evidence for your AI agent instead
@@ -74,9 +74,9 @@ is offered, it shows the write and writes nothing.
 ```
 Usage: ath [options] [command]
 
-ATH.FIT keeps your training and recovery data in one file on your computer, in
-an open format that you and your AI agent can read. It keeps what a device
-measured apart from what you report yourself.
+Athletic Standard keeps your training and recovery data in one file on your
+computer, in an open format you and your AI agent can read. It keeps what a
+device measured apart from what you report yourself.
 
 Options:
   -V, --version                               print the version number of ath
@@ -104,7 +104,7 @@ Look at your data:
   recordings [options] [recording]            show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings
   records                                     list your records and their IDs, or show one record and every earlier version of it
   lookup [options] <reference>                check where a reference to a record leads: available, changed since, deleted, erased, not found, or another database
-  check [options] [file]                      check that your record still follows every rule of the ATH format
+  check [options] [file]                      check that your record still follows every rule of the Athletic Standard format
 
 Calculate and predict:
   apply [options] <calculation>               run one calculation skill, such as heart-rate-zones, on your data; a calculation skill is an installed file that describes one calculation
@@ -140,8 +140,8 @@ Options:
   --birth-year <year>  your birth year, which some calculations need, such as
                        maximum heart rate by age
   --sex <sex>          male or female, which some calculations also need
-  --units <units>      metric or imperial, for showing values; ATH always stores
-                       them in metric units (default: "metric")
+  --units <units>      metric or imperial, for showing values; your record
+                       always stores them in metric units (default: "metric")
   --timezone <name>    your usual time zone, such as America/Chicago, which
                        decides where each day starts and ends
   --file <path>        create the record at this path instead (default:
@@ -287,8 +287,8 @@ you with one key. ath needs a gateway key only to call a model from a plain
 terminal, for `ath models`, `ath predict`, and `ath backtest`. Inside an AI
 agent you do not need one.
 
-The key comes from your own account with the gateway. ATH itself needs no
-account.
+The key comes from your own account with the gateway. Athletic Standard
+itself needs no account.
 
 A key never goes in your record, because AI agents read your record. If your
 computer has no password store, the command stops. It never writes a key to
@@ -358,8 +358,8 @@ Examples:
 This needs a gateway key, which `ath key` saves. ath fetches the list each
 time, so a new model shows up without a new version of ath.
 
-Models for images, audio, and embeddings are left out. ATH does not favor
-any AI company's models.
+Models for images, audio, and embeddings are left out. Athletic Standard
+does not favor any AI company's models.
 ```
 
 ## ath import
@@ -413,11 +413,11 @@ records show as matching. A row the provider has changed since is saved as a
 new revision, a new version of its record.
 
 A mapping file says which field in another app's JSON file is which field in
-ATH. --mapping looks for one by name in .agents/mappings, then among the
-ones ATH ships in mappings/. It also takes a path.
+your record. --mapping looks for one by name in .agents/mappings, then among
+the ones that come with ath, in mappings/. It also takes a path.
 
-A mapped field gets its ATH name. Every other field keeps the name it arrived
-with. The import lists each object it left out, and why.
+A mapped field gets its Athletic Standard name. Every other field keeps the
+name it arrived with. The import lists each object it left out, and why.
 
 A package is the folder `ath export` writes: your whole record as JSON
 files. An empty record, made with `ath init --empty`, takes the package's
@@ -428,11 +428,11 @@ An import never deletes a record only because the package leaves it out. A
 package with a different database ID is refused, because it may belong to
 another athlete.
 
-The preview lists any field or record this version of ATH cannot hold. They
-stop the write, and no option drops them.
+The preview lists any field or record this version of Athletic Standard
+cannot hold. They stop the write, and no option drops them.
 
-ATH imports packages from version 2.0.0 or later. Files from earlier
-versions, such as 0.x JSON files, are refused.
+This command imports packages from version 2.0.0 or later. Files from
+earlier versions, such as 0.x JSON files, are refused.
 ```
 
 ## ath connect
@@ -685,7 +685,7 @@ less. Each later pull starts 3 days before your newest record from that
 provider. That way a late night, or sleep the provider scores again, still
 arrives. A reading that arrives twice is matched with the one you have, not
 stored twice. Keys and sign-ins stay in your computer's password store, and
-ATH never prints them.
+ath never prints them.
 ```
 
 ## ath sync
@@ -1042,9 +1042,9 @@ Examples:
     $ ath recordings --quantity power --from 2026-08-01 --to 2026-08-31
 
 A device recording holds one kind of reading from one device, such as heart
-rate every second through a ride. ATH stores its readings in blocks that
-each cover a fixed length of time, so reading a range opens only the blocks
-in that range. `ath records list --type device_recording` lists your
+rate every second through a ride. Your record stores its readings in blocks
+that each cover a fixed length of time, so reading a range opens only the
+blocks in that range. `ath records list --type device_recording` lists your
 recordings.
 ```
 
@@ -1165,7 +1165,7 @@ so look it up before you rely on it.
 ```
 Usage: ath check [options] [file]
 
-check that your record still follows every rule of the ATH format
+check that your record still follows every rule of the Athletic Standard format
 
 Arguments:
   file               the record file to check; without it, the one in this

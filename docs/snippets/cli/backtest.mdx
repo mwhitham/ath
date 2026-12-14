@@ -16,6 +16,6 @@ The report file is named `backtest-` with the date and time, such as `backtest-2
 
 **`replayed 0 results with 1 model`.** Each benchmark in your record has only one result, so there is nothing to replay. Log more results first.
 
-**`openai/gpt-oss-120b: 0 completed, 2 failed`.** The model gave no prediction ATH.FIT could read, or the gateway refused the request. Open the report file: the `error` line of each replay gives the reason.
+**`openai/gpt-oss-120b: 0 completed, 2 failed`.** The model gave no prediction that `ath` could read, or the gateway refused the request. Open the report file: the `error` line of each replay gives the reason.
 
 **`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** You used `--all` from a script or an agent, and nobody could confirm the run. Check how many models `ath models` lists, then add `--yes`.

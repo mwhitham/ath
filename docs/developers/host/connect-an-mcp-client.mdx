@@ -4,9 +4,9 @@ description: "Run the example MCP server that lets an AI tool list a coach's ath
 keywords: ["MCP", "Model Context Protocol", "MCP server", "AI agent", "Claude", "coach tools", "host-mcp", "stdio"]
 ---
 
-This guide runs a small MCP server that works through `ath-host`, the ATH.FIT host program, and connects an AI tool to it. MCP, the [Model Context Protocol](/reference/help/glossary#m), is a standard way for AI tools to use other services. When you finish, the tool can list an athlete's workouts and add coaching notes, within the grant the athlete gave the coach.
+This guide runs a small MCP server that works through `ath-host`, the Athletic Standard host program, and connects an AI tool to it. MCP, the [Model Context Protocol](/reference/help/glossary#m), is a standard way for AI tools to use other services. When you finish, the tool can list an athlete's workouts and add coaching notes, within the grant the athlete gave the coach.
 
-The example server is in `examples/host-mcp/` in the [ATH repository](https://github.com/mwhitham/ath). It is an example to copy from. It is not published, and it is not part of the npm package.
+The example server is in `examples/host-mcp/` in the [Athletic Standard repository](https://github.com/mwhitham/ath). It is an example to copy from. It is not published, and it is not part of the npm package.
 
 ## What the server does
 
@@ -23,7 +23,7 @@ Each tool calls the host with the coach's access token, through the npm host cli
 
 - A running host, and an athlete who shared with the coach. See [Ask for access](/developers/host/ask-for-access).
 - An access token for the coach, issued to the app the athlete named in the offer. See [Sign in from an app](/developers/host/sign-in-from-an-app).
-- Node.js 22 or later, and a copy of the ATH repository.
+- Node.js 22 or later, and a copy of the Athletic Standard repository.
 - An MCP client that starts servers over standard input and output, which MCP calls stdio. Many desktop AI tools can.
 
 ## Steps

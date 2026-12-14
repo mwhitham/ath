@@ -1,13 +1,13 @@
 ---
-title: "Repair records from ATH 1.0.0 imports"
+title: "Repair records from Athletic Standard 1.0.0 imports"
 sidebarTitle: "Repair old imports"
-description: "Fix the mismatch that ath check reports in records imported with ATH 1.0.0, using ath repair. Most records never need this."
+description: "Fix the mismatch that ath check reports in records imported with Athletic Standard 1.0.0, using ath repair. Most records never need this."
 keywords: ["ath repair", "repair", "npm 1.0.0", "data_json does not match", "typed table", "fix record", "check errors"]
 ---
 
-You need this guide only if you imported Apple Health, WHOOP, or Oura files with version 1.0.0 of ATH.FIT. The sign is that [`ath check`](/cli/check) reports `data_json does not match the current revision`. Records made only with other versions of ATH do not have this problem.
+You need this guide only if you imported Apple Health, WHOOP, or Oura files with version 1.0.0 of Athletic Standard. The sign is that [`ath check`](/cli/check) reports `data_json does not match the current revision`. Records made only with other versions do not have this problem.
 
-ATH keeps each record twice: once in the record's history, and once in tables that make searches fast. Version 1.0.0 wrote some imported records into those tables with their fields, the named values inside a record, in a different order. The values are the same, but `ath check` compares the two copies character by character, so it reports a mismatch.
+Athletic Standard keeps each record twice: once in the record's history, and once in tables that make searches fast. Version 1.0.0 wrote some imported records into those tables with their fields, the named values inside a record, in a different order. The values are the same, but `ath check` compares the two copies character by character, so it reports a mismatch.
 
 [`ath repair`](/cli/repair) copies the history's version into the tables.
 
@@ -15,7 +15,7 @@ If your record still uses the 1.0.0 layout, [`ath migrate`](/cli/migrate) makes 
 
 ## Before you start
 
-- ATH is installed. See [Install ATH](/guides/basics/install).
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
 - You know how to open a terminal in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
 
 ## Steps
@@ -45,7 +45,7 @@ If your record still uses the 1.0.0 layout, [`ath migrate`](/cli/migrate) makes 
     ath repair
     ```
 
-    ATH counts what it would fix and changes nothing:
+    The command counts what it would fix and changes nothing:
 
     ```text
     {
@@ -65,7 +65,7 @@ If your record still uses the 1.0.0 layout, [`ath migrate`](/cli/migrate) makes 
     ath repair --yes
     ```
 
-    ATH makes a checked backup of the whole record first, then repairs it:
+    The command makes a checked backup of the whole record first, then repairs it:
 
     ```text
     repaired 110 record(s); database revision 5 with verified backup at /Users/you/my-training/athlete.ath.sqlite.repair-backup.20261213T202919.605Z-1.sqlite
@@ -74,7 +74,7 @@ If your record still uses the 1.0.0 layout, [`ath migrate`](/cli/migrate) makes 
     The repair adds no new version to any record, so it never looks like a correction you made. To undo it, put the backup file in place of `athlete.ath.sqlite`.
   </Step>
   <Step title="Upgrade the record">
-    A 1.0.0 record also needs the newer layout before ATH can write to it. Follow [Upgrade your record](/guides/back-up/upgrade-your-record).
+    A 1.0.0 record also needs the newer layout before `ath` can write to it. Follow [Upgrade your record](/guides/back-up/upgrade-your-record).
   </Step>
 </Steps>
 
@@ -90,7 +90,7 @@ After the upgrade, `ath check` ends with `valid Athletic Standard 3.2.0 database
 
 ## When the copies differ in meaning
 
-Sometimes the two copies hold different values, not the same values in another order. This can happen after a program other than ATH edits the file. The preview then lists those records:
+Sometimes the two copies hold different values, not the same values in another order. This can happen after a program other than `ath` edits the file. The preview then lists those records:
 
 ```text
 {
@@ -105,9 +105,9 @@ Sometimes the two copies hold different values, not the same values in another o
 nothing repaired; pass --yes after reviewing this preview
 ```
 
-ATH treats the record's history as the true version. Look at each listed record with `ath records show <record-id> --history` first.
+The repair treats the record's history as the true version. Look at each listed record with `ath records show <record-id> --history` first.
 
-If the history holds the values you want, rebuild the tables from it. `ath repair --yes` stops and names your database ID, the name ATH gave your record when it created it. Repeat the ID to confirm:
+If the history holds the values you want, rebuild the tables from it. `ath repair --yes` stops and names your database ID, the name `ath` gave your record when it created it. Repeat the ID to confirm:
 
 ```bash
 ath repair --yes --from-revision --confirm-revision-align 01890f3e-e7d3-7cc0-88c8-000000000001
