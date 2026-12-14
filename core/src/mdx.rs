@@ -89,10 +89,15 @@ pub fn escape_code_cell(text: &str) -> String {
 /// The most characters one word of a table's first column may have.
 ///
 /// Mintlify keeps every table column at least 150 pixels wide. On a phone,
-/// that width holds about 19 characters of code on one line, and a longer
+/// that width holds about 17 characters of code on one line, and a longer
 /// word breaks in the middle. A phone also has room for only two such
 /// columns, so a generated table has two columns at most.
-pub const FIRST_COLUMN_WORD_LIMIT: usize = 19;
+pub const FIRST_COLUMN_WORD_LIMIT: usize = 17;
+
+/// The most characters one word of plain text in a table's last column may
+/// have. Code may break anywhere, but a longer word of plain text, such as
+/// an address, widens the table past a phone's screen.
+pub const LAST_COLUMN_WORD_LIMIT: usize = 24;
 
 /// The most characters a table cell may show before its rows become a list.
 pub const CELL_LIMIT: usize = 220;
@@ -205,11 +210,20 @@ pub fn name_table(name_heading: &str, text_heading: &str, rows: &[(String, Strin
     }
 }
 
+/// True when a last-column cell fits a phone: it shows at most
+/// [`CELL_LIMIT`] characters, and no word outside code is longer than
+/// [`LAST_COLUMN_WORD_LIMIT`] characters.
+pub fn fits_last_column(markdown: &str) -> bool {
+    let prose: String = markdown.split('`').step_by(2).collect::<Vec<_>>().join(" ");
+    visible_text(markdown).chars().count() <= CELL_LIMIT
+        && visible_text(&prose).split_whitespace().all(|word| word.chars().count() <= LAST_COLUMN_WORD_LIMIT)
+}
+
 /// True when rows of a name and its text fit a two-column table on a phone.
 /// A page with several such tables can ask once for all of them, so that
 /// they all keep one layout.
 pub fn fits_table(rows: &[(String, String)]) -> bool {
-    rows.iter().all(|(name, text)| fits_first_column(name) && visible_text(text).chars().count() <= CELL_LIMIT)
+    rows.iter().all(|(name, text)| fits_first_column(name) && fits_last_column(text))
 }
 
 /// Rows of a name and its text as a list: the name, a colon, and the text.
@@ -395,6 +409,8 @@ mod tests {
         assert_eq!(name_table("Option", "What it does", &long), ["- `--confirm-revision-align <id>`: A | B."]);
         assert_eq!(visible_text("[`body_size`](/a#b) and **c** \\|"), "body_size and c |");
         assert!(!fits_first_column("`start_at`, `end_at`"));
+        assert!(!fits_last_column("A reference such as athleticstandard:&lt;database_id&gt;/&lt;record_id&gt;."));
+        assert!(fits_last_column("A reference such as `athleticstandard:<database_id>/<record_id>`."));
     }
 
     #[test]

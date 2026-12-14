@@ -89,13 +89,11 @@ This guide sets up the databases, the access tokens, and the host's settings. At
     </Tabs>
   </Step>
   <Step title="Choose how new databases are made">
-    When an athlete's record is created, the host asks the server for a new database. The `provision` setting says how. Its `kind` is one of three values:
+    When an athlete's record is created, the host asks the server for a new database. The `provision` setting says how. Its `kind` is one of three values. Each one says the other fields it needs, and what the host does for each new record:
 
-    | `kind` | Other fields, and what the host does for each new record |
-    | --- | --- |
-    | `turso` | `organization`, `group`, and `platform_token_env`. The host asks Turso's Platform API to create the database in that group. |
-    | `sqld_admin` | `admin_url`. The host asks your libSQL server's admin address to create the namespace. |
-    | `existing` | None. The host does nothing, and the database must already answer at its address. |
+    - `turso`: other fields `organization`, `group`, and `platform_token_env`. The host asks Turso's Platform API to create the database in that group.
+    - `sqld_admin`: other field `admin_url`. The host asks your libSQL server's admin address to create the namespace.
+    - `existing`: no other fields. The host does nothing, and the database must already answer at its address.
 
     In each case, an answer that the database already exists counts as success.
 
@@ -174,13 +172,11 @@ This guide sets up the databases, the access tokens, and the host's settings. At
     }
     ```
 
-    | Field | What it means |
-    | --- | --- |
-    | `url_template` | The address of one athlete's database, with `{database}` where the name goes. |
-    | `directory_url` | The address of the directory database. It must exist before the host starts. |
-    | `token_env` | The environment variable that holds the token for every database, the directory included. |
-    | `provision` | How a new athlete's database is made, from the last step. |
-    | `attachments` | The bucket for attachment files. See [Store attachments in S3](/developers/host/store-attachments-in-s3). |
+    - `url_template`: The address of one athlete's database, with `{database}` where the name goes.
+    - `directory_url`: The address of the directory database. It must exist before the host starts.
+    - `token_env`: The environment variable that holds the token for every database, the directory included.
+    - `provision`: How a new athlete's database is made, from the last step.
+    - `attachments`: The bucket for attachment files. See [Store attachments in S3](/developers/host/store-attachments-in-s3).
   </Step>
   <Step title="Give the host its secrets">
     The Turso file above names four environment variables. Put their values in a file that only root, the administrator account, can read, such as `/etc/ath-host/ath-host.env`:

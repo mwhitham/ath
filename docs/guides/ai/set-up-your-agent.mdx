@@ -44,13 +44,11 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
   <Step title="Give your agent its own copy, if it uses one">
     `ath` always puts the skills in `.agents/skills`, a folder that Claude Code, Cursor, Codex, and Gemini CLI read. Some agents read only a folder of their own. `ath` copies the skills into that folder too, when the folder is already there:
 
-    | Agent | Its folder |
-    | --- | --- |
-    | Claude Code | `.claude` |
-    | Cursor | `.cursor` |
-    | Codex | `.codex` |
-    | Gemini CLI | `.gemini` |
-    | GitHub Copilot | `.github` |
+    - **Claude Code**: `.claude`
+    - **Cursor**: `.cursor`
+    - **Codex**: `.codex`
+    - **Gemini CLI**: `.gemini`
+    - **GitHub Copilot**: `.github`
 
     Make the folder for your agent, then copy the skills. For Claude Code:
 
@@ -68,15 +66,13 @@ It takes about 5 minutes. Your agent needs no special settings. It needs to star
     ```
   </Step>
   <Step title="Start your agent in your training folder">
-    Your agent finds the record and the skills only in the folder it starts in.
+    Your agent finds the record and the skills only in the folder it starts in. Here is how to start each agent in `my-training`:
 
-    | Agent | How to start it in `my-training` |
-    | --- | --- |
-    | Claude Code | In the terminal, after `cd ~/my-training`, type `claude`. |
-    | Codex | In the terminal, after `cd ~/my-training`, type `codex`. |
-    | Gemini CLI | In the terminal, after `cd ~/my-training`, type `gemini`. |
-    | Cursor | Choose **File** > **Open Folder**, pick `my-training`, and use the agent chat. |
-    | GitHub Copilot | Open `my-training` as a folder in Visual Studio Code, and use Copilot Chat in agent mode. |
+    - **Claude Code**: In the terminal, after `cd ~/my-training`, type `claude`.
+    - **Codex**: In the terminal, after `cd ~/my-training`, type `codex`.
+    - **Gemini CLI**: In the terminal, after `cd ~/my-training`, type `gemini`.
+    - **Cursor**: Choose **File** > **Open Folder**, pick `my-training`, and use the agent chat.
+    - **GitHub Copilot**: Open `my-training` as a folder in Visual Studio Code, and use Copilot Chat in agent mode.
 
     For any other agent, start it in `my-training` and ask it to read `.agents/skills/athletic-standard/SKILL.md`.
   </Step>

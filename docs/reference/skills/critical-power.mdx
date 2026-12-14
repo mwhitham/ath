@@ -64,13 +64,11 @@ when every second is held.
 
 ## Reading the result
 
-| Field | Meaning |
-| --- | --- |
-| `result` | The method's values with the names and units of its study, such as `threshold_power` in W and `work_capacity_above_threshold` in kJ, with standard errors and `fit_acceptable`. |
-| `efforts` | Each best effort: duration, mean, start, end, recording, workout, and source. |
-| `labels` | `rides_used`, `overlapping_efforts`, and `sources_used`. |
-| `references_to_save` | What a person may save, and `confirm_before_saving`: what they must confirm. |
-| `missing` | Why a method refused, such as "needs a best effort of 720 s or longer". |
+- `result`: The method's values with the names and units of its study, such as `threshold_power` in W and `work_capacity_above_threshold` in kJ, with standard errors and `fit_acceptable`.
+- `efforts`: Each best effort: duration, mean, start, end, recording, workout, and source.
+- `labels`: `rides_used`, `overlapping_efforts`, and `sources_used`.
+- `references_to_save`: What a person may save, and `confirm_before_saving`: what they must confirm.
+- `missing`: Why a method refused, such as "needs a best effort of 720 s or longer".
 
 Say which method gave the value, and whether the efforts were confirmed as maximal.
 A best effort from a group ride or a steady climb is not maximal.
