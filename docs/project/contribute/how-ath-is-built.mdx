@@ -12,17 +12,17 @@ Paths are from the top folder of the [repository](https://github.com/mwhitham/at
 
 ## The parts
 
-Each folder below holds one part. The crate name follows the part's name.
+Each folder below holds one part. Each Rust folder is one crate. The crate in `src/` is `athleticstandard`, and each other crate is named for its folder, such as `athleticstandard-core` for `core/` and `athleticstandard-wasm` for `wasm/`.
 
 | Folder | What it holds |
 | --- | --- |
-| `core/` | **The core**, crate `athleticstandard-core`: record shapes and checks, the arithmetic, and the calculations. It has no file, database, or network access, so it runs everywhere (D312). |
-| `src/` | **The library and `ath`**, crate `athleticstandard`: the SQLite store, imports, packages, and the `ath` command. |
-| `wasm/` | **The WebAssembly build**, crate `athleticstandard-wasm`: the core, built to run in a web browser or other JavaScript engine. It has no logic of its own. |
-| `connect/` | **Provider connections**, crate `athleticstandard-connect`: the provider table, sign-in, token and HTTP rules, pacing, and data windows for live connections (D357). It holds no file or database code. |
-| `host/` | **The host**, crate `athleticstandard-host`: `ath-host`, an optional server that keeps many athletes' records, so coaches and apps can reach the parts each athlete allows. |
-| `mobile/` | **The phone libraries**, crate `athleticstandard-mobile`: the Swift package and the Android library, made with UniFFI. UniFFI is a tool that writes the Swift and Kotlin code that calls Rust code. |
-| `packages/npm/` | **The npm package**: the launcher that runs `ath`, the JavaScript client, and the loader for the WebAssembly core. It holds no second copy of the logic. |
+| `core/` | **The core**: record shapes and checks, the arithmetic, and the calculations. It has no file, database, or network access, so it runs everywhere (D312). |
+| `src/` | **The library and `ath`**: the SQLite store, imports, packages, and the `ath` command. |
+| `wasm/` | **The WebAssembly build**: the core, built to run in a web browser or other JavaScript engine. It has no logic of its own. |
+| `connect/` | **Provider connections**: the provider table, sign-in, token and HTTP rules, pacing, and data windows for live connections (D357). It holds no file or database code. |
+| `host/` | **The host**: `ath-host`, an optional server that keeps many athletes' records, so coaches and apps can reach the parts each athlete allows. |
+| `mobile/` | **The phone libraries**: the Swift package and the Android library, made with UniFFI. UniFFI is a tool that writes the Swift and Kotlin code that calls Rust code. |
+| `packages/npm/` | **The npm package**, which is not a crate: the launcher that runs `ath`, the JavaScript client, and the loader for the WebAssembly core. It holds no second copy of the logic. |
 
 ## Who owns each job
 
