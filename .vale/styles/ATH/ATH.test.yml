@@ -1,0 +1,39 @@
+# Cases for the ATH rules. Run them with `vale test --coverage .vale/styles/ATH`.
+# Each case runs one rule on its own, so it shows exactly what that rule matches.
+
+- name: a banned word is reported
+  rule: BannedWords.yml
+  input: You can just run the command.
+  contains: "'just'"
+
+- name: easy is reported when it describes the work
+  rule: BannedWords.yml
+  input: Importing a file is easy.
+  contains: "'easy'"
+
+- name: easy is allowed in a training phrase
+  rule: BannedWords.yml
+  input: Log an easy run at an easy pace, then an easy-day ride.
+  absent: ATH.BannedWords
+
+- name: banned words inside code are not prose
+  rule: BannedWords.yml
+  input: Run `ath check --just-this`.
+  absent: ATH.BannedWords
+
+- name: a formal word gets its everyday swap
+  rule: PlainWords.yml
+  input: Validate the record in order to find problems.
+  contains:
+    - "'check'"
+    - "'to'"
+
+- name: cadence warns
+  rule: Cadence.yml
+  input: The team meets on a weekly cadence.
+  contains: ATH.Cadence
+
+- name: a hard page warns about its grade level
+  rule: GradeLevel.yml
+  input: The implementation necessitates considerable computational infrastructure, notwithstanding preexisting organizational capabilities.
+  contains: ATH.GradeLevel

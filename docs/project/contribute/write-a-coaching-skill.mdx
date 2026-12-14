@@ -1,0 +1,135 @@
+---
+title: "Write a coaching skill"
+description: "The standard a new coaching skill must meet before it ships with Athletic Standard, such as one for running or cycling, and the evidence its pull request needs."
+keywords: ["coaching skill", "coaching skill standard", "new sport", "running skill", "cycling skill", "SKILL.md", "ath-record-example", "agent skill"]
+---
+
+This guide adds a coaching skill for a new sport, such as running, cycling, or rowing. A coaching skill is a set of files that tells an AI agent how to give training advice for one sport. The agent bases its advice on the athlete's record.
+
+When you finish, the skill installs with `ath skill install <sport>`, and the tests check every record template in it.
+
+A new coaching skill must meet the standard on this page before it ships in `skills/`. The [`crossfit`](https://github.com/mwhitham/ath/tree/main/skills/crossfit) and [`hyrox`](https://github.com/mwhitham/ath/tree/main/skills/hyrox) skills are complete examples. The work includes a review by a qualified coach in the sport, so plan for weeks, not days.
+
+## Before you start
+
+- A working build. See [How to contribute](/project/contribute/how-to-contribute).
+- Read the `hyrox` skill from start to finish. It shows every part of the standard.
+- Find at least one qualified coach in the sport who will review the skill independently. Their review is required, and an AI review does not count.
+- The starting file, [`docs/templates/coaching-skill/SKILL.template.md`](https://github.com/mwhitham/ath/blob/main/docs/templates/coaching-skill/SKILL.template.md).
+
+## The boundary every coaching skill keeps
+
+These rules come first, because the rest of the skill depends on them.
+
+- **Only the coaching skill advises.** The record and the `athletic-standard` tool skill report data and give no advice (D228). The skill saves its advice as authored records: `training_plan`, `planned_session`, `coaching_note`, `saved_training_review`, and `goal`. Each names the agent as its author and the exact revisions of the records it used as evidence.
+- **Advice is never a measurement or an athlete report.** The skill never writes advice as either, and never gives an athlete report a source. This keeps the two-tier wall: what a device measured and what the athlete reports never mix.
+- **It is not medical advice.** The skill refers these to a qualified clinician: pain, injury, illness, and any medical condition. It also refers pregnancy, the months after birth, and eating concerns. The skill may adapt training around a clinician's guidance. It never diagnoses or treats.
+- **It never decides a classification.** An adaptive or para classification groups athletes with a disability for competition. The skill never assigns one, or decides eligibility for one. It uses only a classification that the event's organiser confirmed.
+
+## Steps
+
+<Steps>
+  <Step title="Copy the template">
+    Copy the template to `skills/<sport>/SKILL.md`, using the sport's name in lowercase, such as `skills/running/SKILL.md`. Rename nothing else. The template's own file name keeps it out of the list of installed skills.
+  </Step>
+  <Step title="Fill in the frontmatter">
+    The frontmatter is the settings block at the top of the file:
+
+    - `name`: the folder name.
+    - `description`: when to use the skill and when not to, in 300 to 700 characters. Name concrete requests, such as "write me a plan for a half marathon", and the near misses, with the skill to use instead.
+    - `license: MIT`.
+    - `compatibility`: the minimum `ath` version and the `athleticstandard` npm package, as in the template.
+    - `metadata.version`, and `metadata.kind: coaching`.
+  </Step>
+  <Step title="Generate the section about ath">
+    Keep the heading `## Before the first ath command` where the template has it, before the first `ath` command. Do not write its text by hand (D250). Run the generator, which writes the same text into every skill:
+
+    ```bash
+    ATH_WRITE_GENERATED=1 cargo test --test generated
+    ```
+  </Step>
+  <Step title="Write the workflow and the references">
+    `SKILL.md` states the purpose, the workflow, safety, how to save work, and which reference file to open for what. The detail goes in `references/`, one topic per file.
+
+    Link each file from `SKILL.md`, and say when to read it. Every relative link must lead to a file that exists.
+
+    The skill supports a complete cycle. Write each part as a clear procedure:
+
+    1. **Assessment**: goals, experience, current training, equipment, schedule, limits, and the records to read first.
+    2. **Planning**: weeks and blocks that fit together, with the purpose of each session.
+    3. **Adapting**: how to change a session and why, with a way back to the plan.
+    4. **Analysis**: how to compare results, only when they are comparable.
+    5. **Competition**: the named season's rules, divisions, and scoring, citing the rulebook.
+    6. **Review**: planned work against completed work, signals from the calculation skills kept separate, a few justified changes, saved as records.
+
+    Ask the athlete for missing essentials before writing a plan.
+  </Step>
+  <Step title="Write the record templates">
+    Write every record the skill saves as a fenced `json ath-record-example` block. Each block holds a JSON list of objects with `record_type` and `data`, and an optional `record_id` and `extensions`. `tests/skill_examples.rs` checks each one against the record model.
+
+    - Put the sport's own details in an [extension](/developers/concepts/extensions) on a `benchmark_result`, not in new fields (D118). An extension is a value under a key that names its owner, here `org.athleticstandard/<sport>-<name>`. Describe the extension's shape in `references/records.md`.
+    - Tell the agent to show the preview and wait for approval before every write. `ath log --json` shows the preview, and `--yes` writes.
+    - Do not add an `ath-calculation` block. A calculation the sport needs is its own calculation skill, with a worked example, as `hyrox-race-splits` is. See [Add a calculation skill](/project/contribute/add-a-calculation-skill).
+  </Step>
+  <Step title="Label every claim, and write plainly">
+    Label every claim by its basis:
+
+    - **Official guidance**, such as a governing body's rulebook.
+    - **A research finding**, with its sample and its limits.
+    - **Coaching practice.**
+    - **The coach's hypothesis** for this athlete.
+
+    The skill keeps what the records show apart from what it infers. Write in plain English: short sentences, one idea each, the point before the reason. Use no slogans, no hype, and no real people's names.
+
+    Cite each source by author and year, or by document name. List the addresses in `references/sources.md`.
+  </Step>
+  <Step title="Add the skill to the list">
+    Add the skill's name to the "Coaching" group in `skills.sh.json`. A test checks that every skill is in exactly one group.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run the skill tests:
+
+```bash
+cargo test --test skill_examples
+```
+
+```text
+running 5 tests
+test the_examples_folder_is_not_needed ... ok
+test the_skills_sh_groups_list_every_skill_once ... ok
+test every_skill_file_has_a_valid_shape ... ok
+test every_coaching_record_example_is_a_valid_record ... ok
+test every_worked_example_gives_the_printed_result ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+```
+
+`every_coaching_record_example_is_a_valid_record` checks your record templates. `every_skill_file_has_a_valid_shape` checks the frontmatter, the version, and every relative link.
+
+### What the pull request must include
+
+- **Tests**: `cargo test` passes, including `tests/skill_examples.rs`.
+- **Agent behaviour**: at least six cases, each in a fresh agent session. The cases are a full plan, an adaptation, an analysis, a review, a request outside the skill's scope, and a referral for safety. Record the commands the agent ran, the records it proposed, and the claims it made, as the [2.1.2 agent evaluation](https://github.com/mwhitham/ath/blob/main/build-history/v2.1.2/appendix/agent-evaluation.md) does.
+- **Expert review**: a review by at least one independent, qualified coach in the sport, with their findings and how each was resolved. An AI review does not count.
+- **Decisions**: a D-number in the current version's `decisions.md` for any new extension or rule.
+
+Test installs on your own computer, with the `skills` tool's reporting turned off: `DISABLE_TELEMETRY=1 DO_NOT_TRACK=1`. Never publish the skill or list it on skills.sh from a pull request (D248). The maintainer does that by hand.
+
+## What can go wrong
+
+**`every_coaching_record_example_is_a_valid_record` fails.** A template does not match the record model. The message names the skill and the record. Compare it with the record type's page in [Record types](/reference/format/record-types/index).
+
+**`every_skill_file_has_a_valid_shape` fails with "link ... does not resolve".** A relative link in `SKILL.md` names a file that does not exist. Fix the path, or add the file.
+
+**`the_skills_sh_groups_list_every_skill_once` fails.** The skill is missing from `skills.sh.json`, or is in two groups.
+
+**`cargo test --test generated` says the skill's section does not match.** The text under `## Before the first ath command` was edited by hand. Run `ATH_WRITE_GENERATED=1 cargo test --test generated` to write it again.
+
+## Next steps
+
+- [Use the CrossFit coaching skill](/guides/ai/crossfit) and [Use the HYROX coaching skill](/guides/ai/hyrox), to see how athletes use the shipped coaching skills
+- [Add a calculation skill](/project/contribute/add-a-calculation-skill)
+- [What goes in the record](/project/research/what-goes-in-the-record)

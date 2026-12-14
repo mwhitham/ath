@@ -131,7 +131,8 @@ fn normalize(text: &str, work: &str, window: &mut Window) -> String {
     let mut out = text
         .replace(work, "<work>")
         .replace("2.1.0", "<version>")
-        .replace(athleticstandard::model::package::ATHLETIC_STANDARD_VERSION, "<version>");
+        .replace(athleticstandard::model::package::ATHLETIC_STANDARD_VERSION, "<version>")
+        .replace(athleticstandard::model::package::SOFTWARE_VERSION, "<version>");
     let current_step = athleticstandard::store::SQL_SCHEMA_VERSION.to_string();
     for step in ["4", current_step.as_str()] {
         // `\b` after the digit: the next byte is not a word character.

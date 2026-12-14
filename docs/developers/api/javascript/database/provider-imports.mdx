@@ -1,0 +1,262 @@
+---
+title: "Import provider exports"
+sidebarTitle: "Provider imports"
+description: "Preview and import an Apple Health, WHOOP, or Oura export file into an Athletic Standard database from JavaScript."
+keywords: ["Apple Health import", "WHOOP import", "Oura import", "previewProviderImport", "importProviderRecords"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+A provider is a company whose device or app measured the data, such as Apple Health, WHOOP, or Oura. These functions read a provider's export file, preview the records it would add or change, and then save them.
+
+```ts
+import { previewProviderImport, importProviderRecords } from "athleticstandard/database";
+```
+
+## previewProviderImport()
+
+```ts
+function previewProviderImport(
+   database, 
+   inputPath, 
+   options?
+): Promise<ProviderImportPreview>;
+```
+
+Reads an Apple Health, WHOOP, or Oura export and reports what importing it
+would do, without writing anything.
+
+Each record from the export is new, matches a stored record, changes a
+stored record, or conflicts with one. The preview also counts the data it
+skips, by reason. Pass the preview to [importProviderRecords](/developers/api/javascript/database/provider-imports#importproviderrecords).
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`inputPath`**
+
+`string`
+
+The path of the export, a file or a folder.
+
+**`options?`**
+
+`received_at` is the import time stored on the records, now
+by default.
+
+**`options?.received_at?`**
+
+`string`
+
+### Returns
+
+`Promise`\<[`ProviderImportPreview`](/developers/api/javascript/database/provider-imports#providerimportpreview)\>
+
+## importProviderRecords()
+
+```ts
+function importProviderRecords(database, preview): Promise<{
+  database_revision: number;
+  new_record_count: number;
+  changed_record_count: number;
+  matching_record_count: number;
+}>;
+```
+
+Imports a previewed provider export into the database as one change.
+
+The export is read and previewed again first, at the same import time. The
+import is refused while the preview has conflicts. Pass the preview object
+that [previewProviderImport](/developers/api/javascript/database/provider-imports#previewproviderimport) returned; a copy of it is refused.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`preview`**
+
+[`ProviderImportPreview`](/developers/api/javascript/database/provider-imports#providerimportpreview)
+
+### Returns
+
+`Promise`\<\{
+  `database_revision`: `number`;
+  `new_record_count`: `number`;
+  `changed_record_count`: `number`;
+  `matching_record_count`: `number`;
+\}\>
+
+The database revision after the import, and the counts of new,
+changed, and matching records.
+
+### Throws
+
+An error whose `code` is `ATH_STALE` when the export or the database
+changed after the preview.
+
+## ProviderImportPreview
+
+What a provider import would do, from [previewProviderImport](/developers/api/javascript/database/provider-imports#previewproviderimport).
+
+### Properties
+
+**`provider`**
+
+```ts
+provider: ProviderExportFormat;
+```
+
+The provider export format: `apple`, `whoop`, or `oura`.
+
+**`label`**
+
+```ts
+label: string;
+```
+
+A short name for the export, such as `WHOOP export`.
+
+**`database_revision`**
+
+```ts
+database_revision: number;
+```
+
+The database revision the preview was read at. The import is refused when
+the database changed after it.
+
+**`new_records`**
+
+```ts
+new_records: object[];
+```
+
+The records the import would create.
+
+**`new_records.record_id`**
+
+```ts
+record_id: string;
+```
+
+**`new_records.record_type`**
+
+```ts
+record_type: RecordTypeT;
+```
+
+**`matching_records`**
+
+```ts
+matching_records: object[];
+```
+
+The stored records that already hold the same data.
+
+**`matching_records.record_id`**
+
+```ts
+record_id: string;
+```
+
+**`matching_records.record_type`**
+
+```ts
+record_type: RecordTypeT;
+```
+
+**`changed_records`**
+
+```ts
+changed_records: object[];
+```
+
+The stored records the import would correct, each with its current revision.
+
+**`changed_records.record_id`**
+
+```ts
+record_id: string;
+```
+
+**`changed_records.record_type`**
+
+```ts
+record_type: RecordTypeT;
+```
+
+**`changed_records.current_revision`**
+
+```ts
+current_revision: number;
+```
+
+**`conflicts`**
+
+```ts
+conflicts: ProviderImportConflict[];
+```
+
+The items that conflict with stored records. The import is refused while any remain.
+
+**`skipped`**
+
+```ts
+skipped: Record<string, {
+  count: number;
+  example?: string;
+}>;
+```
+
+The data the import leaves out, by reason, with a count and an example of each.
+
+**`plan`**
+
+```ts
+plan: ProviderImportPlan;
+```
+
+The records the import would write.
+
+**`changes`**
+
+```ts
+changes: ProviderImportChange[];
+```
+
+What the preview decided for each planned record.
+
+## ProviderImportConflict
+
+One conflict in a provider import preview.
+
+### Properties
+
+**`match_key`**
+
+```ts
+match_key: string;
+```
+
+The key that identifies the provider item. A later import of the same item matches on it.
+
+**`record_id?`**
+
+```ts
+record_id?: string;
+```
+
+The ID of the stored record the item conflicts with, when there is one.
+
+**`message`**
+
+```ts
+message: string;
+```
+
+Why the item conflicts, in words.

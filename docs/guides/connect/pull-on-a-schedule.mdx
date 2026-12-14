@@ -1,0 +1,132 @@
+---
+title: "Pull new data on a schedule"
+sidebarTitle: "Pull on a schedule"
+description: "Have your computer pull a connected provider into your record every 6 hours with ath sync, and switch it off again at any time."
+keywords: ["ath sync", "automatic sync", "scheduled pull", "background sync", "launchd", "systemd timer", "Task Scheduler", "sync every 6 hours", "ath sync off"]
+---
+
+This guide has your computer pull new data into your record every 6 hours, so you do not have to type the command. It uses the scheduler built into your computer, and it stays off until you switch it on for each provider.
+
+A scheduled pull writes without showing you a preview, while nobody watches. So switch it on only for a provider you have already pulled by hand. You can switch it off at any time, and it takes about 5 minutes to set up.
+
+## Before you start
+
+- You connected the provider on this computer. See [How connections work](/guides/connect/how-connections-work).
+- You pulled from it once by hand, and the preview looked right. See [Pull new data](/guides/connect/pull-new-data).
+- You have a record in the folder you work in.
+
+## Steps
+
+<Steps>
+  <Step title="Open a terminal in your training folder">
+    A [terminal](/guides/basics/use-the-terminal) is the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
+
+    Move into the folder that holds your record:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Switch on scheduled pulls for one provider">
+    Type `ath sync on`, then the provider's name. This example uses Polar:
+
+    ```bash
+    ath sync on polar
+    ```
+
+    The command says what it will add, then asks you to confirm. On a Mac it prints:
+
+    ```text
+    This adds an entry to launchd. Every 6 hours it runs:
+      ath pull polar --yes --file /Users/you/my-training/athlete.ath.sqlite
+    It reads your Polar data while nobody watches, and writes it into /Users/you/my-training/athlete.ath.sqlite.
+    Switch it off at any time with ath sync off polar.
+    Switch on scheduled pulls of Polar? [y] yes  [n] no
+    ```
+
+    It prints the full path to your record, so your path will be different.
+
+    The scheduler is the part of your computer that starts programs at set times:
+
+    - On a Mac, it is launchd. The entry is a file in the `Library/LaunchAgents` folder in your home folder.
+    - On Linux, it is a systemd user timer, a scheduled job that runs as you. The entry is two files in `~/.config/systemd/user`.
+    - On Windows, it is Task Scheduler. The entry is a task in a folder named `AthleticStandard`.
+
+    You can see and remove the entry with your computer's own tools, too.
+  </Step>
+  <Step title="Confirm">
+    Type `y` and press Enter. The command adds the entry and prints:
+
+    ```text
+    scheduled pulls of Polar are on, every 6 hours through launchd. Switch them off with ath sync off polar
+    ```
+
+    If you type `n`, it prints `nothing changed`, and adds nothing.
+  </Step>
+</Steps>
+
+Repeat these steps for each provider you want on a schedule. Each provider gets its own entry and its own off switch.
+
+## Check that it worked
+
+Run `ath sync status`. It lists every scheduled pull on this computer, each with the command that switches it off:
+
+```text
+Scheduled pulls through launchd:
+  polar every 6 hours into /Users/you/my-training/athlete.ath.sqlite. Off: ath sync off polar
+```
+
+`ath connect status` shows it too:
+
+```text
+garmin      not connected
+polar       connected; scheduled pulls: 1 (ath sync off polar)
+whoop       not connected
+withings    not connected
+ultrahuman  not connected
+google      not connected
+No key, token, or secret is printed.
+```
+
+A pull runs only while your computer is on and awake. A missed pull does no harm: the next one starts 3 days before your newest record from that provider, so it fills the gap. Polar keeps only 28 to 30 days, though, so make sure a Polar pull runs at least once in that time.
+
+On a Mac, each scheduled pull writes what it printed to a log file in the `Library/Logs/athleticstandard` folder in your home folder.
+
+## Switch scheduled pulls off
+
+Type `ath sync off`, then the provider's name:
+
+```bash
+ath sync off polar
+```
+
+The command removes the entry and says which record it was for:
+
+```text
+switched off scheduled pulls of Polar for:
+  /Users/you/my-training/athlete.ath.sqlite
+```
+
+If nothing was on, it prints this line instead: `no scheduled pull of Polar was on.`
+
+[Disconnecting a provider](/guides/connect/disconnect) also switches off its scheduled pulls.
+
+## What can go wrong
+
+**`ath: Polar is not connected. Run ath connect polar first`.** Connect the provider before you put it on a schedule. Follow its guide, such as [Connect Polar](/guides/connect/polar).
+
+**`scheduled pulls of Polar are already on for /Users/you/my-training/athlete.ath.sqlite. Switch them off with ath sync off polar`.** That pull is already on, so the command changed nothing.
+
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** You ran `ath sync on` from a script or an agent, where nobody can answer the question. Run it yourself in a terminal. You can add `--yes` to skip the question, but only after you have read what it switches on.
+
+**Scheduled Google Health pulls stop after a week.** Google signs out your own app every 7 days. `ath connect status` then shows `google      sign in again: run ath connect google`. Run that command, and the scheduled pulls work again.
+
+**Scheduled pulls stop after you move your training folder.** Each entry writes to your record at its full path. Run `ath sync off` for the provider, then run `ath sync on` again from the new folder.
+
+**`ath: a sync service already fetches Polar for this record, so scheduled pulls on this computer stay off`.** You share this record through a host, a server that keeps a copy of your record. A sync service, a program on the host, already pulls that provider for this record. Two programs using one login would get in each other's way.
+
+## Next steps
+
+- [Pull new data](/guides/connect/pull-new-data) by hand at any time, even with a schedule on.
+- [Disconnect a provider](/guides/connect/disconnect).
+- [`ath sync`](/cli/sync) lists every option.

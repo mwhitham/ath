@@ -1,0 +1,188 @@
+---
+title: "Answer follow-up questions"
+description: "Answer or skip the questions ath log asks about a one-rep max, an injury, or a workout's machine, in the terminal or with --answer."
+keywords: ["ath log", "follow-up questions", "--answer", "--assume", "one-rep max", "1RM", "injury", "illness", "ask_none", "preferences"]
+---
+
+Some entries need a few more facts before `ath log` saves them, so it asks follow-up questions. This guide shows how to answer them, skip them, or answer them in one command. A question you skip stays empty, and `ath log` never fills it with a guess.
+
+`ath log` asks questions for three kinds of entry:
+
+- **A one-rep max lift**, such as `140 kg back squat one-rep max`. A one-rep max is the most weight you can lift once. `ath log` asks:
+  - `one_full_rep`: was it one full repetition, with no help?
+  - `plan_from_it`: should your training percentages be planned from it?
+- **An injury or an illness**, such as `left knee pain since Tuesday`. `ath log` asks:
+  - `same_problem`: is it the same problem as an earlier report that is not yet resolved? It asks this only when there is one.
+  - `onset`: did it start suddenly or gradually?
+  - `onset_date`: what day did it start, when your words do not say?
+  - `training_impact`: over the past 7 days, did you train fully, train less, or not train?
+- **A workout written as JSON**, a text format that names every value, with a sport and no machine. `ath log` asks:
+  - `machine_0`: which machine was it on, such as a rowing machine or none? The number counts the workouts in the entry, from 0.
+
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You know how to open a [terminal](/reference/help/glossary), the window where you type commands. See [Use the terminal](/guides/basics/use-the-terminal).
+
+## Answer in the terminal
+
+<Steps>
+  <Step title="Log the entry">
+    Move into your training folder with `cd`, then log a one-rep max:
+
+    ```bash
+    ath log 140 kg back squat one-rep max
+    ```
+
+    The command says how many questions there are, then asks them one at a time. Type each answer and press Enter. This is a shortened copy of the output, without the two records it shows:
+
+    ```text
+    2 follow-up questions. Press Enter to skip any of them.
+    1 of 2: Was the 140 kg back squat one full repetition, with no help? [yes / no] yes
+    2 of 2: Should this be the back squat one-rep max that percentages are planned from? [yes / no] yes
+    understood: back squat one-rep max workout and one_rep_max intensity reference
+    records to write: 2
+    …
+      one_full_rep = yes (answered)
+      plan_from_it = yes (answered)
+    Write these records? [y] yes  [n] no y
+    wrote 2 records at database revision 5
+      01a27120-45e8-72e8-bbb7-4aefc0eca00a  workout_session
+      01a27120-45e9-7776-aa99-1c947afd56c5  intensity_reference
+    ```
+
+    With two yeses, the command saves two records: the workout, and an intensity reference. With a no or a skip, it saves only the workout.
+
+    An intensity reference is a value your training is planned from. For example, a plan that says "80% of your back squat one-rep max" works out the weight from it.
+  </Step>
+  <Step title="Skip a question you cannot answer">
+    Press Enter without typing anything. Here you skip the first question:
+
+    ```bash
+    ath log left knee pain since Tuesday
+    ```
+
+    ```text
+    2 follow-up questions. Press Enter to skip any of them.
+    1 of 2: Did it start suddenly or gradually? [sudden / gradual] 
+    2 of 2: Over the past 7 days, did you train fully (full), train less (reduced), or not train at all (none)? [full / reduced / none] reduced
+    understood: injury athlete report
+    records to write: 1
+      01a27120-547d-7264-808b-e91c51f917cf  athlete_report
+        {
+          "report_type": "injury",
+          "reported_at": "2026-12-13T20:37:53.917Z",
+          "input_reported_at": {
+            "timestamp_text": "2026-12-13T20:37:53.917Z",
+            "utc_offset_text": "Z",
+            "utc_offset_meaning": "documented_recording_offset",
+            "timestamp_basis": "source_instant"
+          },
+          "reported_via": "text",
+          "body_region": "knee",
+          "note": "left knee pain since Tuesday",
+          "side": "left",
+          "onset_date": "2026-12-08",
+          "problem_status": "new",
+          "training_impact": "reduced"
+        }
+    follow-up questions: 1 (each can be skipped; a skipped one stays empty)
+      onset: Did it start suddenly or gradually? [sudden / gradual]
+      training_impact = reduced (answered)
+    Write these records? [y] yes  [n] no y
+    wrote 1 record at database revision 6
+      01a27120-547d-7264-808b-e91c51f917cf  athlete_report
+    ```
+
+    The command read the knee, the left side, and the day from your words. It worked out the date of "Tuesday" from today's date, so yours will differ.
+
+    It lists the skipped question again, and the report has no `onset` field. These are your own words, not a diagnosis.
+  </Step>
+</Steps>
+
+## Answer in one command
+
+An [AI agent](/reference/help/glossary), or a script, cannot answer in the terminal. It passes each answer with `--answer`, the question's name, `=`, and the answer.
+
+<Steps>
+  <Step title="See the questions">
+    Preview the entry with `--dry-run`. The end of the output lists each question with its name:
+
+    ```bash
+    ath log 140 kg back squat one-rep max --dry-run
+    ```
+
+    ```text
+    follow-up questions: 2 (each can be skipped; a skipped one stays empty)
+      one_full_rep: Was the 140 kg back squat one full repetition, with no help? [yes / no]
+      plan_from_it: Should this be the back squat one-rep max that percentages are planned from? [yes / no]
+    nothing written (--dry-run)
+    ```
+
+    An agent uses `--json` instead, which lists the same questions in a form it can read.
+  </Step>
+  <Step title="Pass the answers">
+    Ask the athlete each question, then pass the answers. Add `--yes` only after the athlete approves the preview:
+
+    ```bash
+    ath log 140 kg back squat one-rep max --answer one_full_rep=yes --answer plan_from_it=yes --yes
+    ```
+
+    This is a shortened copy of the output, without the two records in full:
+
+    ```text
+    understood: back squat one-rep max workout and one_rep_max intensity reference
+    records to write: 2
+      01a27129-0507-75cd-a42e-8cec99c7e4b3  workout_session
+      01a27129-0507-75cd-a42e-8cedb9293692  intensity_reference
+      one_full_rep = yes (answered)
+      plan_from_it = yes (answered)
+    wrote 2 records at database revision 5
+      01a27129-0507-75cd-a42e-8cec99c7e4b3  workout_session
+      01a27129-0507-75cd-a42e-8cedb9293692  intensity_reference
+    ```
+  </Step>
+</Steps>
+
+## Choose how many questions `ath log` asks
+
+Your athlete profile, the record that holds your own details and settings, can say how many questions you want. Your agent saves this setting only after you confirm it. To change it yourself, see [Correct a record](/guides/fix/correct-a-record).
+
+| Setting | What `ath log` does |
+| --- | --- |
+| `ask_all`, or no setting | Asks every question. |
+| `ask_required_only` | Asks only the questions that change which records are saved, such as `one_full_rep`. |
+| `ask_none` | Asks nothing. Every field the questions would fill stays empty. |
+
+With `ask_none`, an agent may answer one kind of question from what it knows, with `--assume`. In this version, that is only the machine of a workout. The record then labels the answer as assumed, so it never looks like your own answer:
+
+```text
+  machine_0 = rowing_machine (assumed)
+```
+
+An agent can never assume an answer that changes which records are saved, and never assume anything unless you chose `ask_none`.
+
+## What can go wrong
+
+**`ath: there is no follow-up question named one_rep`.** The question's name is wrong. Preview with `--dry-run` and copy the name from the list.
+
+**`ath: one_full_rep takes yes, no, not maybe`.** The answer is not one of the choices. The choices are in square brackets after each question.
+
+**`ath: machine_0 can be assumed only when the athlete chose not to be asked (ask_none)`.** An agent used `--assume`, but your profile does not say `ask_none`. The agent must ask you and use `--answer`.
+
+**`ath: one_full_rep cannot be assumed; it changes what is saved, so only the athlete can answer it`.** Only you can answer this question. The agent must ask you.
+
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** The command ran where it cannot ask you. Pass the answers with `--answer`, check the preview, then add `--yes`.
+
+## Next steps
+
+- [Log how you feel](/guides/log/how-you-feel)
+- [Log a workout or a result](/guides/log/workout-or-result)
+- [Correct a record](/guides/fix/correct-a-record), to change an answer after it is saved.
+
+<Note>
+  Athletic Standard is not medical advice. It stores what you report and what your devices measured. Talk to a doctor about any injury or illness.
+</Note>

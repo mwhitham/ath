@@ -636,14 +636,26 @@ pub fn no_terminal_message() -> String {
         .to_string()
 }
 
+/// The refusal when the person cancels a hidden prompt.
+const NOTHING_SAVED: &str = "nothing was saved.";
+
 /// Read a pasted key from raw terminal bytes.
 ///
 /// Enter, Ctrl-D, or the end of input finishes. Ctrl-C refuses. Backspace
 /// removes one character. Other control characters are ignored.
 pub fn read_secret(input: &mut dyn Read) -> Result<String, KeyRefusal> {
+    read_secret_until(input, &|| false)
+}
+
+/// [`read_secret`], which also refuses once `stopped` returns true. A caught
+/// signal interrupts the waiting read, and the loop then checks `stopped`.
+fn read_secret_until(input: &mut dyn Read, stopped: &dyn Fn() -> bool) -> Result<String, KeyRefusal> {
     let mut value: Vec<u8> = Vec::new();
     let mut byte = [0u8; 1];
     loop {
+        if stopped() {
+            return Err(KeyRefusal::new(NOTHING_SAVED));
+        }
         match input.read(&mut byte) {
             Ok(0) => break,
             Ok(_) => {}
@@ -652,7 +664,7 @@ pub fn read_secret(input: &mut dyn Read) -> Result<String, KeyRefusal> {
         }
         match byte[0] {
             b'\n' | b'\r' | 0x04 => break,
-            0x03 => return Err(KeyRefusal::new("nothing was saved.")),
+            0x03 => return Err(KeyRefusal::new(NOTHING_SAVED)),
             0x7f | 0x08 => {
                 // Remove one whole character, not one byte of it.
                 while let Some(last) = value.pop() {
@@ -668,42 +680,53 @@ pub fn read_secret(input: &mut dyn Read) -> Result<String, KeyRefusal> {
     Ok(String::from_utf8_lossy(&value).into_owned())
 }
 
-/// Hidden input for `ath key set`: write the prompt on standard output and
-/// read the key from the terminal with echo off.
+/// Hidden input for `ath key set` and `ath connect`: turn off echo, write the
+/// prompt on standard output, and read the key from `input`.
+///
+/// `input` is this process's standard input, which the command already holds
+/// locked. Rust's standard input lock cannot be taken twice on one thread, so
+/// locking it again here would wait forever.
+///
+/// On macOS and Linux, Ctrl-C works while the prompt waits. The terminal
+/// settings are put back, and the prompt refuses with `nothing was saved.`.
 ///
 /// This is a terminal helper for the command layer. Library operations never
 /// call it.
-pub fn prompt_secret(question: &str) -> Result<String, KeyRefusal> {
+pub fn prompt_secret(question: &str, input: &mut dyn Read) -> Result<String, KeyRefusal> {
     use std::io::IsTerminal;
     if !std::io::stdin().is_terminal() {
         return Err(KeyRefusal::new(no_terminal_message()));
     }
     let mut stdout = std::io::stdout();
-    let _ = stdout.write_all(question.as_bytes());
-    let _ = stdout.flush();
-    let result = read_hidden();
-    let _ = stdout.write_all(b"\n");
-    let _ = stdout.flush();
+    let mut shown = false;
+    let result = read_hidden(input, &mut || {
+        let _ = stdout.write_all(question.as_bytes());
+        let _ = stdout.flush();
+        shown = true;
+    });
+    if shown {
+        let _ = stdout.write_all(b"\n");
+        let _ = stdout.flush();
+    }
     result
 }
 
 #[cfg(unix)]
-fn read_hidden() -> Result<String, KeyRefusal> {
-    let stty = |args: &[&str]| -> Option<String> {
-        let output = Command::new("stty").args(args).stdin(Stdio::inherit()).stderr(Stdio::null()).output().ok()?;
-        output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
-    };
-    let saved = stty(&["-g"]).ok_or_else(|| KeyRefusal::new(no_terminal_message()))?;
-    if stty(&["raw", "-echo"]).is_none() {
-        return Err(KeyRefusal::new(no_terminal_message()));
+fn read_hidden(input: &mut dyn Read, show_question: &mut dyn FnMut()) -> Result<String, KeyRefusal> {
+    let terminal = hidden_terminal::HiddenTerminal::start().ok_or_else(|| KeyRefusal::new(no_terminal_message()))?;
+    // Echo is already off when the question appears, so nothing typed after
+    // it shows.
+    show_question();
+    let result = read_secret_until(input, &hidden_terminal::caught_signal);
+    if terminal.finish() {
+        return Err(KeyRefusal::new(NOTHING_SAVED));
     }
-    let result = read_secret(&mut std::io::stdin().lock());
-    stty(&[saved.as_str()]);
     result
 }
 
 #[cfg(windows)]
-fn read_hidden() -> Result<String, KeyRefusal> {
+fn read_hidden(_input: &mut dyn Read, show_question: &mut dyn FnMut()) -> Result<String, KeyRefusal> {
+    show_question();
     // PowerShell reads from the console with masked echo.
     const SCRIPT: &str = "$s = Read-Host -AsSecureString; \
         $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); \
@@ -717,14 +740,155 @@ fn read_hidden() -> Result<String, KeyRefusal> {
         .output()
         .map_err(|_| KeyRefusal::new(no_terminal_message()))?;
     if !output.status.success() {
-        return Err(KeyRefusal::new("nothing was saved."));
+        return Err(KeyRefusal::new(NOTHING_SAVED));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[cfg(not(any(unix, windows)))]
-fn read_hidden() -> Result<String, KeyRefusal> {
+fn read_hidden(_input: &mut dyn Read, _show_question: &mut dyn FnMut()) -> Result<String, KeyRefusal> {
     Err(KeyRefusal::new(no_terminal_message()))
+}
+
+/// The terminal settings and signal handlers of a hidden prompt on macOS and
+/// Linux.
+///
+/// While the prompt waits, echo and line editing are off, and the terminal
+/// still turns Ctrl-C into a signal. Ctrl-C, Ctrl-Backslash, a closed terminal
+/// window, and a request to stop are caught. The first one ends the waiting
+/// read, and the prompt refuses after the settings are put back. A second one
+/// puts the settings back and ends the program, in case the read did not
+/// return. Ctrl-Z does nothing while the prompt waits, because a stopped
+/// program would leave echo off.
+#[cfg(unix)]
+mod hidden_terminal {
+    use std::ffi::c_int;
+    use std::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
+
+    /// Standard input: the terminal the key is typed into.
+    const INPUT: c_int = libc::STDIN_FILENO;
+
+    /// Ctrl-C, Ctrl-Backslash, a closed terminal window, and a request to stop.
+    const ENDING_SIGNALS: [c_int; 4] = [libc::SIGINT, libc::SIGQUIT, libc::SIGHUP, libc::SIGTERM];
+
+    /// The first ending signal that arrived while the prompt waited, or 0.
+    static CAUGHT: AtomicI32 = AtomicI32::new(0);
+
+    /// The settings to put back, for the signal handler. Null when no prompt
+    /// waits.
+    static SAVED: AtomicPtr<libc::termios> = AtomicPtr::new(std::ptr::null_mut());
+
+    /// True once an ending signal arrived during the current prompt.
+    pub fn caught_signal() -> bool {
+        CAUGHT.load(Ordering::SeqCst) != 0
+    }
+
+    /// The state before the prompt. Dropping it puts the terminal settings
+    /// and the signal handlers back, on every path. One prompt waits at a
+    /// time.
+    pub struct HiddenTerminal {
+        saved: Box<libc::termios>,
+        previous: Vec<(c_int, libc::sigaction)>,
+    }
+
+    impl HiddenTerminal {
+        /// Catch the ending signals, then turn off echo and line editing on
+        /// standard input. `None` when standard input is not a terminal.
+        pub fn start() -> Option<HiddenTerminal> {
+            // SAFETY: `termios` is plain data, and tcgetattr fills it in.
+            let mut saved: Box<libc::termios> = Box::new(unsafe { std::mem::zeroed() });
+            if unsafe { libc::tcgetattr(INPUT, &mut *saved) } != 0 {
+                return None;
+            }
+            CAUGHT.store(0, Ordering::SeqCst);
+            // The box keeps its address when it moves into the struct below.
+            SAVED.store(&mut *saved, Ordering::SeqCst);
+            let mut terminal = HiddenTerminal { saved, previous: Vec::new() };
+            for signal in ENDING_SIGNALS {
+                if let Some(previous) = catch(signal) {
+                    terminal.previous.push((signal, previous));
+                }
+            }
+            let mut hidden = *terminal.saved;
+            // ISIG stays as it was, so Ctrl-C still sends a signal.
+            hidden.c_lflag &= !(libc::ECHO | libc::ICANON);
+            hidden.c_cc[libc::VMIN] = 1;
+            hidden.c_cc[libc::VTIME] = 0;
+            hidden.c_cc[libc::VSUSP] = libc::_POSIX_VDISABLE;
+            #[cfg(target_os = "macos")]
+            {
+                hidden.c_cc[libc::VDSUSP] = libc::_POSIX_VDISABLE;
+            }
+            // TCSAFLUSH drops anything typed before the question appears.
+            // SAFETY: `hidden` is a complete copy of the saved settings.
+            if unsafe { libc::tcsetattr(INPUT, libc::TCSAFLUSH, &hidden) } != 0 {
+                return None;
+            }
+            Some(terminal)
+        }
+
+        /// Put everything back. True when an ending signal arrived.
+        pub fn finish(self) -> bool {
+            drop(self);
+            caught_signal()
+        }
+    }
+
+    impl Drop for HiddenTerminal {
+        fn drop(&mut self) {
+            // SAFETY: the saved settings came from tcgetattr, and each
+            // previous handler came from sigaction.
+            unsafe {
+                libc::tcsetattr(INPUT, libc::TCSANOW, &*self.saved);
+                for (signal, previous) in self.previous.drain(..) {
+                    libc::sigaction(signal, &previous, std::ptr::null_mut());
+                }
+            }
+            SAVED.store(std::ptr::null_mut(), Ordering::SeqCst);
+        }
+    }
+
+    /// Catch `signal` so that a waiting read returns instead of restarting.
+    /// A signal the program was started with ignored stays ignored. Returns
+    /// the handler to put back.
+    fn catch(signal: c_int) -> Option<libc::sigaction> {
+        // SAFETY: both structures are plain data, filled in or read by
+        // sigaction. The handler only makes calls that are safe in a signal
+        // handler.
+        unsafe {
+            let mut previous: libc::sigaction = std::mem::zeroed();
+            if libc::sigaction(signal, std::ptr::null(), &mut previous) != 0 || previous.sa_sigaction == libc::SIG_IGN {
+                return None;
+            }
+            let mut action: libc::sigaction = std::mem::zeroed();
+            action.sa_sigaction = on_signal as extern "C" fn(c_int) as libc::sighandler_t;
+            libc::sigemptyset(&mut action.sa_mask);
+            // No SA_RESTART: the interrupted read returns.
+            action.sa_flags = 0;
+            if libc::sigaction(signal, &action, std::ptr::null_mut()) != 0 {
+                return None;
+            }
+            Some(previous)
+        }
+    }
+
+    /// Record the first ending signal. On a second one, put the terminal
+    /// back and end the program with that signal.
+    extern "C" fn on_signal(signal: c_int) {
+        if CAUGHT.compare_exchange(0, signal, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            return;
+        }
+        let saved = SAVED.load(Ordering::SeqCst);
+        // SAFETY: tcsetattr, signal, and raise are safe in a signal handler.
+        // `saved` points at the settings of the prompt that is waiting.
+        unsafe {
+            if !saved.is_null() {
+                libc::tcsetattr(INPUT, libc::TCSANOW, saved);
+            }
+            libc::signal(signal, libc::SIG_DFL);
+            libc::raise(signal);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -740,5 +904,24 @@ mod tests {
         assert_eq!(read("k\u{e9}\x08y\n".as_bytes()).unwrap(), "ky");
         assert_eq!(read(b"abc").unwrap(), "abc");
         assert_eq!(read(b"ab\x03cd").unwrap_err().message, "nothing was saved.");
+    }
+
+    /// A caught Ctrl-C interrupts the waiting read. The read is tried again
+    /// until the handler's record of the signal is seen, then it refuses.
+    #[test]
+    fn an_interrupted_read_refuses_once_a_signal_is_recorded() {
+        struct Interrupted;
+        impl Read for Interrupted {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::Interrupted.into())
+            }
+        }
+        let checks = std::cell::Cell::new(0);
+        let stopped = || {
+            checks.set(checks.get() + 1);
+            checks.get() == 3
+        };
+        assert_eq!(read_secret_until(&mut Interrupted, &stopped).unwrap_err().message, "nothing was saved.");
+        assert_eq!(checks.get(), 3);
     }
 }

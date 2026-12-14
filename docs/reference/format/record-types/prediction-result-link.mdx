@@ -1,0 +1,65 @@
+---
+title: "prediction_result_link"
+description: "What a prediction_result_link record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["prediction_result_link", "prediction result link record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+Links an exact prediction revision to an exact benchmark result revision. It is [authored work](/reference/format/record-types#authored-work): someone wrote it.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="prediction" type="EvidenceReference" required>
+  The prediction, at its exact revision. [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) lists its fields.
+</ResponseField>
+
+<ResponseField name="benchmark_result" type="EvidenceReference" required>
+  The benchmark result, at its exact revision. [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) lists its fields.
+</ResponseField>
+
+<ResponseField name="created_by" type="object, one of 4 shapes chosen by author_type" required>
+  Who made the link. It cannot be a coach.
+</ResponseField>
+
+<ResponseField name="created_by.author_type" type="one of 4 names" required>
+  Who it was: `athlete`, `agent`, `tool`, or `coach`. Values: `athlete`, `agent`, `tool`, `coach`.
+</ResponseField>
+
+<ResponseField name="created_by.agent" type="text, not empty">
+  The agent's name. Only when `author_type` is `agent`.
+</ResponseField>
+
+<ResponseField name="created_by.agent_version" type="text">
+  The agent's version, a semantic version such as `1.2.3`. Absent when not given. Only when `author_type` is `agent`.
+</ResponseField>
+
+<ResponseField name="created_by.tool" type="text, not empty">
+  The tool's name, such as `ath`. Only when `author_type` is `tool`.
+</ResponseField>
+
+<ResponseField name="created_by.tool_version" type="text">
+  The tool's version, a semantic version such as `1.0.0`. Only when `author_type` is `tool`.
+</ResponseField>
+
+<ResponseField name="created_by.coach" type="text, not empty">
+  The coach's name as shown when the change or record was written. Only when `author_type` is `coach`.
+</ResponseField>
+
+<ResponseField name="created_by.coach_id" type="text">
+  The ID the host that accepted the change gave the coach: a lowercase UUID in the 8-4-4-4-12 form. It grants no access. Only when `author_type` is `coach`.
+</ResponseField>
+
+<ResponseField name="linked_at" type="UTC time" required>
+  When the link was made, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+</ResponseField>
+
+<ResponseField name="content_version" type="whole number, above 0" required>
+  The version of the link's content, a whole number from 1.
+</ResponseField>
+
+<ResponseField name="status" type="one of 5 names" required>
+  Where the link stands, such as `active` or `superseded`. Values: `draft`, `active`, `completed`, `superseded`, `cancelled`.
+</ResponseField>

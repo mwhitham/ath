@@ -1,0 +1,257 @@
+---
+title: "Run a quick calculation"
+sidebarTitle: "Quick calculations"
+description: "Use ath calculate to get a baseline, trend, summary, coverage, source comparison, or correlation over a range of days, with each device kept apart."
+keywords: ["ath calculate", "baseline", "trend", "summary", "coverage", "compare sources", "correlation", "HRV baseline", "resting heart rate trend", "RMSSD", "SDNN"]
+---
+
+The `ath calculate` command works out one number or a few, over a range of days, from the readings in your record. It can give your normal value, a trend, totals, missing days, a comparison of two devices, or how two measurements move together.
+
+Each answer is worked out separately for each device. The command only reads your record and saves nothing.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- Your record holds readings from a device over several days. See [Ways to add your data](/guides/add-data/ways-to-add-data).
+- You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
+
+The examples use a copy of the demo record, an invented athlete that comes with the Athletic Standard source code. The copy also holds invented readings from 25 November to 8 December 2026, from a WHOOP band and an Oura ring.
+
+In the commands, `01a27119-1197-…` is the WHOOP band and `01a27119-11df-…` is the Oura ring. Your IDs and numbers will be different.
+
+## Steps
+
+<Steps>
+  <Step title="Choose what to calculate">
+    Type `ath calculate`, the calculation, then the quantity. A quantity is the thing measured, such as `hrv_rmssd` or `resting_heart_rate`. The six calculations over a range of days are:
+
+    - `baseline`: What is my normal value, and how much does it vary from day to day?
+    - `summary`: How many readings, and what were the lowest, highest, and average?
+    - `trend`: Is it rising or falling, and by how much each day?
+    - `coverage`: Which days have a reading, and which are missing?
+    - `compare-sources`: How far apart are two devices that measure the same thing?
+    - `correlation`: Do two measurements move up and down together?
+
+    `ath calculate` has two more: `workout-drift` for one workout, and `provider-period-summary` for a provider's own periods. Their [calculation skill pages](/reference/skills/index) explain them.
+  </Step>
+  <Step title="Run a baseline">
+    A [baseline](/reference/help/glossary#b) is your normal value for one measurement. Add `--from` and `--to` to choose the days:
+
+    ```bash
+    ath calculate baseline hrv_rmssd --from 2026-11-25 --to 2026-12-08
+    ```
+
+    ```text
+    baseline: measurement hrv_rmssd (ms)
+    method: population mean and population standard deviation per source
+    inputs: 27 records
+    sources: 01a27119-1197-7760-bfdd-ffd19c22e60f, 01a27119-11df-7187-9966-b5faee01dd0d
+    [
+      {
+        "source_id": "01a27119-1197-7760-bfdd-ffd19c22e60f",
+        "count": 14,
+        "minimum": 57,
+        "maximum": 72,
+        "mean": 63.5,
+        "sum": 889,
+        "standard_deviation": 4.4199,
+        "daily": {
+          "time_zone": "America/Chicago",
+          "days": 14,
+          "mean": 63.5,
+          "standard_deviation": 4.4199
+        }
+      },
+      {
+        "source_id": "01a27119-11df-7187-9966-b5faee01dd0d",
+        "count": 13,
+        "minimum": 60,
+        "maximum": 75,
+        "mean": 66.8462,
+        "sum": 869,
+        "standard_deviation": 4.4001,
+        "daily": {
+          "time_zone": "America/Chicago",
+          "days": 13,
+          "mean": 66.8462,
+          "standard_deviation": 4.4001
+        }
+      }
+    ]
+    ```
+  </Step>
+  <Step title="Read the result">
+    The first lines say what `ath` calculated, which method it used, how many readings it read, and from which sources. Then there is one block for each source.
+
+    `hrv_rmssd` is heart rate variability (HRV), the small changes in the time between heartbeats, measured as RMSSD. RMSSD is one of two common ways to measure HRV. For the WHOOP band, the normal was 63.5 milliseconds (ms) over 14 days.
+
+    The standard deviation, 4.4 ms, is how far a day usually sits from that normal. So you could say: "about 64 ms on the WHOOP band, usually within 4 ms."
+
+    The `daily` part works from one average per calendar day, so a day with several readings counts once. For nightly readings like these, it matches the main numbers.
+  </Step>
+</Steps>
+
+## More calculations
+
+### Trend
+
+```bash
+ath calculate trend hrv_rmssd --source 01a27119-1197-7760-bfdd-ffd19c22e60f --from 2026-11-25 --to 2026-12-08
+```
+
+```text
+trend: measurement hrv_rmssd (ms)
+method: ordinary least-squares slope against elapsed days, calculated separately per source
+inputs: 14 records
+sources: 01a27119-1197-7760-bfdd-ffd19c22e60f
+[
+  {
+    "source_id": "01a27119-1197-7760-bfdd-ffd19c22e60f",
+    "count": 14,
+    "slope_per_day": 0.8549,
+    "first_value": 60,
+    "last_value": 72,
+    "days_spanned": 13,
+    "slope_standard_error": 0.1982
+  }
+]
+```
+
+`--source` limits the calculation to one device. HRV on the WHOOP band rose by about 0.85 ms a day over 13 days. That change per day is the slope.
+
+The standard error, 0.20, says how unsure that slope is. A slope smaller than about twice its standard error is not clearly different from flat. Over a few days, a trend is mostly day-to-day noise.
+
+### Summary by week
+
+```bash
+ath calculate summary resting_heart_rate --source 01a27119-1197-7760-bfdd-ffd19c22e60f --group week --from 2026-11-25 --to 2026-12-08
+```
+
+```text
+summary: measurement resting_heart_rate (bpm)
+method: week calendar groups per source
+inputs: 14 records
+sources: 01a27119-1197-7760-bfdd-ffd19c22e60f
+[
+  {
+    "source_id": "01a27119-1197-7760-bfdd-ffd19c22e60f",
+    "groups": [
+      {
+        "period": "2026-11-23",
+        "count": 5,
+        "minimum": 53,
+        "maximum": 55,
+        "mean": 54.2,
+        "sum": 271,
+        "standard_deviation": 0.7483
+      },
+```
+
+This is a shortened copy. `--group` splits the days into `day`, `week`, or `month` groups.
+
+Each `period` is the first day of its week. Resting heart rate is in beats per minute (bpm).
+
+### Coverage
+
+```bash
+ath calculate coverage hrv_rmssd --source 01a27119-11df-7187-9966-b5faee01dd0d --from 2026-11-25 --to 2026-12-08
+```
+
+```text
+coverage: measurement hrv_rmssd (ms)
+method: calendar dates containing at least one record, calculated separately per source
+inputs: 13 records
+sources: 01a27119-11df-7187-9966-b5faee01dd0d
+[
+  {
+    "source_id": "01a27119-11df-7187-9966-b5faee01dd0d",
+    "first_date": "2026-11-25",
+    "last_date": "2026-12-08",
+    "days_expected": 14,
+    "days_present": 13,
+    "missing_dates": [
+      "2026-12-01"
+    ],
+    "coverage_ratio": 0.9286
+  }
+]
+```
+
+The Oura ring has no reading on 1 December 2026. Run coverage before you read much into a week.
+
+A missing day is not a zero. It usually means the device was not worn, charged, or synced.
+
+### Compare two devices
+
+```bash
+ath calculate compare-sources resting_heart_rate --source 01a27119-1197-7760-bfdd-ffd19c22e60f --compare-source 01a27119-11df-7187-9966-b5faee01dd0d --from 2026-11-25 --to 2026-12-08
+```
+
+The end of the output is:
+
+```text
+  "mean_difference": 2.0605,
+  "paired": {
+    "time_zone": "America/Chicago",
+    "days": 13,
+    "mean_difference": 2
+  }
+}
+```
+
+Above these lines, the command lists a summary for each device. The `paired` part uses only the 13 days both devices covered.
+
+On those days, the WHOOP band read 2 bpm higher than the Oura ring. A steady gap like this is normal. It does not say which device is right.
+
+### Correlation
+
+```bash
+ath calculate correlation hrv_rmssd --other-quantity resting_heart_rate --source 01a27119-1197-7760-bfdd-ffd19c22e60f --from 2026-11-25 --to 2026-12-08
+```
+
+```text
+correlation: measurement hrv_rmssd (ms)
+method: Pearson correlation of same-calendar-day means
+inputs: 28 records
+sources: 01a27119-1197-7760-bfdd-ffd19c22e60f
+{
+  "other_quantity": "resting_heart_rate",
+  "paired_day_count": 14,
+  "correlation": -0.6172,
+```
+
+This is a shortened copy. The correlation runs from -1 to 1. Here, -0.62 means that on days when HRV was higher, resting heart rate tended to be lower.
+
+With only 14 days, this number is very unsure. It shows that two things moved together, not that one caused the other.
+
+## Why each device stays apart
+
+The `ath` command never averages two devices into one number. A WHOOP band and an Oura ring measure at different times, in different ways, so they give different answers. A mixed average would describe neither.
+
+That is why every result above has one block for each source.
+
+The same rule keeps other readings apart:
+
+- **RMSSD and SDNN.** These are two different ways to measure HRV. An Apple Watch reports SDNN, and WHOOP and Oura report RMSSD. Your record stores them apart, as `hrv_sdnn` and `hrv_rmssd`, so a calculation reads only one and never averages them together.
+- **What you typed yourself.** A reading you logged by hand, such as `ath log RMSSD 61 ms`, is never mixed into these device calculations.
+- **Different kinds of temperature and distance.** Skin temperature and body temperature stay apart, and so do walking, cycling, and swimming distance.
+
+## What can go wrong
+
+**`ath: Unknown quantity 'recovery'. Known quantities: …`.** Scores such as WHOOP recovery or Oura readiness are provider scores, not measurements. A provider score is a number the company works out with its own formula. Add `--record-kind provider-score`, for example `ath calculate baseline recovery --record-kind provider-score`.
+
+**`ath: compare-sources needs --source and --compare-source`.** Give both source IDs. `ath stats` lists them.
+
+**A correlation is `null`, with a reason such as `1 paired days; a correlation needs at least 3`.** The two measurements share too few days. Choose a longer range.
+
+**The numbers include an old device you no longer wear.** Add `--source` to calculate for one device only, or choose dates with `--from` and `--to`.
+
+## Next steps
+
+- [Run a calculation skill](/guides/calculate/run-a-calculation-skill) on one reading or one workout
+- Read the full method for [baseline](/reference/skills/baseline), [trend](/reference/skills/trend), [summary](/reference/skills/summary), [coverage](/reference/skills/coverage), [compare sources](/reference/skills/compare-sources), and [correlation](/reference/skills/correlation)
+- [Questions to ask your agent](/guides/ai/questions-to-ask)
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

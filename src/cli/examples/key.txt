@@ -1,19 +1,29 @@
 Examples:
 
-  Save a Vercel or OpenRouter key in the computer's password store:
+  Save a Vercel or OpenRouter key in your computer's password store:
     $ ath key set vercel
     $ ath key set openrouter
 
-  See which gateway is saved, not the key itself:
+  Save your Garmin Personal API key, for `ath pull garmin --date`:
+    $ ath key set garmin
+
+  See which AI gateway has a saved key, without showing the key:
     $ ath key
 
-  Delete it:
+  Delete the saved gateway keys:
     $ ath key clear
 
-There is no Athletic Standard subscription. A key is only for calling a
-model from a bare terminal. Inside a harness you do not need one.
+An AI gateway, such as Vercel AI Gateway or OpenRouter, runs AI models for
+you with one key. ath needs a gateway key only to call a model from a plain
+terminal, for `ath models`, `ath predict`, and `ath backtest`. Inside an AI
+agent you do not need one.
 
-The key never goes in the athlete file. Agents read that file. If the
-password store is missing, the command refuses. It will not write a
-plaintext file. A key already in AI_GATEWAY_API_KEY or OPENROUTER_API_KEY
-still works, for scripts.
+The key comes from your own account with the gateway. Athletic Standard
+itself needs no account.
+
+A key never goes in your record, because AI agents read your record. If your
+computer has no password store, the command stops. It never writes a key to
+a plain file.
+
+A key in AI_GATEWAY_API_KEY or OPENROUTER_API_KEY still works, for scripts.
+To delete a saved Garmin key, run `ath disconnect garmin`.

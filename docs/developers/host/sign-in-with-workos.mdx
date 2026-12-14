@@ -1,0 +1,98 @@
+---
+title: "Sign in with WorkOS"
+description: "Set up WorkOS AuthKit so people sign in to ath-host through it, and fill in the host's sign_in settings for WorkOS tokens."
+keywords: ["WorkOS", "AuthKit", "WorkOS Connect", "OAuth application", "Resource Indicator", "sign_in", "ath-host sign-in"]
+---
+
+This guide sets up WorkOS AuthKit, a sign-in service that WorkOS runs, as the sign-in provider for `ath-host`, the Athletic Standard host program. When you finish, people sign in with an AuthKit account. The host then accepts the access tokens WorkOS gives their apps.
+
+<Note>
+  These settings come from WorkOS's documentation. They have not been run against a live WorkOS account. Check each one in your dashboard, and test with a real sign-in before you invite athletes.
+</Note>
+
+## Before you start
+
+- A WorkOS account with AuthKit turned on. Your AuthKit domain is shown in the WorkOS dashboard, such as `example.authkit.app`.
+- Your host's `public_url`, such as `https://records.example.org`.
+- [Sign in with another provider](/developers/host/sign-in-with-another-provider) explains what the host checks in each token. This page applies those checks to WorkOS.
+
+## Settings for the host
+
+| Host setting | Value for WorkOS |
+| --- | --- |
+| `issuer` | Your AuthKit domain as an address, such as `https://example.authkit.app`. |
+| `jwks_uri` | `https://<AuthKit domain>/oauth2/jwks`. Set it: WorkOS publishes its keys at this address. |
+| `audience` | Your `public_url`. WorkOS puts it in `aud` once you add it as a Resource Indicator, as the steps show. |
+| The app | WorkOS names the app in the token's `client_id`. It sends no `azp`, so the host reads `client_id`. |
+| `allowed_clients` | The client IDs of the apps you register, or an empty list to accept every app. |
+
+WorkOS can also issue tokens for AI agents from the same issuer, marked with `sub_profile` set to `ai_agent`. The host does not read `sub_profile`, so it treats such a token like any other.
+
+## Steps
+
+<Steps>
+  <Step title="Add the host as a Resource Indicator">
+    A Resource Indicator tells WorkOS which server a token is for. In the WorkOS dashboard, add your `public_url` as a Resource Indicator.
+
+    Then open the menu next to it and choose **Set as default**. Tokens then name the host even when an app does not ask for it.
+
+    Without a Resource Indicator, `aud` holds your environment's client ID, and the host refuses the token.
+  </Step>
+  <Step title="Register each app">
+    Register each app that signs people in to the host as an [OAuth](/reference/help/glossary#o) application in WorkOS. WorkOS gives each one a client ID, the app's public name.
+
+    - Mark apps that run on a person's device as **Public** when you create them: phone apps, desktop apps, and command-line tools such as `ath`. A public app keeps no client secret. WorkOS requires it to use Proof Key for Code Exchange (PKCE), a one-time secret that protects the sign-in.
+    - Apps send people to `https://<AuthKit domain>/oauth2/authorize` to sign in.
+
+    [Invite people and apps](/developers/host/invite-people-and-apps) says what each kind of app needs, including the `ath` command.
+  </Step>
+  <Step title="Let AI tools register themselves">
+    AI tools that follow the Model Context Protocol (MCP) can register themselves as apps when they first connect. To allow this, turn on Client ID Metadata Documents in the WorkOS dashboard, under **Connect**, then **Configuration**. For older tools, also turn on Dynamic Client Registration, the older way for tools to register.
+
+    These tools arrive with client IDs you did not register. Add them to `allowed_clients`, or leave the list empty. Skip this step if no AI tool will connect.
+  </Step>
+  <Step title="Write the sign-in settings">
+    Put your values in the `sign_in` part of the configuration file:
+
+    ```json Part of ath-host.json
+    {
+      "sign_in": {
+        "issuer": "https://example.authkit.app",
+        "audience": "https://records.example.org",
+        "jwks_uri": "https://example.authkit.app/oauth2/jwks",
+        "allowed_clients": ["client_01EXAMPLEATHLETEAPP", "client_01EXAMPLECOACHAPP", "client_01EXAMPLEATHCLI"]
+      }
+    }
+    ```
+
+    Restart the host so it reads the new settings.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Sign in through one of your apps, and send its access token to the host:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/v1/me
+```
+
+The host answers with the person it sees and the app's client ID. [Sign in with another provider](/developers/host/sign-in-with-another-provider#check-that-it-worked) shows the full answer.
+
+When you create the first owner with `ath-host setup`, use the same issuer as in `sign_in`, and the person's WorkOS user ID as `--subject`. The user ID is the `sub` of their access token.
+
+## What can go wrong
+
+**`The access token was refused: InvalidAudience`.** The token's `aud` is not your `public_url`. Add the Resource Indicator and set it as the default.
+
+**`The access token was refused: InvalidIssuer`.** `issuer` does not match the token's `iss`. Copy `iss` from a real token, including whether it ends with `/`.
+
+**`This host does not accept tokens issued to this app`.** The app's client ID is not in `allowed_clients`. Add it, or leave the list empty.
+
+**An AI tool signs in, but the host refuses it.** Self-registered tools have client IDs you did not choose. Leave `allowed_clients` empty, or add the tool's client ID.
+
+## Next steps
+
+- [Invite people and apps](/developers/host/invite-people-and-apps)
+- [Sign in from an app](/developers/host/sign-in-from-an-app)
+- [Connect an MCP client](/developers/host/connect-an-mcp-client)

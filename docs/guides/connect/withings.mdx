@@ -1,0 +1,153 @@
+---
+title: "Connect Withings"
+description: "Register your own Withings developer app with an HTTPS address you control, connect it with ath connect withings, and pull your Withings data."
+keywords: ["Withings", "Withings scale", "Withings API", "Withings developer dashboard", "Withings sync", "ath connect withings", "ath pull withings", "callback URL", "redirect URI"]
+---
+
+This guide connects Withings to your record with your own Withings developer app. When you finish, [`ath pull withings`](/cli/pull) reads your body measures, daily activity, sleep summaries, overnight heart rate variability, and workouts.
+
+Body measures include weight, body composition, blood pressure, blood oxygen, and temperature. Heart rate variability (HRV) is the small change in time from one heartbeat to the next.
+
+Withings gives HRV in two ways: [RMSSD](/reference/help/glossary) and [SDNN](/reference/help/glossary). They are two different statistics worked out from the same heartbeats, so your record keeps them apart.
+
+Withings needs one more thing than other providers: a secure web address on a website you control. Most people finish in about 20 minutes once they have that address.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You have a Withings account, and your Withings devices sync to it.
+- You control a website with a secure address, one that starts with `https://`. You need one page address on it, such as `https://example.org/back`. The page can be empty.
+
+### Why Withings needs your own web address
+
+After you sign in, Withings sends your browser to a redirect address, with a one-time sign-in code at the end. Other providers can send it to `ath` on your own computer. Withings refuses addresses on your own computer, so it must go to a website instead.
+
+The sign-in code travels to that website. So use a site you control, where nobody else sees the code. The `ath` command needs only the address your browser lands on, which you copy from the browser.
+
+## Steps
+
+<Steps>
+  <Step title="Register your own app on the Withings Developer Dashboard">
+    In a web browser:
+
+    1. Go to [developer.withings.com/dashboard](https://developer.withings.com/dashboard/) and sign in with your Withings account.
+    2. Create a new application, and fill in the details about your app. Any name works, such as `My training record`.
+    3. In the callback address field, also called the callback URL, enter your own secure address, such as `https://example.org/back`. Withings refuses `localhost`, numbers such as `127.0.0.1`, and addresses that name a port other than 443, the usual port for secure addresses. A port is a numbered channel that a program on a computer listens on.
+    4. Save the application.
+    5. Copy the client ID and the client secret. The client secret works like a password for your app, so keep it private.
+  </Step>
+  <Step title="Open a terminal in your training folder">
+    A [terminal](/guides/basics/use-the-terminal) is the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
+
+    Move into the folder that holds your record:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Start the connection">
+    Type `ath connect withings` with your client ID and your own address in place of the examples:
+
+    ```bash
+    ath connect withings --client-id <your client ID> --redirect-uri https://example.org/back
+    ```
+
+    The command prints a note, then asks for the client secret:
+
+    ```text
+    ath: Withings refuses local redirect addresses. Register an HTTPS address you control, pass it with --redirect-uri, and paste back the address the browser lands on.
+    Paste your Withings client secret:
+    ```
+
+    Paste the secret and press Enter. The secret does not appear on the screen.
+
+    Next, `ath` opens Withings' sign-in page in your browser, and waits for you to paste an address:
+
+    ```text
+    ath: opening your browser to sign in to Withings.
+    ath: if the browser does not open, visit this address:
+    https://account.withings.com/oauth2_user/authorize2?response_type=code&client_id=example-client-id&redirect_uri=https%3A%2F%2Fexample.org%2Fback&scope=user.info%2Cuser.metrics%2Cuser.activity&state=…
+    Paste the address the browser landed on:
+    ```
+
+    This guide used the invented client ID `example-client-id`. Your address holds your own client ID. It ends in a long random code that changes each time, shortened here to `…`.
+  </Step>
+  <Step title="Sign in to Withings and allow access">
+    In the browser, sign in with your Withings account, and allow your app to read your data.
+
+    Withings then sends the browser to your own address. The address bar now shows your address with `?code=` and `&state=` added to the end. The page itself can show anything, even an error.
+  </Step>
+  <Step title="Paste the address back into the terminal">
+    Copy the whole address from the browser's address bar. Paste it into the terminal and press Enter.
+
+    Do this within 30 seconds. Withings accepts a sign-in code for only 30 seconds, so a slow paste fails.
+
+    The command saves your client ID, secret, address, and sign-in in your computer's password store, such as Keychain on a Mac. Then it prints:
+
+    ```text
+    connected Withings. Nothing was read yet: run ath pull withings. Scheduled pulls stay off until you run ath sync on withings.
+    ```
+
+    The password store keeps your address too. Next time, `ath connect withings` works without `--redirect-uri`.
+  </Step>
+  <Step title="Preview the first pull">
+    Type:
+
+    ```bash
+    ath pull withings
+    ```
+
+    The first pull reads the last 90 days. The command prints a preview and writes nothing yet:
+
+    - The first line is `withings pull`.
+    - Then comes one line for each kind of data: `measures`, `activity`, `sleep`, `sleep_hrv`, and `workouts`. Each line gives the first and last day read, and how many records are new, changed, and unchanged.
+    - A line that starts with `left out:` names data that `ath` did not keep, and says why.
+    - The last line is `nothing written; pass --yes after reviewing this preview`.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath pull withings --yes
+    ```
+
+    This time it reads the same days again and writes them. The last line says `written`.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run `ath connect status`. The `withings` line says `connected`:
+
+```text
+garmin      not connected
+polar       not connected
+whoop       not connected
+withings    connected
+ultrahuman  not connected
+google      not connected
+No key, token, or secret is printed.
+```
+
+Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that contain `via withings_api (connector)`, each with a count of records.
+
+## What can go wrong
+
+**``ath: Withings refuses local addresses. Register an HTTPS address you control with your app and name it with --redirect-uri``.** You left out `--redirect-uri`. Run the command again with the address you entered as the callback address.
+
+**`ath: the redirect address must start with https://`.** The address you gave starts with `http://`. Withings needs a secure address. Use the `https://` form of your address, both here and in your app.
+
+**`ath: that address does not belong to this sign-in, so nothing was saved. Start again with ath connect`.** The address you pasted came from an older sign-in, or it lost its end when you copied it. Run the same `ath connect` command again, and copy the whole address this time.
+
+**The terminal says Withings refused the sign-in code.** You may have pasted the address after its 30 seconds ran out. Run the same `ath connect` command again, and paste the new address right away.
+
+## Next steps
+
+- [Pull new data](/guides/connect/pull-new-data) whenever you want what is new.
+- [Pull on a schedule](/guides/connect/pull-on-a-schedule), so your computer reads Withings every 6 hours.
+- [See what's in your record](/guides/look/whats-in-your-record).
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

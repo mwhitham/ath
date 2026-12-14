@@ -1,0 +1,21 @@
+## What it does
+
+`ath predict` gathers the evidence for your next result on a benchmark. The evidence is your earlier results and predictions for it, plus your readings, reports, sleep, and workouts from the 90 days before. With `--json`, it prints that evidence for your AI agent, and sends nothing anywhere.
+
+Without `--json`, it sends the evidence to the AI gateway whose key you saved, which passes it to the company that made the model. It prints the prediction, with its range, as a preview. Once you confirm, it saves the prediction in your record, so you can score it later with [`ath grade`](/cli/grade).
+
+[Predict a benchmark](/guides/predict/predict-a-benchmark) walks through both ways. [What leaves your computer](/guides/privacy/what-leaves-your-computer) lists what the evidence holds.
+
+## What can go wrong
+
+**`ath: no benchmark 'grace' was visible at …. Available: fran`.** Your record has no benchmark by that name on that day. Use a name from the `Available` list. `Available: none` means no benchmark existed yet on the `--as-of` day.
+
+**`ath: A prediction needs a model, and this terminal has no gateway key.`** Add `--json` and let your agent make the prediction, or save a key with [`ath key set`](/cli/key). See [Choose a model for predictions](/guides/predict/choose-a-model).
+
+**`ath: No model chosen. Pick one for this run:`** Name a model with `--model`, or save your usual one with `ath models --default`.
+
+**``ath: no model called '…' on the live list of text models that can reason. … See them all with `ath models`.``** Copy the full model name from [`ath models`](/cli/models), with the part before the slash.
+
+**``ath: the vercel gateway returned no text for openai/gpt-oss-120b. Try another model from `ath models`.``** The model sent back an empty answer. Try again, or choose another model.
+
+**Your agent's prediction is not in your record.** The agent showed the prediction without saving it. Ask it to save the prediction with [`ath log`](/cli/log), then check with `ath records list --type prediction`.

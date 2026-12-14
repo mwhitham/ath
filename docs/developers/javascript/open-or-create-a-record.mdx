@@ -1,0 +1,132 @@
+---
+title: "Open or create a record"
+description: "Create a new athlete.ath.sqlite file from Node.js, or open one that exists, and close it safely when your program is done."
+keywords: ["createDatabase", "openDatabase", "releaseLocalDatabase", "athlete.ath.sqlite", "open SQLite file", "Athletic Standard record file"]
+---
+
+This page shows a Node.js script that creates an Athletic Standard record the first time it runs and opens the same record every time after. The record is one SQLite file, `athlete.ath.sqlite`, that holds one athlete's training and recovery data.
+
+It takes about 5 minutes. Creating a record writes a new file. Opening a record changes none of the data in it.
+
+## Before you start
+
+- The `athleticstandard` package installed in an ES module project. See [Install the JavaScript package](/developers/javascript/install).
+
+A few words used on this page:
+
+- A **record** is the athlete's whole file. Each entry inside it, such as one workout or one reading, is also called a record. See the [glossary](/reference/help/glossary).
+- A **handle** is the object `createDatabase` and `openDatabase` return. Every other function in `athleticstandard/database` takes it as its first argument.
+- The **database ID** names the whole record. It stays the same when you copy the file.
+- The **schema step** is the version of the table layout inside the file. An older file has a lower step.
+
+## Steps
+
+<Steps>
+  <Step title="Write the script">
+    Save this as `open-or-create.mjs`:
+
+    ```javascript open-or-create.mjs
+    import { existsSync } from "node:fs";
+    import {
+      createDatabase,
+      openDatabase,
+      readDatabaseMetadata,
+      releaseLocalDatabase,
+    } from "athleticstandard/database";
+
+    const path = "my-training/athlete.ath.sqlite";
+
+    // Create the file the first time, and open it every time after.
+    const database = existsSync(path) ? await openDatabase(path) : await createDatabase(path);
+
+    try {
+      const metadata = await readDatabaseMetadata(database);
+      console.log("database ID:", metadata.database_id);
+      console.log("record format:", metadata.athleticstandard_version);
+      console.log("schema step:", metadata.sql_schema_version);
+      console.log("created at:", metadata.created_at);
+    } finally {
+      await releaseLocalDatabase(database);
+    }
+    ```
+
+    `createDatabase` makes the file, and any missing folders, readable only by your user account. It refuses to replace a file that already exists, so you cannot overwrite a record by mistake.
+
+    `openDatabase` checks the file before it returns: that it is an Athletic Standard record, and that its schema step matches this package.
+  </Step>
+  <Step title="Run it twice">
+    ```bash
+    node open-or-create.mjs
+    node open-or-create.mjs
+    ```
+
+    The first run creates the record and the second run opens it, so both print the same values:
+
+    ```text
+    database ID: 01a27138-e20b-75af-a452-9b51e34a319f
+    record format: 3.2.0
+    schema step: 10
+    created at: 2026-12-13T21:04:43.019Z
+    ```
+
+    Your database ID and creation time will be different.
+  </Step>
+</Steps>
+
+## Close the handle when you finish
+
+Call `releaseLocalDatabase` when your program is done with a record. It opens the file once more to move recent changes into the main file, then closes the handle. SQLite keeps the newest changes in a side file, called the write-ahead log (WAL), until they are moved.
+
+`database.close()` closes the handle without that step.
+
+The handle holds no open connection. Each function call starts the `ath` program, which opens and checks the file again. So you can keep a handle for as long as your program runs, and other programs can use the same file in between.
+
+## Look at a record without changing it
+
+`inspectDatabase` opens a file read-only. Use it to look at a record before you upgrade it, because it accepts a record that needs an upgrade. Save this as `inspect.mjs`:
+
+```javascript inspect.mjs
+import { inspectDatabase, readDatabaseMetadata, releaseLocalDatabase } from "athleticstandard/database";
+
+const database = await inspectDatabase("my-training/athlete.ath.sqlite");
+console.log(await readDatabaseMetadata(database));
+await releaseLocalDatabase(database);
+```
+
+Run `node inspect.mjs`. It prints the record's metadata, including `ATH1`, the marker every Athletic Standard record holds:
+
+```text
+{
+  application_marker: 'ATH1',
+  sql_schema_version: 10,
+  athleticstandard_version: '3.2.0',
+  database_id: '01a27138-e20b-75af-a452-9b51e34a319f',
+  created_at: '2026-12-13T21:04:43.019Z'
+}
+```
+
+Only the open is read-only. A write function called with this handle still writes to the file.
+
+## What can go wrong
+
+**`Sensitive athlete data path is readable by other local users: …`.** This is a warning, and the open still works. Other accounts on the computer can read the file or its folder. Make them private with `chmod 700 my-training` and `chmod 600 my-training/athlete.ath.sqlite`.
+
+Warnings go to `console.warn`, unless you pass your own function as `onSecurityWarning` in the `openDatabase` options.
+
+**`Refusing database path in a directory writable by other local users: …`.** The error `code` is `ATH_REFUSED`. Another account could replace the file, so the package will not open it. Run `chmod 700` on the folder.
+
+**`Refusing to replace existing database: …`.** You called `createDatabase` on a path that already has a file. Call `openDatabase` instead, as the script does.
+
+**`No such file or directory (os error 2)`.** The error `code` is `ATH_IO`. `openDatabase` found no file at the path. A relative path, such as `my-training/athlete.ath.sqlite`, starts from the folder you run `node` in.
+
+**`File is not an Athletic Standard database: metadata table is missing`.** The file is a SQLite file, or another kind of file, but not an Athletic Standard record.
+
+**`Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.`** The record was made by an older version. The error is a `MigrationRequiredError`. Run [`ath migrate`](/cli/migrate), or see [Handle errors](/developers/javascript/handle-errors).
+
+**`SQLite foreign-key enforcement could not be enabled`.** You passed an address such as `libsql://…` or `https://…`. The package opens only files on this computer. To work with a record on a server, use a host, as [How apps use a host](/developers/host/how-apps-use-a-host) explains.
+
+## Next steps
+
+- [Read records](/developers/javascript/read-records)
+- [Write records](/developers/javascript/write-records)
+- [Open and close](/developers/api/javascript/database/open-and-close) in the API reference lists every option of these functions.

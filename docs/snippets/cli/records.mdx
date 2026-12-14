@@ -1,0 +1,19 @@
+## What it does
+
+`ath records` reads your record one entry at a time, and changes nothing. Each entry is itself called a record, such as one workout, one night of sleep, or one note. The commands that change a record, such as [`ath correct`](/cli/correct), need its ID and its current revision, and `ath records list` shows both.
+
+The list gives each record's ID, current revision, type, and a short summary. `ath records show` prints all of one record's data. With `--json`, its `data` part is what `ath correct` takes with `--data`.
+
+[Find a record](/guides/look/find-a-record) walks through finding a record and reading its history.
+
+## What can go wrong
+
+**`ath: record not found: …`.** No record has that ID, or it was erased. Check that you copied the whole ID. [`ath lookup`](/cli/lookup) with the full reference tells you whether it was erased.
+
+**`ath: record: lowercase UUIDv7`.** The ID is incomplete, or it has capital letters. Copy the whole ID from `ath records list`, all 36 characters.
+
+**`ath: unknown record type 'workout'. Known types: …`.** Use the exact type name, such as `workout_session`. The message lists every type.
+
+**`ath: record … has no revision 5; current revision is 2`.** That version does not exist. Add `--history` to list every revision of the record.
+
+**The list stops at 100 records.** That is the default limit. Add `--limit` with a larger number, such as `--limit 1000`, or narrow the list with `--type`.

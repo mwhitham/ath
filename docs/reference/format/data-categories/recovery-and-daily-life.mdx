@@ -1,0 +1,211 @@
+---
+title: "Recovery and daily life data categories"
+sidebarTitle: "Recovery and daily life"
+description: "The recovery and daily life data categories: what each covers, its default for a coach, and every part of a record in it."
+keywords: ["recovery and daily life data", "data categories", "daily_recovery", "daily_sleep", "sleep_timeline", "daily_heart", "continuous_heart", "daily_activity", "temperature"]
+---
+
+{/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
+
+These are the data categories in the recovery and daily life area. Each section lists every part of a record in the category, and the level a permission needs to show it. [Data categories](/reference/format/data-categories) explains the detail levels and the sharing levels.
+
+Each section also gives the category's default for a coach at the summary and detail levels.
+
+- [`daily_recovery`](#daily_recovery): Recovery, readiness, stress, and Body Battery scores; nightly SpO2 and breathing averages.
+- [`daily_sleep`](#daily_sleep): Sleep sessions, their stages and totals, and sleep scores.
+- [`sleep_timeline`](#sleep_timeline): Sleep stage by stage, minute by minute.
+- [`daily_heart`](#daily_heart): Resting heart rate, daily HRV with RMSSD and SDNN kept apart, heart-rate recovery, and walking heart rate.
+- [`continuous_heart`](#continuous_heart): All-day heart rate and beat intervals outside workouts.
+- [`daily_activity`](#daily_activity): Steps, active minutes, energy, floors, distance, and daylight.
+- [`temperature`](#temperature): Skin, wrist, and body temperature and their deviations, and score parts that come only from temperature.
+
+## `daily_recovery`
+
+Recovery, readiness, stress, and Body Battery scores; nightly SpO2 and breathing averages. For a coach: summary is Allowed, detail is Restricted.
+
+What it reveals: Readings through the day and night can show illness and how the athlete slept.
+
+| Level | Part of a record |
+| --- | --- |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `respiratory_rate` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `oxygen_saturation` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `respiratory_rate` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `oxygen_saturation` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `average_stress_level` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `max_stress_level` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `body_battery_highest` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `body_battery_lowest` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `body_battery_charged` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `body_battery_drained` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `average_spo2` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `average_respiration` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `recovery` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `recovery_score` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_score` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `recovery_readiness_score` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `nightly_recharge_status` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `ans_charge` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `garmin_stress_level` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `garmin_body_battery` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `stress_level` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `body_battery` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_contributor_activity_balance` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_contributor_hrv_balance` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_contributor_previous_day_activity` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_contributor_previous_night` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_contributor_recovery_index` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_contributor_resting_heart_rate` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_contributor_sleep_balance` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_contributor_sleep_regularity` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `activity_balance` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `hrv_balance` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `previous_day_activity` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `previous_night` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `recovery_index` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_balance` |
+| `summary` | A summary with `summary_type` `respiratory_rate` in the `source_reported_summaries` field of a [`sleep_session`](/reference/format/data-categories/record-fields#sleep_session) record |
+
+## `daily_sleep`
+
+Sleep sessions, their stages and totals, and sleep scores. For a coach: summary is Allowed. It has no detail level.
+
+| Level | Part of a record |
+| --- | --- |
+| `summary` | A [`sleep_session`](/reference/format/data-categories/record-fields#sleep_session) record |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `sleep_duration_seconds` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `time_in_bed_seconds` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_score` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep.score` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_performance` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_consistency` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_efficiency` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_charge` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_contributor_deep_sleep` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_contributor_efficiency` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_contributor_latency` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_contributor_rem_sleep` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_contributor_restfulness` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_contributor_timing` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `sleep_contributor_total_sleep` |
+
+## `sleep_timeline`
+
+Sleep stage by stage, minute by minute. For a coach: detail is Restricted. It has no summary level.
+
+What it reveals: The exact times the athlete was asleep and awake.
+
+No part of a record is in this category.
+
+## `daily_heart`
+
+Resting heart rate, daily HRV with RMSSD and SDNN kept apart, heart-rate recovery, and walking heart rate. For a coach: summary is Allowed. It has no detail level.
+
+| Level | Part of a record |
+| --- | --- |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `hrv_rmssd` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `hrv_sdnn` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `resting_heart_rate` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `hr_recovery` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `walking_heart_rate` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `average_heart_rate` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `max_heart_rate` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `min_heart_rate` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `resting_heart_rate` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `last_night_hrv_average` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `hrv_weekly_average` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `lowest_heart_rate` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `hrv_last_night_5_minute_high` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `sleep_average_heart_rate` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `beat_to_beat_average` |
+| `summary` | The `resting_heart_rate_bpm` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record |
+| `summary` | A summary with `summary_type` `max_heart_rate` in the `source_reported_summaries` field of a [`sleep_session`](/reference/format/data-categories/record-fields#sleep_session) record |
+| `summary` | A summary with `summary_type` `average_heart_rate` in the `source_reported_summaries` field of a [`sleep_session`](/reference/format/data-categories/record-fields#sleep_session) record |
+| `summary` | A summary with `summary_type` `lowest_heart_rate` in the `source_reported_summaries` field of a [`sleep_session`](/reference/format/data-categories/record-fields#sleep_session) record |
+| `summary` | A summary with `summary_type` `average_hrv` in the `source_reported_summaries` field of a [`sleep_session`](/reference/format/data-categories/record-fields#sleep_session) record |
+
+## `continuous_heart`
+
+All-day heart rate and beat intervals outside workouts. For a coach: detail is Restricted. It has no summary level.
+
+What it reveals: Heart rate through the whole day shows sleep, stress, and activity outside training.
+
+| Level | Part of a record |
+| --- | --- |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `heart_rate` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `hrv_beats` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `hrv_sdnn` |
+| `detail` | A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `heart_rate`, outside a workout |
+
+## `daily_activity`
+
+Steps, active minutes, energy, floors, distance, and daylight. For a coach: summary is Allowed, detail is Restricted.
+
+What it reveals: Minute-by-minute activity shows the athlete's daily routine.
+
+| Level | Part of a record |
+| --- | --- |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `steps` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `active_energy` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `distance_walking_running` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `distance_cycling` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `distance_swimming` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `physical_effort` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `basal_energy` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `exercise_time` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `flights_climbed` |
+| `detail` | A [`measurement_sample`](/reference/format/data-categories/record-fields#measurement_sample) record with `quantity` `time_in_daylight` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `active_energy_burned` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `active_calories` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `active_minutes` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `active_seconds` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `apple_exercise_time` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `apple_move_time` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `apple_stand_hours` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `apple_stand_time` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `active_energy_goal` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `exercise_time` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `exercise_time_goal` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `stand_hours` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `stand_hours_goal` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `basal_energy_burned` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `distance` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `distance_m` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `energy_kcal` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `equivalent_walking_distance` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `floors_climbed` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `high_activity_met_minutes` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `low_activity_met_minutes` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `medium_activity_met_minutes` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `average_met_minutes` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `sedentary_met_minutes` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `met_minutes` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `moderate_intensity_seconds` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `vigorous_intensity_seconds` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `steps` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `target_calories` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `total_calories` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `total_distance` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `time_in_daylight` |
+| `summary` | A [`provider_summary`](/reference/format/data-categories/record-fields#provider_summary) record with `summary_type` `distance_from_steps` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `activity_score` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `movement_index` |
+| `detail` | A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `power`, outside a workout |
+| `detail` | A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `cadence`, outside a workout |
+| `detail` | A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `speed`, outside a workout |
+| `detail` | A [`device_recording`](/reference/format/data-categories/record-fields#device_recording) record with `quantity` `distance`, outside a workout |
+
+## `temperature`
+
+Skin, wrist, and body temperature and their deviations, and score parts that come only from temperature. For a coach: summary is Restricted, detail is Restricted.
+
+What it reveals: Temperature can reveal cycle phase, pregnancy, and illness.
+
+| Level | Part of a record |
+| --- | --- |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `body_temperature` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `skin_temperature` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `wrist_temperature_sleeping` |
+| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `temperature_deviation` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `readiness_contributor_body_temperature` |
+| `summary` | A [`provider_score`](/reference/format/data-categories/record-fields#provider_score) record with `metric` `body_temperature` |

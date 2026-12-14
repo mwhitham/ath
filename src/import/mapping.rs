@@ -637,9 +637,10 @@ fn check_category(kind: &Target, line: &MapLine) -> std::result::Result<Option<c
         }
     };
     match listed {
-        Class::In(known, _) if known != category => {
-            Err(format!("{} is classified as {known}, not {category}; see docs/data-categories.md", line.our_field))
-        }
+        Class::In(known, _) if known != category => Err(format!(
+            "{} is classified as {known}, not {category}; see https://ath.fit/docs/reference/format/data-categories",
+            line.our_field
+        )),
         _ => Ok(Some(category)),
     }
 }

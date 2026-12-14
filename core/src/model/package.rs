@@ -15,7 +15,18 @@ use super::schema::{
 use crate::json::{self, Value};
 use crate::{model_enum, model_object};
 
-/// The software, record, and database version (D152).
+/// The software version: the version of `ath`, `ath-host`, the libraries, and
+/// the npm, Swift, and Android packages built from this repository. Use it
+/// where a value names the program or a package, as `ath --version` and a
+/// record's `tool_version` do. A patch release changes only this number
+/// (D366).
+pub const SOFTWARE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The record format version: what new records, packages, and databases
+/// declare in `athleticstandard_version`. Use it where a value names the data.
+/// A minor or major release sets it to the release's version. A patch release
+/// leaves it alone, so it can be lower than [`SOFTWARE_VERSION`] (D152, D290,
+/// D366).
 pub const ATHLETIC_STANDARD_VERSION: &str = "3.2.0";
 
 /// Record files this software can read. New writes use `ATHLETIC_STANDARD_VERSION`.
@@ -145,7 +156,7 @@ model_object! {
 }
 
 fn field(name: &'static str, schema: SchemaRef) -> Field {
-    Field { name, schema, optional: false }
+    Field { name, schema, optional: false, description: "" }
 }
 
 /// The main package document shape.
@@ -718,5 +729,28 @@ pub fn series_issues(file: &Value, facts: &HistoryFacts, issues: &mut Vec<Issue>
                 "Every current sample must fall inside the series time bounds",
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn numbers(version: &str) -> Vec<u64> {
+        version.split('.').map(|part| part.parse().expect("a version is three numbers")).collect()
+    }
+
+    /// A patch release changes the software version only (D366). So the record
+    /// format version has the same major and minor numbers, is never higher,
+    /// and is one this software reads and imports.
+    #[test]
+    fn the_record_format_version_follows_the_patch_rule() {
+        let software = numbers(SOFTWARE_VERSION);
+        let format = numbers(ATHLETIC_STANDARD_VERSION);
+        assert_eq!((software.len(), format.len()), (3, 3));
+        assert_eq!(software[..2], format[..2], "{SOFTWARE_VERSION} and {ATHLETIC_STANDARD_VERSION}");
+        assert!(format[2] <= software[2], "{ATHLETIC_STANDARD_VERSION} is newer than {SOFTWARE_VERSION}");
+        assert!(ACCEPTED_RECORD_VERSIONS.contains(&ATHLETIC_STANDARD_VERSION));
+        assert!(IMPORTABLE_PACKAGE_VERSIONS.contains(&ATHLETIC_STANDARD_VERSION));
     }
 }

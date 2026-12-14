@@ -1,0 +1,22 @@
+## What it does
+
+`ath lookup` tells you what has happened to a record since something pointed to it. A reference points to one saved version of a record. Grades, coaching notes, and calculation results hold references to the records they used.
+
+Give it a bare record ID, and it prints the reference to that record's current version, ready to paste into a note. It reads your record and changes nothing. The second line gives the answer:
+
+- `available`: the reference points to the current version.
+- `changed since`: a newer version is current, and the one referred to is kept.
+- `deleted`: the record was hidden with [`ath delete`](/cli/delete), and its versions are kept.
+- `erased`: the record was erased, and only a marker without values is left.
+- `not found`: this record file has no such record or version.
+- `another database`: the reference points to a different record file, which `ath` cannot check from here.
+
+[Find a record](/guides/look/find-a-record) shows lookup next to the other ways to find a record.
+
+## What can go wrong
+
+**`ath: record not found: fran`.** A bare ID must belong to a record in this file, and a name such as `fran` is not an ID. Find the ID with `ath records list`. For a record that may be erased, use the full reference that starts with `athleticstandard:`.
+
+**`ath: a reference is written athleticstandard:<database_id>/<record_id>@<revision>; could not read …`.** Part of the reference is missing. Copy the whole reference, from `athleticstandard:` to the number after `@`.
+
+**`ath: x is not a revision number`.** After `@`, write the revision as a whole number, such as `@2`.

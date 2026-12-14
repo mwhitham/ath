@@ -9,6 +9,7 @@
 
 pub mod commands;
 pub mod help;
+pub mod pages;
 pub mod parse;
 pub mod progress;
 pub mod runtime;

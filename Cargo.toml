@@ -1,6 +1,6 @@
 [package]
 name = "athleticstandard"
-version = "3.2.0"
+version = "3.2.1"
 edition = "2021"
 rust-version = "1.95"
 description = "Athletic Standard: a local-first SQLite record of an athlete's training and recovery data"
@@ -51,6 +51,11 @@ uuid = { version = "1.29", features = ["v7"] }
 zip = { version = "9", optional = true }
 flate2 = { version = "1.1", optional = true }
 
+# Hidden key input on macOS and Linux turns off echo and catches Ctrl-C through
+# the system's terminal and signal calls. Only the command line uses it.
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2.191", optional = true }
+
 [[test]]
 name = "replica"
 required-features = ["changesets"]
@@ -62,7 +67,7 @@ required-features = ["changesets"]
 default = ["cli"]
 # The sign-in and sync runtime sends and reads JSON with `ureq` and makes
 # random `uuid` values, so the feature turns those on.
-cli = ["dep:athleticstandard-connect", "dep:clap", "dep:flate2", "dep:quick-xml", "dep:terminal_size", "dep:ureq", "dep:zip", "ureq/json", "uuid/v4"]
+cli = ["dep:athleticstandard-connect", "dep:clap", "dep:flate2", "dep:libc", "dep:quick-xml", "dep:terminal_size", "dep:ureq", "dep:zip", "ureq/json", "uuid/v4"]
 # Record the rows a write changes and replay them on another copy (D268).
 # Only the host program turns this on.
 changesets = []

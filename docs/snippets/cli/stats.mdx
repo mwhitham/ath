@@ -1,0 +1,15 @@
+## What it does
+
+`ath stats` reads your record and prints a summary. It changes nothing. Run it after an import or a pull to see what arrived, and to find the source IDs that other commands take with `--source`.
+
+The top of the summary shows the database revision, a counter that goes up by one each time your record changes. Compare it before and after a write to see that the write happened. [See what's in your record](/guides/look/whats-in-your-record) explains each part of the output.
+
+## What can go wrong
+
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** The folder you are in has no record. Move into your training folder with `cd`, or name the record, such as `ath stats ~/my-training/athlete.ath.sqlite`.
+
+**`ath: file not found: …`.** The path you gave does not exist. Check the spelling and the folder.
+
+**`ath: warning: Sensitive athlete data path is readable by other local users`.** Other accounts on this computer can open your training folder. On a Mac or Linux, make it private to you with `chmod 700`, such as `chmod 700 ~/my-training`. The summary still prints.
+
+**A source you expected is missing.** `ath stats` lists only sources that wrote records into this file. Check that the import ran with `--yes`, and that its last line starts with `imported`.

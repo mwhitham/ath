@@ -13,7 +13,7 @@ use athleticstandard::store::Store;
 use common::*;
 
 fn tool() -> RecordActor {
-    RecordActor::Tool { tool: "ath".into(), tool_version: athleticstandard::model::ATHLETIC_STANDARD_VERSION.into() }
+    RecordActor::Tool { tool: "ath".into(), tool_version: athleticstandard::model::SOFTWARE_VERSION.into() }
 }
 
 fn grade_request(input: &Value) -> GradeRequest {

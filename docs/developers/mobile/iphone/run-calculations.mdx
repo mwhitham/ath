@@ -1,0 +1,134 @@
+---
+title: "Run calculations in an iPhone app"
+sidebarTitle: "Run calculations"
+description: "Run Athletic Standard calculation skills and range calculations, such as an HRV change or a weekly summary, on a record file or on records in memory in Swift."
+keywords: ["Swift", "iOS", "calculations", "hrv-change", "weekly summary", "baseline", "trend", "RecordSnapshot", "calculation skill", "ApplyResult", "CalculationReceipt"]
+---
+
+This guide runs Athletic Standard calculations from an iPhone app. Your app gets the same answers as the desktop `ath apply` and `ath calculate`, because the same Rust code runs them. Each answer names the method it used and every field it read, so your app can show where a number came from.
+
+You need records to calculate on. See [Read and write records](/developers/mobile/iphone/read-and-write-records).
+
+## Run a calculation on one record
+
+`apply` runs one [calculation skill](/reference/skills/index) on one record. A calculation skill is a short text file that names one of the library's methods and its settings.
+
+The example runs the shipped `hrv-change` skill. It compares one heart rate variability (HRV) reading with the athlete's readings from the 28 days before it.
+
+{/* example: mobile/swift/Examples/AthleticStandardExample/Calculations.swift#apply */}
+```swift Calculations.swift
+/// How one reading compares with the athlete's recent readings, with the
+/// shipped `hrv-change` method. The answer names every field it read.
+static func hrvChange(_ database: Database, readingID: String) throws -> Double? {
+    let answer = try database.apply(recordId: readingID, skill: .shipped(name: "hrv-change"))
+    guard case let .quantityChange(_, change, _) = answer.result else { return nil }
+    return change
+}
+```
+
+The answer is an `ApplyResult`. `applyResultToJson` turns it into the JSON that [`ath apply --json`](/cli/apply) prints. On the demo record, an invented record that holds one HRV reading, the answer looks like this:
+
+```json
+{
+  "calculation": "hrv-change",
+  "operation": "earlier_window_change",
+  "record_id": "01890f3e-e7d3-7cc0-88c8-000000000007",
+  "fields_read": [
+    {
+      "field": "quantity",
+      "present": true,
+      "value": "hrv_rmssd"
+    },
+    {
+      "field": "value.standard_value",
+      "present": true
+    },
+    {
+      "field": "recorded_at",
+      "present": true
+    }
+  ],
+  "missing": [
+    "found 0 earlier days of hrv_rmssd in the 28 days before 2026-08-09, need 7"
+  ],
+  "result": null,
+  "exclusions": [
+    "other sources, record types, and quantities are not compared",
+    "readings after this one are excluded"
+  ]
+}
+```
+
+The `result` is empty because the method needs readings on at least 7 earlier days. In Swift, `result` is `nil`, and `missing` says what was not found.
+
+Show `missing` to the person, so they know why there is no number. With enough readings, `result` holds the change.
+
+## Run a range calculation
+
+`calculate` runs one of the eight range calculations over many records: `summary`, `baseline`, `trend`, `coverage`, `compareSources`, `correlation`, `workoutDrift`, and `providerPeriodSummary`. `RangeRequest` takes the same options as [`ath calculate`](/cli/calculate). Each source keeps its own answer, because calculations never combine two sources.
+
+{/* example: mobile/swift/Examples/AthleticStandardExample/Calculations.swift#range */}
+```swift Calculations.swift
+/// The weekly mean of every reading, for each source. Weeks follow the time
+/// zone given here, never the phone's own setting.
+static func weeklyMeans(_ database: Database, timeZone: String) throws -> [(week: String, mean: Double)] {
+    let request = RangeRequest(
+        operation: .summary, quantity: "hrv_rmssd", recordKind: .measurement, timeZone: timeZone, group: .week)
+    let receipt = try database.calculate(request: request)
+    guard case let .summaries(sources) = receipt.result else { return [] }
+    var weeks: [(week: String, mean: Double)] = []
+    for case let .grouped(_, groups) in sources {
+        weeks += groups.map { ($0.period, $0.summary.mean) }
+    }
+    return weeks
+}
+```
+
+Pass the athlete's time zone by its name in the IANA time zone list, the standard list of time zone names, such as `Europe/London`. The calculation never reads the phone's own time zone setting. So the same request gives the same answer on every device.
+
+## Calculate on records in memory
+
+The same calculations run on records your app holds in memory, such as records it read from a host. A `RecordSnapshotBuilder` collects them, and `finish()` gives a `RecordSnapshot`. A snapshot cannot change, so several threads can calculate on it at once.
+
+{/* example: mobile/swift/Examples/AthleticStandardExample/Calculations.swift#memory */}
+```swift Calculations.swift
+/// The same calculation on records the app holds, such as records read from a
+/// host. Give it the sources and the athlete profile too.
+static func weeklyMeans(of records: [CurrentRecord], timeZone: String) throws -> CalculationReceipt {
+    let builder = RecordSnapshotBuilder()
+    _ = try builder.addRecords(records: records)
+    let snapshot = try builder.finish()
+    let request = RangeRequest(
+        operation: .summary, quantity: "hrv_rmssd", recordKind: .measurement, timeZone: timeZone, group: .week)
+    return try snapshot.calculate(request: request)
+}
+```
+
+Add the source records and the athlete profile along with the readings. Some methods read them.
+
+## Change a calculation's settings
+
+- `shippedCalculationNames()` lists the shipped calculation skills. `shippedSkillText(name:)` returns one skill's text.
+- To run a method with other settings, edit a copy of the text and pass it as `.text(text:)`. For example, change `window_days: 28` to `window_days: 14` in the `hrv-change` text.
+- `applyWith(recordId:skill:parameters:)` takes the settings of `ath apply --set`. Threshold methods, such as `critical-power`, use them, for example `operation` and `end_date`.
+- `calculationReceiptToJson` turns a range answer into the JSON that `ath calculate --json` prints.
+
+A new method is new code in the library itself. [Add a calculation skill](/project/contribute/add-a-calculation-skill) explains how.
+
+## What can go wrong
+
+**"reads device recordings and intensity references, which a record snapshot does not hold; run it on a database".** A snapshot holds no device recordings, such as second-by-second heart rate. So it refuses the methods that read recordings or intensity references, the dated values such as a threshold power: `heart-rate-zones`, `power-zones`, `best-efforts`, `training-load-heart-rate`, `work-capacity-balance`, `plan-against-result`, and the threshold methods, such as `critical-power`. Run these on a `Database` instead.
+
+**`result` is `nil`.** The method did not find what it needs. `missing` says what it looked for, such as too few earlier readings.
+
+**`AthleticStandardError.NotFound` with "no calculation skill named …".** No shipped skill has that name. Check the name against `shippedCalculationNames()`. A record ID that is not in the file also gives `NotFound`.
+
+## Next steps
+
+- [Calculation skills](/reference/skills/index), with what each one reads and returns
+- [Sign in to a host](/developers/mobile/iphone/sign-in-to-a-host), to calculate on records from a host
+- [Phone library reference](/developers/api/phone/library-calls#calculations)
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what devices measured. Talk to a doctor about any health concern.
+</Note>

@@ -1,0 +1,150 @@
+---
+title: "Share part of your record"
+description: "Write an access file that names the data a coach may see, then make a shared copy with ath export --share that holds only that data."
+keywords: ["share data", "shared copy", "access file", "ath export --share", "send data to coach", "privacy", "data categories"]
+---
+
+This guide makes a shared copy of your record: one file that holds only the kinds of data you choose. Send it to a coach or training partner who does not use a host, a server that keeps a copy of your record.
+
+You list what to share in an access file. It names data categories, the kinds of data in a record, such as completed workouts or daily sleep. Making the copy changes nothing in your record, and the copy stays on your computer until you send it yourself.
+
+## Before you start
+
+- The `ath` command is installed, and you have a record. See [Install Athletic Standard](/guides/basics/install) and [Create your record](/guides/basics/create-your-record).
+- You have a text editor that saves plain text, such as TextEdit in plain text mode on a Mac, or Notepad on Windows.
+- You know which kinds of data you want to share. [What a coach or app sees](/guides/share/what-a-coach-or-app-sees) explains the categories and the three detail levels.
+
+## Steps
+
+<Steps>
+  <Step title="Write the access file">
+    In your training folder, make a file called `coach-access.json` with this text. This example shares workouts, workout recordings, training numbers, how you felt, sleep, and daily heart readings from 1 June 2026:
+
+    ```json coach-access.json
+    {
+      "recipient_kind": "person",
+      "permissions": [
+        { "category": "completed_workouts", "detail": "summary", "operations": ["read"] },
+        { "category": "workout_streams", "detail": "detail", "operations": ["read"] },
+        { "category": "training_performance", "detail": "detail", "operations": ["read"] },
+        { "category": "session_feedback", "detail": "summary", "operations": ["read"] },
+        { "category": "daily_sleep", "detail": "summary", "operations": ["read"] },
+        { "category": "daily_heart", "detail": "summary", "operations": ["read"], "window_start": "2026-06-01" }
+      ]
+    }
+    ```
+
+    Each part means this:
+
+    - `recipient_kind`: Who the copy is for: `person`, `app`, or `service`. Use `person` for one named person, such as a coach. In the example: `person`.
+    - `permissions`: The list of categories to share. Anything not on the list stays out. In the example: six categories.
+    - `category`: One data category. [Data categories](/reference/format/data-categories/index) lists every one. In the example: `daily_sleep`.
+    - `detail`: How much of the category: `status`, `summary`, or `detail`. Some categories have only one or two of these. In the example: `summary`.
+    - `operations`: What the person may do. For a shared copy, only `read` matters. In the example: `["read"]`.
+    - `window_start`: Optional. The first day of data to include. In the example, daily heart readings start on 1 June 2026.
+    - `window_end`: Optional. The last day of data to include. Leave out both `window_start` and `window_end` to include every day.
+    - `ends_at`: Optional, for the whole file or one category: a time such as `2027-03-31T00:00:00.000Z`, after which `ath export` leaves that data out of any copy you make. The example does not use it.
+
+    Some categories are private, such as `personal_notes` and `menstrual_cycle`. `ath export` shares a private category only with a `person`, and only when that category has its own `ends_at`.
+  </Step>
+  <Step title="Make the shared copy">
+    Type `ath export`, a name for a new folder, then `--share` and your access file:
+
+    ```bash
+    ath export ~/for-coach --share coach-access.json
+    ```
+
+    The command prints:
+
+    ```text
+    wrote a shared copy of 13 records at database revision 5 to /Users/you/for-coach/shared-copy.json
+      it holds only what the access file allows, and it cannot be imported as a record
+    ```
+
+    This example used the demo record, an invented athlete, plus a soreness rating logged with `ath log sore quads after wall balls 4/5`. That makes 30 current records, and the copy holds 13 of them. Your numbers will be different.
+  </Step>
+  <Step title="Send the file">
+    The new folder holds one file, `shared-copy.json`. Send that file to your coach by email, a file-sharing link, or a USB drive.
+
+    <Warning>
+      Once you send the file, you cannot take it back. An `ends_at` date only changes the copies you make after it. To share data that stays up to date and can be switched off, use a host, as [Work with a coach](/guides/share/work-with-a-coach) shows.
+    </Warning>
+  </Step>
+</Steps>
+
+## What the shared copy holds
+
+The copy holds the current version of each record in the categories you listed, at the level you chose. `ath export` runs each record through the same filter a host uses. It removes each part of a record that belongs to a category you did not list.
+
+For example, the soreness rating in the record holds a rating and a note. The rating belongs to `session_feedback`. The note is free text, which belongs to the private `personal_notes` category.
+
+The shared copy keeps the rating and leaves out the note:
+
+```json
+"data": {
+  "report_type": "soreness",
+  "reported_at": "2026-12-07T18:00:00.000Z",
+  "input_reported_at": {
+    "timestamp_text": "2026-12-07T18:00:00.000Z",
+    "utc_offset_text": "Z",
+    "utc_offset_meaning": "documented_recording_offset",
+    "timestamp_basis": "source_instant"
+  },
+  "reported_via": "text",
+  "rating": 4,
+  "rating_scale": "1-5"
+}
+```
+
+A shared copy always leaves out:
+
+- Earlier versions of each record, and records you deleted.
+- The readings inside a recording. The copy says a recording exists, what it measured, and how many readings it holds, but not the readings.
+- Attached photos and files.
+- Account details: email addresses, provider account IDs, device serial numbers, and other people's names. No access file can include them.
+- Any part of a record that Athletic Standard cannot place in a category.
+- A saved calculation or prediction, unless you share every record it was built from.
+
+A shared copy is not a backup. [`ath import`](/cli/import) refuses it, so nobody can load it as a record. To make a backup, see [Back up your record](/guides/back-up/back-up-your-record).
+
+## Check that it worked
+
+Open `shared-copy.json` in a text editor. The first lines mark the file as a shared copy, and name the revision and the time it was made:
+
+```json
+{
+  "athleticstandard_shared_copy": "3.2.0",
+  "database_id": "01890f3e-e7d3-7cc0-88c8-000000000001",
+  "database_revision": 5,
+  "made_at": "2026-12-13T20:35:37.765Z",
+  "access": {
+    "recipient_kind": "person",
+```
+
+The `access` part repeats your access file, so your coach can see what you chose to share. The `records` part below it holds the records.
+
+## What can go wrong
+
+**`ath: menstrual_cycle is private, so sharing it needs an end date`.** Add an `ends_at` to that category, such as `"ends_at": "2027-03-31T00:00:00.000Z"`.
+
+**`ath: personal_notes is private and is never offered to an app or a service`.** Private categories go only to a `person`. Change `recipient_kind` to `person`, or remove the category.
+
+**`ath: account_identity is never shared`.** Remove that category. No permission can include it.
+
+**`ath: workout_streams has no summary level`.** That category has no level by that name. [Data categories](/reference/format/data-categories/index) shows the levels each category has.
+
+**`ath: the access file is not an access description: permissions.0.category: Invalid option: …`.** A category name has a spelling mistake. The message lists every valid name. `permissions.0` means the first entry in the list.
+
+**`ath: the access file is not JSON: …`.** A comma, quote mark, or bracket is missing or extra. Compare your file with the example, character by character.
+
+**``ath: this is a shared copy made with `ath export --share`. It holds only what one person may see, so it cannot be imported as a record``.** You tried to import a shared copy. It cannot become a record. Import a backup instead.
+
+## Next steps
+
+- [What a coach or app sees](/guides/share/what-a-coach-or-app-sees)
+- [Work with a coach](/guides/share/work-with-a-coach)
+- [What leaves your computer](/guides/privacy/what-leaves-your-computer)
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

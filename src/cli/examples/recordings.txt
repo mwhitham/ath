@@ -1,6 +1,6 @@
 Examples:
 
-  Every reading of one recording:
+  Every reading in one recording:
     $ ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2
 
   One minute of it:
@@ -9,10 +9,11 @@ Examples:
   The readings as they were before a correction:
     $ ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2 --revision 1
 
-  Power across every recording in a range:
+  Power across every recording in one month:
     $ ath recordings --quantity power --from 2026-08-01 --to 2026-08-31
 
-A device recording keeps one quantity from one device, such as heart rate
-every second through a ride. Its readings are stored in blocks of a fixed
-window, so a range read opens only the blocks that touch the range.
-`ath records list --type device_recording` lists the recordings.
+A device recording holds one kind of reading from one device, such as heart
+rate every second through a ride. Your record stores its readings in blocks
+that each cover a fixed length of time, so reading a range opens only the
+blocks in that range. `ath records list --type device_recording` lists your
+recordings.

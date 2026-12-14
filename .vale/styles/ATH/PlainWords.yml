@@ -1,0 +1,27 @@
+# The everyday word in place of the formal one (docs/project/contribute/writing-docs.mdx).
+extends: substitution
+message: "Use '%s' instead of '%s'."
+link: https://ath.fit/docs/project/contribute/writing-docs#words
+level: error
+ignorecase: true
+swap:
+  utilize: use
+  utilizes: uses
+  utilized: used
+  utilizing: using
+  leverage: use
+  leverages: uses
+  leveraged: used
+  leveraging: using
+  validate: check
+  validates: checks
+  validated: checked
+  validating: checking
+  commence: start
+  commences: starts
+  commenced: started
+  commencing: starting
+  purchase: buy
+  purchased: bought
+  purchasing: buying
+  in order to: to
