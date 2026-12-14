@@ -1,0 +1,217 @@
+---
+title: "Quickstart: your first record"
+sidebarTitle: "Quickstart"
+description: "Install Athletic Standard, create a practice record, add an invented Apple Health export, and ask your AI agent a first question, in about 10 minutes."
+keywords: ["Athletic Standard quickstart", "getting started", "first record", "ath init", "ath import", "ath stats", "tutorial", "AI agent"]
+---
+
+In this tutorial you install Athletic Standard and create a practice record. You fill it with an invented Apple Health export, then ask your AI agent a question about it.
+
+It takes about 10 minutes. The practice record holds only invented data, so you can delete it when you finish.
+
+## What you need
+
+- A Mac with Apple silicon, such as an M1 chip or newer, a Windows PC, or a Linux PC. [Install Athletic Standard](/guides/basics/install) lists the exact systems.
+- Node.js 22 or newer, a program that runs JavaScript. It comes with npm, the tool that installs the `ath` command. [Install Athletic Standard](/guides/basics/install) shows how to check for Node.js and how to get it.
+- An AI agent that can run commands on your computer, such as Claude Code, Codex, Cursor, or Gemini CLI.
+- A terminal, the window where you type commands. If you have never used one, read [Use the terminal](/guides/basics/use-the-terminal) first.
+
+## 1. Install Athletic Standard
+
+Open a terminal and type this command, then press Enter:
+
+```bash
+npm install -g athleticstandard
+```
+
+npm downloads the `ath` command and prints one line when it finishes. The time will be different for you:
+
+```text
+added 2 packages in 314ms
+```
+
+<Warning>
+  Type `athleticstandard`, not `ath`. The npm package named `ath` is a different program.
+</Warning>
+
+Check that the `ath` command works:
+
+```bash
+ath --version
+```
+
+```text
+3.2.1
+```
+
+## 2. Create a practice record
+
+Make a folder called `ath-practice` and move into it:
+
+```bash
+mkdir ath-practice
+cd ath-practice
+```
+
+On a Mac or Linux, also make the folder private to you. Without this, `ath` prints a warning that other people who use this computer could read it. On Windows, skip this command.
+
+```bash
+chmod 700 .
+```
+
+Now create the record:
+
+```bash
+ath init
+```
+
+The command asks four questions. Every answer is optional, so press Enter at each one to skip it. You can give your details when you [create your real record](/guides/basics/create-your-record).
+
+It then prints what it made:
+
+```text
+Name (optional):
+Birth year (optional):
+Sex, male/female (optional):
+Default timezone, such as America/Chicago (optional):
+created /Users/alex/ath-practice/athlete.ath.sqlite
+  seeded 7 benchmarks: fran, grace, helen, murph, 5k-run, 1-mile-run, hyrox-full
+  installed the agent skill into /Users/alex/ath-practice/.agents/skills/athletic-standard
+  installed the agent skill into /Users/alex/ath-practice/.agents/skills/baseline
+  installed the agent skill into /Users/alex/ath-practice/.agents/skills/best-efforts
+  …
+  installed the agent skill into /Users/alex/ath-practice/.agents/skills/workout-drift
+  copied 2 mapping files into .agents/mappings
+  .agents/skills is read by Claude Code, Cursor, Codex, and Gemini CLI. `ath skill install` replaces an older tool skill after an upgrade.
+  next: `ath import <export-file>` to load device data
+```
+
+This is a shortened copy, and the paths show your own folder. The folder now holds two things:
+
+- `athlete.ath.sqlite`, your record. It already holds seven benchmark workouts, named workouts you repeat to measure progress. They include Fran, a short CrossFit workout, and a full HYROX race, an indoor race of running and workout stations.
+- `.agents/skills`, the skills. A [skill](/reference/help/glossary) is a folder of instructions that teaches your agent how to use `ath`.
+
+## 3. Add an invented Apple Health export
+
+The Athletic Standard project keeps an invented Apple Health export for testing. Download it into your folder:
+
+<CodeGroup>
+```bash macOS and Linux
+curl -fsSL -o export.xml https://raw.githubusercontent.com/mwhitham/ath/main/tests/fixtures/exports/apple/export.xml
+```
+
+```powershell Windows
+curl.exe -fsSL -o export.xml https://raw.githubusercontent.com/mwhitham/ath/main/tests/fixtures/exports/apple/export.xml
+```
+</CodeGroup>
+
+The command prints nothing when it works. Now ask `ath` what it would add:
+
+```bash
+ath import export.xml
+```
+
+The command reads the file and prints a preview. It writes nothing yet:
+
+```text
+Apple Health export preview
+  destination revision: 1
+  new records:         131
+  matching records:    0
+  changed records:     0
+  conflicts:           0
+  skipped rows:        6
+    skipped 1 — clinical records (out of scope)
+    skipped 1 — HRV beat windows too short or sparse for RMSSD
+    skipped 1 — series samples in a unit we do not recognize (example: RunningPower in "horsepower")
+    skipped 1 — unmapped HealthKit type: AtrialFibrillationBurden
+    skipped 1 — unmapped HealthKit type: DietaryCaffeine
+    skipped 1 — unmapped HealthKit type: HeadphoneAudioExposure
+nothing written; pass --yes after reviewing this preview
+```
+
+The invented file has 131 readings and workouts that your record can keep. The 6 skipped rows are kinds of data the record does not store, each with its reason. [Import an Apple Health export](/guides/add-data/import-apple-health) explains every line.
+
+Write the records by running the same command with `--yes`:
+
+```bash
+ath import export.xml --yes
+```
+
+The command prints the preview again, then one line that says what it wrote:
+
+```text
+imported Apple Health export: 131 new, 0 changed, 0 matching at database revision 2
+```
+
+## 4. See what your record holds
+
+```bash
+ath stats
+```
+
+The first part of the output counts your records, then lists where they came from:
+
+```text
+unnamed athlete · Athletic Standard 3.2.0
+database revision: 2
+
+current records: 140
+  athlete_profile: 1
+  benchmark_definition: 7
+  measurement_sample: 99
+  point_measurement: 14
+  provider_summary: 6
+  sleep_session: 2
+  source: 8
+  source_device: 1
+  workout_session: 2
+
+sources: 8
+  01a2711d-77ad-743b-9b72-e6580436593c: Apple Health via apple_health (export_file) — 6 records
+  01a2711d-77aa-729b-9fb3-890abf8837c3: Apple Watch via apple_health (export_file) — 100 records, 2026-08-09 → 2026-08-10
+  01a2711d-77ac-7470-adbb-f0b2f31895b0: Omron via apple_health (export_file) — 2 records, 2026-08-09 → 2026-08-09
+  01a2711d-77ac-7470-adbb-f0ab64e2021a: Oura via apple_health (export_file) — 3 records, 2026-08-09 → 2026-08-10
+  01a2711d-77ac-7470-adbb-f0acf715da1c: WHOOP via apple_health (export_file) — 1 record, 2026-08-09 → 2026-08-09
+  01a2711d-77ab-746b-b9a9-c818ad741e73: Withings via apple_health (export_file) — 3 records, 2026-08-09 → 2026-08-09
+  01a2711d-2c9b-7102-84df-b95b2d11f52a: ath via manual_entry (manual) — 2 records, 2026-08-09 → 2026-08-09
+  01a2711d-77ac-7470-adbb-f0ae0b03bd27: iPhone via apple_health (export_file) — 6 records, 2026-08-09 → 2026-08-09
+```
+
+The long codes are [record IDs](/reference/help/glossary), and yours will be different. "Athletic Standard 3.2.0" is the version of the record format.
+
+Each device that wrote into Apple Health is its own source. Here they include an Apple Watch, an Oura ring, a WHOOP band, a Withings scale, and an Omron blood pressure monitor. The `manual` source holds the two values someone typed into the Health app by hand.
+
+## 5. Ask your agent a question
+
+Start your AI agent in the `ath-practice` folder, so it finds the record and the skills:
+
+- For Claude Code, Codex, or Gemini CLI, type its command in this terminal: `claude`, `codex`, or `gemini`.
+- For Cursor, open the `ath-practice` folder in Cursor and use its agent chat.
+
+Then ask about your resting heart rate, your heart rate at full rest:
+
+```text
+What was my resting heart rate on 9 August 2026, and which device measured it?
+```
+
+The agent reads the `athletic-standard` skill, then runs `ath` commands such as `ath stats --json` and `ath records list`. Most agents ask before they run each command. These commands only read the record, so you can say yes.
+
+A good answer gives two readings: 51 beats per minute (bpm) from the Apple Watch and 49 bpm from the WHOOP band. It keeps them apart and does not average them, because two devices measure the same thing in different ways. If your agent gives one number with no device, ask it which device measured it.
+
+## What you did
+
+You installed the `ath` command and created a record with the skills your agent reads. You imported an invented Apple Health export and saw that each device stays its own source. Then your agent answered a question from your record.
+
+When you are done, you can delete the `ath-practice` folder. Your real record belongs in its own folder, with no invented data in it.
+
+## Next steps
+
+- [Create your record](/guides/basics/create-your-record) for your own data.
+- [Import an Apple Health export](/guides/add-data/import-apple-health), or see [other ways to add your data](/guides/add-data/ways-to-add-data).
+- [Set up your AI agent](/guides/ai/set-up-your-agent) and [questions to ask](/guides/ai/questions-to-ask).
+- Read [how your record works](/start/how-it-works).
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

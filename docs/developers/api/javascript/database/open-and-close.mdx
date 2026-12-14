@@ -1,0 +1,475 @@
+---
+title: "Open and close a database"
+sidebarTitle: "Open and close"
+description: "Create, open, inspect, and close an Athletic Standard SQLite database file from JavaScript with athleticstandard/database."
+keywords: ["openDatabase", "createDatabase", "AthleticDatabase", "athlete.ath.sqlite", "SQLite"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+Every other function in `athleticstandard/database` takes the `AthleticDatabase` handle these functions return. The handle names a local SQLite file, such as `athlete.ath.sqlite`. Each call runs the native `ath` program, which opens and checks the file again.
+
+```ts
+import { createDatabase, openDatabase, inspectDatabase } from "athleticstandard/database";
+```
+
+## createDatabase()
+
+```ts
+function createDatabase(target, options?): Promise<AthleticDatabase>;
+```
+
+Creates a new, empty database file and returns a handle to it.
+
+The file must not exist yet, and an existing file is never replaced.
+Missing parent folders are created. Only the file's owner can read or write
+the new file. The file uses write-ahead log (WAL) mode, where SQLite keeps
+recent changes in a side file.
+
+### Parameters
+
+**`target`**
+
+`string`
+
+A file path or a `file:` URL. A remote URL, such as
+`libsql://...`, is refused, because this package opens local files only.
+
+**`options?`**
+
+`databaseId` is the database ID to store, a lowercase
+UUIDv7. A new one is made by default. `createdAt` is the creation time to
+store, a UTC instant such as `2026-01-02T03:04:05.678Z`. It is now by
+default.
+
+**`options?.databaseId?`**
+
+`string`
+
+**`options?.createdAt?`**
+
+`string`
+
+### Returns
+
+`Promise`\<[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)\>
+
+### Throws
+
+`ZodError` when `databaseId` or `createdAt` is not valid.
+
+## openDatabase()
+
+```ts
+function openDatabase(target, options?): Promise<AthleticDatabase>;
+```
+
+Opens an existing database file and returns a handle to it.
+
+The open checks the file's header, its metadata, and its SQL schema
+version. It refuses a path through a symbolic link, or in a folder that
+other users can write to. Then it switches the file to write-ahead log (WAL)
+mode, where SQLite keeps recent changes in a side file, unless `deferWal` is
+true.
+
+Each security warning goes to `onSecurityWarning`, or to `console.warn` by
+default. The handle holds no open connection. Each later call opens and
+checks the file again, and refuses it if a different database now has that
+path.
+
+### Parameters
+
+**`target`**
+
+`string`
+
+A file path or a `file:` URL. A remote URL, such as
+`libsql://...`, is refused, because this package opens local files only.
+
+**`options?`**
+
+[`OpenDatabaseOptions`](/developers/api/javascript/database/open-and-close#opendatabaseoptions) = `{}`
+
+### Returns
+
+`Promise`\<[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)\>
+
+### Throws
+
+[MigrationRequiredError](/developers/api/javascript/database/open-and-close#migrationrequirederror) when the database needs a SQL schema
+migration and `allowOutdatedSchema` is not true.
+
+## inspectDatabase()
+
+```ts
+function inspectDatabase(target, options?): Promise<AthleticDatabase>;
+```
+
+Opens a database file read-only, to look at it before a migration.
+
+The open never changes the file or its journal mode. It accepts a database
+that still needs a SQL schema migration. Each security warning goes to
+`onSecurityWarning`, or to `console.warn` by default.
+
+Only the open is read-only. A write function called with the returned
+handle still opens the file for writing. [releaseLocalDatabase](/developers/api/javascript/database/open-and-close#releaselocaldatabase) closes
+this handle without opening the file again.
+
+### Parameters
+
+**`target`**
+
+`string`
+
+A file path or a `file:` URL. A remote URL is refused.
+
+**`options?`**
+
+`Pick`\<[`OpenDatabaseOptions`](/developers/api/javascript/database/open-and-close#opendatabaseoptions), `"onSecurityWarning"`\> = `{}`
+
+### Returns
+
+`Promise`\<[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)\>
+
+## releaseLocalDatabase()
+
+```ts
+function releaseLocalDatabase(database): Promise<void>;
+```
+
+Closes a database handle after moving recent changes into the main
+database file.
+
+SQLite keeps recent changes in a side file, the write-ahead log (WAL). The
+release opens the file for writing once more, which moves those changes
+into the main file and empties the side file. It tries once and does not
+wait for other readers. A failure in that step is ignored, and the handle
+still closes.
+
+Handles marked with [markSkipWalCheckpointOnRelease](/developers/api/javascript/database/open-and-close#markskipwalcheckpointonrelease), and handles from
+[inspectDatabase](/developers/api/javascript/database/open-and-close#inspectdatabase), close without that step.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+### Returns
+
+`Promise`\<`void`\>
+
+## markSkipWalCheckpointOnRelease()
+
+```ts
+function markSkipWalCheckpointOnRelease(database): void;
+```
+
+Makes [releaseLocalDatabase](/developers/api/javascript/database/open-and-close#releaselocaldatabase) close this handle without opening the
+file again.
+
+By default, a release opens the file for writing once more, to move recent
+changes out of the write-ahead log (WAL) side file. Call this when the
+release must not write to the file. Handles from [inspectDatabase](/developers/api/javascript/database/open-and-close#inspectdatabase)
+already skip that step.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+### Returns
+
+`void`
+
+## readDatabaseMetadata()
+
+```ts
+function readDatabaseMetadata(database): Promise<DatabaseMetadata>;
+```
+
+Reads the database's metadata: its marker, SQL schema version, format
+version, database ID, and creation time.
+
+This function only reads.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+### Returns
+
+`Promise`\<[`DatabaseMetadata`](/developers/api/javascript/database/open-and-close#databasemetadata)\>
+
+## makeTemporaryDirectory()
+
+```ts
+function makeTemporaryDirectory(prefix): Promise<string>;
+```
+
+Makes a new folder in the system's temporary folder and returns its path.
+
+Only the current user can open the new folder. Its name starts with
+`prefix`, followed by random characters. The path uses the temporary
+folder's real location, without symbolic links. On macOS, for example,
+`/var` is a link to `/private/var`.
+
+### Parameters
+
+**`prefix`**
+
+`string`
+
+### Returns
+
+`Promise`\<`string`\>
+
+## removeTemporaryDirectory()
+
+```ts
+function removeTemporaryDirectory(path): Promise<void>;
+```
+
+Removes a folder and everything in it.
+
+A missing folder is not an error. The removal tries again up to five times,
+100 milliseconds apart, while another process still holds files open.
+
+### Parameters
+
+**`path`**
+
+`string`
+
+### Returns
+
+`Promise`\<`void`\>
+
+## AthleticDatabase
+
+A handle on a local database file, from [openDatabase](/developers/api/javascript/database/open-and-close#opendatabase),
+[createDatabase](/developers/api/javascript/database/open-and-close#createdatabase), or [inspectDatabase](/developers/api/javascript/database/open-and-close#inspectdatabase).
+
+The handle holds no open connection. Each call opens and checks the file
+again. The functions of this module refuse a closed handle, and an object
+they did not make.
+
+### Properties
+
+**`url`**
+
+```ts
+readonly url: string;
+```
+
+The database file as a `file:` URL.
+
+**`isLocal`**
+
+```ts
+readonly isLocal: boolean;
+```
+
+True when the handle names a local file. Handles this module makes are always local.
+
+**`localPath?`**
+
+```ts
+readonly localPath?: string;
+```
+
+The absolute path of the database file.
+
+### Methods
+
+#### close()
+
+```ts
+close(): void;
+```
+
+Closes the handle. Later calls with it throw.
+
+To also move recent changes into the main database file, call
+[releaseLocalDatabase](/developers/api/javascript/database/open-and-close#releaselocaldatabase) instead.
+
+##### Returns
+
+`void`
+
+## OpenDatabaseOptions
+
+The options for [openDatabase](/developers/api/javascript/database/open-and-close#opendatabase).
+
+### Properties
+
+**`onSecurityWarning?`**
+
+```ts
+onSecurityWarning?: (message) => void;
+```
+
+Called once for each security warning, such as a database file or folder
+that other local users can read. Defaults to `console.warn`.
+
+##### Parameters
+
+**`message`**
+
+`string`
+
+##### Returns
+
+`void`
+
+**`allowOutdatedSchema?`**
+
+```ts
+allowOutdatedSchema?: boolean;
+```
+
+Open a database that still needs a SQL schema migration. When this is not
+true, the open throws [MigrationRequiredError](/developers/api/javascript/database/open-and-close#migrationrequirederror) instead. Later calls on
+the handle also accept the older schema.
+
+**`deferWal?`**
+
+```ts
+deferWal?: boolean;
+```
+
+Leave the file's journal mode as it is, instead of switching it to
+write-ahead log (WAL) mode. Use it before a migration preview or a backup.
+
+## DatabaseMetadata
+
+The metadata stored inside every database file.
+
+### Properties
+
+**`application_marker`**
+
+```ts
+application_marker: typeof NATIVE_CONSTANTS.SQLITE_APPLICATION_MARKER;
+```
+
+Always `ATH1`. It marks the file as an Athletic Standard database.
+
+**`sql_schema_version`**
+
+```ts
+sql_schema_version: number;
+```
+
+The SQL schema version of the file. Compare it with [SQL\_SCHEMA\_VERSION](/developers/api/javascript/database/open-and-close#sql_schema_version).
+
+**`athleticstandard_version`**
+
+```ts
+athleticstandard_version: string;
+```
+
+The record format version that the file's SQL schema matches, such as `3.2.0`.
+
+**`database_id`**
+
+```ts
+database_id: string;
+```
+
+The database ID, a lowercase UUIDv7. A restore from a package keeps the package's ID.
+
+**`created_at`**
+
+```ts
+created_at: string;
+```
+
+When the database was created, a UTC instant.
+
+## MigrationRequiredError
+
+The error thrown when a database's SQL schema is older than this package
+can use.
+
+[openDatabase](/developers/api/javascript/database/open-and-close#opendatabase) throws it unless `allowOutdatedSchema` is true. The
+message asks you to run `ath migrate`. To upgrade from code instead, open
+the database with `allowOutdatedSchema: true`. Then call
+[executeConfirmedDatabaseMigration](/developers/api/javascript/database/migrate-and-back-up#executeconfirmeddatabasemigration).
+
+### Extends
+
+- `Error`
+
+### Constructors
+
+#### Constructor
+
+```ts
+new MigrationRequiredError(preview): MigrationRequiredError;
+```
+
+Makes the error from a migration plan.
+
+##### Parameters
+
+**`preview`**
+
+[`MigrationPreview`](/developers/api/javascript/database/migrate-and-back-up#migrationpreview)
+
+The migration plan the error describes.
+
+##### Returns
+
+[`MigrationRequiredError`](/developers/api/javascript/database/open-and-close#migrationrequirederror)
+
+##### Overrides
+
+`Error.constructor`
+
+### Properties
+
+**`preview`**
+
+```ts
+readonly preview: MigrationPreview;
+```
+
+The migration plan: the SQL schema steps to apply, and the planned backup path.
+
+## SQL\_SCHEMA\_VERSION
+
+```ts
+const SQL_SCHEMA_VERSION: 10 = NATIVE_CONSTANTS.SQL_SCHEMA_VERSION;
+```
+
+The SQL schema version this package reads and writes.
+
+A database with a lower version must be migrated before normal use; see
+[executeConfirmedDatabaseMigration](/developers/api/javascript/database/migrate-and-back-up#executeconfirmeddatabasemigration). A database with a higher version
+was written by a newer `ath`, and opening it is refused.
+
+## SQLITE\_APPLICATION\_ID
+
+```ts
+const SQLITE_APPLICATION_ID: 1096042545 = NATIVE_CONSTANTS.SQLITE_APPLICATION_ID;
+```
+
+The number in the `application_id` field of the SQLite file header of every
+database this package creates.
+
+It is the text `ATH1` read as a 32-bit whole number. Opening a file whose
+`application_id` holds a different number, other than zero, is refused.
+
+## SQLITE\_APPLICATION\_MARKER
+
+```ts
+const SQLITE_APPLICATION_MARKER: "ATH1" = NATIVE_CONSTANTS.SQLITE_APPLICATION_MARKER;
+```
+
+The marker text, `ATH1`, in the `database_metadata` table of every database.
+
+Opening a database with a different marker is refused.

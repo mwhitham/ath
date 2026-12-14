@@ -20,6 +20,7 @@
 //!   data leaves the record calls (D339–D348).
 //! - `route`: GPS routes as recordings, and the kilometre splits and
 //!   elevation gain worked out from them (D349–D351).
+//! - `mdx`: the shared text rules of the generated docs pages (D365).
 
 // Every public item needs a description: UniFFI copies it into the Swift and
 // Kotlin that Xcode and Android Studio show, and the desktop reads it too.
@@ -33,6 +34,7 @@ pub mod engine;
 mod error;
 pub mod json;
 pub mod limits;
+pub mod mdx;
 pub mod model;
 pub mod route;
 pub mod save;

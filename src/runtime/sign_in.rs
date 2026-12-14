@@ -1,7 +1,8 @@
 //! Signing the owner in to a host through the system browser (D313).
 //!
 //! The flow is the authorization code flow with PKCE for native apps (RFC 8252,
-//! RFC 7636), as `docs/hosting.md` section 6.3 asks of command-line apps:
+//! RFC 7636), as `docs/developers/host/sign-in-from-an-app.mdx` asks of
+//! command-line apps:
 //!
 //! 1. Find the sign-in provider. The host names it in its protected-resource
 //!    metadata (RFC 9728), and the provider describes its endpoints in its own

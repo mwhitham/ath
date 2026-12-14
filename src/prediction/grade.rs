@@ -19,7 +19,7 @@ pub const DEFAULT_GRADE_CALCULATION_VERSION: &str = "prediction-grade-v1";
 
 /// The program as the author of a calculation or a write.
 pub fn tool_actor() -> RecordActor {
-    RecordActor::Tool { tool: "ath".into(), tool_version: ATHLETIC_STANDARD_VERSION.into() }
+    RecordActor::Tool { tool: "ath".into(), tool_version: SOFTWARE_VERSION.into() }
 }
 
 /// What to grade.
@@ -208,7 +208,7 @@ pub fn plan_prediction_grade(
             authorship: AuthoredRecordMetadata {
                 author: AuthoredRecordAuthor::Tool {
                     tool: "ath".into(),
-                    tool_version: ATHLETIC_STANDARD_VERSION.into(),
+                    tool_version: SOFTWARE_VERSION.into(),
                     calculation_version,
                 },
                 authored_at: created_at.clone(),

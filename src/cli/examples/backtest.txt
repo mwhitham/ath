@@ -1,15 +1,19 @@
 Examples:
 
-  Replay history with the models you name:
+  Test the models you name on your past results:
     $ ath backtest --model qwen/qwen3-235b-a22b --model openai/gpt-oss-120b
 
-  Every live text model that can reason, after showing the count:
+  Test every model that `ath models` lists, after showing how many there are:
     $ ath backtest --all
 
-A prediction needs a model, so a key is required. No key → refuse. In a
-harness, daily predictions use the harness model; this command is for
-comparing models on a history you already have.
+A backtest calls AI models, so it needs a gateway key, and without one it
+stops. Inside an AI agent, your day-to-day predictions use the agent's model.
+This command is for comparing models on results you already have.
 
-A result is replayed only when an earlier result on the same benchmark
-exists. Evidence is as of the day before. The athlete file is not
-written. The report's summary is the later share payload.
+A result is tested only when you have an earlier result on the same
+benchmark. Each model sees only what your record held the day before that
+result.
+
+The report is a new file next to your record, and your record does not
+change. The summary in the report is the part `ath share` will share once it
+is built.

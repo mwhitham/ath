@@ -1,0 +1,119 @@
+---
+title: "Pull new data from a provider"
+sidebarTitle: "Pull new data"
+description: "Read what is new from a provider you connected, check the preview, and write it to your record with ath pull."
+keywords: ["ath pull", "sync now", "pull data", "get new data", "Garmin pull", "Polar pull", "WHOOP pull", "Withings pull", "Ultrahuman pull", "Google Health pull"]
+---
+
+This guide reads what is new from a provider you connected, and adds it to your record. A provider is a company whose device or app records your training, such as Garmin or WHOOP.
+
+Every pull starts with a preview, and nothing in your record changes until you confirm. A pull takes from a few seconds to a few minutes, depending on the provider and how many days it reads.
+
+## Before you start
+
+- You connected the provider on this computer. See [How connections work](/guides/connect/how-connections-work), then the guide for [Garmin](/guides/connect/garmin), [Polar](/guides/connect/polar), [WHOOP](/guides/connect/whoop), [Withings](/guides/connect/withings), [Ultrahuman](/guides/connect/ultrahuman), or [Google Health](/guides/connect/google-health).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+
+## Steps
+
+<Steps>
+  <Step title="Open a terminal in your training folder">
+    A [terminal](/guides/basics/use-the-terminal) is the window where you type commands. On a Mac, open the Terminal app. On Windows, open PowerShell.
+
+    Move into the folder that holds your record:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Preview the pull">
+    Type `ath pull`, then the provider's name. The names are `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, and `google`. This example uses Polar:
+
+    ```bash
+    ath pull polar
+    ```
+
+    For each kind of data, the pull starts 3 days before your newest Polar record of that kind. The 3 extra days catch a late night, or sleep that Polar scores again. The first pull reads the last 90 days instead.
+
+    The command then prints a preview, and writes nothing:
+
+    - The first line names the provider, such as `polar pull`.
+    - Then comes one line for each kind of data, such as `sleep` or `exercises`. Each line gives the first and last day read, and how many records are new, changed, and unchanged.
+    - A line that starts with `left out:` names data that `ath` did not keep, and says why.
+    - A line that starts with `not read:` names a day or kind of data the provider would not give. The next pull tries it again.
+    - The last line is `nothing written; pass --yes after reviewing this preview`.
+
+    New records are not in your record yet. Changed records are in your record, but the provider now sends a different value, and the old value stays in the record's history. Unchanged records are already in your record, so `ath` will not store them twice.
+  </Step>
+  <Step title="Write the records">
+    When the preview looks right, run the same command with `--yes`:
+
+    ```bash
+    ath pull polar --yes
+    ```
+
+    The command reads the same days from the provider again, and writes them. The last line says `written`.
+  </Step>
+</Steps>
+
+## Other ways to pull
+
+### Pull every provider at once
+
+To read from every provider you connected, use `--all` in place of a name. Preview first, then write:
+
+```bash
+ath pull --all
+ath pull --all --yes
+```
+
+Each command prints one block for each provider. If one provider stops, for example because its login no longer works, the pull carries on with the others.
+
+### Pull the days you choose
+
+To read certain days, give the first day with `--from` and the last day with `--to`. Write each day as year, month, and day, such as `2026-11-01`:
+
+```bash
+ath pull whoop --from 2026-11-01 --to 2026-11-30
+```
+
+The command still reads only what the provider keeps. If you ask for older days, the preview says so, and starts on the oldest day the provider gives. Polar, for example, gives only 30 days of exercises and 28 days of sleep.
+
+## Check that it worked
+
+Run [`ath stats`](/cli/stats). Its list of sources shows one line for each device or app a pull added, with a count of records. A pulled source's line names the way the data came in, then `(connector)`:
+
+| Provider | The source line contains |
+| --- | --- |
+| Garmin | `via garmin_api (connector)` |
+| Polar | `via polar_accesslink (connector)` |
+| WHOOP | `via whoop_api (connector)` |
+| Withings | `via withings_api (connector)` |
+| Ultrahuman | `via ultrahuman_api (connector)` |
+| Google Health | `via google_health_api (connector)` |
+
+A connector is a live connection to a provider, as opposed to an imported file.
+
+## What can go wrong
+
+**`stopped: WHOOP is not connected. Run ath connect whoop first`.** You have not connected that provider on this computer. Follow its guide, such as [Connect WHOOP](/guides/connect/whoop), then pull again.
+
+**`stopped: the Google Health login no longer works. Sign in again with ath connect google`.** The provider ended your sign-in. Google does this every 7 days for your own app. Run the `ath connect` command the message names, then pull again.
+
+**`ath: no provider is connected. See ath connect list`.** You used `--all`, and no provider is connected on this computer yet. Connect one first.
+
+**`ath: strava is not a provider ath connects to. Name one of garmin, polar, whoop, withings, ultrahuman, or google, or see ath connect list`.** Some providers cannot be connected. Import their files instead. [How connections work](/guides/connect/how-connections-work) lists them and says why.
+
+**`ath: --from must be a day such as 2026-01-31, not 31-01-2026`.** Write the date as year, month, and day, with hyphens: `2026-01-31`.
+
+**``ath: no athlete.ath.sqlite in … — run `ath init` to create one, or pass --file``.** You ran the command in a folder that has no record. Move into your training folder with `cd`, or create a record with [`ath init`](/cli/init).
+
+## Next steps
+
+- [Pull on a schedule](/guides/connect/pull-on-a-schedule), so your computer pulls every 6 hours.
+- [See what's in your record](/guides/look/whats-in-your-record).
+- [`ath pull`](/cli/pull) lists every option.
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
+</Note>

@@ -1,0 +1,113 @@
+---
+title: "athleticstandard/core"
+sidebarTitle: "WebAssembly core"
+description: "Load the WebAssembly build of the Athletic Standard record core to check records where the ath program cannot run, such as an edge function."
+keywords: ["athleticstandard/core", "WebAssembly", "loadCore", "edge function", "record checks"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+`athleticstandard/core` loads the record core as WebAssembly, a compact program format that runs inside JavaScript engines. The core checks records and works out the database changes a save needs, with no file, database, or network access. Use it where the native `ath` program cannot run, such as an edge function.
+
+```ts
+import { loadCore, CORE_MODULE_URL } from "athleticstandard/core";
+```
+
+## loadCore()
+
+```ts
+function loadCore(module?): Promise<Core>;
+```
+
+Load the core and return it ready to answer requests.
+
+Without `module`, it reads the shipped file at [CORE\_MODULE\_URL](/developers/api/javascript/core#core_module_url).
+When that file is not on disk, such as in a bundled function, pass the
+module's bytes yourself. This entry point imports `node:fs/promises`, so
+the runtime must provide it.
+
+### Parameters
+
+**`module?`**
+
+`Uint8Array`
+
+The WebAssembly module's bytes. Leave it out to use the
+shipped file.
+
+### Returns
+
+`Promise`\<[`Core`](/developers/api/javascript/core#core)\>
+
+## Core
+
+A loaded core, ready to answer requests. Make one with [loadCore](/developers/api/javascript/core#loadcore).
+
+### Methods
+
+#### call()
+
+```ts
+call(request): CoreAnswer;
+```
+
+Answer one request. The call runs at once, without a promise, and reads
+only the request.
+
+```ts
+const core = await loadCore();
+const answer = core.call({ op: "version" });
+if (answer.ok) console.log(answer.result);
+```
+
+The `version` result holds `athleticstandard_version`,
+`sql_schema_version`, and `software_version`. The `model.validate` result
+holds `valid`, the `issues` found, and `output_text`. `output_text` is the
+text the shape would store, or `null` when the JSON is not valid. The
+`save.statements` result is a list of statements, each with `sql` and the
+`values` for its `?` placeholders.
+
+##### Parameters
+
+**`request`**
+
+`op` names the operation. The other fields are its inputs.
+
+**`op`**
+
+`string`
+
+##### Returns
+
+[`CoreAnswer`](/developers/api/javascript/core#coreanswer)
+
+The core's answer. A refused request returns `ok: false`.
+
+## CoreAnswer
+
+```ts
+type CoreAnswer = 
+  | {
+  ok: true;
+  result: unknown;
+}
+  | {
+  ok: false;
+  error: unknown;
+};
+```
+
+One answer from the core. When `ok` is true, `result` holds the operation's
+result. When `ok` is false, `error` says why the core refused the request.
+The error is usually a message. The maximum heart rate estimate from age
+can instead return an object that explains its refusal.
+
+## CORE\_MODULE\_URL
+
+```ts
+const CORE_MODULE_URL: URL;
+```
+
+The address of the WebAssembly module this package ships. In Node.js it is
+a `file:` URL. The package also exports the file as
+`athleticstandard/core/wasm`.

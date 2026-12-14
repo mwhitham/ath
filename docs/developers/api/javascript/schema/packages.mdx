@@ -1,0 +1,105 @@
+---
+title: "Packages and manifests"
+description: "The Zod schemas for an exported package: the main athlete.ath.json document, measurement-series files, and the export manifest."
+keywords: ["AthleticStandardPackage", "athlete.ath.json", "export manifest", "measurement series file"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+A package is the folder an export writes: `athlete.ath.json`, the measurement-series files in `series/`, and `export-manifest.json`. These schemas check each file. The same shapes are published as JSON Schema files; see [files in the package](/developers/api/javascript/files).
+
+```ts
+import { AthleticStandardPackage, PackageRelativePath, MeasurementSeriesFileReference } from "athleticstandard/schema";
+```
+
+## AthleticStandardPackage
+
+```ts
+const AthleticStandardPackage: ZodObject;
+```
+
+Checks the main document of a JSON package, `athlete.ath.json`: every current record except
+samples, with all revisions, deletions, erasure markers, and import keys. Each record needs every
+revision through `current_revision`, and its data must equal its latest revision. Samples are in
+the series files that `measurement_series_files` lists.
+
+## AthleticStandardPackageT
+
+```ts
+type AthleticStandardPackageT = z.infer<typeof AthleticStandardPackage>;
+```
+
+The TypeScript type of a value parsed by [AthleticStandardPackage](/developers/api/javascript/schema/packages#athleticstandardpackage).
+
+## PackageRelativePath
+
+```ts
+const PackageRelativePath: ZodString;
+```
+
+Checks a file path inside a package. It cannot be empty, start with `/`, hold a backslash, or
+include a `..` folder.
+
+## MeasurementSeriesFileReference
+
+```ts
+const MeasurementSeriesFileReference: ZodObject;
+```
+
+Checks the main package document's entry for one measurement series file. It gives the file's
+path, SHA-256 hash, source, quantity, time bounds, and item counts. A series file holds the
+samples of one source and quantity.
+
+## MeasurementSeriesFile
+
+```ts
+const MeasurementSeriesFile: ZodObject;
+```
+
+Checks one measurement series file of a package: the `measurement_sample` records of one source
+and quantity, with their full history. Each current sample must match the file's source and
+quantity and fall inside its time bounds.
+
+## MeasurementSeriesFileT
+
+```ts
+type MeasurementSeriesFileT = z.infer<typeof MeasurementSeriesFile>;
+```
+
+The TypeScript type of a value parsed by [MeasurementSeriesFile](/developers/api/javascript/schema/packages#measurementseriesfile).
+
+## ExportManifest
+
+```ts
+const ExportManifest: ZodObject;
+```
+
+Checks the export manifest, `export-manifest.json`, which lists every other package file with its
+hash and size. It also counts each record type and the erasure markers. The export writes it
+last.
+
+## ExportManifestT
+
+```ts
+type ExportManifestT = z.infer<typeof ExportManifest>;
+```
+
+The TypeScript type of a value parsed by [ExportManifest](/developers/api/javascript/schema/packages#exportmanifest).
+
+## ManifestFile
+
+```ts
+const ManifestFile: ZodObject;
+```
+
+Checks one file the export manifest lists: its path inside the package, its SHA-256 hash, and its
+size in bytes.
+
+## ManifestRecordCount
+
+```ts
+const ManifestRecordCount: ZodObject;
+```
+
+Checks the counts for one record type in an export manifest: current records, revisions,
+deletions, and import keys. The current record count includes deleted records.

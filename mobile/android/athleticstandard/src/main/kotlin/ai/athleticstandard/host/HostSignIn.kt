@@ -25,7 +25,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * What an app registers with its sign-in provider, such as a WorkOS public OAuth
- * application (D330, docs/hosting.md section 6.5).
+ * application (D330, https://ath.fit/docs/developers/host/sign-in-with-workos).
  *
  * [redirectUri] must be registered exactly, and the app's manifest must route it to
  * [SignInRedirectActivity]; see the mobile README.

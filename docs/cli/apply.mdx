@@ -1,0 +1,55 @@
+---
+title: "ath apply"
+description: "Run one calculation skill, such as heart-rate-zones, on your data; a calculation skill is an installed file that describes one calculation."
+keywords: ["ath apply"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/apply.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/apply.mdx`. */}
+
+import Notes from "/snippets/cli/apply.mdx";
+
+Run one calculation skill, such as heart-rate-zones, on your data; a calculation skill is an installed file that describes one calculation.
+
+<Notes />
+
+## Usage
+
+```bash
+ath apply [options] <calculation>
+```
+
+## Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `calculation` | The name of the calculation skill, such as heart-rate-zones. Required. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--record <id>` | The ID of the one record to calculate from; a threshold calculation, such as critical-power, reads many workouts and takes none. |
+| `--set <name>=<value>` | A setting for a threshold calculation, such as sport=cycling; give it once for each setting. Can be given more than once. |
+| `--save` | Show the result record this would save; add --yes to save it. |
+| `-y, --yes` | With --save: save the result in your record. |
+| `--file <path>` | Use a record file other than the one in this folder. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Work out heart rate zones from one workout.
+
+```bash
+ath apply heart-rate-zones --record 018f6b2a-6c3a-7c2e-8f1a-6a0d9e2b7c31
+```
+
+Run the same calculation on a workout from a different device.
+
+```bash
+ath apply heart-rate-zones --record 018f6b2a-6c3a-7c2e-8f1a-6a0d9e2b7c32
+```
+
+## Details
+
+A calculation skill is a file in your agent skills folder that describes one calculation. To change the zones, edit that file. The result names the file, the record, and the fields it read.

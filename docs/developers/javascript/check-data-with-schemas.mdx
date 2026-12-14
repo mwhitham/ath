@@ -1,0 +1,154 @@
+---
+title: "Check data with schemas"
+description: "Check Athletic Standard records and package files in your own Node.js code with the Zod schemas in athleticstandard/schema, and read each problem found."
+keywords: ["athleticstandard/schema", "Zod", "validate", "safeParse", "AthleticStandardPackage", "CurrentRecord", "JSON Schema", "check records"]
+---
+
+This page shows a Node.js script that checks Athletic Standard data in your own process with the package's schemas. It checks a whole exported package, one record, and two drafts with mistakes, and it prints each problem found.
+
+It takes about 10 minutes. The schemas only read the data you give them. They start no other program and open no file.
+
+## Before you start
+
+- A package folder called `demo-package`. [Export and import packages](/developers/javascript/export-and-import-packages) makes one from the demo record.
+
+A schema is a description of what valid data looks like. `athleticstandard/schema` holds one for every record type, every revision, and every package file.
+
+The schemas are built with Zod 4, a JavaScript library for checking data. [Zod's own docs](https://zod.dev) explain `parse` and `safeParse`.
+
+## Steps
+
+<Steps>
+  <Step title="Write the script">
+    Save this as `check-with-schemas.mjs`:
+
+    ```javascript check-with-schemas.mjs
+    import { readFile } from "node:fs/promises";
+    import { AthleteReportData, AthleticStandardPackage, CurrentRecord, PointMeasurementData } from "athleticstandard/schema";
+
+    // 1. Check a whole package file, as exportRecords wrote it.
+    const text = await readFile("demo-package/athlete.ath.json", "utf8");
+    const pkg = AthleticStandardPackage.parse(JSON.parse(text));
+    console.log("package:", pkg.athleticstandard_version, "with", pkg.records.length, "records");
+
+    // 2. Check one record. The result is typed by its record_type.
+    const record = CurrentRecord.parse(pkg.records.find((r) => r.record_type === "point_measurement"));
+    const { quantity, value } = record.data;
+    console.log("record:", record.record_type, quantity, value.standard_value, value.standard_unit);
+
+    // 3. Check data before you write it, and print each problem.
+    function report(name, result) {
+      if (result.success) {
+        console.log(`${name}: valid`);
+        return;
+      }
+      for (const issue of result.error.issues) {
+        console.log(`${name}: ${issue.message} (at: ${issue.path.join(".") || "the top level"})`);
+      }
+    }
+
+    const missing = {
+      timestamp_missing_reason: "not_provided_by_source",
+      utc_offset_missing_reason: "not_provided_by_source",
+    };
+
+    // A resting heart rate in the wrong unit.
+    report("measurement", PointMeasurementData.safeParse({
+      source_id: "01890f3e-e7d3-7cc0-88c8-000000000003",
+      received_at: "2026-12-08T06:31:00.000Z",
+      received_at_basis: "local_write_time",
+      quantity: "resting_heart_rate",
+      recorded_at: "2026-12-08T06:30:00.000Z",
+      input_timestamp: missing,
+      value: {
+        standard_value: 52,
+        standard_unit: "ms",
+        input_value_missing_reason: "not_provided_by_source",
+        input_unit_missing_reason: "not_provided_by_source",
+      },
+    }));
+
+    // An athlete report that names a source.
+    report("athlete report", AthleteReportData.safeParse({
+      source_id: "01890f3e-e7d3-7cc0-88c8-000000000003",
+      report_type: "energy",
+      reported_at: "2026-12-08T07:00:00.000Z",
+      input_reported_at: missing,
+      reported_via: "text",
+      rating: 4,
+      rating_scale: "1-5",
+    }));
+    ```
+  </Step>
+  <Step title="Run it">
+    ```bash
+    node check-with-schemas.mjs
+    ```
+
+    It prints this:
+
+    ```text
+    package: 3.2.0 with 29 records
+    record: point_measurement hrv_rmssd 64 ms
+    measurement: resting_heart_rate uses bpm (at: value.standard_unit)
+    athlete report: Unrecognized key: "source_id" (at: the top level)
+    ```
+
+    The package and the record pass. The measurement fails because resting heart rate is stored in beats per minute (bpm), not milliseconds (ms). The athlete report fails because what an athlete says can never name a device as its source.
+  </Step>
+</Steps>
+
+## What the checks cover
+
+The schema names follow the record types. `PointMeasurementData` checks the `data` of a `point_measurement`, and `PointMeasurementRecord` checks the whole record.
+
+`CurrentRecord` accepts a current record of any type. `AthleticStandardPackage` checks `athlete.ath.json`. [Current records](/developers/api/javascript/schema/records) in the API reference lists them all.
+
+- **`parse`** returns the checked data, or throws a `ZodError`.
+- **`safeParse`** returns `{ success, data }` or `{ success, error }`, and never throws. Each problem in `error.issues` has a `path` to the field and a `message`.
+
+The schemas refuse any field they do not know, so a typo in a field name is caught.
+
+Some rules compare two fields, such as a quantity and its unit. Zod runs those rules only after every field has the right type. So fix the problems it lists, then check again: a second round can find more.
+
+The `ath` program checks every record again when you write it, whatever your code checked first. The Rust model inside `ath` is the source of the rules. The project's tests require the Zod schemas to give the same verdict as that model on every test case.
+
+To ask the Rust model itself, without Zod, use `model.validate` in the [WebAssembly core](/developers/javascript/what-the-core-can-do).
+
+## Use the JSON Schema files
+
+The package also holds the format as JSON Schema, a standard way to describe JSON that many tools and languages read. Import a file with a JSON import:
+
+```javascript json-schema.mjs
+import packageSchema from "athleticstandard/json-schema" with { type: "json" };
+
+console.log(packageSchema.$schema);
+console.log(packageSchema.$id);
+console.log(packageSchema.title);
+```
+
+Run `node json-schema.mjs`:
+
+```text
+https://json-schema.org/draft/2020-12/schema
+https://athleticstandard.ai/schema/3.2.0/athleticstandard.schema.json
+Athletic Standard portable package document
+```
+
+`athleticstandard/json-schema` describes `athlete.ath.json`. `athleticstandard/json-schema/export-manifest` and `athleticstandard/json-schema/measurement-series` describe the other files in a package. Give them to any program that checks data against JSON Schema version 2020-12.
+
+[JSON Schema](/reference/format/json-schema) says more.
+
+## What can go wrong
+
+**`ZodError` with `"message": "Invalid ISO datetime"`.** Every time in a record must be in Coordinated Universal Time (UTC), such as `2026-12-08T06:30:00.000Z`. It needs exactly three digits after the seconds and a final `Z`, so `2026-12-08` and `2026-12-08T06:30:00+01:00` both fail.
+
+**`Unrecognized key: "…"`.** The data has a field the schema does not know. Check the spelling, and check that the field belongs to this record type. Put extra values your app needs in a record's `extensions`, under a name you own, as [Extensions](/developers/concepts/extensions) explains.
+
+**`Invalid input: expected string, received undefined`.** A required field is missing. The `path` names it, such as `source_id`.
+
+## Next steps
+
+- [Write records](/developers/javascript/write-records)
+- [Handle errors](/developers/javascript/handle-errors)
+- [Versions, IDs, and times](/developers/api/javascript/schema/versions-and-ids) in the API reference starts the list of every schema.

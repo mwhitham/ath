@@ -1,5 +1,5 @@
-// Records on one file in the app's own storage. The Swift guide
-// (mobile/swift/README.md) shows each `guide:` region; mobile/tests/guides.rs
+// Records on one file in the app's own storage. The iPhone guide
+// (docs/developers/mobile/iphone/) shows each `guide:` region; mobile/tests/guides.rs
 // checks that the guide and this file agree.
 
 import AthleticStandard

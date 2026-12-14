@@ -1,37 +1,49 @@
 Examples:
 
-  A 90-day baseline, kept separate for each source:
+  A 90-day baseline of heart rate variability measured as RMSSD, kept
+  apart for each source:
     $ ath calculate baseline hrv_rmssd --from 2026-07-01 --to 2026-09-28
 
-  Daily totals in an explicit calendar timezone:
+  Daily step totals, with each day set by a time zone you name:
     $ ath calculate summary steps --group day --from 2026-09-01 \
         --to 2026-09-30 --timezone America/Chicago
 
-  Compare two sources without pooling them:
+  Compare two sources without mixing their readings:
     $ ath calculate compare-sources resting_heart_rate \
         --source <source-id> --compare-source <other-source-id>
 
-  Correlate same-day means:
+  See whether two readings rise and fall together, from each day's average:
     $ ath calculate correlation hrv_rmssd --other-quantity resting_heart_rate \
         --source <source-id> --timezone America/Chicago
 
-  Baseline WHOOP recovery scores that have an absolute source time:
+  A baseline of the WHOOP recovery scores that have an exact time:
     $ ath calculate baseline recovery --record-kind provider-score
 
-  Summarize Oura readiness by Oura's own assigned day:
+  Summarize Oura readiness by the day Oura gave each score:
     $ ath calculate provider-period-summary readiness \
         --record-kind provider-score --period-type oura_day_unspecified
 
-Named operations are summary, baseline, trend, coverage, compare-sources,
-correlation, workout-drift, and provider-period-summary. The provider-period
-operation requires --period-type and never turns that period into a calendar day.
+The calculations are summary, baseline, trend, coverage, compare-sources,
+correlation, workout-drift, and provider-period-summary. A baseline is your
+usual value over a stretch of days.
 
-Record kinds are measurement, provider-score, provider-summary, and
-session-summary. Measurement is the default. Naming the kind keeps measurements,
-scores, and source-reported totals separate even when their names are similar.
+provider-period-summary needs --period-type. It never turns the provider's
+period into a calendar day.
 
-The result names its method, exact record revisions, exclusions, sources, date
-range, and timezone or provider period when one was used.
+The kinds of data are measurement, provider-score, provider-summary, and
+session-summary. Measurement is the default. A provider score is a number a
+provider works out, such as WHOOP recovery.
 
-Manual sources never enter these device calculations. Different sources,
-RMSSD and SDNN, temperature types, and distance types are never pooled.
+Naming the kind keeps measurements, scores, and a provider's own totals
+apart, even when their names are alike.
+
+A time can be a day, such as 2026-09-01, or an exact UTC time, such as
+2026-09-01T06:00:00.000Z. A source is the device or app a reading came from.
+
+The result names its method and the exact revision of each record it read.
+A revision is one saved version of a record. The result also names what it
+left out, the sources, the dates, and the time zone or provider period.
+
+These calculations never use readings you entered by hand. They never mix two
+sources, or RMSSD with SDNN, two different measures of heart rate
+variability. They never mix two kinds of temperature or two kinds of distance.

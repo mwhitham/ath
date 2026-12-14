@@ -1,0 +1,404 @@
+---
+title: "Calculate"
+description: "Run the built-in calculations, such as a baseline, trend, or source comparison, over the records in an Athletic Standard database."
+keywords: ["calculate", "baseline", "trend", "CalculationResult", "ath calculate"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+`calculate` runs one of the built-in calculations over a time range and returns the result with the records it used. It only reads the database. The [`ath calculate`](/cli/calculate) command runs the same code.
+
+```ts
+import { calculate, renderCalculation, CALCULATION_OPERATIONS } from "athleticstandard/database";
+```
+
+## calculate()
+
+```ts
+function calculate(database, options): Promise<CalculationResult>;
+```
+
+Runs one built-in range calculation and returns its result with the inputs
+it used.
+
+The calculation reads one snapshot of the database and writes nothing.
+Manual sources never enter a device calculation, and sources are never
+combined. One request reads one quantity, and mixed units are refused.
+
+It matches `ath calculate`.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`options`**
+
+[`CalculateOptions`](/developers/api/javascript/database/calculate#calculateoptions)
+
+### Returns
+
+`Promise`\<[`CalculationResult`](/developers/api/javascript/database/calculate#calculationresult)\>
+
+### Throws
+
+When more than 100,000 records match, or an option does not fit the
+operation.
+
+## renderCalculation()
+
+```ts
+function renderCalculation(calculation): string;
+```
+
+Formats a calculation result as the plain text `ath calculate` prints.
+
+This function needs no database.
+
+### Parameters
+
+**`calculation`**
+
+[`CalculationResult`](/developers/api/javascript/database/calculate#calculationresult)
+
+### Returns
+
+`string`
+
+## CalculateOptions
+
+The options for [calculate](/developers/api/javascript/database/calculate#calculate).
+
+### Properties
+
+**`operation`**
+
+```ts
+operation: CalculationOperation;
+```
+
+The calculation to run, one of [CALCULATION\_OPERATIONS](/developers/api/javascript/database/calculate#calculation_operations).
+
+**`quantity`**
+
+```ts
+quantity: string;
+```
+
+The measurement quantity, provider metric, or summary type to read, such as `hrv_rmssd`.
+
+**`record_kind?`**
+
+```ts
+record_kind?: CalculationRecordKind;
+```
+
+Which kind of record to read. Defaults to `measurement`.
+
+**`provider_period_type?`**
+
+```ts
+provider_period_type?: ProviderPeriodType;
+```
+
+The provider reporting period type to group by, such as `oura_sleep_day`.
+Required for `provider-period-summary`, and refused for every other
+operation.
+
+**`source_id?`**
+
+```ts
+source_id?: string;
+```
+
+Read only this source, by its record ID. Required for `compare-sources`.
+Without it, every source that is not manual is read.
+
+**`compare_source_id?`**
+
+```ts
+compare_source_id?: string;
+```
+
+The second source, by its record ID. Required for `compare-sources`. For
+`correlation`, it is the source of `other_quantity`.
+
+**`other_quantity?`**
+
+```ts
+other_quantity?: string;
+```
+
+The second quantity. Required for `correlation`.
+
+**`workout_session_id?`**
+
+```ts
+workout_session_id?: string;
+```
+
+The record ID of the workout session to read. Required for `workout-drift`.
+
+**`from?`**
+
+```ts
+from?: string;
+```
+
+The start of the window: a calendar day, `YYYY-MM-DD`, from its first
+moment, or an exact UTC instant. Absent means no start.
+
+**`to?`**
+
+```ts
+to?: string;
+```
+
+The end of the window: a calendar day, read to its last moment, or an
+exact UTC instant. Absent means no end.
+
+**`time_zone?`**
+
+```ts
+time_zone?: string;
+```
+
+The IANA time zone name for calendar days, such as `Europe/London`.
+Defaults to the athlete profile's time zone. A calendar day with neither
+is refused.
+
+**`group?`**
+
+```ts
+group?: CalculationGroup;
+```
+
+The calendar grouping for `summary` and `baseline`. Defaults to `none`.
+
+## CalculationResult
+
+The result of [calculate](/developers/api/javascript/database/calculate#calculate), with a record of what it read.
+
+### Properties
+
+**`calculation_version`**
+
+```ts
+calculation_version: "ath-runtime-v1" | "ath-runtime-v2";
+```
+
+The version of the calculation rules that made the result. This package
+writes `ath-runtime-v2`, which adds result fields to `ath-runtime-v1`.
+
+**`operation`**
+
+```ts
+operation: CalculationOperation;
+```
+
+The calculation that ran.
+
+**`record_kind`**
+
+```ts
+record_kind: CalculationRecordKind;
+```
+
+The kind of record read.
+
+**`provider_period_type?`**
+
+```ts
+provider_period_type?: ProviderPeriodType;
+```
+
+The provider reporting period type that `provider-period-summary` grouped
+by. Absent for every other operation.
+
+**`method`**
+
+```ts
+method: string;
+```
+
+The method in words, such as `count, minimum, maximum, mean, and sum per source`.
+
+**`quantity`**
+
+```ts
+quantity: string;
+```
+
+The measurement quantity, provider metric, or summary type read.
+
+**`unit`**
+
+```ts
+unit: string;
+```
+
+The standard unit of the values read, such as `ms` or `bpm`.
+
+**`range`**
+
+```ts
+range: object;
+```
+
+The window read, and the time zone used for calendar days.
+
+**`range.from?`**
+
+```ts
+from?: string;
+```
+
+The start of the window, included. Absent when the window has no start.
+
+**`range.to?`**
+
+```ts
+to?: string;
+```
+
+The end of the window, included. Absent when the window has no end.
+
+**`range.time_zone?`**
+
+```ts
+time_zone?: string;
+```
+
+The IANA time zone name used for calendar days. Absent when none was used.
+
+**`sources`**
+
+```ts
+sources: string[];
+```
+
+The record IDs of the sources the inputs came from, sorted.
+
+**`input`**
+
+```ts
+input: object;
+```
+
+How many records the calculation used, and which revisions.
+
+**`input.record_count`**
+
+```ts
+record_count: number;
+```
+
+The number of records used.
+
+**`input.record_references`**
+
+```ts
+record_references: object[];
+```
+
+The exact record revisions used, in input order, at most 1,000.
+
+**`input.references_truncated`**
+
+```ts
+references_truncated: boolean;
+```
+
+True when `record_references` stops at its 1,000 limit. The arithmetic
+still uses every input.
+
+**`exclusions`**
+
+```ts
+exclusions: string[];
+```
+
+What the calculation left out, in words, such as `manual sources excluded`.
+
+**`result`**
+
+```ts
+result: unknown;
+```
+
+The operation's own result. Its shape depends on `operation`.
+
+## CalculationOperation
+
+```ts
+type CalculationOperation = typeof NATIVE_CONSTANTS.CALCULATION_OPERATIONS[number];
+```
+
+The name of a range calculation, one of [CALCULATION\_OPERATIONS](/developers/api/javascript/database/calculate#calculation_operations).
+
+- `summary`: count, minimum, maximum, mean, sum, and standard deviation for
+  each source.
+- `baseline`: mean and standard deviation for each source.
+- `trend`: the least-squares slope per day for each source.
+- `coverage`: the calendar days with and without a reading, for each source.
+- `compare-sources`: two sources' summaries and the difference between their
+  means.
+- `correlation`: the Pearson correlation of two quantities' same-day means.
+- `workout-drift`: the change in mean from the first half of one workout to
+  the second half.
+- `provider-period-summary`: a summary for each exact provider reporting
+  period, such as an Oura sleep day.
+
+## CalculationRecordKind
+
+```ts
+type CalculationRecordKind = typeof NATIVE_CONSTANTS.CALCULATION_RECORD_KINDS[number];
+```
+
+The kind of record a calculation reads, one of
+[CALCULATION\_RECORD\_KINDS](/developers/api/javascript/database/calculate#calculation_record_kinds).
+
+- `measurement`: point measurements and measurement samples.
+- `provider-score`: a provider's composite scores, such as a recovery or
+  readiness score.
+- `provider-summary`: a provider's reported totals or durations, such as
+  active energy.
+- `session-summary`: summaries a sleep or workout session reported. Only
+  `provider-period-summary` reads them.
+
+## CalculationGroup
+
+```ts
+type CalculationGroup = "none" | "day" | "week" | "month";
+```
+
+The calendar grouping of a `summary` or `baseline` calculation: one result
+for the whole window, or one per day, week, or month. Weeks start on Monday.
+
+## ProviderPeriodType
+
+```ts
+type ProviderPeriodType = ProviderReportingPeriodT["period_type"];
+```
+
+A provider reporting period type, such as `oura_sleep_day`. A calculation
+never turns a provider period into a calendar day.
+
+## CALCULATION\_OPERATIONS
+
+```ts
+const CALCULATION_OPERATIONS: readonly ["summary", "baseline", "trend", "coverage", "compare-sources", "correlation", "workout-drift", "provider-period-summary"] = NATIVE_CONSTANTS.CALCULATION_OPERATIONS;
+```
+
+The names of the range calculations [calculate](/developers/api/javascript/database/calculate#calculate) can run, such as
+`summary`, `baseline`, and `trend`.
+
+## CALCULATION\_RECORD\_KINDS
+
+```ts
+const CALCULATION_RECORD_KINDS: readonly ["measurement", "provider-score", "provider-summary", "session-summary"] = NATIVE_CONSTANTS.CALCULATION_RECORD_KINDS;
+```
+
+The kinds of record a calculation can read: `measurement`,
+`provider-score`, `provider-summary`, and `session-summary`.

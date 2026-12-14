@@ -1,0 +1,249 @@
+---
+title: "Store records in libSQL"
+description: "Keep each athlete's record in its own libSQL database on Turso Cloud or your own server, so several copies of ath-host can serve the same athletes."
+keywords: ["remote mode", "libSQL", "Turso", "Turso Cloud", "sqld", "libsql-server", "url_template", "provision", "several hosts", "horizontal scaling"]
+---
+
+libSQL storage keeps each athlete's Athletic Standard record in its own database on a server that speaks libSQL, such as Turso Cloud. [libSQL](/reference/help/glossary#l) is a database related to SQLite that can run on a server. The host keeps only short-lived copies on its own disk, so several copies of the host can serve the same athletes.
+
+This guide sets up the databases, the access tokens, and the host's settings. Attachment files go in a separate bucket, which [Store attachments in S3](/developers/host/store-attachments-in-s3) sets up.
+
+<Warning>
+  libSQL storage has run only against a local stand-in in the automated tests. It has not yet passed a test run against Turso Cloud or a self-run libSQL server. Run the server test in [Check that it worked](#check-that-it-worked) before you store athletes' records this way.
+</Warning>
+
+## How libSQL storage works
+
+- **Working copies.** For each athlete in use, the host builds a working copy of the database in `<data folder>/working/<athlete ID>/`. It reads every table from the server, then keeps the copy up to date. The host deletes a copy that is not used for `limits.working_copy_idle_seconds`, 900 seconds by default, and deletes every copy when `serve` starts.
+- **Writes.** The host runs each change on the working copy, with the same Athletic Standard library as the `ath` command. It then sends the changed rows to the server in one transaction: the server applies them all together, or none. The transaction first checks that nobody else changed the record or its access in the meantime.
+- **Retries.** If another copy of the host wrote first, the host refreshes its working copy and tries again. It tries at most three times in all.
+- **Several copies of the host.** They share the athletes' databases, the directory database, and the bucket. Each copy needs its own data folder, and enough disk for the working copies of the athletes it serves.
+- **Uploads stay with one copy.** An uploaded file waits up to one hour on the disk of the copy that received it. The pieces of a large write wait there up to 24 hours. Send each person's requests to the same copy, with the sticky sessions setting of your load balancer, which spreads requests over the copies.
+- **Database names.** The athlete ID is the host's name for one athlete's whole record, such as `ath_<32 characters>`. That athlete's database is named `ath-<the same 32 characters>`, and the host fills that name into the address you give.
+
+## Before you start
+
+- `ath-host` is built and installed. See [Install and start ath-host](/developers/host/install-and-start).
+- An account on Turso Cloud with the `turso` command installed, or a libSQL server you run yourself.
+- A bucket for attachment files. See [Store attachments in S3](/developers/host/store-attachments-in-s3).
+- A way to give the host secrets as environment variables, such as a systemd `EnvironmentFile` or your platform's secret settings.
+
+## Steps
+
+<Steps>
+  <Step title="Create the directory database and a token">
+    The directory database lists the people, records, invitations, and grants. It must exist before the host starts.
+
+    <Tabs>
+      <Tab title="Turso Cloud">
+        Use databases on the libSQL engine. Turso's newer engine is in early preview, and the host has not been tested with it.
+
+        Create a group for the athletes' databases, then the directory database in it, then a token for the group:
+
+        ```bash
+        turso group create athletes
+        turso db create ath-host-directory --group athletes
+        turso group tokens create athletes
+        ```
+
+        One group token opens every database in the group, the directory included. Keep it for the variable named by `token_env`, such as `ATH_HOST_DATABASE_TOKEN`.
+      </Tab>
+      <Tab title="Your own libSQL server">
+        The libSQL server, `sqld`, serves many databases on one server, each called a namespace. Its admin address creates namespaces. Start it with:
+
+        - `--enable-namespaces`, so it serves many databases;
+        - `--admin-listen-addr`, the address of its admin interface;
+        - `--auth-jwt-key-file`, so every client must show a token signed with the matching key.
+
+        Keep the admin address on a private network that only the host can reach. The server's documentation describes no sign-in for it. Create the directory namespace:
+
+        ```bash
+        curl -X POST http://db-admin.internal:9090/v1/namespaces/ath-host-directory/create
+        ```
+
+        Sign a token with the key that matches `--auth-jwt-key-file`. Keep it for the variable named by `token_env`. See the server's [admin API](https://github.com/tursodatabase/libsql/blob/main/docs/ADMIN_API.md) and [user guide](https://github.com/tursodatabase/libsql/blob/main/docs/USER_GUIDE.md).
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="Find the database addresses">
+    The host needs two addresses. `directory_url` is the directory database's address. `url_template` is the address of any athlete's database, with `{database}` where the database name goes.
+
+    <Tabs>
+      <Tab title="Turso Cloud">
+        Print the directory's address:
+
+        ```bash
+        turso db show ath-host-directory --url
+        ```
+
+        Use that address as `directory_url`. Then replace `ath-host-directory` in it with `{database}` to get `url_template`. Copy the rest exactly as Turso prints it, including any region part.
+      </Tab>
+      <Tab title="Your own libSQL server">
+        The server picks the namespace from the first part of the host name in each request. Point a wildcard name in the Domain Name System (DNS), such as `*.db.internal`, at the server. Then set:
+
+        - `url_template` to `http://{database}.db.internal:8080`;
+        - `directory_url` to `http://ath-host-directory.db.internal:8080`.
+
+        Use `https://` when the connection leaves a private network.
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="Choose how new databases are made">
+    When an athlete's record is created, the host asks the server for a new database. The `provision` setting says how. Its `kind` is one of three values. Each one says the other fields it needs, and what the host does for each new record:
+
+    - `turso`: other fields `organization`, `group`, and `platform_token_env`. The host asks Turso's Platform API to create the database in that group.
+    - `sqld_admin`: other field `admin_url`. The host asks your libSQL server's admin address to create the namespace.
+    - `existing`: no other fields. The host does nothing, and the database must already answer at its address.
+
+    In each case, an answer that the database already exists counts as success.
+
+    <Tabs>
+      <Tab title="Turso Cloud">
+        Make an API token for your organization, and keep it for the variable named by `platform_token_env`:
+
+        ```bash
+        turso auth api-tokens mint ath-host --org example-org
+        ```
+
+        This token can create and delete databases in the organization. The group token can read and write every athlete's record. Keep both only where the host runs.
+      </Tab>
+      <Tab title="Your own libSQL server">
+        Set `provision` to `{ "kind": "sqld_admin", "admin_url": "http://db-admin.internal:9090" }`. For each new record, the host sends `POST <admin_url>/v1/namespaces/<name>/create`.
+      </Tab>
+      <Tab title="Databases you create">
+        Use `{ "kind": "existing" }` only with a server that creates a database the first time something addresses it. The host makes the athlete ID when the record is created, so you cannot create its database ahead of time. When the database is missing, creating the record fails with the error `internal`.
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="Write the configuration file">
+    Set `storage` to `"kind": "libsql"`, with the addresses, the token variable, `provision`, and `attachments`. This file uses Turso Cloud and a Cloudflare R2 bucket:
+
+    ```json ath-host.json
+    {
+      "listen": "127.0.0.1:8080",
+      "public_url": "https://records.example.org",
+      "data_directory": "/var/lib/ath-host",
+      "operator_disclosure": "This host is run by Example Rowing Club. Records are stored in Turso Cloud databases, and attachment files in a Cloudflare R2 bucket.",
+      "storage": {
+        "kind": "libsql",
+        "url_template": "libsql://{database}-example-org.turso.io",
+        "directory_url": "libsql://ath-host-directory-example-org.turso.io",
+        "token_env": "ATH_HOST_DATABASE_TOKEN",
+        "provision": {
+          "kind": "turso",
+          "organization": "example-org",
+          "group": "athletes",
+          "platform_token_env": "ATH_HOST_TURSO_PLATFORM_TOKEN"
+        },
+        "attachments": {
+          "endpoint": "https://ACCOUNT_ID.r2.cloudflarestorage.com",
+          "bucket": "athlete-attachments",
+          "region": "auto",
+          "access_key_env": "ATH_HOST_BUCKET_ACCESS_KEY",
+          "secret_key_env": "ATH_HOST_BUCKET_SECRET_KEY"
+        }
+      },
+      "sign_in": {
+        "issuer": "https://example.authkit.app",
+        "audience": "https://records.example.org",
+        "jwks_uri": "https://example.authkit.app/oauth2/jwks"
+      }
+    }
+    ```
+
+    With your own libSQL server, the `storage` part looks like this instead:
+
+    ```json Part of ath-host.json
+    {
+      "storage": {
+        "kind": "libsql",
+        "url_template": "http://{database}.db.internal:8080",
+        "directory_url": "http://ath-host-directory.db.internal:8080",
+        "token_env": "ATH_HOST_DATABASE_TOKEN",
+        "provision": { "kind": "sqld_admin", "admin_url": "http://db-admin.internal:9090" },
+        "attachments": {
+          "endpoint": "http://minio.internal:9000",
+          "bucket": "athlete-attachments",
+          "region": "us-east-1",
+          "access_key_env": "ATH_HOST_BUCKET_ACCESS_KEY",
+          "secret_key_env": "ATH_HOST_BUCKET_SECRET_KEY"
+        }
+      }
+    }
+    ```
+
+    - `url_template`: The address of one athlete's database, with `{database}` where the name goes.
+    - `directory_url`: The address of the directory database. It must exist before the host starts.
+    - `token_env`: The environment variable that holds the token for every database, the directory included.
+    - `provision`: How a new athlete's database is made, from the last step.
+    - `attachments`: The bucket for attachment files. See [Store attachments in S3](/developers/host/store-attachments-in-s3).
+  </Step>
+  <Step title="Give the host its secrets">
+    The Turso file above names four environment variables. Put their values in a file that only root, the administrator account, can read, such as `/etc/ath-host/ath-host.env`:
+
+    ```text ath-host.env
+    ATH_HOST_DATABASE_TOKEN=<group token>
+    ATH_HOST_TURSO_PLATFORM_TOKEN=<API token>
+    ATH_HOST_BUCKET_ACCESS_KEY=<bucket access key ID>
+    ATH_HOST_BUCKET_SECRET_KEY=<bucket secret key>
+    ```
+
+    The names are your choice. The configuration file only has to name them. With systemd, the program that starts services on Linux, add `EnvironmentFile=/etc/ath-host/ath-host.env` to the host's service, as in [Install and start ath-host](/developers/host/install-and-start).
+  </Step>
+  <Step title="Start the host">
+    Create the first owner, then start the host, as in [Install and start ath-host](/developers/host/install-and-start). `setup` creates the first athlete's database on the server.
+
+    You can run several copies of the host. Give each one its own `data_directory`, and send each person's requests to the same copy.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Ask the host what it offers:
+
+```bash
+curl -s http://127.0.0.1:8080/v1/capabilities
+```
+
+The answer says `"storage": "libsql"`.
+
+Before you store athletes' records, run the project's server test against your server. It runs the host's main tasks on a real libSQL server:
+
+- a report with a photo;
+- a coach with access, and training plans;
+- access taken away during a waiting write, and an app disconnected;
+- two copies of the host sharing one record.
+
+It then times twenty saves and one restore. It uses a test sign-in key and a stand-in bucket, so it tests your database server, not your bucket or sign-in provider.
+
+Set these variables, then run the test from the source folder:
+
+- `ATH_QUALIFY_LIBSQL_URL_TEMPLATE`: the same value as `url_template`.
+- `ATH_QUALIFY_LIBSQL_DIRECTORY_URL`: a directory database that exists, made for the test.
+- `ATH_QUALIFY_LIBSQL_TOKEN`: a token that opens every database the test uses.
+- `ATH_QUALIFY_PROVISION`: `turso:<organization>:<group>`, `sqld-admin:<admin address>`, or `existing`.
+- `ATH_QUALIFY_TURSO_PLATFORM_TOKEN`: the API token, for `turso:` only.
+
+```bash
+cargo test -p athleticstandard-host --test host_api -- --ignored --nocapture
+```
+
+Each run creates new athlete databases on the server and does not delete them. Use a server, organization, or group set aside for testing.
+
+## What can go wrong
+
+**`ath-host: the environment variable ATH_HOST_DATABASE_TOKEN is not set`.** The host stops when a variable that the file names is missing. Check the `EnvironmentFile`, or your platform's secret settings.
+
+**Creating a record fails with `500 internal`, and the log says `Turso did not create the database`.** The API token is wrong or has expired, or the group does not exist. The log line gives Turso's answer.
+
+**The log says `the libSQL server did not create the namespace`.** The host could not reach `admin_url`, or the server refused. Check that the server runs with `--enable-namespaces` and that the host can reach the admin address.
+
+**The log says the server does not enforce foreign keys on this connection.** A foreign key is a link from a row in one table to a row in another. The host refuses to write to a server that does not check these links. Use a server that turns foreign key checks on when asked.
+
+**The log names a record and says to run `ath-host migrate`.** The record was written by an older host. See [Upgrade a host](/developers/host/upgrade-a-host).
+
+## Next steps
+
+- [Store attachments in S3](/developers/host/store-attachments-in-s3)
+- [Back up and restore](/developers/host/back-up-and-restore)
+- [Fix common problems](/developers/host/fix-common-problems)

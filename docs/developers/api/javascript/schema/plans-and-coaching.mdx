@@ -1,0 +1,186 @@
+---
+title: "Plans, coaching, goals, and events"
+sidebarTitle: "Plans and coaching"
+description: "The Zod schemas for training plans, planned sessions, coaching notes, reviews, goals, intensity references, events, and approvals."
+keywords: ["training plan", "planned session", "coaching note", "goal", "event"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These schemas check the `data` of authored work about training: plans and the sessions in them, notes and reviews, goals, the references that set training intensity, events such as races, and approvals.
+
+```ts
+import { TrainingPlanData, PlannedTarget, PlannedLeafBlock } from "athleticstandard/schema";
+```
+
+## TrainingPlanData
+
+```ts
+const TrainingPlanData: ZodObject;
+```
+
+Checks the `data` of a `training_plan` record: a training plan with a title, an objective, and
+dates. It is authored work that a coach may write.
+
+The [`training_plan` record type](/reference/format/record-types/training-plan) page lists every field.
+
+## PlannedTarget
+
+```ts
+const PlannedTarget: ZodObject;
+```
+
+Checks a range a planned block asks for, such as a power or heart rate range. It is a fixed range
+in the quantity's own unit, or a percent of an intensity reference with `unit` `%` and
+`relative_to`. One value is written as the same number in `low` and `high`.
+
+## PlannedLeafBlock
+
+```ts
+const PlannedLeafBlock: ZodObject;
+```
+
+Checks a planned block at the deepest level, which holds no child blocks. A session's blocks may
+hold child blocks, and child blocks may hold these leaf blocks.
+
+## PlannedChildBlock
+
+```ts
+const PlannedChildBlock: ZodObject;
+```
+
+Checks a planned block inside a top-level block. It may hold [PlannedLeafBlock](/developers/api/javascript/schema/plans-and-coaching#plannedleafblock) items as a
+group, run as `group_format` says.
+
+## PlannedSessionBlock
+
+```ts
+const PlannedSessionBlock: ZodObject;
+```
+
+Checks a top-level block of a planned session, such as a warm-up or the main work. It may hold
+[PlannedChildBlock](/developers/api/javascript/schema/plans-and-coaching#plannedchildblock) items as a group that runs as `rounds`, `amrap`, `emom`, or `for_time`.
+`amrap` is as many rounds as possible in `time_cap_s`, and `emom` starts a new round every
+`round_interval_s`.
+
+## PlannedSessionData
+
+```ts
+const PlannedSessionData: ZodObject;
+```
+
+Checks the `data` of a `planned_session` record: one planned training session, with its date and
+blocks. It is authored work that a coach may write. It needs `scheduled_date` or
+`scheduled_start_at`, and `machine` is required with `sport`.
+
+The [`planned_session` record type](/reference/format/record-types/planned-session) page lists every field.
+
+## CoachingNoteData
+
+```ts
+const CoachingNoteData: ZodObject;
+```
+
+Checks the `data` of a `coaching_note` record: a coaching note, which may apply over a range of
+dates. It is authored work that a coach may write.
+
+The [`coaching_note` record type](/reference/format/record-types/coaching-note) page lists every field.
+
+## SavedTrainingReviewData
+
+```ts
+const SavedTrainingReviewData: ZodObject;
+```
+
+Checks the `data` of a `saved_training_review` record: a review of training over a range of
+dates, with a summary. It is authored work.
+
+The [`saved_training_review` record type](/reference/format/record-types/saved-training-review) page lists every field.
+
+## GoalData
+
+```ts
+const GoalData: ZodObject;
+```
+
+Checks the `data` of a `goal` record: a goal, with an optional target date, target score, or
+event. It is authored work. A goal with `event_id` takes its date from the event, so it cannot
+have `target_date`.
+
+The [`goal` record type](/reference/format/record-types/goal) page lists every field.
+
+## NutritionModelInterpretationData
+
+```ts
+const NutritionModelInterpretationData: ZodObject;
+```
+
+Checks the `data` of a `nutrition_model_interpretation` record: an authored reading of a
+nutrition entry as foods and nutrients. `confidence` is a number from 0 to 1.
+
+The [`nutrition_model_interpretation` record type](/reference/format/record-types/nutrition-model-interpretation) page lists every field.
+
+## IntensityBasis
+
+```ts
+const IntensityBasis: ZodEnum;
+```
+
+How an intensity reference was found: `test`, `model`, `device`, `set`, or `recorded`. `set`
+means a person chose the value, and `device` is a setting a device holds. `test` and `recorded`
+need evidence: the records the value came from.
+
+## IntensityReferenceData
+
+```ts
+const IntensityReferenceData: ZodObject;
+```
+
+Checks the `data` of an `intensity_reference` record: one dated value that training intensity is
+set against, such as threshold power. It is authored work that a coach may write. `unit` must be
+the one unit `quantity` allows, and every quantity except `maximum_heart_rate` and `one_rep_max`
+needs `sport`.
+
+The [`intensity_reference` record type](/reference/format/record-types/intensity-reference) page lists every field.
+
+## EventSegment
+
+```ts
+const EventSegment: ZodObject;
+```
+
+Checks one piece of an event, such as a run or a rowing section, with its sport and machine.
+[EventData](/developers/api/javascript/schema/plans-and-coaching#eventdata) lists them in `segments`.
+
+## KeyEffort
+
+```ts
+const KeyEffort: ZodObject;
+```
+
+Checks a part of an event that matters, and how far into the event it comes. [EventData](/developers/api/javascript/schema/plans-and-coaching#eventdata)
+lists them in `key_efforts`.
+
+## EventData
+
+```ts
+const EventData: ZodObject;
+```
+
+Checks the `data` of an `event` record: a race or competition. It is authored work that a coach
+may write. It needs at least one segment, cannot end before it starts, and lists each result
+record once.
+
+The [`event` record type](/reference/format/record-types/event) page lists every field.
+
+## ApprovalData
+
+```ts
+const ApprovalData: ZodObject;
+```
+
+Checks the `data` of an `approval` record: the exact record versions a coach or the athlete
+approved. Its author must be a coach or the athlete, and its status `active` or `cancelled`. To
+withdraw it, save a new revision with status `cancelled`.
+
+The [`approval` record type](/reference/format/record-types/approval) page lists every field.

@@ -1,0 +1,266 @@
+---
+title: "Phone record and result types"
+sidebarTitle: "Record and result types"
+description: "Every record, part of a record, calculation result, access type, and list of allowed values in the Athletic Standard iPhone and Android libraries."
+keywords: ["Swift types", "Kotlin types", "record types", "RecordData", "CurrentRecord", "ApplyResult", "CalculationReceipt", "enums", "allowed values", "phone API reference"]
+---
+
+This page lists every type in the Athletic Standard libraries for iPhone and Android apps. That covers record types, parts of records, calculation results, access types, and lists of allowed values.
+
+UniFFI, a code generator, makes these types from the Athletic Standard record model, so each one has the same name in Swift and Kotlin. The libraries are version 3.2.1, and they read and write records in the record format 3.2.0. Each item gives the type's name, which is the same in both languages, and one line on what it is.
+
+A Swift record type is a struct and a Kotlin one is a data class. A list of allowed values is a Swift enum and a Kotlin enum class.
+
+## Record envelope
+
+- `CurrentRecord`: One record as it stands now: ID, creation time, current revision, deleted or not, app values, and data.
+- `RecordRevision`: One kept revision of a record, with who changed it and when the library learned of it.
+- `RecordData`: A record's data, with one case for each record type.
+- `RecordType`: The kind of a record, such as `workout_session`. It decides the shape of the record's data.
+- `RecordActor`: Who made a change: the athlete, an agent, a tool, or a coach.
+- `BecameKnownAtBasis`: How a revision reached the database, such as a local write or a provider import.
+- `RecordDeletion`: A normal deletion. The record and its history stay, and the record is hidden.
+- `RecordErasureMarker`: The trace a privacy erasure leaves. It holds no values.
+- `ErasureReasonCode`: Why a record was erased for privacy.
+- `RecordImportKey`: A provider's key for matching a record on the next import. It is separate from the record ID.
+- `RecordLinkRole`: Why one record names another inside its data, such as an approval naming what it approves.
+- `RecordFormatVersion`: A version of the record format, such as `3.2.0`.
+- `EvidenceReference`: A record and the exact revision that was used.
+- `FieldBasis`: How the library knows some stored values, such as where a workout's activity type came from.
+- `ValueBasis`: How a stored value was found, such as reported by the provider or calculated on import.
+
+## Record data, one type for each record type
+
+Each type is the data of one record type. The linked page lists every field.
+
+- [`AthleteProfileData`](/reference/format/record-types/athlete-profile): Facts about the athlete and the athlete's own settings.
+- [`SourceData`](/reference/format/record-types/source): Where measured records came from: who wrote the data and by which route.
+- [`SourceDeviceData`](/reference/format/record-types/source-device): One device that wrote data under a source, such as one particular watch.
+- [`PointMeasurementData`](/reference/format/record-types/point-measurement): One measured value at one time, such as a resting heart rate or a body weight.
+- [`MeasurementSampleData`](/reference/format/record-types/measurement-sample): One reading in a time series, such as a heart rate sample or a step count.
+- [`SleepSessionData`](/reference/format/record-types/sleep-session): One period of sleep a source measured, with its start, end, and totals.
+- [`WorkoutSessionData`](/reference/format/record-types/workout-session): One workout a source recorded or the athlete logged, with its times and results.
+- [`BenchmarkResultData`](/reference/format/record-types/benchmark-result): One attempt at a benchmark and its score.
+- [`ProviderSummaryData`](/reference/format/record-types/provider-summary): A total or duration a source reported, such as a day's active energy.
+- [`ProviderScoreData`](/reference/format/record-types/provider-score): A score a provider calculated, such as recovery or readiness. It is not a sensor reading.
+- [`DeviceRecordingData`](/reference/format/record-types/device-recording): One device's recording of one quantity, such as heart rate through a workout.
+- [`AthleteReportData`](/reference/format/record-types/athlete-report): Something the athlete said about themselves, such as soreness or mood. It has no source.
+- [`NutritionEntryData`](/reference/format/record-types/nutrition-entry): What the athlete said they ate or drank, in their own words. It has no source.
+- [`AttachmentData`](/reference/format/record-types/attachment): A file attached to the record, such as a photo. The file's bytes are kept in a separate file.
+- [`BenchmarkDefinitionData`](/reference/format/record-types/benchmark-definition): A repeatable test, such as Fran or a 5 km run, and how it is scored.
+- [`PredictionData`](/reference/format/record-types/prediction): A prediction of the score on one benchmark.
+- [`PredictionResultLinkData`](/reference/format/record-types/prediction-result-link): A link from a prediction to the benchmark result it predicted.
+- [`PredictionGradeData`](/reference/format/record-types/prediction-grade): How far a prediction was from the actual result.
+- [`PredictionErrorAnalysisData`](/reference/format/record-types/prediction-error-analysis): Why a prediction differed from the result, from recorded evidence only.
+- [`TrainingPlanData`](/reference/format/record-types/training-plan): A training plan: its aim and the days it covers.
+- [`PlannedSessionData`](/reference/format/record-types/planned-session): One training session planned for a day, with its blocks of work.
+- [`CoachingNoteData`](/reference/format/record-types/coaching-note): A note of coaching advice or context for the athlete.
+- [`SavedTrainingReviewData`](/reference/format/record-types/saved-training-review): A saved review of a period of training, with a summary and recommendations.
+- [`GoalData`](/reference/format/record-types/goal): Something the athlete is working toward, such as a score on a benchmark by a date.
+- [`NutritionModelInterpretationData`](/reference/format/record-types/nutrition-model-interpretation): A model's reading of a nutrition entry. The athlete's own entry stays unchanged.
+- [`IntensityReferenceData`](/reference/format/record-types/intensity-reference): One dated value that training intensity is set against, such as a threshold power.
+- [`EventData`](/reference/format/record-types/event): A race or competition.
+- [`ApprovalData`](/reference/format/record-types/approval): The exact versions a coach or the athlete approved.
+- [`CalculationResultData`](/reference/format/record-types/calculation-result): One saved calculation result, with every record and revision it read.
+
+## Parts of records
+
+These types are parts of record data. The [shared objects page](/reference/format/record-types/shared-objects) describes the common ones.
+
+- `SourceValue`: A measured value in its standard unit, with the value and unit the source wrote.
+- `InputTimestampReceipt`: The time text a source wrote, and how the library read it.
+- `AuthoredRecordMetadata`: Who wrote an authored record, when, from what evidence, and its status.
+- `AuthoredRecordAuthor`: The author of an authored record: the athlete, an agent, a tool, or a coach.
+- `PointMeasurementCalculation`: How the library calculated a point measurement from other data, such as RMSSD from the time between heartbeats.
+- `ProviderReportingPeriod`: A period a provider gave a value, such as a WHOOP cycle or an Oura day.
+- `SourceReportedSummary`: A summary value a source reported, such as a total distance.
+- `WorkoutSessionSegment`: One part of a workout, such as a lap, with its own totals.
+- `HeartRateSample`: One heart rate reading during a workout.
+- `RoutePoint`: One point on a workout's route: a position and the time it was reached.
+- `StrengthSet`: One set of a strength exercise: how many repetitions, with what load.
+- `TrainingEnvironment`: The surroundings: altitude, temperature, humidity, and whether it was indoors.
+- `MachineDefault`: The machine the athlete uses for a sport unless they say otherwise.
+- `MachineDetails`: Who made a machine and which model it is.
+- `OriginalFile`: The fingerprint of the smallest file that holds a workout. The file itself is not kept.
+- `RecordingBlockRef`: One block of a recording revision: its window, its revision, how many readings it holds, and their fingerprint.
+- `RecordingPause`: A time the device's timer was stopped. A pause is not a gap and not a zero.
+- `Score`: A benchmark score: time, repetitions, load, mean power, distance, or energy. Zero is refused.
+- `ScoreRange`: A range of scores. A score equal to either end is inside the range.
+- `BenchmarkResultSegment`: One part of a benchmark result, such as one round, with its own score.
+- `EventSegment`: One piece of an event. Its label matches the result's segment label.
+- `KeyEffort`: A part of an event that matters, and how far into the event it comes.
+- `After`: What was already done, counted from the start of a session or event, such as the distance before a block starts.
+- `PlannedSessionBlock`: A block of a planned session. It may hold a group of child blocks.
+- `PlannedChildBlock`: A block inside a group.
+- `PlannedLeafBlock`: A block inside a group inside a group: the deepest level.
+- `PlannedTarget`: A range a block asks for: fixed numbers, or a percent of an intensity reference.
+- `PredictionErrorCause`: One recorded reason that may explain why a prediction missed.
+- `ReportedNutritionItem`: One food or drink, with any amount and nutrients given for it.
+- `ReportedNutrient`: One nutrient amount in a food or drink, such as its protein.
+- `AthletePreferences`: The athlete's own statements about how they train and want to be asked.
+
+## Package files
+
+- `ExportManifest`: The list of every file in an exported package, with each file's fingerprint.
+- `ManifestFile`: One package file the manifest lists.
+- `ManifestRecordCount`: How many items of one record type the package holds.
+- `MeasurementSeriesFileReference`: The package's entry for one series file, which holds the samples of one source and quantity.
+
+## Calculation inputs and receipts
+
+- `RangeRequest`: A range calculation request: the operation, the quantity, the record kind, the sources, the window, the time zone, and the grouping. It takes the options of `ath calculate`.
+- `CalculationOperation`: One of the eight range calculations: summary, baseline, trend, coverage, compare sources, correlation, workout drift, or provider period summary.
+- `CalculationRecordKind`: Which kind of record a range calculation reads.
+- `CalculationGroup`: The calendar grouping for summary and baseline: `.ungrouped` in Swift and `UNGROUPED` in Kotlin, day, week, or month.
+- `CalculationReceipt`: The `ath calculate --json` receipt: what was read, the window, and the result.
+- `ReceiptInput`: The records a calculation used.
+- `ReceiptRange`: The window a receipt reports.
+- `CalculationResult`: The part of a receipt that depends on the operation.
+- `ApplyResult`: The `ath apply --json` object: the method, every field it read, and the result.
+- `OneRecordResult`: The value a one-record calculation produced.
+- `ThresholdResult`: A threshold method's own result, with one case for each kind of method.
+- `ThresholdOutcome`: What a threshold method found.
+- `CalculationParameter`: One setting a calculation method used.
+- `CalculationValue`: One value a calculation produced.
+- `FieldRead`: One field a calculation looked for.
+- `Comparison`: The earlier values a change compares against.
+- `ReferenceUsed`: An intensity reference a calculation used.
+- `ReferenceToSave`: An intensity reference a person may save from a threshold result.
+- `RestingUsed`: The resting heart rate a load used: the latest measured value on or before the workout's day.
+- `TimedReading`: One reading in a result: milliseconds from the recording's start, and the value.
+
+## Range calculation results
+
+- `NumericSummary`: Count, minimum, maximum, mean, sum, and population standard deviation.
+- `SourceSummary`: One source's result for `summary` or `baseline`, whole or grouped by period.
+- `GroupSummary`: The summary of one calendar period, for `summary` or `baseline` with a grouping.
+- `DailySummary`: A baseline of calendar-day means, so a source that reads many times a day does not outweigh one that reads once.
+- `SourceTrend`: One source's result for `trend`.
+- `SourceCoverage`: One source's result for `coverage`.
+- `CompareSourcesResult`: The result of `compare-sources`.
+- `NamedSummary`: One source's summary, for `compare-sources`.
+- `PairedComparison`: The difference between two sources on the calendar days both have values.
+- `CorrelationResult`: The result of `correlation`.
+- `WorkoutDriftResult`: The result of `workout-drift`.
+- `SourceDrift`: One source's result for `workout-drift`.
+- `SourcePeriods`: One source's result for `provider-period-summary`.
+- `PeriodSummary`: The summary of one provider reporting period.
+
+## One-record calculation results
+
+Each type is the result of one calculation method. The [calculation skill pages](/reference/skills/index) explain each method.
+
+- `WindowChangeResult`: One day's reading, or one main sleep, against the athlete's own earlier values from the same source.
+- `ZonesResult`: Seconds in each heart rate zone, split at fractions of a maximum heart rate field on the workout.
+- `ReferenceZonesResult`: Seconds in each heart rate zone, split at fractions of the maximum heart rate in effect on the workout's day.
+- `PowerZonesResult`: Seconds in each zone of the threshold power in effect on the workout's day.
+- `TrimpResult`: Banister's training impulse (TRIMP), a heart-rate training load, from the fields on the workout.
+- `ReferenceTrimpResult`: TRIMP from the maximum heart rate in effect and the latest measured resting heart rate.
+- `EffortLoadResult`: A session effort rating times the minutes it covers.
+- `VolumeResult`: Repetitions times load over every set, in kilograms.
+- `MovementVolume`: Volume load for one movement in a volume result.
+- `RecoveryResult`: How far heart rate fell in a set time after the end of an effort.
+- `RestingResult`: The lowest mean heart rate over a window of set length, 5 minutes by default.
+- `EfficiencyResult`: The share of time in bed spent asleep.
+- `ClockTimesResult`: When a sleep started, reached its midpoint, and ended, in UTC and in local time.
+- `StageSplitResult`: Minutes in each sleep stage, with awake time kept apart.
+- `RegularityResult`: How alike the athlete's sleep and wake times are on consecutive days.
+- `BestEffortsResult`: The highest mean power and speed a workout's recordings held over each duration.
+- `BestEffort`: One best effort: the duration in seconds and the best mean power or speed over it.
+- `BalanceResult`: How much work capacity above threshold power was left, second by second.
+- `HyroxSplitsResult`: One HYROX result divided into runs, stations, Roxzone, and penalties, with no time counted twice.
+- `Split`: One run in a HYROX result.
+- `StationSplit`: One station in a HYROX result.
+- `RunSummary`: How the runs of a HYROX result were paced.
+- `SharePercent`: Each part of a HYROX result as a percentage of the finish time.
+- `ExcludedRun`: A run left out because it matched the step rate.
+- `PlanAgainstResult`: Each planned step of a planned session against the lap in the same place in the workout.
+- `BlockCompared`: One planned step compared with the lap in the same place.
+- `TargetCompared`: One target compared with the lap.
+- `CriticalPowerResult`: A two-parameter critical power fit: the power an athlete can hold for a long time, and the work above it.
+- `CriticalPowerThreeParameterResult`: A three-parameter critical power fit.
+- `CriticalSpeedResult`: A two-parameter critical speed fit.
+- `CriticalSpeedThreeParameterResult`: A three-parameter critical speed fit.
+- `CriticalSwimSpeedResult`: Critical swim speed from a 400 m and a 200 m swim.
+- `FractionOf20MinuteResult`: A threshold power as a fraction of the best 20-minute power.
+- `FractionOf8MinuteResult`: A threshold power as a fraction of the best 8-minute power.
+- `ThreeMinuteCyclingResult`: The result of a three-minute all-out cycling test.
+- `ThreeMinuteRowingResult`: The result of a three-minute all-out rowing test.
+- `ThreeMinuteRunningResult`: The result of a three-minute all-out running test.
+- `ThirtyMinuteTimeTrialResult`: The result of a 30-minute running time trial.
+- `PeakPowerResult`: The best 1-second or best 5-second power.
+- `AgeFormulaResult`: A maximum heart rate estimated from age, as 208 minus 0.7 times age.
+- `HeldHeartRateResult`: The highest heart rate held for 5 seconds.
+- `HeldHeartRateFound`: Where the held heart rate was found.
+- `EffortLabels`: The labels every fitted threshold method reports.
+- `Effort`: The best mean over one duration.
+- `EffortFound`: One best effort a fitted method used.
+- `EffortOrigin`: Where one best effort came from: which recording, and when it started and ended.
+- `WindowEffort`: The best mean over each duration across recordings, with the recording and workout each came from.
+
+## Access types
+
+- `Category`: A data category: what a part of the record is about. A permission names one category.
+- `CategoryGroup`: The group a category is listed under.
+- `CategoryPermission`: One category in a permission: how much of it, what the recipient may do, and for which dates.
+- `AccessDescription`: Everything one recipient may see and do with one record.
+- `AccessOperation`: What a recipient may do with a category.
+- `DetailLevel`: How much of a category a permission shows. Each level includes the ones before it.
+- `SharingLevel`: How a category is offered to a coach by default.
+- `RecipientKind`: Who a permission is for: a person, an app, or a service.
+
+## Lists of allowed values
+
+Each of these is a fixed list. Swift lists the values with `allCases`, and Kotlin with `entries`.
+
+- `SourceType`: The kind of route a source's data came by, such as a wearable or an export file.
+- `PointMeasurementType`: The quantities a point measurement can hold, such as `hrv_rmssd`. Each has one standard unit.
+- `SeriesQuantity`: The quantities a time-series sample can hold. Each has one standard unit.
+- `RecordingQuantity`: What a device recording records, such as heart rate or power.
+- `ReadingKind`: What one reading means: a value at an instant, a total over an interval, a held value, or a running total.
+- `ReceivedAtBasis`: What time a measured record's `receivedAt` holds.
+- `InputTimestampBasis`: How the time text a source wrote was read as an instant.
+- `MissingReason`: Why a value the source could have given is absent.
+- `SourceTimeZoneMeaning`: What a time zone name written by a source means.
+- `UtcOffsetMeaning`: What a UTC offset written by a source means.
+- `ProviderReportingPeriodType`: A kind of period a provider gives values, such as `oura_sleep_day`. It is kept apart from calendar days.
+- `ActivityTypeBasis`: Where a workout's activity type came from.
+- `RouteSummariesBasis`: How a workout's route summaries were made.
+- `Sport`: What the body is doing, such as running, rowing, or strength.
+- `Machine`: The machine that produced the numbers, such as a treadmill or a rowing machine, or none.
+- `MachineBasis`: Where a workout's machine came from.
+- `LoadBasis`: What a strength set's weight measures.
+- `IntensityQuantity`: What an intensity reference holds, such as a threshold power. Each has one unit.
+- `IntensityBasis`: How an intensity reference was found.
+- `TargetQuantity`: What a planned target measures.
+- `BlockRole`: What a planned block is for in its session.
+- `EndsBy`: What ends a block, such as time or distance.
+- `GroupFormat`: How a group of blocks runs.
+- `CompletionStatus`: Whether a planned session is still planned, was done, or will not happen.
+- `BenchmarkType`: The kind of test a benchmark is, such as a named workout, a run, HYROX, or a lift.
+- `ScoreType`: What a benchmark's score measures, and so which field of a score it uses.
+- `Scaling`: Whether a benchmark was done as written or changed to suit the athlete.
+- `EventPriority`: How important an event is to the athlete: `A`, `B`, or `C`.
+- `EventCompletionStatus`: How an event went for the athlete.
+- `AthleteReportType`: What an athlete report is about.
+- `ReportedVia`: How the athlete gave a report or a nutrition entry.
+- `Onset`: How an injury or illness started.
+- `ProblemStatus`: Whether an injury or illness is new, ongoing, or resolved.
+- `Side`: Which side of the body an injury is on.
+- `TrainingImpact`: How much the athlete trained over the past 7 days with the problem an injury or illness report describes.
+- `AuthoredRecordStatus`: Where an authored record stands, from draft to cancelled.
+- `Confidence`: How sure the author of a prediction is.
+- `ErrorDirection`: Which way the actual result differed from the prediction.
+- `ErrorSeverity`: How large a prediction's miss was, by the absolute error percentage.
+- `OriginalFileFormat`: The format of a workout's original file.
+- `OriginalFileScope`: Whether the original file holds this workout or a whole account export.
+- `Sex`: The athlete's sex.
+- `DisplayUnits`: The units an app shows numbers in: metric or imperial. Stored values keep their standard units.
+- `FollowUpQuestions`: How many follow-up questions an agent asks the athlete.
+
+## Related pages
+
+- [Library calls reference](/developers/api/phone/library-calls)
+- [Host client reference](/developers/api/phone/host-client)
+- [Record types](/reference/format/record-types/index), for every field of every record
+- [Calculation skills](/reference/skills/index)

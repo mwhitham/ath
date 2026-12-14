@@ -1,0 +1,783 @@
+---
+title: "Query measurements, series, and sessions"
+sidebarTitle: "Query"
+description: "Find measurements, sample series, and sleep and workout sessions by time range and source, or as they stood at a past time."
+keywords: ["queryMeasurements", "querySeries", "querySessions", "as of", "time range"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These functions find records by time, quantity, and source. They only read. `readSeriesView` can show many samples as one summary per calendar day, or return the samples themselves.
+
+```ts
+import { queryMeasurements, querySeries, querySessions } from "athleticstandard/database";
+```
+
+## queryMeasurements()
+
+```ts
+function queryMeasurements(database, query?): Promise<CurrentRecordT[]>;
+```
+
+Finds current point measurements, such as resting heart rate, in time order.
+
+Deleted records are always left out. Measurements from manual sources are
+left out unless `include_manual` is true. Results are sorted by
+`recorded_at`, then by record ID. This function only reads.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`query?`**
+
+[`MeasurementQuery`](/developers/api/javascript/database/query#measurementquery) = `{}`
+
+### Returns
+
+`Promise`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[]\>
+
+## querySeries()
+
+```ts
+function querySeries(database, query): Promise<CurrentRecordT[]>;
+```
+
+Finds current measurement samples of one quantity, such as heart rate, in
+time order.
+
+Deleted records are always left out. Samples from manual sources are left
+out unless `include_manual` is true. Set `order` to `descending` for the
+newest first. This function only reads.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`query`**
+
+[`SeriesQuery`](/developers/api/javascript/database/query#seriesquery)
+
+### Returns
+
+`Promise`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[]\>
+
+## querySessions()
+
+```ts
+function querySessions(database, query?): Promise<CurrentRecordT[]>;
+```
+
+Finds current sleep and workout sessions, sorted by start time.
+
+Set `session_type` to read one kind only. Deleted records are always left
+out. Sessions from manual sources are left out unless `include_manual` is
+true. This function only reads.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`query?`**
+
+[`SessionQuery`](/developers/api/javascript/database/query#sessionquery) = `{}`
+
+### Returns
+
+`Promise`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[]\>
+
+## queryRecordsAsOf()
+
+```ts
+function queryRecordsAsOf(database, query): Promise<CurrentRecordT[]>;
+```
+
+Returns each record as the database knew it at a past time.
+
+For each record, it returns the newest revision whose `became_known_at` is
+not after `as_of`. So a correction the database learned later does not
+appear. A record deleted by `as_of` is left out.
+
+Results are sorted by `created_at`. Each result's `current_revision` is the
+revision shown, which can be older than the record's latest. This function
+only reads.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`query`**
+
+[`AsOfQuery`](/developers/api/javascript/database/query#asofquery)
+
+### Returns
+
+`Promise`\<[`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[]\>
+
+## readSeriesView()
+
+```ts
+function readSeriesView(
+   database, 
+   quantity, 
+   options?
+): Promise<SeriesView>;
+```
+
+Reads a measurement-sample series as one summary row per calendar day and
+source.
+
+Each day row gives the sample count, minimum, maximum, and mean. Sources are
+never combined, so two devices on one day give two rows. Samples from manual
+sources are left out. Set `raw: true` to get the samples instead of day rows.
+
+It matches `ath series`, and it only reads.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`quantity`**
+
+[`SeriesQuantity`](/developers/api/javascript/schema/profile-sources-measurements#seriesquantity)
+
+**`options?`**
+
+[`SeriesViewOptions`](/developers/api/javascript/database/query#seriesviewoptions) = `{}`
+
+### Returns
+
+`Promise`\<[`SeriesView`](/developers/api/javascript/database/query#seriesview)\>
+
+### Throws
+
+When a time zone is needed and neither `options.time_zone` nor the
+athlete profile gives one.
+
+## renderSeriesView()
+
+```ts
+function renderSeriesView(view): string;
+```
+
+Formats a series view as the plain text `ath series` prints.
+
+This function needs no database.
+
+### Parameters
+
+**`view`**
+
+[`SeriesView`](/developers/api/javascript/database/query#seriesview)
+
+### Returns
+
+`string`
+
+## resolveCalendarRange()
+
+```ts
+function resolveCalendarRange(database, options): Promise<InstantRange>;
+```
+
+Turns `from` and `to` into exact UTC instants, using the given time zone or
+the athlete profile's.
+
+A calendar day, `YYYY-MM-DD`, in `from` starts at its first millisecond. A
+calendar day in `to` ends at its last millisecond. An exact UTC instant stays
+as it is. A time zone is needed for a calendar day, and whenever `raw` is not
+true. This function only reads.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`options`**
+
+[`SeriesViewOptions`](/developers/api/javascript/database/query#seriesviewoptions)
+
+### Returns
+
+`Promise`\<`InstantRange`\>
+
+### Throws
+
+When `from` is after `to`, or a time zone is needed and none is
+known.
+
+## resolveAsOfTime()
+
+```ts
+function resolveAsOfTime(
+   database, 
+   value, 
+   explicitTimeZone?
+): Promise<{
+  as_of: string;
+  time_zone?: string;
+}>;
+```
+
+Turns an as-of value into an exact UTC instant.
+
+No value means now. An exact UTC instant stays as it is. A calendar day,
+`YYYY-MM-DD`, becomes the last millisecond of that day, in
+`explicitTimeZone` or the athlete profile's time zone. This function only
+reads.
+
+### Parameters
+
+**`database`**
+
+[`AthleticDatabase`](/developers/api/javascript/database/open-and-close#athleticdatabase)
+
+**`value`**
+
+`string` \| `undefined`
+
+**`explicitTimeZone?`**
+
+`string`
+
+### Returns
+
+`Promise`\<\{
+  `as_of`: `string`;
+  `time_zone?`: `string`;
+\}\>
+
+The instant, and the time zone used when `value` is a calendar day.
+
+### Throws
+
+When `value` is a calendar day and no time zone is known.
+
+## calendarDateInZone()
+
+```ts
+function calendarDateInZone(timestamp, timeZone): string;
+```
+
+Returns the calendar date, `YYYY-MM-DD`, of a timestamp in a time zone.
+
+This function needs no database.
+
+### Parameters
+
+**`timestamp`**
+
+`string`
+
+**`timeZone`**
+
+`string`
+
+An IANA time zone name, the standard form such as
+`Europe/London`, or a fixed UTC offset such as `+05:30`.
+
+### Returns
+
+`string`
+
+### Throws
+
+When the timestamp or the time zone is not valid.
+
+## TimeRange
+
+A time window. Both ends are exact UTC instants, such as
+`2026-01-02T03:04:05.678Z`, and both ends are included.
+
+### Extended by
+
+- [`MeasurementQuery`](/developers/api/javascript/database/query#measurementquery)
+- [`SeriesQuery`](/developers/api/javascript/database/query#seriesquery)
+- [`SessionQuery`](/developers/api/javascript/database/query#sessionquery)
+
+### Properties
+
+**`from?`**
+
+```ts
+from?: string;
+```
+
+The first instant. Absent for no lower bound.
+
+**`to?`**
+
+```ts
+to?: string;
+```
+
+The last instant. Absent for no upper bound.
+
+## MeasurementQuery
+
+The options for [queryMeasurements](/developers/api/javascript/database/query#querymeasurements).
+
+`from` and `to` filter on each measurement's `recorded_at` time.
+
+### Extends
+
+- [`TimeRange`](/developers/api/javascript/database/query#timerange)
+
+### Properties
+
+**`quantity?`**
+
+```ts
+quantity?: PointMeasurementType;
+```
+
+Read only this point-measurement quantity, such as `hrv_rmssd`.
+
+**`source_id?`**
+
+```ts
+source_id?: string;
+```
+
+Read only this source, by its record ID.
+
+**`include_manual?`**
+
+```ts
+include_manual?: boolean;
+```
+
+Include measurements from manual sources. False by default, so a value
+typed by hand never joins device data.
+
+**`limit?`**
+
+```ts
+limit?: number;
+```
+
+The most records to return: 10,000 by default, and 100,000 at most.
+
+**`from?`**
+
+```ts
+from?: string;
+```
+
+The first instant. Absent for no lower bound.
+
+##### Inherited from
+
+[`TimeRange`](/developers/api/javascript/database/query#timerange).[`from`](/developers/api/javascript/database/query#timerange)
+
+**`to?`**
+
+```ts
+to?: string;
+```
+
+The last instant. Absent for no upper bound.
+
+##### Inherited from
+
+[`TimeRange`](/developers/api/javascript/database/query#timerange).[`to`](/developers/api/javascript/database/query#timerange)
+
+## SeriesQuery
+
+The options for [querySeries](/developers/api/javascript/database/query#queryseries).
+
+`from` and `to` filter on each sample's `recorded_at` time.
+
+### Extends
+
+- [`TimeRange`](/developers/api/javascript/database/query#timerange)
+
+### Properties
+
+**`quantity`**
+
+```ts
+quantity: SeriesQuantity;
+```
+
+The sample quantity to read, such as `heart_rate`.
+
+**`source_id?`**
+
+```ts
+source_id?: string;
+```
+
+Read only this source, by its record ID.
+
+**`include_manual?`**
+
+```ts
+include_manual?: boolean;
+```
+
+Include samples from manual sources. False by default.
+
+**`limit?`**
+
+```ts
+limit?: number;
+```
+
+The most samples to return: 10,000 by default, and 100,000 at most.
+
+**`order?`**
+
+```ts
+order?: "ascending" | "descending";
+```
+
+`ascending`, the oldest first, by default. `descending` returns the newest first.
+
+**`from?`**
+
+```ts
+from?: string;
+```
+
+The first instant. Absent for no lower bound.
+
+##### Inherited from
+
+[`TimeRange`](/developers/api/javascript/database/query#timerange).[`from`](/developers/api/javascript/database/query#timerange)
+
+**`to?`**
+
+```ts
+to?: string;
+```
+
+The last instant. Absent for no upper bound.
+
+##### Inherited from
+
+[`TimeRange`](/developers/api/javascript/database/query#timerange).[`to`](/developers/api/javascript/database/query#timerange)
+
+## SessionQuery
+
+The options for [querySessions](/developers/api/javascript/database/query#querysessions).
+
+`from` and `to` filter on each session's `start_at` time.
+
+### Extends
+
+- [`TimeRange`](/developers/api/javascript/database/query#timerange)
+
+### Properties
+
+**`session_type?`**
+
+```ts
+session_type?: "sleep_session" | "workout_session";
+```
+
+Read only `sleep_session` or only `workout_session` records. Both by default.
+
+**`source_id?`**
+
+```ts
+source_id?: string;
+```
+
+Read only this source, by its record ID.
+
+**`include_manual?`**
+
+```ts
+include_manual?: boolean;
+```
+
+Include sessions from manual sources. False by default.
+
+**`limit?`**
+
+```ts
+limit?: number;
+```
+
+The most sessions to return in total: 10,000 by default, and 100,000 at most.
+
+**`from?`**
+
+```ts
+from?: string;
+```
+
+The first instant. Absent for no lower bound.
+
+##### Inherited from
+
+[`TimeRange`](/developers/api/javascript/database/query#timerange).[`from`](/developers/api/javascript/database/query#timerange)
+
+**`to?`**
+
+```ts
+to?: string;
+```
+
+The last instant. Absent for no upper bound.
+
+##### Inherited from
+
+[`TimeRange`](/developers/api/javascript/database/query#timerange).[`to`](/developers/api/javascript/database/query#timerange)
+
+## AsOfQuery
+
+The options for [queryRecordsAsOf](/developers/api/javascript/database/query#queryrecordsasof).
+
+### Properties
+
+**`as_of`**
+
+```ts
+as_of: string;
+```
+
+The cut-off, an exact UTC instant such as `2026-01-02T03:04:05.678Z`.
+Each record appears as the database knew it at this time.
+
+**`record_type?`**
+
+```ts
+record_type?: RecordTypeT;
+```
+
+Read only records of this type. Do not combine it with `record_types`.
+
+**`record_types?`**
+
+```ts
+record_types?: readonly RecordTypeT[];
+```
+
+Read only records of these types. The list must not be empty. Do not
+combine it with `record_type`.
+
+**`limit?`**
+
+```ts
+limit?: number;
+```
+
+The most records to return: 10,000 by default, and 100,000 at most.
+
+## SeriesViewOptions
+
+The options for [readSeriesView](/developers/api/javascript/database/query#readseriesview) and [resolveCalendarRange](/developers/api/javascript/database/query#resolvecalendarrange).
+
+### Properties
+
+**`from?`**
+
+```ts
+from?: string;
+```
+
+The first calendar day, `YYYY-MM-DD`, or the first UTC instant. Absent for no lower bound.
+
+**`to?`**
+
+```ts
+to?: string;
+```
+
+The last calendar day, or the last UTC instant. A day counts to its end.
+Absent for no upper bound.
+
+**`source_id?`**
+
+```ts
+source_id?: string;
+```
+
+Read only this source, by its record ID.
+
+**`time_zone?`**
+
+```ts
+time_zone?: string;
+```
+
+The time zone for calendar days: an IANA name such as `America/Chicago`,
+or a fixed UTC offset such as `+05:30`. Defaults to the athlete profile's
+time zone.
+
+**`raw?`**
+
+```ts
+raw?: boolean;
+```
+
+Return the samples instead of day rows.
+
+**`limit?`**
+
+```ts
+limit?: number;
+```
+
+The most samples to read: 10,000 by default.
+
+## SeriesView
+
+A sample series read by [readSeriesView](/developers/api/javascript/database/query#readseriesview).
+
+### Properties
+
+**`quantity`**
+
+```ts
+quantity: SeriesQuantity;
+```
+
+The sample quantity.
+
+**`unit`**
+
+```ts
+unit: string;
+```
+
+The standard unit of the samples.
+
+**`time_zone?`**
+
+```ts
+time_zone?: string;
+```
+
+The time zone used for calendar days.
+
+**`from?`**
+
+```ts
+from?: string;
+```
+
+The start of the window, as a UTC instant. Absent when the window has no start.
+
+**`to?`**
+
+```ts
+to?: string;
+```
+
+The end of the window, as a UTC instant. Absent when the window has no end.
+
+**`source_id?`**
+
+```ts
+source_id?: string;
+```
+
+The source read, when the options named one.
+
+**`truncated`**
+
+```ts
+truncated: boolean;
+```
+
+True when the read stopped at the limit, so later samples are missing.
+
+**`samples?`**
+
+```ts
+samples?: CurrentRecordT[];
+```
+
+The samples, when `raw` was true.
+
+**`days?`**
+
+```ts
+days?: SeriesDay[];
+```
+
+One row per calendar day and source, when `raw` was not true.
+
+## SeriesDay
+
+One calendar day of one source, in a series view.
+
+### Properties
+
+**`date`**
+
+```ts
+date: string;
+```
+
+The calendar day, `YYYY-MM-DD`, in the view's time zone.
+
+**`source_id`**
+
+```ts
+source_id: string;
+```
+
+The record ID of the source.
+
+**`sample_count`**
+
+```ts
+sample_count: number;
+```
+
+The number of samples on this day.
+
+**`minimum`**
+
+```ts
+minimum: number;
+```
+
+The lowest sample value.
+
+**`maximum`**
+
+```ts
+maximum: number;
+```
+
+The highest sample value.
+
+**`mean`**
+
+```ts
+mean: number;
+```
+
+The mean sample value, rounded to one decimal place.
+
+**`first_at`**
+
+```ts
+first_at: string;
+```
+
+The time of the day's first sample.
+
+**`last_at`**
+
+```ts
+last_at: string;
+```
+
+The time of the day's last sample.

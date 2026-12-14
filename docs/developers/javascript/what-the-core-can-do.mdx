@@ -1,0 +1,243 @@
+---
+title: "What the core can do"
+description: "The requests the Athletic Standard WebAssembly core answers in a browser or edge function, with real answers, and the work that still needs the ath program."
+keywords: ["athleticstandard/core", "WebAssembly core", "model.validate", "save.statements", "thresholds", "critical power", "browser validation"]
+---
+
+The WebAssembly core is the part of Athletic Standard built to run in browsers and edge functions. WebAssembly is a compiled program format that browsers can load. An edge function is a small program that a hosting platform runs close to its users.
+
+The core answers four kinds of request. It reports its version, and checks JSON data against the format. It also lists the database statements that store a record, and does threshold arithmetic such as critical power.
+
+It holds the same Rust code as the `ath` program for that work, so it gives the same answers. It has no file, database, or network access, so it cannot open a record, import a provider export, or run calculations over a record.
+
+[Load the WebAssembly core](/developers/javascript/load-the-webassembly-core) shows how to load it. Every example on this page runs in Node.js with `loadCore()`, and the answers are the same in a browser.
+
+## The four requests
+
+Each request is an object with `op` and that request's inputs. Each answer is `{ ok: true, result }` or `{ ok: false, error }`. A call never throws for a bad request.
+
+- `version` takes no inputs. Its `result` holds the record format version, the database schema step, and the software version.
+- `model.validate` takes `schema`, the name of a shape, and `json_text`, the JSON as text. Its `result` holds `valid`, the list of `issues`, and `output_text`, the JSON as a record would store it.
+- `save.statements` takes `record_id`, `record_type`, `record_json`, and an optional `sql_schema_version`. Its `result` holds the SQL statements that store the record's row in its table, each with its `values`.
+- `thresholds.<operation>` takes the numbers that operation needs. Its `result` holds the operation's result, such as critical power in watts.
+
+## Check data against the format
+
+`model.validate` checks JSON text against a published shape, by name. It runs the same checks as the `ath` program, so its answer decides whether data is valid. Save this as `core-validate.mjs`:
+
+```javascript core-validate.mjs
+import { loadCore } from "athleticstandard/core";
+
+const core = await loadCore();
+
+// Check one value against a published shape, by the shape's name.
+const good = core.call({ op: "model.validate", schema: "Sport", json_text: '"rowing"' });
+const bad = core.call({ op: "model.validate", schema: "CalendarDate", json_text: '"2026-02-30"' });
+console.log(JSON.stringify(good, null, 2));
+console.log(JSON.stringify(bad, null, 2));
+```
+
+Run `node core-validate.mjs`:
+
+```text
+{
+  "ok": true,
+  "result": {
+    "valid": true,
+    "issues": [],
+    "output_text": "\"rowing\""
+  }
+}
+{
+  "ok": true,
+  "result": {
+    "valid": false,
+    "issues": [
+      {
+        "path": [],
+        "code": "invalid_format",
+        "message": "Invalid ISO date"
+      }
+    ],
+    "output_text": null
+  }
+}
+```
+
+A refused check still has `ok: true`, because the core answered. Look at `result.valid` for the verdict.
+
+The shape names match the schemas in `athleticstandard/schema`. Every record type has three: `<Type>Data` for its `data`, `<Type>Record` for a current record, and `<Type>Revision` for a saved revision. For example, `PointMeasurementData`, `PointMeasurementRecord`, and `PointMeasurementRevision`.
+
+`CurrentRecord` and `AthleticStandardPackage` check any record and a whole `athlete.ath.json`. An unknown name answers `{ ok: false, error: 'no published shape named Nope' }`.
+
+## Work out thresholds
+
+The threshold requests do the arithmetic for training thresholds on numbers you pass in. [Critical power](/reference/help/glossary) is the highest power a rider can hold for a long time, in watts. Save this as `core-thresholds.mjs`:
+
+```javascript core-thresholds.mjs
+import { loadCore } from "athleticstandard/core";
+
+const core = await loadCore();
+
+// Critical power from four best efforts: each effort's length in seconds and mean power in watts.
+const criticalPower = core.call({
+  op: "thresholds.critical_power_linear_work_time",
+  efforts: [
+    { duration_s: 180, mean: 360 },
+    { duration_s: 420, mean: 298 },
+    { duration_s: 720, mean: 278 },
+    { duration_s: 1200, mean: 266 },
+  ],
+});
+console.log(JSON.stringify(criticalPower, null, 2));
+
+// The maximum heart rate estimate from age, without a birth year.
+const refused = core.call({ op: "thresholds.age_formula_208_minus_0_7_age", estimate_year: 2026 });
+console.log(JSON.stringify(refused, null, 2));
+```
+
+Run `node core-thresholds.mjs`:
+
+```text
+{
+  "ok": true,
+  "result": {
+    "operation": "critical_power_linear_work_time",
+    "threshold_power": 249.3354,
+    "work_capacity_above_threshold": 20.2487,
+    "threshold_power_standard_error": 0.557,
+    "threshold_power_standard_error_pct": 0.2234,
+    "work_capacity_above_threshold_standard_error": 0.41,
+    "work_capacity_above_threshold_standard_error_pct": 2.0247,
+    "fit_acceptable": true,
+    "efforts": [
+      {
+        "duration_s": 180,
+        "mean": 360
+      },
+      {
+        "duration_s": 420,
+        "mean": 298
+      },
+      {
+        "duration_s": 720,
+        "mean": 278
+      },
+      {
+        "duration_s": 1200,
+        "mean": 266
+      }
+    ]
+  }
+}
+{
+  "ok": false,
+  "error": {
+    "operation": "age_formula_208_minus_0_7_age",
+    "reason": "missing",
+    "missing": [
+      "birth_year"
+    ],
+    "message": "needs birth_year in the athlete profile"
+  }
+}
+```
+
+The first answer gives critical power, 249.3354 W. It also gives the work the rider can do above critical power before stopping, 20.2487 kJ. `fit_acceptable` is `true` because both standard errors are small: at most 5% of critical power and 10% of that work.
+
+The second answer is a refusal. Most refusals have a text `error`, but this one explains itself with an object.
+
+The core answers these operations. Each skill page explains the method, its inputs, and its limits.
+
+- `critical_power_linear_work_time`, `critical_power_linear_inverse_time`, `critical_power_hyperbolic`, and `critical_power_three_parameter`. Inputs: `efforts`, each with `duration_s` and `mean` power in watts. Explained on [Critical power](/reference/skills/critical-power).
+- `critical_speed_linear_distance_time`, `critical_speed_linear_inverse_time`, `critical_speed_hyperbolic`, and `critical_speed_three_parameter`. Inputs: `efforts`, each with `duration_s` and `mean` speed in metres per second. Explained on [Critical speed](/reference/skills/critical-speed).
+- `fraction_of_best_20_minute_power` and `fraction_of_best_8_minute_power`. Inputs: `best_mean` in watts, and `fraction`. Explained on [Critical power](/reference/skills/critical-power).
+- `three_minute_all_out_cycling_test`. Inputs: `power` as `[offset_ms, watts]` pairs, `interval_ms`, and `resistance_mode`. Explained on [Critical power](/reference/skills/critical-power).
+- `three_minute_all_out_rowing_test`. Inputs: `power` pairs and `interval_ms`. Explained on [Critical power](/reference/skills/critical-power).
+- `three_minute_all_out_running_test`. Inputs: `distance` pairs and `interval_ms`. Explained on [Critical speed](/reference/skills/critical-speed).
+- `thirty_minute_running_time_trial`. Inputs: `distance` and `heart_rate` pairs, with `distance_interval_ms` and `heart_rate_interval_ms`. Explained on [Critical speed](/reference/skills/critical-speed).
+- `critical_swim_speed_400_and_200_m`. Inputs: `swim_400` and `swim_200`, each with `distance_m`, `elapsed_s`, and `start_ms`. Explained on [Critical speed](/reference/skills/critical-speed).
+- `best_1_second_power` and `best_5_second_power`. Inputs: `recordings`, each with its `readings` as pairs, and `interval_ms`. Explained on [Critical power](/reference/skills/critical-power).
+- `age_formula_208_minus_0_7_age`. Inputs: `estimate_year` and `birth_year`. Explained on [Maximum heart rate](/reference/skills/maximum-heart-rate).
+
+Put `thresholds.` before the name in `op`. The other maximum heart rate method, the highest heart rate held for 5 seconds, is not in the core. Run the maximum heart rate skill with [`ath apply`](/cli/apply) for it.
+
+## Get the statements that store a record
+
+`save.statements` returns the SQL statements that write a record's row in its table and replace its child rows, exactly as the `ath` program runs them. It checks the data first and refuses data that is not valid. Save this as `core-save.mjs`:
+
+```javascript core-save.mjs
+import { loadCore } from "athleticstandard/core";
+
+const core = await loadCore();
+
+const data = {
+  source_id: "01890f3e-e7d3-7cc0-88c8-000000000003",
+  received_at: "2026-12-08T06:31:00.000Z",
+  received_at_basis: "local_write_time",
+  quantity: "resting_heart_rate",
+  recorded_at: "2026-12-08T06:30:00.000Z",
+  input_timestamp: {
+    timestamp_missing_reason: "not_provided_by_source",
+    utc_offset_missing_reason: "not_provided_by_source",
+  },
+  value: {
+    standard_value: 52,
+    standard_unit: "bpm",
+    input_value_missing_reason: "not_provided_by_source",
+    input_unit_missing_reason: "not_provided_by_source",
+  },
+};
+
+const answer = core.call({
+  op: "save.statements",
+  record_id: "01a27140-0000-7000-8000-000000000001",
+  record_type: "point_measurement",
+  record_json: JSON.stringify(data),
+});
+console.log("statements:", answer.result.length);
+console.log(answer.result[0].sql);
+console.log(answer.result[0].values.slice(0, 7));
+```
+
+Run `node core-save.mjs`. The script prints the first statement and the first 7 of its values:
+
+```text
+statements: 6
+INSERT INTO point_measurements (record_id, record_type, source_id, quantity, recorded_at, standard_value, standard_unit, provider_record_id, received_at, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(record_id) DO UPDATE SET record_type = excluded.record_type, source_id = excluded.source_id, quantity = excluded.quantity, recorded_at = excluded.recorded_at, standard_value = excluded.standard_value, standard_unit = excluded.standard_unit, provider_record_id = excluded.provider_record_id, received_at = excluded.received_at, data_json = excluded.data_json
+[
+  '01a27140-0000-7000-8000-000000000001',
+  'point_measurement',
+  '01890f3e-e7d3-7cc0-88c8-000000000003',
+  'resting_heart_rate',
+  '2026-12-08T06:30:00.000Z',
+  52,
+  'bpm'
+]
+```
+
+These statements cover only the record's typed row and its child rows. They do not add the revision to the record's history or raise the database revision, so they are not a whole save on their own. To save a record in an `athlete.ath.sqlite` file, use `athleticstandard/database` or a host.
+
+## What needs the `ath` program
+
+The core holds no code that touches files, databases, or the network. So these jobs need the `ath` program, through `athleticstandard/database` in Node.js, the [`ath` command](/cli), or a [host](/developers/host/what-ath-host-does):
+
+- Open, create, read, or write a record file.
+- Import an Apple Health, WHOOP, Oura, Garmin, or Strava export.
+- Run calculations over a record, such as a baseline or a trend, and run calculation skills.
+- Export a package, import one, or upgrade an older record.
+- Connect to a provider or a host.
+
+This split is on purpose, because browsers and edge platforms cannot start the `ath` program. Without the core, an app there would need a round trip to a server for every check. Or it would need its own copy of the rules, which would miss some rules and all the arithmetic.
+
+Leaving files, databases, and the network out keeps the core small enough for edge platforms, and lets any WebAssembly runtime load it. The project's tests send the same requests to the core and to the `ath` program and require the same answers.
+
+## Related pages
+
+- [Load the WebAssembly core](/developers/javascript/load-the-webassembly-core)
+- [Check data with schemas](/developers/javascript/check-data-with-schemas), for the Zod schemas
+- [WebAssembly core](/developers/api/javascript/core) in the API reference
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+</Note>

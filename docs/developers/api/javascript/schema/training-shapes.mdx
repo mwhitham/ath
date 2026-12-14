@@ -1,0 +1,119 @@
+---
+title: "Shared training shapes"
+sidebarTitle: "Training shapes"
+description: "The Zod schemas for the shapes many record types share: sport, machine, environment, intensity, sets, samples, and route points."
+keywords: ["Sport", "StrengthSet", "HeartRateSample", "RoutePoint", "intensity"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These shapes appear inside several record types, such as workouts, plans, and events. Each one is checked the same way wherever it appears.
+
+```ts
+import { Sport, Machine, MachineDetails } from "athleticstandard/schema";
+```
+
+## Sport
+
+```ts
+const Sport: ZodEnum;
+```
+
+What the body is doing, such as `running` or `rowing`. `functional_fitness` is mixed training
+such as high-intensity interval training, and a ski erg workout is `cross_country_skiing`.
+Workouts, planned sessions and blocks, intensity references, event segments, and athlete
+preferences use it.
+
+## Machine
+
+```ts
+const Machine: ZodEnum;
+```
+
+The machine that produced the numbers, such as `treadmill` or `rowing_machine`. `none` means no
+machine, and `unknown` means the source did not say, so it never matches a threshold
+automatically. Wherever a `sport` is present, `machine` is required.
+
+## MachineDetails
+
+```ts
+const MachineDetails: ZodObject;
+```
+
+Checks who made a machine and which model it is, in `manufacturer` and `model`. At least one of
+the two is required.
+
+## Environment
+
+```ts
+const Environment: ZodObject;
+```
+
+Checks the surroundings: altitude, temperature, humidity, and whether it was indoors. At least
+one field is required. It says nothing about the athlete.
+
+## After
+
+```ts
+const After: ZodObject;
+```
+
+Checks how much was already done since the start of a session or event: time, distance, work, or
+work above a threshold. At least one amount is required, and `work_above_threshold_kj` needs
+`threshold_reference`. Intensity references, planned blocks, and an event's key efforts use it.
+
+## IntensityQuantity
+
+```ts
+const IntensityQuantity: ZodEnum;
+```
+
+What an intensity reference holds, such as `threshold_power`, `maximum_heart_rate`, or
+`one_rep_max`. Each quantity has one unit, such as `W`, `bpm`, or `kg`. A percent target in
+[PlannedTarget](/developers/api/javascript/schema/plans-and-coaching#plannedtarget) names one in `relative_to`.
+
+## HeartRateSample
+
+```ts
+const HeartRateSample: ZodObject;
+```
+
+Checks one heart rate reading during a workout: `bpm`, timed by `offset_ms`, the milliseconds
+since the workout's `start_at`. [WorkoutSessionData](/developers/api/javascript/schema/sessions-and-results#workoutsessiondata) lists them in `heart_rate_samples`.
+
+## StrengthSet
+
+```ts
+const StrengthSet: ZodObject;
+```
+
+Checks one set of a strength exercise: the repetitions and the load, with the load's unit as
+written. With `load_basis` set to `per_implement`, `weight` is each implement's load and
+`implement_count` is required. [WorkoutSessionData](/developers/api/javascript/schema/sessions-and-results#workoutsessiondata) lists sets in `sets`.
+
+## RoutePoint
+
+```ts
+const RoutePoint: ZodObject;
+```
+
+Checks one point on a workout's route: a latitude, a longitude, and the UTC time the athlete was
+there. [WorkoutSessionData](/developers/api/javascript/schema/sessions-and-results#workoutsessiondata) lists them in `route`.
+
+## SleepStageMinutes
+
+```ts
+const SleepStageMinutes: ZodRecord;
+```
+
+Checks the minutes in each sleep stage, keyed by stage name, such as `light`, `deep`, or `rem`.
+Each value is zero or more.
+
+## Score
+
+```ts
+const Score: ZodObject;
+```
+
+Checks a benchmark score: a time, repetitions, a load, mean power, a distance, or energy. At
+least one field is required, and each value must be above zero.

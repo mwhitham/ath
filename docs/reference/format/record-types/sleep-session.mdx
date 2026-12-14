@@ -1,0 +1,77 @@
+---
+title: "sleep_session"
+description: "What a sleep_session record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["sleep_session", "sleep session record", "measured data", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One sleep, with its start, end, and the totals the source reported. It is [measured data](/reference/format/record-types#measured-data), so it must name its source in `source_id`.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="source_id" type="record ID" required>
+  The record ID of the source this sleep came from.
+</ResponseField>
+
+<ResponseField name="provider_record_id" type="text, not empty">
+  The source's own ID for this sleep. Absent when the source gave none.
+</ResponseField>
+
+<ResponseField name="provider_reporting_periods" type="list of ProviderReportingPeriod">
+  The periods the provider assigned this sleep to, such as a WHOOP cycle or an Oura sleep day. [`ProviderReportingPeriod`](/reference/format/record-types/shared-objects#providerreportingperiod) lists its fields.
+</ResponseField>
+
+<ResponseField name="received_at" type="UTC time" required>
+  When this sleep reached the software, a UTC instant such as `2026-01-02T03:04:05.678Z`. `received_at_basis` says which clock gave it.
+</ResponseField>
+
+<ResponseField name="received_at_basis" type="one of 5 names" required>
+  Which time `received_at` holds, such as the provider's own time or the import time. Values: `provider_supplied`, `connector_received_time`, `file_modified_time`, `import_time`, `local_write_time`.
+</ResponseField>
+
+<ResponseField name="supplied_fields" type="object of named values, each any JSON value">
+  Values the source sent that have no typed field, kept under the names they arrived with.
+</ResponseField>
+
+<ResponseField name="field_basis" type="FieldBasis">
+  The basis on which the software stored the values, such as calculated on import or entered by hand. The source did not send it. [`FieldBasis`](/reference/format/record-types/shared-objects#fieldbasis) lists its fields.
+</ResponseField>
+
+<ResponseField name="start_at" type="UTC time" required>
+  When the sleep began, a UTC instant such as `2026-01-02T03:04:05.678Z`.
+</ResponseField>
+
+<ResponseField name="end_at" type="UTC time" required>
+  When the sleep ended, a UTC instant. It cannot be before `start_at`.
+</ResponseField>
+
+<ResponseField name="input_start_timestamp" type="InputTimestampReceipt" required>
+  The start time text the source wrote, and how it was read. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="input_end_timestamp" type="InputTimestampReceipt" required>
+  The end time text the source wrote, and how it was read. [`InputTimestampReceipt`](/reference/format/record-types/shared-objects#inputtimestampreceipt) lists its fields.
+</ResponseField>
+
+<ResponseField name="source_reported_summaries" type="list of SourceReportedSummary" required>
+  Totals the source reported for this sleep. May be empty. [`SourceReportedSummary`](/reference/format/record-types/shared-objects#sourcereportedsummary) lists its fields.
+</ResponseField>
+
+<ResponseField name="asleep_seconds" type="number, 0 or more">
+  Time asleep, in seconds. Zero or more.
+</ResponseField>
+
+<ResponseField name="in_bed_seconds" type="number, 0 or more">
+  Time in bed, in seconds. Zero or more.
+</ResponseField>
+
+<ResponseField name="interruptions" type="whole number, 0 or more">
+  How many times sleep was interrupted, as the source counted them.
+</ResponseField>
+
+<ResponseField name="stage_minutes" type="object of named values, each number, 0 or more">
+  Minutes in each sleep stage, keyed by stage name, such as `awake`, `light`, `deep`, and `rem`. Each value is zero or more.
+</ResponseField>

@@ -1,0 +1,37 @@
+---
+title: "training_plan"
+description: "What a training_plan record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["training_plan", "training plan record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A training plan with a title, an objective, and dates. It is [authored work](/reference/format/record-types#authored-work): someone wrote it. A coach can write and change this record type.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="authorship" type="AuthoredRecordMetadata" required>
+  Who wrote this record, when, from which records, and its status. [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) lists its fields.
+</ResponseField>
+
+<ResponseField name="title" type="text, not empty" required>
+  The plan's title.
+</ResponseField>
+
+<ResponseField name="objective" type="text, not empty">
+  What the plan aims to achieve.
+</ResponseField>
+
+<ResponseField name="start_date" type="calendar date">
+  The first day of the plan, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="end_date" type="calendar date">
+  The last day of the plan, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="event_id" type="record ID">
+  The event the plan prepares for. New in 3.0.0.
+</ResponseField>
