@@ -1,0 +1,11 @@
+# The writing rules ban "cadence" for how often something happens, such as "a
+# weekly cadence". It is also a measure: steps, strokes, or pedal turns per
+# minute, which watches and bike computers record. Vale cannot tell the two
+# apart, so this rule warns and a reader decides.
+extends: existence
+message: "Use 'cadence' only for steps, strokes, or pedal turns per minute. For how often something happens, say how often."
+link: https://ath.fit/docs/project/contribute/writing-docs#words
+level: warning
+ignorecase: true
+tokens:
+  - cadences?

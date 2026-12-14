@@ -1,0 +1,204 @@
+---
+title: "Find a record"
+description: "Find a record's ID with ath records list, read it and its history with ath records show, and check a reference with ath lookup."
+keywords: ["ath records", "ath records list", "ath records show", "ath lookup", "record ID", "revision history", "find a workout", "reference"]
+---
+
+Every record in your record file has an ID that never changes. You need that ID to read one record in full, or to correct, hide, or erase it. This page shows how to find the ID, read the record and its history, and check a reference that someone else wrote.
+
+All three commands only read your record. They change nothing.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have a record in the folder you work in. See [Create your record](/guides/basics/create-your-record).
+- You have a terminal open in that folder. See [Use the terminal](/guides/basics/use-the-terminal).
+
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. Your IDs will be different.
+
+## Steps
+
+<Steps>
+  <Step title="List your records">
+    ```bash
+    ath records list
+    ```
+
+    ```text
+    record ID                             revision  type                         summary
+    01890f3e-e7d3-7cc0-88c8-000000000002         1  athlete_profile              Demo Athlete
+    01890f3e-e7d3-7cc0-88c8-000000000003         1  source                       WHOOP via whoop_csv
+    01890f3e-e7d3-7cc0-88c8-000000000004         1  source                       ath via manual_entry
+    01890f3e-e7d3-7cc0-88c8-000000000005         1  source_device
+    01890f3e-e7d3-7cc0-88c8-000000000006         1  benchmark_definition         fran
+    01890f3e-e7d3-7cc0-88c8-000000000007         2  point_measurement            hrv_rmssd 64ms
+    ```
+
+    This is a shortened copy. Each line gives the record ID, the current revision, the record type, and a short summary.
+
+    A [revision](/reference/help/glossary#r) is one version of the record. The number goes up each time the record changes.
+  </Step>
+  <Step title="Narrow the list to one type">
+    Add `--type` and a record type to see only those records. For example, your benchmark results:
+
+    ```bash
+    ath records list --type benchmark_result
+    ```
+
+    ```text
+    record ID                             revision  type                         summary
+    01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
+    ```
+
+    Common types are `workout_session`, `sleep_session`, `point_measurement`, and `benchmark_result`. [Record types](/reference/format/record-types) lists them all.
+  </Step>
+  <Step title="Read one record and its history">
+    Copy an ID from the list. Then run `ath records show` with the ID and `--history`:
+
+    ```bash
+    ath records show 01890f3e-e7d3-7cc0-88c8-000000000007 --history
+    ```
+
+    ```text
+    01890f3e-e7d3-7cc0-88c8-000000000007
+    type: point_measurement
+    created: 2026-08-09T12:00:00.000Z
+    current revision: 2
+    deleted: no
+
+    {
+      "source_id": "01890f3e-e7d3-7cc0-88c8-000000000003",
+      "provider_record_id": "whoop-recovery-2026-08-09",
+      "received_at": "2026-08-10T12:00:00.000Z",
+      "received_at_basis": "import_time",
+      "field_basis": {
+        "value": "provider_documented_rmssd"
+      },
+      "quantity": "hrv_rmssd",
+      "recorded_at": "2026-08-09T11:12:00.000Z",
+      "input_timestamp": {
+        "timestamp_text": "2026-08-09T06:12:00-05:00",
+        "utc_offset_text": "-05:00",
+        "utc_offset_meaning": "provider_cycle_offset",
+        "timestamp_basis": "source_offset_timestamp"
+      },
+      "value": {
+        "standard_value": 64,
+        "standard_unit": "ms",
+        "input_value": 64,
+        "input_unit": "ms"
+      }
+    }
+
+    history:
+      revision 1 — 2026-08-09T12:00:00.000Z (provider_import)
+      revision 2 — 2026-08-10T12:00:00.000Z (provider_import)
+    ```
+
+    This record is one heart rate variability reading from a WHOOP band: 64 milliseconds (ms), measured as RMSSD. Heart rate variability is the small change in the time between heartbeats, and RMSSD is one common way to measure it. The history shows two revisions.
+
+    Both came from a WHOOP import. A later import brought a new value, so your record kept the first one as revision 1.
+  </Step>
+  <Step title="Read an earlier revision">
+    Add `--revision` and the number to see what the record held then:
+
+    ```bash
+    ath records show 01890f3e-e7d3-7cc0-88c8-000000000007 --revision 1
+    ```
+
+    ```text
+    01890f3e-e7d3-7cc0-88c8-000000000007
+    type: point_measurement
+    created: 2026-08-09T12:00:00.000Z
+    current revision: 2
+    deleted: no
+    showing revision: 1
+    became known: 2026-08-09T12:00:00.000Z
+    changed by: {"author_type":"tool","tool":"ath","tool_version":"1.0.0"}
+    ```
+
+    This is a shortened copy. Further down, the value reads `62` instead of `64`.
+  </Step>
+  <Step title="See what a record is linked to">
+    Records point at each other. A benchmark result points at the benchmark it is a result of, and at the workout it happened in. Add `--links` to see both directions:
+
+    ```bash
+    ath records show 01890f3e-e7d3-7cc0-88c8-00000000000b --links
+    ```
+
+    The end of the output lists the links:
+
+    ```text
+    links:
+      incoming benchmark_result: 01890f3e-e7d3-7cc0-88c8-000000000011@1
+      outgoing benchmark_definition: 01890f3e-e7d3-7cc0-88c8-000000000006
+      outgoing source: 01890f3e-e7d3-7cc0-88c8-000000000004
+      outgoing workout_session: 01890f3e-e7d3-7cc0-88c8-00000000000a
+    ```
+
+    An outgoing link is one this record makes. Here, the Fran result points at the Fran benchmark, at its source, and at its workout.
+
+    An incoming link is one another record makes to this one. Here, a link between a prediction and this result points back at it. `@1` names the revision it points at.
+  </Step>
+</Steps>
+
+## Check a reference with ath lookup
+
+A [reference](/reference/help/glossary#r) names one revision of one record. A coach's note or an agent's answer might hold one, to say which reading it used. It looks like this:
+
+```text
+athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1
+```
+
+The first ID names the database, your whole record file. The second names the record, and the number after `@` is the revision. [`ath lookup`](/cli/lookup) says whether that revision is still the one in your record:
+
+```bash
+ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1
+```
+
+```text
+athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1
+changed since: revision 1 is kept, and revision 2 is current since 2026-08-10T12:00:00.000Z
+```
+
+The note used the first value, 62 ms. The record now says 64 ms. Read both before you trust the note.
+
+You can also pass a record ID from this record, with `@` and a revision if you want one. `ath lookup` prints the full reference for you:
+
+```bash
+ath lookup 01890f3e-e7d3-7cc0-88c8-00000000000b
+```
+
+```text
+athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-00000000000b@1
+available: revision 1 is the current revision
+```
+
+The second line always starts with one of these answers:
+
+| Answer | What it means |
+| --- | --- |
+| `available` | The revision is the current one. |
+| `changed since` | The record changed after that revision. The old revision is still kept. |
+| `deleted` | The record was hidden with `ath delete`. Its revisions are kept. |
+| `erased` | The record was erased for good. Only a marker without values is left. |
+| `not found` | This database has no such record or revision. |
+| `another database` | The reference names a different record file, such as another athlete's. |
+
+## What can go wrong
+
+**`ath: record not found: …`.** No record with that ID is in this file now. Check that you copied the whole ID.
+
+If the record was erased, look it up with the full reference that starts with `athleticstandard:`. `ath lookup` then answers `erased`.
+
+**A record you hid is missing from the list.** `ath records list` leaves out records hidden with `ath delete`. Add `--include-deleted` to see them, marked `[deleted]`.
+
+**The list stops at 100 records.** That is the default limit. Add `--limit` with a larger number, such as `--limit 1000`, or narrow the list with `--type`.
+
+**`ath: unknown record type 'workout'`.** Use the exact type name, such as `workout_session`. The message lists every type.
+
+## Next steps
+
+- [Correct a record](/guides/fix/correct-a-record)
+- [Hide a record](/guides/fix/hide-a-record)
+- [See what's in your record](/guides/look/whats-in-your-record)

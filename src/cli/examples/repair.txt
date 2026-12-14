@@ -1,13 +1,19 @@
 Examples:
 
-  Preview provider-encoding repair candidates:
+  Preview what a repair would fix:
     $ ath repair
 
-  Apply key-order-only repair after npm 1.0.0 provider imports:
+  Fix copies that differ only in the order of their fields, as provider
+  imports in npm 1.0.0 left them:
     $ ath repair -y
 
-  Rebuild typed tables from the current revision when direct SQL changed values:
+  Rebuild copies whose values differ, such as after a direct database edit:
     $ ath repair -y --from-revision --confirm-revision-align <database-id>
 
-Each confirmed repair creates a new verified SQLite backup. Failed attempts leave
-that backup on disk for restore; retry creates another backup.
+The database keeps each record twice: its saved version, and a copy in
+tables that commands read. `ath repair` rebuilds the copy from the saved
+version, and never changes the saved version.
+
+Each confirmed repair first makes a backup of the database and checks it. If
+a repair fails, the backup stays on disk, so you can restore from it. Trying
+again makes another backup.

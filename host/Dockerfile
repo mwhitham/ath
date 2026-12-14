@@ -1,5 +1,6 @@
 # ath-host, the optional program that serves many athletes' records over HTTPS.
-# docs/hosting.md explains the configuration and how to run it.
+# docs/developers/host/install-and-start.mdx explains the configuration and how
+# to run it.
 #
 # Build from the repository root:
 #

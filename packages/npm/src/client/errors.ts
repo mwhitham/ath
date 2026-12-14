@@ -1,16 +1,32 @@
 /**
- * Error classes callers catch, and the mapping from worker errors to them.
+ * The error classes callers catch, and how errors from the native `ath`
+ * executable become them.
  *
- * The classes keep their 2.1.0 constructors, names, messages, and fields.
- * Validation failures become genuine ZodError objects, as the 2.1.0 schema
- * parses threw them.
+ * A failed check of the input becomes a `ZodError`. Another failure becomes an
+ * `Error` whose `code` names its kind, such as `ATH_STALE` when the database
+ * changed after a preview.
  */
 import { ZodError } from "zod";
 import type { MigrationPreview } from "../types.js";
 
+/**
+ * The error thrown when a database's SQL schema is older than this package
+ * can use.
+ *
+ * {@link openDatabase} throws it unless `allowOutdatedSchema` is true. The
+ * message asks you to run `ath migrate`. To upgrade from code instead, open
+ * the database with `allowOutdatedSchema: true`. Then call
+ * {@link executeConfirmedDatabaseMigration}.
+ */
 export class MigrationRequiredError extends Error {
+  /** The migration plan: the SQL schema steps to apply, and the planned backup path. */
   readonly preview: MigrationPreview;
 
+  /**
+   * Makes the error from a migration plan.
+   *
+   * @param preview - The migration plan the error describes.
+   */
   constructor(preview: MigrationPreview) {
     super(
       `Database SQL schema ${preview.source_sql_schema_version} must be upgraded to ${preview.target_sql_schema_version} before other commands can run. Run ath migrate.`,
@@ -23,12 +39,29 @@ export class MigrationRequiredError extends Error {
 /** The most entries a PackageRepresentationError keeps in each list. */
 const MAX_REPRESENTATION_ISSUES = 1_000;
 
+/**
+ * The error thrown when a package holds fields or records that this version
+ * cannot import.
+ *
+ * {@link loadAthleticStandardPackage} throws it, and nothing is imported. Each
+ * list keeps at most 1,000 entries.
+ */
 export class PackageRepresentationError extends Error {
+  /** The package's database ID, when it could be read. */
   readonly source_database_id: string | undefined;
+  /** The package's database revision, when it could be read. */
   readonly source_database_revision: number | undefined;
+  /** One line for each record this version cannot represent, in the form `<path>: <reason>`. */
   readonly unrepresentable_records: string[];
+  /** The path of each field this version does not know. */
   readonly unknown_fields: string[];
 
+  /**
+   * Makes the error from the problems found in a package.
+   *
+   * @param options - The package's database ID and revision, when known, and
+   * the lists of problems. Each list is cut to its first 1,000 entries.
+   */
   constructor(options: {
     source_database_id?: string;
     source_database_revision?: number;

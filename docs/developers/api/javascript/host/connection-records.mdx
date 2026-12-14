@@ -1,0 +1,312 @@
+---
+title: "HostConnection: records and attachments"
+sidebarTitle: "Records and attachments"
+description: "The HostConnection methods that list, read, add, correct, delete, and erase records on a host, and upload and download attachments."
+keywords: ["HostConnection", "host records", "createRecord", "upload", "erase"]
+---
+
+{/* Generated from the doc comments in `packages/npm/src/` by `npm run docs` in `packages/npm`. Do not edit this page. Change the doc comments, or `packages/npm/scripts/api-docs-pages.mjs`. */}
+
+These `HostConnection` methods work with the records of an athlete you own, and with the files attached to them. A coach or app that reads shared data uses the methods on [shared data and coaching](/developers/api/javascript/host/connection-coaching) instead.
+
+## listRecords()
+
+```ts
+listRecords(athleteId, options?): Promise<{
+  records: CurrentRecordT[];
+}>;
+```
+
+List the record's current records, oldest first.
+
+It returns at most `limit` records. The default and the maximum are the
+host's page size, and there is no next page. To read every record, use
+`exportPackage`. The owner calls it through a main app.
+
+### Parameters
+
+**`athleteId`**
+
+`string`
+
+**`options?`**
+
+**`record_type?`**
+
+[`RecordTypeT`](/developers/api/javascript/schema/versions-and-ids#recordtypet)
+
+**`limit?`**
+
+`number`
+
+### Returns
+
+`Promise`\<\{
+  `records`: [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt)[];
+\}\>
+
+## getRecord()
+
+```ts
+getRecord(athleteId, recordId): Promise<{
+  record: CurrentRecordT;
+  revisions: RecordRevisionT[];
+}>;
+```
+
+Read one record and every revision in its history.
+
+The owner calls it through a main app.
+
+### Parameters
+
+**`athleteId`**
+
+`string`
+
+**`recordId`**
+
+`string`
+
+### Returns
+
+`Promise`\<\{
+  `record`: [`CurrentRecordT`](/developers/api/javascript/schema/records#currentrecordt);
+  `revisions`: [`RecordRevisionT`](/developers/api/javascript/schema/revisions#recordrevisiont)[];
+\}\>
+
+## createRecord()
+
+```ts
+createRecord(
+   athleteId, 
+   record, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Create a record as the athlete, with any files uploaded for it first.
+
+The owner calls it through a main app. The host checks the data as it
+checks any record. A measured record needs a `source` reference, and an
+athlete report cannot have one. Data that fails gets `invalid`.
+
+The result lists new attachment records first, then the record. Only an
+athlete report or a nutrition entry can have attachments.
+
+### Parameters
+
+**`athleteId`**
+
+`string`
+
+**`record`**
+
+[`HostNewRecord`](/developers/api/javascript/host/athletes-and-records#hostnewrecord)
+
+**`options?`**
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>
+
+## correctRecord()
+
+```ts
+correctRecord(
+   athleteId, 
+   recordId, 
+   correction, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Correct a record by saving complete new data as a new revision.
+
+The owner calls it through a main app. When `expected_revision` is not the
+record's current revision, the host answers `stale`. Keep the person's
+version so they can review it.
+
+### Parameters
+
+**`athleteId`**
+
+`string`
+
+**`recordId`**
+
+`string`
+
+**`correction`**
+
+**`expected_revision`**
+
+`number`
+
+**`data`**
+
+`Record`\<`string`, `unknown`\>
+
+**`options?`**
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>
+
+## deleteRecord()
+
+```ts
+deleteRecord(
+   athleteId, 
+   recordId, 
+   deletion, 
+   options?
+): Promise<HostWriteResult>;
+```
+
+Delete a record. Its history of revisions stays.
+
+The owner calls it through a main app. When `expected_revision` is not the
+record's current revision, the host answers `stale`.
+
+### Parameters
+
+**`athleteId`**
+
+`string`
+
+**`recordId`**
+
+`string`
+
+**`deletion`**
+
+**`expected_revision`**
+
+`number`
+
+**`options?`**
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
+
+### Returns
+
+`Promise`\<[`HostWriteResult`](/developers/api/javascript/root#hostwriteresult)\>
+
+## eraseRecord()
+
+```ts
+eraseRecord(
+   athleteId, 
+   recordId, 
+   erasure, 
+   options?
+): Promise<{
+  database_revision: number;
+}>;
+```
+
+Erase a record for privacy, with every record that depends on it, their
+revisions, and their attachment files.
+
+Each erased record leaves only a marker with its ID, the time, and the
+reason code. The owner calls it through a main app. A repeat without the
+same `Idempotency-Key` fails, because the record is gone.
+
+### Parameters
+
+**`athleteId`**
+
+`string`
+
+**`recordId`**
+
+`string`
+
+**`erasure`**
+
+`reason_code` is `athlete_request`, `legal_requirement`,
+`recorded_in_error`, or `other`.
+
+**`expected_revision`**
+
+`number`
+
+**`reason_code`**
+
+`string`
+
+**`options?`**
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
+
+### Returns
+
+`Promise`\<\{
+  `database_revision`: `number`;
+\}\>
+
+## upload()
+
+```ts
+upload(
+   athleteId, 
+   bytes, 
+   options?
+): Promise<HostUpload>;
+```
+
+Upload a PNG, JPEG, WebP, or PDF file to attach to a new record.
+
+Name the result's `upload_id` in the `attachments` of `createRecord` within
+one hour. The host reads the file type from the bytes, and any other type
+gets `refused`. The owner calls it through a main app.
+
+### Parameters
+
+**`athleteId`**
+
+`string`
+
+**`bytes`**
+
+`Uint8Array`
+
+**`options?`**
+
+[`HostWriteOptions`](/developers/api/javascript/root#hostwriteoptions)
+
+### Returns
+
+`Promise`\<[`HostUpload`](/developers/api/javascript/host/athletes-and-records#hostupload)\>
+
+## downloadAttachment()
+
+```ts
+downloadAttachment(athleteId, attachmentRecordId): Promise<HostAttachment>;
+```
+
+Download an attachment's file and its media type.
+
+The owner calls it through a main app.
+
+### Parameters
+
+**`athleteId`**
+
+`string`
+
+**`attachmentRecordId`**
+
+`string`
+
+The ID of the attachment record, not of the record
+it belongs to.
+
+### Returns
+
+`Promise`\<[`HostAttachment`](/developers/api/javascript/host/athletes-and-records#hostattachment)\>

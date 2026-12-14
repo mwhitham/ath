@@ -77,11 +77,11 @@ fn erase_asks_twice_at_a_terminal() {
     assert_eq!(database_revision(&fixture.path), revision);
 }
 
-fn pasted(_: &str) -> Result<String, KeyRefusal> {
+fn pasted(_: &str, _: &mut dyn std::io::Read) -> Result<String, KeyRefusal> {
     Ok("  sk-test-key\n".to_string())
 }
 
-fn ctrl_c(_: &str) -> Result<String, KeyRefusal> {
+fn ctrl_c(_: &str, _: &mut dyn std::io::Read) -> Result<String, KeyRefusal> {
     Err(KeyRefusal::new("nothing was saved."))
 }
 

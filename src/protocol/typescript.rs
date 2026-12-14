@@ -20,6 +20,7 @@ pub fn constants() -> Vec<(&'static str, Value)> {
     use crate::calculate::range::{Operation, RecordKind};
     vec![
         ("ATHLETIC_STANDARD_VERSION", Value::from(crate::model::package::ATHLETIC_STANDARD_VERSION)),
+        ("SOFTWARE_VERSION", Value::from(crate::model::package::SOFTWARE_VERSION)),
         ("SQL_SCHEMA_VERSION", Value::from(crate::store::SQL_SCHEMA_VERSION)),
         ("SQLITE_APPLICATION_ID", Value::from(crate::store::SQLITE_APPLICATION_ID)),
         ("SQLITE_APPLICATION_MARKER", Value::from(crate::store::SQLITE_APPLICATION_MARKER)),

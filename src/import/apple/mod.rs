@@ -1277,7 +1277,7 @@ impl xml::Events for Import<'_, '_> {
                 "author": {
                     "author_type": "tool",
                     "tool": "ath",
-                    "tool_version": ATHLETIC_STANDARD_VERSION,
+                    "tool_version": SOFTWARE_VERSION,
                     "calculation_version": APPLE_SETTINGS_VERSION,
                 },
                 "authored_at": self.sink.received_at(),

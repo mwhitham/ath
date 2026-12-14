@@ -1,0 +1,108 @@
+---
+title: "Which providers sync"
+description: "Which providers Athletic Standard reads automatically with your own credentials, what each one needs, and why the others do not sync."
+keywords: ["sync", "providers", "connect", "Garmin", "WHOOP", "Polar", "Strava", "Oura", "ath connect"]
+---
+
+{/* Generated from the provider table in `connect/src/providers.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the provider table in `connect/src/providers.rs`. */}
+
+A provider is a company whose device or app records your training, such as Garmin or WHOOP. The `ath` command reads some providers automatically, and imports files from others. `ath connect list` prints the same facts as this page.
+
+A provider that syncs is read with your own credentials. For most providers that is your own developer app, which you register on the provider's developer site. For Garmin it is your own Personal API key, and no shared app is used.
+
+`ath connect <provider>` saves your credentials in the computer's password store and signs in. `ath pull <provider>` reads new data. `ath sync on <provider>` reads it on a schedule, after you confirm.
+
+## Providers that sync
+
+These providers sync automatically. Each row says how `ath` connects, and what you need.
+
+| Provider | How it connects |
+| --- | --- |
+| Garmin | Personal API key. You need your own Garmin Personal API key. |
+| Polar | AccessLink (OAuth 2). You need your own Polar developer app. |
+| WHOOP | API v2 (OAuth 2). You need your own WHOOP developer app. |
+| Withings | Public API (OAuth 2). You need your own Withings developer app. |
+| Ultrahuman | Partner API (OAuth 2). You need your own Ultrahuman developer app. |
+| Google Health | Google Health API (OAuth 2). You need your own Google Cloud project with the Google Health API. |
+
+## Providers that do not sync
+
+A provider that does not sync can still import its files, where it has them. Each item says what to do instead, why the provider does not sync, and who decided.
+
+- **Strava**: File import: `ath import` of the bulk export. You need the export from Strava's settings. Why not: The provider's terms. Its API agreement from 1 June 2026 bans using API data with AI models, even with the athlete's consent, and bans aggregators.
+- **Oura**: File import: `ath import` of the membership export. You need the export from Oura's membership hub. Why not: The provider's terms. Its API agreement from 8 June 2026 bans giving API data to any AI model, even with consent.
+- **Suunto**: File import: `ath import` of FIT files. You need FIT files from the Suunto app. Why not: The provider gives no access to individuals. It gives API access only to approved companies.
+- **Coros**: File import: `ath import` of FIT files. You need FIT files from the Coros app. Why not: The provider gives no access to individuals. No API for individuals was found.
+- **Apple Health**: File import: `ath import` of the Health export. You need the export from the Health app. Why not: The provider has no cloud API. The data lives only on the phone.
+- **Health Connect**: No file import. Why not: The provider has no cloud API. The data lives only on the phone.
+- **Samsung Health**: No file import. Why not: The provider has no cloud API. The data lives only on the phone.
+- **Fitbit Web API**: No file import. Connect Google Health instead. Why not: The provider shut its API. Fitbit shut it on 2 November 2026; the Google Health API replaces it.
+- **Open Wearables files**: File import: `ath import --mapping open-wearables`. You need files from an Open Wearables server you run. Why not: It is a server the athlete runs, not a provider. This project replaced its pull with direct connections.
+
+## What each connection reads
+
+The first pull reads 90 days, or fewer where the provider keeps less. Each later pull starts 3 days before the newest record stored from that provider and kind of data, so late nights and re-scored sleep arrive. A record read twice is matched, not stored twice.
+
+Where a provider allows a local address, the browser comes back to `http://127.0.0.1:48120/callback` after you sign in. Register that address with your app.
+
+### Garmin
+
+- daily summaries: 31-day windows.
+- sleep with naps and the sleep score: 31-day windows.
+- stress and Body Battery: 31-day windows.
+- overnight HRV: 28-day windows.
+- activities with their FIT files: 14-day windows.
+- Paced to 60 requests every 60 seconds.
+- Garmin's Personal API terms limit a key to tools you use for your own purposes, so ath reads Garmin from your own computer.
+- Create a Personal API key in Garmin Connect's developer settings, then paste it here.
+
+### Polar
+
+- exercises with samples, heart rate zones, and routes: 30-day windows, 30 days back at most.
+- sleep: 28-day windows, 28 days back at most.
+- Nightly Recharge, with overnight HRV and breathing: 28-day windows, 28 days back at most.
+- daily activity: 28-day windows, 365 days back at most.
+- cardio load: 28-day windows, 365 days back at most.
+- physical settings, such as maximum heart rate, thresholds, VO2max, and weight: the values in effect now.
+- Paced to 500 requests every 900 seconds.
+- Register your own app at admin.polaraccesslink.com with the redirect address http://127.0.0.1:48120/callback.
+- Polar serves 30 days of exercises and 28 days of sleep, so ath reads Polar at least every few weeks.
+
+### WHOOP
+
+- physiological cycles with strain: 30-day windows.
+- recovery, with its score, resting heart rate, HRV, SpO2, and skin temperature: 30-day windows.
+- sleep and naps: 30-day windows.
+- workouts with strain and heart rate zones: 30-day windows.
+- body measurements and the maximum heart rate setting: the values in effect now.
+- Paced to 100 requests every 60 seconds.
+- Register your own app at developer.whoop.com with the redirect address http://127.0.0.1:48120/callback.
+
+### Withings
+
+- body measures, such as weight, body composition, blood pressure, SpO2, and temperature: 30-day windows.
+- daily activity: 30-day windows.
+- sleep summaries: 30-day windows.
+- overnight HRV as RMSSD and SDNN: 1-day windows.
+- workouts: 30-day windows.
+- Paced to 120 requests every 60 seconds.
+- Withings refuses local redirect addresses. Register an HTTPS address you control, pass it with --redirect-uri, and paste back the address the browser lands on.
+
+### Ultrahuman
+
+- daily ring metrics, such as sleep, heart rate, HRV, temperature, steps, and Ultrahuman's scores: 30-day windows.
+- Paced to 60 requests every 60 seconds.
+- Register your own app with Ultrahuman with the redirect address http://127.0.0.1:48120/callback.
+
+### Google Health
+
+- daily steps and distance: 30-day windows.
+- daily resting heart rate and daily HRV: 30-day windows.
+- HRV readings as RMSSD and SDNN: 7-day windows.
+- daily breathing rate, SpO2, sleep temperature, and VO2max: 30-day windows.
+- weight and body fat: 30-day windows.
+- sleep: 30-day windows.
+- exercise sessions: 30-day windows.
+- Paced to 60 requests every 60 seconds.
+- Create your own Google Cloud project with the Google Health API and a Desktop app client.
+- Google signs out an app in testing mode every 7 days, so ath connect google is needed again after that.

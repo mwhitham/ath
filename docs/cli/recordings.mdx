@@ -1,0 +1,69 @@
+---
+title: "ath recordings"
+description: "Show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings."
+keywords: ["ath recordings"]
+---
+
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/recordings.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/recordings.mdx`. */}
+
+import Notes from "/snippets/cli/recordings.mdx";
+
+Show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings.
+
+<Notes />
+
+## Usage
+
+```bash
+ath recordings [options] [recording]
+```
+
+## Arguments
+
+| Argument | What it is |
+| --- | --- |
+| `recording` | The ID of a device recording; ath records list --type device_recording lists them. Optional. |
+
+## Options
+
+| Option | What it does |
+| --- | --- |
+| `--quantity <quantity>` | The kind of reading to read across recordings: heart_rate, power, cadence, speed, distance, altitude, temperature, or position; needed without a recording ID. |
+| `--from <time>` | The first day to read, such as 2026-01-31, or an exact UTC time. |
+| `--to <time>` | The last day to read, such as 2026-01-31, or an exact UTC time. |
+| `--timezone <name>` | The time zone that decides where each day starts, such as America/Chicago; without it, the one in your athlete profile. |
+| `--revision <number>` | Read an earlier version of the recording, by its revision number. |
+| `--limit <count>` | The most readings to read. Default: `100000`. |
+| `--json` | Print the result as JSON, for an agent or a script. |
+| `--file <path>` | Use a record file other than the one in this folder. |
+| `-h, --help` | Show this help in the terminal. |
+
+## Examples
+
+Every reading in one recording.
+
+```bash
+ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2
+```
+
+One minute of it.
+
+```bash
+ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2 --from 2026-08-14T07:12:00.000Z --to 2026-08-14T07:12:59.999Z
+```
+
+The readings as they were before a correction.
+
+```bash
+ath recordings rec_01J9Z8Q4R2D5W6X7Y8Z9A0B1C2 --revision 1
+```
+
+Power across every recording in one month.
+
+```bash
+ath recordings --quantity power --from 2026-08-01 --to 2026-08-31
+```
+
+## Details
+
+A device recording holds one kind of reading from one device, such as heart rate every second through a ride. Your record stores its readings in blocks that each cover a fixed length of time, so reading a range opens only the blocks in that range. `ath records list --type device_recording` lists your recordings.

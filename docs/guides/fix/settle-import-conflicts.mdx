@@ -1,0 +1,149 @@
+---
+title: "Settle import conflicts"
+description: "When a package from another copy of your record changed the same record as yours, use ath conflicts to choose which value to keep, then import."
+keywords: ["ath conflicts", "import conflict", "merge conflict", "restore a package", "two computers", "ath import package", "record revision history differs"]
+---
+
+A conflict happens when you import a package from another copy of your record, and both copies changed the same record. `ath import` does not guess which value is right.
+
+The `ath conflicts` commands show you both values and let you choose one for each conflict. Then the import can finish.
+
+A [package](/reference/help/glossary#p) is the complete portable copy of your record that [`ath export`](/cli/export) makes. Conflicts come up when two copies of your record both changed after they were split, such as copies on two computers. Imports from devices and apps, such as Apple Health, do not use these commands.
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
+- You have the package folder you want to import. See [Back up your record](/guides/back-up/back-up-your-record).
+
+The examples use two copies of the demo record, an invented athlete that comes with the Athletic Standard source code. Paths and IDs on your computer will be different.
+
+Both copies changed the goal "Fran under 4:30", a target time for the CrossFit benchmark workout Fran. This copy changed it to "Fran under 4:20". The other copy changed it to "Fran under 4:40", and `ath export` then made a package from it.
+
+## Steps
+
+<Steps>
+  <Step title="Preview the import">
+    Run [`ath import`](/cli/import) with the package folder:
+
+    ```bash
+    ath import ~/Backups/athlete-package
+    ```
+
+    ```text
+    merge preview
+      source database:      01890f3e-e7d3-7cc0-88c8-000000000001 revision 5
+      destination database: 01890f3e-e7d3-7cc0-88c8-000000000001 revision 5
+      new records:          0
+      matching records:     29
+      changed records:      0
+      conflicts:            1
+      unrepresentable:       0
+      unknown fields:        0
+        01890f3e-e7d3-7cc0-88c8-000000000018: record revision history differs
+    review with ath conflicts show, then record each choice with ath conflicts resolve
+    nothing written; pass --yes after reviewing this preview
+    ```
+
+    The indented line names each record that changed in both copies. The command saves the list of conflicts in a file next to your record, called `athlete.ath.sqlite.import-conflicts.json`. Nothing in your record has changed.
+  </Step>
+  <Step title="See both values">
+    ```bash
+    ath conflicts show
+    ```
+
+    The command prints each conflict with the full record from both copies. `local` is the record in this copy, and `imported` is the record in the package. For this goal, the parts that differ read:
+
+    ```text
+          "local": {
+            …
+              "title": "Fran under 4:20",
+            …
+                "duration_s": 260
+            …
+          "imported": {
+            …
+              "title": "Fran under 4:40",
+            …
+                "duration_s": 280
+            …
+          "resolution": null
+    ```
+
+    This is a shortened copy. `duration_s` is the target time in seconds. `"resolution": null` means you have not chosen yet.
+
+    To see one conflict only, add its record ID: `ath conflicts show 01890f3e-e7d3-7cc0-88c8-000000000018`.
+  </Step>
+  <Step title="Choose a value for each conflict">
+    Run `ath conflicts resolve` with the record ID and your choice:
+
+    ```bash
+    ath conflicts resolve 01890f3e-e7d3-7cc0-88c8-000000000018 --choice imported
+    ```
+
+    ```text
+    recorded imported for 01890f3e-e7d3-7cc0-88c8-000000000018; 0 unresolved conflicts
+    nothing written to athlete data; run ath import /Users/you/Backups/athlete-package --yes after all conflicts are resolved
+    ```
+
+    There are three choices:
+
+    - `--choice local` keeps the value in this copy.
+    - `--choice imported` takes the value from the package. It becomes a new revision here, and your local value stays in the history.
+    - `--choice corrected` writes a new value you give with `--data`. Pass the record's complete data, as on [Correct a record](/guides/fix/correct-a-record).
+
+    Repeat this step for each conflict. The message counts how many are left.
+  </Step>
+  <Step title="Finish the import">
+    When no conflicts are left, run the import with `--yes` straight away. Do not run the preview first, because a new preview clears your choices.
+
+    ```bash
+    ath import ~/Backups/athlete-package --yes
+    ```
+
+    The command shows the preview again, then ends:
+
+    ```text
+    imported package at database revision 6
+    ```
+
+    `ath import` deletes the conflicts file once the import is done.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Show the record's history:
+
+```bash
+ath records show 01890f3e-e7d3-7cc0-88c8-000000000018 --history
+```
+
+The data now reads `"title": "Fran under 4:40"`. The end of the output lists every revision:
+
+```text
+history:
+  revision 1 — 2026-08-10T19:00:00.000Z (local_write)
+  revision 2 — 2026-12-13T20:48:08.312Z (local_write)
+  revision 3 — 2026-12-13T20:48:12.016Z (package_merge)
+```
+
+Revision 2 is the local value, "Fran under 4:20", kept in the history. Revision 3 came from the package.
+
+## What can go wrong
+
+**`ath: import has 1 unresolved conflict; use ath conflicts show and ath conflicts resolve`.** You ran the import with `--yes` before choosing a value for every conflict. Nothing was written. Resolve each conflict, then run the import with `--yes` again.
+
+**Your choices are gone after you ran the preview again.** Each new preview of the import starts a fresh list of conflicts, with no choices. Choose again, then run the import with `--yes` without another preview.
+
+**`ath: no temporary import conflicts; run ath import <package> to create a preview`.** There is no list of conflicts yet. Preview the package import first.
+
+Conflicts from a device export, such as `provider import key points to a normally deleted record`, cannot be settled here. See [Hide a record](/guides/fix/hide-a-record).
+
+**The package or your record changed after you chose.** `ath import` treats every saved choice as out of date. Preview the import again and choose again.
+
+## Next steps
+
+- [Back up your record](/guides/back-up/back-up-your-record)
+- [Move to a new computer](/guides/back-up/move-to-a-new-computer)
+- [Correct a record](/guides/fix/correct-a-record)

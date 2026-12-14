@@ -78,7 +78,7 @@ pub fn key_set(context: &mut Context<'_>, args: &Args) -> CommandResult {
     if !context.io.terminal.stdin {
         return Err(refuse(no_terminal_message()));
     }
-    let secret = (context.services.prompt_secret)(&account.prompt()).map_err(Error::from)?;
+    let secret = context.ask_secret(&account.prompt()).map_err(Error::from)?;
     Keys::of(context).with(|keyring| keyring.set(account, &secret)).map_err(Error::from)?;
     context.say(&account.saved_message())
 }

@@ -1,0 +1,288 @@
+---
+title: "Where each quantity and name goes"
+sidebarTitle: "Quantities and names"
+description: "The data category of each measured quantity, athlete report type, provider summary and score name, supplied field, and extension."
+keywords: ["quantities", "report types", "provider summaries", "provider scores", "supplied fields", "extensions", "data categories"]
+---
+
+{/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
+
+Some record types hold many kinds of data. For these, a quantity, a report type, or a name decides the category. These lists give each one. A name they do not list is unclassified, and Athletic Standard never shares it. [Where each record field goes](/reference/format/data-categories/record-fields) lists the record types themselves.
+
+## Quantities
+
+### `point_measurement`
+
+- `hrv_rmssd`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `hrv_sdnn`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `resting_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `body_weight`: [`body_size`](/reference/format/data-categories/body-and-nutrition#body_size) summary
+- `respiratory_rate`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `vo2_max`: [`training_performance`](/reference/format/data-categories/training#training_performance) summary
+- `hr_recovery`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `walking_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `oxygen_saturation`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `body_temperature`: [`temperature`](/reference/format/data-categories/recovery-and-daily-life#temperature) summary
+- `skin_temperature`: [`temperature`](/reference/format/data-categories/recovery-and-daily-life#temperature) summary
+- `wrist_temperature_sleeping`: [`temperature`](/reference/format/data-categories/recovery-and-daily-life#temperature) summary
+- `temperature_deviation`: [`temperature`](/reference/format/data-categories/recovery-and-daily-life#temperature) summary
+- `height`: [`body_size`](/reference/format/data-categories/body-and-nutrition#body_size) summary
+- `lean_body_mass`: [`body_composition`](/reference/format/data-categories/body-and-nutrition#body_composition) summary
+- `body_fat_percentage`: [`body_composition`](/reference/format/data-categories/body-and-nutrition#body_composition) summary
+- `blood_pressure_systolic`: [`blood_pressure`](/reference/format/data-categories/health#blood_pressure) summary
+- `blood_pressure_diastolic`: [`blood_pressure`](/reference/format/data-categories/health#blood_pressure) summary
+
+### `measurement_sample`
+
+- `heart_rate`: [`continuous_heart`](/reference/format/data-categories/recovery-and-daily-life#continuous_heart) detail
+- `hrv_beats`: [`continuous_heart`](/reference/format/data-categories/recovery-and-daily-life#continuous_heart) detail
+- `ecg_beats`: [`cardiac_medical`](/reference/format/data-categories/health#cardiac_medical) detail
+- `hrv_sdnn`: [`continuous_heart`](/reference/format/data-categories/recovery-and-daily-life#continuous_heart) detail
+- `respiratory_rate`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) detail
+- `oxygen_saturation`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) detail
+- `steps`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `active_energy`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `distance_walking_running`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `distance_cycling`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `distance_swimming`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `running_speed`: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail
+- `running_power`: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail
+- `running_stride_length`: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail
+- `running_vertical_oscillation`: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail
+- `running_ground_contact_time`: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail
+- `physical_effort`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `basal_energy`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `exercise_time`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `flights_climbed`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `walking_speed`: [`mobility_and_falls`](/reference/format/data-categories/health#mobility_and_falls) detail
+- `walking_step_length`: [`mobility_and_falls`](/reference/format/data-categories/health#mobility_and_falls) detail
+- `walking_asymmetry_percentage`: [`mobility_and_falls`](/reference/format/data-categories/health#mobility_and_falls) detail
+- `time_in_daylight`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+
+### `device_recording`
+
+- `heart_rate`: in a workout: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail; outside a workout: [`continuous_heart`](/reference/format/data-categories/recovery-and-daily-life#continuous_heart) detail
+- `power`: in a workout: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail; outside a workout: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `cadence`: in a workout: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail; outside a workout: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `speed`: in a workout: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail; outside a workout: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `distance`: in a workout: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail; outside a workout: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) detail
+- `altitude`: in a workout: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail; outside a workout: [`environment_exposure`](/reference/format/data-categories/location-personal-and-system#environment_exposure) detail
+- `temperature`: in a workout: [`workout_streams`](/reference/format/data-categories/training#workout_streams) detail; outside a workout: [`environment_exposure`](/reference/format/data-categories/location-personal-and-system#environment_exposure) detail
+- `position`: in a workout: [`location`](/reference/format/data-categories/location-personal-and-system#location) detail; outside a workout: [`location`](/reference/format/data-categories/location-personal-and-system#location) detail
+
+## Athlete reports
+
+- `sleep_quality`: [`session_feedback`](/reference/format/data-categories/training#session_feedback) summary
+- `soreness`: [`session_feedback`](/reference/format/data-categories/training#session_feedback) summary
+- `stress`: [`mood_and_stress_reports`](/reference/format/data-categories/health#mood_and_stress_reports) summary
+- `mood`: [`mood_and_stress_reports`](/reference/format/data-categories/health#mood_and_stress_reports) summary
+- `energy`: [`session_feedback`](/reference/format/data-categories/training#session_feedback) summary
+- `note`: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes) summary
+- `session_effort`: [`session_feedback`](/reference/format/data-categories/training#session_feedback) summary
+- `injury`: [`injury_illness`](/reference/format/data-categories/health#injury_illness) summary
+- `illness`: [`injury_illness`](/reference/format/data-categories/health#injury_illness) summary
+
+A report with nothing but a note is `personal_notes`, except an injury or illness report.
+
+## Provider summaries
+
+- `active_energy_burned`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `active_calories`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `active_minutes`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `active_seconds`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `apple_exercise_time`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `apple_move_time`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `apple_stand_hours`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `apple_stand_time`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `active_energy_goal`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `exercise_time`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `exercise_time_goal`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `stand_hours`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `stand_hours_goal`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `basal_energy_burned`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `distance`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `distance_m`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `energy_kcal`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `equivalent_walking_distance`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `floors_climbed`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `high_activity_met_minutes`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `low_activity_met_minutes`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `medium_activity_met_minutes`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `average_met_minutes`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `sedentary_met_minutes`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `met_minutes`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `moderate_intensity_seconds`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `vigorous_intensity_seconds`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `steps`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `target_calories`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `total_calories`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `total_distance`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `time_in_daylight`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `distance_from_steps`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `average_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `max_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `min_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `resting_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `last_night_hrv_average`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `hrv_weekly_average`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `lowest_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `hrv_last_night_5_minute_high`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `sleep_average_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `beat_to_beat_average`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `average_stress_level`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `max_stress_level`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `body_battery_highest`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `body_battery_lowest`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `body_battery_charged`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `body_battery_drained`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `average_spo2`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `average_respiration`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `vo2_max`: [`training_performance`](/reference/format/data-categories/training#training_performance) summary
+- `training_load`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `cardio_load`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `muscle_load`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `cardio_load_strain`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `cardio_load_tolerance`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `cardio_load_ratio`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `sleep_duration_seconds`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `time_in_bed_seconds`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+
+## Provider scores
+
+- `recovery`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `recovery_score`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness_score`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `recovery_readiness_score`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `strain`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `day_strain`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `activity_strain`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `training_stress_score`: [`training_load`](/reference/format/data-categories/training#training_load) summary
+- `sleep_score`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep.score`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep_performance`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep_consistency`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep_efficiency`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `activity_score`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `nightly_recharge_status`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `ans_charge`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `sleep_charge`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `movement_index`: [`daily_activity`](/reference/format/data-categories/recovery-and-daily-life#daily_activity) summary
+- `metabolic_score`: [`glucose_metabolic`](/reference/format/data-categories/health#glucose_metabolic) summary
+- `garmin_stress_level`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `garmin_body_battery`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `stress_level`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `body_battery`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness_contributor_activity_balance`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness_contributor_body_temperature`: [`temperature`](/reference/format/data-categories/recovery-and-daily-life#temperature) summary
+- `readiness_contributor_hrv_balance`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness_contributor_previous_day_activity`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness_contributor_previous_night`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness_contributor_recovery_index`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness_contributor_resting_heart_rate`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness_contributor_sleep_balance`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `readiness_contributor_sleep_regularity`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `sleep_contributor_deep_sleep`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep_contributor_efficiency`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep_contributor_latency`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep_contributor_rem_sleep`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep_contributor_restfulness`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep_contributor_timing`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `sleep_contributor_total_sleep`: [`daily_sleep`](/reference/format/data-categories/recovery-and-daily-life#daily_sleep) summary
+- `activity_balance`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `body_temperature`: [`temperature`](/reference/format/data-categories/recovery-and-daily-life#temperature) summary
+- `hrv_balance`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `previous_day_activity`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `previous_night`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `recovery_index`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `sleep_balance`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+
+## Source-reported summaries
+
+
+### `workout_session`
+
+- `distance`: with its record
+- `distance_m`: with its record
+- `energy`: with its record
+- `energy_kcal`: with its record
+- `active_energy_burned`: with its record
+- `basal_energy_burned`: with its record
+- `total_calories`: with its record
+- `active_calories`: with its record
+- `duration`: with its record
+- `duration_s`: with its record
+- `moving_time`: with its record
+- `elapsed_time`: with its record
+- `steps`: with its record
+- `elevation_gain`: with its record
+- `elevation_gain_m`: with its record
+- `elevation_loss_m`: with its record
+- `average_heart_rate`: with its record
+- `avg_hr_bpm`: with its record
+- `max_heart_rate`: with its record
+- `max_hr_bpm`: with its record
+- `min_heart_rate`: with its record
+- `average_power`: with its record
+- `max_power`: with its record
+- `normalized_power`: with its record
+- `work`: with its record
+- `average_cadence`: with its record
+- `max_cadence`: with its record
+- `average_speed`: with its record
+- `max_speed`: with its record
+- `strain`: with its record
+- `training_load`: with its record
+- `training_stress_score`: with its record
+- `kilojoule`: with its record
+- `sleep_duration`: with its record
+- `time_in_bed`: with its record
+- `elevation_loss`: with its record
+- `timer_time`: with its record
+
+### `sleep_session`
+
+- `asleep_seconds`: with its record
+- `sleep_duration`: with its record
+- `time_in_bed`: with its record
+- `deep_sleep`: with its record
+- `rem_sleep`: with its record
+- `light_sleep`: with its record
+- `awake`: with its record
+- `sleep_interruptions`: with its record
+- `energy`: with its record
+- `distance`: with its record
+- `max_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `in_bed_seconds`: with its record
+- `sleep_efficiency`: with its record
+- `efficiency_pct`: with its record
+- `latency_seconds`: with its record
+- `awake_seconds`: with its record
+- `light_seconds`: with its record
+- `deep_seconds`: with its record
+- `rem_seconds`: with its record
+- `sleep_need_seconds`: with its record
+- `sleep_debt_seconds`: with its record
+- `sleep_performance`: with its record
+- `sleep_consistency`: with its record
+- `disturbances`: with its record
+- `cycles`: with its record
+- `respiratory_rate`: [`daily_recovery`](/reference/format/data-categories/recovery-and-daily-life#daily_recovery) summary
+- `average_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `lowest_heart_rate`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+- `average_hrv`: [`daily_heart`](/reference/format/data-categories/recovery-and-daily-life#daily_heart) summary
+
+## Supplied fields
+
+
+### `workout_session`
+
+- `resting_heart_rate_setting_bpm`: [`training_performance`](/reference/format/data-categories/training#training_performance) summary
+- `WorkoutRoute`: [`location`](/reference/format/data-categories/location-personal-and-system#location) detail
+
+## Extensions
+
+These extension keys are part of their record. Any other key is unclassified.
+
+- `org.athleticstandard/crossfit-score`
+- `org.athleticstandard/hyrox-race`

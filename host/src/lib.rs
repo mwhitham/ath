@@ -25,8 +25,10 @@ use crate::config::{Config, StorageConfig};
 use crate::db::Db;
 use crate::directory::Directory;
 
+/// The software version `ath-host --version` prints. The record format
+/// version is in `/v1/capabilities` (D366).
 pub fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+    athleticstandard::model::package::SOFTWARE_VERSION
 }
 
 /// Open the directory the configuration names.

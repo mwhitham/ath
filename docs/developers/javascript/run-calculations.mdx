@@ -1,0 +1,200 @@
+---
+title: "Run calculations"
+description: "Run the built-in calculations, such as a summary or a trend of resting heart rate, over a record from Node.js, and read what each result used."
+keywords: ["calculate", "renderCalculation", "baseline", "trend", "summary statistics", "resting heart rate trend", "Athletic Standard calculations"]
+---
+
+This page shows a Node.js script that runs two built-in calculations, a summary and a trend. It runs them over a week of resting heart rate readings. Each result says which records it read, so anyone can check the numbers.
+
+It takes about 10 minutes. Calculations only read. They never change the record.
+
+## Before you start
+
+- The `athleticstandard` package installed. See [Install the JavaScript package](/developers/javascript/install).
+- A record with at least a week of readings of one quantity.
+
+To practise, make a record with seven invented mornings of resting heart rate, the heart rate at full rest, in beats per minute (bpm). Save this as `add-practice-data.mjs`:
+
+```javascript add-practice-data.mjs
+import { createDatabase, createUuidV7, releaseLocalDatabase, writeRecords } from "athleticstandard/database";
+
+const database = await createDatabase("practice/athlete.ath.sqlite");
+const athlete = { author_type: "athlete" };
+const sourceId = createUuidV7();
+const restingHeartRates = [54, 53, 55, 52, 51, 52, 50]; // bpm, one each morning
+
+const inputs = [
+  {
+    record_type: "source",
+    record_id: sourceId,
+    data: { source_type: "wearable", data_writer: "Example Strap", data_route: "my_app" },
+    changed_by: athlete,
+  },
+  ...restingHeartRates.map((bpm, index) => {
+    const recordedAt = `2026-12-0${index + 1}T06:30:00.000Z`;
+    return {
+      record_type: "point_measurement",
+      data: {
+        source_id: sourceId,
+        received_at: recordedAt,
+        received_at_basis: "local_write_time",
+        quantity: "resting_heart_rate",
+        recorded_at: recordedAt,
+        input_timestamp: {
+          timestamp_text: recordedAt,
+          timestamp_basis: "source_instant",
+          utc_offset_missing_reason: "not_provided_by_source",
+        },
+        value: { standard_value: bpm, standard_unit: "bpm", input_value: bpm, input_unit: "bpm" },
+      },
+      changed_by: athlete,
+    };
+  }),
+];
+
+const saved = await writeRecords(database, inputs);
+console.log("saved", saved.records.length, "records at database revision", saved.database_revision);
+await releaseLocalDatabase(database);
+```
+
+Run `node add-practice-data.mjs`. It saves the source and its seven readings in one change:
+
+```text
+saved 8 records at database revision 1
+```
+
+## Steps
+
+<Steps>
+  <Step title="Write the script">
+    Save this as `run-calculations.mjs`:
+
+    ```javascript run-calculations.mjs
+    import { calculate, openDatabase, releaseLocalDatabase, renderCalculation } from "athleticstandard/database";
+
+    const database = await openDatabase("practice/athlete.ath.sqlite");
+    try {
+      const week = { from: "2026-12-01", to: "2026-12-07", time_zone: "Europe/London" };
+
+      // 1. The count, lowest, highest, mean, and spread of each source's readings.
+      const summary = await calculate(database, {
+        operation: "summary",
+        quantity: "resting_heart_rate",
+        ...week,
+      });
+      console.log(renderCalculation(summary));
+
+      // 2. The straight-line change per day, for each source.
+      const trend = await calculate(database, {
+        operation: "trend",
+        quantity: "resting_heart_rate",
+        ...week,
+      });
+      console.log("method:", trend.method);
+      console.log("range:", trend.range);
+      console.log("records read:", trend.input.record_count);
+      console.log("left out:", trend.exclusions);
+      console.log("result:", trend.result);
+    } finally {
+      await releaseLocalDatabase(database);
+    }
+    ```
+
+    `from` and `to` are calendar days here. A calendar day needs a time zone to become exact times, so the script names one. Without `time_zone`, the calculation uses the time zone in the athlete's profile.
+  </Step>
+  <Step title="Run it">
+    ```bash
+    node run-calculations.mjs
+    ```
+
+    It prints this. Your source ID will be different:
+
+    ```text
+    summary: measurement resting_heart_rate (bpm)
+    method: count, minimum, maximum, mean, and sum per source
+    inputs: 7 records
+    sources: 01a27138-e524-7427-b7a4-88b8beb6ebee
+    [
+      {
+        "source_id": "01a27138-e524-7427-b7a4-88b8beb6ebee",
+        "count": 7,
+        "minimum": 50,
+        "maximum": 55,
+        "mean": 52.4286,
+        "sum": 367,
+        "standard_deviation": 1.5908
+      }
+    ]
+    method: ordinary least-squares slope against elapsed days, calculated separately per source
+    range: {
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2026-12-07T23:59:59.999Z',
+      time_zone: 'Europe/London'
+    }
+    records read: 7
+    left out: [ 'manual sources excluded' ]
+    result: [
+      {
+        source_id: '01a27138-e524-7427-b7a4-88b8beb6ebee',
+        count: 7,
+        slope_per_day: -0.6429,
+        first_value: 54,
+        last_value: 50,
+        days_spanned: 6,
+        slope_standard_error: 0.2095
+      }
+    ]
+    ```
+  </Step>
+</Steps>
+
+## Read the result
+
+`renderCalculation` prints a result as the [`ath calculate`](/cli/calculate) command does. The result object holds the same facts for your code:
+
+- **`result`** holds one entry for each source. In the summary, the mean resting heart rate is 52.4286 bpm. The standard deviation, 1.5908 bpm, says how spread out the readings are.
+- In the trend's `result`, **`slope_per_day`** is the change per day along the straight line that fits the readings best. Here it is a fall of about 0.64 bpm a day.
+- **`method`** names the arithmetic in words, so a reader knows what was done.
+- **`range`** gives the exact window read, in Coordinated Universal Time (UTC).
+- **`input`** counts the records read, and `input.record_references` names the exact revision of each one, up to 1,000.
+- **`exclusions`** says what was left out. Readings from manual sources, typed in by hand, never enter a device calculation.
+
+Two rules hold for every calculation. A calculation never combines readings from different sources, so two devices give two entries. One request reads one quantity, and the library refuses readings in mixed units.
+
+## Other calculations
+
+`calculate` runs eight operations. The [Calculate](/developers/api/javascript/database/calculate) page of the API reference lists every option.
+
+- `summary`: count, lowest, highest, mean, sum, and spread, per source. It needs no extra options.
+- `baseline`: mean and spread, per source. It needs no extra options.
+- `trend`: the change per day along the best-fit line, per source. It needs no extra options.
+- `coverage`: the calendar days with and without a reading, per source. It needs no extra options.
+- `compare-sources`: two sources' summaries and the difference between their means. It needs `source_id` and `compare_source_id`.
+- `correlation`: how closely two quantities' daily means move together. It needs `other_quantity`.
+- `workout-drift`: the change in mean from the first half of one workout to the second. It needs `workout_session_id`.
+- `provider-period-summary`: a summary for each period a provider reports by, such as an Oura sleep day. It needs `provider_period_type`.
+
+`summary` and `baseline` can also give one result per day, week, or month, with `group`.
+
+Calculation skills are files that each work out one result, such as heart rate zones or critical power from a record. They run with the [`ath apply`](/cli/apply) command. The arithmetic for thresholds on numbers you pass in runs in the [WebAssembly core](/developers/javascript/what-the-core-can-do).
+
+## What can go wrong
+
+**`a calendar-day series view needs --timezone <IANA name> or a default timezone in the athlete profile`.** `from` or `to` is a calendar day, and no time zone is known. Pass `time_zone`, a time zone name such as `"Europe/London"`, or pass exact UTC times.
+
+**`Unknown quantity 'resting_hr'. Known quantities: hrv_rmssd, hrv_sdnn, resting_heart_rate, …`.** The quantity name is wrong. The message lists every name.
+
+**`compare-sources needs --source and --compare-source`.** The operation needs its extra options. Pass `source_id` and `compare_source_id`, the record IDs of the two sources.
+
+**`No current measurement hrv_rmssd records with an instant matched. Date-only records require provider-period-summary.`** The record holds no readings of that quantity with an exact time in the window. Check the quantity, the window, and the source.
+
+These errors have the `code` `ATH_ERROR`. Their messages name the options of the `ath calculate` command, which runs the same calculations.
+
+## Next steps
+
+- [Export and import packages](/developers/javascript/export-and-import-packages)
+- The [trend](/reference/skills/trend) and [summary](/reference/skills/summary) pages describe each method and its limits.
+
+<Note>
+  Athletic Standard is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
+</Note>

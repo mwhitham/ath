@@ -1,0 +1,41 @@
+---
+title: "prediction_grade"
+description: "What a prediction_grade record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["prediction_grade", "prediction grade record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A tool's grade of a prediction against its result. It is [authored work](/reference/format/record-types#authored-work): someone wrote it.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="authorship" type="AuthoredRecordMetadata" required>
+  Who wrote this record, when, from which records, and its status. [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) lists its fields.
+</ResponseField>
+
+<ResponseField name="prediction_result_link" type="EvidenceReference" required>
+  The prediction-to-result link this grade is for, at its exact revision. [`EvidenceReference`](/reference/format/record-types/shared-objects#evidencereference) lists its fields.
+</ResponseField>
+
+<ResponseField name="signed_error" type="number" required>
+  The predicted value minus the actual value, in the benchmark's score unit, rounded to two decimal places.
+</ResponseField>
+
+<ResponseField name="absolute_error_percentage" type="number, 0 or more" required>
+  The size of the error as a percentage of the actual value, rounded to one decimal place. Zero or more.
+</ResponseField>
+
+<ResponseField name="result_in_predicted_range" type="true or false" required>
+  Whether the actual value fell inside the predicted range, ends included. False when the prediction has no range.
+</ResponseField>
+
+<ResponseField name="predicted_score" type="Score" required>
+  A copy of the predicted score. [`Score`](/reference/format/record-types/shared-objects#score) lists its fields.
+</ResponseField>
+
+<ResponseField name="actual_score" type="Score" required>
+  A copy of the actual result's score. [`Score`](/reference/format/record-types/shared-objects#score) lists its fields.
+</ResponseField>

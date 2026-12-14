@@ -1,0 +1,135 @@
+---
+title: "Hide a record"
+description: "Use ath delete to hide a record you no longer want, such as a result you logged twice. Your record keeps its full history, so it is never lost."
+keywords: ["ath delete", "delete a record", "hide a record", "remove a duplicate", "logged twice", "undo a log"]
+---
+
+The `ath delete` command hides one record, such as a result you logged twice. The record no longer shows in lists, summaries, or calculations. Your record keeps it and its full history, every [revision](/reference/help/glossary#r), so you can still read it later.
+
+No command brings a hidden record back. If you hide a record by mistake, log it again.
+
+To remove a record's values for good, use [`ath erase`](/cli/erase) instead. See [Erase a record](/guides/fix/erase-a-record).
+
+## Before you start
+
+- The `ath` command is installed. See [Install Athletic Standard](/guides/basics/install).
+- You have a terminal open in your training folder. See [Use the terminal](/guides/basics/use-the-terminal).
+- You know the ID of the record to hide. See [Find a record](/guides/look/find-a-record).
+
+The examples use the demo record, an invented athlete that comes with the Athletic Standard source code. Your IDs will be different.
+
+Before the steps below, the examples corrected a Fran result to 4:52, as in [Correct a record](/guides/fix/correct-a-record). Then they logged the same result again by mistake.
+
+## Steps
+
+<Steps>
+  <Step title="Find the record and its revision">
+    ```bash
+    ath records list --type benchmark_result
+    ```
+
+    ```text
+    record ID                             revision  type                         summary
+    01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
+    01a2711b-1551-7487-ae84-0e301c9de01b         2  benchmark_result
+    01a2711b-85a0-74e8-bda7-7519bbf0bfda         1  benchmark_result
+    ```
+
+    The last line is the second copy of the result. Its current revision is `1`. Before you hide a record, run [`ath records show`](/cli/records) with its ID to make sure it is the right one.
+  </Step>
+  <Step title="Preview the change">
+    Run `ath delete` with the ID and the current revision. Add `--dry-run` to see the change without writing it:
+
+    ```bash
+    ath delete 01a2711b-85a0-74e8-bda7-7519bbf0bfda --revision 1 --dry-run
+    ```
+
+    ```text
+    {
+      "file": "/Users/you/my-training/athlete.ath.sqlite",
+      "record_id": "01a2711b-85a0-74e8-bda7-7519bbf0bfda",
+      "record_type": "benchmark_result",
+      "expected_revision": 1,
+      "current_revision": 1,
+      "retained_history": true,
+      "write_confirmed": false
+    }
+    nothing written (--dry-run)
+    ```
+
+    `retained_history: true` means the record's history stays in your record. The path is your own.
+  </Step>
+  <Step title="Hide the record">
+    Run the same command without `--dry-run`. In a terminal, `ath` asks `Delete this record from current views?`. Type `y`.
+
+    From a script or an agent, add `--yes` instead:
+
+    ```bash
+    ath delete 01a2711b-85a0-74e8-bda7-7519bbf0bfda --revision 1 --yes
+    ```
+
+    After the preview, the command prints:
+
+    ```text
+    deleted 01a2711b-85a0-74e8-bda7-7519bbf0bfda at database revision 8; history retained
+    ```
+  </Step>
+</Steps>
+
+## Check that it worked
+
+List the results again. The hidden one is gone:
+
+```bash
+ath records list --type benchmark_result
+```
+
+```text
+record ID                             revision  type                         summary
+01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
+01a2711b-1551-7487-ae84-0e301c9de01b         2  benchmark_result
+```
+
+Add `--include-deleted` to see hidden records too. The list marks them `[deleted]`:
+
+```text
+01a2711b-85a0-74e8-bda7-7519bbf0bfda         1  benchmark_result             [deleted]
+```
+
+[`ath lookup`](/cli/lookup) also says what happened to it:
+
+```bash
+ath lookup 01a2711b-85a0-74e8-bda7-7519bbf0bfda
+```
+
+```text
+athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01a2711b-85a0-74e8-bda7-7519bbf0bfda@1
+deleted at 2026-12-13T20:32:45.786Z; its revisions are kept
+```
+
+## Hide or erase?
+
+| What happens | Hide with `ath delete`, or erase with `ath erase` |
+| --- | --- |
+| Shows in lists and calculations | Hide: no. Erase: no. |
+| History kept | Hide: yes, every revision. Erase: no, only a marker without values. |
+| Records that depend on it | Hide: they stay as they are. Erase: they are erased with it. |
+| Use it for | Hide: mistakes and duplicates. Erase: data you must not keep, such as private information. |
+
+## What can go wrong
+
+**`ath: current record not found: …`.** The record is already hidden or erased, or the ID is wrong. Check with `ath records list --include-deleted`.
+
+**`ath: Record … is at revision 2, not expected revision 1`.** The record changed after you read it. Run `ath records list` again and use the current revision.
+
+**`provider import key points to a normally deleted record`.** You hid a reading that came from a device export, then imported an export that still holds it. `ath import` does not bring the hidden reading back, so it stops the whole import and writes nothing.
+
+No command settles this conflict yet. Erasing the reading lets the import run, but the import then adds the reading again as a new record.
+
+**Other records still point at the hidden one.** Hiding a record does not change the records that link to it. For example, a grade stays when you hide the result it graded. Hide those records too if you do not want them, or see [Erase a record](/guides/fix/erase-a-record).
+
+## Next steps
+
+- [Correct a record](/guides/fix/correct-a-record)
+- [Erase a record](/guides/fix/erase-a-record)
+- [Find a record](/guides/look/find-a-record)

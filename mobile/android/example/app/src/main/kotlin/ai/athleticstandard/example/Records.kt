@@ -1,5 +1,5 @@
 // Records on one file in the app's own storage. The Android guide
-// (mobile/android/README.md) shows each `guide:` region; mobile/tests/guides.rs
+// (docs/developers/mobile/android/) shows each `guide:` region; mobile/tests/guides.rs
 // checks that the guide and this file agree.
 
 package ai.athleticstandard.example

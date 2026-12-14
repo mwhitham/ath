@@ -1,0 +1,49 @@
+---
+title: "source_device"
+description: "What a source_device record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["source_device", "source device record", "reference records", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+A device behind a source's data, with its name, maker, and model. It is a [reference record](/reference/format/record-types#reference-records).
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="source_id" type="record ID" required>
+  The record ID of the source this device wrote data under.
+</ResponseField>
+
+<ResponseField name="name" type="text, not empty">
+  The device's name, as the source gave it.
+</ResponseField>
+
+<ResponseField name="manufacturer" type="text, not empty">
+  The device's manufacturer, as the source gave it.
+</ResponseField>
+
+<ResponseField name="model" type="text, not empty">
+  The device's model, as the source gave it.
+</ResponseField>
+
+<ResponseField name="hardware" type="text, not empty">
+  The device's hardware identifier, as the source gave it, such as `Watch6,1`.
+</ResponseField>
+
+<ResponseField name="serial_number" type="text, not empty">
+  The device's serial number, as the source gave it.
+</ResponseField>
+
+<ResponseField name="coverage_start_date" type="calendar date">
+  The first day the import saw data from this device, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="coverage_end_date" type="calendar date">
+  The last day the import saw data from this device, a calendar day `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="accepted_record_count" type="whole number, 0 or more">
+  How many records the import stored from this device. Zero or more.
+</ResponseField>

@@ -1,0 +1,63 @@
+---
+title: "What ath-host does"
+description: "ath-host is an optional server that keeps many athletes' records, so each athlete can share chosen data with coaches, apps, and services."
+keywords: ["ath-host", "host", "server", "self-host", "share records", "coach access", "record server", "Athletic Standard host"]
+---
+
+`ath-host` is an optional program that keeps many athletes' Athletic Standard records on a server and serves them over the web. Each athlete chooses what a coach, an app, or a service may see. A coach can also add notes and training plans.
+
+You need a host only when someone other than the athlete must reach a record over the network. This page explains what the host keeps, who uses it, and what it does not do. To set one up, start with [Install and start ath-host](/developers/host/install-and-start).
+
+## What the host keeps
+
+The host keeps one database for each athlete. Each one is an ordinary Athletic Standard record, the same kind of file as an `athlete.ath.sqlite` on an athlete's own computer.
+
+A separate database, called the directory, lists the people who sign in, the records, the invitations, and who may see what. The host never stores passwords. People sign in through a sign-in provider that you choose, an outside service such as WorkOS or Keycloak that checks who each person is.
+
+You choose where the records live:
+
+- **In a folder** on the host's own disk. One running copy of the host owns the folder. See [Store records in a folder](/developers/host/store-records-in-a-folder).
+- **In libSQL databases** on a database server, such as Turso Cloud. [libSQL](/reference/help/glossary#l) is a database related to SQLite that can run on a server. Several copies of the host can then serve the same athletes. See [Store records in libSQL](/developers/host/store-records-in-libsql).
+
+## Who uses a host
+
+- **The athlete, called the owner**: owns their record and sees all of it. Decides who else may see each kind of data, and for how long.
+- **A coach**: sees only the [data categories](/reference/help/glossary#d) the athlete allowed. Adds coaching notes and training plans when the athlete allows it. Never changes measured data or the athlete's own reports.
+- **An app**: reads and writes for the athlete. A main app sees the whole record. The first app the athlete uses with a record becomes a main app. Any other app sees only what the athlete approved for it.
+- **A service**: a program that signs in as itself, such as a sync service that fetches data from providers. It adds measured data in the categories the athlete granted. It never owns a record.
+- **You, the operator**: run the program and its storage. You make invitations with the `ath-host` command on the server. The host's application programming interface (API), the web addresses that apps call, has no administrator role.
+
+A data category is a named kind of data, such as `completed_workouts` or `daily_sleep`. Athletic Standard has 43. [Data categories and permissions](/developers/concepts/data-categories-and-permissions) explains how sharing by category works.
+
+## Same rules as the ath command
+
+The host calls the Athletic Standard library for every change to a record. It has no record rules of its own. So the rules work exactly as they do in the [`ath` command](/cli):
+
+- **The two-tier wall.** Measured records, such as a heart rate reading, must name the device or provider that measured them. Athlete reports, such as how a session felt, cannot claim a device. The two never mix.
+- **History.** A change saves a new [revision](/reference/help/glossary#r), a saved version of the record, and keeps the old one.
+- **Deletion and erasure.** A deleted record keeps its history. An erased record is gone for good.
+
+The owner can always download the complete record as a package, the same complete copy that [`ath export`](/cli/export) writes. An athlete who keeps a copy on their own computer uses [`ath host`](/cli/host) to keep it in step with the host.
+
+## What the host does not do
+
+- **It is not part of the `ath` command.** Athletes who keep their record on their own computer need no host, no account, and no network.
+- **It is not in the release downloads or the npm package.** You build it from the source code, or build its container image, a packaged copy of the program that runs in Docker. See [Install and start ath-host](/developers/host/install-and-start).
+- **The Athletic Standard project does not run a host.** It publishes the program and these pages. Whoever runs a host is responsible for it and for the records on it.
+- **It does not encrypt each athlete's database with its own key.** Whoever runs the host and its storage can read every record. You state who that is in the `operator_disclosure` setting, and apps show it to athletes.
+- **It does not encrypt connections.** The host speaks plain HTTP, the web's protocol without encryption. Put it behind a web server or platform that adds HTTPS, the encrypted form behind `https://` addresses.
+
+## What has been tested
+
+- **Records in a folder**: covered by the automated tests.
+- **Records in libSQL, with attachments in a bucket**: covered by tests against a local stand-in for the server and the bucket. Not yet run against a real libSQL server or bucket service.
+- **Sign-in checks**: covered by tests with a fixed test key. The WorkOS and Keycloak settings on these pages come from each provider's documentation and have not been run against live accounts.
+- **Sharing, coach writes, moves between hosts, backups**: covered by the automated tests with invented records.
+- **The container image**: defined in `host/Dockerfile`. Not yet built or run by the project.
+
+## Related pages
+
+- [When you need a host](/developers/host/when-you-need-a-host)
+- [Install and start ath-host](/developers/host/install-and-start)
+- [How apps use a host](/developers/host/how-apps-use-a-host)
+- [Work with a coach through a host](/guides/share/work-with-a-coach), the athlete's side

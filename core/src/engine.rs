@@ -5,7 +5,8 @@
 //! object with `ok: true` and `result`, or `ok: false` and `error`. Every
 //! operation is pure: it reads only its request.
 //!
-//! - `version`: the Athletic Standard version and SQL schema step.
+//! - `version`: the record format version, the SQL schema step, and the
+//!   software version of this build (D366).
 //! - `model.validate`: the Rust validator's verdict on JSON text with a
 //!   published shape (`schema`, `json_text`).
 //! - `save.statements`: the exact statements that store a record's current
@@ -168,6 +169,7 @@ pub fn call(request: &Value) -> Value {
             "result": {
                 "athleticstandard_version": crate::model::ATHLETIC_STANDARD_VERSION,
                 "sql_schema_version": crate::save::SQL_SCHEMA_VERSION,
+                "software_version": crate::model::SOFTWARE_VERSION,
             }
         })),
         "model.validate" => text(request, "schema")
@@ -214,10 +216,12 @@ mod tests {
     #[test]
     fn a_request_is_answered_or_refused_plainly() {
         let answer = call_text(r#"{"op":"version"}"#);
+        assert!(answer.contains(r#""ok":true"#), "{answer}");
         assert!(
-            answer.contains(r#""ok":true"#) && answer.contains(crate::model::ATHLETIC_STANDARD_VERSION),
+            answer.contains(&format!(r#""athleticstandard_version":"{}""#, crate::model::ATHLETIC_STANDARD_VERSION)),
             "{answer}"
         );
+        assert!(answer.contains(&format!(r#""software_version":"{}""#, crate::model::SOFTWARE_VERSION)), "{answer}");
         let fit = call_text(
             r#"{"op":"thresholds.critical_power_linear_work_time","efforts":[
                 {"duration_s":180,"mean":360},{"duration_s":420,"mean":298},
