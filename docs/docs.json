@@ -4,7 +4,34 @@
   "name": "Athletic Standard",
   "description": "Athletic Standard keeps an athlete's training and recovery data in one open file. Use it with your AI agent, or build fitness apps on it.",
   "colors": {
-    "primary": "#C42B28"
+    "primary": "#0B0D12",
+    "light": "#FFFFFF",
+    "dark": "#545A96"
+  },
+  "logo": {
+    "light": "/brand/logo/lockup-ink.svg",
+    "dark": "/brand/logo/lockup-white.svg",
+    "href": "https://ath.fit"
+  },
+  "favicon": "/brand/logo/mark.svg",
+  "appearance": {
+    "default": "dark"
+  },
+  "background": {
+    "color": {
+      "light": "#EDEFF4",
+      "dark": "#0B0D12"
+    }
+  },
+  "fonts": {
+    "heading": {
+      "family": "Hanken Grotesk",
+      "weight": 300
+    },
+    "body": {
+      "family": "Instrument Sans",
+      "weight": 400
+    }
   },
   "seo": {
     "metatags": {
