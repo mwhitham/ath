@@ -57,7 +57,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
     The command prints two notes, then asks for the key:
 
-    ```text
+    ```text Output
     ath: Garmin's Personal API terms limit a key to tools you use for your own purposes, so ath reads Garmin from your own computer.
     ath: Create a Personal API key in Garmin Connect's developer settings, then paste it here.
     Paste your Garmin personal API key:
@@ -67,7 +67,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
     The command checks the key with Garmin. Then it saves the key in your computer's password store, such as Keychain on a Mac, and prints:
 
-    ```text
+    ```text Output
     connected Garmin. Nothing was read yet: run ath pull garmin. Scheduled pulls stay off until you run ath sync on garmin.
     ```
   </Step>
@@ -104,7 +104,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
 Run `ath connect status`. The `garmin` line says `connected`:
 
-```text
+```text Output
 garmin      connected
 polar       not connected
 whoop       not connected
@@ -133,6 +133,6 @@ Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that 
 - For history older than 90 days, [import your Garmin export](/guides/add-data/import-garmin) once.
 - [See what's in your record](/guides/look/whats-in-your-record).
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

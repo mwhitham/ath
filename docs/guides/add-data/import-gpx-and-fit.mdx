@@ -52,7 +52,7 @@ Choose the FIT file when an app offers both.
 
     The command reads the file and prints a preview. With the invented file, it prints:
 
-    ```text
+    ```text Output
     garmin import
     understood: altitude, end_at, heart_rate_samples, name, route, start_at
     kept under original names: none
@@ -76,7 +76,7 @@ Choose the FIT file when an app offers both.
 
     The command prints one line that lists what it wrote, with the ID of each record:
 
-    ```text
+    ```text Output
     imported garmin: {"source":"garmin","record_ids":["01a27124-3c13-76ba-9234-c437a6632ae7","01a27124-3c13-76ba-9234-c4382d1bb05a","01a27124-3c13-76ba-9234-c439b500dfcc"],"understood":["altitude","end_at","heart_rate_samples","name","route","start_at"],"preserved":[],"left_out":[]}
     ```
 
@@ -112,7 +112,7 @@ ath records list --type device_recording
 
 With the invented file, it prints:
 
-```text
+```text Output
 record ID                             revision  type                         summary
 01a27124-3c13-76ba-9234-c4382d1bb05a         1  device_recording             position from 2026-12-06T07:30:00.000Z, 8 readings
 01a27124-3c13-76ba-9234-c439b500dfcc         1  device_recording             altitude from 2026-12-06T07:30:00.000Z, 8 readings
@@ -138,6 +138,6 @@ The run became a route of 8 GPS positions and 8 altitude readings. [Look at reco
 - [Link a result to its session](/guides/log/link-a-result), when the workout was a benchmark.
 - [See what's in your record](/guides/look/whats-in-your-record)
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

@@ -27,7 +27,7 @@ You make a backup on the old computer, then restore it on the new one. The `ath`
 
     The export prints:
 
-    ```text
+    ```text Output
     exported database revision 4 to /Users/you/ath-backup-2026-12-08
       athlete.ath.json
       export-manifest.json
@@ -49,7 +49,7 @@ You make a backup on the old computer, then restore it on the new one. The `ath`
     ath --version
     ```
 
-    ```text
+    ```text Output
     3.2.1
     ```
   </Step>
@@ -64,7 +64,7 @@ You make a backup on the old computer, then restore it on the new one. The `ath`
 
     The output starts like this, then lists the agent skills the command added:
 
-    ```text
+    ```text Output
     created /Users/you/my-training/athlete.ath.sqlite
       empty database, ready for a v1 package restore
     ```
@@ -74,7 +74,7 @@ You make a backup on the old computer, then restore it on the new one. The `ath`
     ath import ~/ath-backup-2026-12-08
     ```
 
-    ```text
+    ```text Output
     restore preview
       source database:      01890f3e-e7d3-7cc0-88c8-000000000001 revision 4
       destination database: 01a27118-9fda-7609-a933-4c87564219ea revision 0
@@ -96,7 +96,7 @@ You make a backup on the old computer, then restore it on the new one. The `ath`
 
     The command prints the preview again, then:
 
-    ```text
+    ```text Output
     restored package at database revision 4
     ```
   </Step>
@@ -110,7 +110,7 @@ Run [`ath check`](/cli/check) on the new computer:
 ath check
 ```
 
-```text
+```text Output
 /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (30 records)
 ```
 

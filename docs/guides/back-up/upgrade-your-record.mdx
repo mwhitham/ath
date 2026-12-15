@@ -23,7 +23,7 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
   <Step title="See the message">
     After an update, most commands stop with a message like this one:
 
-    ```text
+    ```text Output
     ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.
     ```
 
@@ -38,7 +38,7 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
 
     The command prints the plan and changes nothing:
 
-    ```text
+    ```text Output
     {
       "file": "/Users/you/my-training/athlete.ath.sqlite",
       "migration_needed": true,
@@ -101,7 +101,7 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
 
     The command prints the plan again, makes the backup, checks it, and upgrades the record in one go. The last line says where the backup is:
 
-    ```text
+    ```text Output
     migrated SQL schema 4 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T202837.007Z-1.sqlite
     ```
 
@@ -117,7 +117,7 @@ Run [`ath check`](/cli/check):
 ath check
 ```
 
-```text
+```text Output
 /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (25 records)
 ```
 

@@ -34,7 +34,7 @@ Every write that changes a record needs an `Idempotency-Key`, a request key that
     console.log(upload);
     ```
 
-    ```text
+    ```text Output
     {
       upload_id: 'cce8fc955f7e49be8208be8d2e058264',
       byte_count: 70,
@@ -70,7 +70,7 @@ Every write that changes a record needs an `Idempotency-Key`, a request key that
     console.log(created);
     ```
 
-    ```text
+    ```text Output
     {
       database_revision: 21,
       records: [
@@ -95,7 +95,7 @@ Every write that changes a record needs an `Idempotency-Key`, a request key that
     console.log(corrected);
     ```
 
-    ```text
+    ```text Output
     {
       database_revision: 22,
       records: [
@@ -113,7 +113,7 @@ Every write that changes a record needs an `Idempotency-Key`, a request key that
     console.log(await host.deleteRecord(athleteId, reportId, { expected_revision: 2 }));
     ```
 
-    ```text
+    ```text Output
     { database_revision: 23, records: [] }
     ```
   </Step>
@@ -128,7 +128,7 @@ Every write that changes a record needs an `Idempotency-Key`, a request key that
     console.log(await host.eraseRecord(athleteId, reportId, { expected_revision: 2, reason_code: "recorded_in_error" }));
     ```
 
-    ```text
+    ```text Output
     { database_revision: 24 }
     ```
 
@@ -175,7 +175,7 @@ A device recording holds every reading of one quantity, such as power through a 
     console.log(write);
     ```
 
-    ```text
+    ```text Output
     {
       write_id: '901c2e132a7243569e541fb636278c97',
       record_count: 1,
@@ -205,7 +205,7 @@ A device recording holds every reading of one quantity, such as power through a 
     console.log((await host.stagedWrite(athleteId, write.write_id)).pieces);
     ```
 
-    ```text
+    ```text Output
     [ { record_index: 0, piece: 0 }, { record_index: 0, piece: 1 } ]
     ```
   </Step>
@@ -217,7 +217,7 @@ A device recording holds every reading of one quantity, such as power through a 
     console.log(committed);
     ```
 
-    ```text
+    ```text Output
     {
       database_revision: 25,
       records: [

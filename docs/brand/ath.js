@@ -1,3 +1,44 @@
+/* (every menu moves as the website's main menu (the strip) does: the frame grows on 0.42s, cubic-bezier(.3,.9,.25,1);
+   what is in it rides the frame's growing edge down, so nothing flies in, and fades in from 120ms over 0.3s, so the part
+   still behind the edge is never seen clipped. The fade follows the contents' place, not a clock: they fade between the
+   point the edge has reached at 120ms (77.5% of its travel, P) and their resting place, in, and back over the same stretch,
+   out, as they ride the edge back up on the same curve) */
+window.__athMenu = {
+  FRAME: { duration: 420, easing: "cubic-bezier(.3, .9, .25, 1)" },
+  IN: { duration: 300, delay: 120, easing: "ease" },
+  OUT: { duration: 160, easing: "ease" },
+  P: .775,
+  ride: function (d) { var P = window.__athMenu.P; return [{ translate: "0 " + -d + "px", opacity: 0, offset: 0 }, { translate: "0 " + (-d * (1 - P)) + "px", opacity: 0, offset: P }, { translate: "0 0", opacity: 1, offset: 1 }]; }, /* (on the frame's curve, so the offsets are places along the ride) */
+  fade: function () { var P = window.__athMenu.P; return [{ opacity: 0, offset: 0 }, { opacity: 0, offset: P }, { opacity: 1, offset: 1 }]; } /* (the top row's pieces: no ride, the same stretch of the frame's move) */
+};
+/* Search closes Ask AI: one tool open at a time. When Mintlify's search dialog appears (the field, ⌘K, anything), and
+   the Assistant panel is open, press the panel's own Close, so Mintlify closes it as usual and it slides out. */
+(function () {
+  if (window.__athOneTool) return; window.__athOneTool = true;
+  var wasOpen = false;
+  new MutationObserver(function () {
+    var open = !!document.querySelector('[data-component-part="search-modal"]');
+    if (open && !wasOpen && document.documentElement.getAttribute("data-assistant-state") === "open") {
+      var close = document.querySelector('button[aria-label="Close assistant panel"]');
+      if (close) close.click();
+    }
+    wasOpen = open;
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+
+/* Escape closes Ask AI, as it closes search: the panel's own Close, so Mintlify closes it and it slides out. Search,
+   when open, takes its own Escape first. */
+(function () {
+  if (window.__athEsc) return; window.__athEsc = true;
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (document.querySelector('[data-component-part="search-modal"]')) return;
+    if (document.documentElement.getAttribute("data-assistant-state") !== "open") return;
+    var close = document.querySelector('button[aria-label="Close assistant panel"]');
+    if (close) close.click();
+  });
+})();
+
 /* On this page waits for Ask AI to leave: while the panel slides out (0.5s, the motion spec's MOVE) the page carries
    ath-closing, so the contents Mintlify puts back at once stay hidden until the panel is off the screen. */
 (function () {
@@ -22,8 +63,8 @@
   function set() {
     var t = document.querySelector("#navbar .nav-tabs");
     if (t) root.style.setProperty("--ath-tabs-h", (t.getBoundingClientRect().height + 2) + "px");
-    var sw = document.querySelector("#navbar .h-16 > .h-full.relative > div:nth-child(1) > div:has(> button) button");
-    if (sw) root.style.setProperty("--ath-switch-w", sw.getBoundingClientRect().width + "px"); /* (the pill's glass ends with the switcher) */
+    var sw = document.querySelector(".ath-aud__btn") || document.querySelector("#navbar .h-16 > .h-full.relative > div:nth-child(1) > div:has(> button) button");
+    if (sw && sw.offsetWidth) root.style.setProperty("--ath-switch-w", sw.getBoundingClientRect().width + "px"); /* (the pill's glass ends with the switcher) */
   }
   function watch() {
     queued = false;
@@ -53,81 +94,131 @@
   bind();
 })();
 
-/* The audience menu opens as the site's menu does, by growing, as one grouped move (the motion spec's MOVE, 0.5s):
-   the frame grows from the switcher's pill to its size (a real resize, never a mask: nothing clips), and the names and
-   the arrow grow with it as one group, mapped from the switcher's name: the menu's current name starts exactly on the
-   trigger's text (the same face, so the same text scaled) and the rest come with it. The switcher's chevron hands over
-   to the menu's arrow, the word joins the mark. Closing runs the same move back onto the pill, on the forward curve. */
+/* The audience switcher is ath's own: a list of the audiences, each a plain link to that audience's first page. Mintlify's
+   switcher stays in the bar, unseen in use: its name says which audience Mintlify is showing (on the shared home page
+   that is the last one picked), and the bar's name is read from it. A pick moves the page as any link does, through
+   the browser's history, so Mintlify's own router follows and the audience changes with the address. The menu wears
+   the audience menu's look (ath.css styles it by Mintlify's names for its parts), grows from the switcher's pill on
+   the motion spec's SNAP, and closes back into it. */
+window.__athAudiences = [
+  { name: "For athletes", href: "/start/what-is-ath" },
+  { name: "For developers", href: "/developers/start/what-you-can-build" }
+]; /* (the names are docs.json's navigation.versions; each href is the audience's first page of its own: home is shared by both, so it cannot change the audience) */
+window.__athGo = function (href) {
+  if (location.pathname === href) return;
+  var st = history.state && typeof history.state === "object" ? Object.assign({}, history.state, { key: Math.random().toString(36).slice(2, 10), idx: (history.state.idx || 0) + 1 }) : null;
+  history.pushState(st, "", href); window.dispatchEvent(new PopStateEvent("popstate", { state: st })); window.scrollTo(0, 0);
+};
 (function () {
-  if (window.__athCarry) return; window.__athCarry = true;
-  var still = matchMedia("(prefers-reduced-motion: reduce)"), O = { duration: 300, easing: "cubic-bezier(.2, .7, .2, 1)" /* (SNAP, the motion spec) */ };
-  var SW = "#navbar .h-16 > .h-full.relative > div:nth-child(1) > div > button";
-  function text(e) { var r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }
-  /* (the middle of a text's lowercase letters: a probe 1ex tall standing on the baseline, its centre) */
-  function xmid(e) { var s = document.createElement("span"); s.style.cssText = "display:inline-block;width:0;height:1ex;vertical-align:baseline"; e.appendChild(s); var q = s.getBoundingClientRect(); e.removeChild(s); return q.top + q.height / 2; }
-  /* (the group's measure comes from the switcher: its name's start and middle, and the size of the switcher's text to
-     the menu's (the same face, so the ratio is exact whichever name is carried); `cur`: the name carried, the current one
-     opening, the one picked closing, so the name you choose lands where the switcher will show it) */
-  function plan(m, cur) {
-    var l = document.querySelector(SW + " > span"), chev = document.querySelector(SW + " > svg"), p = cur && cur.querySelector("p");
-    if (!l || !p) return null;
-    var A = text(l), B = text(p), k = parseFloat(getComputedStyle(l).fontSize) / parseFloat(getComputedStyle(p).fontSize), ax = A.left, ay = A.top + A.height / 2, bx = B.left, by = B.top + B.height / 2;
-    var sw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ath-switch-w")) || 130;
-    var steps = [];
-    steps.push([document.documentElement, { "--ath-in": [0, 1] }]);
-    steps.push([m, { width: [42 + sw + 6 + "px", m.offsetWidth + "px"], height: ["50px", m.offsetHeight + "px"] }]);
-    if (chev) { /* (the arrow's head starts on the switcher's chevron, the chevron's gap after the carried name, and ends on the arrow: 16px after the name) */
-      var c = chev.getBoundingClientRect(), r = cur.getBoundingClientRect(), ex = B.right - r.left, ey = by - r.top, ax0 = ex + 16, xy = xmid(p) - r.top;
-      [["--ath-l0", ex + (c.left - A.right) / k], ["--ath-t0", ey + (c.top - ay) / k], ["--ath-s0", c.width / k], ["--ath-l1", ax0 - 3], ["--ath-t1", xy - 10], ["--ath-ax", ax0], ["--ath-ay", xy - 10]].forEach(function (v) { cur.style.setProperty(v[0], v[1] + "px"); });
-    }
-    m.querySelectorAll('[role="menuitem"]').forEach(function (it) {
-      var r = it.getBoundingClientRect(), x = ax + k * (r.left - bx) - r.left, y = ay + k * (r.top - by) - r.top;
-      steps.push([it, { transformOrigin: ["0 0", "0 0"], transform: ["translate(" + x + "px," + y + "px) scale(" + k + ")", "none"] }]);
+  if (window.__athAud) return; window.__athAud = true;
+  var H = document.documentElement, still = matchMedia("(prefers-reduced-motion: reduce)"), O = window.__athMenu.FRAME; /* (the strip's frame) */
+  var TRIG = '#navbar [data-component-part="version-select-trigger"]';
+  var layer, box, btn, name, runs = [], isOpen = false;
+  function current() { var t = document.querySelector(TRIG); return t ? t.textContent.trim() : ""; }
+  function wide() { return window.innerWidth >= 1024; }
+  /* (one component for the bar's top-left corner, closed and open: the mark (a link to the site), the audience's name
+     and its chevron; opened, the same frame grows into the list) */
+  function build() {
+    layer = document.createElement("div"); layer.setAttribute("role", "presentation"); layer.className = "ath-aud-layer";
+    box = document.createElement("div"); box.setAttribute("role", "menu"); box.setAttribute("aria-label", "Audience"); box.setAttribute("data-component-part", "version-select-content"); box.className = "ath-aud-box"; box.tabIndex = -1;
+    var home = document.querySelector("#navbar .h-16 > .h-full.relative > div:nth-child(1) > a"), href = home ? home.href : "https://ath.fit";
+    var mk = document.createElement("a"); mk.className = "ath-aud__mark"; mk.href = href; mk.setAttribute("aria-label", "ath.fit"); box.appendChild(mk);
+    btn = document.createElement("button"); btn.type = "button"; btn.className = "ath-aud__btn"; btn.setAttribute("aria-haspopup", "menu"); btn.setAttribute("aria-expanded", "false");
+    name = document.createElement("span"); name.className = "ath-aud__name"; btn.appendChild(name); var ch = document.createElement("i"); ch.className = "ath-aud__chev"; ch.setAttribute("aria-hidden", "true"); btn.appendChild(ch);
+    var hint = document.createElement("span"); hint.className = "ath-aud__hint"; hint.setAttribute("aria-hidden", "true"); hint.innerHTML = "Go to <b>ath.fit</b>"; btn.appendChild(hint);
+    /* (hovering the mark says where it goes, with the opening's dance on its curve: the name and its chevron slide on to
+       the right and fade, as the hint slides in from the left; leaving, the same keyframes back) */
+    var hv = null, D = 16, hk = function () { var out = [{ opacity: 1, translate: "0 -2px", offset: 0 }, { opacity: 0, translate: D + "px -2px", offset: .5 }, { opacity: 0, translate: D + "px -2px", offset: 1 }]; return [[name, out], [ch, out], [hint, [{ opacity: 0, translate: -D + "px -2px", offset: 0 }, { opacity: 0, translate: -D + "px -2px", offset: .15 }, { opacity: 1, translate: "0 -2px", offset: .65 }, { opacity: 1, translate: "0 -2px", offset: 1 }]]]; };
+    var dance = function (on) { if (hv) hv.forEach(function (a) { a.cancel(); }); hv = null; if (!box.hasAttribute("data-closed") || still.matches) return; if (!on && !hint.__athOn) return; hint.__athOn = on; hv = hk().map(function (s) { return s[0].animate(on ? tl(s[1]) : flip(s[1]), Object.assign({}, O, { fill: on ? "forwards" : "none" })); }); };
+    mk.addEventListener("mouseenter", function () { if (document.documentElement.classList.contains("ath-hov")) dance(true); });
+    mk.addEventListener("mouseleave", function () { dance(false); });
+    box.__athHint = function () { if (hv) hv.forEach(function (a) { a.cancel(); }); hv = null; hint.__athOn = false; };
+    btn.addEventListener("click", function () { if (isOpen) close(); else open(false); });
+    btn.addEventListener("keydown", function (e) { if (e.key === "ArrowDown") { e.preventDefault(); open(true); } });
+    box.appendChild(btn);
+    window.__athAudiences.forEach(function (a) {
+      var it = document.createElement("a"); it.href = a.href; it.setAttribute("role", "menuitem"); it.className = "ath-aud-item"; it.tabIndex = -1; it.__athName = a.name;
+      var p = document.createElement("p"); p.textContent = a.name; it.appendChild(p);
+      it.addEventListener("click", function (e) { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; e.preventDefault(); close(); window.__athGo(a.href); });
+      box.appendChild(it);
     });
-    /* (the carried name itself is a copy drawn as real text at every size: a shrunk transform of the large name draws
-       lighter than the bar's own small text, and the swap at the end read as a flash. The copy's size, place and colour
-       run from the switcher's to the menu's on the same path as the group; the name under it is hidden while it runs) */
-    var ps = getComputedStyle(p), big = parseFloat(ps.fontSize), cl = document.createElement("span");
-    cl.className = "ath-carry-copy"; cl.textContent = p.textContent;
-    cl.style.cssText = "position:fixed;left:0;top:0;margin:0;padding:0;white-space:nowrap;pointer-events:none;z-index:100;line-height:1;font-family:" + ps.fontFamily + ";font-weight:" + ps.fontWeight + ";letter-spacing:" + (parseFloat(ps.letterSpacing) / big || 0) + "em;font-size:" + big + "px";
-    document.body.appendChild(cl); var C = text(cl), dx = -C.left, dy = -C.top; cl.style.visibility = "hidden";
-    steps.push([cl, { left: [ax - (B.left - bx) * k + dx * k + "px", B.left + dx + "px"], top: [A.top + dy * k + "px", B.top + dy + "px"], fontSize: [big * k + "px", big + "px"], color: [getComputedStyle(l).color, ps.color] }]);
-    steps.copy = { el: cl, p: p };
+    var out = document.createElement("a"); out.className = "ath-menu-out"; out.href = href; out.textContent = "ath.fit"; out.tabIndex = -1; box.appendChild(out); /* (the way back to the site) */
+    box.addEventListener("keydown", function (e) {
+      if (!isOpen) return;
+      var items = [].slice.call(box.querySelectorAll('[role="menuitem"]')), i = items.indexOf(document.activeElement);
+      if (i < 0) i = items.indexOf(box.querySelector("[data-ath-cur]"));
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); var n = items.length; items[(i + (e.key === "ArrowDown" ? 1 : -1) + n) % n].focus(); }
+      if (e.key === "Tab") close();
+    });
+    layer.appendChild(box); document.body.appendChild(layer);
+    shut(); sync();
+    document.documentElement.classList.add("ath-aud-on"); /* (built and dressed: now Mintlify's own corner steps aside, in the same frame) */
+  }
+  /* (the closed frame: just round the mark and the name, clear, no edge; the names inside it out of reach) */
+  function shut() { box.setAttribute("data-closed", ""); box.style.setProperty("--ath-in", "0"); box.style.width = (btn.offsetLeft + btn.offsetWidth + 8) + "px"; box.style.height = "56px"; }
+  function sync() {
+    if (!box) return; var n = current(); if (!n) return;
+    if (name.textContent !== n) name.textContent = n;
+    if (!isOpen) box.querySelectorAll('[role="menuitem"]').forEach(function (it) { var on = it.__athName === n; it.toggleAttribute("data-ath-cur", on); it.toggleAttribute("data-selected", on); if (on) it.setAttribute("aria-current", "true"); else it.removeAttribute("aria-current"); });
+    if (!isOpen && !box.__athRun && !box.hasAttribute("data-ending-style")) box.style.width = (btn.offsetLeft + btn.offsetWidth + 8) + "px";
+    H.style.setProperty("--ath-switch-w", btn.offsetWidth + "px");
+  }
+  /* (the arrow stands 16px after the current name, its head on the middle of the name's lowercase letters) */
+  function arrow(it) {
+    var p = it.querySelector("p"), rg = document.createRange(); rg.selectNodeContents(p); var B = rg.getBoundingClientRect(), r = it.getBoundingClientRect();
+    var sp = document.createElement("span"); sp.style.cssText = "display:inline-block;width:0;height:1ex;vertical-align:baseline"; p.appendChild(sp); var q = sp.getBoundingClientRect(); p.removeChild(sp);
+    var x = B.right - r.left + 16, y = q.top + q.height / 2 - r.top - 10;
+    [["--ath-ax", x], ["--ath-ay", y], ["--ath-l1", x - 3], ["--ath-t1", y]].forEach(function (v) { it.style.setProperty(v[0], v[1] + "px"); });
+  }
+  /* (opening, on SNAP, 0.3s: the frame grows from the closed corner and fills in; the name and its chevron slide on to
+     the right and fade, making room, as the word "ath" slides in from the left beside the mark; the names, the arrow
+     and ath.fit come in over the second half. Closing runs the same keyframes backwards on the same curve: the list
+     leaves first, the word slides back out and the name slides back in) */
+  function tl(k) { return k.map(function (f) { return Object.assign({}, f); }); }
+  function flip(k) { var n = k.length; return k.map(function (f, i) { var g = Object.assign({}, f); g.offset = 1 - (f.offset == null ? i / (n - 1) : f.offset); return g; }).reverse(); }
+  function pieces(w0, h0, W, Hh) {
+    var cur = box.querySelector("[data-ath-cur]"), steps = [], D = 16;
+    steps.push([box, [{ "--ath-in": 0, width: w0 + "px", height: h0 + "px", offset: 0 }, { "--ath-in": 1, width: W + "px", height: Hh + "px", offset: 1 }]]);
+    var out = [{ opacity: 1, translate: "0 -2px", offset: 0 }, { opacity: 0, translate: D + "px -2px", offset: .5 }, { opacity: 0, translate: D + "px -2px", offset: 1 }]; /* (the name's and the chevron's own lift kept; the chevron is turned, so it moves by translate, not inside its turn) */
+    steps.push([name, out]); steps.push([box.querySelector(".ath-aud__chev"), out]);
+    steps.push([box, [{ opacity: 0, transform: "translateX(" + -D + "px)", offset: 0 }, { opacity: 0, transform: "translateX(" + -D + "px)", offset: .15 }, { opacity: 1, transform: "translateX(0)", offset: .65 }, { opacity: 1, transform: "translateX(0)", offset: 1 }], "::after"]); /* (the word, beside the mark) */
+    var F = window.__athMenu; /* (the names ride the frame's bottom edge down, fading over the ride's last stretch) */
+    box.querySelectorAll('[role="menuitem"]').forEach(function (x) { steps.push([x, F.ride(Hh - h0)]); });
+    steps.push([box.querySelector(".ath-menu-out"), F.fade()]); /* (ath.fit is on the top row: the same stretch, no ride) */
     return steps;
   }
-  function flag(m, name, cur) { m.querySelectorAll('[role="menuitem"]').forEach(function (it) { if (it === cur) it.setAttribute(name, ""); else it.removeAttribute(name); }); } /* (data-ath-cur: the current name, which owns the arrow; data-ath-carry: the name carried to the switcher) */
-  function run(steps, back) {
-    var show = back ? [{ "--ath-show": 1, offset: 0 }, { "--ath-show": 0, offset: .2 }, { "--ath-show": 0, offset: 1 }] : [{ "--ath-show": 0, offset: 0 }, { "--ath-show": 0, offset: .5 }, { "--ath-show": 1, offset: .7 }, { "--ath-show": 1, offset: 1 }];
-    var fade = document.documentElement.animate(show, { duration: O.duration, easing: "linear", fill: back ? "forwards" : "none" }); /* (the side content: out in the first fifth, or in over a fifth from halfway) */
-    var cp = steps.copy; if (cp && cp.el.isConnected) { cp.el.style.visibility = ""; cp.p.style.opacity = "0"; }
-    var all = [fade].concat(steps.map(function (s) {
-      var kf = {}; Object.keys(s[1]).forEach(function (key) { kf[key] = back ? s[1][key].slice().reverse() : s[1][key]; });
-      return s[0].animate(kf, Object.assign({}, O, { fill: back ? "forwards" : "none" }, s[2] ? { pseudoElement: s[2] } : {}));
-    }));
-    if (cp && !back) { var done = function () { cp.el.remove(); cp.p.style.opacity = ""; }; all[all.length - 1].onfinish = done; all[all.length - 1].oncancel = done; } /* (opening: the copy hands back to the name when it lands; closing, it stays at the switcher until the menu is gone) */
-    return all;
+  function play(steps, back, done) {
+    (box.__athRun || []).forEach(function (x) { x.cancel(); }); box.__athRun = null;
+    if (still.matches) { done(); return; }
+    var runs = steps.map(function (s) { return s[0].animate(back ? flip(s[1]) : tl(s[1]), Object.assign({}, O, { fill: "forwards" }, s[2] ? { pseudoElement: s[2] } : {})); });
+    box.__athRun = runs; runs[0].onfinish = function () { done(); };
   }
-  var seen = null, held = null;
-  new MutationObserver(function () {
-    var m = document.querySelector('[role="menu"][data-component-part^="version-select-c"]');
-    if (m === seen) {
-      if (m && m.hasAttribute("data-ending-style") && !m.__athOut && m.__athPlan && !still.matches) {
-        m.__athOut = true; (m.__athRun || []).forEach(function (a) { a.cancel(); });
-        var to = m.__athPick || m.querySelector('[role="menuitem"][data-ath-carry]'); flag(m, "data-ath-carry", to); /* (the arrow stays put: only the carried name changes) */
-        var back = plan(m, to) || m.__athPlan; if (back) held = run(back, true); /* (held at the pill until the menu is gone, so nothing blinks) */
-      }
-      return;
-    }
-    seen = m; if (!m && held) { held.forEach(function (a) { a.cancel(); }); held = null; } if (!m) document.querySelectorAll(".ath-carry-copy").forEach(function (x) { x.remove(); });
-    if (m && !m.querySelector(".ath-menu-out")) { var home = document.querySelector("#navbar .h-16 > .h-full.relative > div:nth-child(1) > a"); if (home) { var x = document.createElement("a"); x.className = "ath-menu-out"; x.href = home.href; x.textContent = "ath.fit"; m.appendChild(x); } } /* (the way back to the site, the mark's own link) */
-    if (!m) return;
-    if (document.documentElement.classList.contains("ath-quiet")) return; /* (opened by the phone menu's inline list: no motion, it is never seen) */
-    var now = m.querySelector('[role="menuitem"][data-selected="true"]'); flag(m, "data-ath-cur", now); flag(m, "data-ath-carry", now);
-    var pick = function (e) { var it = e.target.closest && e.target.closest('[role="menuitem"]'); if (it && (e.type !== "keydown" || e.key === "Enter" || e.key === " ")) m.__athPick = it; };
-    m.addEventListener("pointerup", pick, true); m.addEventListener("click", pick, true); m.addEventListener("keydown", pick, true); /* (the name you choose is the one carried home) */
-    if (still.matches) return;
-    m.__athPlan = plan(m, now); if (m.__athPlan) m.__athRun = run(m.__athPlan, false);
-  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-ending-style"] });
+  function open(byKey) {
+    if (isOpen || !box) return; isOpen = true;
+    var w0 = box.offsetWidth, h0 = box.offsetHeight;
+    box.removeAttribute("data-closed"); box.removeAttribute("data-ending-style"); box.style.width = ""; box.style.height = ""; box.style.setProperty("--ath-in", "1");
+    var W = box.offsetWidth, Hh = box.offsetHeight, cur = box.querySelector("[data-ath-cur]"); if (cur) arrow(cur);
+    btn.setAttribute("aria-expanded", "true");
+    box.querySelectorAll('[role="menuitem"], .ath-menu-out').forEach(function (x) { x.tabIndex = 0; });
+    if (box.__athHint) box.__athHint(); /* (a hint showing gives way to the menu's own move) */
+    box.__athSteps = pieces(w0, h0, W, Hh);
+    play(box.__athSteps, false, function () {});
+    if (byKey) (cur || box.querySelector('[role="menuitem"]')).focus({ preventScroll: true }); else box.focus({ preventScroll: true }); /* (keys land on the current name; a click only gives the menu the keys) */
+  }
+  function close() {
+    if (!isOpen) return; isOpen = false;
+    btn.setAttribute("aria-expanded", "false"); box.setAttribute("data-ending-style", "");
+    box.querySelectorAll('[role="menuitem"], .ath-menu-out').forEach(function (x) { x.tabIndex = -1; });
+    if (box.contains(document.activeElement)) btn.focus({ preventScroll: true });
+    play(box.__athSteps || [], true, function () { if (isOpen) return; (box.__athRun || []).forEach(function (x) { x.cancel(); }); box.__athRun = null; box.removeAttribute("data-ending-style"); shut(); sync(); });
+  }
+  document.addEventListener("pointerdown", function (e) { if (isOpen && !box.contains(e.target)) close(); }, true);
+  document.addEventListener("keydown", function (e) { if (isOpen && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }, true);
+  window.addEventListener("popstate", function () { if (isOpen) close(); });
+  window.addEventListener("resize", function () { if (isOpen && !wide()) close(); });
+  var queued = false;
+  new MutationObserver(function () { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; if (!box && document.querySelector(TRIG)) build(); sync(); }); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  if (document.querySelector(TRIG)) build();
 })();
 
 /* The colour-mode menu grows the same way: its frame grows out of the corner under its button (a real resize, held to
@@ -135,24 +226,17 @@
    closing runs it back into the corner. */
 (function () {
   if (window.__athTheme) return; window.__athTheme = true;
-  var still = matchMedia("(prefers-reduced-motion: reduce)"), O = { duration: 300, easing: "cubic-bezier(.2, .7, .2, 1)" /* (SNAP, the motion spec) */ }, S = 32;
-  function plan(m) {
-    var W = m.offsetWidth, H = m.offsetHeight, f = m.getBoundingClientRect(), tx = f.right, ty = f.top, k = S / W, steps = [];
-    steps.push([m, { "--ath-in": [0, 1] }]); /* (on the menu itself, not the page root: nothing outside it reads the number, and animating it on the root restyled the whole page every frame) */
-    steps.push([m, { width: [S + "px", W + "px"], height: [S + "px", H + "px"] }]);
-    m.querySelectorAll('[role="menuitem"]').forEach(function (it) {
-      var r = it.getBoundingClientRect();
-      steps.push([it, { transformOrigin: ["0 0", "0 0"], transform: ["translate(" + ((tx - r.left) * (1 - k) - (W - S)) + "px," /* (less the frame's own narrowing: the names lay out from its left edge, which moves as it grows) */ + (ty - r.top) * (1 - k) + "px) scale(" + k + ")", "none"] }]);
-    });
-    return steps;
-  }
-  function run(steps, back) {
-    var show = back ? [{ "--ath-show": 1, offset: 0 }, { "--ath-show": 0, offset: .2 }, { "--ath-show": 0, offset: 1 }] : [{ "--ath-show": 0, offset: 0 }, { "--ath-show": 0, offset: .5 }, { "--ath-show": 1, offset: .7 }, { "--ath-show": 1, offset: 1 }];
-    var fade = steps[0][0].animate(show, { duration: O.duration, easing: "linear", fill: back ? "forwards" : "none" }); /* (the side content: out in the first fifth, or in over a fifth from halfway) */
-    return [fade].concat(steps.map(function (s) {
-      var kf = {}; Object.keys(s[1]).forEach(function (key) { kf[key] = back ? s[1][key].slice().reverse() : s[1][key]; });
-      return s[0].animate(kf, Object.assign({}, O, { fill: back ? "forwards" : "none" }));
-    }));
+  var still = matchMedia("(prefers-reduced-motion: reduce)"), O = window.__athMenu.FRAME /* (the strip's frame) */, S = 32;
+  function plan(m) { return { m: m, W: m.offsetWidth, H: m.offsetHeight }; }
+  function run(pl, back) {
+    var m = pl.m, F = window.__athMenu, f = { fill: back ? "forwards" : "none" };
+    var g = { "--ath-in": [0, 1], width: [S + "px", pl.W + "px"], height: [S + "px", pl.H + "px"] }; /* (the frame from the button's square) */
+    if (back) Object.keys(g).forEach(function (x) { g[x] = g[x].slice().reverse(); });
+    var rv = function (k) { return back ? k.map(function (q) { var c = Object.assign({}, q); c.offset = 1 - q.offset; return c; }).reverse() : k; }, gt = Object.assign({}, O, { fill: "forwards" });
+    var a = [m.animate(g, Object.assign({}, O, f))];
+    m.querySelectorAll('[role="menuitem"]').forEach(function (it) { a.push(it.animate(rv(F.ride(pl.H - S)), gt)); }); /* (the names ride its bottom edge, fading over the ride's last stretch) */
+    ["::before", "::after"].forEach(function (pe) { a.push(m.animate(rv(F.fade()), Object.assign({ pseudoElement: pe }, gt))); }); /* (the label and the key, on the top row: the same stretch, no ride) */
+    return a;
   }
   var seen = null, held = null;
   new MutationObserver(function () {
@@ -174,32 +258,11 @@
   if (window.__athDrawer) return; window.__athDrawer = true;
   var H = document.documentElement;
   try { var kept = sessionStorage.getItem("ath-aud"); if (kept) H.style.setProperty("--ath-aud", kept); } catch (e) {}
-  /* (an audience starts on its first page, the menu kept open: once the switch has landed and the menu's page list is
-     the new audience's, its first page is followed. Home (/) is shared and belongs to the first audience: there the
-     other audience's sections would not hold, so it starts on its own first page) */
-  function pages() { return Array.prototype.slice.call(document.querySelectorAll("#mobile-nav li[id] > a[href]")); }
-  function first(name, before) {
-    var t0 = Date.now();
-    (function wait() {
-      var d = document.querySelector("#mobile-nav"), ls = pages(), now = ls.map(function (a) { return a.getAttribute("href"); }).join("|");
-      var settled = d && !d.hasAttribute("data-ending-style") && !d.__athHold && !H.classList.contains("ath-keep") && (!H.__athKeep || Date.now() - t0 > 900);
-      if (current() === name && ls.length && now !== before && settled) {
-        var lead = (document.querySelector("#mobile-nav .ath-drawer__aud > button") || {}).textContent, to = ls[0];
-        if (to.getAttribute("href") === "/" && name !== lead && ls[1]) to = ls[1];
-        if (location.pathname !== to.getAttribute("href")) { to.click(); H.__athKeep = Date.now(); } /* (after the click: a page link clears the keep as it is clicked) */
-        return;
-      }
-      if (Date.now() - t0 < 4000) setTimeout(wait, 50);
-    })();
-  }
+  /* (an audience goes to its first page, the menu kept open: Mintlify closes its menu on every new page, and the keep
+     brings it straight back on the new audience's pages) */
   function audience(name) {
-    var t = document.querySelector('#mobile-nav [data-component-part="version-select-trigger"]'); if (!t) return;
-    H.classList.add("ath-quiet"); t.click();
-    var tries = 0; (function find() {
-      var it = Array.prototype.find.call(document.querySelectorAll('[role="menu"][data-component-part^="version-select-c"] [role="menuitem"]'), function (i) { return i.textContent.trim() === name; });
-      if (it) { var was = pages().map(function (a) { return a.getAttribute("href"); }).join("|"); it.click(); setTimeout(function () { H.classList.remove("ath-quiet"); }, 400); first(name, was); return; } /* (the first page is followed only once the bar's tabs are the new audience's) */
-      if (++tries < 30) requestAnimationFrame(find); else H.classList.remove("ath-quiet");
-    })();
+    var a = window.__athAudiences.filter(function (x) { return x.name === name; })[0]; if (!a) return;
+    H.__athKeep = Date.now(); window.__athGo(a.href);
   }
   /* (the sections are the current audience's: read from the bar's tabs, so after a switch the list is the new
      audience's, with the current section marked; rebuilt whenever the tabs or the current section change) */
@@ -219,10 +282,10 @@
     var box = document.createElement("div"); box.className = "ath-drawer";
     var aud = document.createElement("div"); aud.className = "ath-drawer__aud";
     var cur = (nav.querySelector('[data-component-part="version-select-trigger"]') || {}).textContent || "";
-    ["For athletes", "For developers"].forEach(function (n) {
+    window.__athAudiences.map(function (x) { return x.name; }).forEach(function (n) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = n;
       if (n === cur.trim()) b.setAttribute("aria-current", "true");
-      b.addEventListener("click", function () { if (n === current()) return; H.__athKeep = Date.now(); audience(n); }); /* (both always answer: the panel can outlive a switch, so which is current is read at the tap) */
+      b.addEventListener("click", function () { if (n === current()) return; audience(n); }); /* (both always answer: the panel can outlive a switch, so which is current is read at the tap) */
       aud.appendChild(b);
     });
     var sec = document.createElement("nav"); sec.className = "ath-drawer__sec"; sec.setAttribute("aria-label", "Sections");
@@ -248,15 +311,17 @@
    frame; the list waits for the frame and comes in quick (as the menus' small pieces do), and leaves first on close) */
 (function () {
   if (window.__athDrawerMove) return; window.__athDrawerMove = true;
-  var O = { duration: 300, easing: "cubic-bezier(.2, .7, .2, 1)" }, still = window.matchMedia("(prefers-reduced-motion: reduce)"), seen = null;
+  var O = window.__athMenu.FRAME, still = window.matchMedia("(prefers-reduced-motion: reduce)"), seen = null;
   function run(d, back) {
     var list = d.querySelector(":scope > .min-w-0"), glass = d.querySelector(":scope > .ath-slope");
     if (!glass && !back) { glass = document.createElement("div"); glass.className = "ath-slope"; glass.setAttribute("aria-hidden", "true"); glass.innerHTML = "<i></i><i></i><i></i><i></i><i></i>"; d.appendChild(glass); }
-    if (glass && !back) glass.animate([{ opacity: 0, offset: 0 }, { opacity: 0, offset: .55 }, { opacity: 1, offset: .8 }, { opacity: 1, offset: 1 }], { duration: 300, easing: "linear" }); /* (the row's glass comes in with the list it blurs, never ahead of the panel) */
+    /* (the list's and the glass's fade: CSS, on --ath-dn, the ride's own place) */
+    if (list) d.classList.add("ath-riding"); /* (while it moves the list stays under the top row, never over it) */ /* (the row's glass comes in with the list it blurs, never ahead of the panel) */
     var a = [d.animate({ "--ath-dn": back ? [1, 0] : [0, 1] }, Object.assign({ fill: back ? "forwards" : "none" }, O))];
-    if (list) a.push(list.animate(back ? [{ opacity: 1, offset: 0 }, { opacity: 0, offset: .2 }, { opacity: 0, offset: 1 }] : [{ opacity: 0, offset: 0 }, { opacity: 0, offset: .55 }, { opacity: 1, offset: .8 }, { opacity: 1, offset: 1 }], { duration: 300, easing: "linear", fill: back ? "forwards" : "none" }));
-    if (back) a.push(d.animate([{ "--ath-fill": 1, offset: 0 }, { "--ath-fill": 1, offset: .45 }, { "--ath-fill": 0, offset: 1 }], { duration: 300, easing: "linear", fill: "forwards" }));
-    if (glass && back) a.push(glass.animate([{ opacity: 1, offset: 0 }, { opacity: 0, offset: .2 }, { opacity: 0, offset: 1 }], { duration: 300, easing: "linear", fill: "forwards" })); /* (closing, the glass eases out with the list it blurs: no cut) */
+
+    if (back) a.push(d.animate([{ "--ath-fill": 1, offset: 0 }, { "--ath-fill": 1, offset: .45 }, { "--ath-fill": 0, offset: 1 }], { duration: 420, easing: "linear", fill: "forwards" }));
+ /* (closing, the glass eases out with the list it blurs: no cut) */
+    if (!back && a[0]) a[0].finished.then(function () { d.classList.remove("ath-riding"); }, function () {});
     return a;
   }
   new MutationObserver(function () {
@@ -266,6 +331,8 @@
       seen = d;
       if (!d && keep) { requestAnimationFrame(function () { var b = document.querySelector("#navbar button.lg\\:hidden"); if (b) { H.__athBack = true; b.click(); } }); return; } /* (Mintlify closes its menu on every new page: after a section or an audience the menu comes straight back, still, on the new pages) */
       if (d && H.__athBack) { H.__athBack = false; H.__athKeep = 0; H.classList.remove("ath-keep"); return; }
+      if (d && H.classList.contains("ath-warm")) { requestAnimationFrame(function () { var x = d.querySelector('button[aria-label="Close navigation"]'); if (x) x.click(); }); return; }
+      if (!d) H.classList.remove("ath-warm");
       if (d && !still.matches && window.innerWidth < 1024) d.__athRun = run(d, false);
       return;
     }
@@ -276,6 +343,7 @@
       requestAnimationFrame(function () { var b = document.querySelector("#navbar button.lg\\:hidden"); if (b) b.click(); });
       return;
     }
+    if (H.classList.contains("ath-warm")) return;
     if (d && d.hasAttribute("data-ending-style") && !d.__athOut && !still.matches) { d.__athOut = true; (d.__athRun || []).forEach(function (x) { x.cancel(); }); d.__athShut = run(d, true); }
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-ending-style"] });
 })();
@@ -283,6 +351,17 @@
 document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("#mobile-nav a"); if (a && !a.closest(".ath-drawer")) document.documentElement.__athKeep = 0; }, true);
 /* (Close always closes: a real tap on it clears any keep-open an audience left behind when the switch stayed on the same page; the menu's own reopening click is not a tap and leaves it) */
 document.addEventListener("click", function (e) { if (e.isTrusted && e.target.closest && e.target.closest('#mobile-nav button[aria-label="Close navigation"], #navbar button.lg\\:hidden')) { var H = document.documentElement; H.__athKeep = 0; H.classList.remove("ath-keep"); } }, true);
+
+/* (Mintlify loads its phone menu on the first open (about 0.3s): it is opened once, unseen, after the page settles, so
+   the first tap opens it as quickly as every later one) */
+(function () {
+  if (window.__athWarm) return; window.__athWarm = true;
+  function warm() { var H = document.documentElement, b = document.querySelector("#navbar button.lg\\:hidden"); if (!b || window.innerWidth >= 1024 || window.scrollY > 40 || document.querySelector("#mobile-nav")) return; H.classList.add("ath-warm"); b.click(); setTimeout(function () { H.classList.remove("ath-warm"); }, 2000); }
+  window.addEventListener("load", function () { setTimeout(function () { (window.requestIdleCallback || setTimeout)(warm); }, 1200); });
+})();
+/* (a reload goes to one place: the browser's own scroll restore is off, so a link to a section lands on the section
+   alone, not first on where you were and then on the section) */
+try { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; } catch (e) {}
 
 /* (with the menu open, the bar's button is its Close: the press never reaches Mintlify as a tap outside (which would close
    and reopen it), and the tap closes the menu through Mintlify's own Close) */
@@ -434,4 +513,97 @@ document.addEventListener("click", function (e) { if (e.isTrusted && e.target.cl
   var queued = false;
   new MutationObserver(function () { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; scan(); }); }).observe(document.body, { childList: true, subtree: true });
   scan();
+})();
+
+/* Search, phone: a close at the end of the search row (the phone menu's close, the same 24px cross), since without a
+   scrim nothing shows that tapping the page closes it. It closes as Escape does. Hidden on desktop, where Esc is
+   named in the modal. */
+(function () {
+  if (window.__athSearchX) return; window.__athSearchX = true;
+  function add() {
+    var row = document.querySelector('[data-component-part="search-modal"] [data-component-part="search-input-container"]');
+    if (!row || row.querySelector(".ath-search-x")) return;
+    var x = document.createElement("button"); x.type = "button"; x.className = "ath-search-x"; x.setAttribute("aria-label", "Close search");
+    x.addEventListener("click", function () {
+      var t = row.querySelector("input") || document.activeElement || document.body;
+      t.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true }));
+    });
+    row.appendChild(x);
+  }
+  var queued = false;
+  new MutationObserver(function () { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; add(); }); }).observe(document.body, { childList: true, subtree: true });
+})();
+
+/* D: switch light and dark, directly: Mintlify keeps the choice in three places (the isDarkMode setting, the html's
+   dark/light class and its data-theme-preference), reads them back on every page and on reload, and its own theme menu
+   shows the same choice. Setting the three is the switch: no menu opened, nothing faded, each press its own. Not while
+   typing, nor over an open menu or dialog. */
+(function () {
+  if (window.__athDKey) return; window.__athDKey = true;
+  var H = document.documentElement;
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "d" && e.key !== "D") return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented) return;
+    var t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (document.querySelector('body > div:not(#root) :is([role="menu"], [role="dialog"], [data-component-part="search-modal"]):not([hidden], [data-closed], [data-ending-style], [hidden] *, [data-closed] *, [data-ending-style] *)')) return;
+    var want = H.classList.contains("dark") ? "light" : "dark";
+    try { localStorage.setItem("isDarkMode", want); } catch (x) {}
+    H.classList.remove(want === "dark" ? "light" : "dark"); H.classList.add(want);
+    H.setAttribute("data-theme-preference", want); H.style.colorScheme = want;
+  });
+})();
+
+
+/* Phone: the bar's mark opens the menu, as the audience name beside it does; only desktop's mark goes to ath.fit. */
+(function () {
+  if (window.__athMarkMenu) return; window.__athMarkMenu = true;
+  var CORNER = "#navbar .h-16 > .h-full.relative > div:nth-child(1)";
+  document.addEventListener("click", function (e) {
+    if (!matchMedia("(max-width: 1023px)").matches) return;
+    var a = e.target.closest && e.target.closest(CORNER + " > a"); if (!a) return;
+    var btn = document.querySelector("#navbar button.lg\\:hidden:has(> div)"); if (!btn) return; /* (the menu button: the name opens the same menu) */
+    e.preventDefault(); e.stopPropagation(); btn.click();
+  }, true);
+})();
+
+/* Phone: the bar's lockup one step up at the top of the page, down to the reading size over the first 40px of scroll,
+   driven by GSAP's ScrollTrigger with a short scrub, so it follows the finger smoothly. --ath-b (1 at the top, 0 from 40px)
+   is written only on the bar and the menu, never the page's root, so only they restyle; nothing is measured while
+   scrolling. */
+(function () {
+  if (window.__athBig) return; window.__athBig = true;
+  var V = "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/", mq = matchMedia("(max-width: 1023px)"), st = { b: 1 };
+  function put() { var v = mq.matches ? Math.min(1, Math.max(0, st.b)).toFixed(3) : "0"; /* (clamped: the rubber band past the top never grows it further) */ ["navbar", "mobile-nav"].forEach(function (id) { var e = document.getElementById(id); if (e && e.style.getPropertyValue("--ath-b") !== v) e.style.setProperty("--ath-b", v); }); }
+  function load(src, then) { var s = document.createElement("script"); s.src = src; s.onload = then; document.head.appendChild(s); }
+  function go() {
+    var gsap = window.gsap; gsap.registerPlugin(window.ScrollTrigger);
+    st.b = Math.min(1, Math.max(0, 1 - scrollY / 40)); put();
+    gsap.fromTo(st, { b: 1 }, { b: 0, ease: "none", onUpdate: put, scrollTrigger: { start: 0, end: 40, scrub: 0.25 } });
+    addEventListener("resize", put);
+    /* (Mintlify can re-render the bar or the menu: the value goes back on the new ones, a cheap check, no measuring) */
+    var q = false; new MutationObserver(function () { if (q) return; q = true; requestAnimationFrame(function () { q = false; put(); }); }).observe(document.body, { childList: true, subtree: true });
+  }
+  if (window.gsap && window.ScrollTrigger) go(); else load(V + "gsap.min.js", function () { load(V + "ScrollTrigger.min.js", go); });
+})();
+
+/* Focus rings follow the hand: after a pointer (mouse, touch, pen) no ring shows, also when a key like Escape hands focus
+   back; Tab or an arrow key turns them on again. */
+(function () {
+  if (window.__athPtr) return; window.__athPtr = true;
+  var H = document.documentElement;
+  addEventListener("pointerdown", function () { H.classList.add("ath-ptr"); }, true);
+  addEventListener("keydown", function (e) { if (/^(Tab|Arrow)/.test(e.key)) H.classList.remove("ath-ptr"); }, true);
+})();
+
+/* Phone: Ask AI shows at the top of the page and while scrolling up; it steps out while scrolling down. Direction is
+   taken over 12px of travel, so small jitters change nothing; only the class changes, nothing is measured. */
+(function () {
+  if (window.__athAskHide) return; window.__athAskHide = true;
+  var H = document.documentElement, mq = matchMedia("(max-width: 1023px)"), last = scrollY, q = false;
+  function step() {
+    q = false; var y = Math.max(0, scrollY), d = y - last;
+    if (!mq.matches || y < 40) { H.classList.remove("ath-ask-out"); last = y; return; }
+    if (d > 12) { H.classList.add("ath-ask-out"); last = y; } else if (d < -12) { H.classList.remove("ath-ask-out"); last = y; }
+  }
+  addEventListener("scroll", function () { if (!q) { q = true; requestAnimationFrame(step); } }, { passive: true });
 })();

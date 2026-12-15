@@ -87,7 +87,7 @@ Google's setup has more steps than other providers. Most people finish in about 
 
     The command prints two notes, then asks for the client secret:
 
-    ```text
+    ```text Output
     ath: Create your own Google Cloud project with the Google Health API and a Desktop app client.
     ath: Google signs out an app in testing mode every 7 days, so ath connect google is needed again after that.
     Paste your Google Health client secret:
@@ -97,7 +97,7 @@ Google's setup has more steps than other providers. Most people finish in about 
 
     Next, `ath` opens Google's sign-in page in your browser. It also prints the page's address, in case the browser does not open. The address is long, so it is shortened here:
 
-    ```text
+    ```text Output
     ath: opening your browser to sign in to Google Health.
     ath: if the browser does not open, visit this address:
     https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=example-client-id&redirect_uri=http%3A%2F%2F127.0.0.1%3A48120%2Fcallback&scope=…
@@ -118,7 +118,7 @@ Google's setup has more steps than other providers. Most people finish in about 
 
     In the terminal, `ath` saves your client ID, secret, and sign-in in your computer's password store, such as Keychain on a Mac. Then it prints:
 
-    ```text
+    ```text Output
     connected Google Health. Nothing was read yet: run ath pull google. Scheduled pulls stay off until you run ath sync on google.
     ```
 
@@ -155,7 +155,7 @@ Google's setup has more steps than other providers. Most people finish in about 
 
 Run `ath connect status`. The `google` line says `connected`:
 
-```text
+```text Output
 garmin      not connected
 polar       not connected
 whoop       not connected
@@ -187,6 +187,6 @@ Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that 
 - [Pull on a schedule](/guides/connect/pull-on-a-schedule). Remember to sign in again each week.
 - [See what's in your record](/guides/look/whats-in-your-record).
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

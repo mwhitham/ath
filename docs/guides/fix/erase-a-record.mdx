@@ -32,7 +32,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath erase 01890f3e-e7d3-7cc0-88c8-00000000000b --revision 1 --dry-run
     ```
 
-    ```text
+    ```text Output
     {
       "file": "/Users/you/my-training/athlete.ath.sqlite",
       "root_record_id": "01890f3e-e7d3-7cc0-88c8-00000000000b",
@@ -92,7 +92,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
 
     After the preview and the warning, the command prints:
 
-    ```text
+    ```text Output
     erased 4 records and 0 attachment files at database revision 5
     ```
 
@@ -108,7 +108,7 @@ Look up the erased record by its full reference. It starts with `athleticstandar
 ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-00000000000b@1
 ```
 
-```text
+```text Output
 athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-00000000000b@1
 erased at 2026-12-13T20:33:06.527Z; only a marker without values is left
 ```

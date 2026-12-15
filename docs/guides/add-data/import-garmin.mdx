@@ -50,7 +50,7 @@ Heart rate variability is the small change in the time between heartbeats. Body 
 
     You do not need to unzip it. The command reads the file and prints a preview. With the invented file used for this guide, it prints:
 
-    ```text
+    ```text Output
     garmin import
     understood: heart_rate_samples, name, route
     kept under original names: none
@@ -74,7 +74,7 @@ Heart rate variability is the small change in the time between heartbeats. Body 
 
     The command prints one line that lists what it wrote, with the ID of each record:
 
-    ```text
+    ```text Output
     imported garmin: {"source":"garmin","record_ids":["01a27120-1bfd-71c1-ba36-ac23824e1bc4","01a27120-1bfd-71c1-ba36-ac246b913e62","01a27120-1bfe-76c6-af01-3d4495d14c9f"],"understood":["heart_rate_samples","name","route"],"preserved":[],"left_out":[]}
     ```
 
@@ -109,7 +109,7 @@ ath stats
 
 With the invented file, it prints:
 
-```text
+```text Output
 unnamed athlete · Athletic Standard 3.2.0
 database revision: 2
 
@@ -130,7 +130,7 @@ predictions: 0 · grades: 0
 
 To list the recordings, run [`ath records list`](/cli/records) with `--type device_recording`:
 
-```text
+```text Output
 record ID                             revision  type                         summary
 01a27120-1bfd-71c1-ba36-ac246b913e62         1  device_recording             heart_rate from 2026-08-09T15:00:00.000Z, 1 readings
 01a27120-1bfe-76c6-af01-3d4495d14c9f         1  device_recording             position from 2026-08-09T15:00:10.000Z, 1 readings
@@ -156,6 +156,6 @@ Import the same file again and `ath` finds the same records. It prints the same 
 - [Look at recordings and routes](/guides/look/recordings-and-routes)
 - [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit) from other watches and apps.
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

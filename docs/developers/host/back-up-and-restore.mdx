@@ -37,7 +37,7 @@ Keep backups where the host's own passwords and keys cannot change them. For exa
 
     It prints one line for each athlete: the athlete ID, the fingerprint of the package's manifest, and the file:
 
-    ```text
+    ```text Output
     ath_34ed40ad957f4577a74aefc686888761	acb11675cdc86279b504208f5d0b248dff85c95f34cad568362fe4ec39de9448	/srv/ath-host-backups/ath_34ed40ad957f4577a74aefc686888761/20261213T210142Z-acb11675cdc8.zip
     ath_5295f09496a949b08d39c326f2adb678	8b70c77bebbe6f3de519cffb0745e4a4e9e930a288e198a1ca8637efc6973ff7	/srv/ath-host-backups/ath_5295f09496a949b08d39c326f2adb678/20261213T210142Z-8b70c77bebbe.zip
     ```
@@ -81,7 +81,7 @@ ath check
 
 The last lines are:
 
-```text
+```text Output
 restored package at database revision 10
 /home/you/restore-test/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (36 records)
 ```
@@ -96,7 +96,7 @@ To check that a host lets each owner download the complete record, run [`ath hos
   <Step title="Stop the host">
     The command refuses while a host serves the data folder:
 
-    ```text
+    ```text Output
     ath-host: stop ath-host before restoring: it is using this data folder
     ```
   </Step>
@@ -107,7 +107,7 @@ To check that a host lets each owner download the complete record, run [`ath hos
       --package /srv/ath-host-backups/ath_5295f09496a949b08d39c326f2adb678/20261213T210142Z-8b70c77bebbe.zip
     ```
 
-    ```text
+    ```text Output
     restored ath_5295f09496a949b08d39c326f2adb678 at database revision 11
     ```
 

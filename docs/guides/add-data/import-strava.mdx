@@ -58,7 +58,7 @@ The `ath` command cannot connect to Strava to get new activities by itself. Stra
 
     You can also pass the unzipped folder. The command reads the export and prints a preview. With the invented export used for this guide, it prints:
 
-    ```text
+    ```text Output
     strava import
     understood: activity_type, end_at, heart_rate_samples, name, route, start_at
     kept under original names: Gear
@@ -84,7 +84,7 @@ The `ath` command cannot connect to Strava to get new activities by itself. Stra
 
     The command prints one line that lists what it wrote, with the ID of each record:
 
-    ```text
+    ```text Output
     imported strava: {"source":"strava","record_ids":["01a27123-9502-71e6-930f-cb755f344ca4","01a27123-9503-743e-83a2-3c28d9210758","01a27123-9502-71e6-930f-cb76fcfd349c"],"understood":["activity_type","end_at","heart_rate_samples","name","route","start_at"],"preserved":["Gear"],"left_out":["profile.csv: not a training or recovery file","media/photo.jpg: not a training or recovery file"]}
     ```
 
@@ -116,7 +116,7 @@ ath stats
 
 With the invented export, it prints:
 
-```text
+```text Output
 unnamed athlete · Athletic Standard 3.2.0
 database revision: 2
 
@@ -155,6 +155,6 @@ To add new activities later, request a fresh export and run the same two command
 - [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit) for one activity at a time.
 - [See what's in your record](/guides/look/whats-in-your-record)
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

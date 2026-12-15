@@ -28,7 +28,7 @@ You can read the file marks of the demo record with the `sqlite3` program:
 sqlite3 athlete.ath.sqlite "PRAGMA application_id; PRAGMA user_version;"
 ```
 
-```text
+```text Output
 1096042545
 10
 ```
@@ -77,7 +77,7 @@ A hidden record is one that [`ath delete`](/cli/delete) removed from view while 
 sqlite3 -header -column athlete.ath.sqlite "SELECT record_type, record_id, current_revision FROM sql_v1_active_records WHERE record_type IN ('workout_session','sleep_session') ORDER BY record_type;"
 ```
 
-```text
+```text Output
 record_type      record_id                             current_revision
 ---------------  ------------------------------------  ----------------
 sleep_session    01890f3e-e7d3-7cc0-88c8-000000000009  1
@@ -170,7 +170,7 @@ VALUES
 sqlite3 copy.ath.sqlite < report-with-source.sql
 ```
 
-```text
+```text Output
 Runtime error near line 1: athlete-reported record data cannot contain source_id (19)
 ```
 

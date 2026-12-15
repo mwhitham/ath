@@ -36,7 +36,7 @@ A scheduled pull writes without showing you a preview, while nobody watches. So 
 
     The command says what it will add, then asks you to confirm. On a Mac it prints:
 
-    ```text
+    ```text Output
     This adds an entry to launchd. Every 6 hours it runs:
       ath pull polar --yes --file /Users/you/my-training/athlete.ath.sqlite
     It reads your Polar data while nobody watches, and writes it into /Users/you/my-training/athlete.ath.sqlite.
@@ -57,7 +57,7 @@ A scheduled pull writes without showing you a preview, while nobody watches. So 
   <Step title="Confirm">
     Type `y` and press Enter. The command adds the entry and prints:
 
-    ```text
+    ```text Output
     scheduled pulls of Polar are on, every 6 hours through launchd. Switch them off with ath sync off polar
     ```
 
@@ -71,14 +71,14 @@ Repeat these steps for each provider you want on a schedule. Each provider gets 
 
 Run `ath sync status`. It lists every scheduled pull on this computer, each with the command that switches it off:
 
-```text
+```text Output
 Scheduled pulls through launchd:
   polar every 6 hours into /Users/you/my-training/athlete.ath.sqlite. Off: ath sync off polar
 ```
 
 `ath connect status` shows it too:
 
-```text
+```text Output
 garmin      not connected
 polar       connected; scheduled pulls: 1 (ath sync off polar)
 whoop       not connected
@@ -102,7 +102,7 @@ ath sync off polar
 
 The command removes the entry and says which record it was for:
 
-```text
+```text Output
 switched off scheduled pulls of Polar for:
   /Users/you/my-training/athlete.ath.sqlite
 ```

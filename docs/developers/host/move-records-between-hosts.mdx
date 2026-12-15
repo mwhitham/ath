@@ -48,7 +48,7 @@ async function move(hostUrl, token, path, body) {
     console.log(frozen);
     ```
 
-    ```text
+    ```text Output
     {
       transfer_id: 'transfer_4901488ab792452cb77d864b05676b0b',
       manifest_digest: '2804760b6300f0a418586ca5a59888290c9492855a206ed0280e62feab4c99c3'
@@ -71,7 +71,7 @@ async function move(hostUrl, token, path, body) {
     console.log((await destination.athlete(incoming.athlete_id)).state);
     ```
 
-    ```text
+    ```text Output
     true
     staged
     ```
@@ -88,7 +88,7 @@ async function move(hostUrl, token, path, body) {
     console.log(retired);
     ```
 
-    ```text
+    ```text Output
     {
       transfer_id: 'transfer_4901488ab792452cb77d864b05676b0b',
       activation: '90a952d8340e4e68b4589368ac2bede526e72b27102c41bab4cf02c9c4c79bf8',
@@ -110,7 +110,7 @@ async function move(hostUrl, token, path, body) {
     console.log(activated);
     ```
 
-    ```text
+    ```text Output
     {
       state: 'active',
       manifest_digest: '2804760b6300f0a418586ca5a59888290c9492855a206ed0280e62feab4c99c3'

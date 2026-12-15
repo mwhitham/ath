@@ -98,7 +98,7 @@ The JSON file it reads holds one object. Rows sit in lists named after the secti
 ath import night.json --mapping ./my-app.md
 ```
 
-```text
+```text Output
 my-app import
 understood: asleep_s, deep_s, in_bed_s, kind.breaths, kind.hrv_rmssd, night_score, rem_s, resting_hr
 kept under original names: mood
@@ -201,7 +201,7 @@ For each of their fields, the first line that writes our field wins, and `when-a
 
 These are some of the messages you see:
 
-```text
+```text Output
 ath: refusing to map hrv onto hrv_rmssd; the field does not name the statistic
 ath: refusing to map eff onto efficiency_pct; efficiency is computed from asleep_seconds and in_bed_seconds
 ath: refusing to map m onto maximum_heart_rate_bpm; that field is the athlete's known maximum

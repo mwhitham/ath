@@ -32,7 +32,7 @@ One model predicted 4:50, and the other 4:35. Your IDs will be different.
 
     `rx` means you did the workout as written, with no changes. The command shows what it understood and asks before it writes. With two open predictions, it writes the result only:
 
-    ```text
+    ```text Output
     understood: fran benchmark result
     ```
 
@@ -43,7 +43,7 @@ One model predicted 4:50, and the other 4:35. Your IDs will be different.
     ath records list --type prediction
     ```
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-000000000010         1  prediction
     01a2711a-122a-74c8-b6cb-0cddb5310952         1  prediction
@@ -54,7 +54,7 @@ One model predicted 4:50, and the other 4:35. Your IDs will be different.
     ath records list --type benchmark_result
     ```
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
     01a2711a-1235-71b2-ac3e-793708826827         1  benchmark_result
@@ -71,7 +71,7 @@ One model predicted 4:50, and the other 4:35. Your IDs will be different.
 
     The grade part of the preview reads:
 
-    ```json
+    ```json Output
           "signed_error": -2,
           "absolute_error_percentage": 0.7,
           "result_in_predicted_range": true,
@@ -96,7 +96,7 @@ One model predicted 4:50, and the other 4:35. Your IDs will be different.
 
     The last two lines are:
 
-    ```text
+    ```text Output
     hit — signed error -2, absolute error 0.7%
     grade 01a2711a-5e5f-71c9-9c5c-bf83778834a8 at database revision 7
     ```
@@ -107,7 +107,7 @@ One model predicted 4:50, and the other 4:35. Your IDs will be different.
     ath grade 01a2711a-122b-7685-9c83-91fd065bb473 --result 01a2711a-1235-71b2-ac3e-793708826827 --yes
     ```
 
-    ```text
+    ```text Output
     miss — signed error -17, absolute error 5.8%
     grade 01a2711a-5e6b-7392-8e44-3c62289b7239 at database revision 8
     ```
@@ -126,7 +126,7 @@ Your record keeps scores in seconds, so 4:52 is 292 seconds.
 
 Run [`ath stats`](/cli/stats). The last lines count predictions and grades, and name who made each prediction:
 
-```text
+```text Output
 predictions: 3 · grades: 3
   ath-reference-agent running fixture-model: 1
   my-agent running model-a: 1

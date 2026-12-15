@@ -24,7 +24,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath records list --type benchmark_definition
     ```
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-000000000006         1  benchmark_definition         fran
     ```
@@ -38,7 +38,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath predict fran --json
     ```
 
-    ```json
+    ```json Output
     {
       "purpose": "prediction_evidence",
       "is_prediction": false,
@@ -57,7 +57,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
 
     It also holds earlier predictions for the benchmark. It ends with a list of gaps:
 
-    ```json
+    ```json Output
       "gaps": [
         "No device point measurements exist in the prior 90 days.",
         "No recorded sleep session exists in the prior 90 days."
@@ -71,7 +71,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
 
     Your agent reads the evidence and reasons about it. Then it writes the prediction with [`ath log`](/cli/log), after you approve. The end of the output looks like this:
 
-    ```text
+    ```text Output
     wrote 1 record at database revision 5
       01a27125-7d03-7717-9b5a-cb9d976b66ad  prediction
     ```
@@ -108,7 +108,7 @@ ath predict fran --json --as-of 2026-08-10
 
 The demo's readings now count as recent, so the list of gaps is empty:
 
-```json
+```json Output
   "gaps": [],
   "calendar_time_zone": "America/Chicago"
 }
@@ -130,6 +130,6 @@ The day ends at midnight in your own time zone, the one in your athlete profile.
 - [Test predictions on your history](/guides/predict/test-predictions)
 - [Use the CrossFit coaching skill](/guides/ai/crossfit) or [the HYROX coaching skill](/guides/ai/hyrox)
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice and not a coach. A prediction is a model's estimate from your own data. You decide what to do with it.
 </Note>

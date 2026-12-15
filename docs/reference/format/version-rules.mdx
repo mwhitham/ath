@@ -32,7 +32,7 @@ You can see all three on the demo record. The program reports its own version:
 ath --version
 ```
 
-```text
+```text Output
 3.2.1
 ```
 
@@ -42,7 +42,7 @@ The first line of [`ath stats`](/cli/stats) names the record format version of t
 ath stats
 ```
 
-```text
+```text Output
 Demo Athlete · Athletic Standard 3.2.0
 database revision: 4
 ```
@@ -53,7 +53,7 @@ This is the start of the output. A program that reads the database directly find
 sqlite3 -header -column athlete.ath.sqlite "SELECT athleticstandard_version, sql_schema_version FROM sql_v1_database_info;"
 ```
 
-```text
+```text Output
 athleticstandard_version  sql_schema_version
 ------------------------  ------------------
 3.2.0                     10

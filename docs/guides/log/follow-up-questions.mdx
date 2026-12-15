@@ -39,7 +39,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
 
     The command says how many questions there are, then asks them one at a time. Type each answer and press Enter. This is a shortened copy of the output, without the two records it shows:
 
-    ```text
+    ```text Output
     2 follow-up questions. Press Enter to skip any of them.
     1 of 2: Was the 140 kg back squat one full repetition, with no help? [yes / no] yes
     2 of 2: Should this be the back squat one-rep max that percentages are planned from? [yes / no] yes
@@ -65,7 +65,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath log left knee pain since Tuesday
     ```
 
-    ```text
+    ```text Output
     2 follow-up questions. Press Enter to skip any of them.
     1 of 2: Did it start suddenly or gradually? [sudden / gradual] 
     2 of 2: Over the past 7 days, did you train fully (full), train less (reduced), or not train at all (none)? [full / reduced / none] reduced
@@ -115,7 +115,7 @@ An [AI agent](/reference/help/glossary), or a script, cannot answer in the termi
     ath log 140 kg back squat one-rep max --dry-run
     ```
 
-    ```text
+    ```text Output
     follow-up questions: 2 (each can be skipped; a skipped one stays empty)
       one_full_rep: Was the 140 kg back squat one full repetition, with no help? [yes / no]
       plan_from_it: Should this be the back squat one-rep max that percentages are planned from? [yes / no]
@@ -133,7 +133,7 @@ An [AI agent](/reference/help/glossary), or a script, cannot answer in the termi
 
     This is a shortened copy of the output, without the two records in full:
 
-    ```text
+    ```text Output
     understood: back squat one-rep max workout and one_rep_max intensity reference
     records to write: 2
       01a27129-0507-75cd-a42e-8cec99c7e4b3  workout_session
@@ -159,7 +159,7 @@ Your athlete profile, the record that holds your own details and settings, can s
 
 With `ask_none`, an agent may answer one kind of question from what it knows, with `--assume`. In this version, that is only the machine of a workout. The record then labels the answer as assumed, so it never looks like your own answer:
 
-```text
+```text Output
   machine_0 = rowing_machine (assumed)
 ```
 
@@ -183,6 +183,6 @@ An agent can never assume an answer that changes which records are saved, and ne
 - [Log a workout or a result](/guides/log/workout-or-result)
 - [Correct a record](/guides/fix/correct-a-record), to change an answer after it is saved.
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores what you report and what your devices measured. Talk to a doctor about any injury or illness.
 </Note>

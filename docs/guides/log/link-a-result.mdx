@@ -28,7 +28,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath records list --type benchmark_result
     ```
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
     01a2711d-afe7-7000-ae1b-54bb2b0d9caf         1  benchmark_result
@@ -43,7 +43,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath records list --type workout_session
     ```
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-00000000000a         1  workout_session
     01a2711d-aff1-72b2-92a2-6a2a822d26ff         1  workout_session
@@ -57,7 +57,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
 
     This is the start of the output:
 
-    ```text
+    ```text Output
     01a2711d-aff1-72b2-92a2-6a2a822d26ff
     type: workout_session
     created: 2026-12-13T20:35:00.721Z
@@ -86,7 +86,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
 
     The command shows the change, then asks:
 
-    ```text
+    ```text Output
     result 01a2711d-afe7-7000-ae1b-54bb2b0d9caf revision 1
       workout session: none → 01a2711d-aff1-72b2-92a2-6a2a822d26ff
     Write this link as a correction? [y] yes  [n] no
@@ -97,7 +97,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
   <Step title="Confirm">
     Type `y` and press Enter:
 
-    ```text
+    ```text Output
     linked 01a2711d-afe7-7000-ae1b-54bb2b0d9caf to 01a2711d-aff1-72b2-92a2-6a2a822d26ff at revision 2
     ```
 
@@ -117,7 +117,7 @@ ath records show 01a2711d-afe7-7000-ae1b-54bb2b0d9caf --links
 
 The end of the output lists what the result points to:
 
-```text
+```text Output
   "workout_session_id": "01a2711d-aff1-72b2-92a2-6a2a822d26ff"
 }
 

@@ -76,7 +76,7 @@ Each tool calls the host with the coach's access token, through the npm host cli
 
 Ask the AI tool which tools it has, then ask it to list an athlete's workouts and add a note. A test MCP client connected to a test host gets these answers from the server:
 
-```text
+```text Output
 [ 'list_workout_summaries', 'add_coaching_note' ]
 2026-08-10T17:25:00.000Z to 2026-08-10T17:48:00.000Z: crossfit (record 01890f3e-e7d3-7cc0-88c8-00000000000a, revision 1)
 Added the note to athlete ath_2e34aa5846334c218d99186c013ddcd8 as record 01a27139-26d9-749c-8220-236cfcfaff5d.
@@ -92,7 +92,7 @@ The example has its own tests. They start a real host, sign tokens with a test k
 
 The summary at the end begins:
 
-```text
+```text Output
 ℹ tests 7
 ℹ suites 2
 ℹ pass 7
@@ -105,7 +105,7 @@ The tests use the host that `cargo build` makes at the repository root, or the o
 
 When the host refuses a request, the tool returns an error result in plain words, so the AI tool can tell the person. An athlete who never shared and an athlete who revoked access get the same answer, because the host answers both with `not_found`:
 
-```text
+```text Output
 Athlete ath_00000000000000000000000000000000 has not shared a record with this app, or revoked access.
 ```
 

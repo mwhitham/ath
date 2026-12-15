@@ -18,11 +18,13 @@ Three habits make answers better:
 
 ## Ask what is in your record
 
-> What is in my Athletic Standard record, and where did it come from?
+```text Ask your agent
+What is in my Athletic Standard record, and where did it come from?
+```
 
 Your agent runs [`ath stats`](/cli/stats):
 
-```text
+```text Output
 Alex Rivera · Athletic Standard 3.2.0
 database revision: 5
 
@@ -54,7 +56,9 @@ A [baseline](/reference/help/glossary) is the usual level of a reading. Here it 
 
 [Heart rate variability](/reference/help/glossary) (HRV) is the small change in the time between heartbeats. WHOOP measures it as [RMSSD](/reference/help/glossary), one of two common ways to measure HRV.
 
-> Was my HRV low this morning, 8 December 2026? And my resting heart rate?
+```text Ask your agent
+Was my HRV low this morning, 8 December 2026? And my resting heart rate?
+```
 
 Your agent finds the morning's readings with `ath records list`. Then it runs a [calculation skill](/reference/help/glossary), a file that describes one calculation, on each one:
 
@@ -62,7 +66,7 @@ Your agent finds the morning's readings with `ath records list`. Then it runs a 
 ath apply hrv-change --record 01a2711a-382f-73e1-8d2b-8442d8485051
 ```
 
-```text
+```text Output
 hrv-change on 01a2711a-382f-73e1-8d2b-8442d8485051
 read quantity: present
 read value.standard_value: present
@@ -81,7 +85,9 @@ It adds that your resting heart rate was 5 bpm above its average. It also says w
 
 ## Ask about a change over weeks
 
-> Has my HRV gone down over the last month?
+```text Ask your agent
+Has my HRV gone down over the last month?
+```
 
 Your agent runs a trend over the dates you name, and checks that no days are missing:
 
@@ -89,7 +95,7 @@ Your agent runs a trend over the dates you name, and checks that no days are mis
 ath calculate trend hrv_rmssd --from 2026-11-09 --to 2026-12-08
 ```
 
-```text
+```text Output
 trend: measurement hrv_rmssd (ms)
 method: ordinary least-squares slope against elapsed days, calculated separately per source
 inputs: 30 records
@@ -113,7 +119,9 @@ A careful answer says the trend is a fall of about 0.1 ms per day. Its standard 
 
 ## Ask about a benchmark result
 
-> Did my Fran get faster?
+```text Ask your agent
+Did my Fran get faster?
+```
 
 Fran is a CrossFit benchmark workout: 21, 15, then 9 repetitions of thrusters and pull-ups, done as fast as possible. A thruster is a front squat that flows into pressing the bar overhead.
 
@@ -125,7 +133,7 @@ ath records list --type benchmark_result --limit 10000 --json
 
 The output holds each result in full. These are the parts that matter here, from a shortened copy:
 
-```text
+```text Output
 "recorded_at": "2026-11-02T17:48:00.000Z",
 "score": { "duration_s": 312 },
 "input_score_text": "5:12",
@@ -143,7 +151,9 @@ With the [CrossFit coaching skill](/guides/ai/crossfit), your agent also checks 
 
 ## Ask your agent to log something
 
-> Log today's Fran: 4:41, Rx.
+```text Ask your agent
+Log today's Fran: 4:41, Rx.
+```
 
 Your agent asks `ath` for a preview first. Nothing is written yet:
 
@@ -153,7 +163,7 @@ ath log Fran in 4:41 rx --json
 
 From the preview, your agent shows you what it understood and what it would write. This is a shortened copy:
 
-```json
+```json Output
 {
   "interpretation": "fran benchmark result",
   "records": [
@@ -172,7 +182,7 @@ From the preview, your agent shows you what it understood and what it would writ
 
 When you say yes, it runs the same command with `--yes`. The output ends with the record it wrote:
 
-```text
+```text Output
 wrote 1 record at database revision 6
   01a27125-ab12-7194-a8ab-484dd9fe9d43  benchmark_result
 ```
@@ -193,6 +203,6 @@ You can log how you feel the same way, such as "Log sore quads, 3 out of 5". You
 - [Run a calculation skill](/guides/calculate/run-a-calculation-skill)
 - [Calculation skills](/reference/skills/index)
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

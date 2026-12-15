@@ -30,7 +30,7 @@ If your record still uses the 1.0.0 layout, [`ath migrate`](/cli/migrate) makes 
 
     A record from the 1.0.0 importers ends like this:
 
-    ```text
+    ```text Output
     error  typed_table 01a1672e-2768-7dc0-8c1b-36f15fb83cae: athlete_reports.data_json does not match the current revision
     error  typed_table 01a1672e-2768-75d2-aa1a-df8449cf73c5: nutrition_entries.data_json does not match the current revision
     error  typed_table 01a1672e-2768-7f56-b713-98fd5754dee5: nutrition_entries.data_json does not match the current revision
@@ -47,7 +47,7 @@ If your record still uses the 1.0.0 layout, [`ath migrate`](/cli/migrate) makes 
 
     The command counts what it would fix and changes nothing:
 
-    ```text
+    ```text Output
     {
       "file": "/Users/you/my-training/athlete.ath.sqlite",
       "repair_candidates": 110,
@@ -67,7 +67,7 @@ If your record still uses the 1.0.0 layout, [`ath migrate`](/cli/migrate) makes 
 
     The command makes a checked backup of the whole record first, then repairs it:
 
-    ```text
+    ```text Output
     repaired 110 record(s); database revision 5 with verified backup at /Users/you/my-training/athlete.ath.sqlite.repair-backup.20261213T202919.605Z-1.sqlite
     ```
 
@@ -82,7 +82,7 @@ If your record still uses the 1.0.0 layout, [`ath migrate`](/cli/migrate) makes 
 
 Run `ath repair` again. It now ends with:
 
-```text
+```text Output
 no provider-encoding repair is required
 ```
 
@@ -92,7 +92,7 @@ After the upgrade, `ath check` ends with `valid Athletic Standard 3.2.0 database
 
 Sometimes the two copies hold different values, not the same values in another order. This can happen after a program other than `ath` edits the file. The preview then lists those records:
 
-```text
+```text Output
 {
   "file": "/Users/you/my-training/athlete.ath.sqlite",
   "repair_candidates": 0,
@@ -113,7 +113,7 @@ If the history holds the values you want, rebuild the tables from it. `ath repai
 ath repair --yes --from-revision --confirm-revision-align 01890f3e-e7d3-7cc0-88c8-000000000001
 ```
 
-```text
+```text Output
 repaired 0 record(s); database revision 5; aligned 1 record(s) from revision with verified backup at /Users/you/my-training/athlete.ath.sqlite.repair-backup.20261213T203856.916Z-1.sqlite
 ```
 

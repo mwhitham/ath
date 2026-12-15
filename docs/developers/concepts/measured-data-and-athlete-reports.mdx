@@ -72,7 +72,7 @@ await tryWrite("resting heart rate without a source", {
 
 In the full script, `whoop` holds the ID of the demo's WHOOP source. `at` holds a time in Coordinated Universal Time (UTC), and `time` holds the time text the record needs. `tryWrite` calls `writeRecord` with the athlete as the author, and prints each problem in the error it throws:
 
-```text
+```text Output
 soreness report with a source: refused [ 'data: Unrecognized key: "source_id"' ]
 resting heart rate without a source: refused [
   'data.source_id: Invalid input: expected string, received undefined'

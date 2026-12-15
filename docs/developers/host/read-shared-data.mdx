@@ -35,7 +35,7 @@ for (const athlete of athletes) {
 }
 ```
 
-```text
+```text Output
 ath_2e34aa5846334c218d99186c013ddcd8 Demo athlete [
   'completed_workouts:summary',
   'workout_streams:detail',
@@ -61,7 +61,7 @@ do {
 } while (after);
 ```
 
-```text
+```text Output
 {
   record_id: '01890f3e-e7d3-7cc0-88c8-00000000000a',
   revision: 1,
@@ -84,7 +84,7 @@ const power = await coach.recording(athleteId, recordings[0].record_id);
 console.log(power.values.length, power.offsets_ms.slice(0, 3), power.values.slice(0, 3));
 ```
 
-```text
+```text Output
 crossfit [ 'Fran' ]
 [
   {
@@ -106,7 +106,7 @@ crossfit [ 'Fran' ]
 
 [`GET /v1/athletes/{id}/problem-reports`](/api-reference/coaching/list-problem-reports) lists current injury and illness reports. It needs `injury_illness`. Without it, the host answers `403 permission_denied`:
 
-```text
+```text Output
 403 permission_denied Your access to this athlete does not include this
 ```
 
@@ -116,7 +116,7 @@ crossfit [ 'Fran' ]
 console.log((await coach.trainingSetup(athleteId)).records.map((r) => r.record_type));
 ```
 
-```text
+```text Output
 [ 'training_plan', 'planned_session', 'calculation_result' ]
 ```
 
@@ -139,7 +139,7 @@ do {
 
 For an app approved for `daily_sleep` and `daily_heart` at the summary level, it prints:
 
-```text
+```text Output
 point_measurement 01890f3e-e7d3-7cc0-88c8-000000000007
 sleep_session 01890f3e-e7d3-7cc0-88c8-000000000009
 ```

@@ -24,7 +24,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath records list
     ```
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-000000000002         1  athlete_profile              Demo Athlete
     01890f3e-e7d3-7cc0-88c8-000000000003         1  source                       WHOOP via whoop_csv
@@ -45,7 +45,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath records list --type benchmark_result
     ```
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
     ```
@@ -59,7 +59,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath records show 01890f3e-e7d3-7cc0-88c8-000000000007 --history
     ```
 
-    ```text
+    ```text Output
     01890f3e-e7d3-7cc0-88c8-000000000007
     type: point_measurement
     created: 2026-08-09T12:00:00.000Z
@@ -106,7 +106,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath records show 01890f3e-e7d3-7cc0-88c8-000000000007 --revision 1
     ```
 
-    ```text
+    ```text Output
     01890f3e-e7d3-7cc0-88c8-000000000007
     type: point_measurement
     created: 2026-08-09T12:00:00.000Z
@@ -128,7 +128,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
 
     The end of the output lists the links:
 
-    ```text
+    ```text Output
     links:
       incoming benchmark_result: 01890f3e-e7d3-7cc0-88c8-000000000011@1
       outgoing benchmark_definition: 01890f3e-e7d3-7cc0-88c8-000000000006
@@ -156,7 +156,7 @@ The first ID names the database, your whole record file. The second names the re
 ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1
 ```
 
-```text
+```text Output
 athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1
 changed since: revision 1 is kept, and revision 2 is current since 2026-08-10T12:00:00.000Z
 ```
@@ -169,7 +169,7 @@ You can also pass a record ID from this record, with `@` and a revision if you w
 ath lookup 01890f3e-e7d3-7cc0-88c8-00000000000b
 ```
 
-```text
+```text Output
 athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-00000000000b@1
 available: revision 1 is the current revision
 ```

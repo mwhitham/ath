@@ -43,7 +43,7 @@ for (const revision of await readRecordRevisions(database, used.record_id)) {
 }
 ```
 
-```text
+```text Output
 "Fran under 4:30" used 01890f3e-e7d3-7cc0-88c8-000000000007 at revision 1
 revision 1: 62 ms, known from 2026-08-09T12:00:00.000Z
 revision 2: 64 ms, known from 2026-08-10T12:00:00.000Z
@@ -55,7 +55,7 @@ A later import from the band changed the reading from 62 ms to 64 ms. The goal s
 npx ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1 --file demo.ath.sqlite
 ```
 
-```text
+```text Output
 athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7cc0-88c8-000000000007@1
 changed since: revision 1 is kept, and revision 2 is current since 2026-08-10T12:00:00.000Z
 ```
@@ -89,7 +89,7 @@ try {
 }
 ```
 
-```text
+```text Output
 profile at revision 2, database at revision 5
 ATH_STALE: Record 01890f3e-e7d3-7cc0-88c8-000000000002 is at revision 2, not expected revision 1
 ```

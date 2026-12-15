@@ -27,7 +27,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
 
     For a healthy record, the command prints one line:
 
-    ```text
+    ```text Output
     /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (30 records)
     ```
 
@@ -44,7 +44,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath check --validate-export
     ```
 
-    ```text
+    ```text Output
     /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (30 records)
     ok  export: complete JSON package validated
     ```
@@ -62,7 +62,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
 
 Here is an error. In this copy of the demo record, the photo of a meal is missing from the `attachments` folder:
 
-```text
+```text Output
 error  attachment 01890f3e-e7d3-7cc0-88c8-00000000000e: referenced attachment is missing: /Users/you/my-training/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png (No such file or directory (os error 2))
 
 /Users/you/my-training/athlete.ath.sqlite: INVALID — 1 error(s)
@@ -88,7 +88,7 @@ Add `--json` for structured output an AI agent can read. The field `valid` is `t
 ath check --json
 ```
 
-```json
+```json Output
 {
   "file": "/Users/you/my-training/athlete.ath.sqlite",
   "metadata": {

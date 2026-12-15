@@ -35,7 +35,7 @@ A record that changed on both copies is a conflict. The host refuses it, and the
 
     `ath` prints `ath: opening your browser to sign in to the host.` and waits while the person signs in. It then downloads the record into a new `athlete.ath.sqlite`:
 
-    ```text
+    ```text Output
     connected /Users/you/my-training/athlete.ath.sqlite to record ath_2e34aa5846334c218d99186c013ddcd8 on https://records.example.org
     32 records at database revision 6. Every ath command now works on this copy, offline too; run ath host sync to send and receive changes.
     ```
@@ -51,7 +51,7 @@ A record that changed on both copies is a conflict. The host refuses it, and the
 
     Its output ends with the record it wrote:
 
-    ```text
+    ```text Output
     wrote 1 record at database revision 7
       01a2713b-f085-75e4-a885-6550882da78a  athlete_report
     ```
@@ -62,7 +62,7 @@ A record that changed on both copies is a conflict. The host refuses it, and the
     ath host status
     ```
 
-    ```text
+    ```text Output
     record ath_2e34aa5846334c218d99186c013ddcd8 on https://records.example.org
     received up to host database revision 6
     changed here and not sent yet: 1 records
@@ -73,7 +73,7 @@ A record that changed on both copies is a conflict. The host refuses it, and the
     ath host sync
     ```
 
-    ```text
+    ```text Output
     received 1 changed records; sent 1
     ```
 
@@ -87,7 +87,7 @@ Your IDs, paths, and revision numbers will be different.
 
 When the same record changed on both copies, the sync keeps the local version and sends nothing for that record:
 
-```text
+```text Output
 received 0 changed records; sent 0
 record 01a2713b-f085-75e4-a885-6550882da78a changed here and on the host. It stays as it is here and is not sent. Choose with ath host resolve 01a2713b-f085-75e4-a885-6550882da78a --keep host, or --keep mine
 ```
@@ -99,7 +99,7 @@ ath host resolve 01a2713b-f085-75e4-a885-6550882da78a --keep mine
 ath host sync
 ```
 
-```text
+```text Output
 record 01a2713b-f085-75e4-a885-6550882da78a holds the host's history with your version on top; the next ath host sync sends it
 received 0 changed records; sent 1
 ```
@@ -114,7 +114,7 @@ These routes need the owner, signed in through a main app. The examples use `hos
 console.log(await host.changes(athleteId, 23));
 ```
 
-```text
+```text Output
 {
   from: 23,
   to: 25,
@@ -156,7 +156,7 @@ const complete = await host.exportPackage(athleteId);
 console.log(partial.bytes.length, partial.manifestDigest);
 ```
 
-```text
+```text Output
 2139 c7918c52a58dda95111209541e1569bff6898991d6717b81dfdae35dec459e81
 ```
 
@@ -191,7 +191,7 @@ const zip = new Uint8Array(readFileSync("my-package.zip"));
 console.log(await host.putPackage(created.athlete_id, zip));
 ```
 
-```text
+```text Output
 { database_revision: 4 }
 ```
 

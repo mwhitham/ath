@@ -65,7 +65,7 @@ Then pass it the schema and the file:
 python3 check.py athleticstandard.schema.json my-export/athlete.ath.json
 ```
 
-```text
+```text Output
 valid
 ```
 
@@ -75,7 +75,7 @@ In a copy of the file, a field the format does not define was added to the worko
 python3 check.py athleticstandard.schema.json edited/athlete.ath.json
 ```
 
-```text
+```text Output
 records/7: does not match the schema
 ```
 
@@ -89,7 +89,7 @@ In another copy of the package, `ends-early-export`, the same workout was change
 python3 check.py athleticstandard.schema.json ends-early-export/athlete.ath.json
 ```
 
-```text
+```text Output
 valid
 ```
 
@@ -99,7 +99,7 @@ valid
 ath import ../ends-early-export --json
 ```
 
-```text
+```text Output
   "unrepresentable_records": [
     "records.7.data.end_at: Workout session end cannot precede its start",
     "records.7.data: The current record must equal its current retained revision"
