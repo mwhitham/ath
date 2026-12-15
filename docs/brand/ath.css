@@ -1616,3 +1616,10 @@ html body #assistant-entry-mobile { flex: none !important; width: auto !importan
   html body #assistant-entry-mobile { transition: opacity .24s cubic-bezier(.2, 0, 0, 1), translate .24s cubic-bezier(.2, 0, 0, 1), visibility 0s linear 0s; }
   html.ath-ask-out body #assistant-entry-mobile { opacity: 0; translate: 0 8px; pointer-events: none; visibility: hidden; transition: opacity .24s cubic-bezier(.2, 0, 0, 1), translate .24s cubic-bezier(.2, 0, 0, 1), visibility 0s linear .24s; }
 }
+/* (the docs' footer, the site's map in the docs: its headings are the sidebar's labels (mono, uppercase, slate), its links
+   full ink as the site's foot has them, the accent on hover) */
+html body #footer p.font-semibold { font: 500 var(--ath-label-size)/var(--ath-label-line) var(--ath-mono) !important; letter-spacing: var(--ath-label-track) !important; text-transform: uppercase; color: var(--ath-slate) !important; margin-bottom: 8px !important; }
+html.dark body #footer a.text-sm { color: var(--ath-white) !important; }
+html:not(.dark) body #footer a.text-sm { color: var(--ath-blue-black) !important; }
+html.dark body #footer a.text-sm:hover:where(.ath-hov *) { color: var(--ath-neon) !important; }
+html:not(.dark) body #footer a.text-sm:hover:where(.ath-hov *) { color: var(--ath-cobalt) !important; }

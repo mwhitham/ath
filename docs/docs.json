@@ -842,5 +842,87 @@
       "source": "/sync",
       "destination": "/reference/providers/sync"
     }
-  ]
+  ],
+  "footer": {
+    "socials": {
+      "github": "https://github.com/mwhitham/ath"
+    },
+    "links": [
+      {
+        "header": "ATH",
+        "items": [
+          {
+            "label": "ath.fit",
+            "href": "https://ath.fit"
+          },
+          {
+            "label": "Source on GitHub",
+            "href": "https://github.com/mwhitham/ath"
+          },
+          {
+            "label": "MIT licence",
+            "href": "https://github.com/mwhitham/ath/blob/main/LICENSE"
+          }
+        ]
+      },
+      {
+        "header": "For athletes",
+        "items": [
+          {
+            "label": "Get started",
+            "href": "https://ath.fit/docs/index"
+          },
+          {
+            "label": "Add your data",
+            "href": "https://ath.fit/docs/guides/add-data/ways-to-add-data"
+          },
+          {
+            "label": "Use your data",
+            "href": "https://ath.fit/docs/guides/look/whats-in-your-record"
+          },
+          {
+            "label": "Share and protect",
+            "href": "https://ath.fit/docs/guides/back-up/back-up-your-record"
+          },
+          {
+            "label": "Reference",
+            "href": "https://ath.fit/docs/cli/index"
+          }
+        ]
+      },
+      {
+        "header": "For developers",
+        "items": [
+          {
+            "label": "Get started",
+            "href": "https://ath.fit/docs/developers/start/what-you-can-build"
+          },
+          {
+            "label": "JavaScript",
+            "href": "https://ath.fit/docs/developers/javascript/install"
+          },
+          {
+            "label": "Mobile",
+            "href": "https://ath.fit/docs/developers/mobile/what-the-phone-library-includes"
+          },
+          {
+            "label": "Host",
+            "href": "https://ath.fit/docs/developers/host/what-ath-host-does"
+          },
+          {
+            "label": "API reference",
+            "href": "https://ath.fit/docs/developers/api/javascript/index"
+          },
+          {
+            "label": "Format reference",
+            "href": "https://ath.fit/docs/reference/format/record-types/index"
+          },
+          {
+            "label": "Contribute",
+            "href": "https://ath.fit/docs/project/contribute/how-to-contribute"
+          }
+        ]
+      }
+    ]
+  }
 }
