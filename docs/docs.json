@@ -13,7 +13,10 @@
     "dark": "/brand/logo/lockup-white.svg",
     "href": "https://ath.fit"
   },
-  "favicon": "/brand/logo/mark.svg",
+  "favicon": {
+    "light": "/brand/logo/mark-ink.svg",
+    "dark": "/brand/logo/mark.svg"
+  },
   "appearance": {
     "default": "dark"
   },
