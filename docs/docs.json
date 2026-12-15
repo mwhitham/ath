@@ -856,6 +856,10 @@
             "href": "https://ath.fit"
           },
           {
+            "label": "Changelog",
+            "href": "https://ath.fit/docs/reference/help/release-notes"
+          },
+          {
             "label": "Source on GitHub",
             "href": "https://github.com/mwhitham/ath"
           },
