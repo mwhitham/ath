@@ -1,6 +1,23 @@
-# Docs-only changes run the site checks and the tests that read docs (D369).
-# Other changes run the cross-platform checks (D225, D226). Mixed changes
-# run both. The required "checks passed" job verifies the selected jobs.
+# Pull requests and pushes to main (D225, D369).
+#
+# Compare the change with its base. If every path is under `docs/`, run Vale,
+# Mintlify, and the Linux tests that read the docs (D364, D365, D369). A change
+# under `.vale/`, `src/cli/`, or `skills/` runs those docs checks and the
+# cross-platform checks. Any other path runs the cross-platform checks
+# (D225, D226). The required `checks passed` job verifies the selected jobs.
+#
+# The cross-platform checks are:
+#
+# - Linux: formatting, Clippy, every Rust test (including the public-data,
+#   generated-file, and docs-site checks), the decision-history check on a
+#   pull request, then the npm client tests on Node 24.
+# - macOS: Clippy and every Rust test (D226).
+# - Windows: Clippy and every Rust test, plus the real Credential Manager test.
+#
+# Renaming or adding jobs here never strands the main branch rules, because
+# those rules require `checks passed`. The full check on Linux, macOS, and
+# Windows, with release builds and install checks, runs when a release is made
+# (release-cross-platform.yml), or by hand.
 name: CI
 
 on:
@@ -85,6 +102,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The decision check compares the working tree with the pull request's
+          # base commit, so this job needs that commit, not a shallow tip.
+          fetch-depth: 0
+          persist-credentials: false
       # rust-toolchain.toml pins the compiler; rustup installs it on first use.
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -92,6 +114,11 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       # Report every failing test program, not only the first.
       - run: cargo test --locked --no-fail-fast
+      - name: Preserve recorded decisions
+        if: github.event_name == 'pull_request'
+        env:
+          ATH_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: cargo test --locked --test decision_history -- --ignored working_tree_matches_recorded_decisions
       # The npm tests run the executable at target/debug/ath.
       - run: cargo build --locked
       - uses: actions/setup-node@v4
