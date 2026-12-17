@@ -1,19 +1,23 @@
-# The quick check (D225). It runs on every pull request push and on every push
-# to main:
+# Pull requests and pushes to main (D225, D369).
 #
-# - Linux: formatting, Clippy, every Rust test (including the public-data and
-#   generated-file checks), the decision-history check on a pull request, then
-#   the npm client tests on Node 24.
+# Compare the change with its base. If every path is under `docs/`, run Vale,
+# Mintlify, and the Linux tests that read the docs (D364, D365, D369). A change
+# under `.vale/`, `src/cli/`, or `skills/` runs those docs checks and the
+# cross-platform checks. Any other path runs the cross-platform checks
+# (D225, D226). The required `checks passed` job verifies the selected jobs.
+#
+# The cross-platform checks are:
+#
+# - Linux: formatting, Clippy, every Rust test (including the public-data,
+#   generated-file, and docs-site checks), the decision-history check on a
+#   pull request, then the npm client tests on Node 24.
 # - macOS: Clippy and every Rust test (D226).
 # - Windows: Clippy and every Rust test, plus the real Credential Manager test.
-# - Docs, on a pull request that changes the docs or their sources: Vale and
-#   Mintlify's checks (D364, D365). `tests/docs_site.rs` runs with every Rust
-#   test above.
 #
-# The `checks passed` job is the one check the main branch rules require, so
-# renaming or adding jobs here never strands those rules. The full check on
-# Linux, macOS, and Windows, with release builds and install checks, runs when
-# a release is made (release-cross-platform.yml), or by hand.
+# Renaming or adding jobs here never strands the main branch rules, because
+# those rules require `checks passed`. The full check on Linux, macOS, and
+# Windows, with release builds and install checks, runs when a release is made
+# (release-cross-platform.yml), or by hand.
 name: CI
 
 on:
@@ -31,7 +35,69 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  docs-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.find.outputs.changed }}
+      only: ${{ steps.find.outputs.only }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: find
+        name: Check every changed path, including both sides of renames
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Pull requests check the proposed merge against its first parent.
+          # A push can include several commits, so compare with the old tip.
+          base=HEAD^1
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            base="$BEFORE"
+            if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$base"
+            fi
+          fi
+          git diff --no-renames --name-only -z "$base" HEAD > "$RUNNER_TEMP/paths"
+          docs=false
+          code=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              docs/*) docs=true ;;
+              .vale/*|.vale.ini|src/cli/*|skills/*) docs=true; code=true ;;
+              *) code=true ;;
+            esac
+          done < "$RUNNER_TEMP/paths"
+          echo "changed=$docs" >> "$GITHUB_OUTPUT"
+          echo "only=$([[ $docs == true && $code == false ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  docs-tests:
+    needs: docs-changes
+    if: needs.docs-changes.outputs.only == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Site, generated files, public data, and developer guides
+        run: >-
+          cargo test --locked --test docs_site --test generated --test public_data
+          --test guides --test hosting_guide --test access
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/npm/package-lock.json
+      - name: JavaScript reference pages
+        working-directory: packages/npm
+        run: |
+          npm ci
+          npm test -- test/api-docs.test.ts
+
   linux:
+    needs: docs-changes
+    if: needs.docs-changes.outputs.only == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -68,6 +134,8 @@ jobs:
           npm test
 
   macos:
+    needs: docs-changes
+    if: needs.docs-changes.outputs.only == 'false'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -78,6 +146,8 @@ jobs:
       - run: cargo test --locked --no-fail-fast
 
   windows:
+    needs: docs-changes
+    if: needs.docs-changes.outputs.only == 'false'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -91,28 +161,6 @@ jobs:
       # runs it; this runner is discarded after the job.
       - name: Credential Manager on the Windows runner
         run: cargo test --locked --test runtime_keyring -- --ignored credential_manager_saves_reads_and_clears_a_key_on_windows
-
-  # Whether a pull request changes the docs, the Vale rules, the command table
-  # and help (the command pages are generated from them), or a skill. On a pull
-  # request, the checkout is the merge commit, so its first parent is the base.
-  docs-changes:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    outputs:
-      changed: ${{ steps.find.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 2
-      - id: find
-        name: Find changes to the docs and their sources
-        run: |
-          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files"
-          if grep -E '^(docs/|\.vale/|\.vale\.ini$|src/cli/|skills/)' "$RUNNER_TEMP/changed-files"; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
 
   # The writing rules are in docs/project/contribute/writing-docs.mdx. Each
   # check runs even when one before it fails, so one run reports every problem.
@@ -167,18 +215,25 @@ jobs:
 
   checks-passed:
     name: checks passed
-    needs: [linux, macos, windows, docs-changes, docs]
+    needs: [linux, macos, windows, docs-changes, docs, docs-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require the Linux, macOS, Windows, and docs checks to pass
+      - name: Require every selected check to pass
         run: |
-          echo "linux: ${{ needs.linux.result }}, macos: ${{ needs.macos.result }}, windows: ${{ needs.windows.result }}"
-          echo "docs-changes: ${{ needs.docs-changes.result }}, docs: ${{ needs.docs.result }}"
-          test "${{ needs.linux.result }}" = success
-          test "${{ needs.macos.result }}" = success
-          test "${{ needs.windows.result }}" = success
-          # The docs jobs are skipped on main, and when a pull request does not
-          # change the docs or their sources.
-          case "${{ needs.docs-changes.result }}" in success|skipped) ;; *) exit 1 ;; esac
-          case "${{ needs.docs.result }}" in success|skipped) ;; *) exit 1 ;; esac
+          test "${{ needs.docs-changes.result }}" = success
+          platform=success
+          focused=skipped
+          site=skipped
+          if [[ "${{ needs.docs-changes.outputs.only }}" == true ]]; then
+            platform=skipped
+            focused=success
+          fi
+          if [[ "${{ needs.docs-changes.outputs.changed }}" == true ]]; then
+            site=success
+          fi
+          test "${{ needs.linux.result }}" = "$platform"
+          test "${{ needs.macos.result }}" = "$platform"
+          test "${{ needs.windows.result }}" = "$platform"
+          test "${{ needs.docs-tests.result }}" = "$focused"
+          test "${{ needs.docs.result }}" = "$site"

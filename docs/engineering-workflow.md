@@ -49,16 +49,18 @@ of the last push, and seven checks: `verify (22)`, `verify (24)`, three
 `ath-core-binary` jobs, `package-smoke`, and `mapping-path`. `CODEOWNERS` still
 covers every path.
 
-D225 and D226 replaced those seven checks. Pull requests now run the quick check
-in `.github/workflows/ci.yml`. Linux runs formatting, Clippy, every Rust test, the
-decision-history check, and the npm tests on Node 24. macOS and Windows run Clippy
-and every Rust test. Windows also runs the Credential Manager test. The one
-required status check is `checks passed`, and it passes only when those three
-jobs pass. The full check, including release builds and the archive and npm
-install checks, runs on a version tag and by hand
-(`.github/workflows/release-cross-platform.yml`). It is not one of the required
-pull-request contexts. This merge does not change the ruleset. Leave the approval
-rules and `checks passed` in place.
+D225 and D226 replaced those seven checks. D369 chooses which jobs run.
+A change outside `docs/` runs the quick check in `.github/workflows/ci.yml`.
+Linux runs formatting, Clippy, every Rust test, the decision-history check,
+and the npm tests on Node 24. macOS and Windows run Clippy and every Rust test.
+Windows also runs the Credential Manager test. A change that stays under `docs/`
+runs Vale, Mintlify, and the Linux tests that read the docs. A change under
+`.vale/`, `src/cli/`, or `skills/` runs both sets. The one required status check
+is `checks passed`, and it passes only when every selected job passes. The full
+check, including release builds and the archive and npm install checks, runs on
+a version tag and by hand (`.github/workflows/release-cross-platform.yml`). It
+is not one of the required pull-request contexts. This merge does not change the
+ruleset. Leave the approval rules and `checks passed` in place.
 
 The existing Codex integration completed a review of this implementation on
 [`e0d872d` in PR #42](https://github.com/mwhitham/ath/pull/42#issuecomment-6726172498)
