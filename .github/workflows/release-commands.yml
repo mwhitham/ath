@@ -21,6 +21,7 @@ name: Release commands
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**"]
   issue_comment:
     types: [created]
 
