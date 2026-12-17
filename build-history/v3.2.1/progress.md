@@ -115,3 +115,8 @@ The versions before it are released: 3.1.0 on 5 December 2026, and 3.2.0 on
 - [ ] Release 3.2.1 from `main` with `/release` on the merged pull request.
 - [ ] Publish the Maven deployment on central.sonatype.com, then run
   `release-mobile-packages.yml` for `v3.2.1`.
+
+## Docs review and checks (D369)
+
+Added a shorter check for docs-only changes and summaries for Mintlify pull
+requests. The contributor guide explains how to keep related edits together.
