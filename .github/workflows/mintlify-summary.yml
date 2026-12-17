@@ -1,0 +1,93 @@
+# Only read pull request metadata. Never check out the author's code.
+name: Mintlify summary
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: mintlify-summary-${{ github.event.pull_request.number }}
+
+jobs:
+  describe:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.body, '<!-- mintlify-comment')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Describe the pages in a Mintlify draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        shell: python
+        run: |
+          import hashlib, json, os, re, subprocess
+
+          endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{os.environ['PR']}"
+          def read(path):
+              return json.loads(subprocess.check_output(["gh", "api", path]))
+
+          files = read(endpoint + "/files?per_page=100")
+          pr = read(endpoint)
+          if not files or len(files) != pr["changed_files"]:
+              exit()
+          if any(not re.fullmatch(r"docs/[a-zA-Z0-9_./-]+", f[key])
+                 for f in files for key in ("filename", "previous_filename") if key in f):
+              exit()
+
+          body = pr["body"] or ""
+          marker = "<!-- mintlify-comment"
+          if marker not in body:
+              exit()
+          # Replace our own block only. Preserve comments, review links and human text.
+          start, end = "<!-- ath-summary -->", "<!-- /ath-summary -->"
+          rest = re.sub(re.escape(start) + ".*?" + re.escape(end), "", body, flags=re.S).strip()
+          prose = re.sub(r"<!-- mintlify-editor-comments:start -->.*?<!-- mintlify-editor-comments:end -->",
+                         "", rest, flags=re.S)
+          prose = re.sub(r"<!-- mintlify-comment\s*-->.*?<!-- /mintlify-comment -->", "", prose, flags=re.S)
+          if prose.strip() or (start in body and end not in body):
+              exit()
+
+          labels = {"docs/index.mdx": "docs home page", "docs/docs.json": "site settings",
+                    "docs/start/what-is-ath.mdx": "What Athletic Standard is"}
+          def label(f):
+              path = f["filename"]
+              if path == "docs/docs.json" and '"footer"' in (f.get("patch") or ""):
+                  return "docs footer"
+              return labels.get(path, path[5:].rsplit(".", 1)[0].replace("-", " "))
+
+          names = [label(f) for f in files]
+          title = "Update " + " and ".join(names[:2])
+          if len(names) > 2:
+              title += f" and {len(names)-2} more"
+
+          def sections(f):
+              patch = f.get("patch") or ""
+              headings = re.findall(r"^\+## ([\w .,?'!-]{1,90})$", patch, re.M)
+              added = [h for h in headings if f"-## {h}\n" not in patch]
+              if added:
+                  return " New headings include " + ", ".join(f"“{h}”" for h in added[:3]) + "."
+              if label(f) == "docs footer":
+                  return " Changes the links in the footer."
+              return ""
+
+          rows = [f"- {f['status'].capitalize()} `{f['filename']}` (+{f['additions']} −{f['deletions']}){sections(f)}"
+                  for f in files]
+          previous = re.search(r"<!-- ath-summary -->\n(.*?)\n<!-- sha256:([a-f0-9]+) -->\n<!-- /ath-summary -->", body, re.S)
+
+          def digest(text):
+              return hashlib.sha256(text.encode()).hexdigest()
+
+          if start in body and (not previous or digest(previous[1]) != previous[2]):
+              exit()
+          content = "\n".join(["### Documentation changes", *rows])
+          summary = f"{start}\n{content}\n<!-- sha256:{digest(content)} -->\n{end}"
+          update = {"body": summary + "\n\n" + rest}
+          if re.fullmatch(r"Branch from [A-Za-z]{3,9} [0-9]{1,2}(, [0-9]{4})?", pr["title"]):
+              update["title"] = title[:100]
+          if update["body"] != body or "title" in update:
+              subprocess.run(["gh", "api", "--method", "PATCH", endpoint, "--input", "-", "--silent"],
+                             input=json.dumps(update), text=True, check=True)
