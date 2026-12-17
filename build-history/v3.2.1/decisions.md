@@ -289,3 +289,22 @@ Rejected alternatives:
 - Keep the four 3.2.0 help groups and give the docs menu its own groups. Rejected
   because a reader moves between `ath --help` and the docs, and D365 says the menu
   groups commands the way the help does.
+
+## D369. Run the docs checks when only the docs change
+
+For pull requests and pushes to `main`, compare the full change with its base.
+If every path is under `docs/`, run Vale, Mintlify, and the Linux tests for the
+site, generated files, public data, mobile and host guides, and JavaScript
+reference. Skip the release reminder. A change outside `docs/` still runs the
+cross-platform checks (D225, D226). A mixed change runs both sets of checks.
+The required `checks passed` job fails if a selected job fails or is missing.
+
+A page edit cannot change the executable. Running every platform test on every
+save repeats work. Skipping the whole workflow would leave the required check
+pending. Selecting by branch name would miss code changes on a docs branch.
+
+Keep related Mintlify edits on one branch. For a same-repository Mintlify pull
+request with only docs changes and no written description, list the changed
+pages and new headings. Replace date-only titles. Preserve the review link and
+human edits. Do not combine branches automatically. Two drafts can change the
+same page in different ways.
