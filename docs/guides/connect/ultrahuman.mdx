@@ -54,7 +54,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
     The command prints a note, then asks for the client secret:
 
-    ```text
+    ```text Output
     ath: Register your own app with Ultrahuman with the redirect address http://127.0.0.1:48120/callback.
     Paste your Ultrahuman client secret:
     ```
@@ -63,7 +63,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
     Next, `ath` opens Ultrahuman's sign-in page in your browser. It also prints the page's address, in case the browser does not open:
 
-    ```text
+    ```text Output
     ath: opening your browser to sign in to Ultrahuman.
     ath: if the browser does not open, visit this address:
     https://auth.ultrahuman.com/authorise?response_type=code&client_id=example-client-id&redirect_uri=http%3A%2F%2F127.0.0.1%3A48120%2Fcallback&scope=ring_data%20profile&state=…
@@ -82,7 +82,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
     In the terminal, `ath` saves your client ID, secret, and sign-in in your computer's password store, such as Keychain on a Mac. Then it prints:
 
-    ```text
+    ```text Output
     connected Ultrahuman. Nothing was read yet: run ath pull ultrahuman. Scheduled pulls stay off until you run ath sync on ultrahuman.
     ```
 
@@ -117,7 +117,7 @@ Connecting reads no data, and the first pull shows a preview before it writes an
 
 Run `ath connect status`. The `ultrahuman` line says `connected`:
 
-```text
+```text Output
 garmin      not connected
 polar       not connected
 whoop       not connected
@@ -147,6 +147,6 @@ Then run [`ath stats`](/cli/stats). Its list of sources now includes lines that 
 - [Pull on a schedule](/guides/connect/pull-on-a-schedule), so your computer reads Ultrahuman every 6 hours.
 - [See what's in your record](/guides/look/whats-in-your-record).
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

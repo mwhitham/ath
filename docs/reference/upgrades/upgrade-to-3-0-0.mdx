@@ -47,7 +47,7 @@ Version 3.0.0 is a major version, because `ath` now refuses a new workout that h
 
     Version 2.1.3 of `ath` prints:
 
-    ```text
+    ```text Output
     exported database revision 2 to /Users/you/ath-backup-before-3-0-0
       athlete.ath.json
       export-manifest.json
@@ -70,7 +70,7 @@ Version 3.0.0 is a major version, because `ath` now refuses a new workout that h
     ath --version
     ```
 
-    ```text
+    ```text Output
     3.2.1
     ```
   </Step>
@@ -81,7 +81,7 @@ Version 3.0.0 is a major version, because `ath` now refuses a new workout that h
 
     The command reads your record, changes nothing, and prints the plan. For a record from 2.1.3 it prints:
 
-    ```text
+    ```text Output
     {
       "file": "/Users/you/my-training/athlete.ath.sqlite",
       "migration_needed": true,
@@ -123,7 +123,7 @@ Version 3.0.0 is a major version, because `ath` now refuses a new workout that h
 
     The command prints the preview again, then asks:
 
-    ```text
+    ```text Output
     Type the database ID 01a2711f-2ade-7364-a0d8-a4cfae60a0bc to confirm migration:
     ```
 
@@ -131,7 +131,7 @@ Version 3.0.0 is a major version, because `ath` now refuses a new workout that h
 
     When it finishes, it prints:
 
-    ```text
+    ```text Output
     migrated SQL schema 7 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203642.553Z-1.sqlite
     ```
   </Step>
@@ -151,7 +151,7 @@ Version 3.0.0 is a major version, because `ath` now refuses a new workout that h
 
       The command shows the record, then saves it. The last lines look like this:
 
-      ```text
+      ```text Output
       wrote 1 record at database revision 4
         01a2711f-8920-700a-923c-63a9f8d22702  intensity_reference
       ```
@@ -167,7 +167,7 @@ Run [`ath check`](/cli/check), which tests the record against every rule of the 
 ath check
 ```
 
-```text
+```text Output
 /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (174 records)
 ```
 
@@ -177,7 +177,7 @@ Then run heart-rate zones on one workout. Find a workout ID with `ath records li
 ath apply heart-rate-zones --record 01a2711f-72c1-7280-8902-07b7c1a2c5de
 ```
 
-```text
+```text Output
 heart-rate-zones on 01a2711f-72c1-7280-8902-07b7c1a2c5de
 compared with: 1 other record
 {"seconds":[10,0,0,0,0],"uncovered_seconds":0,"boundaries_bpm":[111.6,130.2,148.8,167.4],"maximum":{"record_id":"01a2711f-8920-700a-923c-63a9f8d22702","revision":1,"value":186,"unit":"bpm","basis":"set","method":"athlete_set","effective_date":"2026-01-01"},"heart_rate_from":"workout heart_rate_samples"}
@@ -212,6 +212,6 @@ Keep the backup file from `ath migrate` until you are sure everything works. It 
 - [Upgrade your record to 3.2.0](/reference/upgrades/upgrade-to-3-2-0), for what 3.2.0 added
 - [Release notes](/reference/help/release-notes)
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. A maximal heart-rate test is hard exercise. Check with a doctor first if you are unsure.
 </Note>

@@ -43,7 +43,7 @@ In your training folder, run:
 ath skill install hyrox
 ```
 
-```text
+```text Output
 added skill files into /Users/alex/my-training/.agents/skills/hyrox
 version 3.2.0
 ```
@@ -67,7 +67,7 @@ Before it writes a plan, the agent asks for your race date, format and division,
 
 To review a race, the agent logs your result with each split as its own part. It shows you a preview with `ath log --json`, and writes it with `ath log --yes` after you approve. For an invented men's Singles Open race on 24 October 2026, the write ends like this:
 
-```text
+```text Output
 wrote 2 records at database revision 2
   01890f3e-e7d3-7cc0-88c8-000000000b01  benchmark_definition
   01890f3e-e7d3-7cc0-88c8-000000000b02  benchmark_result
@@ -79,7 +79,7 @@ The first record describes the race format, so only comparable races share it. T
 ath apply hyrox-race-splits --record 01890f3e-e7d3-7cc0-88c8-000000000b02
 ```
 
-```text
+```text Output
 hyrox-race-splits on 01890f3e-e7d3-7cc0-88c8-000000000b02
 read score.duration_s: present
 read segments: present
@@ -122,6 +122,6 @@ The skill saves its advice as records that name their author and the records the
 - [HYROX race splits calculation](/reference/skills/hyrox-race-splits)
 - [Questions to ask your agent](/guides/ai/questions-to-ask)
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

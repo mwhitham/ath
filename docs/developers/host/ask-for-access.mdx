@@ -44,7 +44,7 @@ Each category also has a sharing level, which the athlete sees. A restricted cat
 
     Before any approval, a new app sees nothing:
 
-    ```text
+    ```text Output
     { role: 'app', recipient_kind: 'app', full: false, permissions: [] }
     ```
 
@@ -62,7 +62,7 @@ Each category also has a sharing level, which the athlete sees. A restricted cat
     console.log(app.requested.length, app.requested_at);
     ```
 
-    ```text
+    ```text Output
     3 2026-12-13T21:12:31.325Z
     ```
 
@@ -94,7 +94,7 @@ Each category also has a sharing level, which the athlete sees. A restricted cat
     console.log((await host.myAccess(athleteId)).permissions.map((p) => p.category));
     ```
 
-    ```text
+    ```text Output
     [ 'daily_sleep', 'daily_heart' ]
     ```
 
@@ -113,7 +113,7 @@ const { grant } = await coachHost.acceptGrantOffer(code);
 console.log(grant.resource_id, grant.access.map((p) => p.category));
 ```
 
-```text
+```text Output
 ath_2e34aa5846334c218d99186c013ddcd8 [
   'completed_workouts',
   'workout_streams',
@@ -136,7 +136,7 @@ After that, the athlete appears in the coach's roster, the list of athletes the 
 console.log(await host.freshness(athleteId));
 ```
 
-```text
+```text Output
 {
   categories: [
     {

@@ -112,7 +112,7 @@ Treat any code or error you do not know as a failure, and show its message.
 
     It prints this. The path in the fourth line is the full path of your file:
 
-    ```text
+    ```text Output
     bad ID: fix the input (value: lowercase UUIDv7)
     first correction: ok
     second correction: read the record again, then retry (Record 01890f3e-e7d3-7cc0-88c8-000000000018 is at revision 2, not expected revision 1)
@@ -159,7 +159,7 @@ await releaseLocalDatabase(database);
 
 The [Athletic Standard source code](https://github.com/mwhitham/ath) keeps a version 2.1.0 record in the folder `tests/fixtures/version-2-1-0`. With a copy of it in a folder called `old`, `node upgrade.mjs` prints this:
 
-```text
+```text Output
 Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.
   step 5: Upgrade the database to software version 2.1.1. No athlete-owned column changes. Adds internal recovery state for attachment file changes.
   step 6: Upgrade the database to software version 2.1.2. Adds the nullable athlete_reports.workout_session_id link to a workout session. No existing row changes.
@@ -177,7 +177,7 @@ The backup sits beside the record, and its name holds the time of the upgrade. R
 
 `loadAthleticStandardPackage` throws `PackageRepresentationError` when a package holds a field this version does not know. In a test, a package with an invented field on a goal record threw this message:
 
-```text
+```text Output
 package has unknown fields or records that v1 cannot represent: records.21.data.favourite_colour
 ```
 

@@ -30,7 +30,7 @@ Both copies changed the goal "Fran under 4:30", a target time for the CrossFit b
     ath import ~/Backups/athlete-package
     ```
 
-    ```text
+    ```text Output
     merge preview
       source database:      01890f3e-e7d3-7cc0-88c8-000000000001 revision 5
       destination database: 01890f3e-e7d3-7cc0-88c8-000000000001 revision 5
@@ -54,7 +54,7 @@ Both copies changed the goal "Fran under 4:30", a target time for the CrossFit b
 
     The command prints each conflict with the full record from both copies. `local` is the record in this copy, and `imported` is the record in the package. For this goal, the parts that differ read:
 
-    ```text
+    ```text Output
           "local": {
             …
               "title": "Fran under 4:20",
@@ -81,7 +81,7 @@ Both copies changed the goal "Fran under 4:30", a target time for the CrossFit b
     ath conflicts resolve 01890f3e-e7d3-7cc0-88c8-000000000018 --choice imported
     ```
 
-    ```text
+    ```text Output
     recorded imported for 01890f3e-e7d3-7cc0-88c8-000000000018; 0 unresolved conflicts
     nothing written to athlete data; run ath import /Users/you/Backups/athlete-package --yes after all conflicts are resolved
     ```
@@ -103,7 +103,7 @@ Both copies changed the goal "Fran under 4:30", a target time for the CrossFit b
 
     The command shows the preview again, then ends:
 
-    ```text
+    ```text Output
     imported package at database revision 6
     ```
 
@@ -121,7 +121,7 @@ ath records show 01890f3e-e7d3-7cc0-88c8-000000000018 --history
 
 The data now reads `"title": "Fran under 4:40"`. The end of the output lists every revision:
 
-```text
+```text Output
 history:
   revision 1 — 2026-08-10T19:00:00.000Z (local_write)
   revision 2 — 2026-12-13T20:48:08.312Z (local_write)

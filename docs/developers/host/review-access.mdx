@@ -23,7 +23,7 @@ const review = await host.completeAccessReview(athleteId, { disconnect_apps: ["s
 console.log(review.reviewed_at, review.due_at);
 ```
 
-```text
+```text Output
 2026-12-13T21:19:13.741Z 2027-12-13T21:19:13.741Z
 ```
 
@@ -65,7 +65,7 @@ A young athlete's record can have a guardian, such as a parent. The owner invite
 console.log(await host.createGuardianInvitation(athleteId, { birth_date: "2012-05-01" }));
 ```
 
-```text
+```text Output
 {
   code: '7012ada9eb0f4a0ab61ac3a708cfe4bd96eeeca2321f4d4cb0bcef6eaa3baa6b',
   expires_at: '2026-12-20T21:19:13.776Z',
@@ -77,7 +77,7 @@ The host uses the birth date once and keeps only the day control passes: `guardi
 
 Until that day, the guardian makes offers, approves apps and services, and revokes them. The guardian reads no records. The athlete's own attempt gets:
 
-```text
+```text Output
 403 guardian_control A guardian decides who can see this record until 2030-05-01. Ask your guardian to make this change
 ```
 

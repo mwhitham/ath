@@ -50,7 +50,7 @@ If you write JavaScript that uses the `athleticstandard` package, every function
 
     Version 1.1.0 of `ath` prints:
 
-    ```text
+    ```text Output
     exported database revision 2 to /Users/you/ath-backup-before-upgrade
       athlete.ath.json
       export-manifest.json
@@ -65,7 +65,7 @@ If you write JavaScript that uses the `athleticstandard` package, every function
     ath --version
     ```
 
-    ```text
+    ```text Output
     3.2.1
     ```
 
@@ -78,7 +78,7 @@ If you write JavaScript that uses the `athleticstandard` package, every function
 
     The command reads your record, changes nothing, and prints the plan. A record from 1.1.0 needs eight steps, one for each version it missed. This is a shortened copy:
 
-    ```text
+    ```text Output
     {
       "file": "/Users/you/my-training/athlete.ath.sqlite",
       "migration_needed": true,
@@ -112,7 +112,7 @@ If you write JavaScript that uses the `athleticstandard` package, every function
 
     The command prints the preview again, then asks:
 
-    ```text
+    ```text Output
     Type the database ID 01a2711f-ef54-79ff-9894-a650bcdf4e60 to confirm migration:
     ```
 
@@ -120,7 +120,7 @@ If you write JavaScript that uses the `athleticstandard` package, every function
 
     When it finishes, it prints:
 
-    ```text
+    ```text Output
     migrated SQL schema 2 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203742.744Z-1.sqlite
     ```
   </Step>
@@ -134,7 +134,7 @@ Run [`ath check`](/cli/check), which tests the record against every rule of the 
 ath check
 ```
 
-```text
+```text Output
 /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (174 records)
 ```
 

@@ -38,7 +38,7 @@ Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and
 
     The command shows the record it will write, then asks:
 
-    ```text
+    ```text Output
     understood: fran benchmark result
     records to write: 1
       01a27127-4709-76f1-8773-183c8e26c251  benchmark_result
@@ -71,7 +71,7 @@ Fran is a CrossFit benchmark workout: 21, 15, and 9 repetitions of thrusters and
   <Step title="Confirm">
     Type `y` and press Enter:
 
-    ```text
+    ```text Output
     wrote 1 record at database revision 5
       01a27127-4709-76f1-8773-183c8e26c251  benchmark_result
     ```
@@ -112,7 +112,7 @@ You can ask your AI agent to write it for you. This section shows what the agent
 
     In the demo record, it prints:
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-000000000003         1  source                       WHOOP via whoop_csv
     01890f3e-e7d3-7cc0-88c8-000000000004         1  source                       ath via manual_entry
@@ -163,7 +163,7 @@ You can ask your AI agent to write it for you. This section shows what the agent
 
     The command checks every field, shows the record, and asks before it writes. The end of the output looks like this:
 
-    ```text
+    ```text Output
           "name": "CrossFit class",
           "source_reported_summaries": [],
           "sport": "functional_fitness",
@@ -190,7 +190,7 @@ ath records list --type benchmark_result
 
 The demo record had one Fran result. Now it has two:
 
-```text
+```text Output
 record ID                             revision  type                         summary
 01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result             
 01a27127-4709-76f1-8773-183c8e26c251         1  benchmark_result             

@@ -37,7 +37,7 @@ Someone you trust runs the host, such as your gym or your coach. The Athletic St
 
     The command opens your browser at the host's sign-in page. After you sign in, the page says `You are signed in. You can close this window and go back to the terminal.` It then downloads your whole record and prints:
 
-    ```text
+    ```text Output
     connected /Users/you/my-training-hosted/athlete.ath.sqlite to record ath_fb2a183f17a446d1a9ee39c810236f1f on https://records.example.org
     30 records at database revision 4. Every ath command now works on this copy, offline too; run ath host sync to send and receive changes.
     ```
@@ -57,7 +57,7 @@ Someone you trust runs the host, such as your gym or your coach. The Athletic St
     ath host status
     ```
 
-    ```text
+    ```text Output
     record ath_fb2a183f17a446d1a9ee39c810236f1f on https://records.example.org
     received up to host database revision 4
     changed here and not sent yet: 1 records
@@ -70,7 +70,7 @@ Someone you trust runs the host, such as your gym or your coach. The Athletic St
 
     The command first receives what changed on the host, such as a new note from your coach. Then it sends what changed on your computer:
 
-    ```text
+    ```text Output
     received 0 changed records; sent 1
     ```
 
@@ -82,7 +82,7 @@ Someone you trust runs the host, such as your gym or your coach. The Athletic St
 
 Run `ath host status` again:
 
-```text
+```text Output
 record ath_fb2a183f17a446d1a9ee39c810236f1f on https://records.example.org
 received up to host database revision 5
 changed here and not sent yet: 0 records
@@ -111,13 +111,13 @@ A withdrawn note stays in the history, marked as cancelled. Notes and plans keep
 
 Your coach's records reach your computer on your next sync:
 
-```text
+```text Output
 received 3 changed records; sent 0
 ```
 
 Here the coach added one note and a plan with one session. [`ath records show`](/cli/records) on the note shows who wrote it. This is the main part of its output:
 
-```text
+```text Output
 {
   "authorship": {
     "author": {
@@ -146,7 +146,7 @@ Here the coach added one note and a plan with one session. [`ath records show`](
 ath host resolve 01a2711b-7dd1-708c-8d46-f4178392afbc --keep mine
 ```
 
-```text
+```text Output
 record 01a2711b-7dd1-708c-8d46-f4178392afbc holds the host's history with your version on top; the next ath host sync sends it
 ```
 

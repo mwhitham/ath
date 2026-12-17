@@ -28,7 +28,7 @@ Before the steps below, the examples corrected a Fran result to 4:52, as in [Cor
     ath records list --type benchmark_result
     ```
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
     01a2711b-1551-7487-ae84-0e301c9de01b         2  benchmark_result
@@ -44,7 +44,7 @@ Before the steps below, the examples corrected a Fran result to 4:52, as in [Cor
     ath delete 01a2711b-85a0-74e8-bda7-7519bbf0bfda --revision 1 --dry-run
     ```
 
-    ```text
+    ```text Output
     {
       "file": "/Users/you/my-training/athlete.ath.sqlite",
       "record_id": "01a2711b-85a0-74e8-bda7-7519bbf0bfda",
@@ -70,7 +70,7 @@ Before the steps below, the examples corrected a Fran result to 4:52, as in [Cor
 
     After the preview, the command prints:
 
-    ```text
+    ```text Output
     deleted 01a2711b-85a0-74e8-bda7-7519bbf0bfda at database revision 8; history retained
     ```
   </Step>
@@ -84,7 +84,7 @@ List the results again. The hidden one is gone:
 ath records list --type benchmark_result
 ```
 
-```text
+```text Output
 record ID                             revision  type                         summary
 01890f3e-e7d3-7cc0-88c8-00000000000b         1  benchmark_result
 01a2711b-1551-7487-ae84-0e301c9de01b         2  benchmark_result
@@ -92,7 +92,7 @@ record ID                             revision  type                         sum
 
 Add `--include-deleted` to see hidden records too. The list marks them `[deleted]`:
 
-```text
+```text Output
 01a2711b-85a0-74e8-bda7-7519bbf0bfda         1  benchmark_result             [deleted]
 ```
 
@@ -102,7 +102,7 @@ Add `--include-deleted` to see hidden records too. The list marks them `[deleted
 ath lookup 01a2711b-85a0-74e8-bda7-7519bbf0bfda
 ```
 
-```text
+```text Output
 athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01a2711b-85a0-74e8-bda7-7519bbf0bfda@1
 deleted at 2026-12-13T20:32:45.786Z; its revisions are kept
 ```

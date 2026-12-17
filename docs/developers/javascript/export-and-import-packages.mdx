@@ -63,7 +63,7 @@ It takes about 10 minutes. The export only reads the record it copies. The impor
 
     With the demo record, it prints this:
 
-    ```text
+    ```text Output
     exported database 01890f3e-e7d3-7cc0-88c8-000000000001 at revision 4
     files in the package: [
       'athlete.ath.json',
@@ -119,7 +119,7 @@ for (const path of ["demo/athlete.ath.sqlite", "restored/athlete.ath.sqlite"]) {
 
 Run `node check-restore.mjs`. Both records have the same ID, revision, and number of records, and both pass every check:
 
-```text
+```text Output
 demo/athlete.ath.sqlite
   database ID: 01890f3e-e7d3-7cc0-88c8-000000000001 revision: 4
   current records: 29 valid: true

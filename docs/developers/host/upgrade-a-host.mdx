@@ -21,7 +21,7 @@ Version 3.2.1 writes SQL step 10, the step of record format 3.2.0. Older hosts w
 
 A new host that meets a database at an older step refuses every request for that record with `500 internal`. Its log says:
 
-```text
+```text Output
 ath-host: library: Database SQL schema 9 must be upgraded to 10 before other commands can run. Run ath migrate.
 ```
 
@@ -43,7 +43,7 @@ Grants and offers from before 3.2.0 convert to [data categories](/reference/help
   <Step title="Stop every copy of the host">
     `migrate` refuses to run while a host uses the data folder:
 
-    ```text
+    ```text Output
     ath-host: stop ath-host before migrating: it is using this data folder
     ```
 
@@ -60,7 +60,7 @@ Grants and offers from before 3.2.0 convert to [data categories](/reference/help
     ath-host version
     ```
 
-    ```text
+    ```text Output
     ath-host 3.2.1
     ```
   </Step>
@@ -73,7 +73,7 @@ Grants and offers from before 3.2.0 convert to [data categories](/reference/help
 
     It prints one line for each athlete:
 
-    ```text
+    ```text Output
     ath_0123456789abcdef0123456789abcdef	SQL step 9 to 10	restore copy /srv/ath-host-upgrade/ath_0123456789abcdef0123456789abcdef/athlete-step-9.ath.sqlite
     ```
 
@@ -88,7 +88,7 @@ Grants and offers from before 3.2.0 convert to [data categories](/reference/help
 
 Run `migrate` again. A record already at this step is left alone:
 
-```text
+```text Output
 ath_0123456789abcdef0123456789abcdef	already at SQL step 10
 ```
 

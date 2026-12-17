@@ -47,7 +47,7 @@ The large-write routes, which send a long recording in pieces, are for the athle
     console.log(added);
     ```
 
-    ```text
+    ```text Output
     {
       database_revision: 16,
       records: [
@@ -79,7 +79,7 @@ The large-write routes, which send a long recording in pieces, are for the athle
     console.log(program.records.length);
     ```
 
-    ```text
+    ```text Output
     3
     ```
 
@@ -99,7 +99,7 @@ The large-write routes, which send a long recording in pieces, are for the athle
     console.log(reference.records);
     ```
 
-    ```text
+    ```text Output
     [ { record_id: '01a27141-42e0-72c9-9241-940b21eeb5d6', revision: 1 } ]
     ```
 
@@ -117,7 +117,7 @@ The large-write routes, which send a long recording in pieces, are for the athle
     console.log(changed.records);
     ```
 
-    ```text
+    ```text Output
     [ { record_id: '01a27141-42d0-7502-a000-b4611c18b97b', revision: 2 } ]
     ```
 
@@ -131,7 +131,7 @@ The large-write routes, which send a long recording in pieces, are for the athle
     console.log(withdrawn.records);
     ```
 
-    ```text
+    ```text Output
     [ { record_id: '01a27141-42d0-7502-a000-b4611c18b97b', revision: 3 } ]
     ```
 
@@ -152,7 +152,7 @@ const { record } = await coach.sharedRecord(athleteId, noteId);
 console.log(record.data.authorship.author);
 ```
 
-```text
+```text Output
 {
   author_type: 'coach',
   coach: 'Rowing coach',
@@ -164,7 +164,7 @@ The name is the label the athlete gave in the offer, or else the name your sign-
 
 The athlete sees each change and withdrawal in their notices, from [`GET /v1/athletes/{id}/notices`](/api-reference/grants/list-notices):
 
-```text
+```text Output
 coach_withdrew Rowing coach withdrew a record they wrote. Every version is kept.
 coach_changed Rowing coach changed a record they wrote. Every version is kept.
 ```

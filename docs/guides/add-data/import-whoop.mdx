@@ -54,7 +54,7 @@ The import takes a few minutes once you have the file. WHOOP can take up to a da
 
     You can also pass the unzipped folder. The command reads the file and prints a preview. With the invented export used for this guide, it prints:
 
-    ```text
+    ```text Output
     WHOOP export preview
       destination revision: 1
       new records:         26
@@ -84,7 +84,7 @@ The import takes a few minutes once you have the file. WHOOP can take up to a da
 
     The command prints the preview again, then one line that says what it wrote:
 
-    ```text
+    ```text Output
     imported WHOOP export: 26 new, 0 changed, 0 matching at database revision 2
     ```
 
@@ -121,7 +121,7 @@ ath stats
 
 The first part of the output counts your records by type, then lists where they came from:
 
-```text
+```text Output
 unnamed athlete · Athletic Standard 3.2.0
 database revision: 2
 
@@ -151,7 +151,7 @@ This is a shortened copy. The long codes are record IDs, and yours will be diffe
 
 To add new data, make a fresh export in the WHOOP app and run the same two commands. Data already in your record shows as matching, and `ath` does not store it twice:
 
-```text
+```text Output
 WHOOP export preview
   destination revision: 2
   new records:         0
@@ -180,6 +180,6 @@ nothing written; pass --yes after reviewing this preview
 - [See what's in your record](/guides/look/whats-in-your-record)
 - [Log how you feel](/guides/log/how-you-feel)
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

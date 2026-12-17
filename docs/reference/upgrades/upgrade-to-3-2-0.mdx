@@ -53,7 +53,7 @@ Nothing in your record changes until you type its database ID, the long code tha
 
     Version 3.1.0 of `ath` prints:
 
-    ```text
+    ```text Output
     exported database revision 3 to /Users/you/ath-backup-before-3-2-0
       athlete.ath.json
       export-manifest.json
@@ -76,7 +76,7 @@ Nothing in your record changes until you type its database ID, the long code tha
     ath --version
     ```
 
-    ```text
+    ```text Output
     3.2.1
     ```
   </Step>
@@ -87,7 +87,7 @@ Nothing in your record changes until you type its database ID, the long code tha
 
     The command reads your record, changes nothing, and prints the plan. For a record from 3.1.0 it prints:
 
-    ```text
+    ```text Output
     {
       "file": "/Users/you/my-training/athlete.ath.sqlite",
       "migration_needed": true,
@@ -123,7 +123,7 @@ Nothing in your record changes until you type its database ID, the long code tha
 
     The command prints the preview again, then asks for the ID:
 
-    ```text
+    ```text Output
     Type the database ID 01a2711e-4c93-701f-939a-2e1e70b39137 to confirm migration:
     ```
 
@@ -131,7 +131,7 @@ Nothing in your record changes until you type its database ID, the long code tha
 
     When it finishes, it prints:
 
-    ```text
+    ```text Output
     migrated SQL schema 9 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203614.825Z-1.sqlite
     ```
   </Step>
@@ -145,7 +145,7 @@ Run [`ath check`](/cli/check), which tests the record against every rule of the 
 ath check
 ```
 
-```text
+```text Output
 /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (178 records)
 ```
 
@@ -155,7 +155,7 @@ Then list your recordings. Each route you had is now a position recording, with 
 ath records list --type device_recording
 ```
 
-```text
+```text Output
 record ID                             revision  type                         summary
 01a2711e-d178-763b-9547-8612cf2f9138         1  device_recording             position from 2026-06-14T13:01:00.000Z, 2 readings
 01a2711e-d178-763b-9547-861342eaddc2         1  device_recording             altitude from 2026-06-14T13:01:00.000Z, 2 readings

@@ -33,7 +33,7 @@ Making a backup changes nothing in your record, and it takes about a minute. Kee
 
     The command writes the folder and prints:
 
-    ```text
+    ```text Output
     exported database revision 4 to /Users/you/ath-backup-2026-12-08
       athlete.ath.json
       export-manifest.json
@@ -77,7 +77,7 @@ Preview an import of the backup into the record you backed up. The preview reads
 ath import ~/ath-backup-2026-12-08
 ```
 
-```text
+```text Output
 merge preview
   source database:      01890f3e-e7d3-7cc0-88c8-000000000001 revision 4
   destination database: 01890f3e-e7d3-7cc0-88c8-000000000001 revision 4
@@ -112,7 +112,7 @@ Restore a backup into a new, empty record. An import into the record you already
 
     The output starts like this:
 
-    ```text
+    ```text Output
     created /Users/you/my-training-restored/athlete.ath.sqlite
       empty database, ready for a v1 package restore
     ```
@@ -124,7 +124,7 @@ Restore a backup into a new, empty record. An import into the record you already
     ath import ~/ath-backup-2026-12-08
     ```
 
-    ```text
+    ```text Output
     restore preview
       source database:      01890f3e-e7d3-7cc0-88c8-000000000001 revision 4
       destination database: 01a27118-9fda-7609-a933-4c87564219ea revision 0
@@ -142,7 +142,7 @@ Restore a backup into a new, empty record. An import into the record you already
   <Step title="Restore the records">
     Run the same command with `--yes`. It prints the preview again, then:
 
-    ```text
+    ```text Output
     restored package at database revision 4
     ```
 
@@ -152,7 +152,7 @@ Restore a backup into a new, empty record. An import into the record you already
 
 Run [`ath check`](/cli/check) to confirm the restored record is whole:
 
-```text
+```text Output
 /Users/you/my-training-restored/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (30 records)
 ```
 

@@ -25,7 +25,7 @@ import { SQL_SCHEMA_VERSION } from "athleticstandard/database";
 console.log({ ATH_PACKAGE_VERSION, ATHLETIC_STANDARD_VERSION, SQL_SCHEMA_VERSION });
 ```
 
-```text
+```text Output
 {
   ATH_PACKAGE_VERSION: '3.2.1',
   ATHLETIC_STANDARD_VERSION: '3.2.0',
@@ -42,7 +42,7 @@ const core = await loadCore();
 console.log(core.call({ op: "version" }));
 ```
 
-```text
+```text Output
 {
   ok: true,
   result: {
@@ -84,7 +84,7 @@ try {
 }
 ```
 
-```text
+```text Output
 Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.
 [ 5, 6, 7, 8, 9, 10 ]
 ```

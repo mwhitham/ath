@@ -27,7 +27,7 @@ The records you already pulled stay in your record. Disconnecting takes a minute
 
     For Polar, the command cancels your sign-in at Polar, then deletes it here:
 
-    ```text
+    ```text Output
     cancelled the Polar login at Polar.
     deleted the Polar login from the password store. Records already pulled stay.
     ```
@@ -36,7 +36,7 @@ The records you already pulled stay in your record. Disconnecting takes a minute
 
     For Garmin and Withings, the command deletes the sign-in here and tells you to finish at the provider. With a Withings scheduled pull switched on, it prints:
 
-    ```text
+    ```text Output
     Withings gives no way for an app to cancel a login. Remove it in your Withings account settings.
     deleted the Withings login from the password store. Records already pulled stay.
     switched off 1 scheduled pull(s) of Withings.
@@ -59,7 +59,7 @@ The records you already pulled stay in your record. Disconnecting takes a minute
 
 Run `ath connect status`. The provider's line says `not connected`:
 
-```text
+```text Output
 garmin      not connected
 polar       not connected
 whoop       not connected
@@ -71,7 +71,7 @@ No key, token, or secret is printed.
 
 Then run `ath sync status`. If you had no other scheduled pulls, it prints:
 
-```text
+```text Output
 No scheduled pulls. They stay off until you run ath sync on <provider>.
 ```
 

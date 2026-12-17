@@ -61,7 +61,7 @@ const offer = await host.createGrantOffer(athleteId, {
 console.log(offer.code, offer.expires_at);
 ```
 
-```text
+```text Output
 2459254d644b4efbba5553857062514732d5596340844bb48a8a14d218027238 2026-12-20T21:19:13.722Z
 ```
 
@@ -94,7 +94,7 @@ A grant made with 3.0.0 names can also drop names with [`PUT /v1/athletes/{id}/g
 console.log(await host.revokeGrant(athleteId, grantId));
 ```
 
-```text
+```text Output
 { revoked: 'grant_2d9b861e0bff48709351fdb768c7f11d', access_epoch: 2 }
 ```
 
@@ -116,7 +116,7 @@ The athlete can make another app a main app with [`PUT /v1/athletes/{id}/apps/{c
 
 The record always keeps one connected main app, so the athlete never loses their way in. Disconnecting the last one fails:
 
-```text
+```text Output
 422 refused This is the only main app connected to this record. Make another app a main app before disconnecting this one
 ```
 
@@ -143,7 +143,7 @@ const grant = await host.createServiceGrant(athleteId, {
 console.log(grant.access.map((p) => p.category));
 ```
 
-```text
+```text Output
 [ 'completed_workouts', 'daily_heart', 'data_freshness' ]
 ```
 

@@ -41,7 +41,7 @@ In the commands, `01a27119-1197-…` is the WHOOP band and `01a27119-11df-…` i
     ath calculate baseline hrv_rmssd --from 2026-11-25 --to 2026-12-08
     ```
 
-    ```text
+    ```text Output
     baseline: measurement hrv_rmssd (ms)
     method: population mean and population standard deviation per source
     inputs: 27 records
@@ -99,7 +99,7 @@ In the commands, `01a27119-1197-…` is the WHOOP band and `01a27119-11df-…` i
 ath calculate trend hrv_rmssd --source 01a27119-1197-7760-bfdd-ffd19c22e60f --from 2026-11-25 --to 2026-12-08
 ```
 
-```text
+```text Output
 trend: measurement hrv_rmssd (ms)
 method: ordinary least-squares slope against elapsed days, calculated separately per source
 inputs: 14 records
@@ -127,7 +127,7 @@ The standard error, 0.20, says how unsure that slope is. A slope smaller than ab
 ath calculate summary resting_heart_rate --source 01a27119-1197-7760-bfdd-ffd19c22e60f --group week --from 2026-11-25 --to 2026-12-08
 ```
 
-```text
+```text Output
 summary: measurement resting_heart_rate (bpm)
 method: week calendar groups per source
 inputs: 14 records
@@ -157,7 +157,7 @@ Each `period` is the first day of its week. Resting heart rate is in beats per m
 ath calculate coverage hrv_rmssd --source 01a27119-11df-7187-9966-b5faee01dd0d --from 2026-11-25 --to 2026-12-08
 ```
 
-```text
+```text Output
 coverage: measurement hrv_rmssd (ms)
 method: calendar dates containing at least one record, calculated separately per source
 inputs: 13 records
@@ -189,7 +189,7 @@ ath calculate compare-sources resting_heart_rate --source 01a27119-1197-7760-bfd
 
 The end of the output is:
 
-```text
+```text Output
   "mean_difference": 2.0605,
   "paired": {
     "time_zone": "America/Chicago",
@@ -209,7 +209,7 @@ On those days, the WHOOP band read 2 bpm higher than the Oura ring. A steady gap
 ath calculate correlation hrv_rmssd --other-quantity resting_heart_rate --source 01a27119-1197-7760-bfdd-ffd19c22e60f --from 2026-11-25 --to 2026-12-08
 ```
 
-```text
+```text Output
 correlation: measurement hrv_rmssd (ms)
 method: Pearson correlation of same-calendar-day means
 inputs: 28 records
@@ -252,6 +252,6 @@ The same rule keeps other readings apart:
 - Read the full method for [baseline](/reference/skills/baseline), [trend](/reference/skills/trend), [summary](/reference/skills/summary), [coverage](/reference/skills/coverage), [compare sources](/reference/skills/compare-sources), and [correlation](/reference/skills/correlation)
 - [Questions to ask your agent](/guides/ai/questions-to-ask)
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

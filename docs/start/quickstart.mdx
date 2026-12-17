@@ -26,7 +26,7 @@ npm install -g athleticstandard
 
 npm downloads the `ath` command and prints one line when it finishes. The time will be different for you:
 
-```text
+```text Output
 added 2 packages in 314ms
 ```
 
@@ -40,7 +40,7 @@ Check that the `ath` command works:
 ath --version
 ```
 
-```text
+```text Output
 3.2.1
 ```
 
@@ -69,7 +69,7 @@ The command asks four questions. Every answer is optional, so press Enter at eac
 
 It then prints what it made:
 
-```text
+```text Output
 Name (optional):
 Birth year (optional):
 Sex, male/female (optional):
@@ -113,7 +113,7 @@ ath import export.xml
 
 The command reads the file and prints a preview. It writes nothing yet:
 
-```text
+```text Output
 Apple Health export preview
   destination revision: 1
   new records:         131
@@ -140,7 +140,7 @@ ath import export.xml --yes
 
 The command prints the preview again, then one line that says what it wrote:
 
-```text
+```text Output
 imported Apple Health export: 131 new, 0 changed, 0 matching at database revision 2
 ```
 
@@ -152,7 +152,7 @@ ath stats
 
 The first part of the output counts your records, then lists where they came from:
 
-```text
+```text Output
 unnamed athlete · Athletic Standard 3.2.0
 database revision: 2
 
@@ -191,7 +191,7 @@ Start your AI agent in the `ath-practice` folder, so it finds the record and the
 
 Then ask about your resting heart rate, your heart rate at full rest:
 
-```text
+```text Ask your agent
 What was my resting heart rate on 9 August 2026, and which device measured it?
 ```
 
@@ -212,6 +212,6 @@ When you are done, you can delete the `ath-practice` folder. Your real record be
 - [Set up your AI agent](/guides/ai/set-up-your-agent) and [questions to ask](/guides/ai/questions-to-ask).
 - Read [how your record works](/start/how-it-works).
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

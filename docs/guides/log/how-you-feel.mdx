@@ -33,7 +33,7 @@ This guide records how you feel, such as soreness, energy, stress, or mood, in y
 
     The command shows the report it will write, then asks:
 
-    ```text
+    ```text Output
     understood: soreness athlete report
     records to write: 1
       01a27120-9c45-77e9-a1cd-c35c4ae512e8  athlete_report
@@ -59,7 +59,7 @@ This guide records how you feel, such as soreness, energy, stress, or mood, in y
   <Step title="Confirm">
     Type `y` and press Enter:
 
-    ```text
+    ```text Output
     wrote 1 record at database revision 5
       01a27120-9c45-77e9-a1cd-c35c4ae512e8  athlete_report
     ```
@@ -95,7 +95,7 @@ Athletic Standard keeps what a device measured apart from what you report. This 
 
 So a feeling is never counted as a device reading, and it never changes the normal values that calculations work out for your devices. A device reading is never mistaken for your own words either. If an agent tries to give a report a device, `ath` refuses it and writes nothing:
 
-```text
+```text Output
 ath: structured log item 1 is invalid: data: Unrecognized key: "source_id"
 ```
 
@@ -111,7 +111,7 @@ ath records list --type athlete_report
 
 It lists your reports, with their kind in the summary column:
 
-```text
+```text Output
 record ID                             revision  type                         summary
 01a27120-9c45-77e9-a1cd-c35c4ae512e8         1  athlete_report               soreness
 ```
@@ -132,6 +132,6 @@ record ID                             revision  type                         sum
 - [Log a workout or a result](/guides/log/workout-or-result)
 - [Use Athletic Standard with your AI agent](/guides/ai/set-up-your-agent), so your agent can log reports when you tell it how you feel.
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores what you report and what your devices measured. Talk to a doctor about any health concern.
 </Note>

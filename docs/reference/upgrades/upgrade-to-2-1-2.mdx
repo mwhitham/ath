@@ -68,7 +68,7 @@ CrossFit mixes weightlifting, gymnastics, and short hard workouts. HYROX is an i
 
     Version 1.1.0 of `ath` prints:
 
-    ```text
+    ```text Output
     exported database revision 2 to /Users/you/ath-backup-before-upgrade
       athlete.ath.json
       export-manifest.json
@@ -89,7 +89,7 @@ CrossFit mixes weightlifting, gymnastics, and short hard workouts. HYROX is an i
     ath --version
     ```
 
-    ```text
+    ```text Output
     3.2.1
     ```
   </Step>
@@ -102,7 +102,7 @@ CrossFit mixes weightlifting, gymnastics, and short hard workouts. HYROX is an i
 
     The command adds the current skills, and the mapping files that tell `ath` how to read other apps' files. The output is long, and it starts and ends like this:
 
-    ```text
+    ```text Output
     added mapping file /Users/you/my-training/.agents/mappings/junction.md
     added mapping file /Users/you/my-training/.agents/mappings/open-wearables.md
     added skill files into /Users/you/my-training/.agents/skills/athletic-standard
@@ -120,7 +120,7 @@ CrossFit mixes weightlifting, gymnastics, and short hard workouts. HYROX is an i
 
     The command reads your record, changes nothing, and prints the plan. A record from 1.1.0 needs eight steps, one for each version it missed. This is a shortened copy:
 
-    ```text
+    ```text Output
     {
       "file": "/Users/you/my-training/athlete.ath.sqlite",
       "migration_needed": true,
@@ -159,7 +159,7 @@ CrossFit mixes weightlifting, gymnastics, and short hard workouts. HYROX is an i
 
     The command prints the preview again, then asks:
 
-    ```text
+    ```text Output
     Type the database ID 01a2711f-ef54-79ff-9894-a650bcdf4e60 to confirm migration:
     ```
 
@@ -167,7 +167,7 @@ CrossFit mixes weightlifting, gymnastics, and short hard workouts. HYROX is an i
 
     When it finishes, it prints:
 
-    ```text
+    ```text Output
     migrated SQL schema 2 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T203742.744Z-1.sqlite
     ```
   </Step>
@@ -181,13 +181,13 @@ Run [`ath check`](/cli/check), which tests the record against every rule of the 
 ath check
 ```
 
-```text
+```text Output
 /Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (174 records)
 ```
 
 Then run [`ath skill`](/cli/skill) to see the skills in this folder. Each installed skill should show version 3.2.0:
 
-```text
+```text Output
 agent skill, version 3.2.0 shipped with this ath
 
   .agents/skills/athletic-standard         installed (3.2.0)

@@ -116,7 +116,7 @@ The package refuses a record that breaks this rule. [Measured data and athlete r
 
     On a new, empty record it prints this. Your record IDs will be different, and the database revision depends on what your record already holds:
 
-    ```text
+    ```text Output
     database revision: 1
     saved source 01a27138-e369-72ad-9c9e-5864ee712ca7 revision 1
     saved point_measurement 01a27138-e36d-765d-b2f4-0835b445b350 revision 1
@@ -164,7 +164,7 @@ try {
 
 Run `node check-write.mjs`. Both versions of the report are there:
 
-```text
+```text Output
 revision 1 rating 3
 revision 2 rating 2
 ```
@@ -189,6 +189,6 @@ Each of these messages comes from a real run against a practice record.
 - [Check data with schemas](/developers/javascript/check-data-with-schemas), to find problems before you write
 - [Write and change records](/developers/api/javascript/database/write-records) in the API reference lists every option, including `expected_current_revisions`.
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
 </Note>

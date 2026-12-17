@@ -72,7 +72,7 @@ To try the script without your own data, use the invented WHOOP export in the [A
 
     With the invented WHOOP export, it prints this. The database revision depends on what your record already holds:
 
-    ```text
+    ```text Output
     WHOOP export preview
       new: 26
       matching: 0
@@ -96,7 +96,7 @@ To try the script without your own data, use the invented WHOOP export in the [A
   <Step title="Run it again">
     Run the same script a second time. Every record from the export is already saved, so nothing new is written:
 
-    ```text
+    ```text Output
     WHOOP export preview
       new: 0
       matching: 26
@@ -140,7 +140,7 @@ npx ath import exports/strava --file my-training/athlete.ath.sqlite
 
 The [Athletic Standard source code](https://github.com/mwhitham/ath) has an invented Strava export in `tests/fixtures/exports/strava`. Copied to `exports/strava`, it prints a preview and writes nothing:
 
-```text
+```text Output
 strava import
 understood: activity_type, end_at, heart_rate_samples, name, route, start_at
 kept under original names: Gear
@@ -163,6 +163,6 @@ Run it again with `--yes` to write the records.
 - [What each provider gives you](/reference/providers/what-each-provider-gives-you) lists the data each export holds.
 - [Import provider exports](/developers/api/javascript/database/provider-imports) in the API reference lists every field of the preview.
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what devices measured and what athletes report. Talk to a doctor about any health concern.
 </Note>

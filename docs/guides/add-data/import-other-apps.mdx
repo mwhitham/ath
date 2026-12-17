@@ -51,7 +51,7 @@ The `ath` command does not connect to either one. You save the data as a JSON fi
 
     The command reads the file and prints a preview. With the invented file, it prints:
 
-    ```text
+    ```text Output
     open-wearables import
     understood: avg_heart_rate_bpm, distance_meters, elevation_gain_meters, max_heart_rate_bpm, name, sleep_duration_seconds, stages.awake_minutes, stages.deep_minutes, stages.light_minutes, time_in_bed_seconds, type, type.garmin_body_battery, type.garmin_stress_level, type.heart_rate_recovery_one_minute, type.heart_rate_variability_rmssd, type.heart_rate_variability_sdnn, type.oxygen_saturation, type.respiratory_rate, type.resting_heart_rate, type.skin_temperature, type.vo2_max
     kept under original names: calories_kcal, duration_seconds, efficiency_percent, hr_zones, intensity, is_nap, start_latitude, start_longitude, zone_offset
@@ -88,7 +88,7 @@ The `ath` command does not connect to either one. You save the data as a JSON fi
 
     The command prints the preview again. The last two lines say what it wrote:
 
-    ```text
+    ```text Output
     outcome: 22 new, 0 changed, 0 unchanged
     records: 22. Pass --json to list their IDs.
     ```
@@ -113,7 +113,7 @@ Save your file in the folder `.agents/mappings` inside your training folder, suc
 
 The `ath` command checks every mapping file before it reads anything. For example, it stops when a line sends a field named only `hrv` to RMSSD, one of two common ways to measure heart rate variability:
 
-```text
+```text Output
 ath: refusing to map hrv onto hrv_rmssd; the field does not name the statistic
 ```
 
@@ -123,7 +123,7 @@ The other way is SDNN. The two give different numbers, so `ath` never mixes them
 
 Run [`ath stats`](/cli/stats). The `sources` part lists each device the file named:
 
-```text
+```text Output
 sources: 5
   01a27125-162f-7564-8935-4f308032ce34: apple via open_wearables (export_file) — 2 records, 2026-08-09 → 2026-08-09
   01a27125-1630-7493-9c6e-d61471553ee9: apple via open_wearables (export_file) — 1 record, 2026-08-09 → 2026-08-09
@@ -152,6 +152,6 @@ This is a shortened copy, and your IDs will be different. One file held data fro
 - [See what's in your record](/guides/look/whats-in-your-record)
 - [Import GPX and FIT files](/guides/add-data/import-gpx-and-fit), if your app exports workout files.
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>

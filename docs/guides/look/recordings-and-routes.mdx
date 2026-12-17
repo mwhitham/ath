@@ -27,7 +27,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath records list --type device_recording
     ```
 
-    ```text
+    ```text Output
     record ID                             revision  type                         summary
     01890f3e-e7d3-7cc0-88c8-000000000024         1  device_recording             power from 2026-08-10T17:25:00.000Z, 139 readings
     01a27116-9385-7299-bd6e-780303ee7362         1  device_recording             position from 2026-12-08T14:00:00.000Z, 6 readings
@@ -43,7 +43,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath recordings 01890f3e-e7d3-7cc0-88c8-000000000024 --from 2026-08-10T17:30:00.000Z --to 2026-08-10T17:30:59.999Z
     ```
 
-    ```text
+    ```text Output
     01890f3e-e7d3-7cc0-88c8-000000000024 — power in W, 2026-08-10T17:25:00.000Z to 2026-08-10T17:48:00.000Z, revision 1: 6 readings
       2026-08-10T17:30:00.000Z  210
       2026-08-10T17:30:10.000Z  217
@@ -66,7 +66,7 @@ The examples use the demo record, an invented athlete that comes with the Athlet
     ath recordings --quantity position --from 2026-12-08 --to 2026-12-08
     ```
 
-    ```text
+    ```text Output
     01a27116-9385-7299-bd6e-780303ee7362 — position in deg, 2026-12-08T14:00:00.000Z to 2026-12-08T14:00:50.000Z, revision 1: 6 readings
       2026-12-08T14:00:00.000Z  40, -105
       2026-12-08T14:00:10.000Z  40.0004, -105.0003
@@ -94,7 +94,7 @@ For an agent, add `--json`. The structured output also names the workout each re
 ath recordings 01a27116-9385-7299-bd6e-780303ee7362 --json
 ```
 
-```json
+```json Output
 {
   "quantity": "position",
   "truncated": false,
@@ -136,6 +136,6 @@ To remove a route for good, see [Erase a record](/guides/fix/erase-a-record). If
 - [Run a calculation skill](/guides/calculate/run-a-calculation-skill), such as best efforts or power zones, on a workout
 - [Find a record](/guides/look/find-a-record)
 
-<Note>
+<Note icon="heart">
   Athletic Standard is not medical advice. It stores and calculates what your devices measured. Talk to a doctor about any health concern.
 </Note>
