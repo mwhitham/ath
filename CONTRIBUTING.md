@@ -2,6 +2,24 @@
 
 Use a feature branch and open a pull request against `main`. Keep each commit to one logical change.
 
+## Edit the docs in Mintlify
+
+Use one branch for related edits. To continue an open pull request, choose
+**Review in Mintlify** on GitHub. Check the branch name before editing.
+Mintlify saves edits to that branch automatically.
+
+To collect edits before committing them, an admin can turn off **Auto-create
+branches** and **Auto publish** in [editor settings](https://app.mintlify.com/settings/project/editor).
+Start on the protected `main` branch. Preview the edits, then choose **Create
+branch** once for the whole set. Mintlify opens a pull request on the first
+commit. Choose **Request review** when a draft is ready.
+
+Give the pull request a title and describe what changed for readers. GitHub
+fills in a summary for Mintlify requests with no description. You can edit it.
+
+Changes confined to `docs/` run the site checks and the tests that read the docs.
+Changes outside `docs/` also need the full project checks.
+
 ## Protect health data
 
 Never commit a real health export or athlete file. This rule applies to public and private repositories because clones, logs, and old commits retain deleted data.
