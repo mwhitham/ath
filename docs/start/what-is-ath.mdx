@@ -1,68 +1,67 @@
 ---
 title: "What Athletic Standard is"
-description: "What Athletic Standard does with your training data, who it is for, what is free and open source, and why it is not an app, a coach, or medical advice."
+description: "What Athletic Standard does with your training data, who it is for, what is free and open source, and how to use your record with different tools."
 keywords: ["Athletic Standard", "what is Athletic Standard", "training record", "open source fitness data", "local-first", "own your training data"]
 ---
 
-Athletic Standard keeps your training and recovery data in one file on your own computer, called your record. A program called `ath` reads and writes it. Your AI agent, an AI assistant that can run commands on your computer, can run `ath` for you.
+**Your training data belongs to you. What you do with it should be up to you.**
 
-Athletic Standard is also the name of the open format the record follows. You see that name at the top of [`ath stats`](/cli/stats), next to the version of the format.
+Athletic Standard brings your workouts, training plans, performance results, wearable data and personal observations into one portable record you own. You can use that record with AI assistants, coaches or fitness apps without being locked into any one platform.
+
+The more you train, the more valuable your history becomes. Athletic Standard makes it possible to build on that history instead of starting over every time you change apps, devices or coaches.
+
+Athletic Standard comes with a small program called `ath` that lets you maintain your record directly or through your AI agent.
+
+Athletic Standard is the open format your record follows. Anyone can build software that works with it, and you're free to choose which tools you use.
 
 ## What Athletic Standard does
 
 Athletic Standard has two parts: the record, a file called `athlete.ath.sqlite`, and the `ath` command. With them you can:
 
-- **Bring your data together.** Import files from Apple Health, WHOOP, Oura, Garmin, and Strava. Or connect Garmin, Polar, WHOOP, Withings, Ultrahuman, or Google Health and pull new data from them.
-- **Log what devices miss.** Type a result, such as `ath log Fran in 4:41 rx` for the CrossFit benchmark workout Fran, done with the written weights (`rx`). Or type how you feel, such as `ath log sore quads 4/5`.
-- **Ask questions about it.** Your AI agent reads the record through `ath` and answers with the records it used.
-- **Run calculations you can check.** Each calculation states its method and the records it read. One example is the change in your heart rate variability ([HRV](/reference/help/glossary)), the small changes in the time between heartbeats.
-- **Share part of it.** A host, a server that keeps a copy, lets a coach read the parts you choose.
+- **Bring your data together.** Import data from Apple Health, WHOOP, Oura, Garmin and Strava, or connect supported services to keep your record updated.
+- **Capture your entire training history.** Store planned workouts, completed sessions, results, benchmarks and personal observations alongside the data collected by your devices.
+- **Built-in performance calculations.** Calculate training load, recovery, heart rate variability, strength volume, performance trends and more. Calculations are reproducible, with documented methods and traceable inputs, so athletes, coaches, developers and AI agents can work from reliable numbers.
+- **Make your AI smarter.** Give AI assistants access to your training history so they can answer questions, identify patterns, assess performance and help you make more informed training decisions.
+- **Build personalized coaching experiences.** Use coaching skills for CrossFit and HYROX, or build your own agents and applications around your sport, goals and training philosophy.
+- **Own and control your record.** Keep it locally, move it between devices or use an optional host to share selected information with coaches and applications.
 
-## What Athletic Standard is not
+## One record. Unlimited possibilities.
 
-"Not an app, not a coach, not medical advice" names three rules. Each one is stated below in plain words.
+Athletic Standard is built around a simple idea: your training data should be independent of the tools you use.
 
-### Not an app
+Your record is a portable file called `athlete.ath.sqlite`. It follows an open format that any compatible application can read and write.
 
-Athletic Standard has no screens, no account, and no server you must use. It is a file and a command that work without an internet connection.
+Use `ath` to import data, record workouts, run calculations and work with AI agents. Developers can also access the same record directly through libraries for JavaScript, iPhone and Android.
 
-This keeps your record readable by any program, now and later. Other people can build apps on the same format.
+**You don't have to use the command line to build on Athletic Standard.** It's one way to work with your record.
 
-### Not a coach
+## Who Athletic Standard is for
 
-The record and the `ath` command describe what your data shows. They never tell you how to train. Training advice comes only from a coaching skill you choose to install.
+- **Athletes** bring your data together, understand your progress and train smarter with tools that fit your goals. Works for any sport: CrossFit, HYROX, running, cycling, strength, and more. You do not need to write code.
+- **Coaches** work with richer athlete histories, build personalized training experiences and evaluate outcomes over time.
+- **Developers** build fitness applications and AI-powered experiences on an open, reusable foundation.
+- **Anyone who uses an AI agent**, such as Claude Code, Codex, Cursor, or Gemini CLI. Athletic Standard comes with skills, folders of instructions that teach your agent the record. Connect agents to structured athlete data, verified calculations and sport-specific coaching skills. See [Set up your AI agent](/guides/ai/set-up-your-agent).
 
-A coaching skill is a folder of coaching instructions for your AI agent. Athletic Standard comes with two: [CrossFit](/guides/ai/crossfit), and [HYROX](/guides/ai/hyrox), an indoor fitness race of running and workout stations.
+## Free, open source and built to last
 
-When a coaching skill gives advice, `ath` saves it as a record that names who wrote it and which of your records it used. You can always tell a device reading from an opinion about it.
-
-### Not medical advice
-
-Athletic Standard stores and calculates. It does not diagnose or treat anything.
-
-A device reading can be wrong, and a calculation is only as good as the readings behind it. Talk to a doctor about any health concern.
-
-## Who it is for
-
-- **Athletes** who want their training data in one place, whatever the sport: CrossFit, HYROX, running, cycling, strength, and more. You do not need to write code. You type a few commands, or your agent types them.
-- **People who use an AI agent**, such as Claude Code, Codex, Cursor, or Gemini CLI. Athletic Standard comes with skills, folders of instructions that teach your agent the record. See [Set up your AI agent](/guides/ai/set-up-your-agent).
-- **Coaches** who work with athletes through a host.
-- **Developers** who build fitness apps. The libraries for JavaScript, iPhone, and Android read and write the same record.
-
-## What is free and open source
-
-Everything that makes up Athletic Standard is open source under the MIT License. That license lets anyone use, copy, change, and share it. It covers:
+Athletic Standard is open source under the MIT License. The record format, CLI, SDKs, skills and optional hosting software are available for anyone to use, modify and build upon. It covers:
 
 - the record format and its rules;
 - the `ath` command and its skills;
 - the JavaScript, iPhone, and Android libraries;
 - `ath-host`, the optional host program.
 
+No single company, app or coaching platform should control your training history.
+
 You need no account to use Athletic Standard, and local use needs no internet connection. The source code is on [GitHub](https://github.com/mwhitham/ath). Because the format is open, another program can read your record, so your history does not depend on one app.
 
-## Related pages
+As new devices, models and applications emerge, they can build on Athletic Standard. You can adopt better tools without losing what you've already collected.
 
-- [Quickstart: your first record](/start/quickstart)
+**Athletic Standard is shared. Your athletic record is yours.**
+
+## Get started
+
+- [Create your first record](/start/quickstart)
+- [Connect your AI agent](/guides/ai/set-up-your-agent)
 - [How your record works](/start/how-it-works)
-- [Install Athletic Standard](/guides/basics/install)
-- [Not medical advice](/guides/privacy/not-medical-advice)
+- [Build with Athletic Standard](/developers/start/quickstart)
