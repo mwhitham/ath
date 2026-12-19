@@ -68,7 +68,10 @@ npm `athleticstandard@1.0.0` is published on the registry. `main` carries npm
 `1.1.0` code (D130) for the next publish while `athleticstandard_version` stays
 `1.0.0`. That work includes SQL schema 2 migrate and repair, provider-encoding
 repair, durable export, Oura member-portal CSV, `ath repair`, default model path
-beside the database, structured log envelope, and docs.
+beside the database, structured log envelope, and docs. D144–D145 place continuous
+decisions for that npm track in this folder's `decisions.md` (D130 onward). A
+supplementary retrospective spec for merged pull request #25 is in
+[v1.1.0/spec.md](../v1.1.0/spec.md) and [v1.1.0/progress.md](../v1.1.0/progress.md).
 
 Release step 10 cross-platform CI is wired to `v*` tags and `workflow_dispatch`
 (D141). D146 records that the pre-1.0.0 workflow trigger never ran before npm
