@@ -839,5 +839,12 @@
       "source": "/sync",
       "destination": "/reference/providers/sync"
     }
-  ]
+  ],
+  "footer": {
+    "socials": {
+      "x": "https://x.com/miwhitham",
+      "website": "https://ath.fit",
+      "github": "https://github.com/mwhitham"
+    }
+  }
 }
