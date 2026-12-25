@@ -1,0 +1,199 @@
+# Athletic Standard MCP connector
+
+This lab build lets an AI client read an approved part of a record and ask
+the owner to review a change. Use invented data while testing it. It needs
+a paired device, an OAuth issuer and an existing record. Local `ath` works
+as before when the connector is off.
+
+## Run the tests
+
+Use the Rust toolchain pinned by the repository and Node.js 24. From the
+repository root, run the following commands.
+
+```sh
+cargo build --locked -p athleticstandard -p athleticstandard-host
+cd mcp
+npm ci
+DISABLE_TELEMETRY=1 DO_NOT_TRACK=1 npm test
+```
+
+The tests start an in-memory signing service, an HTTP connector, a local
+companion, two SDK clients and a real `ath-host`. They use temporary
+directories. A second HTTP address forwards the host API under a path
+prefix. That checks a compatible address, without claiming results for
+an independent service. Provider tests run separately from the repository
+root with `cargo test --test cli_connect`. Their password store, scheduler
+folder, provider responses and host grants are all test fixtures.
+
+## What each process sees
+
+| Process | Information it needs |
+| --- | --- |
+| `relay.mjs` | The public connector address, issuer and signing key addresses, the subject and client for each pairing, and its random pairing secret |
+| `companion.mjs` | One pairing, a separate local owner key, local access rules, the records to offer, and any host token file locations |
+| `ath-bridge` | One local request through standard input, or the fixed arguments installed by an approved schedule |
+| `ath-host` | A host token for the limited app, or a separate authorized session for the owner |
+
+The companion makes an outbound request and waits for a tool call. The
+relay has no queue for an offline device. It sees permitted results on
+their way to the AI client. Keep request bodies and authorization headers
+out of proxy logs. Do not expose the companion, its approval page, or
+the native program to the network.
+
+## Configure a lab
+
+Store both settings files outside the repository. Give only the account
+running each process permission to read its file. On macOS and Linux,
+use mode `0600` for settings and token files. Generate two independent
+random values for each pairing, for example by running
+`openssl rand -hex 32` twice. The pairing secret goes on both sides.
+The owner key stays on this computer. Replace the example values below.
+
+The relay accepts a signed access token from the configured issuer. It
+checks the signature, issuer, expiry, subject, client and audience. The
+audience must be the exact external address ending in `/mcp`. The issuer
+must identify the client in `azp` or `client_id`. Register each AI client
+separately with the issuer. The relay advertises protected resource metadata
+and relies on the issuer for sign-in and token issuance.
+
+```json
+{
+  "url": "http://127.0.0.1:8787",
+  "port": 8787,
+  "issuer": "https://issuer.example",
+  "jwks": "https://issuer.example/keys",
+  "pairs": [
+    {
+      "subject": "invented-athlete",
+      "client": "app-one",
+      "secret": "REPLACE_WITH_THE_PAIRING_SECRET"
+    }
+  ]
+}
+```
+
+Use the matching subject, client and secret for one companion. Each client
+has its own port, owner key and list of records. Use absolute file paths
+that contain no symbolic links. The following example offers one file and
+one hosted record.
+
+```json
+{
+  "relay": "http://127.0.0.1:8787",
+  "port": 8788,
+  "subject": "invented-athlete",
+  "client": "app-one",
+  "secret": "REPLACE_WITH_THE_PAIRING_SECRET",
+  "ownerKey": "REPLACE_WITH_THE_LOCAL_OWNER_KEY",
+  "sources": [
+    {
+      "label": "Local record",
+      "path": "/private/example/athlete.ath.sqlite",
+      "access": {
+        "recipient_kind": "app",
+        "permissions": [
+          {
+            "category": "completed_workouts",
+            "detail": "summary",
+            "operations": ["read", "change"]
+          }
+        ]
+      }
+    },
+    {
+      "label": "Hosted record",
+      "host": "https://host.example",
+      "athlete": "ath_example",
+      "subject": "invented-athlete",
+      "client": "app-one",
+      "ownerClient": "owner-app",
+      "tokenFile": "/private/example/app.token",
+      "ownerTokenFile": "/private/example/owner.token",
+      "copy": "/private/example/hosted.ath.sqlite"
+    }
+  ]
+}
+```
+
+The local rule can also live in a separate JSON file named by
+`accessFile`. The companion reads that file again on each request.
+The owner can deselect categories before approving a local record.
+
+For a hosted record, use tokens issued for the host. Each file contains
+one token. Replace expired tokens through the issuer. The owner signs in
+separately. The app must already have a limited grant. The host checks its
+own rules, including guardian control. Owner tasks that use the CLI need
+an existing working copy made by `ath host connect` with the matching host,
+athlete and owner client. Direct reads and workout edits use the host API.
+Sync a stale copy and resolve any held changes before using it for other
+tasks. A failed host sync can leave a local change to resolve.
+
+Run the two processes from the `mcp` folder in separate terminals.
+
+```sh
+npm run relay -- /private/example/relay.json
+npm run companion -- /private/example/companion.json
+```
+
+The native program defaults to `target/debug/ath-bridge`. Set
+`ATH_BRIDGE_EXECUTABLE` to an absolute path to choose another build.
+Both HTTP listeners bind to loopback. The example connector address is
+`http://127.0.0.1:8787/mcp`. Use HTTPS for a non-loopback address. Browser
+origins other than the relay's origin need an exact entry in `origins`.
+
+## Use the connection
+
+1. Open the local address printed by the companion on the paired computer.
+   Enter the owner key. Check the client, record and permissions. Select
+   **Approve this record**. Every restart requires a new selection.
+2. Ask for `list_workout_summaries`. Pass `next` back as `after` without
+   changing the requested limit. A supported client can display the chart.
+   Other clients receive text and structured data. `list_records` and
+   `get_record` return the fields this client may read.
+3. Use `correct_workout` for explicit workout fields. Use `rename_workout`
+   for a private name. Both need a new request ID, workout ID and expected
+   revision. Open the returned review address on the paired computer.
+   Only the owner types the name. Confirm or cancel within five minutes.
+   A lost reply can be checked with `request_status` in the same session.
+4. Use `list_workflows` and `describe_workflow` to discover the commands.
+   Call `start_workflow` with only `command` and `request_id`. For example,
+   request `ath export`. Enter the destination in the owner screen,
+   review it and confirm. Files and output stay on the device. The client
+   receives the status. Check the destination before retrying an unknown
+   outcome. General command requests cannot be recovered across restarts.
+5. Select **Disconnect** to stop this client's access. An approved provider
+   schedule continues separately. Stop it through the **ath sync off** task.
+
+## Provider logins and schedules
+
+An owner can sign in to a provider, name another configured record whose
+login they want to reuse, or explicitly enter `computer` to reuse a saved
+login on this computer. There is no automatic fallback to an environment
+key or a different record. A manual pull compares the fetched pages with
+the approved preview. A changed page stops the pull. Earlier approved
+pages may already have been written. Review the result before trying again.
+
+The **ath sync on** task asks for an end date. It covers the data kinds
+that provider supplies, every six hours, for that connection and file.
+A legacy job must be stopped before a paired job can be installed. The
+paired program checks the file, login, schedule and host service grants.
+A missing or conflicting grant check stops the run. The device does the
+fetching, including for Garmin.
+
+**ath sync off** defaults to the selected record. The computer-wide
+option lists the affected jobs for separate confirmation. **ath disconnect**
+unlinks the selected record. It leaves other destinations' logins intact.
+To revoke a shared login, select the separate option on the disconnect
+form. Review every listed destination and job. The action stops if that
+list changes. When a provider does not offer remote cancellation, remove
+access at the provider too. Sign in and approve each replacement link
+before turning its schedule back on. The existing computer-wide `ath`
+commands retain their scope.
+
+## Verification limits
+
+This build has no production deployment or live provider credentials.
+The SDK tests check the inventory, form fields and representative completed
+tasks. They do not certify every option or external sign-in. A sandboxed
+browser can exercise the chart and owner screens separately. See the
+[build progress](../build-history/v3.3.0/progress.md) for the remaining work.

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Shared workouts</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font:
+        15px/1.55 system-ui,
+        sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 1rem;
+    }
+    h1 {
+      font-size: 1.2rem;
+      letter-spacing: -0.02em;
+    }
+    article {
+      display: grid;
+      grid-template-columns: 7em 1fr;
+      gap: 0.25rem 0.6rem;
+      margin: 1.1rem 0;
+    }
+    time {
+      font-variant-numeric: tabular-nums;
+      opacity: 0.8;
+    }
+    b {
+      overflow-wrap: anywhere;
+    }
+    meter {
+      grid-column: 2;
+      width: 100%;
+      height: 1.1rem;
+      accent-color: #188463;
+    }
+    button,
+    select {
+      font: inherit;
+      border-radius: 0.5rem;
+      padding: 0.45rem 0.8rem;
+      color: inherit;
+      background: transparent;
+      border: 1px solid #748d85;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    button {
+      cursor: pointer;
+    }
+    small {
+      opacity: 0.85;
+    }
+  </style>
+  <header>
+    <h1>Shared workouts</h1>
+    <label
+      >Show
+      <select>
+        <option>All activities</option>
+      </select></label
+    >
+  </header>
+  <small>Duration in minutes · Times in UTC</small>
+  <main aria-live="polite">Waiting for shared workouts…</main>
+  <button hidden>Ask about these workouts</button>
+  <script>
+    const main = document.querySelector("main"),
+      select = document.querySelector("select"),
+      button = document.querySelector("button");
+    let rows = [],
+      origin,
+      ready = false;
+    const send = (msg) => parent.postMessage({ jsonrpc: "2.0", ...msg }, origin || "*");
+    function minutes(row) {
+      const n = (Date.parse(row.end_at) - Date.parse(row.start_at)) / 60000;
+      return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : null;
+    }
+    function render() {
+      const visible = rows.filter((row) => select.selectedIndex === 0 || row.activity_type === select.value);
+      const max = Math.max(1, ...visible.map(minutes));
+      main.replaceChildren();
+      if (!visible.length) main.textContent = "No workouts shared on this page.";
+      for (const row of visible) {
+        const item = document.createElement("article"),
+          day = document.createElement("time"),
+          title = document.createElement("b");
+        day.textContent = String(row.start_at || "Unknown date").slice(0, 10);
+        const duration = minutes(row);
+        title.textContent =
+          (row.activity_type || "Workout") + " · " + (duration == null ? "No duration" : duration + " min");
+        item.append(day, title);
+        if (duration != null) {
+          const bar = document.createElement("meter");
+          bar.min = 0;
+          bar.max = max;
+          bar.value = duration;
+          bar.setAttribute("aria-label", "Duration in minutes");
+          item.append(bar);
+        }
+        main.append(item);
+      }
+    }
+    select.onchange = render;
+    button.onclick = () =>
+      send({
+        id: 2,
+        method: "ui/message",
+        params: {
+          role: "user",
+          content: [
+            { type: "text", text: "How did workout duration change across this page of shared workouts?" },
+          ],
+        },
+      });
+    window.addEventListener("message", (event) => {
+      if (event.source !== parent || event.data?.jsonrpc !== "2.0" || (origin && event.origin !== origin))
+        return;
+      const { id, method, params, result } = event.data;
+      if (!ready && id === 1 && result?.protocolVersion === "2026-01-26") {
+        if (event.origin !== "null") origin = event.origin;
+        ready = true;
+        button.hidden = !result.hostCapabilities?.message;
+        send({ method: "ui/notifications/initialized", params: {} });
+      } else if (ready && method === "ui/notifications/tool-result") {
+        const workouts = params?.structuredContent?.workouts;
+        rows = Array.isArray(workouts) ? workouts.slice(0, 100) : [];
+        select.replaceChildren(new Option("All activities"));
+        for (const activity of new Set(rows.map((r) => r.activity_type).filter(Boolean)))
+          select.add(new Option(activity));
+        render();
+      } else if (ready && method === "ui/resource-teardown") {
+        rows = [];
+        main.replaceChildren();
+        send({ id, result: {} });
+      }
+    });
+    send({
+      id: 1,
+      method: "ui/initialize",
+      params: {
+        appInfo: { name: "Athletic Standard", version: "0.1.0" },
+        appCapabilities: {},
+        protocolVersion: "2026-01-26",
+      },
+    });
+  </script>
+</html>

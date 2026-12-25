@@ -105,6 +105,14 @@ jobs:
           npm ci
           npm run typecheck
           npm test
+      - name: Paired MCP connector
+        working-directory: mcp
+        env:
+          DISABLE_TELEMETRY: "1"
+          DO_NOT_TRACK: "1"
+        run: |
+          npm ci
+          npm test
 
   macos:
     needs: docs-changes
