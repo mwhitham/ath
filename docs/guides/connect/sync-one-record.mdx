@@ -1,0 +1,64 @@
+---
+title: "Sync one record"
+description: "Connect a provider to one test record and stop its schedule without affecting other records."
+keywords: ["AI connector", "provider login", "scheduled pulls", "sync off", "disconnect one record", "shared login"]
+---
+
+You can use the [AI connector](/guides/ai/connect-an-ai-app) to bring data from one provider account into one training record. A [provider](/reference/help/glossary#p) is the company that collected your data, such as Polar.
+
+<Warning>
+  This feature is experimental. Use a test account and invented data. A schedule can save new data without asking you to review each pull.
+</Warning>
+
+## Before you start
+
+[Connect an AI app](/guides/ai/connect-an-ai-app) to the test record. Check the record name in the [companion](/reference/help/glossary#c), the program on your computer.
+
+Ask the app to open each task below. Follow its review link and enter the details in the companion. Keep sign-in details out of the chat.
+
+## Steps
+
+<Steps>
+  <Step title="Link the provider account">
+    Ask the app to open `ath connect polar`. Enter the client ID and secret from [Connect Polar](/guides/connect/polar). Select **Review**, check the record, and select **Confirm** to sign in.
+
+    If another record already uses the login, you can skip the sign-in. Enter its name in **Reuse a login from another approved record** before you select **Review**. Each record keeps its own schedule.
+  </Step>
+  <Step title="Review the first pull">
+    Ask the app to open `ath pull`. Enter `polar` as the provider and select **Review**. Check which data would go into the selected record.
+  </Step>
+  <Step title="Save the data">
+    Select **Confirm** to save the reviewed data, or **Cancel** to leave the record unchanged.
+  </Step>
+  <Step title="Choose whether to repeat the pull">
+    Leave the schedule off for a single pull. To repeat it, open `ath sync on` and enter `polar`. Pick a date under **Stop this schedule on**.
+
+    Select **Review**. Check the account, record, and end date before you confirm. Pulls run every six hours and stop at the start of that date in Coordinated Universal Time (UTC).
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Open `ath sync status` through the app. Select **Review**, then **Confirm**. The companion shows `"scheduled": true` for an active schedule and `"scheduled": false` for a login without one.
+
+## Stop a schedule
+
+Choosing another record in the companion leaves the schedule in place. To stop it, approve the original record again and open `ath sync off` through the app.
+
+Enter `polar`. Leave **Stop this provider on every record on this computer** unchecked. Review and confirm, then check the status again.
+
+<Warning>
+  In a terminal, `ath sync off polar` stops Polar pulls for every record on that computer. Disconnecting the AI app leaves schedules running.
+</Warning>
+
+## What can go wrong
+
+**The provider sent different data after review.** The pull stops, but it may have saved earlier entries. Check the record before you request another preview.
+
+**The schedule does not start.** Check the login and any existing schedules. If a [host](/reference/help/glossary#h) already fetches this provider, keep the computer schedule off.
+
+## Next steps
+
+To unlink one record, open `ath disconnect` in the app and enter `polar`. Leave **Revoke the login for every linked record** unchecked. Revoking a shared login affects every record and schedule in the review.
+
+See [Disconnect a provider](/guides/connect/disconnect) for the separate steps in a terminal.

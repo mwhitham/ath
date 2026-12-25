@@ -1,0 +1,56 @@
+---
+title: "Connect an AI app"
+description: "Choose a test record, share workout summaries with an AI app, and check what the app can see."
+keywords: ["AI connector", "MCP", "companion", "record access", "workout summaries", "disconnect an AI app"]
+---
+
+You can let an AI app read workout summaries from one training record. You need a [companion](/reference/help/glossary#c), the program on your computer that lets you choose what to share.
+
+<Warning>
+  The connector is experimental. Use an app set up for testing and an invented record. Check [what leaves your computer](/guides/privacy/what-leaves-your-computer) before you share any data.
+</Warning>
+
+## Before you start
+
+Ask the person who [set up the connector](/developers/ai/mcp-setup) for the app’s name, the companion address, and your access key.
+
+Use the computer that runs the companion. Keep your key out of the chat.
+
+## Steps
+
+<Steps>
+  <Step title="Open the companion">
+    Open the companion address in your browser. You should see **Record access**.
+  </Step>
+  <Step title="Unlock the page">
+    Enter your **Companion access key** and select **Unlock**. Check that the app name matches the one you expected.
+  </Step>
+  <Step title="Choose a record">
+    Under **Choose a record**, select the test record. The record can be on this computer or on a [host](/reference/help/glossary#h), a server that stores it for you.
+  </Step>
+  <Step title="Check what the app can read">
+    For a local file, keep **completed workouts · summary** checked and clear the other boxes. Check the dates and whether the app can request changes.
+
+    For a hosted record, the host sets the permissions. If the list includes more than you want to share, stop here.
+  </Step>
+  <Step title="Approve this record">
+    Select **Approve this record**. The page shows which record you connected. Each app needs its own approval.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Ask the app, “List the workouts and their start times.” The demo record has one [CrossFit](/reference/help/glossary#c) workout on 10 August 2026. Some apps can also show a chart.
+
+To stop sharing, select **Disconnect** in the companion. The app loses access to the record but may keep past replies. Any [scheduled pulls](/guides/connect/sync-one-record) keep running until you stop them separately.
+
+## What can go wrong
+
+**The app shows no workouts.** Check that you shared completed workouts and that the dates include a workout.
+
+**The record is unavailable.** Check that the companion and any host are running. After the companion restarts, choose and approve the record again.
+
+## Next steps
+
+- [Review AI changes](/guides/ai/review-ai-changes) before the app changes a workout.
+- [Sync one record](/guides/connect/sync-one-record) with a provider.

@@ -20,7 +20,9 @@ The site builds all four from the same pages, so they never disagree with what y
 
 ## Add the MCP server to your agent
 
-The server lets your agent search the docs and read whole pages. Name it `ath-docs`, so you can refer to it in your instructions.
+The server at `https://ath.fit/docs/mcp` lets your agent search the docs and read whole pages. Name it `ath-docs`, so you can refer to it in your instructions.
+
+The docs server cannot read training records. For the experimental connector that lets an athlete share a record with an app, see [MCP setup](/developers/ai/mcp-setup).
 
 <Tabs>
   <Tab title="Claude Code">
@@ -106,4 +108,4 @@ A good answer names `querySessions`, with `session_type: "workout_session"` and 
 
 - [The Athletic Standard agent skill](/developers/ai/the-ath-agent-skill)
 - [Quickstart: read a workout from Node.js](/developers/start/quickstart)
-- [Connect an MCP client to a host](/developers/host/connect-an-mcp-client), for an agent that reads an athlete's shared data rather than these docs
+- [MCP for coaches](/developers/host/connect-an-mcp-client) shows how to read shared workouts and add coaching notes.

@@ -1,0 +1,184 @@
+---
+title: "MCP setup"
+description: "Pair an AI app with the experimental connector and read a workout from the demo record."
+keywords: ["Model Context Protocol", "MCP server", "relay", "companion", "OAuth", "AI connector", "ath-bridge"]
+---
+
+Connect an AI app to a copy of the demo record. Your app needs the [Model Context Protocol (MCP)](/reference/help/glossary#m), a standard way to call tools.
+
+The relay passes requests and results between the app and the companion. The [companion](/reference/help/glossary#c) runs on the athlete’s computer, where the athlete chooses a record and reviews changes.
+
+<Warning>
+  This connector is experimental. Use invented data and a test sign-in. Keep the companion and its review page on the athlete’s computer.
+</Warning>
+
+## Before you start
+
+- Use Node.js 24 and the Rust version in `rust-toolchain.toml`. Start in a copy of the [Athletic Standard repository](https://github.com/mwhitham/ath) that includes the `mcp` folder.
+- Use a test app that supports MCP over Streamable HTTP and can reach `http://127.0.0.1:8787/mcp` on this computer.
+- Register the app with an OAuth issuer, the service that signs the user in and issues access tokens. Each app needs its own client ID.
+
+The relay checks the token’s signature, issuer (`iss`), expiry (`exp`), user (`sub`), and app (`azp` or `client_id`). Set the audience (`aud`) to the exact connector address, including `/mcp`.
+
+These examples use a macOS or Linux terminal. You can run the tests in step 1 without setting up your own issuer.
+
+## Steps
+
+<Steps>
+  <Step title="Build and test the connector">
+    Run these commands from the top of the repository.
+
+    ```bash
+    cargo build --locked -p athleticstandard -p athleticstandard-host
+    (cd mcp && npm ci && npm test)
+    ```
+
+    The build creates `target/debug/ath-bridge`, which runs requests for the companion. The tests start their own sign-in service and host. Look for these lines at the end.
+
+    ```text
+    ℹ tests 34
+    ℹ suites 0
+    ℹ pass 34
+    ℹ fail 0
+    ```
+  </Step>
+  <Step title="Copy the demo record">
+    Use a new folder outside the repository. These commands print nothing on success.
+
+    ```bash
+    umask 077
+    mkdir "$HOME/ath-test"
+    cp -R examples/demo-athlete "$HOME/ath-test/record"
+    ```
+  </Step>
+  <Step title="Set up the relay">
+    Generate two separate secrets. Run `openssl rand -hex 32` twice. Each run prints 64 random characters.
+
+    Save this file as `~/ath-test/relay.json`. Replace `PAIRING_SECRET` with the first secret. Replace `issuer` and `jwks` with the addresses of your issuer and its public signing keys.
+
+    ```json relay.json
+    {
+      "url": "http://127.0.0.1:8787",
+      "port": 8787,
+      "issuer": "https://issuer.example",
+      "jwks": "https://issuer.example/keys",
+      "pairs": [
+        {
+          "subject": "test-athlete",
+          "client": "app-one",
+          "secret": "PAIRING_SECRET"
+        }
+      ]
+    }
+    ```
+
+    In both files, set `subject` and `client` to the user and app IDs in the token.
+  </Step>
+  <Step title="Set up the companion">
+    Save this file as `~/ath-test/companion.json`. Use the same pairing secret. Replace `OWNER_KEY` with the second secret and keep it on this computer.
+
+    Set `path` to the full path of the copy you made. The path must contain no symbolic links, which point to other files or folders.
+
+    ```json companion.json
+    {
+      "relay": "http://127.0.0.1:8787",
+      "port": 8788,
+      "subject": "test-athlete",
+      "client": "app-one",
+      "secret": "PAIRING_SECRET",
+      "ownerKey": "OWNER_KEY",
+      "sources": [
+        {
+          "label": "Test record",
+          "path": "/home/you/ath-test/record/athlete.ath.sqlite",
+          "access": {
+            "recipient_kind": "app",
+            "permissions": [
+              {
+                "category": "completed_workouts",
+                "detail": "summary",
+                "operations": ["read", "change"]
+              }
+            ]
+          }
+        }
+      ]
+    }
+    ```
+
+    This rule lets the app read workout summaries and propose changes. Remove `"change"` to allow reads alone.
+
+    <Accordion title="Use a hosted record">
+      To offer a record on a [host](/developers/host/what-ath-host-does), add this entry to `sources`. Replace the example values with your test account’s details.
+
+      ```json
+      {
+        "label": "Hosted record",
+        "host": "https://host.example",
+        "athlete": "ath_example",
+        "subject": "test-athlete",
+        "client": "app-one",
+        "ownerClient": "owner-app",
+        "tokenFile": "/home/you/ath-test/app.token",
+        "ownerTokenFile": "/home/you/ath-test/owner.token",
+        "copy": "/home/you/ath-test/hosted.ath.sqlite"
+      }
+      ```
+
+      [Sign in to the host](/developers/host/sign-in-from-an-app) separately for the app and the owner. Save one host token in each file with mode `0600`, so only your account can read it. The host must already allow the app to read the requested data.
+
+      Reads and workout edits go directly to the host. For other tasks, [connect a local copy](/developers/host/keep-a-copy-in-step) with the same host, athlete, and owner app. Sync it and resolve any conflicts first.
+    </Accordion>
+  </Step>
+  <Step title="Start the relay">
+    Restrict access to both files. Start the relay in the `mcp` folder and leave it running. It prints nothing when it starts.
+
+    ```bash
+    chmod 600 "$HOME/ath-test/relay.json" "$HOME/ath-test/companion.json"
+    cd mcp
+    node relay.mjs "$HOME/ath-test/relay.json"
+    ```
+  </Step>
+  <Step title="Start the companion">
+    Open a second terminal at the top of the repository.
+
+    ```bash
+    cd mcp
+    node companion.mjs "$HOME/ath-test/companion.json"
+    ```
+
+    The companion prints its address.
+
+    ```text
+    Open http://127.0.0.1:8788/ on this computer.
+    ```
+  </Step>
+  <Step title="Approve the test record">
+    Add `http://127.0.0.1:8787/mcp` to your app and sign in. Open the companion address in a browser and enter the owner key. Follow [Connect an AI app](/guides/ai/connect-an-ai-app) to approve **Test record**.
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Call [`list_workout_summaries`](/developers/api/mcp-tools#read-a-record) with `{"limit": 1}`. The demo returns one workout.
+
+```text
+2026-08-10T17:25:00.000Z · crossfit · revision 1
+```
+
+Select **Disconnect** in the companion. Repeat the call to check that the app has lost access.
+
+```text
+Select and approve a record in Athletic Standard.
+```
+
+## What can go wrong
+
+**Sign-in fails.** Check the token’s audience, user, and app against the relay settings. The audience includes `/mcp`. The relay’s `url` leaves it off.
+
+**The companion is offline.** Start both programs and check the pairing secret. The relay drops requests while the companion is offline. Approve the record again after each restart.
+
+## Next steps
+
+- [MCP tools](/developers/api/mcp-tools) lists the inputs and results for all nine tools.
+- [MCP for coaches](/developers/host/connect-an-mcp-client) covers the separate example for coaches.

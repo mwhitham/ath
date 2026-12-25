@@ -38,3 +38,14 @@ both approvals.
 These tests cover the Rust operations separately from the MCP screens.
 The browser check covered the private rename, the statistics screen at
 phone width and filtering the workout chart.
+
+## Connector documentation
+
+Three athlete guides cover connecting an app, reviewing a workout change,
+and syncing one record. Two developer pages cover setup and the nine MCP
+tools. The coach example keeps its original address.
+
+The examples ran on macOS with the 3.2.1 executable from this branch, a
+copy of the demo record, and a test sign-in service. The checks used all
+nine tools, saved the example workout correction, and read two pages from
+a test host. They used no live provider accounts.

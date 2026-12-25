@@ -68,6 +68,8 @@
                 "group": "Use it with AI",
                 "pages": [
                   "guides/ai/set-up-your-agent",
+                  "guides/ai/connect-an-ai-app",
+                  "guides/ai/review-ai-changes",
                   "guides/ai/add-the-skills",
                   "guides/ai/questions-to-ask",
                   "guides/ai/crossfit",
@@ -118,6 +120,7 @@
                   "guides/connect/google-health",
                   "guides/connect/pull-new-data",
                   "guides/connect/pull-on-a-schedule",
+                  "guides/connect/sync-one-record",
                   "guides/connect/disconnect"
                 ]
               },
@@ -381,7 +384,8 @@
                 "group": "Build with AI",
                 "pages": [
                   "developers/ai/docs-for-your-coding-agent",
-                  "developers/ai/the-ath-agent-skill"
+                  "developers/ai/the-ath-agent-skill",
+                  "developers/ai/mcp-setup"
                 ]
               },
               {
@@ -513,6 +517,12 @@
                   "source": "api/host-api.json",
                   "slug": "operationId"
                 }
+              },
+              {
+                "group": "MCP connector",
+                "pages": [
+                  "developers/api/mcp-tools"
+                ]
               },
               {
                 "group": "JavaScript API",

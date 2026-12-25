@@ -1,0 +1,119 @@
+---
+title: "MCP tools"
+description: "Find the inputs and results for each tool in the experimental AI connector."
+keywords: ["Model Context Protocol", "list_workout_summaries", "correct_workout", "rename_workout", "start_workflow", "request_status"]
+---
+
+The experimental connector offers nine [Model Context Protocol (MCP)](/reference/help/glossary#m) tools for AI apps. Follow [MCP setup](/developers/ai/mcp-setup) to pair an app and approve a test record.
+
+The athlete chooses the training record in the [companion](/reference/help/glossary#c), the program on their computer. The app can read only the fields the athlete shares. Each result includes text and a `structuredContent` object for the app.
+
+## Read a record
+
+- `list_workout_summaries` lists workouts in creation order. Some apps can also show a chart.
+- `list_records` requires `record_type`, such as `workout_session`. It returns the shared fields for each entry in `records`.
+- `get_record` requires `record_id`, the ID of one entry. It returns the current shared fields for that entry.
+
+Both lists take an optional `limit` from 1 to 100. The default is 20. With `{"limit": 1}`, `list_workout_summaries` returns this result for the demo record.
+
+```json
+{
+  "workouts": [
+    {
+      "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+      "revision": 1,
+      "start_at": "2026-08-10T17:25:00.000Z",
+      "end_at": "2026-08-10T17:48:00.000Z",
+      "activity_type": "crossfit"
+    }
+  ],
+  "next": null
+}
+```
+
+If `next` has a value, pass it unchanged as `after` to the same tool. Keep the same filters and limit. Stop when `next` is `null`.
+
+The `next` value expires after five minutes. Start on the first page again if access changes or the value expires.
+
+## Propose a workout change
+
+Both tools need the workout’s `record_id`, its current `revision` as `expected_revision`, and a new `request_id`. Use 8 to 100 letters, digits, hyphens, or underscores for each request ID.
+
+**`correct_workout`** requires permission to change completed workouts. Include at least one of `activity_type`, `sport` or `machine` in `changes`. This example asks the athlete to change the demo workout to a walk.
+
+```json
+{
+  "request_id": "test-edit-01",
+  "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+  "expected_revision": 1,
+  "changes": { "activity_type": "walking" }
+}
+```
+
+The tool returns a preview. The record stays unchanged until the athlete confirms.
+
+```json
+{
+  "request_id": "test-edit-01",
+  "status": "pending",
+  "review_url": "http://127.0.0.1:8788/#test-edit-01",
+  "preview": [
+    { "field": "activity_type", "from": "crossfit", "to": "walking" }
+  ]
+}
+```
+
+**`rename_workout`** takes the request ID, workout ID, and expected revision. The athlete enters the new name in the companion. The reply leaves out both names.
+
+```json
+{
+  "request_id": "test-name-01",
+  "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+  "expected_revision": 1
+}
+```
+
+These examples start from the same revision. If the athlete saves the first change, read the workout again before requesting another.
+
+An app with separate access to [personal notes](/reference/format/data-categories/location-personal-and-system#personal_notes) can read workout names through `get_record` or `list_records`.
+
+## Ask the athlete to run a task
+
+- `list_workflows` takes `{}` and lists the available commands by group.
+- `describe_workflow` takes a command such as `{"command": "ath stats"}`. It returns the inputs, defaults, and review steps.
+- `start_workflow` takes only `command` and a new `request_id`. The athlete enters any other details in the companion.
+
+For example, send this request to `start_workflow` to let the athlete check their record totals.
+
+```json
+{
+  "command": "ath stats",
+  "request_id": "test-stats-01"
+}
+```
+
+The app receives a review link and a status. The command output and any files stay with the athlete. Some tasks [send data to other services](/guides/privacy/what-leaves-your-computer).
+
+## Check a request
+
+Show the athlete the `review_url` from a pending request. They have five minutes to [review the request](/guides/ai/review-ai-changes) on the paired computer. The app cannot confirm it.
+
+Call `request_status` with the original `request_id` after review or if you lose a reply. For example, `{"request_id": "test-stats-01"}` returns this result after the athlete runs `ath stats`.
+
+```json
+{
+  "request_id": "test-stats-01",
+  "status": "completed"
+}
+```
+
+- `running` or `saving` means the request is still in progress. Check again before sending another request.
+- `saved` means the workout changed. `completed` means the task finished.
+- For `failed`, ask the athlete to check the error in the companion.
+- For `cancelled` or `expired`, start a new request if the athlete still wants the change.
+- For `unknown`, check the original request and the destination before trying again. The companion loses pending requests and status history when it restarts.
+
+## Related pages
+
+- [Sync one record](/guides/connect/sync-one-record) explains which schedules a provider task affects.
+- [MCP for coaches](/developers/host/connect-an-mcp-client) covers the separate tools for a coach.

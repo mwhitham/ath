@@ -94,13 +94,15 @@ On a Mac, each scheduled pull writes what it printed to a log file in the `Libra
 
 ## Switch scheduled pulls off
 
-Type `ath sync off`, then the provider's name:
+In a terminal, `ath sync off` stops that provider’s pulls for every record on this computer. To stop one schedule through the experimental AI connector, see [Sync one record](/guides/connect/sync-one-record).
+
+For example, to stop all Polar pulls on this computer, run this command.
 
 ```bash
 ath sync off polar
 ```
 
-The command removes the entry and says which record it was for:
+The command lists the affected records. This example has one.
 
 ```text
 switched off scheduled pulls of Polar for:

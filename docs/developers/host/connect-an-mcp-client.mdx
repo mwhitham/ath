@@ -1,10 +1,12 @@
 ---
-title: "Connect an MCP client"
-description: "Run the example MCP server that lets an AI tool list a coach's athletes' workouts and add coaching notes through ath-host."
+title: "MCP for coaches"
+description: "Run an example MCP server that lets a coach read shared workouts and add coaching notes through ath-host."
 keywords: ["MCP", "Model Context Protocol", "MCP server", "AI agent", "Claude", "coach tools", "host-mcp", "stdio"]
 ---
 
-This guide runs a small MCP server that works through `ath-host`, the Athletic Standard host program, and connects an AI tool to it. MCP, the [Model Context Protocol](/reference/help/glossary#m), is a standard way for AI tools to use other services. When you finish, the tool can list an athlete's workouts and add coaching notes, within the grant the athlete gave the coach.
+This example lets a coach use an AI app to read shared workouts and add coaching notes. The app needs the [Model Context Protocol (MCP)](/reference/help/glossary#m), a standard way to call tools.
+
+The coach signs in to `ath-host`, the Athletic Standard host program. The athlete decides what the coach can do. For an athlete connecting an app to their own record, see [MCP setup](/developers/ai/mcp-setup).
 
 The example server is in `examples/host-mcp/` in the [Athletic Standard repository](https://github.com/mwhitham/ath). It is an example to copy from. It is not published, and it is not part of the npm package.
 
@@ -12,7 +14,7 @@ The example server is in `examples/host-mcp/` in the [Athletic Standard reposito
 
 The server offers two tools:
 
-- `list_workout_summaries` takes `athlete_id` and an optional `limit`. It lists the athlete's workouts, newest first: record ID, revision, start, end, and activity type.
+- `list_workout_summaries` takes `athlete_id` and an optional `limit`. It lists workouts newest first, with the record ID, revision, start, end, and activity type. Pass `next` as `after` to read the next page.
 - `add_coaching_note` takes `athlete_id`, `note`, and an optional `title`. It adds a coaching note. The host writes the signed-in coach as its author.
 
 Each tool calls the host with the coach's access token, through the npm host client. The host checks the token and the coach's grant on every request. The server never holds a database password, so it can do only what the grant allows.

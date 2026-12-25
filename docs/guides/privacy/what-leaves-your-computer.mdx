@@ -1,12 +1,12 @@
 ---
 title: "What leaves your computer"
-description: "Each time Athletic Standard sends data off your computer: a provider pull, a model call for a prediction, a host sync, and a file you send. Nothing else leaves."
+description: "Check what you share with providers, AI apps, model services and hosts when you use Athletic Standard."
 keywords: ["privacy", "data sharing", "network", "offline", "what does Athletic Standard send", "telemetry", "local-first", "AI model"]
 ---
 
-Athletic Standard sends data off your computer only when you run a command that needs the internet, or when you send a file yourself. Every other command works without a connection and sends nothing. Athletic Standard has no account, no server of its own, and no usage tracking.
+You can keep your training record on your computer and use it offline. Data can leave when you connect a service, use an AI app, or send a file. Athletic Standard has no usage tracking.
 
-This page lists each case: the commands, what goes out, and where it goes. [Where your data lives](/guides/privacy/where-your-data-lives) lists what stays on your computer.
+This page lists what each service receives. [Where your data lives](/guides/privacy/where-your-data-lives) lists what stays on your computer.
 
 ## Pulling from a provider
 
@@ -61,9 +61,21 @@ When an AI agent, such as Claude Code, Cursor, or Codex, runs `ath`, it reads wh
 
 Athletic Standard does not control this. Check your agent's privacy settings before you ask it about your health data.
 
-## Everything else stays on your computer
+## Using the AI connector
 
-Every other `ath` command works without an internet connection and sends nothing. That covers creating, importing, logging, correcting, reading, checking, calculating, exporting, upgrading, and repairing your record.
+When you [connect an AI app](/guides/ai/connect-an-ai-app), you choose a record and check what the app can read. Use invented data while the connector is experimental.
+
+A service called the relay passes requests and results between the app and your computer. It sees shared workout details, proposed corrections, and the status of each request. The app may send them to its AI model provider.
+
+Your local record file stays on your computer. The reply to a [rename request](/guides/ai/review-ai-changes#rename-a-workout) leaves out both names. A host that stores the record receives the new name.
+
+Sharing [personal notes](/reference/format/data-categories/location-personal-and-system#personal_notes) separately lets the app read workout names.
+
+For other tasks, you enter details and see the output on your computer. The app gets a status. The task itself can still contact a provider, host, or model service.
+
+## Working offline
+
+You can create, read, and update a local record with `ath` offline. Calculations, file imports, and exports also work offline.
 
 Installing Athletic Standard with `npm install -g athleticstandard` downloads it from npm, the public store of JavaScript packages. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number, then npm, or the tool you installed `ath` with, downloads it. Neither sends anything from your record.
 
