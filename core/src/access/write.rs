@@ -108,3 +108,62 @@ pub fn check_write(
     }
     Ok(())
 }
+
+/// Apply only the fields a limited app supplied. A filtered record is incomplete,
+/// so replacing the stored data with that record would discard private fields.
+/// Check both sides: changing a date or category cannot move a record into scope.
+pub fn app_correction(
+    access: &AccessDescription,
+    current: &crate::model::CurrentRecord,
+    fields: &Value,
+    now: &str,
+    lookup: &dyn super::RecordLookup,
+) -> Result<Value, String> {
+    let denied = "This app cannot make that change";
+    let fields = fields.as_object().filter(|fields| !fields.is_empty()).ok_or(denied)?;
+    if access.recipient_kind != RecipientKind::App || access.is_full() || current.is_deleted {
+        return Err(denied.into());
+    }
+    let before = current.to_value();
+    let mut after = before.clone();
+    for (key, value) in fields {
+        if value.is_null() {
+            after["data"].as_object_mut().ok_or(denied)?.remove(key);
+        } else {
+            after["data"][key] = value.clone();
+        }
+    }
+    let kind = current.record_type();
+    let class = record_class(kind, &before["data"]);
+    if class != record_class(kind, &after["data"]) {
+        return Err(denied.into());
+    }
+    for version in [&before, &after] {
+        let filter = super::Filter::new(access, now, lookup);
+        let shown = filter.record(version).ok_or(denied)?;
+        let day = super::record_day(kind, &version["data"], Some(&current.created_at));
+        for key in fields.keys() {
+            // Collections can contain hidden elements. Until there is a rule
+            // for editing individual elements, accept only unchanged collections.
+            let changed = before["data"].get(key) != after["data"].get(key);
+            if version["data"].get(key) != shown["data"].get(key) {
+                return Err(denied.into());
+            }
+            let required = match super::field_rule(kind, key) {
+                Some(super::FieldRule::Record) => class,
+                Some(super::FieldRule::In(class)) => class,
+                Some(_) if !changed && version["data"].get(key).is_some() => continue,
+                _ => return Err(denied.into()),
+            };
+            let Class::In(category, level) = required else { return Err(denied.into()) };
+            if !access.reads(category, level, day.as_deref(), now)
+                || !access.allows(category, AccessOperation::Change, now)
+                || (changed && (version["data"][key].is_array() || version["data"][key].is_object()))
+            {
+                return Err(denied.into());
+            }
+        }
+    }
+    check_write(access, AccessOperation::Change, kind, &after["data"], Some(&before["data"]), now)?;
+    Ok(after["data"].take())
+}

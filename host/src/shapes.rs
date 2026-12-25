@@ -385,7 +385,7 @@ model_object! {
     /// A recipient's change to a record it may change.
     pub struct SharedCorrectionRequest {
         expected_revision: u64 = revision(),
-        data: Value = record_data("The complete new data. A coach's record leaves out `authorship`, except `authorship.evidence`; the host writes the rest"),
+        data: Value = record_data("A limited app supplies the fields to change. Omitted fields stay unchanged. Other callers send the complete new data. A coach's record leaves out `authorship`, except `authorship.evidence`; the host writes the rest"),
         /// For a service: the version of the program that writes.
         tool_version?: String,
     }

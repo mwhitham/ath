@@ -45,10 +45,10 @@ export async function startSignIn() {
   return {
     jwksUri: `http://127.0.0.1:${port}/jwks.json`,
     /** An access token for `subject`, issued to the app `client`. */
-    token(subject, client) {
+    token(subject, client, audience = AUDIENCE) {
       const header = base64url({ alg: "EdDSA", kid: "test-key", typ: "JWT" });
       const exp = Math.floor(Date.now() / 1000) + 3600;
-      const payload = base64url({ iss: ISSUER, sub: subject, aud: AUDIENCE, azp: client, name: subject, exp });
+      const payload = base64url({ iss: ISSUER, sub: subject, aud: audience, azp: client, name: subject, exp });
       const input = `${header}.${payload}`;
       return `${input}.${sign(null, Buffer.from(input), privateKey).toString("base64url")}`;
     },

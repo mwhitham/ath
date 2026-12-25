@@ -471,16 +471,20 @@ pub(crate) async fn my_access(
     State(state): State<Shared>,
     caller: Caller,
     Path(id): Path<String>,
-) -> ApiResult<Json<shapes::MyAccess>> {
+) -> ApiResult<([(&'static str, String); 1], Json<shapes::MyAccess>)> {
     let relation = relation(&state, &caller, &id).await?;
     let description = relation.description(&caller);
-    Ok(Json(shapes::MyAccess {
-        role: relation.role().to_string(),
-        recipient_kind: (!description.is_full()).then_some(description.recipient_kind),
-        full: description.is_full(),
-        permissions: description.permissions.clone(),
-        ends_at: description.ends_at.clone(),
-    }))
+    let epoch = state.storage.access_epoch(&id).await?;
+    Ok((
+        [("ath-access-version", epoch.to_string())],
+        Json(shapes::MyAccess {
+            role: relation.role().to_string(),
+            recipient_kind: (!description.is_full()).then_some(description.recipient_kind),
+            full: description.is_full(),
+            permissions: description.permissions.clone(),
+            ends_at: description.ends_at.clone(),
+        }),
+    ))
 }
 
 /// `data_freshness`: when each category the caller may see last arrived, and how
@@ -878,6 +882,7 @@ pub(crate) async fn change_shared(
 ) -> ApiResult<Json<WriteResult>> {
     let request: shapes::SharedCorrectionRequest = body_json(&body)?;
     let writer = writer(&state, &caller, &id, request.tool_version.as_deref()).await?;
+    crate::api::check_review_version(&headers, writer.epoch)?;
     let current = existing(&state, &id, &record_id).await?;
     service_owns(&state, &writer, &id, &record_id).await?;
     let data = match &writer.relation {
@@ -886,15 +891,32 @@ pub(crate) async fn change_shared(
             let version = current.data.authorship().map_or(1, |authorship| authorship.content_version + 1);
             with_coach_authorship(&caller, grant, &request.data, version, "active")?
         }
+        Relation::OwnerApp(..) => {
+            let access = writer.relation.description(&caller);
+            let stored = current.clone();
+            let fields = request.data.clone();
+            state
+                .storage
+                .read(&id, move |store| {
+                    Ok(access_rules::app_correction(&access, &stored, &fields, &now(), &StoreLookup(store)))
+                })
+                .await?
+                .map_err(ApiError::permission_denied)?
+        }
         _ => request.data.clone(),
     };
     let record = decode_data(current.record_type(), &data)?;
     check(&writer, &caller, AccessOperation::Change, &record, Some(&current.data))?;
-    let receipt = receipt(&state, &caller, "change_shared_record", idempotency_key(&headers)?, &body);
+    let operation = format!("change_shared_record/{record_id}");
+    let receipt = receipt(&state, &caller, &operation, idempotency_key(&headers)?, &body);
     let actor = writer.actor.clone();
     let target = record_id.clone();
     let expected = request.expected_revision;
+    let receipt_only = headers.contains_key("ath-receipt-only");
     let result = write_with_receipt(&state, &id, Some(writer.epoch), receipt, Vec::new(), move |_| {
+        if receipt_only {
+            return Err(athleticstandard::Error::not_found("No receipt for this change"));
+        }
         Ok(Changes {
             corrections: vec![Correction {
                 record_id: target.clone(),

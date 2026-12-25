@@ -163,7 +163,35 @@ async fn idempotent(State(state): State<Shared>, request: Request, next: Next) -
             if stored_operation != operation || stored_digest != digest {
                 return ApiError::request_conflict().into_response();
             }
+            // A cached answer cannot outlive the grant under which it was made.
+            // Recheck expiry as well as explicit revocation.
             let stored: Value = serde_json::from_str(&result).unwrap_or(Value::Null);
+            if let Some(id) = path.strip_prefix("/v1/athletes/").and_then(|rest| rest.split('/').next()) {
+                let caller = Caller { principal, client_id: verified.client_id, service: verified.service };
+                let Ok(current) = relation(&state, &caller, id).await else {
+                    return ApiError::permission_denied("Check current access").into_response();
+                };
+                let Ok(current_epoch) = state.storage.access_epoch(id).await else {
+                    return ApiError::permission_denied("Check current access").into_response();
+                };
+                let access = current.description(&caller);
+                let now = now();
+                if access.has_ended(&now)
+                    || access
+                        .permissions
+                        .iter()
+                        .any(|permission| permission.ends_at.as_ref().is_some_and(|end| end <= &now))
+                    || stored["access_epoch"].as_u64().is_none_or(|saved| saved != current_epoch)
+                {
+                    return ApiError::permission_denied("Access changed. Check the record again.").into_response();
+                }
+            }
+            // Corrections have a receipt in the record as well. Re-enter the
+            // handler so the current grant and the fields are checked before
+            // serving that receipt, even if the directory has a cached reply.
+            if path.ends_with("/corrections") {
+                return next.run(Request::from_parts(parts, axum::body::Body::from(bytes))).await;
+            }
             let status = stored["status"]
                 .as_u64()
                 .and_then(|code| StatusCode::from_u16(code as u16).ok())
@@ -182,7 +210,11 @@ async fn idempotent(State(state): State<Shared>, request: Request, next: Next) -
         return ApiError::internal("reading a response", "unreadable").into_response();
     };
     if let Ok(json) = serde_json::from_slice::<Value>(&body) {
-        let stored = j!({ "status": parts.status.as_u16(), "body": json }).to_string();
+        let epoch = match path.strip_prefix("/v1/athletes/").and_then(|rest| rest.split('/').next()) {
+            Some(id) => state.storage.access_epoch(id).await.ok(),
+            None => None,
+        };
+        let stored = j!({ "status": parts.status.as_u16(), "body": json, "access_epoch": epoch }).to_string();
         if let Err(error) = state
             .directory
             .store_request(&principal.principal_id, &verified.client_id, &key, &operation, &digest, &stored)
@@ -477,6 +509,16 @@ fn canonical_body(body: &[u8]) -> Vec<u8> {
         Ok(value) => serde_json::to_vec(&sort(value)).unwrap_or_else(|_| body.to_vec()),
         Err(_) => body.to_vec(),
     }
+}
+
+/// An approval made before an access change can never be revived by restoring the grant.
+pub(crate) fn check_review_version(headers: &HeaderMap, epoch: u64) -> ApiResult<()> {
+    if let Some(raw) = headers.get("ath-access-version") {
+        if raw.to_str().ok().and_then(|s| s.parse::<u64>().ok()) != Some(epoch) {
+            return Err(ApiError::stale("Access changed. Review the change again."));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn idempotency_key(headers: &HeaderMap) -> ApiResult<String> {
@@ -1093,11 +1135,16 @@ pub(crate) async fn correct_record(
 ) -> ApiResult<Json<WriteResult>> {
     let (athlete, epoch) = owner_write(&state, &caller, &id).await?;
     not_moving(&athlete)?;
+    check_review_version(&headers, epoch)?;
     let request: shapes::CorrectionRequest = body_json(&body)?;
-    let receipt = receipt(&state, &caller, "correct_record", idempotency_key(&headers)?, &body);
+    let receipt = receipt(&state, &caller, &format!("correct_record/{record_id}"), idempotency_key(&headers)?, &body);
     let data = request.data.clone();
     let expected_revision = request.expected_revision;
+    let receipt_only = headers.contains_key("ath-receipt-only");
     let result = write_with_receipt(&state, &id, Some(epoch), receipt, Vec::new(), move |store| {
+        if receipt_only {
+            return Err(athleticstandard::Error::not_found("No receipt for this change"));
+        }
         let current = store
             .get_record(&record_id)?
             .ok_or_else(|| athleticstandard::Error::not_found(format!("No record {record_id}")))?;
@@ -1788,13 +1835,10 @@ pub(crate) fn shown_records(
             // Samples are read through the series routes, not record lists.
             continue;
         }
-        for record in store.list_records(&ListOptions {
-            record_type: Some(record_type),
-            include_deleted: false,
-            limit: 10_000,
-        })? {
+        store.each_current_record(Some(record_type), false, |record| {
             records.push(record.to_value());
-        }
+            Ok(())
+        })?;
     }
     records.sort_by(|left, right| {
         (left["created_at"].as_str(), left["record_id"].as_str())

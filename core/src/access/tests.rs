@@ -402,3 +402,56 @@ fn the_category_pages_name_every_category() {
         assert!(text_of(&area).contains(&format!("\n## `{category}`\n")), "{category}");
     }
 }
+
+#[test]
+fn an_app_patch_preserves_private_workout_fields_and_checks_the_window_on_both_sides() {
+    let mut sample = workout();
+    let data = sample["data"].as_object_mut().unwrap();
+    data.retain(|name, _| {
+        matches!(
+            name.as_str(),
+            "source_id"
+                | "received_at"
+                | "received_at_basis"
+                | "start_at"
+                | "end_at"
+                | "input_start_timestamp"
+                | "input_end_timestamp"
+                | "activity_type"
+                | "name"
+                | "description"
+                | "route"
+                | "source_reported_summaries"
+        )
+    });
+    for field in ["input_start_timestamp", "input_end_timestamp"] {
+        data.insert(field.into(),json!({"timestamp_missing_reason":"not_exposed_by_route","utc_offset_missing_reason":"not_exposed_by_route"}));
+    }
+    data.insert("source_reported_summaries".into(), json!([]));
+    sample.as_object_mut().unwrap().remove("extensions");
+    let current = crate::model::CurrentRecord::from_value(&sample).unwrap();
+    let lookup = MemoryLookup::new([sample.clone()]);
+    let mut permission = read(Category::CompletedWorkouts, DetailLevel::Summary);
+    permission.window_start = Some("2026-11-20".into());
+    permission.operations.push(AccessOperation::Change);
+    let access = AccessDescription { recipient_kind: RecipientKind::App, author_id: None, ..coach(vec![permission]) };
+    let patch = |fields: Value| app_correction(&access, &current, &fields, NOW, &lookup);
+    let after = patch(json!({"activity_type":"walking"})).unwrap();
+    assert_eq!(after["activity_type"], "walking");
+    for field in ["name", "description", "route", "source_id"] {
+        assert_eq!(after[field], sample["data"][field]);
+    }
+    for fields in [
+        json!({"activity_type":"walking","name":null}),
+        json!({"description":"replaced"}),
+        json!({"route":[]}),
+        json!({"input_start_timestamp":{"source_time_zone":"private"}}),
+        json!({"start_at":"2026-11-01T00:00:00.000Z"}),
+        json!({"supplied_fields":{"private":1}}),
+    ] {
+        assert!(patch(fields).is_err());
+    }
+    let mut denied = access;
+    denied.permissions[0].window_start = Some("2026-11-21".into());
+    assert!(app_correction(&denied, &current, &json!({"start_at":"2026-11-21T00:00:00.000Z"}), NOW, &lookup).is_err());
+}

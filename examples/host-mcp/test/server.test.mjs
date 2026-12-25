@@ -121,6 +121,11 @@ describe("MCP server through ath-host", { skip: hostMissing ?? unbuilt }, () => 
     assert.match(first.content[0].text, /^2026-11-20T07:00:00\.000Z to 2026-11-20T07:45:00\.000Z: running/);
     assert.equal(typeof first.structuredContent.next, "string");
 
+    const second = await mcp.callTool({
+      name: "list_workout_summaries", arguments: { athlete_id: athleteId, limit: 1, after: first.structuredContent.next },
+    });
+    assert.deepEqual(second.structuredContent.workouts.map((row) => row.activity_type), ["rowing"]);
+    assert.equal(second.structuredContent.next, null);
     const all = await mcp.callTool({ name: "list_workout_summaries", arguments: { athlete_id: athleteId } });
     assert.equal(all.structuredContent.workouts.length, 2);
     assert.equal(all.structuredContent.next, null);

@@ -6724,7 +6724,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
             },
-            "description": "The complete new data. A coach's record leaves out `authorship`, except `authorship.evidence`; the host writes the rest"
+            "description": "A limited app supplies the fields to change. Omitted fields stay unchanged. Other callers send the complete new data. A coach's record leaves out `authorship`, except `authorship.evidence`; the host writes the rest"
           },
           "tool_version": {
             "type": "string",

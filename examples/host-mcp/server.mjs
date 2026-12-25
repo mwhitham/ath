@@ -83,6 +83,7 @@ export function createServer({ host }) {
       inputSchema: {
         athlete_id: z.string().min(1).describe("The athlete's ID from the host, such as ath_..."),
         limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe("How many workouts to list."),
+        after: z.string().min(1).optional().describe("The next value returned by the previous page."),
       },
       outputSchema: {
         workouts: z.array(workoutSummary),
@@ -90,9 +91,9 @@ export function createServer({ host }) {
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ athlete_id, limit }) =>
+    async ({ athlete_id, limit, after }) =>
       tool(athlete_id, async () => {
-        const page = await host.workouts(athlete_id, limit === undefined ? {} : { limit });
+        const page = await host.workouts(athlete_id, { limit, after });
         const lines = page.workouts.map(
           (workout) =>
             `${workout.start_at} to ${workout.end_at}: ${workout.activity_type ?? "activity not named"} ` +
