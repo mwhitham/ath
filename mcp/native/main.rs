@@ -1,0 +1,173 @@
+//! One local operation per process. Only the companion constructs these requests.
+//! File names, access descriptions and write approvals never come from MCP.
+
+mod edit;
+mod workflow;
+use std::io::{self, BufRead, Read};
+
+use athleticstandard::access::{AccessDescription, Filter, RecipientKind, RecordLookup};
+use athleticstandard::cli::spec::{self, CommandSpec, DefaultValue};
+use athleticstandard::model::{schema, time::now_utc, RecordType};
+use athleticstandard::store::{OpenOptions, Store};
+use athleticstandard::{Error, Result};
+use serde_json::{json, Value};
+
+fn inventory(command: &CommandSpec, path: &str, entries: &mut Vec<Value>) {
+    let arguments: Vec<_> = command
+        .arguments
+        .iter()
+        .map(|a| {
+            json!({
+                "name":a.name, "required":a.required, "variadic":a.variadic, "description":a.description
+            })
+        })
+        .collect();
+    let options: Vec<_> = command.options.iter().map(|o| json!({
+        "name":o.id, "flags":o.flags, "flag":o.long(), "value":o.value_name(), "required":o.mandatory,
+        "parser":format!("{:?}",o.parser),"repeatable":o.repeatable, "description":o.description, "default": match o.default {
+            DefaultValue::None => Value::Null,
+            DefaultValue::Integer(n) => json!(n),
+            DefaultValue::Text(text) => json!(text),
+        }
+    })).collect();
+    entries.push(json!({"command":path,"description":command.description,"arguments":arguments,
+        "options":options,"action":command.action}));
+    for child in command.subcommands {
+        inventory(child, &format!("{path} {}", child.name), entries);
+    }
+}
+
+struct Lookup<'a>(&'a Store);
+impl RecordLookup for Lookup<'_> {
+    fn current(&self, id: &str) -> Option<Value> {
+        self.0.get_record(id).ok().flatten().map(|r| r.to_value())
+    }
+}
+
+fn field<'a>(input: &'a Value, key: &str) -> Result<&'a str> {
+    input[key].as_str().filter(|s| !s.is_empty()).ok_or_else(|| Error::refused("missing input"))
+}
+
+fn run(input: &Value) -> Result<Value> {
+    let op = field(input, "op")?;
+    if op == "inventory" {
+        let mut entries = Vec::new();
+        inventory(&spec::ROOT, "ath", &mut entries);
+        return Ok(json!(entries));
+    }
+    if op == "impact" {
+        return workflow::impact(input);
+    }
+    if op == "reuse" {
+        return workflow::reuse_preview(input);
+    }
+    if op == "jobs" {
+        return workflow::jobs(field(input, "provider")?, std::path::Path::new(field(input, "path")?));
+    }
+    if op == "workflow" {
+        return workflow::run(input);
+    }
+    let path = field(input, "path")?;
+    let mut store =
+        Store::open(path, OpenOptions { read_only: !matches!(op, "commit" | "revoke"), ..Default::default() })?;
+    #[cfg(unix)]
+    if let Some(file) = input["file"].as_str() {
+        use std::os::unix::fs::MetadataExt;
+        let meta = std::fs::symlink_metadata(path)?;
+        if !meta.is_file() || !file.starts_with(&format!("{}/{}/", meta.dev(), meta.ino())) {
+            return Err(Error::refused("file changed"));
+        }
+    }
+    if op == "backtest_inputs" {
+        return Ok(json!(athleticstandard::prediction::backtest::preview_inputs(&store)?));
+    }
+    if op == "identity" {
+        return Ok(
+            json!({"id":store.metadata().database_id, "revision":store.database_revision()?, "epoch":store.current_access_epoch()?}),
+        );
+    }
+    if field(input, "database_id")? != store.metadata().database_id {
+        return Err(Error::refused("record changed"));
+    }
+    if op == "revoke" {
+        return Ok(json!(store.raise_access_epoch()?));
+    }
+    let access = schema::decode::<AccessDescription>(&input["access"]).map_err(|_| Error::refused("invalid access"))?;
+    access.check().map_err(Error::refused)?;
+    let now = now_utc();
+    if access.recipient_kind != RecipientKind::App
+        || access.is_full()
+        || access.author_id.is_some()
+        || access.has_ended(&now)
+    {
+        return Err(Error::refused("no access"));
+    }
+    if matches!(op, "owner_name" | "commit") {
+        return edit::edit(&mut store, input, &access);
+    }
+    let lookup = Lookup(&store);
+    let filter = Filter::new(&access, &now, &lookup);
+    match op {
+        "list" => {
+            let kind = RecordType::parse(field(input, "record_type")?).ok_or_else(|| Error::refused("unknown type"))?;
+            if kind == RecordType::MeasurementSample {
+                return Err(Error::refused("use the series workflow"));
+            }
+            let limit = input["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize;
+            let after = input["after"].as_str().unwrap_or_default();
+            let mut page = Vec::new();
+            let mut last = String::new();
+            store.each_current_record(Some(kind), false, |record| {
+                if page.len() > limit {
+                    return Ok(());
+                }
+                let key = format!("{}~{}", record.created_at, record.record_id);
+                if key.as_str() > after {
+                    if let Some(shown) = filter.record(&record.to_value()) {
+                        page.push(shown);
+                        if page.len() == limit {
+                            last = key;
+                        }
+                    }
+                }
+                Ok(())
+            })?;
+            let next = (page.len() > limit).then_some(last);
+            page.truncate(limit);
+            Ok(json!({"records":page,"next":next}))
+        }
+        "get" => {
+            let found = store
+                .get_record(field(input, "record_id")?)?
+                .filter(|r| !r.is_deleted)
+                .and_then(|r| filter.record(&r.to_value()))
+                .ok_or_else(|| Error::refused("unavailable"))?;
+            Ok(found)
+        }
+        _ => Err(Error::refused("unknown operation")),
+    }
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let result = if args.is_empty() {
+        let mut line = String::new();
+        let read = io::stdin().lock().take(1024 * 1024 + 1).read_line(&mut line);
+        match read {
+            Ok(n) if n <= 1024 * 1024 => {
+                serde_json::from_str(&line).map_err(|_| Error::refused("invalid input")).and_then(|v| run(&v))
+            }
+            _ => Err(Error::refused("invalid input")),
+        }
+    } else {
+        workflow::scheduled(&args)
+    };
+    match result {
+        Ok(result) => println!("{result}"),
+        Err(_) => {
+            // Database errors may include paths or private record data.
+            eprintln!("The selected record or operation is unavailable.");
+            std::process::exit(1);
+        }
+    }
+}

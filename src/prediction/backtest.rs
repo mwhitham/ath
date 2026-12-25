@@ -212,6 +212,18 @@ pub(crate) fn replay_targets(connection: &Connection) -> Result<(Vec<ReplayTarge
     Ok((targets, skipped_first))
 }
 
+/// Evidence that would leave the device in a backtest, before any model call.
+pub fn preview_inputs(store: &Store) -> Result<Vec<String>> {
+    let (targets, _) = replay_targets(store.connection())?;
+    targets
+        .iter()
+        .map(|target| {
+            build_evidence(store, &EvidenceRequest::new(&target.definition.record_id, &target.as_of))
+                .map(|evidence| evidence.model_text())
+        })
+        .collect()
+}
+
 /// Replay every later result with every model. Writes nothing.
 pub fn run_backtest(store: &Store, options: &BacktestOptions, client: &dyn ModelClient) -> Result<BacktestReport> {
     if options.models.is_empty() {

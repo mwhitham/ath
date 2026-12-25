@@ -104,7 +104,8 @@ fn connect_garmin(context: &mut Context<'_>, json: bool) -> CommandResult {
         .map_err(|error| refuse(format!("Garmin did not accept the key, so nothing was saved: {error}")))?;
     with_logins(context, |logins| -> Result<(), Failure> {
         logins.store.set(crate::runtime::keyring::GARMIN_ACCOUNT, &key).map_err(|refusal| refuse(refusal.message))?;
-        let state = Login { connected_at: Some(now), ..Login::default() };
+        let state =
+            Login { sign_in_id: Some(uuid::Uuid::new_v4().to_string()), connected_at: Some(now), ..Login::default() };
         logins.save(provider, &state).map_err(refuse)
     })?;
     finish_connect(context, provider, json)
@@ -200,6 +201,7 @@ fn connect_oauth(context: &mut Context<'_>, args: &Args, provider: ProviderId, j
     }
     let now = connect_now(context);
     let mut login = Login {
+        sign_in_id: Some(uuid::Uuid::new_v4().to_string()),
         client_id: Some(client_id),
         client_secret: Some(secret),
         redirect_uri: (oauth.redirect == Redirect::PasteBack).then_some(redirect_uri),

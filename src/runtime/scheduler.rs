@@ -196,14 +196,23 @@ impl Scheduler {
 
     /// Every scheduled pull `ath` added, read back from the scheduler.
     pub fn list(&self) -> Result<Vec<Entry>> {
+        self.read_entries(false)
+    }
+
+    /// A confirmation can list affected jobs only if every entry is readable.
+    pub fn checked_entries(&self) -> Result<Vec<Entry>> {
+        self.read_entries(true)
+    }
+
+    fn read_entries(&self, strict: bool) -> Result<Vec<Entry>> {
         let mut entries = match self {
-            Scheduler::Folder(folder) => read_named(folder, ".json", |text| {
+            Scheduler::Folder(folder) => read_named(folder, ".json", strict, |text| {
                 serde_json::from_str::<serde_json::Value>(text)
                     .ok()
                     .and_then(|value| serde_json::from_value(value["entry"].clone()).ok())
             })?,
-            Scheduler::Launchd { agents, .. } => read_named(agents, ".plist", parse_plist)?,
-            Scheduler::Systemd { units } => read_named(units, ".service", parse_service)?,
+            Scheduler::Launchd { agents, .. } => read_named(agents, ".plist", strict, parse_plist)?,
+            Scheduler::Systemd { units } => read_named(units, ".service", strict, parse_service)?,
             Scheduler::TaskScheduler => list_tasks()?,
         };
         entries.sort_by(|left, right| (&left.provider, &left.database).cmp(&(&right.provider, &right.database)));
@@ -212,18 +221,27 @@ impl Scheduler {
 }
 
 /// Entries from files named `<prefix>...<ending>` in `folder`.
-fn read_named(folder: &Path, ending: &str, parse: impl Fn(&str) -> Option<Entry>) -> Result<Vec<Entry>> {
-    let Ok(listing) = std::fs::read_dir(folder) else {
-        return Ok(Vec::new());
+fn read_named(folder: &Path, ending: &str, strict: bool, parse: impl Fn(&str) -> Option<Entry>) -> Result<Vec<Entry>> {
+    let listing = match std::fs::read_dir(folder) {
+        Ok(listing) => listing,
+        Err(error) if strict && error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+        Err(_) => return Ok(Vec::new()),
     };
     let mut entries = Vec::new();
-    for item in listing.flatten() {
+    for item in listing {
+        let item = match item {
+            Ok(item) => item,
+            Err(error) if strict => return Err(error.into()),
+            Err(_) => continue,
+        };
         let name = item.file_name().to_string_lossy().into_owned();
         if !(name.starts_with(LABEL_PREFIX) && name.ends_with(ending)) {
             continue;
         }
         if let Some(entry) = std::fs::read_to_string(item.path()).ok().as_deref().and_then(&parse) {
             entries.push(entry);
+        } else if strict {
+            return Err(Error::refused("A scheduled entry could not be read. Check it before changing schedules."));
         }
     }
     Ok(entries)

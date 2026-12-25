@@ -248,6 +248,17 @@ pub struct PullSettings<'a> {
 /// caller carries on with other providers. Returns the secrets the session
 /// used, so the caller can check that nothing printed holds one.
 pub fn pull(store: &mut Store, settings: &PullSettings<'_>) -> Result<(PullReport, Vec<String>)> {
+    pull_with_review(store, settings, |_, _| Ok(()))
+}
+
+/// The paired device checks its approval before fetching and again before
+/// applying each page. The callback may inspect a page but cannot change it.
+pub fn pull_with_review(
+    store: &mut Store,
+    settings: &PullSettings<'_>,
+    mut review: impl FnMut(&Store, Option<&athleticstandard_connect::Page>) -> Result<()>,
+) -> Result<(PullReport, Vec<String>)> {
+    review(store, None)?;
     let provider = settings.provider;
     let connection = provider.connection();
     let mut report =
@@ -266,6 +277,7 @@ pub fn pull(store: &mut Store, settings: &PullSettings<'_>) -> Result<(PullRepor
         }
     };
     for kind in connection.data {
+        review(store, None)?;
         let newest = newest_day(store, connection.data_route, kind.newest)?;
         let Some(range) = history::range(kind, settings.today, newest, settings.from, settings.to) else {
             continue;
@@ -279,8 +291,10 @@ pub fn pull(store: &mut Store, settings: &PullSettings<'_>) -> Result<(PullRepor
                 return Ok(());
             }
             let result = (|| -> Result<()> {
+                review(store, Some(&page))?;
                 let preview = import::preview_page(store, page, &settings.options)?;
                 if settings.write {
+                    review(store, None)?;
                     preview.apply(store)?;
                 }
                 let value = preview.report_value(settings.write)?;

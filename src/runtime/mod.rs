@@ -16,6 +16,7 @@ pub mod host_sync;
 pub mod keyring;
 pub mod model_client;
 pub mod models;
+pub mod record_sync;
 pub mod scheduler;
 pub mod share;
 pub mod sign_in;

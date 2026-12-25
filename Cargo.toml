@@ -1,4 +1,5 @@
 [package]
+default-run = "ath"
 name = "athleticstandard"
 version = "3.2.1"
 edition = "2021"
@@ -20,6 +21,12 @@ path = "src/lib.rs"
 [[bin]]
 name = "ath"
 path = "src/main.rs"
+required-features = ["cli"]
+
+# Private local interface used by the paired companion. No network listener.
+[[bin]]
+name = "ath-bridge"
+path = "mcp/native/main.rs"
 required-features = ["cli"]
 
 # Native library latency for the release performance report. See

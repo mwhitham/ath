@@ -534,3 +534,283 @@ fn sync_is_refused_while_a_sync_service_fetches_the_provider() {
         Some("Bearer invented-host-token")
     );
 }
+
+#[test]
+fn paired_polar_accounts_only_write_reviewed_pages_to_the_approved_file() {
+    use athleticstandard::runtime::{
+        record_sync::{Run, Slot, Target},
+        scheduler::Scheduler,
+    };
+    use athleticstandard::store::{OpenOptions, Store};
+    use athleticstandard_connect::ProviderId;
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+    let epoch = Arc::new(AtomicUsize::new(0));
+    let change = epoch.clone();
+    let server = FakeServer::start(move |seen| {
+        if seen.path() != "/v3/exercises" {
+            return Answer::text(404, "");
+        }
+        let account = match seen.header("authorization") {
+            Some("Bearer invented-polar-A") => 1,
+            Some("Bearer invented-polar-B") => 2,
+            _ => return Answer::text(403, ""),
+        };
+        let mut item = items("polar", "exercises").remove(0);
+        item["distance"] = json!(1000 * account + change.load(Ordering::SeqCst));
+        for point in item["route"].as_array_mut().unwrap() {
+            point["latitude"] = json!(point["latitude"].as_f64().unwrap() + account as f64);
+        }
+        if change.load(Ordering::SeqCst) > 1 {
+            item["id"] = json!(format!("later-account-{account}"));
+            item["start_time"] = json!("2026-08-10T08:00:00");
+            for point in item["route"].as_array_mut().unwrap() {
+                point["time"] = json!(point["time"].as_str().unwrap().replace("2026-08-09", "2026-08-10"));
+            }
+            item["distance"] = json!(3000 * account + 2);
+        }
+        Answer::json(200, json!([item]))
+    });
+    let secrets = Rc::new(MemorySecretStore::new());
+    signed_in(&secrets, "connect:polar");
+    let (a, _) = setup(&server.root, secrets.clone());
+    let (b, _) = setup(&server.root, secrets.clone());
+    let scheduler = Scheduler::Folder(a.path().join("jobs"));
+    let db_a = a.path().join("athlete.ath.sqlite").canonicalize().unwrap();
+    let db_b = b.path().join("athlete.ath.sqlite").canonicalize().unwrap();
+    let provider = ProviderId::Polar;
+    let left = Target { path: &db_a, provider, secrets: secrets.clone(), scheduler: &scheduler };
+    let right = Target { path: &db_b, provider, secrets: secrets.clone(), scheduler: &scheduler };
+    let mut one = Store::open(&db_a, OpenOptions::default()).unwrap();
+    let mut two = Store::open(&db_b, OpenOptions::default()).unwrap();
+    let waiter = RecordingWaiter::new();
+    let run = || Run {
+        scheduled: false,
+        approved: None,
+        waiter: &waiter,
+        now: chrono::DateTime::from_timestamp(NOW, 0).unwrap(),
+        from: Some("2026-08-01".parse().unwrap()),
+        to: Some("2026-08-11".parse().unwrap()),
+        garmin_date: None,
+        root: Some(&server.root),
+    };
+    let account = |name: &str| {
+        let slot = Slot::new(secrets.clone());
+        let login = Login {
+            user_id: Some(name.into()),
+            access_token: Some(format!("invented-polar-{name}")),
+            ..Default::default()
+        };
+        slot.set("connect:polar", &serde_json::to_string(&login).unwrap()).unwrap();
+        slot
+    };
+    let key_a = account("A");
+    let key_b = account("B");
+    right.link(&two, &key_b, None).unwrap();
+    assert!(left.pull(&mut one, run()).is_err());
+    assert!(server.seen().is_empty());
+    left.link(&one, &key_a, None).unwrap();
+    let pages = |preview: Value| serde_json::from_value::<Vec<String>>(preview["pages"].clone()).unwrap();
+    let before = pages(left.pull(&mut one, run()).unwrap());
+    assert!(!before.is_empty());
+    epoch.store(1, Ordering::SeqCst);
+    assert!(left.pull(&mut one, Run { approved: Some(&before), ..run() }).is_err());
+    assert_eq!(count(a.path(), "workout_session"), 0);
+    for (target, store, distance) in [(&left, &mut one, "1001"), (&right, &mut two, "2001")] {
+        let preview = pages(target.pull(store, run()).unwrap());
+        target.pull(store, Run { approved: Some(&preview), ..run() }).unwrap();
+        let db = rusqlite::Connection::open(target.path).unwrap();
+        let workout:String=db.query_row("SELECT record_json FROM record_revisions JOIN records USING(record_id) WHERE records.record_type='workout_session'",[],|r|r.get(0)).unwrap();
+        assert!(workout.contains(distance), "{workout}");
+        let routes: i64 =
+            db.query_row("SELECT count(*) FROM device_recordings WHERE quantity='position'", [], |r| r.get(0)).unwrap();
+        assert_eq!(routes, 1);
+    }
+    let until = chrono::Utc::now().timestamp() + 3600;
+    let program = Path::new(env!("CARGO_BIN_EXE_ath-bridge"));
+    right.enable(&two, until, program).unwrap();
+    left.stop(&one, false).unwrap();
+    assert_eq!(scheduler.list().unwrap(), vec![right.entry()]);
+    left.enable(&one, until, program).unwrap();
+    assert_eq!(scheduler.list().unwrap().len(), 2);
+    epoch.store(2, Ordering::SeqCst);
+    for entry in scheduler.checked_entries().unwrap() {
+        let job: Value = serde_json::from_str(
+            &std::fs::read_to_string(a.path().join("jobs").join(format!("{}.json", entry.label))).unwrap(),
+        )
+        .unwrap();
+        let args: Vec<String> = serde_json::from_value(job["arguments"].clone()).unwrap();
+        assert_eq!(job["program"], program.to_str().unwrap());
+        athleticstandard::runtime::record_sync::run_job(
+            &args,
+            &scheduler,
+            secrets.clone(),
+            &waiter,
+            run().now,
+            Some(&server.root),
+        )
+        .unwrap();
+        let db = rusqlite::Connection::open(&entry.database).unwrap();
+        let history:String=db.query_row("SELECT group_concat(record_json) FROM record_revisions JOIN records USING(record_id) WHERE records.record_type='workout_session'",[],|r|r.get(0)).unwrap();
+        let (own, other) = if entry == left.entry() {
+            ("later-account-1", "later-account-2")
+        } else {
+            ("later-account-2", "later-account-1")
+        };
+        assert!(history.contains(own) && !history.contains(other), "the job stored the wrong provider IDs");
+        let routes: i64 =
+            db.query_row("SELECT count(*) FROM device_recordings WHERE quantity='position'", [], |r| r.get(0)).unwrap();
+        assert_eq!(routes, 2);
+    }
+    assert_eq!(count(a.path(), "workout_session"), 2);
+    assert_eq!(count(b.path(), "workout_session"), 2);
+    left.stop(&one, true).unwrap();
+    assert_eq!(scheduler.list().unwrap(), vec![right.entry()]);
+    assert!(left.pull(&mut one, Run { scheduled: true, ..run() }).is_err());
+    right.pull(&mut two, Run { scheduled: true, ..run() }).unwrap();
+    let calls = server.seen().len();
+    key_b.set("connect:polar", &account("A").get("connect:polar").unwrap()).unwrap();
+    assert!(right.pull(&mut two, Run { scheduled: true, ..run() }).is_err());
+    assert_eq!(server.seen().len(), calls);
+    key_b.delete("connect:polar");
+    assert!(right.checked(&two).is_err());
+    right.stop(&two, true).unwrap();
+    let shared = Slot::computer(secrets.clone());
+    left.link(&one, &shared, None).unwrap();
+    right.link(&two, &shared, None).unwrap();
+    left.stop(&one, true).unwrap();
+    assert!(right.checked(&two).is_ok());
+    let mut login = saved_login(&secrets, "connect:polar");
+    login.user_id = Some("replacement".into());
+    secrets.set("connect:polar", &serde_json::to_string(&login).unwrap()).unwrap();
+    assert!(right.checked(&two).is_err());
+}
+
+#[test]
+fn the_scheduled_command_stops_before_fetch_if_a_host_grant_conflicts_or_cannot_be_checked() {
+    use athleticstandard::runtime::{
+        host_sync,
+        record_sync::{run_job, Slot, Target},
+        scheduler::Scheduler,
+    };
+    use athleticstandard::store::Store;
+    use athleticstandard_connect::ProviderId;
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+    let mode = Arc::new(AtomicUsize::new(0));
+    let response = mode.clone();
+    let host = FakeServer::start(move |seen| {
+        assert_eq!(seen.path(), "/v1/athletes/test-athlete/service-grants");
+        match response.load(Ordering::SeqCst) {
+            0 => Answer::json(200, json!({"grants":[]})),
+            1 => Answer::json(200, json!({"grants":[{"providers":["polar"]}]})),
+            2 => Answer::json(200, json!({"grants":[{}]})),
+            _ => Answer::text(503, "unavailable"),
+        }
+    });
+    let provider = polar_server();
+    let secrets = Rc::new(MemorySecretStore::new());
+    let (folder, _) = setup(&provider.root, secrets.clone());
+    let path = folder.path().join("athlete.ath.sqlite").canonicalize().unwrap();
+    let store = Store::open(&path, Default::default()).unwrap();
+    let token = folder.path().join("test-token");
+    std::fs::write(&token, "invented-host-token").unwrap();
+    std::fs::write(
+        host_sync::connection_file(&path),
+        json!({
+            "host_url":host.root,"athlete_id":"test-athlete","database_id":store.metadata().database_id,
+            "received_revision":0,"local_revision":0
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let scheduler = Scheduler::Folder(folder.path().join("scheduler"));
+    let t = Target { path: &path, provider: ProviderId::Polar, secrets: secrets.clone(), scheduler: &scheduler };
+    let slot = Slot::new(secrets.clone());
+    slot.set("connect:polar", &json!({"access_token":TOKEN,"user_id":"test-account"}).to_string()).unwrap();
+    t.link(&store, &slot, Some(token)).unwrap();
+    let program = Path::new(env!("CARGO_BIN_EXE_ath-bridge"));
+    assert!(t.enable(&store, 0, program).is_err());
+    t.enable(&store, chrono::Utc::now().timestamp() + 3600, program).unwrap();
+    for state in [1, 2, 3] {
+        mode.store(state, Ordering::SeqCst);
+        let outcome = run_job(
+            &t.entry().arguments(),
+            &scheduler,
+            secrets.clone(),
+            &RecordingWaiter::new(),
+            chrono::DateTime::from_timestamp(NOW, 0).unwrap(),
+            Some(&provider.root),
+        );
+        assert!(outcome.is_err());
+        assert!(provider.seen().is_empty());
+    }
+    assert_eq!(count(folder.path(), "workout_session"), 0);
+    t.stop(&store, false).unwrap();
+    assert!(scheduler.list().unwrap().is_empty());
+}
+
+#[test]
+fn revoking_a_reused_login_requires_the_exact_list_of_records_and_schedules() {
+    use athleticstandard::runtime::{
+        record_sync::{Slot, Target},
+        scheduler::Scheduler,
+    };
+    use athleticstandard::store::Store;
+    use athleticstandard_connect::ProviderId;
+    let server = polar_server();
+    let secrets = Rc::new(MemorySecretStore::new());
+    signed_in(&secrets, "connect:polar");
+    let (a, _) = setup(&server.root, secrets.clone());
+    let (b, _) = setup(&server.root, secrets.clone());
+    let db_a = a.path().join("athlete.ath.sqlite").canonicalize().unwrap();
+    let db_b = b.path().join("athlete.ath.sqlite").canonicalize().unwrap();
+    let one = Store::open(&db_a, Default::default()).unwrap();
+    let two = Store::open(&db_b, Default::default()).unwrap();
+    let scheduler = Scheduler::Folder(a.path().join("jobs"));
+    let provider = ProviderId::Polar;
+    let left = Target { path: &db_a, provider, secrets: secrets.clone(), scheduler: &scheduler };
+    let right = Target { path: &db_b, provider, secrets: secrets.clone(), scheduler: &scheduler };
+    let slot = Slot::computer(secrets.clone());
+    left.link(&one, &slot, None).unwrap();
+    let old = left.impact(&one).unwrap();
+    assert_eq!(old["destinations"].as_array().unwrap().len(), 1);
+    right.link(&two, &slot, None).unwrap();
+    right.enable(&two, chrono::Utc::now().timestamp() + 3600, Path::new(env!("CARGO_BIN_EXE_ath-bridge"))).unwrap();
+    assert!(left.revoke_login(&one, &old, Some(&server.root)).is_err());
+    assert!(server.seen().is_empty());
+    assert!(left.checked(&one).is_ok() && right.checked(&two).is_ok());
+    assert_eq!(scheduler.list().unwrap().len(), 1);
+    // Review alone changes nothing. Even a replacement job at the exact
+    // same path and frequency must invalidate the earlier review.
+    let old_jobs = left.review_all_jobs().unwrap();
+    assert_eq!(old_jobs.as_array().unwrap().len(), 1);
+    assert_eq!(scheduler.list().unwrap(), vec![right.entry()]);
+    right.stop(&two, false).unwrap();
+    let program = Path::new(env!("CARGO_BIN_EXE_ath-bridge"));
+    let until = chrono::Utc::now().timestamp() + 3600;
+    right.enable(&two, until, program).unwrap();
+    assert!(left.stop_reviewed_jobs(&old_jobs).is_err());
+    assert_eq!(scheduler.list().unwrap(), vec![right.entry()]);
+    left.enable(&one, until, program).unwrap();
+    let jobs = left.review_all_jobs().unwrap();
+    assert_eq!(jobs.as_array().unwrap().len(), 2);
+    left.stop_reviewed_jobs(&jobs).unwrap();
+    assert!(scheduler.list().unwrap().is_empty());
+    assert!(left.checked(&one).unwrap().0.schedule_until.is_none());
+    assert!(right.checked(&two).unwrap().0.schedule_until.is_none());
+    right.enable(&two, until, program).unwrap();
+    let review = left.impact(&one).unwrap();
+    let destinations = review["destinations"].as_array().unwrap();
+    assert_eq!(destinations.len(), 2);
+    assert_eq!(destinations.iter().filter(|d| d["scheduled"] == true).count(), 1);
+    let result = left.revoke_login(&one, &review, Some(&server.root)).unwrap();
+    assert_eq!(result["cancelled_at_provider"], true);
+    assert!(left.checked(&one).is_err() && right.checked(&two).is_err());
+    assert!(scheduler.list().unwrap().is_empty());
+    assert!(secrets.get("connect:polar").is_none());
+}

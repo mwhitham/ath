@@ -31,6 +31,9 @@ pub const DENIED_FOR_SECONDS: i64 = 24 * 60 * 60;
 /// the password store and is never printed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Login {
+    /// One sign-in, unchanged by refresh. Older saved logins may lack it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in_id: Option<String>,
     /// Garmin's Personal API key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
