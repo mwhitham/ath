@@ -27,9 +27,17 @@ export async function sharing(source, action) {
       check(Array.isArray(permissions));
       change.access = permissions;
     }
+    if (kind === "app" && action.confirm_restricted?.length) {
+      check(
+        Array.isArray(action.confirm_restricted) &&
+          action.confirm_restricted.every((c) => permissions.some((p) => p.category === c)),
+      );
+      change.confirm_restricted = action.confirm_restricted;
+    }
     if (kind === "service") {
       check(Array.isArray(providers) && providers.every((p) => typeof p === "string"));
       change.providers = providers;
+      change.single_athlete = action.single_athlete === true;
     }
     check(["app", "disconnect", "grant", "revoke", "service"].includes(kind));
     const confirmation = id();
@@ -38,23 +46,35 @@ export async function sharing(source, action) {
   }
   const reviewed = src.shareReview;
   check(
-    action.op === "save_access" &&
+    ["save_access", "cancel_access"].includes(action.op) &&
       reviewed &&
       reviewed.scope === scope &&
       action.confirmation === reviewed.confirmation &&
       reviewed.expires > Date.now(),
   );
   delete src.shareReview;
-  const { target, kind, access: permissions, providers } = reviewed.change;
+  if (action.op === "cancel_access") return { status: "cancelled" };
+  const {
+    target,
+    kind,
+    access: permissions,
+    providers,
+    confirm_restricted,
+    single_athlete,
+  } = reviewed.change;
   const options = { owner: true, key: id(), epoch: access.epoch };
   if (kind === "service")
     return source.host("/service-grants", {
       ...options,
       method: "POST",
-      data: { client_id: target, access: permissions, providers },
+      data: { client_id: target, access: permissions, providers, single_athlete },
     });
   const app = kind === "app" || kind === "disconnect";
   const path = (app ? "/apps/" : "/grants/") + encodeURIComponent(target);
   if (kind === "disconnect" || kind === "revoke") return source.host(path, { ...options, method: "DELETE" });
-  return source.host(path + "/access", { ...options, method: "PUT", data: { access: permissions } });
+  return source.host(path + "/access", {
+    ...options,
+    method: "PUT",
+    data: { access: permissions, confirm_restricted },
+  });
 }

@@ -24,7 +24,88 @@ const request_id = {
 };
 const edit = { request_id, record_id, expected_revision: { type: "integer", minimum: 1 } };
 const command = { type: "string", pattern: "^ath( [a-z-]+){0,2}$", maxLength: 64 };
+const quantity = { type: "string", pattern: "^[a-z][a-z0-9_]{0,99}$" };
+const bound = {
+  type: "string",
+  maxLength: 32,
+  description: "A calendar date with time_zone, or a UTC instant.",
+};
+const instant = {
+  type: "string",
+  pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$",
+};
 export const tools = [
+  tool(
+    "get_access",
+    "List the categories, dates and actions approved for this app on the selected record.",
+    {},
+  ),
+  tool("get_record_counts", "Count only visible current records, by type. Omit record_type for all types.", {
+    record_type,
+  }),
+  tool(
+    "get_record_history",
+    "Read the current shared fields and visible earlier revisions of one entry.",
+    { record_id },
+    ["record_id"],
+  ),
+  tool(
+    "get_recording",
+    "Read one shared device recording with its start, offsets in milliseconds and values.",
+    { record_id },
+    ["record_id"],
+  ),
+  tool(
+    "list_measurements",
+    "Read shared device samples or point measurements, with original units, source and time. Use UTC bounds with milliseconds.",
+    {
+      ...page,
+      quantity,
+      record_type: {
+        type: "string",
+        enum: ["measurement_sample", "point_measurement"],
+        default: "measurement_sample",
+      },
+      source_id: record_id,
+      from: instant,
+      to: instant,
+    },
+    ["quantity"],
+  ),
+  tool(
+    "calculate",
+    "Run a range calculation on shared measurements. Returns results, units, sources and input revisions. Supply time_zone for calendar dates.",
+    {
+      operation: {
+        type: "string",
+        enum: [
+          "summary",
+          "baseline",
+          "trend",
+          "coverage",
+          "compare-sources",
+          "correlation",
+          "workout-drift",
+          "provider-period-summary",
+        ],
+      },
+      quantity,
+      record_kind: {
+        type: "string",
+        enum: ["measurement", "provider-score", "provider-summary", "session-summary"],
+      },
+      period_type: quantity,
+      source_id: record_id,
+      compare_source_id: record_id,
+      other_quantity: quantity,
+      workout_session_id: record_id,
+      from: bound,
+      to: bound,
+      time_zone: { type: "string", maxLength: 80 },
+      group: { type: "string", enum: ["none", "day", "week", "month"] },
+    },
+    ["operation", "quantity"],
+  ),
   tool("list_workflows", "List the tasks the athlete can complete privately on their paired device.", {}),
   tool(
     "describe_workflow",
@@ -75,22 +156,51 @@ export const tools = [
   ),
   tool("get_record", "Read the current shared fields of one record.", { record_id }, ["record_id"]),
 ];
-export const view = {
-  uri: "ui://athletic-standard/workouts.html",
-  name: "Shared workouts",
-  mimeType: "text/html;profile=mcp-app",
-};
-tools.find((t) => t.name === "list_workout_summaries")._meta = { ui: { resourceUri: view.uri } };
+export const views = [
+  ["workouts", "Shared workouts", ["list_workout_summaries"]],
+  ["readings", "Shared readings and calculations", ["list_measurements", "calculate"]],
+  [
+    "request",
+    "Request review and status",
+    ["start_workflow", "correct_workout", "rename_workout", "request_status"],
+  ],
+].map(([path, name, names]) => {
+  const uri = "ui://athletic-standard/" + path + ".html";
+  for (const tool of tools) if (names.includes(tool.name)) tool._meta = { ui: { resourceUri: uri } };
+  return { uri, name, mimeType: "text/html;profile=mcp-app" };
+});
 const ajv = new Ajv({ ownProperties: true });
 const checks = new Map(tools.map((t) => [t.name, ajv.compile(t.inputSchema)]));
 export function validate(name, args) {
   check(checks.get(name)?.(args), "Check the tool name and arguments.");
 }
 export function result(data) {
-  const text = data.workouts
-    ? data.workouts
-        .map((w) => w.start_at + " · " + (w.activity_type || "Workout") + " · revision " + w.revision)
-        .join("\n") || "No shared workouts."
-    : JSON.stringify(data, null, 2);
+  const text = data.request_id
+    ? [
+        "Request " + data.request_id + " · " + data.status,
+        ...(data.preview ?? []).map(
+          ({ field, from, to }) => field + " · " + (from ?? "Not set") + " → " + to,
+        ),
+        data.review_url && "Review on the paired computer at " + data.review_url,
+        data.revision && "Saved revision " + data.revision,
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : data.measurements
+      ? data.measurements
+          .map(({ data: d }) =>
+            [
+              d.recorded_at ?? "No timestamp",
+              d.quantity,
+              d.value.standard_value + " " + d.value.standard_unit,
+              d.source_id,
+            ].join(" · "),
+          )
+          .join("\n") || "No shared readings."
+      : data.workouts
+        ? data.workouts
+            .map((w) => w.start_at + " · " + (w.activity_type || "Workout") + " · revision " + w.revision)
+            .join("\n") || "No shared workouts."
+        : JSON.stringify(data, null, 2);
   return { content: [{ type: "text", text }], structuredContent: data };
 }

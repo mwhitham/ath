@@ -584,6 +584,29 @@ pub(crate) struct SharedQuery {
     after: Option<String>,
 }
 
+/// Run the same filtered query as the local companion. A revoked grant
+/// between the lookup and the read invalidates the whole answer.
+pub(crate) async fn shared_query(
+    State(state): State<Shared>,
+    caller: Caller,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> ApiResult<Json<shapes::SharedQueryResult>> {
+    let request: shapes::SharedQueryRequest = body_json(&body)?;
+    let epoch = state.storage.access_epoch(&id).await?;
+    let relation = relation(&state, &caller, &id).await?;
+    let description = relation.description(&caller);
+    let (result, categories) = state
+        .storage
+        .read(&id, move |store| athleticstandard::calculate::shared::query(store, &description, request.query))
+        .await?;
+    if state.storage.access_epoch(&id).await? != epoch {
+        return Err(ApiError::not_found());
+    }
+    log_reads(&state, &caller, &relation, &id, &categories).await?;
+    Ok(Json(shapes::SharedQueryResult { result }))
+}
+
 /// The records the caller may see, filtered by the core (D340), oldest first.
 pub(crate) async fn shared_records(
     State(state): State<Shared>,

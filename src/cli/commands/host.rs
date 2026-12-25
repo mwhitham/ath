@@ -155,8 +155,7 @@ pub fn test_kit(context: &mut Context<'_>, args: &Args) -> CommandResult {
     };
     let host = Host::new(&host_url, &token);
     let athlete = host_sync::owned_record(&host, args.value("athlete"))?;
-    let folder = std::env::temp_dir().join(format!("ath-host-test-kit-{}", uuid::Uuid::now_v7().simple()));
-    crate::files::create_private_dir_all(&folder)?;
+    let folder = crate::files::make_temporary_directory("ath-host-test-kit-")?;
     let report = crate::runtime::host_kit::run(&host, &host_url, &athlete, args.flag("write"), &folder);
     let _ = std::fs::remove_dir_all(&folder);
     let report = report?;

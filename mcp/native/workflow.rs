@@ -1,16 +1,17 @@
 //! Run a command chosen on the authenticated device. The remote tool can
 //! request a form, but cannot set its arguments or submit it.
 use super::field;
+use crate::machine;
 use athleticstandard::cli::{self, Io, Parsed, Services, Terminal};
 use athleticstandard::runtime::{
-    keyring::{self, OsSecretStore, SecretStore},
+    keyring::{self, SecretStore},
     record_sync::{Run, Slot, Target},
     scheduler::Scheduler,
     ProcessEnvironment,
 };
 use athleticstandard::store::{OpenOptions, Store};
 use athleticstandard::{Error, Result};
-use athleticstandard_connect::{pace::RealWaiter, ProviderId};
+use athleticstandard_connect::ProviderId;
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, Cursor, Read},
@@ -47,7 +48,7 @@ fn execute(input: &Value, argv: &[String], secrets: Rc<dyn SecretStore>) -> Resu
     let services = Services {
         secret_store: Some(secrets),
         prompt_secret: |_, reader| keyring::read_secret(reader),
-        ..Default::default()
+        ..machine::services()
     };
     let status = cli::run(argv, io, services);
     Ok(json!({"status":status,"output":String::from_utf8_lossy(&out),"notes":String::from_utf8_lossy(&err)}))
@@ -63,13 +64,7 @@ fn date(args: &cli::Args, flag: &str) -> Result<Option<chrono::NaiveDate>> {
 
 pub fn jobs(name: &str, path: &Path) -> Result<Value> {
     let scheduler = Scheduler::for_this_computer(&ProcessEnvironment)?;
-    Target {
-        path,
-        provider: provider(name)?,
-        secrets: Rc::new(OsSecretStore::for_this_system()),
-        scheduler: &scheduler,
-    }
-    .review_all_jobs()
+    Target { path, provider: provider(name)?, secrets: machine::secrets(), scheduler: &scheduler }.review_all_jobs()
 }
 
 fn reuse_slot(
@@ -90,7 +85,7 @@ fn reuse_slot(
 pub fn reuse_preview(input: &Value) -> Result<Value> {
     let id = provider(field(input, "provider")?)?;
     let scheduler = Scheduler::for_this_computer(&ProcessEnvironment)?;
-    let slot = reuse_slot(input, Rc::new(OsSecretStore::for_this_system()), &scheduler, id)?;
+    let slot = reuse_slot(input, machine::secrets(), &scheduler, id)?;
     slot.account(id)
 }
 
@@ -98,19 +93,14 @@ pub fn impact(input: &Value) -> Result<Value> {
     let path = Path::new(field(input, "path")?);
     let store = Store::open(path, OpenOptions { read_only: true, ..Default::default() })?;
     let scheduler = Scheduler::for_this_computer(&ProcessEnvironment)?;
-    Target {
-        path,
-        provider: provider(field(input, "provider")?)?,
-        scheduler: &scheduler,
-        secrets: Rc::new(OsSecretStore::for_this_system()),
-    }
-    .impact(&store)
+    Target { path, provider: provider(field(input, "provider")?)?, scheduler: &scheduler, secrets: machine::secrets() }
+        .impact(&store)
 }
 
 pub fn run(input: &Value) -> Result<Value> {
     let path = Path::new(field(input, "path")?);
     let argv: Vec<String> = serde_json::from_value(input["argv"].clone()).map_err(|_| denied())?;
-    let secrets: Rc<dyn SecretStore> = Rc::new(OsSecretStore::for_this_system());
+    let secrets: Rc<dyn SecretStore> = machine::secrets();
     let args = match cli::parse::parse(&argv) {
         Parsed::Done(_) => return execute(input, &argv, secrets),
         Parsed::Run(args) => args,
@@ -184,7 +174,7 @@ pub fn run(input: &Value) -> Result<Value> {
         ["disconnect"] | ["sync", "off"] => {
             let t = target(selected()?);
             if input["impact"].is_object() && command == ["disconnect"] {
-                let result = t.revoke_login(&store, &input["impact"], None)?;
+                let result = t.revoke_login(&store, &input["impact"], machine::root().as_deref())?;
                 return Ok(json!({"status":0,"results":[result]}));
             }
             if input["jobs"].is_array() && command == ["sync", "off"] {
@@ -236,12 +226,12 @@ pub fn run(input: &Value) -> Result<Value> {
                     Run {
                         scheduled: false,
                         approved: approved.as_deref(),
-                        waiter: &RealWaiter::default(),
-                        now: chrono::Utc::now(),
+                        waiter: &machine::waiter(),
+                        now: machine::now(),
                         from: date(&args, "from")?,
                         to: date(&args, "to")?,
                         garmin_date: date(&args, "date")?,
-                        root: None,
+                        root: machine::root().as_deref(),
                     },
                 )?;
                 results.push(result);
@@ -257,10 +247,10 @@ pub fn scheduled(argv: &[String]) -> Result<Value> {
     let result = athleticstandard::runtime::record_sync::run_job(
         argv,
         &scheduler,
-        Rc::new(OsSecretStore::for_this_system()),
-        &RealWaiter::default(),
-        chrono::Utc::now(),
-        None,
+        machine::secrets(),
+        &machine::waiter(),
+        machine::now(),
+        machine::root().as_deref(),
     )?;
     if !result["report"]["stopped"].is_null() || result["report"]["errors"].as_array().is_some_and(|e| !e.is_empty()) {
         return Err(denied());

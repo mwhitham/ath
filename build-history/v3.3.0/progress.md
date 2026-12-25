@@ -49,3 +49,32 @@ The examples ran on macOS with the 3.2.1 executable from this branch, a
 copy of the demo record, and a test sign-in service. The checks used all
 nine tools, saved the example workout correction, and read two pages from
 a test host. They used no live provider accounts.
+
+## Shared queries and completed command checks
+
+The connector now offers 15 tools. Six read access, counts, measurements,
+calculations, revision history and device recordings. The shared query
+route checks access to each input. All eight range calculations matched
+the command line on the test records. Withdrawing access blocked the
+next read. The optional views now show readings, results and requests.
+
+The command inventory has 52 actions and five help groups. The test runner
+requires a successful call to each tool and a successful result beyond
+help for each action on each of the three paths. The local SQLite file,
+the test host and its second address use invented records. The second
+address still runs the same host implementation.
+
+The tests exercised all six sign-in flows against local provider responses.
+They ran installed job arguments, checked the saved workouts and stopped
+a job when a service grant conflicted. They also checked prediction
+evidence, the saved prediction and grade, the backtest report, import
+and host conflicts, a named mapping and a filtered export. Separate local
+tests migrated an older copy, repaired a damaged table and checked both
+backups. The host test kit now uses the real path of the temporary folder
+on macOS.
+
+These checks cover the lab build. They do not cover every combination of
+options or every interruption during a write. Live provider accounts,
+system schedulers, independent hosting services, ChatGPT and Claude remain
+unverified. A launcher test checks the global update handoff without
+installing software. The source build still refuses to update itself.

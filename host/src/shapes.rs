@@ -382,6 +382,20 @@ model_object! {
 }
 
 model_object! {
+    /// A read-only count, measurement page, or range calculation over the caller's shared records.
+    pub struct SharedQueryRequest {
+        query: Value = record_data("Set type to counts, measurements, or calculate. Include the settings for that query."),
+    }
+}
+
+model_object! {
+    /// Only results derived from fields the caller can read.
+    pub struct SharedQueryResult {
+        result: Value = json_object(),
+    }
+}
+
+model_object! {
     /// A recipient's change to a record it may change.
     pub struct SharedCorrectionRequest {
         expected_revision: u64 = revision(),
@@ -1084,6 +1098,8 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("Guardian", GuardianView::schema()),
         ("GuardianList", GuardianList::schema()),
         ("SharedRecordRequest", SharedRecordRequest::schema()),
+        ("SharedQueryRequest", SharedQueryRequest::schema()),
+        ("SharedQueryResult", SharedQueryResult::schema()),
         ("SharedCorrectionRequest", SharedCorrectionRequest::schema()),
         ("WithdrawalRequest", WithdrawalRequest::schema()),
         ("SharedDeletionRequest", SharedDeletionRequest::schema()),

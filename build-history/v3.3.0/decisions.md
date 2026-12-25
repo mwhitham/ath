@@ -52,3 +52,27 @@ after review.
 Use the CLI's own handlers for owner tasks and the core access filter for
 shared results. Keep owner output and files on the device. Supply readable
 text and structured data alongside the optional workout chart.
+
+## D374. Calculate from shared fields at the source
+
+Use the same read filter and range calculator for a local file and a host.
+Read the inputs and check their shared values, units, times and sources in
+one database snapshot. Use a time zone the caller supplies for calendar
+dates. A private profile must not supply a missing time zone. A host checks
+the access version again before returning the answer.
+
+Keep private command output and files on the paired device. Running an
+owner command and hiding fields in its answer could still reveal a hidden
+reading in a mean, a count or a comparison. Apps can ask for counts,
+measurements and calculations directly through the shared query route.
+
+## D375. Count successful calls separately from help
+
+Check every tool and every command action against a successful result on
+each test path. Check help for every command and group separately. A form
+can have the right fields even when the command cannot finish.
+
+Build the provider test program separately. It uses the same command
+handlers with invented accounts, local test servers and a temporary
+schedule folder. A test setting in the production program could redirect
+a real key or a provider request.

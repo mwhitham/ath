@@ -64,7 +64,7 @@ async function freePort() {
 }
 
 /** A running `ath-host` with its own data folder. */
-export async function startHost(signIn) {
+export async function startHost(signIn, serviceClients = []) {
   // The library refuses a path through a link, so use the temporary folder's real path.
   const folder = mkdtempSync(join(realpathSync(tmpdir()), "ath-mcp-host-"));
   const port = await freePort();
@@ -76,7 +76,7 @@ export async function startHost(signIn) {
       public_url: AUDIENCE,
       data_directory: join(folder, "data"),
       storage: { kind: "directory" },
-      sign_in: { issuer: ISSUER, audience: AUDIENCE, jwks_uri: signIn.jwksUri },
+      sign_in: { issuer: ISSUER, audience: AUDIENCE, jwks_uri: signIn.jwksUri, service_clients: serviceClients },
       operator_disclosure: "Test host run by the MCP example's tests, storing records on this machine.",
       open_enrollment: true,
     }),

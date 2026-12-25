@@ -3,26 +3,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { lab, run } from "./lab.mjs";
+import { lab, run, start, finish } from "./lab.mjs";
 import { bridge, id } from "../common.mjs";
-
-async function start(client, command) {
-  const draft = { request_id: id(), command };
-  const { review_url } = await client.call("start_workflow", draft);
-  assert.ok(review_url.endsWith("#" + draft.request_id));
-  const { form } = await client.owner("preview", draft);
-  assert.equal(form.command, command);
-  return draft;
-}
-async function finish(client, command, values = {}) {
-  const draft = await start(client, command);
-  const { confirmation } = await client.owner("prepare", { ...draft, values });
-  const answer = await client.owner("confirm", { ...draft, confirmation });
-  assert.equal(answer.status, "completed", JSON.stringify(answer.receipt));
-  const result = await client.call("request_status", { request_id: draft.request_id });
-  assert.deepEqual(result, { request_id: draft.request_id, status: "completed" });
-  return answer.receipt;
-}
 
 for (const index of [0, 1, 2])
   test(
@@ -149,6 +131,8 @@ test("the live catalogue matches every command, argument and option; the client 
     assert.deepEqual(entry.options, command.options);
     const draft = await start(client, entry.command);
     const { form } = await client.owner("preview", draft);
+    assert.deepEqual(entry.fields, form.fields);
+    assert.equal(entry.action, command.action);
     for (const option of entry.options) {
       if (!["file", "yes", "base_url"].includes(option.name))
         assert.ok(
@@ -172,6 +156,8 @@ for (const index of [0, 1, 2])
     const client = await connect();
     await client.owner("select", { index });
     const record_id = workouts[0];
+    const task = await client.call("describe_workflow", { command: "ath records show" });
+    assert.equal(task.shared_tool, "get_record_history");
     const history = await finish(client, "ath records show", {
       "arg.record-id": record_id,
       "opt.history": true,

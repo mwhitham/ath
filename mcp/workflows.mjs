@@ -2,6 +2,8 @@
 // arguments, sees output or authorizes a call to the native program.
 import { readFile, lstat, realpath, readdir } from "node:fs/promises";
 import { createReadStream } from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { bridge, check, digest, id, privateText } from "./common.mjs";
@@ -38,6 +40,7 @@ const physical = new Set([
   "ath delete",
   "ath erase",
   "ath conflicts resolve",
+  "ath models",
   "ath pull",
 ]);
 const hidden = new Set(["file", "yes", "base_url"]);
@@ -51,23 +54,40 @@ function group(name) {
     return "Records and calculations";
   return "Setup and maintenance";
 }
+const sharedTools = new Map([
+  ["ath records list", "list_records"],
+  ["ath records show", "get_record_history"],
+  ["ath stats", "get_record_counts"],
+  ["ath calculate", "calculate"],
+  ["ath series", "list_measurements"],
+  ["ath recordings", "get_recording"],
+  ["ath lookup", "get_record"],
+]);
+function summary(row) {
+  return {
+    command: row.command,
+    group: group(row.command),
+    description: row.description,
+    action: row.action,
+    shared_tool: sharedTools.get(row.command),
+  };
+}
 export async function catalogue(name) {
   if (!name)
     return {
-      workflows: (await inventory).map((row) => ({
-        command: row.command,
-        group: group(row.command),
-        description: row.description,
-      })),
+      workflows: (await inventory).map(summary),
     };
   const row = await byName(name);
   check(row);
   return {
     ...row,
-    group: group(name),
+    ...summary(row),
+    fields: form(row).fields,
     approval:
       "The owner enters values, reviews and confirms on this computer. Only status returns to the client.",
-    result: "Private command output and files are available to the owner.",
+    result: row.action
+      ? "Private command output and files are available to the owner."
+      : "This group shows help. Choose a subcommand to run a task.",
     destinations: ["local", "hosted working copy"],
   };
 }
@@ -193,6 +213,26 @@ async function snapshot(source, src, command) {
 }
 async function run(source, src, request, onPrompt) {
   check(src === source.selected);
+  if (request.update) {
+    // Only the configured npm package can perform the platform's launcher
+    // handoff. No app or form can choose a program, argument or environment.
+    check(request.command === "ath" && request.argv.length === 1 && request.argv[0] === "--update");
+    try {
+      const { stdout, stderr } = await promisify(execFile)(
+        process.execPath,
+        [request.update.file, "--update"],
+        {
+          cwd: dirname(request.path),
+          signal: src.controller.signal,
+          timeout: 360000,
+        },
+      );
+      return { status: 0, output: stdout, notes: stderr };
+    } catch (error) {
+      if (!Number.isInteger(error.code)) throw error;
+      return { status: error.code, output: error.stdout, notes: error.stderr };
+    }
+  }
   const input = { ...request, op: "workflow" };
   if (src.host) {
     if (
@@ -225,9 +265,26 @@ async function inputDigest(path) {
   await visit(path);
   return hash.digest("hex");
 }
+async function updatePackage(folder) {
+  const root = await realpath(folder);
+  const manifest = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
+  check(
+    manifest.name === "athleticstandard" && manifest.bin?.ath === "dist/cli.js",
+    "Choose the installed athleticstandard package in the companion settings.",
+  );
+  const file = resolve(root, "dist/cli.js");
+  check((await realpath(file)) === file);
+  return { file, version: manifest.version, digest: await inputDigest(resolve(root, "dist")) };
+}
 async function fileInputs(values, path) {
   const files = [];
-  for (const key of ["arg.path", "opt.mapping", "opt.attachment", "opt.share"]) {
+  for (const [key, kind] of [
+    ["opt.mapping", "mapping"],
+    ["arg.calculation", "calculation"],
+  ]) {
+    if (values[key]) files.push(await bridge({ op: "asset", kind, name: values[key], cwd: dirname(path) }));
+  }
+  for (const key of ["arg.path", "opt.attachment", "opt.share"]) {
     if (!values[key]) continue;
     for (const name of values[key].split("\n").filter(Boolean)) {
       const file = await realpath(resolve(dirname(path), name));
@@ -261,7 +318,7 @@ export async function workflow(source, r, action) {
     const argv = build(row, values, path);
     const help = argv.includes("--help");
     const plan = { path, command, argv };
-    const files = await fileInputs(values, path);
+    const files = help ? [] : await fileInputs(values, path);
     if (!help) {
       if (command === "ath predict" && !values["opt.as_of"]) argv.push("--as-of", new Date().toISOString());
       if (command === "ath connect withings" && !values.reuse) plan.paste_back = true;
@@ -288,7 +345,16 @@ export async function workflow(source, r, action) {
     let preview = plan.account
       ? { user: plan.account.user, connected_at: plan.account.connected_at, source: values.reuse }
       : undefined;
-    if (!help && command === "ath pull") {
+    if (!help && command === "ath" && values["opt.update"] && source.settings.updatePackage) {
+      check(argv.length === 1, "Choose either the version or the update.");
+      plan.update = await updatePackage(source.settings.updatePackage);
+      preview = {
+        action: "Check and update the global program and refresh installed skills in this folder.",
+        package: plan.update.file,
+        installed_version: plan.update.version,
+        folder: dirname(path),
+      };
+    } else if (!help && command === "ath pull") {
       const response = await run(source, src, plan);
       check(response.status === 0 && response.results?.length, "Check the provider and pull dates.");
       plan.approved = response.results;
@@ -353,7 +419,14 @@ export async function workflow(source, r, action) {
       confirmation: r.approval,
       review: {
         record: src.label,
-        destination: path,
+        destination:
+          !help && command === "ath init"
+            ? argv.at(-1)
+            : !help && command === "ath host connect"
+              ? resolve(dirname(path), values["opt.to"] || "athlete.ath.sqlite")
+              : !help && command === "ath export"
+                ? resolve(dirname(path), values["arg.directory"])
+                : path,
         revision: snapshotBefore.revision,
         command,
         inputs: safe,
@@ -372,7 +445,9 @@ export async function workflow(source, r, action) {
   delete r.plan;
   check(
     digest(snapshotBefore) === digest(await snapshot(source, src, command)) &&
-      digest(files) === digest(await fileInputs(values, request.path)),
+      (!request.update ||
+        digest(request.update) === digest(await updatePackage(source.settings.updatePackage))) &&
+      (request.argv.includes("--help") || digest(files) === digest(await fileInputs(values, request.path))),
     "The database or input file changed. Review it again.",
   );
   await current();

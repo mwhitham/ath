@@ -13,7 +13,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { body, check, config, endpoint, equal, id, send } from "./common.mjs";
-import { tools, validate, result, view } from "./tools.mjs";
+import { tools, validate, result, views } from "./tools.mjs";
 
 class Channel {
   replies = new Map();
@@ -67,9 +67,10 @@ async function handle(req, res, channel) {
     { name: "athletic-standard", version: "0.1.0" },
     { capabilities: { tools: {}, resources: {} } },
   );
-  server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: [view] }));
+  server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: views }));
   server.setRequestHandler(ReadResourceRequestSchema, async ({ params }) => {
-    check(params.uri === view.uri);
+    const view = views.find((entry) => params.uri === entry.uri);
+    check(view);
     return {
       contents: [
         {

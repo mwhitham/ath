@@ -8,6 +8,16 @@
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
+summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+details {
+  margin: 1rem 0;
+}
 main {
   max-width: 660px;
   margin: 4vh auto;

@@ -139,8 +139,36 @@ function task(section, { form, record, client }, request_id) {
       section.replaceChildren(
         text("h2", "Review " + form.command),
         text("p", record + " · " + client),
-        text("pre", JSON.stringify(review, null, 2)),
+        text("p", "Destination · " + review.destination),
       );
+      if (review.external) section.append(text("strong", review.external));
+      if (review.preview != null) {
+        let preview = review.preview;
+        if (typeof preview === "string") {
+          try {
+            preview = JSON.parse(preview);
+          } catch {
+            /* Some commands return plain text. */
+          }
+        }
+        section.append(
+          text(
+            "h3",
+            form.command === "ath import" || form.command === "ath pull" ? "Import preview" : "Preview",
+          ),
+          text("pre", typeof preview === "string" ? preview : JSON.stringify(preview, null, 2)),
+        );
+      }
+      const details = text("details", "");
+      details.append(
+        text("summary", "Inputs and files"),
+        text(
+          "pre",
+          JSON.stringify({ revision: review.revision, inputs: review.inputs, files: review.files }, null, 2),
+        ),
+      );
+      details.open = review.preview == null;
+      section.append(details);
       section.append(
         button("Confirm", async () => {
           const result = owner("confirm", { request_id, confirmation });
@@ -239,7 +267,15 @@ on(el("sharing"), async () => {
   access.placeholder = "Permissions as a JSON list";
   const providers = document.createElement("input");
   providers.placeholder = "Providers separated by commas";
+  const restricted = document.createElement("input");
+  restricted.placeholder = "Restricted categories, separated by commas";
+  const single = document.createElement("input");
+  single.type = "checkbox";
+  const singleLabel = text("label", "This service serves this athlete only");
+  singleLabel.prepend(single);
   select.onchange = () => {
+    singleLabel.hidden = select.value !== "service";
+    restricted.hidden = select.value !== "app";
     access.hidden = ["disconnect", "revoke"].includes(select.value);
     providers.hidden = select.value !== "service";
   };
@@ -251,12 +287,22 @@ on(el("sharing"), async () => {
     target,
     access,
     providers,
+    singleLabel,
+    restricted,
     button("Review access", async () => {
       const change = await owner("review_access", {
         target: target.value,
         kind: select.value,
         permissions: access.hidden ? undefined : JSON.parse(access.value),
-        providers: providers.value.split(",").map((s) => s.trim()),
+        providers: providers.value
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        single_athlete: single.checked,
+        confirm_restricted: restricted.value
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
       });
       section.replaceChildren(
         text("h2", change.record),
@@ -265,7 +311,8 @@ on(el("sharing"), async () => {
           await owner("save_access", { confirmation: change.confirmation });
           section.textContent = "Access changed.";
         }),
-        button("Cancel", () => {
+        button("Cancel", async () => {
+          await owner("cancel_access", { confirmation: change.confirmation });
           section.hidden = true;
         }),
       );

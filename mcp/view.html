@@ -56,6 +56,33 @@
     button {
       cursor: pointer;
     }
+    h2 {
+      font-size: 1rem;
+      overflow-wrap: anywhere;
+    }
+    article {
+      grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
+      align-items: baseline;
+    }
+    main,
+    pre {
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+    }
+    pre {
+      white-space: pre-wrap;
+      font-size: 0.85rem;
+    }
+    strong {
+      font-size: 1.4rem;
+      color: light-dark(#0c6149, #86dfb4);
+    }
+    details {
+      margin: 1rem 0;
+    }
+    summary {
+      cursor: pointer;
+    }
     small {
       opacity: 0.85;
     }
@@ -70,7 +97,7 @@
     >
   </header>
   <small>Duration in minutes · Times in UTC</small>
-  <main aria-live="polite">Waiting for shared workouts…</main>
+  <main aria-live="polite">Waiting for results…</main>
   <button hidden>Ask about these workouts</button>
   <script>
     const main = document.querySelector("main"),
@@ -109,6 +136,168 @@
         main.append(item);
       }
     }
+    const heading = document.querySelector("h1"),
+      note = document.querySelector("small");
+    let messages = false,
+      question;
+    function item(parent, tag, value) {
+      const element = document.createElement(tag);
+      element.textContent = value;
+      parent.append(element);
+      return element;
+    }
+    function detail(title, data) {
+      const details = item(main, "details", "");
+      item(details, "summary", title);
+      item(details, "pre", JSON.stringify(data, null, 2));
+    }
+    function label(value) {
+      const name = String(value).replaceAll("_", " ").replaceAll("-", " ");
+      return name === "hrv rmssd"
+        ? "Heart rate variability (RMSSD)"
+        : name === "hrv sdnn"
+          ? "Heart rate variability (SDNN)"
+          : name.charAt(0).toUpperCase() + name.slice(1);
+    }
+    function calculation(data) {
+      const count = data.input.record_count,
+        unit = " " + data.unit;
+      heading.textContent = label(data.quantity);
+      note.textContent = label(data.operation) + " · " + count + (count === 1 ? " reading" : " readings");
+      const row = (name, value) => {
+        const line = item(main, "article", "");
+        item(line, "span", name);
+        item(line, "strong", value == null ? "Unavailable" : value);
+      };
+      const summary = (part, name = "Mean") => {
+        row(name, part.mean + unit);
+        if (part.count > 1) item(main, "small", "Range · " + part.minimum + " to " + part.maximum + unit);
+      };
+      const result = data.result;
+      if (data.operation === "correlation") {
+        row("Paired days", result.paired_day_count);
+        row("Correlation", result.correlation);
+        if (result.reason) item(main, "p", result.reason);
+      } else if (data.operation === "compare-sources") {
+        summary(result.source.summary, "First mean");
+        summary(result.comparison_source.summary, "Second mean");
+        row("Difference", result.mean_difference + unit);
+      } else {
+        const groups = Array.isArray(result) ? result : (result.sources ?? []);
+        let shown = 0;
+        for (const [index, group] of groups.entries()) {
+          if (shown >= 100) break;
+          if (groups.length > 1) item(main, "h2", "Source " + (index + 1) + " · " + group.source_id);
+          if (group.groups || group.periods) {
+            for (const entry of group.groups ?? group.periods) {
+              if (shown++ >= 100) break;
+              const period = entry.provider_period;
+              summary(
+                entry.summary ?? entry,
+                entry.period ??
+                  period?.provider_date ??
+                  period?.provider_period_id ??
+                  period?.start_at ??
+                  "Mean",
+              );
+            }
+            continue;
+          }
+          shown++;
+          if (Number.isFinite(group.mean)) summary(group);
+          else if (data.operation === "coverage")
+            row("Days with readings", group.days_present + " of " + group.days_expected);
+          else if (data.operation === "trend") {
+            row("First", group.first_value + unit);
+            row("Last", group.last_value + unit);
+            row("Change per day", group.slope_per_day + unit);
+          } else if (data.operation === "workout-drift") {
+            if (group.available) {
+              row("First half", group.first_half_mean + unit);
+              row("Second half", group.second_half_mean + unit);
+              row("Change", group.change + unit);
+            } else item(main, "p", group.reason);
+          }
+        }
+        if (shown >= 100)
+          item(main, "p", "Showing the first 100 results. Open the details to see all values.");
+      }
+      detail("Method, inputs and results", data);
+    }
+    function show(data) {
+      main.replaceChildren();
+      heading.textContent = "Shared workouts";
+      note.textContent = "Duration in minutes · Times in UTC";
+      select.parentElement.hidden = true;
+      select.replaceChildren(new Option("All activities"));
+      rows = [];
+      button.hidden = !messages;
+      if (Array.isArray(data.workouts)) {
+        rows = data.workouts.slice(0, 100);
+        select.parentElement.hidden = false;
+        for (const activity of new Set(rows.map((r) => r.activity_type).filter(Boolean)))
+          select.add(new Option(activity));
+        button.textContent = "Ask about these workouts";
+        question = "How did workout duration change across this page of shared workouts?";
+        render();
+      } else if (Array.isArray(data.measurements)) {
+        const readings = data.measurements.slice(0, 100).map((r) => r.data);
+        heading.textContent = label(readings[0]?.quantity || "Readings");
+        note.textContent = "Times in UTC · " + readings.length + " on this page";
+        const numbers = readings.map((d) => d.value.standard_value).filter(Number.isFinite);
+        const min = Math.min(0, ...numbers),
+          max = Math.max(0, ...numbers);
+        for (const reading of readings) {
+          const row = item(main, "article", "");
+          item(row, "time", reading.recorded_at?.replace("T", " ").slice(0, 16) || "No timestamp");
+          const value = reading.value;
+          item(
+            row,
+            "b",
+            value.standard_value == null ? "No value" : value.standard_value + " " + value.standard_unit,
+          );
+          if (Number.isFinite(value.standard_value) && max > min) {
+            const bar = item(row, "meter", "");
+            bar.min = min;
+            bar.max = max;
+            bar.value = value.standard_value;
+            bar.setAttribute("aria-label", reading.quantity + " in " + value.standard_unit);
+          }
+          if (value.input_unit !== value.standard_unit)
+            item(row, "small", "Original · " + value.input_value + " " + value.input_unit);
+        }
+        if (readings.length) detail("Sources and original readings", data.measurements);
+        else item(main, "p", "No shared readings on this page.");
+        button.textContent = "Compare readings";
+        question = "Compare these shared readings by source. Point out any gaps.";
+      } else if (data.operation && data.result != null) {
+        calculation(data);
+        button.textContent = "Explain this calculation";
+        question = "Explain this result and which shared readings it used.";
+      } else if (data.request_id && data.status) {
+        heading.textContent = "Request " + data.status;
+        note.textContent = "Request ID · " + data.request_id;
+        for (const change of data.preview ?? []) {
+          const row = item(main, "article", "");
+          item(row, "span", label(change.field));
+          item(row, "b", (change.from ?? "Not set") + " → " + change.to);
+        }
+        if (data.status === "pending")
+          item(
+            main,
+            "p",
+            "Use the review link on the paired computer to check the details and confirm or cancel.",
+          );
+        if (data.revision) item(main, "p", "Saved revision " + data.revision);
+        button.textContent = "Check request status";
+        question = "Check the status of this request using the same request ID.";
+        button.hidden = !messages || !["pending", "running", "saving", "unknown"].includes(data.status);
+      } else {
+        heading.textContent = "No result";
+        note.textContent = "";
+        button.hidden = true;
+      }
+    }
     select.onchange = render;
     button.onclick = () =>
       send({
@@ -116,9 +305,7 @@
         method: "ui/message",
         params: {
           role: "user",
-          content: [
-            { type: "text", text: "How did workout duration change across this page of shared workouts?" },
-          ],
+          content: [{ type: "text", text: question }],
         },
       });
     window.addEventListener("message", (event) => {
@@ -128,18 +315,13 @@
       if (!ready && id === 1 && result?.protocolVersion === "2026-01-26") {
         if (event.origin !== "null") origin = event.origin;
         ready = true;
-        button.hidden = !result.hostCapabilities?.message;
+        messages = Boolean(result.hostCapabilities?.message);
         send({ method: "ui/notifications/initialized", params: {} });
       } else if (ready && method === "ui/notifications/tool-result") {
-        const workouts = params?.structuredContent?.workouts;
-        rows = Array.isArray(workouts) ? workouts.slice(0, 100) : [];
-        select.replaceChildren(new Option("All activities"));
-        for (const activity of new Set(rows.map((r) => r.activity_type).filter(Boolean)))
-          select.add(new Option(activity));
-        render();
+        show(params?.structuredContent ?? {});
       } else if (ready && method === "ui/resource-teardown") {
-        rows = [];
-        main.replaceChildren();
+        show({});
+        ready = false;
         send({ id, result: {} });
       }
     });

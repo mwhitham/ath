@@ -146,6 +146,30 @@ sleep_session 01890f3e-e7d3-7cc0-88c8-000000000009
 
 [`GET /v1/athletes/{id}/shared/records/{record_id}`](/api-reference/shared/get-shared-record) returns one record and its revisions, each filtered. A record you may not see gets `404 not_found`. [`GET /v1/athletes/{id}/shared/recordings/{record_id}`](/api-reference/shared/get-shared-recording) returns a recording's readings, when you may see it.
 
+## Count records or calculate a result
+
+Send a `query` to [`POST /v1/athletes/{id}/shared/query`](/api-reference/shared/query-shared-data). The host applies the caller’s permissions to the inputs. It returns the answer in `result` and changes no records.
+
+For example, an app with access to daily heart summaries can ask for the mean of [RMSSD](/reference/help/glossary#r), one measure of the changes in time between heartbeats.
+
+```json
+{
+  "query": {
+    "type": "calculate",
+    "operation": "summary",
+    "quantity": "hrv_rmssd"
+  }
+}
+```
+
+| Set `type` to | Other fields | Read from `result` |
+| --- | --- | --- |
+| `counts` | Optional `record_type` | `counts` by type and the `total` |
+| `measurements` | `quantity` and optional [reading filters](/developers/api/mcp-tools#read-measurements) | `measurements` and the next page token in `next` |
+| `calculate` | `operation`, `quantity`, and the [settings for that calculation](/developers/api/mcp-tools#calculate-a-result) | The method, units, sources, input revisions, and calculated values |
+
+Send the host’s page token back to the same host as `after`. An AI connector issues its own page tokens for the app.
+
 ## What can go wrong
 
 **`404 not_found` for an athlete on your roster yesterday.** The athlete revoked the grant, the grant ended, or you signed in through another app. The host gives the same answer as for an athlete who never shared, so your app cannot tell these apart. Show the person a plain message, and ask them to check with the athlete.

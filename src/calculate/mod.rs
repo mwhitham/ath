@@ -10,6 +10,7 @@
 
 pub mod recorded;
 mod recorded_inputs;
+pub mod shared;
 #[cfg(test)]
 mod snapshot_tests;
 mod sqlite;

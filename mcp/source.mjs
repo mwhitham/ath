@@ -79,7 +79,14 @@ export class Source {
       const meta = await bridge({ op: "identity", path: src.path });
       check(file === (await identity(src.path)) && version === this.version);
       if (allowed !== undefined) check(Array.isArray(allowed) && allowed.every((c) => typeof c === "string"));
-      this.selected = { ...src, allowed, controller: new AbortController(), file, database_id: meta.id };
+      this.selected = {
+        ...src,
+        allowed,
+        controller: new AbortController(),
+        file,
+        database_id: meta.id,
+        migrationOnly: meta.epoch == null,
+      };
     } else {
       check(
         src.client === this.settings.client &&
@@ -115,6 +122,8 @@ export class Source {
       check(!access.ends_at || Date.parse(access.ends_at) > Date.now());
       const meta = await bridge({ op: "identity", path: src.path, file: src.file });
       check(src === this.selected && meta.id === src.database_id);
+      if (src.migrationOnly) return { permissions: [], migrationOnly: true, generation };
+      check(meta.epoch != null, "The file needs a migration. Approve it again.");
       const permissions = access.permissions.filter((p) => !src.allowed || src.allowed.includes(p.category));
       return { ...access, permissions, generation, epoch: meta.epoch };
     }
@@ -136,7 +145,8 @@ export class Source {
     return host(this.selected, path, options);
   }
   async owner(action) {
-    if (["sharing", "review_access", "save_access"].includes(action.op)) return sharing(this, action);
+    if (["sharing", "review_access", "save_access", "cancel_access"].includes(action.op))
+      return sharing(this, action);
     return this.reviews.owner(action);
   }
   async call(name, args) {
@@ -147,25 +157,53 @@ export class Source {
     check(scope === digest([this.version, await this.authority()]));
     return answer;
   }
+  async query(query, access) {
+    if (this.selected.path) return this.local("query", { query }, access);
+    return (await this.host("/shared/query", { method: "POST", data: { query } })).result;
+  }
   async execute(name, args, access, scope) {
+    if (access.migrationOnly)
+      check(
+        name === "request_status" ||
+          name === "list_workflows" ||
+          name === "describe_workflow" ||
+          (name === "start_workflow" && args.command === "ath migrate"),
+        "Ask the owner to run ath migrate and approve the record again.",
+      );
+    if (name === "get_access") return { permissions: access.permissions, ends_at: access.ends_at ?? null };
+    if (name === "calculate" || name === "get_record_counts")
+      return this.query({ type: name === "calculate" ? "calculate" : "counts", ...args }, access);
+    if (name === "get_record_history") {
+      if (this.selected.path) return this.local("history", args, access);
+      return this.host("/shared/records/" + args.record_id);
+    }
+    if (name === "get_recording") {
+      if (this.selected.path) return this.local("recording", args, access);
+      return this.host("/shared/recordings/" + args.record_id);
+    }
     if (name === "list_workflows" || name === "describe_workflow") return catalogue(args.command);
     if (args.request_id) return this.reviews.start(name, args, access, scope);
     if (name === "get_record") return this.read("get", args, access);
     const workout = name === "list_workout_summaries";
-    check(workout || name === "list_records");
-    const query = { record_type: workout ? "workout_session" : args.record_type, limit: args.limit ?? 20 };
+    const series = name === "list_measurements";
+    check(workout || series || name === "list_records");
+    const { after, ...inputs } = args;
+    const query = series
+      ? { type: "measurements", ...inputs, limit: args.limit ?? 20 }
+      : { record_type: workout ? "workout_session" : args.record_type, limit: args.limit ?? 20 };
     const binding = digest([scope, name, query]);
-    if (args.after) {
-      const page = this.#pages.get(args.after);
+    if (after !== undefined) {
+      const page = this.#pages.get(after);
       check(page?.binding === binding && page.until > Date.now(), "This page expired. Start again.");
       query.after = page.next;
     }
-    const page = await this.read("list", query, access);
+    const page = series ? await this.query(query, access) : await this.read("list", query, access);
     const next = page.next ? id() : null;
     if (next) {
       if (this.#pages.size >= 512) this.#pages.delete(this.#pages.keys().next().value);
       this.#pages.set(next, { binding, next: page.next, until: Date.now() + 300000 });
     }
+    if (series) return { measurements: page.measurements, next };
     if (!workout) return { records: page.records, next };
     return {
       workouts: page.records.map(({ record_id, current_revision: revision, data }) => ({

@@ -2942,6 +2942,74 @@
         }
       }
     },
+    "/v1/athletes/{id}/shared/query": {
+      "post": {
+        "operationId": "querySharedData",
+        "tags": [
+          "shared"
+        ],
+        "summary": "Query shared data",
+        "description": "Count visible records, read a page of measurements, or calculate a result from the fields the caller may read. This operation changes no records.\n\nWho may call: the owner through any app, a coach, or a service. A service is a program that adds data it fetches from providers, such as Garmin. The access filter in the Athletic Standard library checks everything the host returns, so each caller gets only what they are allowed.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ath_[0-9a-f]{32}$",
+              "description": "An athlete ID: `ath_` and 32 lowercase hexadecimal digits"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharedQueryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedQueryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
     "/v1/athletes/{id}/shared/records": {
       "get": {
         "operationId": "listSharedRecords",
@@ -6704,6 +6772,43 @@
         "required": [
           "record_type",
           "data"
+        ],
+        "additionalProperties": false
+      },
+      "SharedQueryRequest": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Set type to counts, measurements, or calculate. Include the settings for that query."
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "SharedQueryResult": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            }
+          }
+        },
+        "required": [
+          "result"
         ],
         "additionalProperties": false
       },

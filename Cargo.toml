@@ -29,6 +29,12 @@ name = "ath-bridge"
 path = "mcp/native/main.rs"
 required-features = ["cli"]
 
+# Test executable. Its password store, browser and providers are loopback fixtures.
+[[example]]
+name = "ath-bridge-lab"
+path = "mcp/test/bridge.rs"
+required-features = ["cli"]
+
 # Native library latency for the release performance report. See
 # performance/README.md. `cargo test` also runs its test, which measures every
 # operation once on a small database.

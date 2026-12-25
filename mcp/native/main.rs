@@ -2,6 +2,7 @@
 //! File names, access descriptions and write approvals never come from MCP.
 
 mod edit;
+pub mod machine;
 mod workflow;
 use std::io::{self, BufRead, Read};
 
@@ -55,6 +56,18 @@ fn run(input: &Value) -> Result<Value> {
         inventory(&spec::ROOT, "ath", &mut entries);
         return Ok(json!(entries));
     }
+    if op == "asset" {
+        use athleticstandard::assets::{resolve_calculation, resolve_mapping};
+        use athleticstandard::files::durable::sha256_hex;
+        let cwd = std::path::Path::new(field(input, "cwd")?);
+        let name = field(input, "name")?;
+        let asset = match field(input, "kind")? {
+            "mapping" => resolve_mapping(name, cwd)?,
+            "calculation" => resolve_calculation(name, cwd)?,
+            _ => return Err(Error::refused("unknown asset")),
+        };
+        return Ok(json!({"file":asset.path,"origin":asset.origin,"digest":sha256_hex(asset.text.as_bytes())}));
+    }
     if op == "impact" {
         return workflow::impact(input);
     }
@@ -68,8 +81,10 @@ fn run(input: &Value) -> Result<Value> {
         return workflow::run(input);
     }
     let path = field(input, "path")?;
-    let mut store =
-        Store::open(path, OpenOptions { read_only: !matches!(op, "commit" | "revoke"), ..Default::default() })?;
+    let mut store = Store::open(
+        path,
+        OpenOptions { read_only: !matches!(op, "commit" | "revoke"), allow_outdated_schema: op == "identity" },
+    )?;
     #[cfg(unix)]
     if let Some(file) = input["file"].as_str() {
         use std::os::unix::fs::MetadataExt;
@@ -82,9 +97,11 @@ fn run(input: &Value) -> Result<Value> {
         return Ok(json!(athleticstandard::prediction::backtest::preview_inputs(&store)?));
     }
     if op == "identity" {
-        return Ok(
-            json!({"id":store.metadata().database_id, "revision":store.database_revision()?, "epoch":store.current_access_epoch()?}),
-        );
+        // Older layouts can be inspected for a migration. They cannot serve shared reads.
+        let epoch = (store.metadata().sql_schema_version == athleticstandard::store::SQL_SCHEMA_VERSION)
+            .then(|| store.current_access_epoch())
+            .transpose()?;
+        return Ok(json!({"id":store.metadata().database_id, "revision":store.database_revision()?, "epoch":epoch}));
     }
     if field(input, "database_id")? != store.metadata().database_id {
         return Err(Error::refused("record changed"));
@@ -104,6 +121,9 @@ fn run(input: &Value) -> Result<Value> {
     }
     if matches!(op, "owner_name" | "commit") {
         return edit::edit(&mut store, input, &access);
+    }
+    if op == "query" {
+        return athleticstandard::calculate::shared::query(&store, &access, input["query"].clone()).map(|r| r.0);
     }
     let lookup = Lookup(&store);
     let filter = Filter::new(&access, &now, &lookup);
@@ -136,6 +156,26 @@ fn run(input: &Value) -> Result<Value> {
             page.truncate(limit);
             Ok(json!({"records":page,"next":next}))
         }
+        "history" | "recording" => {
+            let id = field(input, "record_id")?;
+            let current = store
+                .get_record(id)?
+                .filter(|row| !row.is_deleted && filter.shows_record(&row.to_value()))
+                .ok_or_else(|| Error::refused("unavailable"))?;
+            if op == "history" {
+                let revisions: Vec<_> =
+                    store.revisions(id)?.iter().filter_map(|row| filter.record(&row.to_value())).collect();
+                return Ok(json!({"record":filter.record(&current.to_value()),"revisions":revisions}));
+            }
+            let athleticstandard::model::RecordData::DeviceRecording(data) = &current.data else {
+                return Err(Error::refused("unavailable"));
+            };
+            let readings = store.recording_readings(id, None)?;
+            let blocks = athleticstandard::model::BlockReadings::from_readings(&readings);
+            Ok(
+                json!({"record_id":id,"revision":current.current_revision,"start_at":data.start_at,"offsets_ms":blocks.offsets_ms,"values":blocks.values}),
+            )
+        }
         "get" => {
             let found = store
                 .get_record(field(input, "record_id")?)?
@@ -148,7 +188,7 @@ fn run(input: &Value) -> Result<Value> {
     }
 }
 
-fn main() {
+pub fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let result = if args.is_empty() {
         let mut line = String::new();

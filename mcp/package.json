@@ -8,7 +8,8 @@
     "node": ">=22.15"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "pretest": "cargo build --locked --example ath-bridge-lab",
+    "test": "node test/run.mjs",
     "relay": "node relay.mjs",
     "companion": "node companion.mjs"
   },
