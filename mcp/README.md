@@ -21,9 +21,11 @@ The tests start an in-memory signing service, an HTTP connector, a local
 companion, two SDK clients and a real `ath-host`. They use temporary
 directories. A second HTTP address forwards the host API under a path
 prefix. That checks a compatible address, without claiming results for
-an independent service. Provider tests run separately from the repository
-root with `cargo test --test cli_connect`. Their password store, scheduler
-folder, provider responses and host grants are all test fixtures.
+an independent service. The tests build `ath-bridge-lab` separately. It
+runs the companion's native handlers with an in-memory password store,
+a temporary schedule folder and local servers for sign-in, providers and
+model requests. The production executable has no switch for these services.
+Run `cargo test --test cli_connect` for the separate provider checks.
 
 ## What each process sees
 
@@ -141,6 +143,12 @@ Both HTTP listeners bind to loopback. The example connector address is
 `http://127.0.0.1:8787/mcp`. Use HTTPS for a non-loopback address. Browser
 origins other than the relay's origin need an exact entry in `origins`.
 
+For an existing global npm install, set `updatePackage` in the private
+companion settings to the full path of the trusted `athleticstandard`
+package directory. An owner who selects `--update` reviews that path and
+the current version before the installed launcher runs. A source checkout
+cannot update itself. Leave the setting out to keep the lab separate.
+
 ## Use the connection
 
 1. Open the local address printed by the companion on the paired computer.
@@ -149,7 +157,11 @@ origins other than the relay's origin need an exact entry in `origins`.
 2. Ask for `list_workout_summaries`. Pass `next` back as `after` without
    changing the requested limit. A supported client can display the chart.
    Other clients receive text and structured data. `list_records` and
-   `get_record` return the fields this client may read.
+   `get_record` return the fields this client may read. Check `get_access`
+   before using `get_record_counts`, `get_record_history`, `get_recording`,
+   `list_measurements` or `calculate`. The [tool reference](../docs/developers/api/mcp-tools.mdx)
+   gives inputs and examples for all 15 tools. A host needs the shared query
+   route for counts, measurement pages and calculations.
 3. Use `correct_workout` for explicit workout fields. Use `rename_workout`
    for a private name. Both need a new request ID, workout ID and expected
    revision. Open the returned review address on the paired computer.
@@ -193,7 +205,9 @@ commands retain their scope.
 ## Verification limits
 
 This build has no production deployment or live provider credentials.
-The SDK tests check the inventory, form fields and representative completed
-tasks. They do not certify every option or external sign-in. A sandboxed
-browser can exercise the chart and owner screens separately. See the
-[build progress](../build-history/v3.3.0/progress.md) for the remaining work.
+The test runner checks successful calls against the tool list and confirmed
+command results against the Rust inventory. Help calls count separately.
+The 52 actions include read-only commands and commands that create files.
+Five more entries show help for command groups. These checks do not cover
+every option combination or prove compatibility with a particular AI app.
+See [build progress](../build-history/v3.3.0/progress.md).

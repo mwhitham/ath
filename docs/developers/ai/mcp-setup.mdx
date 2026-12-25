@@ -33,14 +33,13 @@ These examples use a macOS or Linux terminal. You can run the tests in step 1 wi
     (cd mcp && npm ci && npm test)
     ```
 
-    The build creates `target/debug/ath-bridge`, which runs requests for the companion. The tests start their own sign-in service and host. Look for these lines at the end.
+    The build creates `target/debug/ath-bridge`, which runs requests for the companion. The tests use a separate build with invented logins and a temporary folder for schedules. Look for `fail 0` and this line at the end.
 
     ```text
-    ℹ tests 34
-    ℹ suites 0
-    ℹ pass 34
-    ℹ fail 0
+    Verified 15 tools and 52 command actions beyond help. Checked 57 help entries on each source.
     ```
+
+    The tests use a local file and two addresses for the same test host. They do not sign in to ChatGPT, Claude, or a live provider.
   </Step>
   <Step title="Copy the demo record">
     Use a new folder outside the repository. These commands print nothing on success.
@@ -127,7 +126,9 @@ These examples use a macOS or Linux terminal. You can run the tests in step 1 wi
 
       [Sign in to the host](/developers/host/sign-in-from-an-app) separately for the app and the owner. Save one host token in each file with mode `0600`, so only your account can read it. The host must already allow the app to read the requested data.
 
-      Reads and workout edits go directly to the host. For other tasks, [connect a local copy](/developers/host/keep-a-copy-in-step) with the same host, athlete, and owner app. Sync it and resolve any conflicts first.
+      Reads and workout edits go directly to the host. Counts, measurement lists, and calculations need a host that supports `POST /v1/athletes/{id}/shared/query`. The host checks access before returning the result.
+
+      For other tasks, [connect a local copy](/developers/host/keep-a-copy-in-step) with the same host, athlete, and owner app. Sync it and resolve any conflicts first.
     </Accordion>
   </Step>
   <Step title="Start the relay">
@@ -172,13 +173,48 @@ Select **Disconnect** in the companion. Repeat the call to check that the app ha
 Select and approve a record in Athletic Standard.
 ```
 
+## Try the reading tools
+
+The first example shares workout summaries. Leave it as it is to test the limits. Call `get_access` with `{}`, then `get_record_counts` with `{"record_type":"workout_session"}`. Expect one workout. A request for heart data should give the app no readings.
+
+To try the [measurement and calculation examples](/developers/api/mcp-tools#read-measurements), stop the companion. Add these two entries to the `permissions` list in `companion.json`. Keep the existing workout permission.
+
+```json
+[
+  { "category": "daily_heart", "detail": "summary", "operations": ["read"] },
+  { "category": "workout_streams", "detail": "detail", "operations": ["read"] }
+]
+```
+
+Copy the two objects inside the brackets. Separate entries with commas. Restart the companion and approve all three categories for the demo.
+
+- Call `calculate` with `{"operation":"summary","quantity":"hrv_rmssd"}`. The demo returns a mean of 64 milliseconds.
+- Call `list_records` with `{"record_type":"device_recording"}`. Pass the recording’s ID to `get_recording`. Expect 139 readings.
+- Approve the record again with only completed workouts checked. Repeat both calls. The earlier access should no longer work.
+
+## Check for updates
+
+The test build runs from source. It leaves any global installation alone. For an existing global npm installation, the computer owner can set `updatePackage` in `companion.json` to the full path of the trusted `athleticstandard` package folder. The folder contains `package.json` and `dist/cli.js`.
+
+Open the `ath` task and choose `--update`. Check the installation and the folder for skill updates before confirming. This can change the program for every record on the computer.
+
+## Check a client
+
+The app can request `tools/list` to see the 15 tools. Each tool describes its inputs. For an interactive view, read the address in `_meta.ui.resourceUri` through `resources/read`. The view receives the tool result after it opens. It cannot confirm a change.
+
+An app without interactive views can show `content` as text and read `structuredContent` for the values. Show the `review_url` for pending requests. The athlete opens that address on the paired computer.
+
 ## What can go wrong
 
 **Sign-in fails.** Check the token’s audience, user, and app against the relay settings. The audience includes `/mcp`. The relay’s `url` leaves it off.
+
+**The app runs on another computer.** The example address starts with `127.0.0.1`. It reaches only the computer running the app. Use a local test client for this setup. Keep the companion address private.
+
+**A host refuses a query.** Check that the app’s host token matches the approved app and athlete. Check the host version and the athlete’s [data categories](/reference/format/data-categories). The connector cannot use the owner’s copy to answer a refused read.
 
 **The companion is offline.** Start both programs and check the pairing secret. The relay drops requests while the companion is offline. Approve the record again after each restart.
 
 ## Next steps
 
-- [MCP tools](/developers/api/mcp-tools) lists the inputs and results for all nine tools.
+- [MCP tools](/developers/api/mcp-tools) lists the inputs and results for all 15 tools and the private task list.
 - [MCP for coaches](/developers/host/connect-an-mcp-client) covers the separate example for coaches.

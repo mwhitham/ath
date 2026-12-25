@@ -39,6 +39,18 @@ Ask the app to open a rename request. Enter the name in the companion’s **New 
 
 The reply tells the app whether you saved the change. It leaves out both names. To keep names private when the app reads workouts, check that the app has no access to **personal notes**.
 
+## Review a private task
+
+Ask the app, “Open a private export of this record.” The link opens `ath export` in the companion. Enter a new folder on this computer. Select **Review** and check the record and destination.
+
+Select **Cancel** to leave the folder untouched. If you select **Confirm**, look for `athlete.ath.json` in the folder. The app learns that the task finished. It does not receive your file or folder name.
+
+For an import, the companion shows an **Import preview**. Check the record, the source file, and the changes before you confirm. If the file changes after you review it, start a new request.
+
+<Warning>
+  A prediction or a test of past predictions can send data to a model provider. Check the evidence in the companion before you confirm. Cancel if you want to keep it on this computer.
+</Warning>
+
 ## What can go wrong
 
 **The request expired or the record changed.** Ask the app to read the workout again and start a new request. Switching records cancels pending requests, even if you switch back.

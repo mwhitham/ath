@@ -42,9 +42,24 @@ Use the computer that runs the companion. Keep your key out of the chat.
 
 Ask the app, “List the workouts and their start times.” The demo record has one [CrossFit](/reference/help/glossary#c) workout on 10 August 2026. Some apps can also show a chart.
 
+## Try a question
+
+| Ask the app | What to expect |
+| --- | --- |
+| “Which data can you read?” | The categories, actions, and dates you approved for this app. |
+| “How many workouts can you see?” | One workout in the demo. The count covers only the entries you shared. |
+| “Show the history of that workout.” | Each version the app can read. Private notes stay hidden unless you share them. |
+| “Can you see the route?” | Workout summaries leave out your location. The app needs separate permission to read a route. |
+
+For a calculation, ask “What was the average heart rate variability measured as RMSSD?” [RMSSD](/reference/help/glossary#r) measures changes in the time between heartbeats. The demo gives 64 milliseconds if you also [share daily heart data](/developers/ai/mcp-setup#try-the-reading-tools).
+
+## Stop sharing
+
 To stop sharing, select **Disconnect** in the companion. The app loses access to the record but may keep past replies. Any [scheduled pulls](/guides/connect/sync-one-record) keep running until you stop them separately.
 
 ## What can go wrong
+
+**The app says a task finished but shows no result.** Open the companion to see private results and files. For a count or calculation in chat, ask the app to use the data you shared.
 
 **The app shows no workouts.** Check that you shared completed workouts and that the dates include a workout.
 

@@ -78,3 +78,18 @@ options or every interruption during a write. Live provider accounts,
 system schedulers, independent hosting services, ChatGPT and Claude remain
 unverified. A launcher test checks the global update handoff without
 installing software. The source build still refuses to update itself.
+
+## Tool reference and examples
+
+The five connector pages cover the 15 tools, the eight range calculations
+and all 52 command actions. The shared data guide explains the host query.
+A test compares the published names and links with the command inventory.
+It runs the setup examples on a copy of the demo record and checks what
+happens when the athlete withdraws access.
+
+On macOS, 65 connector tests, 1,132 Rust tests, 109 JavaScript client tests
+and seven coach example tests passed. The Rust suite ignored 18 tests and
+the JavaScript client skipped two. Formatting, Clippy, type checking,
+generated files, the public data check and the docs checks passed. The
+browser checks covered workout and measurement charts, a calculation, a
+private rename and cancelling an import with invented records.

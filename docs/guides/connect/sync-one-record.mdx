@@ -41,6 +41,20 @@ Ask the app to open each task below. Follow its review link and enter the detail
 
 Open `ath sync status` through the app. Select **Review**, then **Confirm**. The companion shows `"scheduled": true` for an active schedule and `"scheduled": false` for a login without one.
 
+Ask the app to list the workouts it can see. Check that the new workout appears on the selected record. If you use a second record, switch to it and check `ath connect status` there. Each record has its own list.
+
+## Use another provider
+
+Ask the app to open `ath connect list` to see what each provider can send. Then open the task for your provider.
+
+| Provider | Task and what to enter on the computer |
+| --- | --- |
+| Garmin | `ath connect garmin` takes a personal key. For one day, open `ath pull` and give `garmin` and the date. Check the preview before saving. |
+| Google, Ultrahuman, or WHOOP | Open `ath connect google`, `ath connect ultrahuman`, or `ath connect whoop`. Enter your app’s client ID and secret. Finish sign-in in your browser. |
+| Withings | Open `ath connect withings`. Add the return address you registered. After sign-in, paste the full address from the browser into the companion. |
+
+To pull from every linked provider once, open `ath pull` and select `--all`. Leave the provider field empty. Review each provider’s changes before confirming.
+
 ## Stop a schedule
 
 Choosing another record in the companion leaves the schedule in place. To stop it, approve the original record again and open `ath sync off` through the app.
@@ -54,6 +68,8 @@ Enter `polar`. Leave **Stop this provider on every record on this computer** unc
 ## What can go wrong
 
 **The provider sent different data after review.** The pull stops, but it may have saved earlier entries. Check the record before you request another preview.
+
+**The login changed.** Stop the schedule and check which record it used. Review any other records that share the login before revoking it. Sign in again and choose a new end date.
 
 **The schedule does not start.** Check the login and any existing schedules. If a [host](/reference/help/glossary#h) already fetches this provider, keep the computer schedule off.
 

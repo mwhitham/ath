@@ -1,20 +1,36 @@
 ---
 title: "MCP tools"
-description: "Find the inputs and results for each tool in the experimental AI connector."
+description: "Look up all 15 MCP tools, the inputs they take, the results they return, and the tasks an athlete can finish privately."
 keywords: ["Model Context Protocol", "list_workout_summaries", "correct_workout", "rename_workout", "start_workflow", "request_status"]
 ---
 
-The experimental connector offers nine [Model Context Protocol (MCP)](/reference/help/glossary#m) tools for AI apps. Follow [MCP setup](/developers/ai/mcp-setup) to pair an app and approve a test record.
+Use these 15 [Model Context Protocol (MCP)](/reference/help/glossary#m) tools to read shared data, calculate results, or ask the athlete to review a change. First, follow [MCP setup](/developers/ai/mcp-setup) to pair an app and approve a test record.
 
 The athlete chooses the training record in the [companion](/reference/help/glossary#c), the program on their computer. The app can read only the fields the athlete shares. Each result includes text and a `structuredContent` object for the app.
 
+| What the app needs | Use |
+| --- | --- |
+| The answer in chat | [Read a record](#read-a-record), [read measurements](#read-measurements), or [calculate a result](#calculate-a-result). |
+| A correction the athlete can check | [Propose a workout change](#propose-a-workout-change). |
+| A private task, such as an export | [Open a task](#ask-the-athlete-to-run-a-task). The athlete gets the file. The app gets a status. |
+| The outcome after a review | [Check a request](#check-a-request) with the original request ID. |
+
 ## Read a record
 
-- `list_workout_summaries` lists workouts in creation order. Some apps can also show a chart.
-- `list_records` requires `record_type`, such as `workout_session`. It returns the shared fields for each entry in `records`.
-- `get_record` requires `record_id`, the ID of one entry. It returns the current shared fields for that entry.
+Call `get_access` with `{}` first. Each entry in `permissions` names a [data category](/reference/format/data-categories), its level of detail, allowed actions, and any date limits. An `ends_at` value of `null` means the access has no overall end date.
 
-Both lists take an optional `limit` from 1 to 100. The default is 20. With `{"limit": 1}`, `list_workout_summaries` returns this result for the demo record.
+| Tool | Send | What comes back |
+| --- | --- | --- |
+| `get_record_counts` | `{}` or a `record_type` | `counts` by type and a `total` for visible current entries. |
+| `list_workout_summaries` | `{}` or a page size | `workouts` in creation order. Each has an ID, revision, times, and activity. Some apps show a chart. |
+| `list_records` | A `record_type` such as `workout_session` | A page of `records` with their shared fields. See [record types](/reference/format/record-types). |
+| `get_record` | A `record_id` from a list | The current entry, including `current_revision` and `data`. |
+| `get_record_history` | A `record_id` | The current `record` and the `revisions` the app can read. Each version goes through the access check. |
+| `get_recording` | The `record_id` of a `device_recording` | The recording ID, revision, `start_at`, `offsets_ms`, and `values`. Each offset is the number of milliseconds after the start. |
+
+For example, `get_record_counts` with `{"record_type":"workout_session"}` returns `{"counts":{"workout_session":1},"total":1}` on the demo record. A total of zero means the app can see no matching entries.
+
+The three data lists take an optional `limit` from 1 to 100. The default is 20. With `{"limit": 1}`, `list_workout_summaries` returns this result for the demo record.
 
 ```json
 {
@@ -34,6 +50,45 @@ Both lists take an optional `limit` from 1 to 100. The default is 20. With `{"li
 If `next` has a value, pass it unchanged as `after` to the same tool. Keep the same filters and limit. Stop when `next` is `null`.
 
 The `next` value expires after five minutes. Start on the first page again if access changes or the value expires.
+
+## Read measurements
+
+Use `list_measurements` to read individual values. The app needs access to the quantity and level of detail it asks for. See [how to add test readings](/developers/ai/mcp-setup#try-the-reading-tools).
+
+| Input | What to send |
+| --- | --- |
+| `quantity` | Required. Use the name from the record, such as `heart_rate`. |
+| `record_type` | Use `measurement_sample` for samples over time. This is the default. Use `point_measurement` for a single value at a time. |
+| `source_id` | Optional. Limit the result to one device or app. |
+| `from` and `to` | Optional. Include both endpoints. Use Coordinated Universal Time (UTC) with milliseconds, such as `2026-08-09T00:00:00.000Z`. |
+| `limit` and `after` | Optional. Follow the same [page rules](#read-a-record) as for workouts. |
+
+Try `{"quantity":"hrv_rmssd","record_type":"point_measurement"}` on the demo. The one entry in `measurements` has `data.value.standard_value` of 64 and `standard_unit` of `ms`. Read `input_value` and `input_unit` for the original value, and `data.source_id` for its source.
+
+Use `list_records` with `{"record_type":"device_recording"}` to find a whole recording. On the demo, send `{"record_id":"01890f3e-e7d3-7cc0-88c8-000000000024"}` to `get_recording` for 139 power readings. Match each value to the offset at the same position. A [GPS route](/reference/format/data-categories/location-personal-and-system#location) needs separate location access.
+
+## Calculate a result
+
+Call `calculate` with an `operation` and a `quantity`. It reads shared inputs and saves nothing. The engine leaves out manual sources. A missing reading or a refused calculation gives you no value. Keep that separate from a measured zero.
+
+For example, send `{"operation":"summary","quantity":"hrv_rmssd"}`. This asks for [RMSSD](/reference/help/glossary#r), one way to measure heart rate variability, the changes in time between heartbeats. Keep `hrv_sdnn`, a different measure, separate.
+
+The demo gives `result[0].mean` of 64, `unit` of `ms` and `input.record_count` of 1. Check `sources`, `method`, `exclusions` and `input.record_references` to see how the tool got the answer. At most 1,000 references come back. If `input.references_truncated` is true, narrow the date range for a shorter list.
+
+| Operation | Result and extra inputs |
+| --- | --- |
+| `summary` | Count, minimum, maximum, mean, sum, and standard deviation for each source. |
+| `baseline` | The usual range for each source. Add `time_zone` for a summary of daily means. |
+| `trend` | The change over time. It needs at least two readings. |
+| `coverage` | Days with and without readings. Supply `time_zone`. |
+| `compare-sources` | Compare one quantity from two sources. Supply `source_id` and `compare_source_id`. |
+| `correlation` | Compare paired days. Supply `other_quantity` and `time_zone`. Use `compare_source_id` for a second source. The result says when there are too few pairs. |
+| `workout-drift` | Compare the two halves of a workout. Supply `workout_session_id`. The app needs both the workout and the readings. |
+| `provider-period-summary` | Group by the provider’s own periods. Supply `period_type`, such as `whoop_physiological_cycle`. |
+
+For a date range, add `from`, `to`, and `time_zone`, such as `UTC` or `America/Chicago`. Exact UTC times also work. For `summary` and `baseline`, use `group` of `day`, `week`, `month` or `none`. The default is `none`. Supply a time zone for calendar dates and groups. The tool cannot use a hidden profile setting.
+
+Use `source_id` to choose one source. The default `record_kind` is `measurement`. For a provider’s own value, use `provider-score` or `provider-summary`. Use `session-summary` only with `provider-period-summary`. See [ath calculate](/cli/calculate) for worked examples.
 
 ## Propose a workout change
 
@@ -79,8 +134,8 @@ An app with separate access to [personal notes](/reference/format/data-categorie
 
 ## Ask the athlete to run a task
 
-- `list_workflows` takes `{}` and lists the available commands by group.
-- `describe_workflow` takes a command such as `{"command": "ath stats"}`. It returns the inputs, defaults, and review steps.
+- `list_workflows` takes `{}`. It lists 52 actions and five command groups. Use entries with `action: true` to run a task. The groups `ath connect`, `ath sync`, `ath records`, `ath conflicts`, and `ath host` open help.
+- `describe_workflow` takes a command such as `{"command":"ath stats"}`. It returns the arguments, options, defaults, and the `fields` the athlete fills in. If there is a related tool for shared data, `shared_tool` names it.
 - `start_workflow` takes only `command` and a new `request_id`. The athlete enters any other details in the companion.
 
 For example, send this request to `start_workflow` to let the athlete check their record totals.
@@ -93,6 +148,87 @@ For example, send this request to `start_workflow` to let the athlete check thei
 ```
 
 The app receives a review link and a status. The command output and any files stay with the athlete. Some tasks [send data to other services](/guides/privacy/what-leaves-your-computer).
+
+## Find a task
+
+Send the exact command name to `start_workflow`. Open a command below for its options. The companion supplies the record path and asks the athlete to confirm. The app cannot supply file paths, service addresses, keys, or approval flags.
+
+<AccordionGroup>
+  <Accordion title="Setup and maintenance">
+    | Command | What the athlete can do |
+    | --- | --- |
+    | [`ath`](/cli) | Show the version or [review a global update](/developers/ai/mcp-setup#check-for-updates). |
+    | [`ath init`](/cli/init) | Choose a new file. Use an empty record to restore a backup. |
+    | [`ath skill`](/cli/skill) | Check which skills are installed in this folder. |
+    | [`ath skill install`](/cli/skill#ath-skill-install) | Install one or more skills. Enter one name per line. |
+    | [`ath key`](/cli/key) | Check which keys are available. The values stay hidden. |
+    | [`ath key set`](/cli/key#ath-key-set) | Choose a provider or gateway and enter the key on the device. |
+    | [`ath key clear`](/cli/key#ath-key-clear) | Remove the saved key for the named gateway. |
+    | [`ath models`](/cli/models) | List available models or save a default model. |
+    | [`ath check`](/cli/check) | Check the database and see which entries need attention. |
+    | [`ath migrate`](/cli/migrate) | Preview an older database, enter its ID, and confirm. Check the backup path and approve the record again. |
+    | [`ath repair`](/cli/repair) | Preview repairs. Rebuilding from a saved revision needs the database ID. Check the backup before continuing. |
+  </Accordion>
+  <Accordion title="Records and calculations">
+    | Command | What the athlete can do |
+    | --- | --- |
+    | [`ath records list`](/cli/records#ath-records-list) | Filter entries by type or include deleted entries. |
+    | [`ath records show`](/cli/records#ath-records-show) | Read one entry, an earlier revision, its history, or linked records. |
+    | [`ath lookup`](/cli/lookup) | Find an entry by its reference. |
+    | [`ath stats`](/cli/stats) | Check private totals and source IDs. |
+    | [`ath series`](/cli/series) | Read one quantity over a time range. |
+    | [`ath recordings`](/cli/recordings) | Inspect a recording and its readings. |
+    | [`ath calculate`](/cli/calculate) | Run a calculation with the owner’s inputs and inspect the result. |
+    | [`ath apply`](/cli/apply) | Run a calculation skill. Choose whether to save the result. |
+  </Accordion>
+  <Accordion title="Predictions and grades">
+    | Command | What the athlete can do |
+    | --- | --- |
+    | [`ath predict`](/cli/predict) | Choose a benchmark workout and review the evidence. Use the JSON option for evidence alone. |
+    | [`ath grade`](/cli/grade) | Match a prediction to the actual result and save the error. |
+    | [`ath backtest`](/cli/backtest) | Review which past results go to the chosen models. Run the comparison and save a report. |
+    | [`ath share`](/cli/share) | Find the summary in the latest report. The athlete decides whether to send it. |
+  </Accordion>
+  <Accordion title="Changes and backups">
+    | Command | What the athlete can do |
+    | --- | --- |
+    | [`ath log`](/cli/log) | Enter a workout result or a report. Add a photo on the device. |
+    | [`ath link`](/cli/link) | Link a benchmark result to a workout using both IDs. |
+    | [`ath correct`](/cli/correct) | Review a corrected entry against its current revision. |
+    | [`ath delete`](/cli/delete) | Hide an entry and keep its history. |
+    | [`ath erase`](/cli/erase) | Remove a deleted entry’s data. Type the ID again to confirm. |
+    | [`ath import`](/cli/import) | Choose a file or folder. Add a mapping by name or path if needed. Review the changes before saving. |
+    | [`ath conflicts show`](/cli/conflicts#ath-conflicts-show) | Compare the local and incoming versions of an entry. |
+    | [`ath conflicts resolve`](/cli/conflicts#ath-conflicts-resolve) | Pick a version for each conflict, then repeat the import. |
+    | [`ath export`](/cli/export) | Choose a new folder. Leave the sharing file blank for a complete backup. Supply one for a filtered copy. |
+  </Accordion>
+  <Accordion title="Connections and sharing">
+    | Command | What the athlete can do |
+    | --- | --- |
+    | [`ath connect list`](/cli/connect#ath-connect-list) | Check which providers can send data and what each one supplies. |
+    | [`ath connect garmin`](/cli/connect#ath-connect-garmin) | Enter the personal key on the device. |
+    | [`ath connect polar`](/cli/connect#ath-connect-polar) | Sign in with the Polar app’s client ID and secret. |
+    | [`ath connect whoop`](/cli/connect#ath-connect-whoop) | Open the WHOOP sign-in page and approve the requested access. |
+    | [`ath connect withings`](/cli/connect#ath-connect-withings) | Enter the registered return address. Paste the final browser address in the companion. |
+    | [`ath connect ultrahuman`](/cli/connect#ath-connect-ultrahuman) | Sign in to Ultrahuman in the browser. |
+    | [`ath connect google`](/cli/connect#ath-connect-google) | Sign in to the Google Account that holds the data. |
+    | [`ath connect status`](/cli/connect#ath-connect-status) | Check the logins linked to this record. |
+    | [`ath pull`](/cli/pull) | Preview one provider or all linked providers. A single day from Garmin also needs confirmation. |
+    | [`ath sync on`](/cli/sync#ath-sync-on) | Choose the provider and end date for this record’s schedule. |
+    | [`ath sync status`](/cli/sync#ath-sync-status) | Check the schedule and end date for this record. |
+    | [`ath sync off`](/cli/sync#ath-sync-off) | Stop this record’s schedule. Stopping every schedule needs a separate review. |
+    | [`ath disconnect`](/cli/disconnect) | Unlink this record. Review all affected records before revoking a shared login. |
+    | [`ath host connect`](/cli/host#ath-host-connect) | Sign in and choose a new file for a working copy. |
+    | [`ath host sign-in`](/cli/host#ath-host-sign-in) | Sign in again for an existing working copy. |
+    | [`ath host status`](/cli/host#ath-host-status) | Check the working copy and any changes waiting for a decision. |
+    | [`ath host sync`](/cli/host#ath-host-sync) | Send and receive changes. Check for conflicts. |
+    | [`ath host resolve`](/cli/host#ath-host-resolve) | Choose the host’s version or keep the local change. |
+    | [`ath host disconnect`](/cli/host#ath-host-disconnect) | Forget the host login and keep the file on the computer. |
+    | [`ath host test-kit`](/cli/host#ath-host-test-kit) | Check whether the host can export and restore the record. Writing test data is optional. |
+  </Accordion>
+</AccordionGroup>
+
+For example, ask for `ath export`. The athlete enters a folder on the paired computer and confirms. A complete export contains `athlete.ath.json` and any attachments. A filtered export contains `shared-copy.json`. Only a complete export can restore the whole record.
 
 ## Check a request
 
@@ -112,6 +248,13 @@ Call `request_status` with the original `request_id` after review or if you lose
 - For `failed`, ask the athlete to check the error in the companion.
 - For `cancelled` or `expired`, start a new request if the athlete still wants the change.
 - For `unknown`, check the original request and the destination before trying again. The companion loses pending requests and status history when it restarts.
+
+## Handle missing results
+
+- If a page is empty, check `get_access`, the dates, the record type, and the source. The tool cannot tell you whether an unshared entry exists.
+- If a calculation fails, check the required inputs and the time zone. Try a shorter date range for large records.
+- If a change fails after review, read the current revision again. Give the next request a new ID.
+- If the companion or host is offline, reconnect to the same record. The connector does not try another record.
 
 ## Related pages
 
