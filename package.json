@@ -1,0 +1,46 @@
+{
+  "name": "athletic-standard-connector-installer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Install the local Athletic Standard connector from GitHub",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "bin": {
+    "install-ath-connector": "mcp/install.mjs"
+  },
+  "files": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "build.rs",
+    "src",
+    "core/Cargo.toml",
+    "core/build.rs",
+    "core/src",
+    "connect/Cargo.toml",
+    "connect/src",
+    "host/Cargo.toml",
+    "host/src",
+    "mobile/Cargo.toml",
+    "mobile/src",
+    "mobile/bindgen/Cargo.toml",
+    "mobile/bindgen/src",
+    "wasm/Cargo.toml",
+    "wasm/src",
+    "spec/sql",
+    "skills",
+    "mappings",
+    "tests/replica.rs",
+    "mobile/tests/fixtures.rs",
+    "mobile/tests/store.rs",
+    "mcp/*.mjs",
+    "mcp/owner.*",
+    "mcp/view.html",
+    "mcp/native",
+    "mcp/package*.json",
+    "examples/demo-athlete/athlete.ath.sqlite",
+    "examples/demo-athlete/attachments/*.png"
+  ]
+}

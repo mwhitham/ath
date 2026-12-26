@@ -4,6 +4,43 @@ The connector lets an AI app read the workouts an athlete shares and ask
 the athlete to review a change. Follow [MCP setup](../docs/developers/ai/mcp-setup.mdx)
 to try it with the demo record. You can still run `ath` offline.
 
+## Install for a local agent
+
+From this checkout, run one command for the agent you use.
+
+```sh
+node mcp/install.mjs codex
+```
+
+For Claude Code, replace `codex` with `claude`. The installer also recognizes
+the agent when it runs the command itself. Use a Mac or Linux desktop with
+Node.js 22.15 or newer, npm, the agent's command line program and a C
+compiler. If Cargo is missing, the installer uses curl to download a
+verified copy of rustup. It keeps that copy in the private connector folder.
+
+The installer builds `ath-bridge`, installs the locked Node dependencies,
+copies the demo once and checks all 15 tool names over standard input
+and output. It registers `athletic-standard` with the agent for your user
+account. The program and demo stay under `~/.athleticstandard/mcp/`.
+Run the command again to update. Older programs stay available to active
+sessions and scheduled jobs.
+
+Start a new chat and ask “What workouts can you see?” In the browser,
+choose **Demo record** or use **My training record** to pick an existing
+`.ath.sqlite` file. Check the boxes and select **Approve this record**.
+Ask again. The demo has one 23-minute CrossFit workout.
+
+The approval page listens only on this computer. The agent receives no
+login key. Call `get_access` with `{"open":true}` to reopen it. An edit
+or task opens its own review. Only the person in the browser can confirm
+it. Select **Disconnect** to end access. A new connector process needs a
+new approval. Separate permission to run shell commands can also give
+the agent access to files outside the connector.
+
+To remove the registration, use `codex mcp remove athletic-standard`
+or `claude mcp remove athletic-standard --scope user`. This leaves the
+files and approved schedules in place.
+
 ## Run the tests
 
 Use the Rust toolchain pinned by the repository and Node.js 24. From the
@@ -30,18 +67,19 @@ Run `cargo test --test cli_connect` for the separate provider checks.
 
 | Process | Information it needs |
 | --- | --- |
+| `stdio.mjs` | The local agent name. The browser supplies the record and permissions after startup. |
 | `relay.mjs` | The public connector address, issuer and signing key addresses, the subject and client for each pairing, and its random pairing secret |
 | `companion.mjs` | One pairing, a separate local owner key, local access rules, the records to offer, and any host token file locations |
 | `ath-bridge` | One local request through standard input, or the fixed arguments installed by an approved schedule |
 | `ath-host` | A host token for the limited app, or a separate authorized session for the owner |
 
-The companion makes an outbound request and waits for a tool call. The
+For HTTP connections the companion makes an outbound request and waits for a tool call. The
 relay has no queue for an offline device. It sees permitted results on
 their way to the AI client. Keep request bodies and authorization headers
 out of proxy logs. Do not expose the companion, its approval page, or
 the native program to the network.
 
-## Connect an app on your computer
+## Connect an app over HTTP
 
 Store both settings files outside the repository. Give only the account
 running each process permission to read its file. On macOS and Linux,

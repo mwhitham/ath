@@ -56,7 +56,7 @@ export class Source {
   async permissions(index) {
     const src = this.settings.sources[index];
     check(src);
-    if (src.path) {
+    if (src.path || src.personal) {
       const grant = src.accessFile ? JSON.parse(await readFile(src.accessFile, "utf8")) : src.access;
       return {
         local: true,

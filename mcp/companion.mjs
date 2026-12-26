@@ -51,55 +51,8 @@ export function pair(settings) {
       }
     }
   }
-  const ui = createServer(async (req, res) => {
-    try {
-      const expected = "127.0.0.1:" + ui.address().port;
-      check(
-        req.headers.host === expected && (!req.headers.origin || req.headers.origin === "http://" + expected),
-      );
-      res.setHeader("Cache-Control", "no-store");
-      res.setHeader(
-        "Content-Security-Policy",
-        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-      );
-      if (req.method === "GET" && ["/", "/owner.js", "/owner.css"].includes(req.url)) {
-        const file = req.url === "/" ? "owner.html" : req.url.slice(1);
-        res.setHeader(
-          "Content-Type",
-          file.endsWith(".js")
-            ? "text/javascript"
-            : file.endsWith(".css")
-              ? "text/css"
-              : "text/html; charset=utf-8",
-        );
-        return res.end(await readFile(new URL(file, import.meta.url)));
-      }
-      check(
-        req.method === "POST" &&
-          req.url === "/owner" &&
-          equal(settings.ownerKey, /^Bearer ([^ ]+)$/.exec(req.headers.authorization || "")?.[1]),
-      );
-      const action = await body(req);
-      if (action.op === "permissions") return send(res, 200, await source.permissions(action.index));
-      if (action.op === "select") {
-        check(Number.isInteger(action.index));
-        await source.select(action.index, action.allowed);
-      } else if (action.op === "revoke") source.revoke();
-      else if (action.op !== "settings") return send(res, 200, await source.owner(action));
-      return send(res, 200, {
-        client: settings.client,
-        sources: settings.sources.map((src) => src.label),
-        selected: source.selected?.label,
-        hosted: !!source.selected?.host,
-      });
-    } catch (err) {
-      send(res, 403, { error: err instanceof Refusal ? err.message : "The operation was refused." });
-    }
-  });
-  ui.once("listening", () => {
-    source.ownerUrl = "http://127.0.0.1:" + ui.address().port + "/";
-    void poll();
-  });
+  const ui = ownerPage(settings, source);
+  ui.once("listening", poll);
   ui.once("close", () => controller.abort());
   return {
     ui,
@@ -112,6 +65,67 @@ export function pair(settings) {
     },
   };
 }
+
+export function ownerPage(settings, source, local) {
+  const ui = createServer(async (req, res) => {
+    try {
+      const expected = "127.0.0.1:" + ui.address().port;
+      check(
+        req.headers.host === expected && (!req.headers.origin || req.headers.origin === "http://" + expected),
+      );
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      );
+      const home = local ? "/local" : "/";
+      if (req.method === "GET" && [home, "/owner.js", "/owner.css"].includes(req.url)) {
+        const file = req.url === home ? "owner.html" : req.url.slice(1);
+        res.setHeader(
+          "Content-Type",
+          file.endsWith(".js")
+            ? "text/javascript"
+            : file.endsWith(".css")
+              ? "text/css"
+              : "text/html; charset=utf-8",
+        );
+        return res.end(await readFile(new URL(file, import.meta.url)));
+      }
+      if (local && req.method === "POST" && req.url === "/unlock") {
+        local.redeem((await body(req, 256)).ticket);
+        return send(res, 200, { key: settings.ownerKey });
+      }
+      check(
+        req.method === "POST" &&
+          req.url === "/owner" &&
+          equal(settings.ownerKey, /^Bearer ([^ ]+)$/.exec(req.headers.authorization || "")?.[1]),
+      );
+      const action = await body(req);
+      if (local && action.op === "browse") return send(res, 200, { path: await local.browse() });
+      if (action.op === "permissions") return send(res, 200, await source.permissions(action.index));
+      if (action.op === "select") {
+        check(Number.isInteger(action.index));
+        if (local) local.configure(action);
+        await source.select(action.index, action.allowed);
+      } else if (action.op === "revoke") source.revoke();
+      else if (action.op !== "settings") return send(res, 200, await source.owner(action));
+      return send(res, 200, {
+        client: settings.client,
+        ...(local && { desktop: true, path: source.selected?.personal ? source.selected.path : undefined }),
+        sources: settings.sources.map((src) => src.label),
+        selected: source.selected?.label,
+        hosted: !!source.selected?.host,
+      });
+    } catch (err) {
+      send(res, 403, { error: err instanceof Refusal ? err.message : "The operation was refused." });
+    }
+  });
+  ui.once("listening", () => {
+    source.ownerUrl = "http://127.0.0.1:" + ui.address().port + (local ? "/local" : "/");
+  });
+  return ui;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const settings = config();
   const { ui } = pair(settings);

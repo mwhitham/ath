@@ -93,3 +93,22 @@ the JavaScript client skipped two. Formatting, Clippy, type checking,
 generated files, the public data check and the docs checks passed. The
 browser checks covered workout and measurement charts, a calculation, a
 private rename and cancelling an import with invented records.
+
+## Install from a local agent
+
+The installer registers Athletic Standard with Codex or Claude Code for
+the current computer account. It prepares a separate demo copy for each
+agent. The first tool call opens a browser page where the person chooses
+a file and grants access. Only workout summaries start checked. Selecting
+a different file, disconnecting or closing the connector ends that grant.
+
+On macOS the packed installer registered both agents in temporary settings.
+Claude Code reported a connected server. A second Codex install started
+with no Rust tools on the search path and built the connector with a
+private copy of Rust. The 70 connector tests passed. They cover repeated
+installation, refusing an unrelated registration, private file selection,
+one-use browser links, a confirmed edit and withdrawal of access. Chrome
+checked both a new tab and a reused tab with invented records.
+
+These checks used a local MCP client for tool calls. They did not send
+a chat to either agent, change a real user profile or test a live account.

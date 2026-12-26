@@ -4,7 +4,7 @@
   <title>Athletic Standard · Approvals</title
   ><link rel="stylesheet" href="/owner.css" />
   <main>
-    <header><b>Athletic Standard</b><span>Local companion</span></header>
+    <header><b>Athletic Standard</b><span>On this computer</span></header>
     <h1>Record access</h1>
     <p id="message" role="status">Sign in on this computer to manage your connection.</p>
     <form id="unlock">
@@ -14,11 +14,18 @@
     <section id="picker" hidden>
       <h2 id="client"></h2>
       <p>
-        Shared results pass through the connector to your AI client. Your database stays in place. Changing
-        records cancels pending approvals.
+        Your AI app can send shared answers to its AI provider. Changing records cancels pending requests.
       </p>
       <label>Choose a record<select id="sources"></select></label>
+      <div id="personal" hidden>
+        <button id="browse" class="quiet">Choose file</button>
+        <label>Path to your .ath.sqlite file<input id="path" autocomplete="off" /></label>
+      </div>
       <div id="permissions"></div>
+      <label id="corrections" hidden
+        ><input id="changes" type="checkbox" />Let the app suggest workout corrections
+        <small>You review each correction before you save it.</small>
+      </label>
       <button id="select">Approve this record</button> <button class="quiet" id="revoke">Disconnect</button>
       <button class="quiet" id="sharing" hidden>Manage sharing</button>
     </section>

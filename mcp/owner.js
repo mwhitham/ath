@@ -1,5 +1,6 @@
 const el = (id) => document.getElementById(id);
 let key;
+let desktop = false;
 async function owner(op, values = {}) {
   const response = await fetch("/owner", {
     method: "POST",
@@ -26,7 +27,10 @@ function on(node, action) {
 async function show(data) {
   el("unlock").hidden = true;
   el("picker").hidden = false;
+  desktop = data.desktop === true;
   el("client").textContent = data.client;
+  el("path").value = data.path ?? "";
+  el("revoke").hidden = !data.selected;
   el("message").textContent = data.selected ? "Connected to " + data.selected : "No record is shared.";
   el("sources").replaceChildren(...data.sources.map((s, i) => new Option(s, i, false, s === data.selected)));
   el("review").hidden = true;
@@ -43,11 +47,19 @@ on(el("select"), async () =>
   show(
     await owner("select", {
       index: Number(el("sources").value),
+      ...(desktop && { path: el("path").value, changes: el("changes").checked }),
       allowed: [...el("permissions").querySelectorAll("input:checked")].map((node) => node.value),
     }),
   ),
 );
-on(el("revoke"), async () => show(await owner("revoke")));
+on(el("revoke"), async () => {
+  history.replaceState(null, "", location.pathname);
+  await show(await owner("revoke"));
+});
+on(el("browse"), async () => {
+  const { path } = await owner("browse");
+  el("path").value = path;
+});
 
 function button(label, action) {
   const node = document.createElement("button");
@@ -95,9 +107,10 @@ async function review(name) {
   }
   section.append(cancel(section, request_id));
 }
-window.addEventListener("hashchange", () =>
-  review().catch((error) => (el("message").textContent = error.message)),
-);
+window.addEventListener("hashchange", () => {
+  if (location.hash.startsWith("#unlock=")) return unlockDesktop();
+  if (key) review().catch((error) => (el("message").textContent = error.message));
+});
 
 function text(tag, content) {
   const node = document.createElement(tag);
@@ -214,6 +227,9 @@ async function permissions() {
   el("select").disabled = true;
   container.replaceChildren();
   const index = Number(el("sources").value);
+  el("personal").hidden = !desktop || index !== 1;
+  el("corrections").hidden = !desktop;
+  el("changes").checked = false;
   const data = await owner("permissions", { index });
   if (index !== Number(el("sources").value)) return;
   el("select").disabled = false;
@@ -223,13 +239,34 @@ async function permissions() {
       data.local ? "Choose which categories to share." : "The host controls this app’s permissions.",
     ),
   );
+  const labels = {
+    completed_workouts: "Workout summaries",
+    daily_heart: "Daily heart readings",
+    workout_streams: "Workout recordings",
+  };
   for (const permission of data.permissions) {
     const label = text("label", permission.category.replaceAll("_", " ") + " · " + permission.detail);
     const allowed = document.createElement("input");
     allowed.type = "checkbox";
-    allowed.checked = !data.allowed || data.allowed.includes(permission.category);
+    allowed.checked = data.allowed
+      ? data.allowed.includes(permission.category)
+      : !desktop || permission.category === "completed_workouts";
     allowed.disabled = !data.local;
     allowed.value = permission.category;
+    if (desktop) {
+      label.textContent = labels[permission.category];
+      label.prepend(allowed);
+      if (permission.category === "completed_workouts") {
+        el("changes").checked = !!data.allowed && permission.operations.includes("change");
+        allowed.onchange = () => {
+          el("changes").disabled = !allowed.checked;
+          if (!allowed.checked) el("changes").checked = false;
+        };
+        allowed.onchange();
+      }
+      container.append(label);
+      continue;
+    }
     label.prepend(allowed);
     label.append(
       text(
@@ -319,3 +356,31 @@ on(el("sharing"), async () => {
     }),
   );
 });
+
+// Never put the owner key in a link, browser storage or the agent's reply.
+if (location.hash.startsWith("#unlock=")) await unlockDesktop();
+else if (location.pathname === "/local") {
+  el("unlock").hidden = true;
+  el("message").textContent = "Ask your agent to reopen record access in your browser.";
+}
+
+async function unlockDesktop() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const request = params.get("request");
+  history.replaceState(null, "", location.pathname + (request ? "#" + encodeURIComponent(request) : ""));
+  el("unlock").hidden = true;
+  try {
+    const response = await fetch("/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket: params.get("unlock") }),
+    });
+    if (!response.ok) throw new Error("This link expired. Ask your agent to reopen record access.");
+    key = (await response.json()).key;
+    await show(await owner("settings"));
+    await review();
+    if (request) el("review").scrollIntoView();
+  } catch (error) {
+    el("message").textContent = error.message;
+  }
+}

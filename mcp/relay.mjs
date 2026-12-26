@@ -1,19 +1,12 @@
 // Streaming HTTP server. A pairing can receive a call only while actively polling.
 // There is no durable request queue, file access or owner session here.
-import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import {
-  ListToolsRequestSchema,
-  CallToolRequestSchema,
-  ListResourcesRequestSchema,
-  ReadResourceRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { body, check, config, endpoint, equal, id, send } from "./common.mjs";
-import { tools, validate, result, views } from "./tools.mjs";
+import { validate } from "./tools.mjs";
+import { createMcpServer } from "./server.mjs";
 
 class Channel {
   replies = new Map();
@@ -63,40 +56,7 @@ class Channel {
 }
 
 async function handle(req, res, channel) {
-  const server = new Server(
-    { name: "athletic-standard", version: "0.1.0" },
-    { capabilities: { tools: {}, resources: {} } },
-  );
-  server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: views }));
-  server.setRequestHandler(ReadResourceRequestSchema, async ({ params }) => {
-    const view = views.find((entry) => params.uri === entry.uri);
-    check(view);
-    return {
-      contents: [
-        {
-          ...view,
-          text: await readFile(new URL("view.html", import.meta.url), "utf8"),
-          _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] } } },
-        },
-      ],
-    };
-  });
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-    try {
-      const response = await channel.call(params.name, params.arguments ?? {});
-      if (response?.ok) return result(response.data);
-      return {
-        isError: true,
-        content: [{ type: "text", text: response?.error || "The operation is unavailable." }],
-      };
-    } catch {
-      return {
-        isError: true,
-        content: [{ type: "text", text: "The source is unavailable or the request was refused." }],
-      };
-    }
-  });
+  const server = createMcpServer(channel);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

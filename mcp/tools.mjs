@@ -182,6 +182,7 @@ export function result(data) {
           ({ field, from, to }) => field + " · " + (from ?? "Not set") + " → " + to,
         ),
         data.review_url && "Review on the paired computer at " + data.review_url,
+        data.review_in_browser && "Review this request in your browser on this computer.",
         data.revision && "Saved revision " + data.revision,
       ]
         .filter(Boolean)

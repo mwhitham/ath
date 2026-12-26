@@ -76,3 +76,26 @@ Build the provider test program separately. It uses the same command
 handlers with invented accounts, local test servers and a temporary
 schedule folder. A test setting in the production program could redirect
 a real key or a provider request.
+
+## D376. Let a local agent start the connector
+
+A local agent can start its own connector and send requests through the
+program's standard input. Return replies on standard output. This removes
+the need to run two servers or register an OAuth client on the same
+computer. Keep D370 for HTTP connections. They still need a verified
+identity and a separate pairing for each client.
+
+Install the connector for the chosen agent only. Check the native command
+inventory and the tool list before changing the agent's settings. Use the
+repository's locked dependencies. When the computer has no Rust compiler,
+check the Rust installer against a pinned digest and keep the tools in the
+connector folder. An install must leave other connections and records alone.
+
+Installing gives the agent no record access. A new process starts with no
+record selected. The first request opens the approval page in the system
+browser using a single-use ticket. Only the person at that page can pick
+a file and approve access. Reuse the same access filter and review checks
+as the paired companion. A tool reply must never include the ticket, owner
+key or file path. These rules govern connector calls. A person who gives
+an agent separate shell access also needs to consider what files it can
+read through that shell.
