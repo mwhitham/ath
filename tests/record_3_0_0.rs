@@ -57,7 +57,7 @@ const STEP_8_TABLES: [&str; 9] = [
     "record_links",
 ];
 
-/// The table step 11 adds (D369). It starts empty, like the step 8 tables.
+/// The table step 11 adds (D370). It starts empty, like the step 8 tables.
 const STEP_11_TABLES: [&str; 1] = ["nutrition_targets"];
 
 /// Every row of every table, except the new lookup table and the version row,
@@ -225,7 +225,7 @@ fn step_8_runs_from_the_published_file_with_foreign_keys_off() {
     // Step 10 records the version (D337).
     let step_10 = fs::read_to_string(repository().join("spec/sql/migrations/010-version-3-2-0.sql")).unwrap();
     connection.execute_batch(&format!("BEGIN IMMEDIATE; {step_10} PRAGMA user_version = 10; COMMIT;")).unwrap();
-    // Step 11 records the version (D369).
+    // Step 11 records the version (D370).
     let step_11 = fs::read_to_string(repository().join("spec/sql/migrations/011-version-3-3-0.sql")).unwrap();
     connection.execute_batch(&format!("BEGIN IMMEDIATE; {step_11} PRAGMA user_version = 11; COMMIT;")).unwrap();
     drop(connection);

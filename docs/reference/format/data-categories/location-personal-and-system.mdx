@@ -13,7 +13,7 @@ Each section also gives the category's default for a coach at the summary and de
 
 - [`location`](#location): Routes, position recordings, and time zone names.
 - [`environment_exposure`](#environment_exposure): Altitude and temperature readings that belong to no workout.
-- [`profile_basics`](#profile_basics): Name, birth year, sex, units, and sport preferences.
+- [`profile_basics`](#profile_basics): Name, birth year, sex, units, sport preferences, equipment, and training schedule.
 - [`personal_notes`](#personal_notes): All free text: workout names and descriptions, notes, tags, comments, and journal answers.
 - [`attachments_and_files`](#attachments_and_files): Attachments and original file fingerprints.
 - [`devices_and_connections`](#devices_and_connections): Sources and devices.
@@ -49,7 +49,7 @@ What it reveals: Readings through a session can hint at where it took place.
 
 ## `profile_basics`
 
-Name, birth year, sex, units, and sport preferences. For a coach: summary is Optional. It has no detail level.
+Name, birth year, sex, units, sport preferences, equipment, and training schedule. For a coach: summary is Optional. It has no detail level.
 
 | Level | Part of a record |
 | --- | --- |
@@ -67,6 +67,7 @@ What it reveals: Anything the athlete wrote, which can be about anything.
 | `summary` | An [`athlete_report`](/reference/format/data-categories/record-fields#athlete_report) record with nothing but a note, unless it is an injury or illness report |
 | `summary` | A [`nutrition_entry`](/reference/format/data-categories/record-fields#nutrition_entry) record with no reported items |
 | `summary` | The `preferences.communication` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
+| `summary` | The `training_schedule.note` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
 | `summary` | The `name` field of a [`source_device`](/reference/format/data-categories/record-fields#source_device) record |
 | `summary` | The `name` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record |
 | `summary` | The `description` field of a [`workout_session`](/reference/format/data-categories/record-fields#workout_session) record |
@@ -123,6 +124,7 @@ Emails, provider account IDs, serial numbers, and other people's names. For a co
 | never shared | Another person's name in the `authorship` field of an [`event`](/reference/format/data-categories/record-fields#event) record |
 | never shared | Another person's name in the `authorship` field of an [`approval`](/reference/format/data-categories/record-fields#approval) record |
 | never shared | Another person's name in the `authorship` field of a [`calculation_result`](/reference/format/data-categories/record-fields#calculation_result) record |
+| never shared | Another person's name in the `authorship` field of a [`nutrition_target`](/reference/format/data-categories/record-fields#nutrition_target) record |
 
 ## `raw_sensor_data`
 

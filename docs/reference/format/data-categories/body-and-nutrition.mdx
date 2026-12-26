@@ -13,7 +13,7 @@ Each section also gives the category's default for a coach at the summary and de
 
 - [`body_size`](#body_size): Height and body weight.
 - [`body_composition`](#body_composition): Body fat, lean mass, and similar.
-- [`nutrition`](#nutrition): What the athlete ate or drank, and readings of it.
+- [`nutrition`](#nutrition): What the athlete ate or drank, and readings of it; the athlete's diets and foods avoided; and daily nutrition targets.
 
 ## `body_size`
 
@@ -35,9 +35,12 @@ Body fat, lean mass, and similar. For a coach: summary is Optional. It has no de
 
 ## `nutrition`
 
-What the athlete ate or drank, and readings of it. For a coach: summary is Optional, detail is Optional.
+What the athlete ate or drank, and readings of it; the athlete's diets and foods avoided; and daily nutrition targets. For a coach: summary is Optional, detail is Optional.
 
 | Level | Part of a record |
 | --- | --- |
 | `summary` | A [`nutrition_entry`](/reference/format/data-categories/record-fields#nutrition_entry) record with reported items |
 | `summary` | A [`nutrition_model_interpretation`](/reference/format/data-categories/record-fields#nutrition_model_interpretation) record, which also needs every input's category |
+| `summary` | A [`nutrition_target`](/reference/format/data-categories/record-fields#nutrition_target) record, which also needs every input's category |
+| `summary` | The `nutrition.diets` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
+| `summary` | The `nutrition.foods_avoided` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |

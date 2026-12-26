@@ -38,7 +38,7 @@ pub const ACCEPTED_RECORD_VERSIONS: &[&str] =
 /// stays valid (D290). 3.1.0 packages have the 3.0.0 fields (D334). 3.2.0
 /// packages have them too; an older package's routes move into recordings
 /// after the import (D337, D350). 3.3.0 adds a record type and profile
-/// fields, and every earlier package stays valid (D369).
+/// fields, and every earlier package stays valid (D370).
 pub const IMPORTABLE_PACKAGE_VERSIONS: &[&str] =
     &["2.0.0", "2.1.0", "2.1.1", "2.1.2", "2.1.3", "3.0.0", "3.1.0", "3.2.0", "3.3.0"];
 
@@ -699,11 +699,11 @@ fn version_3_issues(value: &Value, issues: &mut Vec<Issue>) {
     }
 }
 
-/// The record types that first appear in 3.3.0 (D369, D371). A package that
+/// The record types that first appear in 3.3.0 (D370, D372). A package that
 /// declares an earlier version cannot contain one.
 pub const RECORD_TYPES_FROM_3_3_0: &[RecordType] = &[RecordType::NutritionTarget];
 
-/// The athlete profile fields that first appear in 3.3.0 (D370).
+/// The athlete profile fields that first appear in 3.3.0 (D371).
 pub const PROFILE_FIELDS_FROM_3_3_0: &[&str] = &["equipment", "training_schedule", "nutrition"];
 
 /// A package that declares a version before 3.3.0 cannot hold a 3.3.0 record

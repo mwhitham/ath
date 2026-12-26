@@ -1125,11 +1125,11 @@ fn refine_preferences(value: &Value, issues: &mut Vec<Issue>) {
     }
 }
 
-// ---- Equipment, training schedule, and nutrition needs (3.3.0, D370) ------
+// ---- Equipment, training schedule, and nutrition needs (3.3.0, D371) ------
 
 model_enum! {
     /// Where the athlete can use a piece of equipment. A closed list, so no
-    /// address or gym name is stored (D370).
+    /// address or gym name is stored (D371).
     pub enum EquipmentPlace {
         /// At home.
         /// Stored as `home`.
@@ -1147,7 +1147,7 @@ model_enum! {
 }
 
 model_object! {
-    /// One piece of equipment the athlete has or can use (D370).
+    /// One piece of equipment the athlete has or can use (D371).
     pub struct EquipmentItem {
         /// What it is, in the athlete's words, such as `dumbbells`.
         name: String,
@@ -1184,7 +1184,7 @@ fn days_per_week() -> SchemaRef {
 }
 
 model_object! {
-    /// When the athlete can train, in their own words (D370).
+    /// When the athlete can train, in their own words (D371).
     pub struct TrainingSchedule {
         /// How many days a week the athlete can train, from 1 to 7.
         days_per_week?: u32 = days_per_week(),
@@ -1212,8 +1212,8 @@ fn refine_training_schedule(value: &Value, issues: &mut Vec<Issue>) {
 
 model_object! {
     /// What the athlete eats, and the foods they must or want to avoid, in
-    /// their own words (D370). A food allergy or intolerance is health
-    /// information and is shared only as `clinical_records` (D372).
+    /// their own words (D371). A food allergy or intolerance is health
+    /// information and is shared only as `clinical_records` (D373).
     pub struct NutritionNeeds {
         /// The diets the athlete follows, from an open list, such as
         /// `vegetarian`, `vegan`, or `pescatarian`. Each listed once.
@@ -1277,11 +1277,11 @@ pub fn refine_equipment(value: &Value, issues: &mut Vec<Issue>) {
     }
 }
 
-// ---- nutrition_target (3.3.0, D371) ----------------------------------------
+// ---- nutrition_target (3.3.0, D372) ----------------------------------------
 
 model_object! {
     /// One amount of a nutrient the athlete aims to eat or drink each day,
-    /// from a date (D371). The athlete or a coach sets it.
+    /// from a date (D372). The athlete or a coach sets it.
     pub struct NutritionTargetData {
         /// Who set the target, when, and whether it is in effect. The author is
         /// the athlete or a coach. Its evidence lists any records the target

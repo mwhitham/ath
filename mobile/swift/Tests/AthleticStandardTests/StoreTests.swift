@@ -234,7 +234,7 @@ struct StoreTests {
     static let targetID = "01890f3e-e7d3-7cc0-88c8-000000000066"
 
     /// A profile with every 3.3.0 field: equipment, a training schedule, and food
-    /// needs (D370). Every value is invented.
+    /// needs (D371). Every value is invented.
     static let profile = RecordData.athleteProfile(
         AthleteProfileData(
             displayUnits: .metric,
@@ -248,7 +248,7 @@ struct StoreTests {
                 diets: ["vegetarian"], foodAllergies: ["peanuts"], foodIntolerances: ["lactose"],
                 foodsAvoided: ["peanuts", "mushrooms"])))
 
-    /// A daily protein target the athlete set (D371).
+    /// A daily protein target the athlete set (D372).
     static let target = RecordData.nutritionTarget(
         NutritionTargetData(
             authorship: AuthoredRecordMetadata(

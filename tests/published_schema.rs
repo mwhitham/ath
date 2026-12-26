@@ -1,6 +1,6 @@
 //! The generated JSON Schema must match the published 3.2.0 files except for
 //! the version list, the schema IDs, and the 3.3.0 additions that
-//! `remove_3_3_0_additions` names (D369). The published 3.2.0 files must
+//! `remove_3_3_0_additions` names (D370). The published 3.2.0 files must
 //! match the 3.1.0 files except for those markers, because 3.2.0 changes no
 //! record field (D337). The
 //! 3.1.0 files must match the published 3.0.0 files except for those markers,
@@ -190,8 +190,8 @@ fn remove_3_0_0_additions(value: &mut Value) -> usize {
 }
 
 /// Remove exactly the 3.3.0 additions: the `nutrition_target` record type and
-/// its name in the record-type lists (D371), and the athlete profile's
-/// `equipment`, `training_schedule`, and `nutrition` (D370). Returns how many
+/// its name in the record-type lists (D372), and the athlete profile's
+/// `equipment`, `training_schedule`, and `nutrition` (D371). Returns how many
 /// it removed.
 fn remove_3_3_0_additions(value: &mut Value) -> usize {
     let mut removed = 0;

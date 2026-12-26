@@ -111,7 +111,7 @@ questions to ask, and how they want to be spoken to.
 
 ### Equipment, training schedule, and food needs
 
-These live on the athlete profile, in the athlete's own words (D370). Read them first
+These live on the athlete profile, in the athlete's own words (D371). Read them first
 with `ath stats --json`, under `athlete`, and ask only for what is missing. Say how
 many questions there are, and let the athlete skip any of them.
 
@@ -122,7 +122,7 @@ many questions there are, and let the athlete skip any of them.
   days they prefer, and anything else in their own words.
 - Food: diets they follow, foods they avoid, and food allergies and intolerances.
 
-Food allergies and intolerances are private health information (D372). Ask about them
+Food allergies and intolerances are private health information (D373). Ask about them
 only when the athlete raises food. Tell the athlete that apps will not see them, and
 ask whether to list the food under `foods_avoided` too, so an app can avoid it
 without learning why.
@@ -139,7 +139,7 @@ ath correct <profile-id> --revision <current-revision> --data '<complete profile
 ### `nutrition_target`
 
 A daily calorie or nutrient target is its own record, set by the athlete or a coach
-(D371). Never propose a target yourself. Save one only when the athlete tells you a
+(D372). Never propose a target yourself. Save one only when the athlete tells you a
 target they or their coach set. The author is the athlete; a coach writes their own
 targets through a shared record on a host. Ask for the nutrient, the daily amount and
 its unit, and the day it starts. Use the nutrient words of nutrition entries, such as

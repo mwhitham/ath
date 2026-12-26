@@ -77,8 +77,8 @@ const schemaAdditions3_0_0 = [
   "Sport",
 ];
 
-// 3.3.0: the athlete's equipment, training schedule, and food needs (D370), and
-// the nutrition_target record type (D371).
+// 3.3.0: the athlete's equipment, training schedule, and food needs (D371), and
+// the nutrition_target record type (D372).
 const schemaAdditions3_3_0 = [
   "EquipmentItem",
   "EquipmentPlace",

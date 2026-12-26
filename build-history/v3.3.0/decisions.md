@@ -1,13 +1,13 @@
 # v3.3.0 decisions
 
-Decisions continue after D368 in [v3.2.1](../v3.2.1/decisions.md). The plan is
+Decisions continue after D369 in [v3.2.1](../v3.2.1/decisions.md). The plan is
 [spec.md](spec.md).
 
-## D369. Version 3.3.0 and migration step 11
+## D370. Version 3.3.0 and migration step 11
 
 This release is 3.3.0. Under
 [D290](../v3.0.0/decisions.md#d290-version-300-under-a-clearer-version-rule) it is a
-minor release: it adds optional profile fields (D370) and one record type (D371), and
+minor release: it adds optional profile fields (D371) and one record type (D372), and
 removes or refuses nothing. Every 3.2.0 record, package, and database stays valid. The
 program, the record, and the database share the version 3.3.0 again, as
 [D366](../v3.2.1/decisions.md#d366-a-patch-release-changes-the-software-version-only)
@@ -34,7 +34,7 @@ Rejected alternatives:
   D337 require a new database to reach the program's version through the chain, and a
   direct SQL writer must see the new table in the published steps.
 
-## D370. Equipment, training schedule, and food needs on the athlete profile
+## D371. Equipment, training schedule, and food needs on the athlete profile
 
 `athlete_profile` gains three optional fields. They hold the athlete's own answers,
 like `preferences` (D297). An agent saves them only after the athlete confirms them.
@@ -81,7 +81,7 @@ Rejected alternatives:
   (D340), so no coach or app could read it.
 - Free-text coaching notes, as before. Rejected for the reasons above.
 
-## D371. Food targets are their own record, set by the athlete or a coach
+## D372. Food targets are their own record, set by the athlete or a coach
 
 A new authored record type, `nutrition_target`, holds one daily amount of one
 nutrient: `nutrient_name`, `amount`, `unit`, the `effective_date` it starts, and an
@@ -115,7 +115,7 @@ Rejected alternatives:
   training intensity is set against, with fixed units. A food amount is a different
   idea.
 
-## D372. Where the new parts are shared
+## D373. Where the new parts are shared
 
 Each new part belongs to an existing category. Levels are the defaults when sharing
 with a coach (D339).
@@ -159,7 +159,7 @@ Rejected alternatives:
   needs `profile_basics` to see any part of the profile, so a second category would add
   a choice without changing who sees them.
 
-## D373. An app's change keeps the parts it cannot read
+## D374. An app's change keeps the parts it cannot read
 
 When an app changes a record on a host, each part of the record that the app may not
 read keeps its current value. A part here is a field, or a field inside an object

@@ -17,7 +17,7 @@
 //! The current SQL migration step is still part of this build. When a version
 //! is released, or the build moves past it, its files join the list below.
 //! 3.1.0 joined when the build moved to 3.2.0 (D337), and 3.2.0 when it moved
-//! to 3.3.0 (D369). The 3.2.0 host API description is pinned as 3.2.1 ships it.
+//! to 3.3.0 (D370). The 3.2.0 host API description is pinned as 3.2.1 ships it.
 
 use std::path::{Path, PathBuf};
 

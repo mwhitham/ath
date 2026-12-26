@@ -6,7 +6,7 @@ keywords: ["athlete_profile", "athlete profile record", "reference records", "re
 
 {/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
 
-The athlete's profile: name, birth year, units, timezone, and preferences. It is a [reference record](/reference/format/record-types#reference-records).
+The athlete's profile: name, birth year, units, timezone, preferences, equipment, training schedule, and food needs. It is a [reference record](/reference/format/record-types#reference-records).
 
 ## Fields
 
@@ -50,4 +50,60 @@ These are the fields of the record's `data`. Every record also has the [fields a
 
 <ResponseField name="preferences.communication" type="text, not empty">
   How the athlete wants to be spoken to, as free text.
+</ResponseField>
+
+<ResponseField name="equipment" type="list of object">
+  The equipment the athlete has or can use, each name and place together listed once. New in 3.3.0.
+</ResponseField>
+
+<ResponseField name="equipment[].name" type="text, not empty" required>
+  What it is, in the athlete's words, such as `dumbbells`.
+</ResponseField>
+
+<ResponseField name="equipment[].detail" type="text, not empty">
+  More about it, such as `pairs from 5 to 25 kg`.
+</ResponseField>
+
+<ResponseField name="equipment[].place" type="one of 4 names">
+  Where the athlete can use it. Values: `home`, `gym`, `work`, `outdoors`.
+</ResponseField>
+
+<ResponseField name="training_schedule" type="object">
+  When the athlete can train. New in 3.3.0.
+</ResponseField>
+
+<ResponseField name="training_schedule.days_per_week" type="whole number, 1 to 7">
+  How many days a week the athlete can train, from 1 to 7.
+</ResponseField>
+
+<ResponseField name="training_schedule.session_duration_s" type="number, above 0">
+  How long one training session can last, in seconds. More than 0.
+</ResponseField>
+
+<ResponseField name="training_schedule.preferred_days" type="list of names, each one of 7">
+  The days the athlete prefers to train, each listed once. Values: `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`.
+</ResponseField>
+
+<ResponseField name="training_schedule.note" type="text, not empty">
+  Anything else about when the athlete can train, as free text.
+</ResponseField>
+
+<ResponseField name="nutrition" type="object">
+  What the athlete eats, and the foods they must or want to avoid. New in 3.3.0.
+</ResponseField>
+
+<ResponseField name="nutrition.diets" type="list of text, not empty">
+  The diets the athlete follows, from an open list, such as `vegetarian`, `vegan`, or `pescatarian`. Each listed once.
+</ResponseField>
+
+<ResponseField name="nutrition.food_allergies" type="list of text, not empty">
+  Foods the athlete is allergic to, such as `peanuts`. Each listed once.
+</ResponseField>
+
+<ResponseField name="nutrition.food_intolerances" type="list of text, not empty">
+  Foods the athlete does not tolerate, such as `lactose`. Each listed once.
+</ResponseField>
+
+<ResponseField name="nutrition.foods_avoided" type="list of text, not empty">
+  Foods the athlete avoids for any reason, such as `mushrooms`. Each listed once.
 </ResponseField>

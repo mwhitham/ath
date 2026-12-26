@@ -111,7 +111,7 @@ pub fn check_write(
     Ok(())
 }
 
-/// The data an app's change saves (D373). Each field, and each part of an
+/// The data an app's change saves (D374). Each field, and each part of an
 /// object field, that the classification table puts in a category the app
 /// may not read keeps its value in `existing`, or stays absent. A different
 /// value sent for such a part is refused, because the app cannot see what it

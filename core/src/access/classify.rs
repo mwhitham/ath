@@ -100,11 +100,11 @@ const PREFERENCES: &[(&str, FieldRule)] = &[
     ("communication", FreeText),
 ];
 
-/// The parts of the athlete's training schedule (D370, D372).
+/// The parts of the athlete's training schedule (D371, D373).
 const TRAINING_SCHEDULE: &[(&str, FieldRule)] =
     &[("days_per_week", Record), ("session_duration_s", Record), ("preferred_days", Record), ("note", FreeText)];
 
-/// The parts of the athlete's food needs (D370, D372). A food allergy or
+/// The parts of the athlete's food needs (D371, D373). A food allergy or
 /// intolerance is health information: `clinical_records`.
 const NUTRITION_NEEDS: &[(&str, FieldRule)] = &[
     ("diets", In(Class::In(C::Nutrition, DetailLevel::Summary))),

@@ -403,7 +403,7 @@ fn the_category_pages_name_every_category() {
     }
 }
 
-/// The athlete profile's equipment, schedule, and food needs (D370, D372),
+/// The athlete profile's equipment, schedule, and food needs (D371, D373),
 /// with a marker in every part that needs more than `profile_basics`.
 fn profile() -> Value {
     record(

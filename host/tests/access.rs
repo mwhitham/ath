@@ -554,7 +554,7 @@ fn an_app_reads_what_the_athlete_approved_and_a_main_app_has_everything() {
 }
 
 /// An app that cannot read a part of the profile keeps it when it changes the
-/// profile, and cannot change it (D373).
+/// profile, and cannot change it (D374).
 #[test]
 fn an_apps_change_keeps_the_profile_parts_it_cannot_read() {
     const PROFILE: &str = "01890f3e-e7d3-7cc0-88c8-00000000a0f1";

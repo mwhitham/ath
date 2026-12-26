@@ -1,6 +1,6 @@
 # Athletic Standard 3.3.0 — equipment, training schedule, food needs, and food targets
 
-Status: **built; not released.** The decisions are D369–D373 in
+Status: **built; not released.** The decisions are D370–D374 in
 [decisions.md](decisions.md). Progress is in [progress.md](progress.md).
 
 Version 3.3.0 lets any coaching app read what equipment an athlete has, when they can
@@ -19,7 +19,7 @@ meals.
 ## 2. What 3.3.0 is
 
 - The athlete profile gains three optional fields, the athlete's own statements
-  (D370):
+  (D371):
   - `equipment`: what the athlete has or can use, each with a name, an optional
     detail, and an optional place (`home`, `gym`, `work`, or `outdoors`);
   - `training_schedule`: days a week, how long a session can last in seconds,
@@ -27,14 +27,14 @@ meals.
   - `nutrition`: diets, food allergies, food intolerances, and foods avoided.
 - A new authored record, `nutrition_target`, holds one daily amount of one nutrient
   from a date. The athlete or a coach sets it, and a coach can change their own
-  (D371).
-- Each new part has a data category (D372). Food allergies and intolerances are
+  (D372).
+- Each new part has a data category (D373). Food allergies and intolerances are
   `clinical_records`, which is Private.
 - When an app changes a record on a host, the parts it cannot read keep their values
-  (D373).
+  (D374).
 - Migration step 11 records the version, adds the record type, and adds its table
-  (D369).
-- `ath skill install` updates unedited 3.1.0 and 3.2.0 calculation skills (D369).
+  (D370).
+- `ath skill install` updates unedited 3.1.0 and 3.2.0 calculation skills (D370).
 
 ## 3. What 3.3.0 is not
 
@@ -50,7 +50,7 @@ meals.
 ## 4. Version and database
 
 Version 3.3.0 is minor (D290). The program, the record, and the database are 3.3.0
-(D366, D369).
+(D366, D370).
 
 Migration step 11 (`spec/sql/migrations/011-version-3-3-0.sql`) inserts
 `nutrition_target` into `record_types`, creates the `nutrition_targets` table with

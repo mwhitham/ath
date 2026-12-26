@@ -65,11 +65,11 @@ model_object! {
         /// The athlete's own preferences (D297). New in 3.0.0.
         preferences?: AthletePreferences,
         /// The equipment the athlete has or can use, each name and place together
-        /// listed once (D370). New in 3.3.0.
+        /// listed once (D371). New in 3.3.0.
         equipment?: Vec<EquipmentItem>,
-        /// When the athlete can train (D370). New in 3.3.0.
+        /// When the athlete can train (D371). New in 3.3.0.
         training_schedule?: TrainingSchedule,
-        /// What the athlete eats, and the foods they must or want to avoid (D370).
+        /// What the athlete eats, and the foods they must or want to avoid (D371).
         /// New in 3.3.0.
         nutrition?: NutritionNeeds,
     }

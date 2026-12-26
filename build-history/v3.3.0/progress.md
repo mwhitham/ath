@@ -1,22 +1,25 @@
 # v3.3.0 progress
 
 Status: **built; not released.** The plan is [spec.md](spec.md), and the decisions
-are D369–D373 in [decisions.md](decisions.md).
+are D370–D374 in [decisions.md](decisions.md).
 
 | Step | What | Status |
 |---|---|---|
-| 0 | Plan and decisions D369–D373 | done |
-| 1 | The calculation skill files 3.1.0 and 3.2.0 shipped, in the list `ath skill install` checks (D369) | done |
-| 2 | Version 3.3.0, migration step 11, the profile fields, the `nutrition_target` record, and their categories (D369–D372) | done |
-| 3 | An app's change keeps the parts it cannot read (D373) | done |
+| 0 | Plan and decisions D370–D374 | done |
+| 1 | The calculation skill files 3.1.0 and 3.2.0 shipped, in the list `ath skill install` checks (D370) | done |
+| 2 | Version 3.3.0, migration step 11, the profile fields, the `nutrition_target` record, and their categories (D370–D373) | done |
+| 3 | An app's change keeps the parts it cannot read (D374) | done |
 | 4 | Swift and Kotlin round trips of the new data | done; Kotlin not run here |
 | 5 | The tool skill, the CrossFit and HYROX skills, and the docs pages | done |
 | 6 | Release | not started |
 
 ## Built on
 
-The branch starts from the docs site branch at `7d76648`, which plans 3.2.1 (D364–D368).
-3.3.0 follows 3.2.1, so its decisions start at D369.
+The profile work was first built on the docs site branch at `7d76648`, which plans 3.2.1
+(D364–D368). On 26 December 2026 it moved onto `main` at `a53a8ee`. Main already holds
+D369, so the profile decisions were renumbered from D369–D373 to D370–D374. The results
+under "Checks" come from the earlier branch. They are run again on this branch before
+the release.
 
 ## Step 1: shipped skill files
 
@@ -56,7 +59,7 @@ allergies; the allergies and the schedule note stay, and a changed allergy is re
 
 ## Checks
 
-Run on the finished branch:
+Run on the earlier branch, before the move onto `main`:
 
 | Check | Result |
 |---|---|
@@ -74,6 +77,6 @@ a food target.
 
 ## Not covered yet
 
-D373 covers fields and parts of object fields. Links to records an app cannot see,
+D374 covers fields and parts of object fields. Links to records an app cannot see,
 supplied fields, and source summaries are filtered one by one, so an app's change can
 still drop them.

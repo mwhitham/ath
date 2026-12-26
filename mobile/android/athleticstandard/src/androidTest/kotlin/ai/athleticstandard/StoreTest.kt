@@ -293,7 +293,7 @@ class StoreTest {
         database.closeDatabase()
     }
 
-    /** The 3.3.0 profile fields and a food target (D370, D371). Every value is invented. */
+    /** The 3.3.0 profile fields and a food target (D371, D372). Every value is invented. */
     @Test
     fun profileFieldsAndFoodTargetsRoundTrip() {
         val profileId = "01890f3e-e7d3-7cc0-88c8-000000000065"

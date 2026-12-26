@@ -842,7 +842,7 @@ function isIanaTimeZone(value: string): boolean {
   }
 }
 
-/** A list of nonempty text in which each item appears once (D370). */
+/** A list of nonempty text in which each item appears once (D371). */
 function onceEachList(field: string) {
   return z
     .array(z.string().min(1))
@@ -864,7 +864,7 @@ function onceEachList(field: string) {
 /** Where the athlete can use a piece of equipment: `home`, `gym`, `work`, or `outdoors`. New in 3.3.0. */
 export const EquipmentPlace = z.enum(["home", "gym", "work", "outdoors"]);
 
-/** Checks one piece of equipment the athlete has or can use. New in 3.3.0 (D370). */
+/** Checks one piece of equipment the athlete has or can use. New in 3.3.0 (D371). */
 export const EquipmentItem = z.strictObject({
   name: z.string().min(1),
   detail: z.string().min(1).optional(),
@@ -876,7 +876,7 @@ export const Weekday = z.enum(["monday", "tuesday", "wednesday", "thursday", "fr
 
 /**
  * Checks when the athlete can train: days a week (1 to 7), how long a session can last in seconds,
- * preferred days, and a note. It needs at least one of them. New in 3.3.0 (D370).
+ * preferred days, and a note. It needs at least one of them. New in 3.3.0 (D371).
  */
 export const TrainingSchedule = z
   .strictObject({
@@ -910,7 +910,7 @@ export const TrainingSchedule = z
 /**
  * Checks what the athlete eats and the foods they must or want to avoid: diets, food allergies,
  * food intolerances, and foods avoided. Each is a list of nonempty text, each item once. It needs at
- * least one of them. New in 3.3.0 (D370).
+ * least one of them. New in 3.3.0 (D371).
  */
 export const NutritionNeeds = z
   .strictObject({
@@ -979,7 +979,7 @@ export const AthleteProfileData = z.strictObject({
       }
     })
     .optional(),
-  /** The equipment the athlete has or can use. New in 3.3.0 (D370). */
+  /** The equipment the athlete has or can use. New in 3.3.0 (D371). */
   equipment: z
     .array(EquipmentItem)
     .superRefine((items, context) => {
@@ -997,9 +997,9 @@ export const AthleteProfileData = z.strictObject({
       }
     })
     .optional(),
-  /** When the athlete can train. New in 3.3.0 (D370). */
+  /** When the athlete can train. New in 3.3.0 (D371). */
   training_schedule: TrainingSchedule.optional(),
-  /** What the athlete eats, and the foods they must or want to avoid. New in 3.3.0 (D370). */
+  /** What the athlete eats, and the foods they must or want to avoid. New in 3.3.0 (D371). */
   nutrition: NutritionNeeds.optional(),
 });
 
@@ -2220,7 +2220,7 @@ export const CalculationResultData = z
     }
   });
 
-// ---- 3.3.0: nutrition_target (D371) ---------------------------------------
+// ---- 3.3.0: nutrition_target (D372) ---------------------------------------
 
 /**
  * Checks the `data` of a `nutrition_target` record: one daily amount of one nutrient that the
@@ -3365,7 +3365,7 @@ export const AthleticStandardPackage = z
         });
       }
     }
-    // The record type and profile fields 3.3.0 adds (D369, D370, D371).
+    // The record type and profile fields 3.3.0 adds (D370, D371, D372).
     if (ACCEPTED_RECORD_VERSIONS.indexOf(declared) < ACCEPTED_RECORD_VERSIONS.indexOf("3.3.0")) {
       for (const list of ["records", "record_revisions"] as const) {
         (value[list] as ReadonlyArray<{ record_type?: unknown; data?: unknown }>).forEach((item, index) => {

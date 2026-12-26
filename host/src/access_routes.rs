@@ -869,7 +869,7 @@ async fn tell_owner(
 
 /// Change a record: a coach changes only what they wrote; a service only what it
 /// added; an app within its categories, keeping what it cannot read (D343, D344,
-/// D347, D373).
+/// D347, D374).
 pub(crate) async fn change_shared(
     State(state): State<Shared>,
     caller: Caller,
@@ -890,7 +890,7 @@ pub(crate) async fn change_shared(
         _ => request.data.clone(),
     };
     let record = decode_data(current.record_type(), &data)?;
-    // An app's change keeps the parts the app cannot read (D373).
+    // An app's change keeps the parts the app cannot read (D374).
     let kept = access_rules::keep_unread_parts(
         &writer.relation.description(&caller),
         current.record_type(),

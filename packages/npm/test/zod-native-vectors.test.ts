@@ -431,7 +431,7 @@ describe("the 3.0.0 fields on earlier record types", () => {
 
 /**
  * The 3.3.0 additions: the athlete profile's equipment, training schedule, and
- * food needs (D370), and the nutrition_target record (D371).
+ * food needs (D371), and the nutrition_target record (D372).
  */
 describe("the 3.3.0 profile fields and nutrition targets", () => {
   const coach = { author_type: "coach", coach: "Example Coach", coach_id: "6f1c2e4a-3b5d-4c7e-9f80-1a2b3c4d5e6f" };

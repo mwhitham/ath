@@ -370,7 +370,7 @@ model_enum! {
         /// Stored as `device_recording`.
         DeviceRecording = "device_recording",
         /// One daily amount of a nutrient the athlete aims for, set by the athlete or
-        /// a coach (D371).
+        /// a coach (D372).
         /// Stored as `nutrition_target`.
         NutritionTarget = "nutrition_target",
     }

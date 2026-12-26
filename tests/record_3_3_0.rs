@@ -1,6 +1,6 @@
 //! The 3.3.0 additions: the athlete profile's equipment, training schedule,
-//! and food needs (D370), the `nutrition_target` record (D371), the package
-//! version check (D369), and their typed rows. Every value is invented.
+//! and food needs (D371), the `nutrition_target` record (D372), the package
+//! version check (D370), and their typed rows. Every value is invented.
 
 // The maintenance helpers own this program's temporary folders.
 mod maintenance_support;
@@ -128,7 +128,7 @@ fn the_profile_refuses_empty_repeated_or_out_of_range_parts() {
         ["food_allergies names peanuts twice"]
     );
     assert_eq!(check(json!({ "nutrition": { "foods_avoided": [""] } })).len(), 1);
-    // Daily targets are their own record, not part of the profile (D371).
+    // Daily targets are their own record, not part of the profile (D372).
     assert_eq!(check(json!({ "nutrition": { "daily_targets": [] } })).len(), 1);
 }
 

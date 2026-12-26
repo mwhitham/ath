@@ -479,7 +479,7 @@ spoken to). It needs at least one of them. An agent saves preferences only after
 the athlete confirms. They are not the excluded model preferences of section 10.
 
 `equipment`, `training_schedule`, and `nutrition` (3.3.0) also hold the athlete's
-own statements, and an agent saves them only after the athlete confirms (D370):
+own statements, and an agent saves them only after the athlete confirms (D371):
 
 - `equipment` is an array of `{ name, detail?, place? }`, at least one item. `name`
   and `detail` are nonempty text, such as `dumbbells` and `pairs from 5 to 25 kg`.
@@ -496,7 +496,7 @@ own statements, and an agent saves them only after the athlete confirms (D370):
 
 Food allergies and intolerances are shared as `clinical_records`, the other parts
 of `nutrition` as `nutrition`, and the schedule's `note` as personal notes
-(section 9.1, D372). A daily food target is its own record, `nutrition_target`
+(section 9.1, D373). A daily food target is its own record, `nutrition_target`
 (section 6.30).
 
 ### 6.2 `source`
@@ -1170,7 +1170,7 @@ a version before 3.0.0 cannot contain a record of a 3.0.0 type.
 
 ### 6.30 `nutrition_target`
 
-This is an authored record, new in 3.3.0 (D371). It is one daily amount of one
+This is an authored record, new in 3.3.0 (D372). It is one daily amount of one
 nutrient that the athlete aims for, from a date.
 
 | Data field | Required | Type |
@@ -1532,7 +1532,7 @@ A coach writes authored advice, like an agent. A coach can author or change only
 coaching notes, training plans, planned sessions, intensity references, events,
 approvals, and nutrition targets, so a coach is never the author or actor of a
 measured record or an athlete report. The athlete profile's equipment, schedule, and
-food needs are the athlete's own statements and have no source (D370).
+food needs are the athlete's own statements and have no source (D371).
 
 Calculations remain separate by quantity and source unless the operation explicitly
 compares sources. Device baselines exclude `manual` sources. RMSSD and SDNN never
@@ -1693,7 +1693,7 @@ backup operation. A closed, checkpointed database may be copied.
 ## 13. Version behavior
 
 The program, the record, and the database use one version, `3.3.0` (D152, D184,
-D208, D290, D369). The portable document, generated series files, export manifest,
+D208, D290, D370). The portable document, generated series files, export manifest,
 and live database metadata all carry that version. A patch release changes the
 software version only, so after a patch the program's version can be higher than the
 record's (D366).
@@ -1717,12 +1717,12 @@ Android library is packaged and keeps the record format at 3.2.0 (D366, D367). I
 no migration step, so a 3.2.0 database opens in 3.2.1 with no upgrade, and a database
 3.2.1 creates opens in 3.2.0. Version 3.3.0 is minor: it adds optional profile fields
 and one record type and removes nothing, so all 3.2.0 data stays valid 3.3.0 data
-(D369).
+(D370).
 
 `ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, `3.1.0`,
 or `3.2.0` database to `3.3.0`. Step 10 moves the route of each current, not deleted
 workout into recordings and saves a new workout revision without `route` (D350);
-step 11 adds the `nutrition_target` record type and its table (D369); every other
+step 11 adds the `nutrition_target` record type and its table (D370); every other
 record stays as it is. Software before 2.1.1 refuses a
 database at SQL schema step 5, software before 2.1.2 refuses one at step 6, software
 before 2.1.3 refuses one at step 7, software before 3.0.0 refuses one at step 8,

@@ -20,7 +20,22 @@ Main category: [`profile_basics`](/reference/format/data-categories/location-per
 - `sex`: with the record
 - `display_units`: with the record
 - `default_time_zone`: [`location`](/reference/format/data-categories/location-personal-and-system#location) summary
-- `preferences`: with the record; `communication` is free text
+- `preferences`: each part by its own rule, in the rows below
+- `preferences.main_sports`: with the record
+- `preferences.machine_defaults`: with the record
+- `preferences.follow_up_questions`: with the record
+- `preferences.communication`: free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes)
+- `equipment`: with the record
+- `training_schedule`: each part by its own rule, in the rows below
+- `training_schedule.days_per_week`: with the record
+- `training_schedule.session_duration_s`: with the record
+- `training_schedule.preferred_days`: with the record
+- `training_schedule.note`: free text: [`personal_notes`](/reference/format/data-categories/location-personal-and-system#personal_notes)
+- `nutrition`: each part by its own rule, in the rows below
+- `nutrition.diets`: [`nutrition`](/reference/format/data-categories/body-and-nutrition#nutrition) summary
+- `nutrition.food_allergies`: [`clinical_records`](/reference/format/data-categories/health#clinical_records) summary
+- `nutrition.food_intolerances`: [`clinical_records`](/reference/format/data-categories/health#clinical_records) summary
+- `nutrition.foods_avoided`: [`nutrition`](/reference/format/data-categories/body-and-nutrition#nutrition) summary
 
 ## `source`
 
@@ -444,3 +459,14 @@ Main category: by `quantity` and workout link; see [Quantities](/reference/forma
 - `computed_by_source`: with the record
 - `pauses`: with the record
 - `blocks`: with the record
+
+## `nutrition_target`
+
+Main category: [`nutrition`](/reference/format/data-categories/body-and-nutrition#nutrition) summary. Derived: it also needs every input's category.
+
+- `authorship`: with the record; another person's name is never shared
+- `nutrient_name`: with the record
+- `amount`: with the record
+- `unit`: with the record
+- `effective_date`: with the record
+- `note`: with the record

@@ -1,16 +1,16 @@
 -- Athletic Standard upgrade to software version 3.3.0 (migration step 11).
 -- This file is the executable migration. The ath program embeds it unchanged.
 --
--- See build-history/v3.3.0/spec.md section 4 and decisions D369 and D371. The
+-- See build-history/v3.3.0/spec.md section 4 and decisions D370 and D372. The
 -- step adds the nutrition_target record type as a row of record_types, as
 -- step 8 made possible (D292), and creates its typed table. No existing table,
--- column, or row changes. The new athlete profile fields (D370) live in
+-- column, or row changes. The new athlete profile fields (D371) live in
 -- data_json. The step stores athleticstandard_version 3.3.0 and
 -- sql_schema_version 11.
 
 INSERT INTO record_types (record_type) VALUES ('nutrition_target');
 
--- nutrition_targets (D371). One daily amount of one nutrient, set by the
+-- nutrition_targets (D372). One daily amount of one nutrient, set by the
 -- athlete or a coach, in effect from effective_date. The index serves the
 -- lookup of the target in effect on a date.
 CREATE TABLE nutrition_targets (
