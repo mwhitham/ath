@@ -112,3 +112,15 @@ checked both a new tab and a reused tab with invented records.
 
 These checks used a local MCP client for tool calls. They did not send
 a chat to either agent, change a real user profile or test a live account.
+
+## Test the command in both setup guides
+
+The athlete and developer guides use the same command. It selects the
+tested installer in commit `2dbeed4bb`. In separate temporary profiles on
+macOS, the command downloaded the installer from GitHub, chose the agent
+and registered the connector. Codex listed 15 tools and three views.
+Claude Code reported a connected server. Neither check sent a chat.
+
+Both guides displayed the entire command at widths of 390 and 1,440
+pixels. The copy buttons returned the tested command. The developer
+guide keeps the separate HTTP instructions under an expandable heading.

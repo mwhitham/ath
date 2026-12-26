@@ -1,67 +1,73 @@
 ---
 title: "Connect an AI app"
-description: "Share workout summaries with an AI app and check what the app can see."
-keywords: ["AI connector", "MCP", "companion", "record access", "workout summaries", "disconnect an AI app"]
+description: "Choose which workouts Codex or Claude Code can read."
+keywords: ["AI connector", "MCP", "Codex", "Claude Code", "record access", "workout summaries", "disconnect an AI app"]
 ---
 
-You can let an AI app read workout summaries from one training record. You need a [companion](/reference/help/glossary#c), the program on your computer that lets you choose what to share.
+On your Mac or Linux computer, paste this command into your agent’s chat.
 
-The examples use the demo record. Before you share your own workouts, check [what the app and its AI provider can see](/guides/privacy/what-leaves-your-computer#using-the-ai-connector).
+```bash
+npx -y mwhitham/ath#2dbeed4bb
+```
 
-## Before you start
+Your agent installs the connector. It can’t read a workout through the connector until you approve access in your browser.
 
-You need the app’s name, the address to open in your browser, and your companion access key. Ask the person who [set up the connection](/developers/ai/mcp-setup) for these details.
+<Accordion title="What the installer needs">
+  Your agent needs permission to run commands on this computer. It uses [Node.js](https://nodejs.org/) 22.15 or later, npm, Git, and your computer’s build tools.
 
-Use the computer that runs the companion. Keep your key out of the chat.
+  If Rust is missing, the installer downloads a private copy. See [MCP setup](/developers/ai/mcp-setup) for details.
+</Accordion>
 
-## Steps
+## Choose what to share
 
 <Steps>
-  <Step title="Open the companion">
-    Open the companion address in your browser. You should see **Record access**.
+  <Step title="Ask about your workouts">
+    Start a new chat with the same agent. Ask **“What workouts can you see?”** The first time, Athletic Standard opens **Record access** in your browser.
   </Step>
-  <Step title="Unlock the page">
-    Enter your **Companion access key** and select **Unlock**. Check that the app name matches the one you expected.
+  <Step title="Pick a record">
+    Check the agent’s name. Choose **Demo record** to try an example, or select `My training record` and **Choose file** to use your own [training record](/guides/basics/create-your-record).
   </Step>
-  <Step title="Choose a record">
-    Under **Choose a record**, select **Test record** for this example. The record can be on this computer or on a [host](/reference/help/glossary#h), a server that stores it for you.
-  </Step>
-  <Step title="Check what the app can read">
-    For a local file, keep **completed workouts · summary** checked and clear the other boxes. Check the dates and whether the app can request changes.
-
-    For a hosted record, the host sets the permissions. If the list includes more than you want to share, stop here.
-  </Step>
-  <Step title="Approve this record">
-    Select **Approve this record**. The page shows which record you connected. Each app needs its own approval.
+  <Step title="Approve access">
+    Leave **Workout summaries** checked to share workout types and times. Select **Approve this record**. You can also share heart readings, share recordings, or let the agent [suggest corrections](/guides/ai/review-ai-changes).
   </Step>
 </Steps>
 
 ## Check that it worked
 
-Ask the app, “List the workouts and their start times.” The demo record has one [CrossFit](/reference/help/glossary#c) workout on 10 August 2026. Some apps can also show a chart.
+Ask **“What workouts can you see?”** again. The demo has one 23-minute [CrossFit](/reference/help/glossary#c) workout on 10 August 2026.
 
-## Try a question
+Try **“Can you see the route?”** Workout summaries leave out your location. Your agent may send the answers you share to its [AI provider](/guides/privacy/what-leaves-your-computer#using-the-ai-connector).
 
-| Ask the app | What to expect |
-| --- | --- |
-| “Which data can you read?” | The categories, actions, and dates you approved for this app. |
-| “How many workouts can you see?” | One workout in the demo. The count covers only the entries you shared. |
-| “Show the history of that workout.” | Each version the app can read. Private notes stay hidden unless you share them. |
-| “Can you see the route?” | Workout summaries leave out your location. The app needs separate permission to read a route. |
-
-For a calculation, ask “What was the average heart rate variability measured as RMSSD?” [RMSSD](/reference/help/glossary#r) measures changes in the time between heartbeats. The demo gives 64 milliseconds if you also [share daily heart data](/developers/ai/mcp-setup#try-the-reading-tools).
+<Accordion title="More questions to try">
+  - **“Which data can you read?”** Check the list against the boxes you selected.
+  - **“How many workouts can you see?”** The agent counts only the workouts you share.
+  - **“Show the history of that workout.”** You’ll see the versions the agent can read.
+  - **“What was the average heart rate variability measured as RMSSD?”** The demo gives 64 milliseconds if you also [share daily heart readings](/developers/ai/mcp-setup#try-the-reading-tools). [RMSSD](/reference/help/glossary#r) measures changes in the time between heartbeats.
+</Accordion>
 
 ## Stop sharing
 
-To stop sharing, select **Disconnect** in the companion. The app loses access to the record but may keep past replies. Any [scheduled pulls](/guides/connect/sync-one-record) keep running until you stop them separately.
+Select **Disconnect** in your browser. If you closed the page, ask your agent to reopen **Record access**.
+
+The connector stops sharing the record. The agent may keep past replies. Any [scheduled imports](/guides/connect/sync-one-record) keep running until you stop them.
+
+<Note>
+  These choices apply to the connector. If you also let your agent run commands or open files, it may read your record that way.
+</Note>
 
 ## What can go wrong
 
-**The app says a task finished but shows no result.** Open the companion to see private results and files. For a count or calculation in chat, ask the app to use the data you shared.
+**The agent cannot find the connector.** Check that the installer finished. Start a new chat in the same agent. If the installer asks which agent to use, tell it `codex` or `claude`.
 
-**The app shows no workouts.** Check that you shared completed workouts and that the dates include a workout.
+**The browser does not open.** Run the agent on the computer with your record. Ask it to reopen **Record access**. Each time the connector restarts, you choose what to share again.
 
-**The record is unavailable.** Check that the companion and any host are running. After the companion restarts, choose and approve the record again.
+<Accordion title="Connect with a web address and an access key">
+  Open the address in your browser. Enter your **Companion access key** and select **Unlock**. Keep the key out of chat.
+
+  Check the app name and choose a record. For a file on your computer, check the data types and dates. If a [host](/reference/help/glossary#h) stores the record, check the access it gives the app.
+
+  Select **Approve this record** only if you want to share everything listed.
+</Accordion>
 
 ## Next steps
 

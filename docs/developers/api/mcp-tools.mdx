@@ -49,6 +49,8 @@ Workouts appear in the order the athlete added them. They might have added last 
 
 Call `get_access` with `{}`. The `permissions` list tells you which [types of data](/reference/format/data-categories) your app can read or change. It also shows how much detail the athlete shared and which dates your app can see.
 
+In Codex or Claude Code, the first tool call opens **Record access** in the athlete’s browser. Wait for approval, then repeat the call. To reopen the page, call `get_access` with `{"open":true}`. This option works only with the [local installer](/developers/ai/mcp-setup).
+
 For example, an athlete can share the time and activity for a run and keep the route private. If `ends_at` is `null`, there’s no overall end date for access. Date limits on individual permissions still apply.
 
 ### Find a specific entry
@@ -159,7 +161,9 @@ Give each new request a unique `request_id`. Use 8 to 100 letters, digits, hyphe
 }
 ```
 
-The reply shows the proposed change. Show the athlete the link in `review_url`. They open it on their computer to accept or cancel.
+The athlete chooses whether to save the change. The local connector opens the review in their browser and returns `review_in_browser: true`.
+
+For an HTTP connection, show the athlete the link in `review_url`. The reply looks like this.
 
 ```json
 {
@@ -190,7 +194,7 @@ An app with separate access to [personal notes](/reference/format/data-categorie
 
 ## Ask the athlete to run a task
 
-Use `start_workflow` with `{"command":"ath export","request_id":"backup-01"}`. Show the athlete the review link. They choose a folder on their computer and confirm the export.
+Use `start_workflow` with `{"command":"ath export","request_id":"backup-01"}`. The athlete chooses a folder on the review page and confirms the export. If the reply includes `review_url`, show them that link.
 
 Your app can [check whether the export finished](#check-a-request). The file and folder name stay on the athlete’s computer.
 
@@ -299,7 +303,7 @@ For example, send `{"request_id":"test-stats-01"}` after the athlete checks thei
 }
 ```
 
-- `pending` means the athlete has five minutes to [review the request](/guides/ai/review-ai-changes) at the original `review_url`.
+- `pending` means the athlete has five minutes to [review the request](/guides/ai/review-ai-changes) in their browser.
 - `running` or `saving` means the work is still in progress. Check again later.
 - `saved` means the workout changed. `completed` means the task finished.
 - `failed` means the athlete should check the error on their computer.

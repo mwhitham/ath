@@ -27,6 +27,19 @@ without Node.js, download the file for your system from the
 [Install Athletic Standard](https://ath.fit/docs/guides/basics/install) gives the
 steps for each system.
 
+## Connect an AI agent
+
+Paste this command into Codex or Claude Code on a Mac or Linux desktop.
+
+```sh
+npx -y mwhitham/ath#2dbeed4bb
+```
+
+Start a new chat and ask “What workouts can you see?” Choose the demo or
+your own record in your browser. You decide what to share.
+[Connect an AI app](https://ath.fit/docs/guides/ai/connect-an-ai-app)
+explains what the installer needs and how to stop sharing.
+
 ## Start
 
 Open a terminal in a new folder, such as `my-training`. Then create your record, add

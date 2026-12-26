@@ -1,285 +1,322 @@
 ---
 title: "MCP setup"
-description: "Connect an AI app to Athletic Standard on your computer."
-keywords: ["Model Context Protocol", "MCP server", "relay", "companion", "OAuth", "AI connector", "ath-bridge"]
+description: "Connect Codex or Claude Code to Athletic Standard and try a demo workout."
+keywords: ["Model Context Protocol", "MCP server", "Codex", "Claude Code", "relay", "companion", "OAuth", "AI connector", "ath-bridge"]
 ---
 
-Use the demo record to try the connection without sharing your own training data.
+On a Mac or Linux desktop, paste this command into your agent’s chat.
 
-> **What workouts can you see?**
+```bash
+npx -y mwhitham/ath#2dbeed4bb
+```
 
-Ask your app this question after you approve access. It should find one 23-minute [CrossFit](/reference/help/glossary#c) workout. Then disconnect the app and check that it can no longer read the record.
+Look for **Verified 15 tools**. Your agent can now find the [MCP tools](/developers/api/mcp-tools). You still choose what it can read.
 
-<Note>
-  **Already have an address and access key?** Follow [Connect an AI app](/guides/ai/connect-an-ai-app) to choose what to share. You can skip the developer setup.
-</Note>
+<Accordion title="What the command installs">
+  In Codex, the installer prints these last two lines. Claude Code shows its own name in the first line.
 
-## Before you start
+  ```text wrap
+  Installed Athletic Standard for Codex. Verified 15 tools.
+  Start a new chat and ask which workouts you can see. Choose a record in your browser.
+  ```
 
-Use one Mac or Linux computer for this example. Your app uses the [Model Context Protocol (MCP)](/reference/help/glossary#m) to ask Athletic Standard for data. You’ll start two programs, each with its own address.
+  The command uses [Node.js](https://nodejs.org/) 22.15 or later, npm, Git, and a C compiler. The agent’s command line program must be available on the same computer.
 
-- **For the app**, use `http://127.0.0.1:8787/mcp`. The relay at this address passes questions and answers between the app and your computer.
-- **For you**, open `http://127.0.0.1:8788/` in your browser. The [companion](/reference/help/glossary#c) is where you choose a record and approve changes. Keep this page and its key private.
+  The code after `#` selects the [tested version](https://github.com/mwhitham/ath/tree/2dbeed4bbf9420b217043e3073c9e816ba1a9aa0). The installer builds `ath-bridge`, installs the required packages, and copies the demo record. If it cannot find Cargo, it uses `curl` to download and check a private copy of Rust.
 
-Your training file stays on the computer. The relay and the app see the answers you share. Check [what leaves your computer](/guides/privacy/what-leaves-your-computer#using-the-ai-connector) before sharing your own data.
+  The installer puts the files in `~/.athleticstandard/mcp/`. It registers `athletic-standard` with the agent for your computer account. It leaves any existing `ath` installation alone.
 
-### What you need
+  The agent starts the connector and talks to it through standard input and output (`stdio`). The [Model Context Protocol (MCP)](/reference/help/glossary#m) defines how the agent calls each tool. This connection needs no relay or sign-in service.
+</Accordion>
 
-- A copy of the [Athletic Standard repository](https://github.com/mwhitham/ath) that contains the `mcp` folder.
-- Node.js 24, OpenSSL, and the Rust version in `rust-toolchain.toml`.
-- An app that runs on this computer and supports MCP over Streamable HTTP. This lets the app send requests to the relay.
-- A sign-in service that supports OAuth and gives your app a signed access token. The token tells the relay who signed in and which app they’re using.
+If your app needs a server address, use the [HTTP setup](#connect-an-app-over-http).
 
-You can run the checks in step 1 before you have an app or a sign-in service.
+## Try the demo
 
-## Steps
+1. Start a new chat and ask **“What workouts can you see?”**
+2. In the browser, check the agent’s name and choose **Demo record**.
+3. Leave **Workout summaries** checked and select **Approve this record**.
+4. Ask the same question again. Expect one 23-minute [CrossFit](/reference/help/glossary#c) workout on 10 August 2026.
 
-<Steps>
-  <Step title="Build the connector">
-    Open a [terminal](/guides/basics/use-the-terminal), the window where you type commands. Run these commands in the top folder of the repository.
-
-    ```bash
-    cargo build --locked -p athleticstandard -p athleticstandard-host
-    (cd mcp && npm ci)
-    ```
-
-    Look for `target/debug/ath-bridge`. This program reads the training record for the companion.
-
-    <Accordion title="Test the connector before setting up sign-in">
-      Run the built-in checks from the same folder. They use invented accounts and a temporary folder for schedules.
-
-      ```bash
-      (cd mcp && npm test)
-      ```
-
-      Look for `fail 0` and this final line.
-
-      ```text
-      Verified 15 tools and 52 command actions beyond help. Checked 57 help entries on each source.
-      ```
-
-      The checks use a local file and two addresses for the same test server. They don’t sign in to ChatGPT, Claude, or a live provider.
-    </Accordion>
-  </Step>
-  <Step title="Copy the demo record">
-    Use a new folder so you don’t overwrite an earlier copy. These commands copy the demo into a private folder called `ath-test` in your home folder.
-
-    ```bash
-    umask 077
-    mkdir "$HOME/ath-test"
-    cp -R examples/demo-athlete "$HOME/ath-test/record"
-    ```
-
-    The commands print nothing on success. Look for `athlete.ath.sqlite` inside `ath-test/record`.
-  </Step>
-  <Step title="Register your app with the sign-in service">
-    Register each app separately. Set the audience (`aud`) to `http://127.0.0.1:8787/mcp`. This tells the sign-in service which address the token is for.
-
-    You need four values for the settings below.
-
-    - `issuer` is the address of the sign-in service. It must match `iss` in the token.
-    - `jwks` is the address where the service publishes the keys the relay uses to check the signature.
-    - `subject` identifies the signed-in user. Copy the value of `sub`.
-    - `client` identifies the app. Use `azp` or `client_id`. If the token includes both, they must match.
-
-    The relay also checks the signature and the expiration time (`exp`). Keep the token out of chat.
-  </Step>
-  <Step title="Create a pairing secret and an access key">
-    Run both commands. Each prints a different string of 64 characters.
-
-    ```bash
-    openssl rand -hex 32
-    openssl rand -hex 32
-    ```
-
-    - Use the first value for `PAIRING_SECRET` in both settings files. It lets the companion connect to the relay.
-    - Use the second value for `OWNER_KEY` in the companion file only. You’ll enter it in your browser to unlock the approval page.
-
-    Keep both values out of your AI app and the repository.
-  </Step>
-  <Step title="Save the relay settings">
-    Save the example as `relay.json` in your `ath-test` folder. Replace the `issuer` and `jwks` addresses, the user and app IDs, and `PAIRING_SECRET`.
-
-    Leave `url` as shown. Only the app address and the token’s audience include `/mcp`.
-
-    ```json relay.json
-    {
-      "url": "http://127.0.0.1:8787",
-      "port": 8787,
-      "issuer": "https://issuer.example",
-      "jwks": "https://issuer.example/keys",
-      "pairs": [
-        {
-          "subject": "test-athlete",
-          "client": "app-one",
-          "secret": "PAIRING_SECRET"
-        }
-      ]
-    }
-    ```
-  </Step>
-  <Step title="Choose the record and what to share">
-    Save this example as `companion.json` in the same folder. Copy `subject`, `client`, and `secret` from your relay settings. Replace `OWNER_KEY` with the second key.
-
-    Set `path` to the full path of your copy of `athlete.ath.sqlite`. Use the actual folder names. The companion refuses symbolic links, which point to other files or folders.
-
-    ```json companion.json
-    {
-      "relay": "http://127.0.0.1:8787",
-      "port": 8788,
-      "subject": "test-athlete",
-      "client": "app-one",
-      "secret": "PAIRING_SECRET",
-      "ownerKey": "OWNER_KEY",
-      "sources": [
-        {
-          "label": "Test record",
-          "path": "/home/you/ath-test/record/athlete.ath.sqlite",
-          "access": {
-            "recipient_kind": "app",
-            "permissions": [
-              {
-                "category": "completed_workouts",
-                "detail": "summary",
-                "operations": [
-                  "read",
-                  "change"
-                ]
-              }
-            ]
-          }
-        }
-      ]
-    }
-    ```
-
-    This example lets the app read workout summaries and suggest corrections. You still approve each change. For read-only access, set `operations` to `["read"]`.
-
-    <Accordion title="Use a hosted record">
-      If a [host](/developers/host/what-ath-host-does) stores the record, add the following entry to `sources`. Replace the example addresses, IDs, and paths with yours.
-
-      ```json
-      {
-        "label": "Hosted record",
-        "host": "https://host.example",
-        "athlete": "ath_example",
-        "subject": "test-athlete",
-        "client": "app-one",
-        "ownerClient": "owner-app",
-        "tokenFile": "/home/you/ath-test/app.token",
-        "ownerTokenFile": "/home/you/ath-test/owner.token",
-        "copy": "/home/you/ath-test/hosted.ath.sqlite"
-      }
-      ```
-
-      [Sign in to the host](/developers/host/sign-in-from-an-app) separately for the app and the record owner. Save the app’s token in `tokenFile` and the owner’s token in `ownerTokenFile`. Give both files mode `0600` so only your account can read them.
-
-      The app reads workouts and sends corrections directly to the host. The host checks what the app can read or change. Counts, measurements, and calculations need the [shared query address](/developers/host/read-shared-data#count-records-or-calculate-a-result), `POST /v1/athletes/{id}/shared/query`.
-
-      For tasks that need a file, [connect a local copy](/developers/host/keep-a-copy-in-step) using the same host, athlete, and owner app. Set `copy` to its path. Sync the copy and resolve any conflicts first.
-    </Accordion>
-  </Step>
-  <Step title="Start the relay">
-    In the first terminal, make both settings files private and start the relay.
-
-    ```bash
-    chmod 600 "$HOME/ath-test/relay.json" "$HOME/ath-test/companion.json"
-    node mcp/relay.mjs "$HOME/ath-test/relay.json"
-    ```
-
-    The relay prints nothing when it starts. Leave this terminal open.
-  </Step>
-  <Step title="Start the companion">
-    Open a second terminal in the top folder of the repository. Run this command and leave the terminal open.
-
-    ```bash
-    node mcp/companion.mjs "$HOME/ath-test/companion.json"
-    ```
-
-    The companion prints the address to open in your browser.
-
-    ```text
-    Open http://127.0.0.1:8788/ on this computer.
-    ```
-  </Step>
-  <Step title="Connect your app">
-    Enter `http://127.0.0.1:8787/mcp` in your app’s MCP settings and sign in. Signing in identifies the app. It still needs your permission to read a workout.
-  </Step>
-  <Step title="Approve access in your browser">
-    Open `http://127.0.0.1:8788/` on the same computer. Enter the second key in **Companion access key** and select **Unlock**.
-
-    Check the app ID and choose **Test record**. Leave **completed workouts · summary** checked and select **Approve this record**.
-  </Step>
-</Steps>
-
-## Check that it worked
-
-Ask the app, “What workouts can you see?” The demo has one CrossFit workout on 10 August 2026. It started at 17:25 and ended at 17:48 in Coordinated Universal Time (UTC).
-
-For the exact reply, call [`list_workout_summaries`](/developers/api/mcp-tools#read-a-record) with `{"limit":1}`. The text `revision 1` means this is the first saved version.
+The agent can also call [`list_workout_summaries`](/developers/api/mcp-tools#read-a-record) with `{"limit":1}`. The text `revision 1` means this is the first saved version.
 
 ```text
 2026-08-10T17:25:00.000Z · crossfit · revision 1
 ```
 
-Select **Disconnect** in the companion. Repeat the call. The app should now see this message.
-
-```text
-Select and approve a record in Athletic Standard.
-```
-
-To continue, select **Approve this record** again.
+To try your own file, follow [Connect an AI app](/guides/ai/connect-an-ai-app).
 
 ## Try the reading tools
 
-Call `get_record_counts` with `{"record_type": "workout_session"}`. Expect one workout. The app still cannot read heart rate data.
+Call `get_record_counts` with `{"record_type":"workout_session"}`. Expect one workout in the demo.
 
-To [read measurements and calculate averages](/developers/api/mcp-tools#read-measurements), give the app access to two more types of data.
+To read more data, call `get_access` with `{"open":true}` to reopen **Record access**. Check **Daily heart readings** and **Workout recordings**. Select **Approve this record**, then call `get_access` with `{}` to see the new permissions.
 
-1. Stop the companion with **Ctrl+C** in its terminal.
-2. In `companion.json`, add these two entries to `permissions`. Keep the existing workout entry. Copy only the two objects inside the square brackets and separate all three entries with commas.
+- **Check an average.** Call [`calculate`](/developers/api/mcp-tools#calculate-a-result) with `operation` set to `summary` and `quantity` set to `hrv_rmssd`. The demo has one reading, so the average is 64 milliseconds. [RMSSD](/reference/help/glossary#r) measures changes in the time between heartbeats.
+- **Read a recording.** Call `list_records` with `{"record_type":"device_recording"}`. Send the recording’s ID to `get_recording`. The demo returns 139 power readings.
 
-```json
-[
-  { "category": "daily_heart", "detail": "summary", "operations": ["read"] },
-  { "category": "workout_streams", "detail": "detail", "operations": ["read"] }
-]
-```
+Approve the record again with only **Workout summaries** checked. The app should lose access to the heart and power readings.
 
-3. Start the companion again. Unlock the page and approve all three types of data for **Test record**.
-4. Call `get_access` with `{}` to check what the app can see.
+Select **Disconnect** and ask for the demo workout again. The connector should ask you to approve access.
 
-**Check an average.** Call `calculate` with `operation` set to `summary` and `quantity` set to `hrv_rmssd`. The demo has one reading, so the average is 64 milliseconds. [RMSSD](/reference/help/glossary#r) measures how much the time between heartbeats changes from one beat to the next.
+## Connect an app over HTTP
 
-**Read a recording.** Call `list_records` with `{"record_type": "device_recording"}`. Send the recording’s ID to `get_recording`. The demo returns 139 power readings.
+Use this setup if you’re building an app that connects to a server address or reads a [hosted record](/developers/host/what-ath-host-does).
 
-Approve the record again with only **completed workouts · summary** checked. The app should lose access to the heart and power readings.
+<Accordion title="Set up the relay and companion">
+  Run both programs on one Mac or Linux computer. Each program has its own address.
+
+  - **For the app**, use `http://127.0.0.1:8787/mcp`. The relay at this address passes questions and answers between the app and your computer.
+  - **For you**, open `http://127.0.0.1:8788/` in your browser. The [companion](/reference/help/glossary#c) is where you choose a record and approve changes. Keep this page and its key private.
+
+  Your training file stays on the computer. The relay and the app see the answers you share. Check [what leaves your computer](/guides/privacy/what-leaves-your-computer#using-the-ai-connector) before sharing your own data.
+
+  **What you need**
+
+  - A copy of the [Athletic Standard repository](https://github.com/mwhitham/ath) that contains the `mcp` folder.
+  - Node.js 24, OpenSSL, and the Rust version in `rust-toolchain.toml`.
+  - An app that runs on this computer and supports MCP over Streamable HTTP. This lets the app send requests to the relay.
+  - A sign-in service that supports OAuth and gives your app a signed access token. The token tells the relay who signed in and which app they’re using.
+
+  You can run the checks in step 1 before you have an app or a sign-in service.
+
+  <Steps>
+    <Step title="Build the connector">
+      Open a [terminal](/guides/basics/use-the-terminal), the window where you type commands. Run these commands in the top folder of the repository.
+
+      ```bash
+      cargo build --locked -p athleticstandard -p athleticstandard-host
+      (cd mcp && npm ci)
+      ```
+
+      Look for `target/debug/ath-bridge`. This program reads the training record for the companion.
+
+      <Accordion title="Test the connector before setting up sign-in">
+        Run the built-in checks from the same folder. They use invented accounts and a temporary folder for schedules.
+
+        ```bash
+        (cd mcp && npm test)
+        ```
+
+        Look for `fail 0` and this final line.
+
+        ```text
+        Verified 15 tools and 52 command actions beyond help. Checked 57 help entries on each source.
+        ```
+
+        The checks use a local file and two addresses for the same test server. They don’t sign in to ChatGPT, Claude, or a live provider.
+      </Accordion>
+    </Step>
+    <Step title="Copy the demo record">
+      Use a new folder so you don’t overwrite an earlier copy. These commands copy the demo into a private folder called `ath-test` in your home folder.
+
+      ```bash
+      umask 077
+      mkdir "$HOME/ath-test"
+      cp -R examples/demo-athlete "$HOME/ath-test/record"
+      ```
+
+      The commands print nothing on success. Look for `athlete.ath.sqlite` inside `ath-test/record`.
+    </Step>
+    <Step title="Register your app with the sign-in service">
+      Register each app separately. Set the audience (`aud`) to `http://127.0.0.1:8787/mcp`. This tells the sign-in service which address the token is for.
+
+      You need four values for the settings below.
+
+      - `issuer` is the address of the sign-in service. It must match `iss` in the token.
+      - `jwks` is the address where the service publishes the keys the relay uses to check the signature.
+      - `subject` identifies the signed-in user. Copy the value of `sub`.
+      - `client` identifies the app. Use `azp` or `client_id`. If the token includes both, they must match.
+
+      The relay also checks the signature and the expiration time (`exp`). Keep the token out of chat.
+    </Step>
+    <Step title="Create a pairing secret and an access key">
+      Run both commands. Each prints a different string of 64 characters.
+
+      ```bash
+      openssl rand -hex 32
+      openssl rand -hex 32
+      ```
+
+      - Use the first value for `PAIRING_SECRET` in both settings files. It lets the companion connect to the relay.
+      - Use the second value for `OWNER_KEY` in the companion file only. You’ll enter it in your browser to unlock the approval page.
+
+      Keep both values out of your AI app and the repository.
+    </Step>
+    <Step title="Save the relay settings">
+      Save the example as `relay.json` in your `ath-test` folder. Replace the `issuer` and `jwks` addresses, the user and app IDs, and `PAIRING_SECRET`.
+
+      Leave `url` as shown. Only the app address and the token’s audience include `/mcp`.
+
+      ```json relay.json
+      {
+        "url": "http://127.0.0.1:8787",
+        "port": 8787,
+        "issuer": "https://issuer.example",
+        "jwks": "https://issuer.example/keys",
+        "pairs": [
+          {
+            "subject": "test-athlete",
+            "client": "app-one",
+            "secret": "PAIRING_SECRET"
+          }
+        ]
+      }
+      ```
+    </Step>
+    <Step title="Choose the record and what to share">
+      Save this example as `companion.json` in the same folder. Copy `subject`, `client`, and `secret` from your relay settings. Replace `OWNER_KEY` with the second key.
+
+      Set `path` to the full path of your copy of `athlete.ath.sqlite`. Use the actual folder names. The companion refuses symbolic links, which point to other files or folders.
+
+      ```json companion.json
+      {
+        "relay": "http://127.0.0.1:8787",
+        "port": 8788,
+        "subject": "test-athlete",
+        "client": "app-one",
+        "secret": "PAIRING_SECRET",
+        "ownerKey": "OWNER_KEY",
+        "sources": [
+          {
+            "label": "Test record",
+            "path": "/home/you/ath-test/record/athlete.ath.sqlite",
+            "access": {
+              "recipient_kind": "app",
+              "permissions": [
+                {
+                  "category": "completed_workouts",
+                  "detail": "summary",
+                  "operations": [
+                    "read",
+                    "change"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+      ```
+
+      This example lets the app read workout summaries and suggest corrections. You still approve each change. For read-only access, set `operations` to `["read"]`.
+
+      <Accordion title="Use a hosted record">
+        If a [host](/developers/host/what-ath-host-does) stores the record, add the following entry to `sources`. Replace the example addresses, IDs, and paths with yours.
+
+        ```json
+        {
+          "label": "Hosted record",
+          "host": "https://host.example",
+          "athlete": "ath_example",
+          "subject": "test-athlete",
+          "client": "app-one",
+          "ownerClient": "owner-app",
+          "tokenFile": "/home/you/ath-test/app.token",
+          "ownerTokenFile": "/home/you/ath-test/owner.token",
+          "copy": "/home/you/ath-test/hosted.ath.sqlite"
+        }
+        ```
+
+        [Sign in to the host](/developers/host/sign-in-from-an-app) separately for the app and the record owner. Save the app’s token in `tokenFile` and the owner’s token in `ownerTokenFile`. Give both files mode `0600` so only your account can read them.
+
+        The app reads workouts and sends corrections directly to the host. The host checks what the app can read or change. Counts, measurements, and calculations need the [shared query address](/developers/host/read-shared-data#count-records-or-calculate-a-result), `POST /v1/athletes/{id}/shared/query`.
+
+        For tasks that need a file, [connect a local copy](/developers/host/keep-a-copy-in-step) using the same host, athlete, and owner app. Set `copy` to its path. Sync the copy and resolve any conflicts first.
+      </Accordion>
+    </Step>
+    <Step title="Start the relay">
+      In the first terminal, make both settings files private and start the relay.
+
+      ```bash
+      chmod 600 "$HOME/ath-test/relay.json" "$HOME/ath-test/companion.json"
+      node mcp/relay.mjs "$HOME/ath-test/relay.json"
+      ```
+
+      The relay prints nothing when it starts. Leave this terminal open.
+    </Step>
+    <Step title="Start the companion">
+      Open a second terminal in the top folder of the repository. Run this command and leave the terminal open.
+
+      ```bash
+      node mcp/companion.mjs "$HOME/ath-test/companion.json"
+      ```
+
+      The companion prints the address to open in your browser.
+
+      ```text
+      Open http://127.0.0.1:8788/ on this computer.
+      ```
+    </Step>
+    <Step title="Connect your app">
+      Enter `http://127.0.0.1:8787/mcp` in your app’s MCP settings and sign in. Signing in identifies the app. It still needs your permission to read a workout.
+    </Step>
+    <Step title="Approve access in your browser">
+      Open `http://127.0.0.1:8788/` on the same computer. Enter the second key in **Companion access key** and select **Unlock**.
+
+      Check the app ID and choose **Test record**. Leave **completed workouts · summary** checked and select **Approve this record**.
+    </Step>
+  </Steps>
+
+  Ask “What workouts can you see?” Expect the demo workout. Select **Disconnect** and repeat the call. The app should see this message.
+
+  ```text
+  Select and approve a record in Athletic Standard.
+  ```
+
+  **Give the HTTP app access to heart readings and power recordings**
+
+  1. Stop the companion with **Ctrl+C** in its terminal.
+  2. In `companion.json`, add these two entries to `permissions`. Keep the existing workout entry. Copy only the two objects inside the square brackets and separate all three entries with commas.
+
+  ```json
+  [
+    { "category": "daily_heart", "detail": "summary", "operations": ["read"] },
+    { "category": "workout_streams", "detail": "detail", "operations": ["read"] }
+  ]
+  ```
+
+  3. Start the companion again. Unlock the page and approve all three types of data for **Test record**.
+  4. Call `get_access` with `{}` to check what the app can see.
+</Accordion>
 
 ## Check for updates
 
-Building from source leaves an existing installation of `ath` alone. To update a copy installed for the whole computer through npm, add `updatePackage` to `companion.json`. Use the full path to the `athleticstandard` package folder.
+To update the local connector, ask your agent to run the install command from the latest version of this guide. The installer keeps your demo copy and checks the new tools before switching versions.
 
-Check that the folder contains `package.json` and `dist/cli.js`. Restart the companion and approve the record again. Open the `ath` task and select `--update`.
+To remove the connection, ask the agent to run `codex mcp remove athletic-standard` or `claude mcp remove athletic-standard --scope user`. This leaves local files and [scheduled imports](/guides/connect/sync-one-record) in place.
 
-Before confirming, check which installation and skills the update affects. This can change the program for every record on the computer.
+<Accordion title="Update a separate installation of ath over HTTP">
+  To update a copy of `ath` installed through npm, add `updatePackage` to `companion.json`. Use the full path to the `athleticstandard` package folder.
+
+  Check that the folder contains `package.json` and `dist/cli.js`. Restart the companion and approve the record again. Open the `ath` task and select `--update`.
+
+  Before confirming, check which installation and skills the update affects. This can change the program for every record on the computer.
+</Accordion>
 
 ## Check a client
 
-Call `tools/list` from your app to see all 15 tools and the inputs each one accepts.
+Call `tools/list` to see all 15 tools and the inputs each one accepts.
 
 - **Text replies.** Show `content` in chat. Use `structuredContent` to read individual values in your code.
 - **Charts.** If the tool lists a view in `_meta.ui.resourceUri`, load it through `resources/read`. The view gets the result after it opens.
-- **Changes.** Show the link in `review_url`. The athlete opens it on their computer. Only the athlete can confirm the change there.
+- **Changes.** When `review_in_browser` is `true`, the connector opens the review page. For HTTP connections, show the athlete the link in `review_url`.
 
 ## What can go wrong
 
-**The app cannot connect.** The address `127.0.0.1` means “this computer.” A cloud service that connects from its own server cannot reach the relay at that address. Use an app that makes the connection from your computer.
+**The installer asks which agent to use.** Add `codex` or `claude` to the end of the command. The installer leaves a different connection with the same name alone.
 
-**Sign-in fails.** Check that the app address and `aud` end in `/mcp`. Leave `/mcp` off `url` in `relay.json`. Check that both files use the same user ID, app ID, and pairing secret.
+**The agent cannot see a workout.** Open a new chat in the agent you chose. Ask it to open **Record access**. Check the record and approve **Workout summaries**. Each new connector process needs fresh approval.
 
-**The app cannot see a workout.** Check that both programs are still running. Unlock the companion and approve **Test record** again after each restart.
+**The file picker does not open.** Enter the full path to your `.ath.sqlite` file on the approval page. On Linux, the file picker uses Zenity.
 
-**The host refuses a request.** Check that the token identifies the right app and athlete. Check the host’s [data permissions](/reference/format/data-categories). If the host refuses, the companion cannot read the owner’s copy instead.
+<Accordion title="Troubleshoot an HTTP connection">
+  **The app cannot connect.** The address `127.0.0.1` means “this computer.” A cloud service that connects from its own server cannot reach the relay at that address.
+
+  **Sign-in fails.** Check that the app address and `aud` end in `/mcp`. Leave `/mcp` off `url` in `relay.json`. Check that both files use the same user ID, app ID, and pairing secret.
+
+  **The host refuses a request.** Check that the token identifies the right app and athlete. Check the host’s [data permissions](/reference/format/data-categories). If the host refuses, the companion cannot read the owner’s copy instead.
+</Accordion>
 
 ## Next steps
 

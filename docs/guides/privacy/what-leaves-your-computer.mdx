@@ -65,7 +65,9 @@ Athletic Standard does not control this. Check your agent's privacy settings bef
 
 When you [connect an AI app](/guides/ai/connect-an-ai-app), you decide which training record to share and what the app can read. For example, you can share a run’s start and end times while keeping its route private.
 
-A service called the relay passes requests and results between the app and your computer. It sees shared workout details, proposed corrections, and the status of each request. The app may send them to its AI model provider.
+The [local connector](/developers/ai/mcp-setup) sends answers directly to Codex or Claude Code on your computer. The agent may send them to its AI provider. If you also let the agent run commands, it may read files outside the connector.
+
+For apps that [connect over HTTP](/developers/ai/mcp-setup#connect-an-app-over-http), a service called the relay passes requests and replies between the app and your computer. It sees shared workout details, proposed corrections, and the status of each request.
 
 Your local record file stays on your computer. The reply to a [rename request](/guides/ai/review-ai-changes#rename-a-workout) leaves out both names. A host that stores the record receives the new name.
 
