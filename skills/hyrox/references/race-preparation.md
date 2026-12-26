@@ -13,12 +13,19 @@ ask for what is missing, one numbered question at a time.
 |---|---|---|
 | Race date, format, division, category | Goals, notes | Ask |
 | Pain, injury, illness, pregnancy, medical conditions | Athlete reports, notes | Ask. Any current issue goes to a clinician or physiotherapist first |
-| Training days and minutes per week | Planned sessions, recent workouts | Ask |
+| Training days and minutes per week | The profile's `training_schedule`, planned sessions, recent workouts | Ask |
 | Current running: runs per week, weekly distance, longest run, a recent 5 km or similar | Workouts, benchmark results | Ask; offer a 5 km test in week 1 |
 | Current strength and station experience | Strength sets, workouts, notes | Ask |
 | HYROX history: races, simulations, splits | Benchmark results | Ask |
-| Equipment: sleds (push and pull), SkiErg, rower, sandbag, kettlebells, wall ball and target height, space for burpee broad jumps and lunges | Notes | Ask |
+| Equipment: sleds (push and pull), SkiErg, rower, sandbag, kettlebells, wall ball and target height, space for burpee broad jumps and lunges | The profile's `equipment`, notes | Ask |
 | Other commitments: travel, shifts, other sports, class programming | Notes | Ask |
+
+`ath stats --json` returns the profile under `athlete`. Its answers are the
+athlete's own words; confirm one only if it may have changed. After the athlete
+agrees, save new answers about equipment and the schedule to the profile with
+`ath correct`, keeping every field it already has ([records.md](records.md#the-athletes-equipment-and-schedule)
+shows the shape). `place` is `home`, `gym`, `work`, or `outdoors`, never an address
+or a gym's name.
 
 If the athlete wants something now, you may give a provisional outline. Label it
 "provisional" and list each assumption. Save nothing until the essentials are known

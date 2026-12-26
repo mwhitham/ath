@@ -1,28 +1,28 @@
 ---
 title: "Version rules"
-description: "What patch, minor, and major versions mean for Athletic Standard records, and why the software is 3.2.1 while the record format stays 3.2.0."
+description: "What patch, minor, and major versions mean for Athletic Standard records, and when the software version and the record format version differ."
 keywords: ["versioning", "semantic versioning", "version number", "athleticstandard_version", "software version", "record format version", "SQL schema version", "compatibility", "patch release"]
 ---
 
 Athletic Standard uses three version numbers:
 
-- The software version, 3.2.1, names the program and its libraries.
-- The record format version, 3.2.0, names the shape of the data.
-- The SQL schema step, 10, names the layout of the database's tables.
+- The software version, 3.3.0, names the program and its libraries.
+- The record format version, 3.3.0, names the shape of the data.
+- The SQL schema step, 11, names the layout of the database's tables.
 
 After a minor or a major release, the software and the record format share one number. After a patch, the software's number is the higher one.
 
-Version 3.2.1 is a patch, and it changed no record, option, or calculation. It fixed how the Android library is packaged, and it fixed the prompt that asks for a key on macOS and Linux. It also rewrote the command help in plain English.
+Version 3.3.0 is a minor release. It added the athlete's equipment, training schedule, and food needs to the profile, and a record type for daily food targets. Version 3.2.1 before it was a patch, so for that release the software was 3.2.1 while the record format stayed 3.2.0.
 
 ## The three numbers
 
-- **Software version**, now 3.2.1
+- **Software version**, now 3.3.0
   - What it names: the `ath` program, `ath-host`, the npm package, and the iPhone and Android libraries.
   - Where you see it: `ath --version`, the npm package's `version`, and `libraryVersion()` in the phone libraries.
-- **Record format version**, now 3.2.0
+- **Record format version**, now 3.3.0
   - What it names: the shape of every record, package, and database.
-  - Where you see it: `athleticstandard_version` in a database, an exported package, and a host's capabilities; the folder `schema/3.2.0/`.
-- **SQL schema step**, now 10
+  - Where you see it: `athleticstandard_version` in a database, an exported package, and a host's capabilities; the folder `schema/3.3.0/`.
+- **SQL schema step**, now 11
   - What it names: the last migration step the database file has run.
   - Where you see it: `sql_schema_version` in the database, and SQLite's `PRAGMA user_version`.
 
@@ -33,7 +33,7 @@ ath --version
 ```
 
 ```text
-3.2.1
+3.3.0
 ```
 
 The first line of [`ath stats`](/cli/stats) names the record format version of the record in this folder:
@@ -43,7 +43,7 @@ ath stats
 ```
 
 ```text
-Demo Athlete · Athletic Standard 3.2.0
+Demo Athlete · Athletic Standard 3.3.0
 database revision: 4
 ```
 
@@ -56,14 +56,14 @@ sqlite3 -header -column athlete.ath.sqlite "SELECT athleticstandard_version, sql
 ```text
 athleticstandard_version  sql_schema_version
 ------------------------  ------------------
-3.2.0                     10
+3.3.0                     11
 ```
 
 An exported package names the record format version in the first field of `athlete.ath.json`:
 
 ```text
 {
-  "athleticstandard_version": "3.2.0",
+  "athleticstandard_version": "3.3.0",
 ```
 
 ## Patch, minor, and major
@@ -77,7 +77,7 @@ The version number says what kind of change a release makes.
 - **Minor**
   - What changes: additions only. These are new optional fields, new record types, new values in a list, or new tables.
   - What stays true: all existing data stays valid.
-  - Example: 3.2.0 moved routes into position recordings and removed or refused nothing.
+  - Example: 3.3.0 added profile fields and a record type and removed or refused nothing.
 - **Major**
   - What changes: something that existing data or programs relied on changes or goes away. A field is removed or refused, a name changes, or a unit or a meaning changes.
   - What stays true: data that does not use the changed part stays valid.
@@ -89,6 +89,7 @@ A minor or major release that changes the database adds a migration step. [`ath 
 
 Each item gives the release's kind and SQL schema step, then what changed.
 
+- **3.3.0**: minor, step 11. The athlete's equipment, training schedule, and food needs on the profile; daily food targets set by the athlete or a coach; an app's change keeps what it cannot read.
 - **3.2.1**: patch, step 10, unchanged. The Android library's packaging, the key prompt on macOS and Linux, and plain-English command help. The record format stays 3.2.0.
 - **3.2.0**: minor, step 10. Data categories for sharing; every GPS route becomes a position recording; live provider connections.
 - **3.1.0**: minor, step 9. The library for iPhone and Android apps. No record field changed.
@@ -108,7 +109,7 @@ A place reports the software version when it names a program or a package:
 
 - `ath --version`, `ath-host --version`, and the version that `ath --update` compares with the latest release.
 - `version` in the npm package's `package.json`, and `ATH_PACKAGE_VERSION` in the npm package.
-- `libraryVersion()` in the Swift and Kotlin libraries, and the Android library's coordinate, `ai.athleticstandard:athleticstandard:3.2.1`.
+- `libraryVersion()` in the Swift and Kotlin libraries, and the Android library's coordinate, `ai.athleticstandard:athleticstandard:3.3.0`.
 - `software_version` in the WebAssembly core's answer to a `version` request.
 - `tool_version` and `agent_version` in the author of a record that `ath` writes, because they name the program that wrote it.
 
@@ -117,16 +118,16 @@ A place reports the record format version when it names the data:
 - `athleticstandard_version` in new databases, exported packages, shared copies, recording files, and backtest reports.
 - `athleticstandard_version` in the WebAssembly core's `version` answer, and `ATHLETIC_STANDARD_VERSION` in the npm package.
 - `athleticstandard_version` in a host's `/v1/capabilities` answer.
-- The JSON Schema folder `schema/3.2.0/`.
-- The last SQL migration file, `010-version-3-2-0.sql`. Version 3.2.1 adds no step 11.
+- The JSON Schema folder `schema/3.3.0/`.
+- The last SQL migration file, `011-version-3-3-0.sql`. A patch, such as 3.2.1, adds no step.
 - Each skill's `version`, and the `ath` version it asks for. A skill describes the record and the commands, and a patch changes neither.
 
 ## Opening an older or newer record
 
 - **A 3.2.0 database in 3.2.1, or a 3.2.1 database in 3.2.0.** Each opens with no upgrade. Both have the same record format version and SQL schema step.
-- **An older database.** `ath migrate` moves a database from 1.0.0, 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, 3.0.0, or 3.1.0 to 3.2.0. Step 10 moves each current workout's route into position recordings, and keeps every other record as it is. See [Upgrade your record](/guides/back-up/upgrade-your-record).
-- **A newer database in older software.** Older software refuses a database that has run a later step. For example, software before 3.2.0 refuses a database at step 10. To go back, restore the backup that `ath migrate` made, and keep the newer file apart. The backup does not hold anything written after it was made.
-- **An exported package.** `ath` 3.2.1 imports packages from 2.0.0 to 3.2.0. A route in an older package moves into position recordings after the import. `ath` refuses a file from the 0.x versions and leaves it unchanged.
+- **An older database.** `ath migrate` moves a database from 1.0.0, 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, 3.0.0, 3.1.0, or 3.2.0 to 3.3.0. Step 10 moves each current workout's route into position recordings. Step 11 adds the table for food targets. Every other record stays as it is. See [Upgrade your record](/guides/back-up/upgrade-your-record).
+- **A newer database in older software.** Older software refuses a database that has run a later step. For example, software before 3.3.0 refuses a database at step 11. To go back, restore the backup that `ath migrate` made, and keep the newer file apart. The backup does not hold anything written after it was made.
+- **An exported package.** `ath` 3.3.0 imports packages from 2.0.0 to 3.3.0. A route in an older package moves into position recordings after the import. `ath` refuses a file from the 0.x versions and leaves it unchanged.
 
 ## Related pages
 

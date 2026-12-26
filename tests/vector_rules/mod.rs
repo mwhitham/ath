@@ -79,15 +79,15 @@ pub fn as_3_0_0_issue(text: String) -> String {
     for (last, added) in [
         (
             "'nutrition_model_interpretation'",
-            " | 'intensity_reference' | 'event' | 'approval' | 'calculation_result' | 'device_recording'",
+            " | 'intensity_reference' | 'event' | 'approval' | 'calculation_result' | 'device_recording' | 'nutrition_target'",
         ),
         (
             r#"\"nutrition_model_interpretation\""#,
-            r#"|\"intensity_reference\"|\"event\"|\"approval\"|\"calculation_result\"|\"device_recording\""#,
+            r#"|\"intensity_reference\"|\"event\"|\"approval\"|\"calculation_result\"|\"device_recording\"|\"nutrition_target\""#,
         ),
         (
             r#""nutrition_model_interpretation""#,
-            r#"|"intensity_reference"|"event"|"approval"|"calculation_result"|"device_recording""#,
+            r#"|"intensity_reference"|"event"|"approval"|"calculation_result"|"device_recording"|"nutrition_target""#,
         ),
     ] {
         if text.contains(last) {

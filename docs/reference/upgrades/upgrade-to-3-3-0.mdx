@@ -1,0 +1,148 @@
+---
+title: "Upgrade your record to 3.3.0"
+sidebarTitle: "Upgrade to 3.3.0"
+description: "Move your record to version 3.3.0 safely: back it up, update Athletic Standard, preview the upgrade, confirm it, and check that it worked."
+keywords: ["upgrade", "update", "ath migrate", "3.3.0", "migration", "equipment", "training schedule", "food needs", "nutrition targets"]
+---
+
+This guide moves your Athletic Standard record to version 3.3.0. When you finish, the current `ath` program can write to your record again. Your record can then hold your equipment, when you can train, what you eat or avoid, and daily food targets.
+
+Follow it when the first line of `ath stats` shows a version older than 3.3.0. It takes about 10 minutes.
+
+Nothing in your record changes until you type its database ID, the long code that names your record. `ath` makes a checked backup first.
+
+## What changes in 3.3.0
+
+- **Your profile can hold your equipment.** Each item has a name, an optional detail such as "pairs from 5 to 25 kg", and where you use it: home, gym, work, or outdoors.
+- **Your profile can hold when you train.** It keeps how many days a week you can train, how long a session can last, the days you prefer, and a note.
+- **Your profile can hold what you eat or avoid.** It keeps your diets, foods you avoid, and food allergies and intolerances.
+- **Food targets are their own records.** A daily target, such as 140 g of protein, says who set it: you or your coach. A coach who shares your record can set and change their own targets.
+- **Allergies stay private.** Food allergies and intolerances are health information. Apps never see them, and a coach sees them only if you share them with that one person.
+- **Apps cannot erase what they cannot see.** When an app changes a record on a [host](/reference/help/glossary#h), anything it is not allowed to read keeps its value.
+- **Nothing is removed.** Every record, package, and database from 3.2.0 stays valid.
+
+## Before you start
+
+- The `ath` command is installed, and you can run commands in a terminal. See [Use the terminal](/guides/basics/use-the-terminal).
+- You have about 10 minutes, and free disk space for two more copies of your record.
+- No AI agent or other `ath` command is using your record while you upgrade.
+- If your record lives on a host, the person who runs the host upgrades it with `ath-host migrate`. See [Upgrade a host](/developers/host/upgrade-a-host).
+
+## Steps
+
+<Steps>
+  <Step title="Open a terminal in your training folder">
+    A terminal is the window where you type commands. Move into the folder that holds your record. If it is called `my-training`, type:
+
+    ```bash
+    cd ~/my-training
+    ```
+  </Step>
+  <Step title="Back up your record with the version of ath you have now">
+    Export a complete copy before you update the program. Do it now, because the new program cannot export a record until you upgrade it.
+
+    ```bash
+    ath export ~/ath-backup-before-3-3-0
+    ```
+
+    The folder name must be new. The copy holds all of your health data, so keep it somewhere private.
+  </Step>
+  <Step title="Update Athletic Standard">
+    ```bash
+    ath --update
+    ```
+
+    This updates `ath` the same way you installed it. It also refreshes the agent skills in this folder that you never edited. Then check the version:
+
+    ```bash
+    ath --version
+    ```
+
+    ```text
+    3.3.0
+    ```
+  </Step>
+  <Step title="Preview the upgrade">
+    ```bash
+    ath migrate
+    ```
+
+    `ath` reads your record, changes nothing, and prints the plan. For a record from 3.2.0 it prints:
+
+    ```text
+    {
+      "file": "/Users/you/my-training/athlete.ath.sqlite",
+      "migration_needed": true,
+      "source_sql_schema_version": 10,
+      "target_sql_schema_version": 11,
+      "database_id": "01a271fd-742b-7450-aa64-c5af7dd8568e",
+      "planned_steps": [
+        {
+          "target_sql_schema_version": 11,
+          "migration_file": "migrations/011-version-3-3-0.sql",
+          "description": "Upgrade the database to software version 3.3.0. Adds the nutrition_target record type and its nutrition_targets table. No existing table, column, or row changes."
+        }
+      ],
+      "planned_backup_path": "/Users/you/my-training/athlete.ath.sqlite.migration-backup.20261214T003925.595Z-1.sqlite",
+      "compatibility_effect": "The database will be upgraded in place after a verified SQLite backup. Older direct-SQL clients may need the sql_vN_* views documented for the new schema version.",
+      "write_confirmed": false
+    }
+    nothing migrated; pass --yes after reviewing this preview
+    ```
+
+    Here is what to look at:
+
+    - **`database_id`** is your record's ID. You type it to confirm the upgrade.
+    - **`planned_steps`** lists each step. Step 11 belongs to 3.3.0. A record older than 3.2.0 lists one step for each version it missed, and they all run together.
+    - **`planned_backup_path`** is where `ath` saves its own backup, beside your record.
+
+    Your ID, times, and folder will be different.
+  </Step>
+  <Step title="Confirm the upgrade">
+    ```bash
+    ath migrate --yes
+    ```
+
+    `ath` prints the preview again, then asks for the ID. Type or paste the ID from your preview, then press Enter. `ath` makes its backup, checks it, and upgrades the record in one step.
+
+    When it finishes, it prints:
+
+    ```text
+    migrated SQL schema 10 to 11 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261214T003935.843Z-1.sqlite
+    ```
+  </Step>
+</Steps>
+
+## Check that it worked
+
+Run [`ath check`](/cli/check), which tests the record against every rule of the format:
+
+```bash
+ath check
+```
+
+```text
+/Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.3.0 database (9 records)
+```
+
+Your record count will be different. Keep the backup file from `ath migrate` until you are sure everything works. It holds your health data, so delete it when you no longer need it.
+
+## Add your equipment and schedule
+
+The upgrade adds nothing to your profile by itself. Your AI agent can ask you about your equipment, your schedule, and what you eat, then save your answers after you approve them. [Set up your AI agent](/guides/ai/set-up-your-agent) shows how to start.
+
+## What can go wrong
+
+**`ath: Database SQL schema 10 must be upgraded to 11 before other commands can run. Run ath migrate.`** You updated `ath`, but you have not upgraded the record yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
+
+**`ath: second confirmation is required in non-interactive use; pass --confirm-migration …`**, followed by your database ID. The command had no terminal to ask in, for example because an AI agent ran it. Run `ath migrate --yes` yourself in a terminal, or add `--confirm-migration` and the ID after you read the preview.
+
+**`ath: Unsupported Athletic Standard database version: 3.3.0`.** An older version of `ath` opened the upgraded record, for example on another computer or inside an agent's own install. Update that copy of `ath` with `ath --update`.
+
+**You need to undo the upgrade.** Work you did after the upgrade is not in the backup, so save it elsewhere first. Then move `athlete.ath.sqlite` out of your training folder, and copy the backup file from `ath migrate` into its place with the name `athlete.ath.sqlite`.
+
+## Next steps
+
+- [Release notes](/reference/help/release-notes) list what each version changed.
+- [Upgrade to 3.2.0](/reference/upgrades/upgrade-to-3-2-0) covers a record that is older than 3.2.0.
+- [What a coach or app sees](/guides/share/what-a-coach-or-app-sees) explains who can see your profile, your food needs, and your targets.

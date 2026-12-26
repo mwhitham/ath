@@ -1,0 +1,37 @@
+---
+title: "nutrition_target"
+description: "What a nutrition_target record holds, its class, and every field of its data, with each field's type and whether it is required."
+keywords: ["nutrition_target", "nutrition target record", "authored work", "record fields"]
+---
+
+{/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
+
+One daily amount of a nutrient the athlete aims for, set by the athlete or a coach. It is [authored work](/reference/format/record-types#authored-work): someone wrote it. A coach can write and change this record type.
+
+## Fields
+
+These are the fields of the record's `data`. Every record also has the [fields around its data](/reference/format/record-types/fields-every-record-has). [How to read the field lists](/reference/format/record-types/fields-every-record-has#how-to-read-the-field-lists) explains how each field is shown, and [value types](/reference/format/record-types/fields-every-record-has#value-types) explains types such as UTC time.
+
+<ResponseField name="authorship" type="AuthoredRecordMetadata" required>
+  Who set the target, when, and whether it is in effect. The author is the athlete or a coach. Its evidence lists any records the target was based on. [`AuthoredRecordMetadata`](/reference/format/record-types/shared-objects#authoredrecordmetadata) lists its fields.
+</ResponseField>
+
+<ResponseField name="nutrient_name" type="text, not empty" required>
+  The nutrient, in the words nutrition entries use, such as `energy` or `protein`.
+</ResponseField>
+
+<ResponseField name="amount" type="number, above 0" required>
+  The amount to aim for each day, in `unit`. More than 0.
+</ResponseField>
+
+<ResponseField name="unit" type="text, not empty" required>
+  The unit of `amount`, such as `kcal` or `g`.
+</ResponseField>
+
+<ResponseField name="effective_date" type="calendar date" required>
+  The day the target takes effect, a calendar day, `YYYY-MM-DD`.
+</ResponseField>
+
+<ResponseField name="note" type="text, not empty">
+  The author's comment, such as why the target changed.
+</ResponseField>

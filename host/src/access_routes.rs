@@ -755,7 +755,7 @@ fn coach_writes(record_type: RecordType) -> ApiResult<()> {
         Ok(())
     } else {
         Err(ApiError::permission_denied(format!(
-            "a coach writes coaching notes, plans, sessions, approvals, events, and intensity references, not a {record_type}"
+            "a coach writes coaching notes, plans, sessions, approvals, events, intensity references, and nutrition targets, not a {record_type}"
         )))
     }
 }
@@ -868,7 +868,8 @@ async fn tell_owner(
 }
 
 /// Change a record: a coach changes only what they wrote; a service only what it
-/// added; an app within its categories (D343, D344, D347).
+/// added; an app within its categories, keeping what it cannot read (D343, D344,
+/// D347, D374).
 pub(crate) async fn change_shared(
     State(state): State<Shared>,
     caller: Caller,
@@ -889,6 +890,23 @@ pub(crate) async fn change_shared(
         _ => request.data.clone(),
     };
     let record = decode_data(current.record_type(), &data)?;
+    // An app's change keeps the parts the app cannot read, including links to
+    // records it cannot see (D374). The lookup reads those records from the
+    // same store.
+    let description = writer.relation.description(&caller);
+    let record_type = current.record_type();
+    let sent = record.to_value();
+    let stored = current.data.to_value();
+    let at = now();
+    let kept = state
+        .storage
+        .read(&id, move |store| {
+            Ok(access_rules::keep_unread_parts(&description, record_type, &sent, &stored, &at, &StoreLookup(store)))
+        })
+        .await?
+        .map_err(ApiError::permission_denied)?;
+    let record =
+        RecordData::decode(current.record_type(), &kept).map_err(|error| ApiError::invalid(error.to_string()))?;
     check(&writer, &caller, AccessOperation::Change, &record, Some(&current.data))?;
     let receipt = receipt(&state, &caller, "change_shared_record", idempotency_key(&headers)?, &body);
     let actor = writer.actor.clone();

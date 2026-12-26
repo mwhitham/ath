@@ -319,6 +319,15 @@ Checks one saved revision of a `device_recording` record: the shared revision fi
 `record_type` `device_recording`, and [DeviceRecordingData](/developers/api/javascript/schema/sessions-and-results#devicerecordingdata) as `data`. A coach cannot
 change it.
 
+## NutritionTargetRevision
+
+```ts
+const NutritionTargetRevision: ZodObject;
+```
+
+Checks one saved revision of a `nutrition_target` record: the shared revision fields,
+`record_type` `nutrition_target`, and [NutritionTargetData](/developers/api/javascript/schema/plans-and-coaching#nutritiontargetdata) as `data`. A coach may change it.
+
 ## RecordDeletion
 
 ```ts

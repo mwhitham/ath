@@ -1125,6 +1125,197 @@ fn refine_preferences(value: &Value, issues: &mut Vec<Issue>) {
     }
 }
 
+// ---- Equipment, training schedule, and nutrition needs (3.3.0, D371) ------
+
+model_enum! {
+    /// Where the athlete can use a piece of equipment. A closed list, so no
+    /// address or gym name is stored (D371).
+    pub enum EquipmentPlace {
+        /// At home.
+        /// Stored as `home`.
+        Home = "home",
+        /// At a gym.
+        /// Stored as `gym`.
+        Gym = "gym",
+        /// At work.
+        /// Stored as `work`.
+        Work = "work",
+        /// Outdoors, such as in a park.
+        /// Stored as `outdoors`.
+        Outdoors = "outdoors",
+    }
+}
+
+model_object! {
+    /// One piece of equipment the athlete has or can use (D371).
+    pub struct EquipmentItem {
+        /// What it is, in the athlete's words, such as `dumbbells`.
+        name: String,
+        /// More about it, such as `pairs from 5 to 25 kg`.
+        detail?: String,
+        /// Where the athlete can use it.
+        place?: EquipmentPlace,
+    }
+}
+
+model_enum! {
+    /// A day of the week.
+    pub enum Weekday {
+        /// Stored as `monday`.
+        Monday = "monday",
+        /// Stored as `tuesday`.
+        Tuesday = "tuesday",
+        /// Stored as `wednesday`.
+        Wednesday = "wednesday",
+        /// Stored as `thursday`.
+        Thursday = "thursday",
+        /// Stored as `friday`.
+        Friday = "friday",
+        /// Stored as `saturday`.
+        Saturday = "saturday",
+        /// Stored as `sunday`.
+        Sunday = "sunday",
+    }
+}
+
+fn days_per_week() -> SchemaRef {
+    static SCHEMA: LazyLock<Schema> = LazyLock::new(|| super::schema::integer().check(min(1.0)).check(max(7.0)));
+    &SCHEMA
+}
+
+model_object! {
+    /// When the athlete can train, in their own words (D371).
+    pub struct TrainingSchedule {
+        /// How many days a week the athlete can train, from 1 to 7.
+        days_per_week?: u32 = days_per_week(),
+        /// How long one training session can last, in seconds. More than 0.
+        session_duration_s?: f64 = super::schema::positive(),
+        /// The days the athlete prefers to train, each listed once.
+        preferred_days?: Vec<Weekday>,
+        /// Anything else about when the athlete can train, as free text.
+        note?: String,
+    }
+    refine(refine_training_schedule)
+}
+
+fn refine_training_schedule(value: &Value, issues: &mut Vec<Issue>) {
+    let Value::Object(fields) = value else { return };
+    if fields.is_empty() {
+        custom(
+            issues,
+            &[],
+            "training_schedule needs at least one of days_per_week, session_duration_s, preferred_days, or note",
+        );
+    }
+    once_each(value, "preferred_days", issues);
+}
+
+model_object! {
+    /// What the athlete eats, and the foods they must or want to avoid, in
+    /// their own words (D371). A food allergy or intolerance is health
+    /// information and is shared only as `clinical_records` (D373).
+    pub struct NutritionNeeds {
+        /// The diets the athlete follows, from an open list, such as
+        /// `vegetarian`, `vegan`, or `pescatarian`. Each listed once.
+        diets?: Vec<String>,
+        /// Foods the athlete is allergic to, such as `peanuts`. Each listed once.
+        food_allergies?: Vec<String>,
+        /// Foods the athlete does not tolerate, such as `lactose`. Each listed once.
+        food_intolerances?: Vec<String>,
+        /// Foods the athlete avoids for any reason, such as `mushrooms`. Each
+        /// listed once.
+        foods_avoided?: Vec<String>,
+    }
+    refine(refine_nutrition_needs)
+}
+
+fn refine_nutrition_needs(value: &Value, issues: &mut Vec<Issue>) {
+    let Value::Object(fields) = value else { return };
+    if fields.is_empty() {
+        custom(
+            issues,
+            &[],
+            "nutrition needs at least one of diets, food_allergies, food_intolerances, or foods_avoided",
+        );
+    }
+    for field in ["diets", "food_allergies", "food_intolerances", "foods_avoided"] {
+        once_each(value, field, issues);
+    }
+}
+
+/// A list at `field` holds at least one item, and each item once.
+fn once_each(value: &Value, field: &str, issues: &mut Vec<Issue>) {
+    let Some(items) = value.get(field).and_then(Value::as_array) else { return };
+    if items.is_empty() {
+        custom(issues, &[field], format!("{field} needs at least one item when present"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for item in items.iter().filter_map(Value::as_str) {
+        if !seen.insert(item) {
+            custom(issues, &[field], format!("{field} names {item} twice"));
+        }
+    }
+}
+
+/// Check the athlete profile's equipment list: at least one item when
+/// present, and each name and place together once.
+pub fn refine_equipment(value: &Value, issues: &mut Vec<Issue>) {
+    let Some(items) = value.get("equipment").and_then(Value::as_array) else { return };
+    if items.is_empty() {
+        custom(issues, &["equipment"], "equipment needs at least one item when present");
+    }
+    let mut seen = std::collections::HashSet::new();
+    for item in items {
+        let name = item.get("name").and_then(Value::as_str);
+        let place = item.get("place").and_then(Value::as_str);
+        if let Some(name) = name {
+            if !seen.insert((name, place)) {
+                let at = place.map_or(String::new(), |place| format!(" at {place}"));
+                custom(issues, &["equipment"], format!("equipment names {name}{at} twice"));
+            }
+        }
+    }
+}
+
+// ---- nutrition_target (3.3.0, D372) ----------------------------------------
+
+model_object! {
+    /// One amount of a nutrient the athlete aims to eat or drink each day,
+    /// from a date (D372). The athlete or a coach sets it.
+    pub struct NutritionTargetData {
+        /// Who set the target, when, and whether it is in effect. The author is
+        /// the athlete or a coach. Its evidence lists any records the target
+        /// was based on.
+        authorship: AuthoredRecordMetadata,
+        /// The nutrient, in the words nutrition entries use, such as `energy`
+        /// or `protein`.
+        nutrient_name: String,
+        /// The amount to aim for each day, in `unit`. More than 0.
+        amount: f64 = super::schema::positive(),
+        /// The unit of `amount`, such as `kcal` or `g`.
+        unit: String,
+        /// The day the target takes effect, a calendar day, `YYYY-MM-DD`.
+        effective_date: String = calendar_date(),
+        /// The author's comment, such as why the target changed.
+        note?: String,
+    }
+    refine(refine_nutrition_target)
+}
+
+fn refine_nutrition_target(value: &Value, issues: &mut Vec<Issue>) {
+    match value.pointer("/authorship/author/author_type").and_then(Value::as_str) {
+        Some("athlete") | Some("coach") | None => {}
+        Some(other) => {
+            let article = if other.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+            custom(
+                issues,
+                &["authorship", "author"],
+                format!("A nutrition target is set by the athlete or a coach, not by {article} {other}"),
+            )
+        }
+    }
+}
+
 // ---- Original file fingerprint (spec section 4.6, D307) -------------------
 
 model_enum! {

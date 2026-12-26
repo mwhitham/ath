@@ -97,7 +97,7 @@ There are two ways to install `ath`. Use npm if you can, because then [`ath --up
 
 Each release of Athletic Standard has a download for each system on its [releases page](https://github.com/mwhitham/ath/releases/latest). The download holds the `ath` program, with its license and a README file. You put the program in a folder where your terminal looks for programs.
 
-The file names include the version number, such as `3.2.1`. If you download a newer version, use its name in the commands below.
+The file names include the version number, such as `3.3.0`. If you download a newer version, use its name in the commands below.
 
 <Tabs>
   <Tab title="macOS">
@@ -110,9 +110,9 @@ The file names include the version number, such as `3.2.1`. If you download a ne
 
         ```bash
         cd ~/Downloads
-        tar -xzf ath-3.2.1-aarch64-apple-darwin.tar.gz
+        tar -xzf ath-3.3.0-aarch64-apple-darwin.tar.gz
         sudo mkdir -p /usr/local/bin
-        sudo mv ath-3.2.1-aarch64-apple-darwin/ath /usr/local/bin/
+        sudo mv ath-3.3.0-aarch64-apple-darwin/ath /usr/local/bin/
         ```
 
         `sudo` asks for the password you use to log in to your Mac. Nothing appears on the screen while you type it. Press Enter when you finish.
@@ -129,9 +129,9 @@ The file names include the version number, such as `3.2.1`. If you download a ne
 
         ```powershell
         cd $HOME\Downloads
-        Expand-Archive ath-3.2.1-x86_64-pc-windows-msvc.zip -DestinationPath .
+        Expand-Archive ath-3.3.0-x86_64-pc-windows-msvc.zip -DestinationPath .
         New-Item -ItemType Directory -Force $HOME\bin
-        Move-Item ath-3.2.1-x86_64-pc-windows-msvc\ath.exe $HOME\bin\
+        Move-Item ath-3.3.0-x86_64-pc-windows-msvc\ath.exe $HOME\bin\
         ```
       </Step>
       <Step title="Tell Windows where to find ath">
@@ -155,9 +155,9 @@ The file names include the version number, such as `3.2.1`. If you download a ne
 
         ```bash
         cd ~/Downloads
-        tar -xzf ath-3.2.1-x86_64-unknown-linux-gnu.tar.gz
+        tar -xzf ath-3.3.0-x86_64-unknown-linux-gnu.tar.gz
         mkdir -p ~/.local/bin
-        mv ath-3.2.1-x86_64-unknown-linux-gnu/ath ~/.local/bin/
+        mv ath-3.3.0-x86_64-unknown-linux-gnu/ath ~/.local/bin/
         ```
 
         Many Linux systems search `~/.local/bin` for programs once you log out and back in. If yours does not, see [What can go wrong](#what-can-go-wrong).
@@ -177,7 +177,7 @@ ath --version
 It prints the version you installed:
 
 ```text
-3.2.1
+3.3.0
 ```
 
 Then type `ath` on its own. In a folder with no record yet, it prints a short guide to the first commands:

@@ -24,10 +24,10 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
     After an update, most commands stop with a message like this one:
 
     ```text
-    ath: Database SQL schema 4 must be upgraded to 10 before other commands can run. Run ath migrate.
+    ath: Database SQL schema 4 must be upgraded to 11 before other commands can run. Run ath migrate.
     ```
 
-    "SQL schema" is the layout number, named after SQL, the language the database uses. This record uses layout 4, from Athletic Standard 2.1.0. Version 3.2.1 uses layout 10.
+    "SQL schema" is the layout number, named after SQL, the language the database uses. This record uses layout 4, from Athletic Standard 2.1.0. Version 3.3.0 uses layout 11.
   </Step>
   <Step title="Preview the upgrade">
     In your training folder, run:
@@ -43,7 +43,7 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
       "file": "/Users/you/my-training/athlete.ath.sqlite",
       "migration_needed": true,
       "source_sql_schema_version": 4,
-      "target_sql_schema_version": 10,
+      "target_sql_schema_version": 11,
       "database_id": "01890f3e-e7d3-7cc0-88c8-000000000001",
       "planned_steps": [
         {
@@ -75,6 +75,11 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
           "target_sql_schema_version": 10,
           "migration_file": "migrations/010-version-3-2-0.sql",
           "description": "Upgrade the database to software version 3.2.0. No table or column changes. The step records the version, and ath moves the route of each current workout into position recordings, with a new workout revision without the route."
+        },
+        {
+          "target_sql_schema_version": 11,
+          "migration_file": "migrations/011-version-3-3-0.sql",
+          "description": "Upgrade the database to software version 3.3.0. Adds the nutrition_target record type and its nutrition_targets table. No existing table, column, or row changes."
         }
       ],
       "planned_backup_path": "/Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T202826.592Z-1.sqlite",
@@ -86,7 +91,7 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
 
     Read these lines:
 
-    - **`planned_steps`** lists each layout change, one for each version of Athletic Standard that changed the layout. The last step moves the GPS route of each workout into its own recordings, and keeps the old version of the workout in its history.
+    - **`planned_steps`** lists each layout change, one for each version of Athletic Standard that changed the layout. Step 10 moves the GPS route of each workout into its own recordings, and keeps the old version of the workout in its history. Step 11 adds a place for daily food targets.
     - **`planned_backup_path`** is where the command will put a copy of your record before it changes anything. The name holds the date and time.
     - **`database_id`** is the name `ath` gave your record when it created it. You type it in the next step.
   </Step>
@@ -102,7 +107,7 @@ The upgrade shows its plan first, makes a checked backup, and asks you to confir
     The command prints the plan again, makes the backup, checks it, and upgrades the record in one go. The last line says where the backup is:
 
     ```text
-    migrated SQL schema 4 to 10 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T202837.007Z-1.sqlite
+    migrated SQL schema 4 to 11 with verified backup at /Users/you/my-training/athlete.ath.sqlite.migration-backup.20261213T202837.007Z-1.sqlite
     ```
 
     The upgrade asks for the database ID on purpose. An older version of `ath` cannot open an upgraded record, so the command makes sure you meant it.
@@ -118,10 +123,10 @@ ath check
 ```
 
 ```text
-/Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.2.0 database (25 records)
+/Users/you/my-training/athlete.ath.sqlite: valid Athletic Standard 3.3.0 database (25 records)
 ```
 
-The record now uses the 3.2.0 format. Run `ath migrate` once more, and it ends with `no migration is required`. Version 3.2.1 writes the same 3.2.0 format as version 3.2.0, so a 3.2.0 record never needs this step.
+The record now uses the 3.3.0 format. Run `ath migrate` once more, and it ends with `no migration is required`.
 
 ## Go back to the older version
 
@@ -162,4 +167,5 @@ Your older version of `ath` now opens the record as it was.
 
 - [Back up your record](/guides/back-up/back-up-your-record)
 - [Check your record](/guides/look/check-your-record)
+- [Upgrade to 3.3.0](/reference/upgrades/upgrade-to-3-3-0), which lists what changed in 3.3.0
 - [Upgrade to 3.2.0](/reference/upgrades/upgrade-to-3-2-0), which lists what changed in 3.2.0

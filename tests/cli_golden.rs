@@ -217,9 +217,9 @@ fn manifest_hashes(text: &str) -> String {
     out.join("\n")
 }
 
-/// The native program writes SQL schema step 10 (2.1.1 added step 5, 2.1.2
-/// step 6, 2.1.3 step 7, 3.0.0 step 8, 3.1.0 step 9, 3.2.0 step 10); 2.1.0
-/// wrote step 4.
+/// The native program writes SQL schema step 11 (2.1.1 added step 5, 2.1.2
+/// step 6, 2.1.3 step 7, 3.0.0 step 8, 3.1.0 step 9, 3.2.0 step 10, 3.3.0
+/// step 11); 2.1.0 wrote step 4.
 fn step_five_as_four(text: &str) -> String {
     let mut out = text.to_string();
     for file in [
@@ -229,6 +229,7 @@ fn step_five_as_four(text: &str) -> String {
         "migrations/008-version-3-0-0.sql",
         "migrations/009-version-3-1-0.sql",
         "migrations/010-version-3-2-0.sql",
+        "migrations/011-version-3-3-0.sql",
     ] {
         let marker = format!("\"migration_file\": \"{file}\"");
         while let Some(position) = out.find(&marker) {
@@ -238,18 +239,21 @@ fn step_five_as_four(text: &str) -> String {
             out.replace_range(start..end, "");
         }
     }
-    for step in ["10", "5", "6", "7", "8", "9"] {
+    for step in ["11", "10", "5", "6", "7", "8", "9"] {
         out = out
             .replace(&format!("\"target_sql_schema_version\": {step}"), "\"target_sql_schema_version\": 4")
             .replace(&format!("\"source_sql_schema_version\": {step}"), "\"source_sql_schema_version\": 4")
             .replace(&format!(" to {step} with verified backup"), " to 4 with verified backup")
             .replace(&format!("must be upgraded to {step} before"), "must be upgraded to 4 before");
     }
-    // 3.0.0 adds four record types, so a list of every type names them too,
-    // and an export manifest counts them.
+    // 3.0.0 and 3.3.0 add record types, so a list of every type names them
+    // too, and an export manifest counts them.
     let out = out
-        .replace(", intensity_reference, event, approval, calculation_result, device_recording", "")
-        .replace(r#"|"intensity_reference"|"event"|"approval"|"calculation_result"|"device_recording""#, "");
+        .replace(", intensity_reference, event, approval, calculation_result, device_recording, nutrition_target", "")
+        .replace(
+            r#"|"intensity_reference"|"event"|"approval"|"calculation_result"|"device_recording"|"nutrition_target""#,
+            "",
+        );
     without_3_0_0_zero_counts(&out)
 }
 
@@ -307,11 +311,14 @@ fn without_fit_records(text: &str, ids: &[String]) -> String {
     lines.join("\n")
 }
 
-/// Remove an export manifest's count entries for the record types 3.0.0 adds,
-/// when every count in them is zero, as `tests/package_support` does.
+/// Remove an export manifest's count entries for the record types 3.0.0 and
+/// 3.3.0 add, when every count in them is zero, as `tests/package_support`
+/// does.
 fn without_3_0_0_zero_counts(text: &str) -> String {
     let mut out = text.to_string();
-    for record_type in ["intensity_reference", "event", "approval", "calculation_result", "device_recording"] {
+    for record_type in
+        ["intensity_reference", "event", "approval", "calculation_result", "device_recording", "nutrition_target"]
+    {
         let marker = format!("\"record_type\": \"{record_type}\"");
         while let Some(position) = out.find(&marker) {
             let open = out[..position].rfind('{').expect("the count object opens");

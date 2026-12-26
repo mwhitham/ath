@@ -184,3 +184,15 @@ approved. Its author must be a coach or the athlete, and its status `active` or 
 withdraw it, save a new revision with status `cancelled`.
 
 The [`approval` record type](/reference/format/record-types/approval) page lists every field.
+
+## NutritionTargetData
+
+```ts
+const NutritionTargetData: ZodObject;
+```
+
+Checks the `data` of a `nutrition_target` record: one daily amount of one nutrient that the
+athlete aims for, from a date. The athlete or a coach sets it; an agent or a tool cannot. New in
+3.3.0.
+
+The [`nutrition_target` record type](/reference/format/record-types/nutrition-target) page lists every field.

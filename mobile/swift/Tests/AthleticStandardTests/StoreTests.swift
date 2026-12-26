@@ -229,6 +229,64 @@ struct StoreTests {
         let data = try recordDataFromJson(recordType: .workoutSession, json: recordDataToJson(data: record.data))
         #expect(data == record.data)
     }
+
+    static let profileID = "01890f3e-e7d3-7cc0-88c8-000000000065"
+    static let targetID = "01890f3e-e7d3-7cc0-88c8-000000000066"
+
+    /// A profile with every 3.3.0 field: equipment, a training schedule, and food
+    /// needs (D371). Every value is invented.
+    static let profile = RecordData.athleteProfile(
+        AthleteProfileData(
+            displayUnits: .metric,
+            equipment: [
+                EquipmentItem(name: "dumbbells", detail: "pairs from 5 to 25 kg", place: .home),
+                EquipmentItem(name: "rowing machine", place: .gym),
+            ],
+            trainingSchedule: TrainingSchedule(
+                daysPerWeek: 4, sessionDurationS: 3600, preferredDays: [.monday, .thursday], note: "Mornings"),
+            nutrition: NutritionNeeds(
+                diets: ["vegetarian"], foodAllergies: ["peanuts"], foodIntolerances: ["lactose"],
+                foodsAvoided: ["peanuts", "mushrooms"])))
+
+    /// A daily protein target the athlete set (D372).
+    static let target = RecordData.nutritionTarget(
+        NutritionTargetData(
+            authorship: AuthoredRecordMetadata(
+                author: .athlete, authoredAt: createdAt, evidence: [], contentVersion: 1, status: .active),
+            nutrientName: "protein", amount: 140, unit: "g", effectiveDate: "2026-01-02", note: "For the build block."))
+
+    @Test func profileFieldsAndFoodTargetsRoundTrip() throws {
+        let database = try Self.create(try Self.folder().appendingPathComponent("athlete.ath.sqlite"))
+        let written = try database.writeRecords(records: [
+            NewRecord(data: Self.profile, changedBy: .athlete, recordId: Self.profileID, createdAt: Self.createdAt),
+            NewRecord(data: Self.target, changedBy: .athlete, recordId: Self.targetID, createdAt: Self.createdAt),
+        ])
+        #expect(written.records.map(\.recordId) == [Self.profileID, Self.targetID])
+
+        let savedProfile = try #require(try database.getRecord(recordId: Self.profileID))
+        #expect(savedProfile.data == Self.profile)
+        guard case let .athleteProfile(data) = savedProfile.data else {
+            Issue.record("the profile reads back as another record type")
+            return
+        }
+        #expect(data.equipment?.map(\.place) == [.home, .gym])
+        #expect(data.trainingSchedule?.daysPerWeek == 4)
+        #expect(data.trainingSchedule?.preferredDays == [.monday, .thursday])
+        #expect(data.nutrition?.foodAllergies == ["peanuts"])
+        let json = recordDataToJson(data: savedProfile.data)
+        let object = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+        let schedule = try #require(object["training_schedule"] as? [String: Any])
+        #expect(schedule["session_duration_s"] as? Double == 3600)
+        #expect((object["nutrition"] as? [String: Any])?["foods_avoided"] as? [String] == ["peanuts", "mushrooms"])
+        #expect(try recordDataFromJson(recordType: .athleteProfile, json: json) == Self.profile)
+
+        let savedTarget = try #require(try database.getRecord(recordId: Self.targetID))
+        #expect(savedTarget.data == Self.target)
+        #expect(recordTypeOf(data: savedTarget.data) == .nutritionTarget)
+        let targetJson = recordDataToJson(data: savedTarget.data)
+        #expect(try recordDataFromJson(recordType: .nutritionTarget, json: targetJson) == Self.target)
+        try database.close()
+    }
 }
 
 /// An app's own values on a record (D329).

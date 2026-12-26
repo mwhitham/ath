@@ -59,7 +59,8 @@ model_enum! {
         /// Body fat, lean mass, and similar.
         /// Stored as `body_composition`.
         BodyComposition = "body_composition",
-        /// What the athlete ate or drank, and readings of it.
+        /// What the athlete ate or drank, and readings of it; the athlete's diets
+        /// and foods avoided; and daily nutrition targets.
         /// Stored as `nutrition`.
         Nutrition = "nutrition",
         /// Injury and illness reports.
@@ -89,8 +90,9 @@ model_enum! {
         /// Medications, immunizations, inhalers, and insulin.
         /// Stored as `medications`.
         Medications = "medications",
-        /// Conditions, allergies, procedures, lab and urine tests, blood type, and
-        /// vision and hearing tests.
+        /// Conditions, allergies (including food allergies and intolerances),
+        /// procedures, lab and urine tests, blood type, and vision and hearing
+        /// tests.
         /// Stored as `clinical_records`.
         ClinicalRecords = "clinical_records",
         /// Walking steadiness, speed, step length and asymmetry, and falls.
@@ -117,7 +119,8 @@ model_enum! {
         /// Altitude and temperature readings that belong to no workout.
         /// Stored as `environment_exposure`.
         EnvironmentExposure = "environment_exposure",
-        /// Name, birth year, sex, units, and sport preferences.
+        /// Name, birth year, sex, units, sport preferences, equipment, and training
+        /// schedule.
         /// Stored as `profile_basics`.
         ProfileBasics = "profile_basics",
         /// All free text: workout names and descriptions, notes, tags, comments,
@@ -285,7 +288,7 @@ pub const CATEGORIES: &[CategoryInfo] = &[
     info(Category::Temperature, G::RecoveryAndDailyLife, "Skin, wrist, and body temperature and their deviations, and score parts that come only from temperature.", Some("Temperature can reveal cycle phase, pregnancy, and illness."), Some(R), Some(R)),
     info(Category::BodySize, G::BodyAndNutrition, "Height and body weight.", None, Some(O), None),
     info(Category::BodyComposition, G::BodyAndNutrition, "Body fat, lean mass, and similar.", None, Some(O), None),
-    info(Category::Nutrition, G::BodyAndNutrition, "What the athlete ate or drank, and readings of it.", None, Some(O), Some(O)),
+    info(Category::Nutrition, G::BodyAndNutrition, "What the athlete ate or drank, and readings of it; the athlete's diets and foods avoided; and daily nutrition targets.", None, Some(O), Some(O)),
     info(Category::InjuryIllness, G::Health, "Injury and illness reports.", None, Some(O), Some(O)),
     info(Category::MoodAndStressReports, G::Health, "Mood and stress the athlete reported.", None, Some(O), None),
     info(Category::BloodPressure, G::Health, "Blood pressure.", Some("Blood pressure is medical data."), Some(R), Some(R)),
@@ -295,7 +298,7 @@ pub const CATEGORIES: &[CategoryInfo] = &[
     info(Category::Symptoms, G::Health, "Symptoms.", Some("What the athlete felt when unwell."), Some(P), Some(P)),
     info(Category::MentalHealth, G::Health, "State of mind, PHQ-9, GAD-7, and mindfulness.", Some("Mental health."), Some(P), Some(P)),
     info(Category::Medications, G::Health, "Medications, immunizations, inhalers, and insulin.", Some("What medicines the athlete takes."), Some(P), Some(P)),
-    info(Category::ClinicalRecords, G::Health, "Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests.", Some("Medical history."), Some(P), Some(P)),
+    info(Category::ClinicalRecords, G::Health, "Conditions, allergies (including food allergies and intolerances), procedures, lab and urine tests, blood type, and vision and hearing tests.", Some("Medical history."), Some(P), Some(P)),
     info(Category::MobilityAndFalls, G::Health, "Walking steadiness, speed, step length and asymmetry, and falls.", Some("Changes in how the athlete walks, and falls."), Some(P), Some(P)),
     info(Category::HearingExposure, G::Health, "Sound exposure.", Some("Where and how long the athlete was in loud places."), Some(P), Some(P)),
     info(Category::MenstrualCycle, G::ReproductiveSexualAndSubstances, "Menstrual cycle.", Some("Cycle days and symptoms."), Some(P), Some(P)),
@@ -304,7 +307,7 @@ pub const CATEGORIES: &[CategoryInfo] = &[
     info(Category::SubstanceUse, G::ReproductiveSexualAndSubstances, "Alcohol, tobacco, and other substances.", Some("Alcohol and other substances."), Some(P), Some(P)),
     info(Category::Location, G::LocationPersonalAndSystem, "Routes, position recordings, and time zone names.", Some("Where the athlete lives, trains, and travels."), Some(R), Some(R)),
     info(Category::EnvironmentExposure, G::LocationPersonalAndSystem, "Altitude and temperature readings that belong to no workout.", Some("Readings through a session can hint at where it took place."), Some(O), Some(R)),
-    info(Category::ProfileBasics, G::LocationPersonalAndSystem, "Name, birth year, sex, units, and sport preferences.", None, Some(O), None),
+    info(Category::ProfileBasics, G::LocationPersonalAndSystem, "Name, birth year, sex, units, sport preferences, equipment, and training schedule.", None, Some(O), None),
     info(Category::PersonalNotes, G::LocationPersonalAndSystem, "All free text: workout names and descriptions, notes, tags, comments, and journal answers.", Some("Anything the athlete wrote, which can be about anything."), Some(P), Some(P)),
     info(Category::AttachmentsAndFiles, G::LocationPersonalAndSystem, "Attachments and original file fingerprints.", Some("Photos and files can show places and people."), Some(R), Some(R)),
     info(Category::DevicesAndConnections, G::LocationPersonalAndSystem, "Sources and devices.", None, Some(O), None),

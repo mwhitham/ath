@@ -55,7 +55,10 @@ that creates or changes a file.
 
 ## Workflow
 
-1. Assess: read `ath stats --json` and the records in [references/assessment.md](references/assessment.md).
+1. Assess: read `ath stats --json`, including the athlete profile's `equipment`,
+   `training_schedule`, and `nutrition`, and the records in
+   [references/assessment.md](references/assessment.md). Ask only for what is
+   missing, and offer to save new answers to the profile.
 2. Plan: [references/planning.md](references/planning.md).
 3. Adapt: [references/adapting.md](references/adapting.md).
 4. Analyse results: [references/analysis.md](references/analysis.md).

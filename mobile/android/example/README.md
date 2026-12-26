@@ -40,7 +40,7 @@ tests on every connected device.
    has the library.
 3. In `app/build.gradle.kts`:
    - name the version, such as
-     `implementation("ai.athleticstandard:athleticstandard:3.2.1")`;
+     `implementation("ai.athleticstandard:athleticstandard:3.3.0")`;
    - remove the `androidTest` source set lines that add the library's tests and
      fixtures, and the `instrumentedBuild` setting;
    - change `namespace`, `applicationId`, and `redirectScheme` to the app's own;

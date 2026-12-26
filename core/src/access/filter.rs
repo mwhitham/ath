@@ -97,7 +97,7 @@ impl<'a> Filter<'a> {
         data.pointer("/authorship/author/coach_id").and_then(Value::as_str)
     }
 
-    fn is_own(&self, data: &Value) -> bool {
+    pub(super) fn is_own(&self, data: &Value) -> bool {
         match (&self.access.author_id, Self::author_id(data)) {
             (Some(mine), Some(author)) => mine == author,
             _ => false,
@@ -249,70 +249,86 @@ impl<'a> Filter<'a> {
         let own = self.is_own(data);
         for (field, value) in data.as_object().into_iter().flatten() {
             let Some(rule) = field_rule(record_type, field) else { continue };
-            let kept = match rule {
-                FieldRule::Record | FieldRule::SourceId => Some(self.walk(value, day)),
-                FieldRule::In(class) => self.reads(class, day).then(|| self.walk(value, day)),
-                FieldRule::FreeText => self.reads(free_text(), day).then(|| value.clone()),
-                FieldRule::Supplied => {
-                    let kept: Map<String, Value> = value
-                        .as_object()
-                        .into_iter()
-                        .flatten()
-                        .filter(|(key, _)| self.reads(supplied_field_class(record_type, key, main), day))
-                        .map(|(key, value)| (key.clone(), self.walk(value, day)))
-                        .collect();
-                    (!kept.is_empty()).then_some(Value::Object(kept))
-                }
-                FieldRule::Summaries => Some(self.summaries(record_type, main, value, day)),
-                FieldRule::Segments => Some(Value::Array(
-                    value
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|segment| {
-                            let mut segment = segment.as_object().cloned().unwrap_or_default();
-                            if let Some(summaries) = segment.get("source_reported_summaries").cloned() {
-                                segment.insert(
-                                    "source_reported_summaries".into(),
-                                    self.summaries(record_type, main, &summaries, day),
-                                );
-                            }
-                            Value::Object(segment)
-                        })
-                        .collect(),
-                )),
-                FieldRule::Link => value.as_str().filter(|id| self.sees(id)).map(|_| value.clone()),
-                FieldRule::Links => {
-                    let kept: Vec<Value> = value
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter(|id| id.as_str().is_some_and(|id| self.sees(id)))
-                        .cloned()
-                        .collect();
-                    (!kept.is_empty()).then_some(Value::Array(kept))
-                }
-                FieldRule::Authorship => {
-                    let mut authorship = value.as_object().cloned().unwrap_or_default();
-                    if let Some(author) = authorship.get("author").cloned() {
-                        authorship.insert("author".into(), if own { author } else { self.actor(&author) });
-                    }
-                    Some(self.walk(&Value::Object(authorship), day))
-                }
-                FieldRule::Actor => Some(self.actor(value)),
-                FieldRule::Preferences => {
-                    let mut preferences = value.as_object().cloned().unwrap_or_default();
-                    if !self.reads(free_text(), day) {
-                        preferences.remove("communication");
-                    }
-                    Some(Value::Object(preferences))
-                }
-            };
-            if let Some(kept) = kept {
+            if let Some(kept) = self.kept(record_type, main, rule, value, day, own) {
                 out.insert(field.clone(), kept);
             }
         }
         out
+    }
+
+    /// What the recipient sees of one field under its rule, or `None` when the
+    /// field is left out. An app's change is compared with it (D374).
+    pub(super) fn kept(
+        &self,
+        record_type: RecordType,
+        main: Class,
+        rule: FieldRule,
+        value: &Value,
+        day: Option<&str>,
+        own: bool,
+    ) -> Option<Value> {
+        match rule {
+            FieldRule::Record | FieldRule::SourceId => Some(self.walk(value, day)),
+            FieldRule::In(class) => self.reads(class, day).then(|| self.walk(value, day)),
+            FieldRule::FreeText => self.reads(free_text(), day).then(|| value.clone()),
+            FieldRule::Supplied => {
+                let kept: Map<String, Value> = value
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .filter(|(key, _)| self.reads(supplied_field_class(record_type, key, main), day))
+                    .map(|(key, value)| (key.clone(), self.walk(value, day)))
+                    .collect();
+                (!kept.is_empty()).then_some(Value::Object(kept))
+            }
+            FieldRule::Summaries => Some(self.summaries(record_type, main, value, day)),
+            FieldRule::Segments => Some(Value::Array(
+                value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|segment| {
+                        let mut segment = segment.as_object().cloned().unwrap_or_default();
+                        if let Some(summaries) = segment.get("source_reported_summaries").cloned() {
+                            segment.insert(
+                                "source_reported_summaries".into(),
+                                self.summaries(record_type, main, &summaries, day),
+                            );
+                        }
+                        Value::Object(segment)
+                    })
+                    .collect(),
+            )),
+            FieldRule::Link => value.as_str().filter(|id| self.sees(id)).map(|_| value.clone()),
+            FieldRule::Links => {
+                let kept: Vec<Value> = value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|id| id.as_str().is_some_and(|id| self.sees(id)))
+                    .cloned()
+                    .collect();
+                (!kept.is_empty()).then_some(Value::Array(kept))
+            }
+            FieldRule::Authorship => {
+                let mut authorship = value.as_object().cloned().unwrap_or_default();
+                if let Some(author) = authorship.get("author").cloned() {
+                    authorship.insert("author".into(), if own { author } else { self.actor(&author) });
+                }
+                Some(self.walk(&Value::Object(authorship), day))
+            }
+            FieldRule::Actor => Some(self.actor(value)),
+            FieldRule::Parts(rules) => {
+                let mut parts = Map::new();
+                for (key, item) in value.as_object().into_iter().flatten() {
+                    let Some((_, rule)) = rules.iter().find(|(name, _)| name == key) else { continue };
+                    if let Some(kept) = self.kept(record_type, main, *rule, item, day, own) {
+                        parts.insert(key.clone(), kept);
+                    }
+                }
+                (!parts.is_empty()).then_some(Value::Object(parts))
+            }
+        }
     }
 
     fn summaries(&self, record_type: RecordType, main: Class, value: &Value, day: Option<&str>) -> Value {

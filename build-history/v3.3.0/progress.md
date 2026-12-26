@@ -1,0 +1,83 @@
+# v3.3.0 progress
+
+Status: **built; not released.** The plan is [spec.md](spec.md), and the decisions
+are D370–D374 in [decisions.md](decisions.md).
+
+| Step | What | Status |
+|---|---|---|
+| 0 | Plan and decisions D370–D374 | done |
+| 1 | The calculation skill files 3.1.0 and 3.2.0 shipped, in the list `ath skill install` checks (D370) | done |
+| 2 | Version 3.3.0, migration step 11, the profile fields, the `nutrition_target` record, and their categories (D370–D373) | done |
+| 3 | An app's change keeps the parts it cannot read, including links, supplied fields, and summaries (D374) | done |
+| 4 | Swift and Kotlin round trips of the new data | done; Kotlin not run here |
+| 5 | The tool skill, the CrossFit and HYROX skills, and the docs pages | done |
+| 6 | Release | not started |
+
+## Built on
+
+The profile work was first built on the docs site branch at `7d76648`, which plans 3.2.1
+(D364–D368). On 26 December 2026 it moved onto `main` at `a53a8ee`. Main already holds
+D369, so the profile decisions were renumbered from D369–D373 to D370–D374. The results
+under "Checks" come from the earlier branch. They are run again on this branch before
+the release.
+
+## Step 1: shipped skill files
+
+The 31 calculation `SKILL.md` files of 3.1.0 and of 3.2.0 are read from the `v3.1.0` and
+`v3.2.0` tags. None matched a hash already in the list, and the two releases share none,
+so the list gains 62 hashes. `tests/skill_install.rs` counts them.
+
+## Step 2: version, step 11, fields, record, categories
+
+- Step 11 inserts `nutrition_target` into `record_types` and creates
+  `nutrition_targets` with an index on nutrient and date. `tests/migration.rs`,
+  `tests/record_3_0_0.rs`, and `tests/cli_golden.rs` run it after the published steps.
+- The published 3.2.0 schema files and `010-version-3-2-0.sql` are pinned in
+  `tests/published_files.rs`. The pinned `schema/3.2.0/host-api.json` is the copy 3.2.1
+  ships, with the docs-site address in its description.
+- `tests/published_schema.rs` removes exactly the 3.3.0 additions from the generated
+  schemas and compares the rest with 3.2.0: 8 in the package schema (two
+  `nutrition_target` variants and three profile fields in two places) and 1 in the
+  manifest.
+- The demo history gains one invented `nutrition_target` set by the demo coach, in the
+  same batch as the 3.0.0 records. The demo database's reviewed hash in
+  `tools/public-data-allowlist.json` changes with it.
+- Tests that fake an older database by rewinding its step also drop the step-11 table
+  and row, as an older database never had them.
+- The frozen 2.1.0 golden outputs list every record type in some messages and
+  manifests. The tests that compare them now also ignore `nutrition_target`, as they
+  ignore the 3.0.0 types.
+- A nested sharing rule, `FieldRule::Parts`, classifies the parts of an object field.
+  `preferences` moved onto it with the same result. A test checks every part of every
+  object field both ways.
+
+## Step 3: an app's change
+
+`keep_unread_parts` in `core/src/access/write.rs` runs in the host's change route for
+apps. A core test and a host test change the units through an app that cannot read
+allergies; the allergies and the schedule note stay, and a changed allergy is refused.
+
+## Checks
+
+Run on the earlier branch, before the move onto `main`:
+
+| Check | Result |
+|---|---|
+| `cargo fmt --check` | clean |
+| `cargo clippy --all-targets -- -D warnings` | clean |
+| `cargo test` | 1,136 passed, 0 failed, 18 ignored. The 9 terminal tests in `tests/cli_terminal.rs` need a pseudoterminal, so they ran outside the build sandbox. |
+| `npm ci`, `npm run typecheck`, `npm test` | 110 passed, 2 skipped |
+| `mobile/scripts/test-apple.sh --mac-only` | 42 passed on this Mac, including the new round trip. The iPhone simulator was not run. |
+| Kotlin (`mobile/scripts/test-android.sh`) | not run here: no Android SDK or device. CI's `mobile-android` job runs it. |
+| Vale and Mintlify | not run here: neither is installed. CI's docs job runs them. |
+
+A real upgrade of a 3.2.0 record ran step 10 to 11, and `ath check` reported a valid
+3.3.0 database. `ath correct` saved a profile with every new field, and `ath log` saved
+a food target.
+
+Moving onto `main` closed the gap the earlier branch left. `keep_unread_parts` now
+compares each field with what the app was shown and puts back hidden links, supplied
+fields, summaries, and lap summaries one by one (D374). Three core tests cover links,
+supplied fields with summaries, and laps; a host test changes a report whose workout
+link the app cannot see. The pin on `schema/3.2.0/host-api.json` now holds the bytes of
+the `v3.2.1` tag. The earlier branch had pinned the copy from its docs-site base.

@@ -409,7 +409,9 @@ fn remote_mode_moves_stored_routes_into_recordings() {
     rusqlite::Connection::open(&database)
         .unwrap()
         .execute_batch(
-            "UPDATE database_metadata SET sql_schema_version = 9, athleticstandard_version = '3.1.0';
+            "DROP TABLE nutrition_targets;
+             DELETE FROM record_types WHERE record_type = 'nutrition_target';
+             UPDATE database_metadata SET sql_schema_version = 9, athleticstandard_version = '3.1.0';
              PRAGMA user_version = 9;",
         )
         .unwrap();

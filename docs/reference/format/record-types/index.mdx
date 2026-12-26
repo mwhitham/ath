@@ -6,7 +6,7 @@ keywords: ["record types", "record format", "data model", "two-tier wall", "meas
 
 {/* Generated from the record model in `core/src/model/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the doc comments and shapes in `core/src/model/`. */}
 
-Athletic Standard stores your training data as records, and each record has one of 29 record types. The type says what the record holds and which fields its `data` has. Each record type has its own page that lists every field.
+Athletic Standard stores your training data as records, and each record has one of 30 record types. The type says what the record holds and which fields its `data` has. Each record type has its own page that lists every field.
 
 These pages are built from the code that checks each record. The published JSON Schema, a file that other programs use to check records, comes from the same code. So the fields, types, and rules on these pages are the ones that code checks.
 
@@ -56,12 +56,13 @@ Someone wrote it: the athlete, a coach, an agent, or a tool. Plans, predictions,
 - [`event`](/reference/format/record-types/event): A race or competition.
 - [`approval`](/reference/format/record-types/approval): The exact record versions a coach or the athlete approved.
 - [`calculation_result`](/reference/format/record-types/calculation-result): One saved calculation result, with the record revisions it read.
+- [`nutrition_target`](/reference/format/record-types/nutrition-target): One daily amount of a nutrient the athlete aims for, set by the athlete or a coach.
 
 ## Reference records
 
 It describes the athlete, or where measured data came from.
 
-- [`athlete_profile`](/reference/format/record-types/athlete-profile): The athlete's profile: name, birth year, units, timezone, and preferences.
+- [`athlete_profile`](/reference/format/record-types/athlete-profile): The athlete's profile: name, birth year, units, timezone, preferences, equipment, training schedule, and food needs.
 - [`source`](/reference/format/record-types/source): Where measured records came from: who wrote the data and by which route.
 - [`source_device`](/reference/format/record-types/source-device): A device behind a source's data, with its name, maker, and model.
 

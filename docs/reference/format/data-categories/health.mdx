@@ -20,7 +20,7 @@ Each section also gives the category's default for a coach at the summary and de
 - [`symptoms`](#symptoms): Symptoms.
 - [`mental_health`](#mental_health): State of mind, PHQ-9, GAD-7, and mindfulness.
 - [`medications`](#medications): Medications, immunizations, inhalers, and insulin.
-- [`clinical_records`](#clinical_records): Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests.
+- [`clinical_records`](#clinical_records): Conditions, allergies (including food allergies and intolerances), procedures, lab and urine tests, blood type, and vision and hearing tests.
 - [`mobility_and_falls`](#mobility_and_falls): Walking steadiness, speed, step length and asymmetry, and falls.
 - [`hearing_exposure`](#hearing_exposure): Sound exposure.
 
@@ -107,11 +107,14 @@ No part of a record is in this category.
 
 ## `clinical_records`
 
-Conditions, allergies, procedures, lab and urine tests, blood type, and vision and hearing tests. For a coach: summary is Private, detail is Private.
+Conditions, allergies (including food allergies and intolerances), procedures, lab and urine tests, blood type, and vision and hearing tests. For a coach: summary is Private, detail is Private.
 
 What it reveals: Medical history.
 
-No part of a record is in this category.
+| Level | Part of a record |
+| --- | --- |
+| `summary` | The `nutrition.food_allergies` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
+| `summary` | The `nutrition.food_intolerances` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
 
 ## `mobility_and_falls`
 

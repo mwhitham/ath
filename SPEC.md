@@ -1,15 +1,16 @@
-# Athletic Standard Format Specification v3.2.0
+# Athletic Standard Format Specification v3.3.0
 
 **Status:** current format
 **Live local file:** `athlete.ath.sqlite`
 **Portable package:** `athlete.ath.json` plus generated files
 **Normative model:** the Rust record model in [`core/src/model/`](core/src/model/) and its
 semantic checks
-**Generated JSON Schemas:** [`schema/3.2.0/`](schema/3.2.0/), generated from that
-model. The published 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, and 3.0.0 schemas stay in
-[`schema/2.0.0/`](schema/2.0.0/), [`schema/2.1.0/`](schema/2.1.0/),
+**Generated JSON Schemas:** [`schema/3.3.0/`](schema/3.3.0/), generated from that
+model. The published 2.0.0, 2.1.0, 2.1.1, 2.1.2, 2.1.3, 3.0.0, 3.1.0, and 3.2.0
+schemas stay in [`schema/2.0.0/`](schema/2.0.0/), [`schema/2.1.0/`](schema/2.1.0/),
 [`schema/2.1.1/`](schema/2.1.1/), [`schema/2.1.2/`](schema/2.1.2/),
-[`schema/2.1.3/`](schema/2.1.3/), and [`schema/3.0.0/`](schema/3.0.0/).
+[`schema/2.1.3/`](schema/2.1.3/), [`schema/3.0.0/`](schema/3.0.0/),
+[`schema/3.1.0/`](schema/3.1.0/), and [`schema/3.2.0/`](schema/3.2.0/).
 
 Version 2.0.0 adds workout names, descriptions, text results, heart-rate
 samples, strength sets, route points, and `supplied_fields` for names the
@@ -57,6 +58,14 @@ with `ath migrate` to SQL schema step 10, which records the version and moves th
 routes stored inside workouts into recordings. The plan is in
 [`build-history/v3.2.0/spec.md`](build-history/v3.2.0/spec.md), and
 [Upgrade to 3.2.0](https://ath.fit/docs/reference/upgrades/upgrade-to-3-2-0) explains the upgrade.
+
+Version 3.3.0 records what equipment an athlete has, when they can train, and what
+they eat or avoid, on the athlete profile (section 6.1). A new authored record,
+`nutrition_target` (section 6.30), holds a daily nutrient target that the athlete or a
+coach sets. A version 3.2.0 database upgrades with `ath migrate` to SQL schema step 11,
+which records the version and adds the new record type and its table. The plan is in
+[`build-history/v3.3.0/spec.md`](build-history/v3.3.0/spec.md), and
+[Upgrade to 3.3.0](https://ath.fit/docs/reference/upgrades/upgrade-to-3-3-0) explains the upgrade.
 
 Athletic Standard is an open, local-first record for one athlete's training and
 recovery data. SQLite is the sole live local record. JSON is an explicit, complete
@@ -139,7 +148,7 @@ Every current record has these fields:
 | Field | Type | Meaning |
 |---|---|---|
 | `record_id` | lowercase UUIDv7 | Stable logical record ID |
-| `record_type` | one of 29 values | Selects the typed `data` object |
+| `record_type` | one of 30 values | Selects the typed `data` object |
 | `created_at` | UTC timestamp | Time the Athletic Standard record was created |
 | `current_revision` | positive integer | Latest retained revision |
 | `is_deleted` | boolean | Whether normal deletion hides the record from current views |
@@ -444,7 +453,7 @@ the same version.
 The field that holds `after` says its role: a threshold applies after it, a block
 starts after it, a key effort comes after it.
 
-## 6. The 29 record types
+## 6. The 30 record types
 
 ### 6.1 `athlete_profile`
 
@@ -456,6 +465,9 @@ starts after it, a key effort comes after it.
 | `display_units` | no | `metric` or `imperial` |
 | `default_time_zone` | no | valid IANA timezone |
 | `preferences` | no | preferences object (3.0.0) |
+| `equipment` | no | array of equipment items (3.3.0) |
+| `training_schedule` | no | training schedule object (3.3.0) |
+| `nutrition` | no | food needs object (3.3.0) |
 
 Stored measurement units do not change with `display_units`.
 
@@ -465,6 +477,27 @@ one per sport), `follow_up_questions` (`ask_all`, `ask_required_only`, or
 `ask_none`), and `communication` (nonempty text about how the athlete wants to be
 spoken to). It needs at least one of them. An agent saves preferences only after
 the athlete confirms. They are not the excluded model preferences of section 10.
+
+`equipment`, `training_schedule`, and `nutrition` (3.3.0) also hold the athlete's
+own statements, and an agent saves them only after the athlete confirms (D371):
+
+- `equipment` is an array of `{ name, detail?, place? }`, at least one item. `name`
+  and `detail` are nonempty text, such as `dumbbells` and `pairs from 5 to 25 kg`.
+  `place` is `home`, `gym`, `work`, or `outdoors`, so no address is stored. Each
+  name and place together appears once.
+- `training_schedule` has `days_per_week` (integer, 1 through 7),
+  `session_duration_s` (seconds, more than 0), `preferred_days` (an array of
+  `monday` through `sunday`, each once), and `note` (nonempty text). It needs at
+  least one of them.
+- `nutrition` has `diets`, `food_allergies`, `food_intolerances`, and
+  `foods_avoided`. Each is an array of nonempty text, at least one item, each item
+  once, such as `vegetarian`, `peanuts`, or `lactose`. `diets` is an open list. It
+  needs at least one of them.
+
+Food allergies and intolerances are shared as `clinical_records`, the other parts
+of `nutrition` as `nutrition`, and the schedule's `note` as personal notes
+(section 9.1, D373). A daily food target is its own record, `nutrition_target`
+(section 6.30).
 
 ### 6.2 `source`
 
@@ -1135,6 +1168,34 @@ and `approval` records, as well as `coaching_note`, `training_plan`, and
 `planned_session` records (D255, 3.0.0 spec section 4.12). A package that declares
 a version before 3.0.0 cannot contain a record of a 3.0.0 type.
 
+### 6.30 `nutrition_target`
+
+This is an authored record, new in 3.3.0 (D372). It is one daily amount of one
+nutrient that the athlete aims for, from a date.
+
+| Data field | Required | Type |
+|---|---|---|
+| `authorship` | yes | authorship object; the author is the athlete or a coach |
+| `nutrient_name` | yes | nonempty string, in the words nutrition entries use, such as `energy` or `protein` |
+| `amount` | yes | number more than 0, the daily amount in `unit` |
+| `unit` | yes | nonempty string, such as `kcal` or `g` |
+| `effective_date` | yes | calendar date the target takes effect |
+| `note` | no | nonempty string: the author's comment |
+
+`nutrient_name`, `amount`, and `unit` use the words of a nutrition entry's nutrients
+(section 6.12), so an app compares what was eaten with the target directly. An agent
+or a tool cannot author a target. A coach may author one and change or withdraw it
+(D347).
+
+A new target from a later date is a new record with that `effective_date`; the earlier
+target stays as it was. Correcting a target saves a new revision of the same record,
+and every earlier revision is kept. The target in effect for a nutrient on a day is
+the active one with the latest `effective_date` on or before that day. When the
+athlete and a coach both have such a target for one nutrient and day, both stay, each
+with its author. A package that
+declares a version before 3.3.0 cannot contain a `nutrition_target`, an `equipment`,
+a `training_schedule`, or a profile `nutrition`.
+
 ## 7. SQLite encoding
 
 ### 7.1 Database metadata
@@ -1145,7 +1206,7 @@ a version before 3.0.0 cannot contain a record of a 3.0.0 type.
 |---|---|
 | `application_marker` | `ATH1` |
 | `sql_schema_version` | Positive SQL migration version |
-| `athleticstandard_version` | `3.2.0` |
+| `athleticstandard_version` | `3.3.0` |
 | `database_id` | Stable UUIDv7 database ID |
 | `created_at` | Database creation timestamp |
 
@@ -1468,9 +1529,10 @@ Authored records are a third class. They name an author and exact evidence. They
 not measurements and are not athlete reports.
 
 A coach writes authored advice, like an agent. A coach can author or change only
-coaching notes, training plans, planned sessions, intensity references, events, and
-approvals, so a coach is never the author or actor of a measured record or an athlete
-report.
+coaching notes, training plans, planned sessions, intensity references, events,
+approvals, and nutrition targets, so a coach is never the author or actor of a
+measured record or an athlete report. The athlete profile's equipment, schedule, and
+food needs are the athlete's own statements and have no source (D371).
 
 Calculations remain separate by quantity and source unless the operation explicitly
 compares sources. Device baselines exclude `manual` sources. RMSSD and SDNN never
@@ -1534,7 +1596,7 @@ A v1 package import:
   and erasure markers;
 - refuses unknown fields and records it cannot represent;
 - does not delete a local record merely because the package omits it;
-- accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, `3.1.0`, or `3.2.0` package;
+- accepts a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, `3.1.0`, `3.2.0`, or `3.3.0` package;
 - moves the `route` of each current workout into recordings after the restore or
   merge, in the same transaction (D350);
 - refuses prerelease Athletic Standard versions below `1.0.0`.
@@ -1630,11 +1692,11 @@ backup operation. A closed, checkpointed database may be copied.
 
 ## 13. Version behavior
 
-The record and the database use one version, `3.2.0` (D152, D184, D208, D290). The
-portable document, generated series files, export manifest, and live database
-metadata all carry that version. The program and its packages are version 3.2.1. A
-patch release changes the software version only, so the program's version can be
-higher than the record's (D366).
+The program, the record, and the database use one version, `3.3.0` (D152, D184,
+D208, D290, D370). The portable document, generated series files, export manifest,
+and live database metadata all carry that version. A patch release changes the
+software version only, so after a patch the program's version can be higher than the
+record's (D366).
 
 The version number says what kind of change a release makes (D290):
 
@@ -1653,16 +1715,19 @@ for iPhone and Android apps and changes no record field, so all 3.0.0 data stays
 3.1.0 data stays valid 3.2.0 data (D337). Version 3.2.1 is a patch: it fixes how the
 Android library is packaged and keeps the record format at 3.2.0 (D366, D367). It has
 no migration step, so a 3.2.0 database opens in 3.2.1 with no upgrade, and a database
-3.2.1 creates opens in 3.2.0.
+3.2.1 creates opens in 3.2.0. Version 3.3.0 is minor: it adds optional profile fields
+and one record type and removes nothing, so all 3.2.0 data stays valid 3.3.0 data
+(D370).
 
-`ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, or `3.1.0`
-database to `3.2.0`. Step 10 moves the route of each current, not deleted workout
-into recordings and saves a new workout revision without `route` (D350); every
-other record stays as it is. Software before 2.1.1 refuses a
+`ath migrate` moves a `2.0.0`, `2.1.0`, `2.1.1`, `2.1.2`, `2.1.3`, `3.0.0`, `3.1.0`,
+or `3.2.0` database to `3.3.0`. Step 10 moves the route of each current, not deleted
+workout into recordings and saves a new workout revision without `route` (D350);
+step 11 adds the `nutrition_target` record type and its table (D370); every other
+record stays as it is. Software before 2.1.1 refuses a
 database at SQL schema step 5, software before 2.1.2 refuses one at step 6, software
 before 2.1.3 refuses one at step 7, software before 3.0.0 refuses one at step 8,
-software before 3.1.0 refuses one at step 9, and software before 3.2.0 refuses one at
-step 10.
+software before 3.1.0 refuses one at step 9, software before 3.2.0 refuses one at
+step 10, and software before 3.3.0 refuses one at step 11.
 
 Normative package and record data objects are strict. Unknown fields are rejected.
 The v1 importer refuses Athletic Standard `0.x` documents without modifying them.

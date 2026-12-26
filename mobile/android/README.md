@@ -14,7 +14,7 @@ The library supports Android 7.0 (API 24) and later, on arm64-v8a phones and x86
 emulators. It needs JDK 17 or later to build. Install it from Maven Central:
 
 ```kotlin
-implementation("ai.athleticstandard:athleticstandard:3.2.1")
+implementation("ai.athleticstandard:athleticstandard:3.3.0")
 ```
 
 | Folder | What it holds |

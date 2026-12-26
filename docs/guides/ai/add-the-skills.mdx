@@ -50,17 +50,17 @@ Coaching skills are never installed unless you ask. The record and the tool skil
     The command lists every skill it knows and where it is. This is a shortened copy:
 
     ```text
-    agent skill, version 3.2.0 shipped with this ath
+    agent skill, version 3.3.0 shipped with this ath
 
-      .agents/skills/athletic-standard         installed (3.2.0)
-      .agents/skills/baseline                  installed (3.2.0)
-      .agents/skills/best-efforts              installed (3.2.0)
+      .agents/skills/athletic-standard         installed (3.3.0)
+      .agents/skills/baseline                  installed (3.3.0)
+      .agents/skills/best-efforts              installed (3.3.0)
       …
       .agents/skills/crossfit                  available: coaching, installed only when named
       …
       .agents/skills/hyrox                     available: coaching, installed only when named
       …
-      .agents/skills/workout-drift             installed (3.2.0)
+      .agents/skills/workout-drift             installed (3.3.0)
 
     An older tool or coaching skill is replaced by `ath skill install`. An unedited calculation skill is updated; an edited one is left as it is.
     Coaching skills are installed only when named, such as `ath skill install crossfit hyrox`.
@@ -82,7 +82,7 @@ Coaching skills are never installed unless you ask. The record and the tool skil
 
     ```text
     added skill files into /Users/alex/my-training/.agents/skills/sleep-timing
-    version 3.2.0
+    version 3.3.0
     ```
 
     When nothing is missing or old, it prints `left installed skill files unchanged`.
@@ -97,7 +97,7 @@ Coaching skills are never installed unless you ask. The record and the tool skil
     ```text
     added skill files into /Users/alex/my-training/.agents/skills/crossfit
     added skill files into /Users/alex/my-training/.agents/skills/hyrox
-    version 3.2.0
+    version 3.3.0
     ```
 
     To add only one, name only that one, such as `ath skill install hyrox`. [CrossFit](/guides/ai/crossfit) and [HYROX](/guides/ai/hyrox) explain what each one does.
@@ -109,19 +109,19 @@ Coaching skills are never installed unless you ask. The record and the tool skil
 
 ## Check that it worked
 
-Run `ath skill` again. Every skill you wanted now shows `installed (3.2.0)`.
+Run `ath skill` again. Every skill you wanted now shows `installed (3.3.0)`.
 
 Then ask your agent "Which Athletic Standard skills can you use?" It should name the tool skill and any coaching skill you added.
 
 ## What can go wrong
 
-**`ath: the agent skill in .agents/skills is from 3.1.0, older than this ath (3.2.0); run ath skill install to update it`.** This folder still has skills from an older `ath`, so your agent would read old instructions. Run `ath skill install` here.
+**`ath: the agent skill in .agents/skills is from 3.2.0, older than this ath (3.3.0); run ath skill install to update it`.** This folder still has skills from an older `ath`, so your agent would read old instructions. Run `ath skill install` here.
 
-**A calculation skill shows `installed (3.2.0), edited: kept, runs its own method`.** Someone changed that skill's `SKILL.md` file. `ath` never replaces a skill you edited, and the calculation now uses your version. To go back to the version that comes with Athletic Standard, delete that skill's folder in `.agents/skills` and run `ath skill install`.
+**A calculation skill shows `installed (3.3.0), edited: kept, runs its own method`.** Someone changed that skill's `SKILL.md` file. `ath` never replaces a skill you edited, and the calculation now uses your version. To go back to the version that comes with Athletic Standard, delete that skill's folder in `.agents/skills` and run `ath skill install`.
 
 **Your agent does not seem to know the skills.** Some agents read only their own folder, such as `.claude` for Claude Code. Make that folder, run `ath skill install`, and start a new session. [Set up your AI agent](/guides/ai/set-up-your-agent) lists each agent's folder.
 
-**A skill tells your agent that `ath` is missing or too old.** Every skill runs `ath`, version 3.2.0 or later. Install or update it: see [Install Athletic Standard](/guides/basics/install) and [Keep Athletic Standard up to date](/guides/basics/keep-ath-up-to-date).
+**A skill tells your agent that `ath` is missing or too old.** Every skill runs `ath`, version 3.3.0 or later. Install or update it: see [Install Athletic Standard](/guides/basics/install) and [Keep Athletic Standard up to date](/guides/basics/keep-ath-up-to-date).
 
 ## Next steps
 

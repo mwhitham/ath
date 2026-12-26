@@ -352,6 +352,7 @@
               {
                 "group": "Upgrade guides",
                 "pages": [
+                  "reference/upgrades/upgrade-to-3-3-0",
                   "reference/upgrades/upgrade-to-3-2-0",
                   "reference/upgrades/upgrade-to-3-0-0",
                   "reference/upgrades/upgrade-to-2-1-2",
@@ -628,7 +629,8 @@
                       "reference/format/record-types/intensity-reference",
                       "reference/format/record-types/event",
                       "reference/format/record-types/approval",
-                      "reference/format/record-types/calculation-result"
+                      "reference/format/record-types/calculation-result",
+                      "reference/format/record-types/nutrition-target"
                     ]
                   },
                   {

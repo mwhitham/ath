@@ -346,7 +346,7 @@ export interface DatabaseMetadata {
   application_marker: typeof NATIVE_CONSTANTS.SQLITE_APPLICATION_MARKER;
   /** The SQL schema version of the file. Compare it with {@link SQL_SCHEMA_VERSION}. */
   sql_schema_version: number;
-  /** The record format version that the file's SQL schema matches, such as `3.2.0`. */
+  /** The record format version that the file's SQL schema matches, such as `3.3.0`. */
   athleticstandard_version: string;
   /** The database ID, a lowercase UUIDv7. A restore from a package keeps the package's ID. */
   database_id: string;

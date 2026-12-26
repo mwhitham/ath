@@ -254,6 +254,46 @@ Effort and comments are athlete reports. They have no source.
 ]
 ```
 
+## The athlete's equipment and schedule
+
+The athlete's equipment, training schedule, and food needs live on the athlete
+profile, in the athlete's own words. Read them from `ath stats --json` under
+`athlete`. To save new answers, copy the profile's data, change only what the athlete
+said, and save it with `ath correct` after the athlete approves the preview:
+
+```sh
+ath records list --type athlete_profile --limit 10000 --json
+ath correct <profile-id> --revision <current-revision> --data '<complete profile data>' --json
+ath correct <profile-id> --revision <current-revision> --data '<complete profile data>' --yes
+```
+
+```json ath-record-example
+[
+  {
+    "record_type": "athlete_profile",
+    "data": {
+      "display_units": "metric",
+      "equipment": [
+        { "name": "SkiErg", "place": "gym" },
+        { "name": "rower", "place": "gym" },
+        { "name": "push sled", "detail": "15 m turf lane", "place": "gym" },
+        { "name": "kettlebells", "detail": "2 x 16 kg", "place": "gym" },
+        { "name": "wall balls", "detail": "4 kg and 6 kg; target line at 2.74 m", "place": "gym" }
+      ],
+      "training_schedule": {
+        "days_per_week": 5,
+        "note": "About 6 hours a week; travelling 24 to 28 December"
+      }
+    }
+  }
+]
+```
+
+`place` is `home`, `gym`, `work`, or `outdoors`. Never write an address or a gym's
+name. Food allergies and intolerances are private health information. Never set a
+calorie or nutrient target; a `nutrition_target` records one that the athlete or
+their coach set.
+
 ## A goal
 
 A goal names its target, the definition it is measured against, and the evidence

@@ -10,8 +10,51 @@ keywords: ["athlete profile", "source", "point measurement", "measurement sample
 These schemas check the `data` of the athlete profile and of the records that say where measured data came from, and of single measurements and dense samples. Measured records must name their source record in `source_id`. This is the two-tier wall: measured data and the athlete's own reports stay apart.
 
 ```ts
-import { AthleteProfileData, SourceType, SourceData } from "athleticstandard/schema";
+import { EquipmentPlace, EquipmentItem, Weekday } from "athleticstandard/schema";
 ```
+
+## EquipmentPlace
+
+```ts
+const EquipmentPlace: ZodEnum;
+```
+
+Where the athlete can use a piece of equipment: `home`, `gym`, `work`, or `outdoors`. New in 3.3.0.
+
+## EquipmentItem
+
+```ts
+const EquipmentItem: ZodObject;
+```
+
+Checks one piece of equipment the athlete has or can use. New in 3.3.0.
+
+## Weekday
+
+```ts
+const Weekday: ZodEnum;
+```
+
+A day of the week, from `monday` to `sunday`. New in 3.3.0.
+
+## TrainingSchedule
+
+```ts
+const TrainingSchedule: ZodObject;
+```
+
+Checks when the athlete can train: days a week (1 to 7), how long a session can last in seconds,
+preferred days, and a note. It needs at least one of them. New in 3.3.0.
+
+## NutritionNeeds
+
+```ts
+const NutritionNeeds: ZodObject;
+```
+
+Checks what the athlete eats and the foods they must or want to avoid: diets, food allergies,
+food intolerances, and foods avoided. Each is a list of nonempty text, each item once. It needs at
+least one of them. New in 3.3.0.
 
 ## AthleteProfileData
 
@@ -20,8 +63,9 @@ const AthleteProfileData: ZodObject;
 ```
 
 Checks the `data` of an `athlete_profile` record: the athlete's name, birth year, sex, display
-units, time zone, and preferences. Every field is optional. `preferences` needs at least one
-preference and names each sport once.
+units, time zone, preferences, equipment, training schedule, and food needs. Every field is
+optional. `preferences` needs at least one preference and names each sport once. `equipment`
+names each name and place together once.
 
 The [`athlete_profile` record type](/reference/format/record-types/athlete-profile) page lists every field.
 

@@ -735,6 +735,11 @@ These shapes appear inside several record types, such as workouts, plans, and ev
 These schemas check the \`data\` of the athlete profile and of the records that say where measured data came from, and of single measurements and dense samples. Measured records must name their source record in \`source_id\`. This is the two-tier wall: measured data and the athlete's own reports stay apart.
 `,
     members: [
+      "EquipmentPlace",
+      "EquipmentItem",
+      "Weekday",
+      "TrainingSchedule",
+      "NutritionNeeds",
       "AthleteProfileData",
       "SourceType",
       "SourceData",
@@ -835,6 +840,7 @@ These schemas check the \`data\` of authored work about training: plans and the 
       "KeyEffort",
       "EventData",
       "ApprovalData",
+      "NutritionTargetData",
     ],
   },
   {
@@ -879,6 +885,7 @@ A current record is the latest revision of a record, with its ID, type, revision
       "ApprovalRecord",
       "CalculationResultRecord",
       "DeviceRecordingRecord",
+      "NutritionTargetRecord",
     ],
   },
   {
@@ -923,6 +930,7 @@ Every change to a record saves a revision, so a record keeps its history. There 
       "ApprovalRevision",
       "CalculationResultRevision",
       "DeviceRecordingRevision",
+      "NutritionTargetRevision",
       "RecordDeletion",
       "RecordDeletionT",
       "ErasureReasonCode",
