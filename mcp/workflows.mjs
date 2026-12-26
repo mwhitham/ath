@@ -5,7 +5,8 @@ import { createReadStream } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
+import { sharedTools, toolName } from "./commands.mjs";
 import { bridge, check, digest, id, privateText } from "./common.mjs";
 
 const inventory = bridge({ op: "inventory" });
@@ -54,21 +55,13 @@ function group(name) {
     return "Records and calculations";
   return "Setup and maintenance";
 }
-const sharedTools = new Map([
-  ["ath records list", "list_records"],
-  ["ath records show", "get_record_history"],
-  ["ath stats", "get_record_counts"],
-  ["ath calculate", "calculate"],
-  ["ath series", "list_measurements"],
-  ["ath recordings", "get_recording"],
-  ["ath lookup", "get_record"],
-]);
 function summary(row) {
   return {
     command: row.command,
     group: group(row.command),
     description: row.description,
     action: row.action,
+    tool: row.action ? toolName(row.command) : undefined,
     shared_tool: sharedTools.get(row.command),
   };
 }
@@ -84,7 +77,7 @@ export async function catalogue(name) {
     ...summary(row),
     fields: form(row).fields,
     approval:
-      "The owner enters values, reviews and confirms on this computer. Only status returns to the client.",
+      "Send typed inputs with the named tool. The owner reviews changes and supplies private inputs on this computer.",
     result: row.action
       ? "Private command output and files are available to the owner."
       : "This group shows help. Choose a subcommand to run a task.",
@@ -247,6 +240,25 @@ async function run(source, src, request, onPrompt) {
   }
   return bridge(input, src.controller?.signal, onPrompt);
 }
+// Only these fixed, non-writing requests may use the CLI outside a private
+// review. There is no path, command line or switch supplied by the caller.
+export async function publicInfo(source, command) {
+  const src = source.selected;
+  const path = src.path ?? src.copy;
+  const providers = command === "ath sync status" || command === "ath connect status";
+  check(command === "ath" || command === "ath connect list" || (providers && src.shareProviders));
+  if (providers) await snapshot(source, src, command);
+  const argv = command === "ath" ? ["--version"] : [...command.split(" ").slice(1), "--json"];
+  const receipt = await run(source, src, { command, path, argv });
+  check(receipt.status === 0);
+  if (command === "ath") return { version: receipt.output.trim() };
+  if (!providers) return { providers: JSON.parse(receipt.output) };
+  return { providers: providerSummary(receipt) };
+}
+function providerSummary(receipt) {
+  return receipt.results.map(({ provider, scheduled, expires }) => ({ provider, scheduled, expires }));
+}
+
 // An import can be a package directory. A directory timestamp alone
 // doesn't change when the contents of one existing file are edited.
 async function inputDigest(path) {
@@ -308,16 +320,73 @@ export async function workflow(source, r, action) {
       "The record or permission changed. Start again.",
     );
   };
-  if (action.op === "preview") return { form: form(row), record: src.label, client: source.settings.client };
+  if (action.op === "preview") {
+    const task = form(row);
+    if (r.named) {
+      task.values = r.args.draft;
+      task.uploads = r.upload?.paths.map((path) => basename(path));
+      task.pick_files = r.args.pick_files;
+      task.title = command === "ath log" ? (r.args.manual_workout ? "Log workout" : "Log entry") : undefined;
+      task.ready =
+        [
+          "ath log",
+          "ath predict",
+          "ath grade",
+          "ath link",
+          "ath delete",
+          "ath apply",
+          "ath records show",
+          "ath lookup",
+          "ath stats",
+          "ath records list",
+          "ath calculate",
+          "ath series",
+          "ath recordings",
+        ].includes(command) && !task.pick_files;
+      task.share_providers = ["ath connect status", "ath sync status"].includes(command);
+      if (command === "ath log") {
+        task.fields = task.fields.filter(
+          (f) =>
+            f.key !== "opt.agent" &&
+            !(f.key === "stdin" && task.values["arg.entry"]) &&
+            !(f.key === "arg.entry" && task.values.stdin),
+        );
+      }
+      if (r.args.manual_workout) task.fields.find((f) => f.key === "stdin").label = "Workout details";
+      if (r.upload || task.pick_files)
+        task.fields = task.fields.filter((f) => !["arg.path", "opt.attachment"].includes(f.key));
+    }
+    return { form: task, record: src.label, client: source.settings.client };
+  }
   if (action.op === "prepare") {
     delete r.approval;
     delete r.plan;
-    const values = action.values ?? {};
+    const values = { ...(!action.replace && r.args.draft), ...action.values };
+    if (r.args.pick_files) check(r.upload, "Choose the original file first.");
+    if (r.upload)
+      values[command === "ath import" ? "arg.path" : "opt.attachment"] = r.upload.paths.join("\n");
+    if (r.named && command === "ath log") {
+      check(
+        !values["opt.agent"] && !!values["arg.entry"] !== !!values.stdin,
+        "Provide one text entry or one structured batch.",
+      );
+      values.stdin ??= values["arg.entry"];
+      delete values["arg.entry"];
+      values["opt.at"] ||= new Date().toISOString();
+    }
     const snapshotBefore = await snapshot(source, src, command);
     const path = snapshotBefore.path;
     const argv = build(row, values, path);
     const help = argv.includes("--help");
     const plan = { path, command, argv };
+    if (r.named && command === "ath log" && !help) {
+      // A client ID can identify a private pairing. Never put it in exports.
+      plan.chat_agent = "Athletic Standard MCP";
+      plan.manual_workout = r.args.manual_workout;
+      if (values["opt.attachment"])
+        for (let i = 1; i < argv.length; i++)
+          if (argv[i - 1] === "--attachment") argv[i] = resolve(dirname(path), argv[i]);
+    }
     const files = help ? [] : await fileInputs(values, path);
     if (!help) {
       if (command === "ath predict" && !values["opt.as_of"]) argv.push("--as-of", new Date().toISOString());
@@ -400,6 +469,7 @@ export async function workflow(source, r, action) {
       });
       check(response.status === 0, response.notes || "Check your entries.");
       preview = response.output;
+      if (plan.chat_agent) plan.approved_log = response.proof;
     }
     if (
       !help &&
@@ -411,7 +481,17 @@ export async function workflow(source, r, action) {
       argv.push("--yes");
     await current();
     check(digest(snapshotBefore) === digest(await snapshot(source, src, command)));
-    r.plan = { request: plan, snapshotBefore, files, values };
+    r.plan = {
+      request: plan,
+      snapshotBefore,
+      files,
+      values,
+      shareProviders:
+        r.named &&
+        !help &&
+        action.shareProviders === true &&
+        ["ath connect status", "ath sync status"].includes(command),
+    };
     r.approval = id();
     const safe = { ...values };
     delete safe.secret;
@@ -430,6 +510,7 @@ export async function workflow(source, r, action) {
         revision: snapshotBefore.revision,
         command,
         inputs: safe,
+        shareProviders: r.plan.shareProviders,
         files,
         preview,
         external:
@@ -441,7 +522,7 @@ export async function workflow(source, r, action) {
   }
   check(action.op === "confirm" && r.approval && r.approval === action.confirmation);
   delete r.approval;
-  const { request, snapshotBefore, files, values } = r.plan;
+  const { request, snapshotBefore, files, values, shareProviders } = r.plan;
   delete r.plan;
   check(
     digest(snapshotBefore) === digest(await snapshot(source, src, command)) &&
@@ -476,6 +557,30 @@ export async function workflow(source, r, action) {
         const report = JSON.parse(sync.output);
         check(!report.host_moved_on && !report.held?.length, "Resolve the held changes on this computer.");
       }
+    }
+    if (receipt.status === 0 && shareProviders) r.outcome = { providers: providerSummary(receipt) };
+    if (receipt.status === 0 && r.named && request.chat_agent) {
+      r.outcome = {
+        saved: !!receipt.saved,
+        attachments: receipt.saved?.filter((f) => f.record_type === "attachment").length ?? 0,
+      };
+      r.savedIds = receipt.saved
+        ?.filter((f) => !["attachment", "athlete_report"].includes(f.record_type))
+        .slice(0, 10)
+        .map((f) => f.record_id);
+    }
+    if (r.named && receipt.status === 0 && ["ath predict", "ath grade", "ath apply"].includes(command)) {
+      const saved =
+        /(?:^|\n)(?:saved prediction|saved calculation_result|grade) ([0-9a-f-]{36})(?: at database revision [0-9]+)?\s*$/.exec(
+          receipt.output,
+        );
+      if (
+        saved &&
+        !request.argv.includes("--help") &&
+        !request.argv.includes("--dry-run") &&
+        !request.argv.includes("--json")
+      )
+        r.savedIds = [saved[1]];
     }
     r.status = receipt.status === 0 ? "completed" : "failed";
     return { status: r.status, receipt };

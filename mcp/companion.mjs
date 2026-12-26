@@ -100,13 +100,13 @@ export function ownerPage(settings, source, local) {
           req.url === "/owner" &&
           equal(settings.ownerKey, /^Bearer ([^ ]+)$/.exec(req.headers.authorization || "")?.[1]),
       );
-      const action = await body(req);
+      const action = await body(req, 36 * 1024 * 1024);
       if (local && action.op === "browse") return send(res, 200, { path: await local.browse() });
       if (action.op === "permissions") return send(res, 200, await source.permissions(action.index));
       if (action.op === "select") {
         check(Number.isInteger(action.index));
         if (local) local.configure(action);
-        await source.select(action.index, action.allowed);
+        await source.select(action.index, action.allowed, action.shareProviders);
       } else if (action.op === "revoke") source.revoke();
       else if (action.op !== "settings") return send(res, 200, await source.owner(action));
       return send(res, 200, {

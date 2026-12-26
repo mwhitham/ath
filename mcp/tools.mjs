@@ -1,3 +1,4 @@
+import { commandTools, commands } from "./commands.mjs";
 import Ajv from "ajv";
 import { check } from "./common.mjs";
 
@@ -156,13 +157,45 @@ export const tools = [
   ),
   tool("get_record", "Read the current shared fields of one record.", { record_id }, ["record_id"]),
 ];
+tools.push(
+  ...commandTools(
+    tool,
+    request_id,
+    tools.find((t) => t.name === "correct_workout").inputSchema.properties.changes,
+  ),
+);
 export const views = [
   ["workouts", "Shared workouts", ["list_workout_summaries"]],
-  ["readings", "Shared readings and calculations", ["list_measurements", "calculate"]],
+  [
+    "readings",
+    "Shared readings and calculations",
+    ["list_measurements", "calculate", "ath_series", "ath_calculate"],
+  ],
   [
     "request",
     "Request review and status",
-    ["start_workflow", "correct_workout", "rename_workout", "request_status"],
+    [
+      "start_workflow",
+      "correct_workout",
+      "rename_workout",
+      "request_status",
+      ...[...commands.keys()].filter(
+        (n) =>
+          ![
+            "ath",
+            "ath_stats",
+            "ath_records_list",
+            "ath_records_show",
+            "ath_lookup",
+            "ath_recordings",
+            "ath_connect_list",
+            "ath_series",
+            "ath_calculate",
+            "ath_connect_status",
+            "ath_sync_status",
+          ].includes(n),
+      ),
+    ],
   ],
 ].map(([path, name, names]) => {
   const uri = "ui://athletic-standard/" + path + ".html";
@@ -172,7 +205,19 @@ export const views = [
 const ajv = new Ajv({ ownProperties: true });
 const checks = new Map(tools.map((t) => [t.name, ajv.compile(t.inputSchema)]));
 export function validate(name, args) {
-  check(checks.get(name)?.(args), "Check the tool name and arguments.");
+  const valid = checks.get(name);
+  check(valid, "Unknown tool. Check tools/list.");
+  if (!valid(args)) {
+    const problem = valid.errors?.[0];
+    const field = problem?.params?.missingProperty ?? problem?.instancePath?.slice(1);
+    // Do not repeat an unexpected argument or its value back to the client.
+    check(
+      false,
+      field
+        ? "Check " + field + ". " + problem.message + "."
+        : "Check the inputs for " + name + " in tools/list.",
+    );
+  }
 }
 export function result(data) {
   const text = data.request_id
@@ -183,6 +228,9 @@ export function result(data) {
         ),
         data.review_url && "Review on the paired computer at " + data.review_url,
         data.review_in_browser && "Review this request in your browser on this computer.",
+        data.message,
+        data.records && JSON.stringify(data.records, null, 2),
+        data.result && JSON.stringify(data.result, null, 2),
         data.revision && "Saved revision " + data.revision,
       ]
         .filter(Boolean)

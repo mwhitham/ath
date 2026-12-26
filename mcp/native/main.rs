@@ -2,6 +2,7 @@
 //! File names, access descriptions and write approvals never come from MCP.
 
 mod edit;
+mod log;
 pub mod machine;
 mod workflow;
 use std::io::{self, BufRead, Read};
@@ -55,6 +56,22 @@ fn run(input: &Value) -> Result<Value> {
         let mut entries = Vec::new();
         inventory(&spec::ROOT, "ath", &mut entries);
         return Ok(json!(entries));
+    }
+    if op == "categories" {
+        use athleticstandard::access::{is_private, SharingLevel, CATEGORIES};
+        let choices: Vec<_> = CATEGORIES
+            .iter()
+            .filter_map(|info| {
+                let detail = info.top_level();
+                let level = info.level_for(detail)?;
+                if is_private(info.category) || level == SharingLevel::NeverShared {
+                    return None;
+                }
+                Some(json!({"category":info.category,"detail":detail,"covers":info.covers,"reveals":info.reveals,
+                "restricted":level == SharingLevel::Restricted, "summary":info.summary.is_some()}))
+            })
+            .collect();
+        return Ok(Value::Array(choices));
     }
     if op == "asset" {
         use athleticstandard::assets::{resolve_calculation, resolve_mapping};

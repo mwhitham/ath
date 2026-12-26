@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { check, equal, id, Refusal } from "./common.mjs";
+import { bridge, check, equal, id, Refusal } from "./common.mjs";
 import { ownerPage } from "./companion.mjs";
 import { createMcpServer } from "./server.mjs";
 import { Source } from "./source.mjs";
@@ -30,11 +30,6 @@ async function browse() {
   }
 }
 
-const permissions = [
-  { category: "completed_workouts", detail: "summary", operations: ["read"] },
-  { category: "daily_heart", detail: "summary", operations: ["read"] },
-  { category: "workout_streams", detail: "detail", operations: ["read"] },
-];
 const localTools = structuredClone(tools);
 const accessTool = localTools.find((entry) => entry.name === "get_access");
 accessTool.description +=
@@ -50,9 +45,16 @@ export async function startLocal(
   { open = openBrowser, transport = new StdioServerTransport() } = {},
 ) {
   check(["codex", "claude"].includes(client));
+  const categories = await bridge({ op: "categories" });
+  const permissions = categories.map(({ category, detail, summary }) => ({
+    category,
+    detail: summary ? "summary" : detail,
+    operations: ["read"],
+  }));
   const access = { recipient_kind: "app", permissions };
   const settings = {
     subject: id(),
+    categories,
     ownerKey: id(),
     client: client === "codex" ? "Codex" : "Claude Code",
     sources: [
@@ -73,7 +75,7 @@ export async function startLocal(
         "Reopen record access from your agent.",
       );
     },
-    configure({ index, path, allowed, changes }) {
+    configure({ index, path, allowed, changes, details = [], confirmRestricted = [] }) {
       const src = settings.sources[index];
       check(
         src &&
@@ -89,8 +91,15 @@ export async function startLocal(
         );
       }
       const next = structuredClone(access);
-      if (changes === true && allowed.includes("completed_workouts"))
-        next.permissions[0].operations.push("change");
+      check(Array.isArray(details) && Array.isArray(confirmRestricted));
+      for (const p of next.permissions) {
+        if (!allowed.includes(p.category)) continue;
+        const info = categories.find((c) => c.category === p.category);
+        if (details.includes(p.category)) p.detail = info.detail;
+        if (info.restricted)
+          check(confirmRestricted.includes(p.category), "Confirm each sensitive category separately.");
+        if (changes === true && p.category === "completed_workouts") p.operations.push("change");
+      }
       settings.sources[index] = { ...src, path: src.personal ? path : demo, access: next };
     },
   });
@@ -131,7 +140,7 @@ export async function startLocal(
       );
       const data = await source.call(name, args);
       if (data.review_url) {
-        if (name !== "request_status") await show(args.request_id);
+        if (name !== "request_status") await show(data.request_id);
         // A normal link would open a locked page. Only the system browser
         // receives the one-use ticket for this review.
         delete data.review_url;

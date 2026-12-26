@@ -139,3 +139,19 @@ textarea {
     font-size: 1.9rem;
   }
 }
+
+.log-summary {
+  border-left: 3px solid #28725d;
+  padding: 0.25rem 1rem;
+  background: #f3f8f5;
+  border-radius: 0 8px 8px 0;
+}
+.log-summary h3,
+.log-summary p {
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

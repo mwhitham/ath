@@ -14,7 +14,7 @@ test("published tool examples, permissions and task links agree with the running
   const { owner, call, session, options } = await connect();
   const reference = read("api/mcp-tools");
   const [, config, , extra] = examples(read("ai/mcp-setup"));
-  const [workouts, edit, pending, rename, stats, completed] = examples(reference);
+  const [workouts, edit, pending, rename, squat, stats, completed] = examples(reference);
   const path = join(folder, "example.ath.sqlite");
   copyFileSync(new URL("../../examples/demo-athlete/athlete.ath.sqlite", import.meta.url), path);
   chmodSync(path, 0o600);
@@ -75,6 +75,12 @@ test("published tool examples, permissions and task links agree with the running
   await owner("cancel", edit);
   assert.equal((await call("rename_workout", rename)).status, "pending");
   await owner("cancel", rename);
+  const proposed = await call("ath_log", squat);
+  assert.equal(proposed.status, "pending");
+  const form = (await owner("preview", { request_id: squat.request_id })).form;
+  assert.deepEqual(JSON.parse(form.values.stdin), squat.workout);
+  assert.equal(form.pick_files, true);
+  await owner("cancel", { request_id: squat.request_id });
   await call("start_workflow", stats);
   await owner("preview", stats);
   const { confirmation } = await owner("prepare", { ...stats, values: {} });

@@ -26,6 +26,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const name = "athletic-standard";
 const usage = "Run the installer with codex or claude to choose your agent.";
 const runtimeFiles = [
+  "commands.json",
+  "commands.mjs",
+  "dispatch.mjs",
+  "uploads.mjs",
   "common.mjs",
   "companion.mjs",
   "local.mjs",
@@ -242,7 +246,9 @@ function install() {
   console.log(
     "Installed Athletic Standard for " +
       (client === "codex" ? "Codex" : "Claude Code") +
-      ". Verified 15 tools.",
+      ". Verified " +
+      verify.stdout.trim() +
+      " tools.",
   );
   console.log("Start a new chat and ask which workouts you can see. Choose a record in your browser.");
 }

@@ -10,13 +10,13 @@ On a Mac or Linux desktop, paste this command into your agent’s chat.
 npx -y mwhitham/ath#2dbeed4bb
 ```
 
-Look for **Verified 15 tools**. Your agent can now find the [MCP tools](/developers/api/mcp-tools). You still choose what it can read.
+Look for **Verified 67 tools**. Your agent can now find the [MCP tools](/developers/api/mcp-tools). You still choose what it can read.
 
 <Accordion title="What the command installs">
   In Codex, the installer prints these last two lines. Claude Code shows its own name in the first line.
 
   ```text wrap
-  Installed Athletic Standard for Codex. Verified 15 tools.
+  Installed Athletic Standard for Codex. Verified 67 tools.
   Start a new chat and ask which workouts you can see. Choose a record in your browser.
   ```
 
@@ -101,7 +101,7 @@ Use this setup if you’re building an app that connects to a server address or 
         Look for `fail 0` and this final line.
 
         ```text
-        Verified 15 tools and 52 command actions beyond help. Checked 57 help entries on each source.
+        Verified 67 tools and 52 command actions beyond help. Checked 57 help entries on each source.
         ```
 
         The checks use a local file and two addresses for the same test server. They don’t sign in to ChatGPT, Claude, or a live provider.
@@ -296,11 +296,13 @@ To remove the connection, ask the agent to run `codex mcp remove athletic-standa
 
 ## Check a client
 
-Call `tools/list` to see all 15 tools and the inputs each one accepts.
+Call `tools/list` to see all 67 tools and the inputs each one accepts. Each of the 52 command actions has a [named tool](/developers/api/mcp-tools#find-a-task).
+
+Try **“Log Fran in 4:41 Rx.”** The app calls [`ath_log`](/developers/api/mcp-tools#log-a-workout). Review the result on the demo record and select **Cancel** to keep the demo unchanged.
 
 - **Text replies.** Show `content` in chat. Use `structuredContent` to read individual values in your code.
 - **Charts.** If the tool lists a view in `_meta.ui.resourceUri`, load it through `resources/read`. The view gets the result after it opens.
-- **Changes.** When `review_in_browser` is `true`, the connector opens the review page. For HTTP connections, show the athlete the link in `review_url`.
+- **Changes.** When `review_in_browser` is `true`, the connector opens the review page. The `review_url` link opens on the paired computer. If the chat runs elsewhere, use **Check requests** on that computer.
 
 ## What can go wrong
 

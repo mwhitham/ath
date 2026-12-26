@@ -10,6 +10,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { startHost, startSignIn, ISSUER, workout } from "../../examples/host-mcp/test/support.mjs";
 import { binary, id } from "../common.mjs";
+import { inputs, toolName } from "../commands.mjs";
+import { tools } from "../tools.mjs";
 import { pair } from "../companion.mjs";
 import { relay } from "../relay.mjs";
 
@@ -278,6 +280,7 @@ export async function lab(t, { extraPoints = false, comparisons = false } = {}) 
     const device = pair(options);
     const ownerUrl = await listen(device.ui);
     const prepared = new Map();
+    const initiated = new Map();
     let selected;
     const trace = (event) => {
       if (process.env.ATH_MCP_TEST_LOG)
@@ -296,6 +299,7 @@ export async function lab(t, { extraPoints = false, comparisons = false } = {}) 
         const { command, inputs } = data.review;
         prepared.set(params.request_id, {
           command,
+          via: initiated.get(params.request_id),
           help: !!inputs.help,
           preview: !!inputs["opt.dry_run"] || !!inputs["opt.json"],
         });
@@ -324,6 +328,8 @@ export async function lab(t, { extraPoints = false, comparisons = false } = {}) 
     const call = async (name, args = {}) => {
       const result = await session.callTool({ name, arguments: args });
       if (result.isError) throw new Error(result.content[0].text);
+      if (result.structuredContent?.status === "pending" && name !== "request_status")
+        initiated.set(result.structuredContent.request_id, name);
       trace({ tool: name });
       return result.structuredContent;
     };
@@ -342,12 +348,55 @@ export async function start(client, command) {
   assert.equal(form.command, command);
   return draft;
 }
+// Send all chat inputs through the real MCP transport. Only missing private
+// values may be filled in through the owner API. Check the form before saving.
+export async function named(client, command, values = {}) {
+  const name = toolName(command);
+  const properties = tools.find((t) => t.name === name).inputSchema.properties;
+  const args = { request_id: id() };
+  const remaining = { ...values };
+  if (properties.private_review) args.private_review = true;
+  for (const [param, key] of inputs.get(name)) {
+    if (!Object.hasOwn(values, key)) continue;
+    const value = values[key];
+    if (["mapping", "calculation"].includes(param) && value.includes("/")) continue;
+    const type = properties[param].type;
+    args[param] = type === "array" ? value.split("\n") : type === "integer" ? Number(value) : value;
+    delete remaining[key];
+  }
+  if (values.until) {
+    args.until = values.until;
+    delete remaining.until;
+  }
+  const reply = await client.call(name, args);
+  assert.equal(reply.status, "pending", command);
+  assert.equal(reply.command, command);
+  const draft = { request_id: args.request_id, command };
+  const { form } = await client.owner("preview", draft);
+  assert.equal(form.command, command);
+  assert.deepEqual({ ...form.values, ...remaining }, values);
+  return { draft, remaining };
+}
 export async function finish(client, command, values = {}) {
-  const draft = await start(client, command);
-  const { confirmation } = await client.owner("prepare", { ...draft, values });
+  const { draft, remaining } = values.help
+    ? { draft: await start(client, command), remaining: values }
+    : await named(client, command, values);
+  const { confirmation } = await client.owner("prepare", { ...draft, values: remaining });
   const answer = await client.owner("confirm", { ...draft, confirmation });
   assert.equal(answer.status, "completed", JSON.stringify(answer.receipt));
   const result = await client.call("request_status", { request_id: draft.request_id });
-  assert.deepEqual(result, { request_id: draft.request_id, status: "completed" });
+  assert.equal(result.request_id, draft.request_id);
+  assert.equal(result.status, "completed");
+  if (values.help) assert.deepEqual(result, { request_id: draft.request_id, status: "completed" });
+  else {
+    assert.equal(result.command, command);
+    if (command !== "ath log")
+      assert.deepEqual(Object.keys(result).sort(), [
+        "command",
+        ...(result.records ? ["records"] : []),
+        "request_id",
+        "status",
+      ]);
+  }
   return answer.receipt;
 }

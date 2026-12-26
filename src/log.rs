@@ -300,6 +300,42 @@ fn manual_source_id(connection: &Connection) -> Result<String> {
         .ok_or_else(|| Error::not_found("manual source is missing; run ath check"))
 }
 
+/// Prepare a manually entered session without asking the caller to look up
+/// a private source ID or invent timestamp receipts. The regular structured
+/// log planner checks the resulting record, including sets and units.
+pub fn manual_workout(store: &Store, mut data: Value, received_at: &str) -> Result<Value> {
+    let fields = data.as_object_mut().ok_or_else(|| Error::refused("expected workout fields"))?;
+    if fields.keys().any(|k| {
+        !matches!(
+            k.as_str(),
+            "start_at"
+                | "end_at"
+                | "activity_type"
+                | "name"
+                | "description"
+                | "text_result"
+                | "sets"
+                | "sport"
+                | "machine"
+        )
+    }) {
+        return Err(Error::refused("unknown manual workout field"));
+    }
+    for (time, receipt) in [("start_at", "input_start_timestamp"), ("end_at", "input_end_timestamp")] {
+        let timestamp = fields
+            .get(time)
+            .and_then(Value::as_str)
+            .ok_or_else(|| Error::refused("include the workout start and end"))?;
+        let value = input_timestamp(&parse_utc_timestamp(timestamp)?);
+        fields.insert(receipt.into(), json::to_value(&value));
+    }
+    fields.insert("source_id".into(), Value::String(manual_source_id(store.connection())?));
+    fields.insert("received_at".into(), Value::String(received_at.into()));
+    fields.insert("received_at_basis".into(), Value::String("local_write_time".into()));
+    fields.insert("source_reported_summaries".into(), Value::Array(Vec::new()));
+    Ok(serde_json::json!({"record_type":"workout_session","data":data}))
+}
+
 fn benchmark_by_key(connection: &Connection, key: &str) -> Result<Option<(String, String)>> {
     Ok(connection
         .query_row(

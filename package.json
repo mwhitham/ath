@@ -36,6 +36,7 @@
     "mobile/tests/fixtures.rs",
     "mobile/tests/store.rs",
     "mcp/*.mjs",
+    "mcp/commands.json",
     "mcp/owner.*",
     "mcp/view.html",
     "mcp/native",

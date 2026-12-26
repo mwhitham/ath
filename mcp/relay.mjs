@@ -63,7 +63,7 @@ async function handle(req, res, channel) {
   });
   res.once("close", () => void server.close());
   await server.connect(transport);
-  await transport.handleRequest(req, res, await body(req));
+  await transport.handleRequest(req, res, await body(req, 36 * 1024 * 1024));
 }
 
 export function relay(settings) {

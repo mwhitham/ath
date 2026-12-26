@@ -275,7 +275,17 @@
         button.textContent = "Explain this calculation";
         question = "Explain this result and which shared readings it used.";
       } else if (data.request_id && data.status) {
-        heading.textContent = "Request " + data.status;
+        heading.textContent = (data.command ?? "Request") + " · " + data.status;
+        if (data.command === "ath log" && data.result) {
+          item(
+            main,
+            "p",
+            data.result.saved ? "Saved to your training record." : "Preview only. Nothing was saved.",
+          );
+          if (data.result.attachments) item(main, "p", "Files saved · " + data.result.attachments);
+        }
+        for (const provider of data.result?.providers ?? [])
+          item(main, "p", provider.provider + (provider.scheduled ? " · Scheduled" : " · Connected"));
         note.textContent = "Request ID · " + data.request_id;
         for (const change of data.preview ?? []) {
           const row = item(main, "article", "");
@@ -283,11 +293,7 @@
           item(row, "b", (change.from ?? "Not set") + " → " + change.to);
         }
         if (data.status === "pending")
-          item(
-            main,
-            "p",
-            "Use the review link on the paired computer to check the details and confirm or cancel.",
-          );
+          item(main, "p", "Open Athletic Standard on the paired computer to confirm or cancel.");
         if (data.revision) item(main, "p", "Saved revision " + data.revision);
         button.textContent = "Check request status";
         question = "Check the status of this request using the same request ID.";

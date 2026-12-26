@@ -1,6 +1,8 @@
 import { lstat, realpath, readFile } from "node:fs/promises";
 import { decodeJwt } from "jose";
 import { bridge, check, digest, endpoint, id, privateText } from "./common.mjs";
+import { dispatch } from "./dispatch.mjs";
+import { commands } from "./commands.mjs";
 import { catalogue } from "./workflows.mjs";
 import { sharing } from "./sharing.mjs";
 import { Reviews } from "./reviews.mjs";
@@ -60,6 +62,7 @@ export class Source {
       const grant = src.accessFile ? JSON.parse(await readFile(src.accessFile, "utf8")) : src.access;
       return {
         local: true,
+        categories: this.settings.categories,
         permissions: grant.permissions,
         ends_at: grant.ends_at,
         allowed: this.selected?.label === src.label ? this.selected.allowed : undefined,
@@ -69,7 +72,7 @@ export class Source {
     check(grant.role === "app" && !grant.full);
     return { local: false, permissions: grant.permissions, ends_at: grant.ends_at };
   }
-  async select(index, allowed) {
+  async select(index, allowed, shareProviders = false) {
     this.revoke();
     const version = this.version;
     const src = this.settings.sources[index];
@@ -96,6 +99,7 @@ export class Source {
       this.selected = { ...src, controller: new AbortController() };
     }
     try {
+      this.selected.shareProviders = shareProviders === true;
       await this.authority();
     } catch (err) {
       if (version === this.version) this.revoke();
@@ -167,9 +171,11 @@ export class Source {
         name === "request_status" ||
           name === "list_workflows" ||
           name === "describe_workflow" ||
+          name === "ath_migrate" ||
           (name === "start_workflow" && args.command === "ath migrate"),
         "Ask the owner to run ath migrate and approve the record again.",
       );
+    if (commands.has(name)) return dispatch(this, name, args, access, scope);
     if (name === "get_access") return { permissions: access.permissions, ends_at: access.ends_at ?? null };
     if (name === "calculate" || name === "get_record_counts")
       return this.query({ type: name === "calculate" ? "calculate" : "counts", ...args }, access);

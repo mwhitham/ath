@@ -99,3 +99,42 @@ as the paired companion. A tool reply must never include the ticket, owner
 key or file path. These rules govern connector calls. A person who gives
 an agent separate shell access also needs to consider what files it can
 read through that shell.
+
+## D377. Give each command action a named MCP tool
+
+An assistant can prepare a command from chat. This changes D373, which
+only let the assistant open a blank form. Keep that form for a person
+who wants to enter the whole request privately.
+
+Generate the inventory with the native command definitions. Check it
+when installing and in the tests. Classify each input before offering
+it in chat. The companion chooses the selected file. The athlete supplies
+local paths, service addresses, credentials and final confirmation.
+An app cannot send a shell command, an argument list or a confirmation.
+
+Use the existing access filter for direct reads and when looking up a
+newly saved record. Keep private results and complete exports on the
+paired computer. Sharing provider names and schedules needs a separate
+choice for this record. Never send account identifiers or pairing IDs
+in a status reply or write them into an exported record.
+
+Count a named command in the test results only after that tool starts
+the request and the native operation succeeds. A receipt from the blank
+form cannot stand in for a named call.
+
+## D378. Keep photos with a reviewed workout
+
+Use the log planner for a score, structured batch or manually entered
+workout. Resolve the manual source on the athlete's computer. Reuse the
+same IDs and timestamp for the preview and the write. Compare the plan
+and input files again before saving.
+
+Only an athlete report or nutrition entry can own an attachment. Create
+a separate note for a single workout or score when needed. Link a note
+to its workout session. A standalone benchmark result has no session, so
+the note gives the result ID. Keep both parts in the same write.
+
+Accept original bytes with a plain file name or let the athlete pick
+files on their device. The assistant reads the picture. The connector
+checks the proposed fields and the files. It never fetches an address
+supplied as an attachment.

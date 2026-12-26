@@ -1,5 +1,5 @@
-//! Run a command chosen on the authenticated device. The remote tool can
-//! request a form, but cannot set its arguments or submit it.
+//! Only the authenticated device constructs and confirms the native request.
+//! An agent can supply typed suggestions, never an argument vector.
 use super::field;
 use crate::machine;
 use athleticstandard::cli::{self, Io, Parsed, Services, Terminal};
@@ -109,6 +109,9 @@ pub fn run(input: &Value) -> Result<Value> {
         return Err(denied());
     }
     let command = args.path.as_slice();
+    if command == ["log"] && input["chat_agent"].is_string() {
+        return super::log::run(input, &args, path);
+    }
     if command == ["import"] && input["review_only"] == true {
         // The CLI can save or clear a conflict list even with --json. A
         // cancelled review must leave any earlier resolutions untouched.

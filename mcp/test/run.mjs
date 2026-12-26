@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bridge } from "../common.mjs";
+import { toolName } from "../commands.mjs";
 import { tools } from "../tools.mjs";
 import assert from "node:assert/strict";
 
@@ -33,12 +34,13 @@ try {
     const calls = receipts.filter((r) => r.command && !r.help);
     for (const source of [0, 1, 2]) {
       const missing = actions.filter(
-        (command) => !calls.some((r) => r.source === source && r.command === command),
+        (command) =>
+          !calls.some((r) => r.source === source && r.command === command && r.via === toolName(command)),
       );
       assert.deepEqual(
         missing,
         [],
-        "Missing successful actions on source " + source + " · " + missing.join(", "),
+        "Missing completed named tools on source " + source + " · " + missing.join(", "),
       );
       const missingTools = tools
         .filter((t) => !receipts.some((r) => r.source === source && r.tool === t.name))

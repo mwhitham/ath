@@ -4,7 +4,7 @@ import { copyFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, writeFil
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { start, finish, run } from "./lab.mjs";
+import { start, finish, named, run } from "./lab.mjs";
 import { services } from "./services.mjs";
 
 const secret = "invented-secret";
@@ -20,11 +20,13 @@ for (const index of [0, 1, 2]) {
       for (const name of ["polar", "whoop", "ultrahuman", "google", "garmin", "withings"]) {
         const command = "ath connect " + name;
         const values = name === "garmin" ? { secret } : login;
-        const request = await start(client, command);
+        const { draft: request, remaining } = await named(client, command, values);
         const { confirmation, review } = await client.owner("prepare", {
           ...request,
           values:
-            name === "withings" ? { ...values, "opt.redirect_uri": "https://example.org/back" } : values,
+            name === "withings"
+              ? { ...remaining, "opt.redirect_uri": "https://example.org/back" }
+              : remaining,
         });
         assert.doesNotMatch(JSON.stringify(review), /invented-secret/);
         const pasted = Promise.withResolvers();
@@ -44,6 +46,7 @@ for (const index of [0, 1, 2]) {
         assert.equal(receipt.results[0].connected, name);
         assert.deepEqual(await client.call("request_status", { request_id: request.request_id }), {
           request_id: request.request_id,
+          command,
           status: "completed",
         });
       }
@@ -133,10 +136,10 @@ for (const index of [0, 1, 2]) {
       assert.doesNotMatch((await finish(client, "ath key")).output, /invented-secret/);
       assert.match((await finish(client, "ath models", { "opt.json": true })).output, /test\/steady/);
       const model = { "opt.model": "test/steady" };
-      const request = await start(client, "ath predict");
+      const { draft: request } = await named(client, "ath predict", { ...model, "arg.benchmark": "fran" });
       const { confirmation, review } = await client.owner("prepare", {
         ...request,
-        values: { ...model, "arg.benchmark": "fran" },
+        values: {},
       });
       assert.ok(review.external);
       assert.match(review.preview, /fran/i);
@@ -405,7 +408,16 @@ test("a shared login needs a second review to stop both schedules", async (t) =>
   await owner("select", { index: 1 });
   await finish(client, "ath connect polar", login);
   await finish(client, "ath sync on", schedule);
-  await owner("select", { index: 2 });
+  await owner("select", { index: 1, shareProviders: true });
+  const active = await client.call("ath_sync_status");
+  assert.deepEqual(
+    active.providers.map((p) => p.provider),
+    ["polar"],
+  );
+  assert.equal(active.providers[0].scheduled, true);
+  assert.deepEqual(Object.keys(active.providers[0]).sort(), ["expires", "provider", "scheduled"]);
+  await owner("select", { index: 2, shareProviders: true });
+  assert.deepEqual(await client.call("ath_sync_status"), { providers: [] });
   assert.deepEqual((await finish(client, "ath sync status")).results, []);
   await finish(client, "ath connect polar", { reuse: "Self-hosted" });
   await finish(client, "ath sync on", schedule);

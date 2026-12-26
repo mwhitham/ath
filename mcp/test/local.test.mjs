@@ -157,3 +157,46 @@ test("a local edit needs separate approval, stays on the selected file and canno
   await assert.rejects(review("confirm", { request_id, confirmation }));
   assert.equal((await call("request_status", { request_id })).isError, true);
 });
+
+test("a local chat can send a full entry and review its photo without sending a path", async (t) => {
+  const { call, unlock, links } = await session(t);
+  await call("get_access");
+  const owner = await unlock();
+  const { categories } = await owner("permissions", { index: 0 });
+  assert.ok(categories.some((c) => c.category === "daily_sleep"));
+  assert.ok(!categories.some((c) => ["personal_notes", "account_identity"].includes(c.category)));
+  await assert.rejects(owner("select", { index: 0, allowed: ["location"] }));
+  await owner("select", {
+    index: 0,
+    allowed: ["completed_workouts", "daily_sleep", "location"],
+    confirmRestricted: ["location"],
+  });
+  const args = {
+    request_id: "local-log-1",
+    entry: "Fran in 4:41 rx",
+    attachments: [
+      {
+        name: "board.png",
+        data_base64: readFileSync(
+          new URL(
+            "../../tests/fixtures/version-2-1-0/attachments/01890f3e-e7d3-7cc0-88c8-00000000000e.png",
+            import.meta.url,
+          ),
+        ).toString("base64"),
+      },
+    ],
+  };
+  const opened = (await call("ath_log", args)).structuredContent;
+  assert.equal(opened.review_in_browser, true);
+  assert.equal(new URLSearchParams(links().at(-1).hash.slice(1)).get("request"), args.request_id);
+  const review = await unlock();
+  const request = { request_id: args.request_id };
+  const { confirmation } = await review("prepare", request);
+  await review("confirm", { ...request, confirmation });
+  assert.deepEqual((await call("request_status", request)).structuredContent.result, {
+    saved: true,
+    attachments: 1,
+  });
+  const result = (await call("ath_records_list", { type: "benchmark_result" })).structuredContent;
+  assert.ok(result.records.some((r) => r.data.score.duration_s === 281));
+});

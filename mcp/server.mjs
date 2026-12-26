@@ -6,7 +6,7 @@ import {
   ListResourcesRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { check } from "./common.mjs";
+import { check, Refusal } from "./common.mjs";
 import { tools, result, views } from "./tools.mjs";
 
 export function createMcpServer(channel) {
@@ -37,10 +37,18 @@ export function createMcpServer(channel) {
         isError: true,
         content: [{ type: "text", text: response?.error || "The operation is unavailable." }],
       };
-    } catch {
+    } catch (error) {
       return {
         isError: true,
-        content: [{ type: "text", text: "The source is unavailable or the request was refused." }],
+        content: [
+          {
+            type: "text",
+            text:
+              error instanceof Refusal
+                ? error.message
+                : "The source is unavailable or the request was refused.",
+          },
+        ],
       };
     }
   });

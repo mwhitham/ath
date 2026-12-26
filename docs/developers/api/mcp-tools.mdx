@@ -1,8 +1,14 @@
 ---
 title: "MCP tools"
 description: "Your AI app can answer training questions using the data an athlete chooses to share."
-keywords: ["Model Context Protocol", "list_workout_summaries", "correct_workout", "rename_workout", "start_workflow", "request_status"]
+keywords: ["Model Context Protocol", "ath_log", "list_workout_summaries", "correct_workout", "rename_workout", "start_workflow", "request_status"]
 ---
+
+Use the [MCP connector](/developers/ai/mcp-setup) to read shared data or prepare a change from chat. Each of the 52 actions in `ath` has its own [tool](#find-a-task).
+
+> **Log this workout from my whiteboard photo.**
+
+Your app reads the photo and sends the [workout details](#log-a-workout) to `ath_log`. You check the details and confirm before anything goes into your record.
 
 > **What was my last workout?**
 
@@ -16,7 +22,7 @@ Your app can [suggest changing CrossFit to walking](#propose-a-workout-change). 
 
 > **Can you save a backup?**
 
-Your app can [open the backup form](#ask-the-athlete-to-run-a-task). The athlete saves the file on their computer. Your app can check whether the backup finished.
+Your app calls [`ath_export`](#ask-the-athlete-to-run-a-task). The athlete saves the file on their computer. Your app can check whether the backup finished.
 
 ## Read a record
 
@@ -192,13 +198,55 @@ Both examples start with revision 1. If the athlete saved the first change, read
 
 An app with separate access to [personal notes](/reference/format/data-categories/location-personal-and-system#personal_notes) can read workout names through `get_record` or `list_records`.
 
+## Log a workout
+
+Call `ath_log` with a new `request_id` and one of these inputs.
+
+- Use `entry` for a score, reading, or note. For example, send `{"request_id":"log-fran-01","entry":"Fran in 4:41 rx"}`.
+- Use `workout` for a completed session. Include the activity and the start and end times.
+- Use `records` for a list of [structured entries](/cli/log). Athletic Standard checks the whole list before saving it.
+
+### Log a photo
+
+The assistant reads the image. Ask about any unclear exercises, weights, units, or times before calling the tool. A plan on a whiteboard does not tell you what the athlete finished.
+
+For example, the athlete confirms two sets and the times. The app sends this workout and asks them to choose the photo on their computer.
+
+```json
+{
+  "request_id": "log-squats-01",
+  "workout": {
+    "activity_type": "strength",
+    "start_at": "2026-11-10T15:00:00.000Z",
+    "end_at": "2026-11-10T15:20:00.000Z",
+    "sets": [
+      { "movement": "Back squat", "reps": 5, "weight": 85, "weight_unit": "kg" },
+      { "movement": "Back squat", "reps": 3, "weight": 90, "weight_unit": "kg" }
+    ]
+  },
+  "pick_files": true
+}
+```
+
+If the app can send the original files, replace `pick_files` with `attachments`. Give each file a `name` and its original bytes as `data_base64`. Use up to eight PNG, JPEG, WebP or PDF files, up to 25 MiB in total.
+
+The athlete checks the preview and selects **Confirm** or **Cancel**. Athletic Standard marks the workout as entered by hand. It saves the photo in a separate [athlete report](/reference/format/record-types/athlete-report) linked to the session.
+
+For a score without a workout session, the photo note includes the result ID. A batch with several workouts needs one report or nutrition entry to hold the files.
+
+Call [`request_status`](#check-a-request) with the same ID. Check `result.saved` and `result.attachments`. A preview with `json` or `dry_run` saves nothing.
+
 ## Ask the athlete to run a task
 
-Use `start_workflow` with `{"command":"ath export","request_id":"backup-01"}`. The athlete chooses a folder on the review page and confirms the export. If the reply includes `review_url`, show them that link.
+Call `ath_export` with `{"request_id":"backup-01"}`. The athlete chooses a folder on the review page and confirms the export. If the reply includes `review_url`, show them that link.
 
 Your app can [check whether the export finished](#check-a-request). The file and folder name stay on the athlete’s computer.
 
 ### Choose a task
+
+Use the [named tool](#find-a-task) to fill in the details from chat. For example, call `ath_pull` with `{"request_id":"import-01","provider":"polar","from":"2026-08-01","to":"2026-08-07"}`. The athlete reviews the import before saving it.
+
+The older `start_workflow` tool still opens a blank form when the athlete wants to enter everything themselves.
 
 1. Call `list_workflows` with `{}` to see all 52 tasks. Choose one with `action: true`. Five other entries open help for `ath connect`, `ath sync`, `ath records`, `ath conflicts`, and `ath host`.
 2. Call `describe_workflow` with the command name, such as `{"command":"ath stats"}`. The reply lists the options, their defaults, and the `fields` the athlete fills in.
@@ -219,72 +267,78 @@ Some tasks [send data to other services](/guides/privacy/what-leaves-your-comput
 
 ## Find a task
 
-Open a command below to see its options. Send its exact name to `start_workflow`.
+Call `tools/list` for the inputs each tool accepts. Use underscores in place of spaces and hyphens. For example, `ath records show` becomes `ath_records_show` and `record-id` becomes `record_id`.
 
-The athlete chooses files and enters keys on their computer. Your app cannot choose a file, change a service address, or approve a task.
+Shared reads return the fields the athlete allows. For example, `ath_stats` returns counts and `ath_records_list` with `type` returns a page of entries. On tools that offer `private_review`, set it to `true` to show the full command output on the athlete’s computer.
+
+Give each change a new `request_id`. The athlete reviews the details on their computer. When chat runs on a different device, they can open **Check requests** on that computer.
+
+Use `ath_sync_status` or `ath_connect_status` to check the selected record. The athlete can share provider names and schedules once or for the connection. Account details stay private.
+
+For `ath_import`, send a single file in `upload` with `name` and `data_base64`, or let the athlete choose a file or folder. Only the athlete can pick local paths, enter keys, change service addresses, or approve a task.
 
 <AccordionGroup>
   <Accordion title="Setup and maintenance">
-    - [`ath`](/cli) shows the version or lets the athlete [check for updates](/developers/ai/mcp-setup#check-for-updates).
-    - [`ath init`](/cli/init) creates an empty training record in a new file.
-    - [`ath skill`](/cli/skill) lists the skills in the current folder.
-    - [`ath skill install`](/cli/skill#ath-skill-install) installs skills. Enter one name per line.
-    - [`ath key`](/cli/key) lists services with saved keys. The keys stay hidden.
-    - [`ath key set`](/cli/key#ath-key-set) saves a key the athlete enters on their computer.
-    - [`ath key clear`](/cli/key#ath-key-clear) removes a saved key.
-    - [`ath models`](/cli/models) lists AI models or sets a default.
-    - [`ath check`](/cli/check) checks the database for problems.
-    - [`ath migrate`](/cli/migrate) updates an older database. Check the backup and approve the record again.
-    - [`ath repair`](/cli/repair) previews repairs. To rebuild an entry from a saved version, confirm the database ID first.
+    - `ath` · [`ath`](/cli) shows the version or lets the athlete [check for updates](/developers/ai/mcp-setup#check-for-updates).
+    - `ath_init` · [`ath init`](/cli/init) creates an empty training record in a new file.
+    - `ath_skill` · [`ath skill`](/cli/skill) lists the skills in the current folder.
+    - `ath_skill_install` · [`ath skill install`](/cli/skill#ath-skill-install) installs skills. Enter one name per line.
+    - `ath_key` · [`ath key`](/cli/key) lists services with saved keys. The keys stay hidden.
+    - `ath_key_set` · [`ath key set`](/cli/key#ath-key-set) saves a key the athlete enters on their computer.
+    - `ath_key_clear` · [`ath key clear`](/cli/key#ath-key-clear) removes a saved key.
+    - `ath_models` · [`ath models`](/cli/models) lists AI models or sets a default.
+    - `ath_check` · [`ath check`](/cli/check) checks the database for problems.
+    - `ath_migrate` · [`ath migrate`](/cli/migrate) updates an older database. Check the backup and approve the record again.
+    - `ath_repair` · [`ath repair`](/cli/repair) previews repairs. To rebuild an entry from a saved version, confirm the database ID first.
   </Accordion>
   <Accordion title="Records and calculations">
-    - [`ath records list`](/cli/records#ath-records-list) lists entries by type and can include deleted entries.
-    - [`ath records show`](/cli/records#ath-records-show) shows one entry, its history, or related entries.
-    - [`ath lookup`](/cli/lookup) finds an entry by its reference.
-    - [`ath stats`](/cli/stats) counts entries by type and lists their sources.
-    - [`ath series`](/cli/series) shows readings over time.
-    - [`ath recordings`](/cli/recordings) shows a recording and its readings.
-    - [`ath calculate`](/cli/calculate) runs a calculation for the athlete.
-    - [`ath apply`](/cli/apply) runs a calculation skill. The athlete decides whether to save the result.
+    - `ath_records_list` · [`ath records list`](/cli/records#ath-records-list) lists entries by type and can include deleted entries.
+    - `ath_records_show` · [`ath records show`](/cli/records#ath-records-show) shows one entry, its history, or related entries.
+    - `ath_lookup` · [`ath lookup`](/cli/lookup) finds an entry by its reference.
+    - `ath_stats` · [`ath stats`](/cli/stats) counts entries by type and lists their sources.
+    - `ath_series` · [`ath series`](/cli/series) shows readings over time.
+    - `ath_recordings` · [`ath recordings`](/cli/recordings) shows a recording and its readings.
+    - `ath_calculate` · [`ath calculate`](/cli/calculate) runs a calculation for the athlete.
+    - `ath_apply` · [`ath apply`](/cli/apply) runs a calculation skill. The athlete decides whether to save the result.
   </Accordion>
   <Accordion title="Predictions and grades">
-    - [`ath predict`](/cli/predict) predicts a workout result. Choose JSON to review the evidence without sending it to a model.
-    - [`ath grade`](/cli/grade) compares a prediction with the actual result.
-    - [`ath backtest`](/cli/backtest) tests predictions against past results and saves a report.
-    - [`ath share`](/cli/share) opens the latest report summary. The athlete decides whether to send it.
+    - `ath_predict` · [`ath predict`](/cli/predict) predicts a workout result. Choose JSON to review the evidence without sending it to a model.
+    - `ath_grade` · [`ath grade`](/cli/grade) compares a prediction with the actual result.
+    - `ath_backtest` · [`ath backtest`](/cli/backtest) tests predictions against past results and saves a report.
+    - `ath_share` · [`ath share`](/cli/share) opens the latest report summary. The athlete decides whether to send it.
   </Accordion>
   <Accordion title="Changes and backups">
-    - [`ath log`](/cli/log) adds a workout result or a personal note, with an optional photo.
-    - [`ath link`](/cli/link) links a result to a workout using both IDs.
-    - [`ath correct`](/cli/correct) shows the proposed correction before saving it.
-    - [`ath delete`](/cli/delete) marks an entry as deleted and keeps its history.
-    - [`ath erase`](/cli/erase) removes a deleted entry’s data for good. The athlete must type the ID again. They cannot undo this.
-    - [`ath import`](/cli/import) previews data from a file or folder. If needed, choose a mapping by name or path.
-    - [`ath conflicts show`](/cli/conflicts#ath-conflicts-show) compares two versions of the same entry.
-    - [`ath conflicts resolve`](/cli/conflicts#ath-conflicts-resolve) lets the athlete pick which version to keep. Repeat the import afterward.
-    - [`ath export`](/cli/export) saves a complete backup or a copy for sharing.
+    - `ath_log` · [`ath log`](/cli/log) adds a workout result or a personal note, with an optional photo.
+    - `ath_link` · [`ath link`](/cli/link) links a result to a workout using both IDs.
+    - `ath_correct` · [`ath correct`](/cli/correct) shows the proposed correction before saving it.
+    - `ath_delete` · [`ath delete`](/cli/delete) marks an entry as deleted and keeps its history.
+    - `ath_erase` · [`ath erase`](/cli/erase) removes a deleted entry’s data for good. The athlete must type the ID again. They cannot undo this.
+    - `ath_import` · [`ath import`](/cli/import) previews data from a file or folder. If needed, choose a mapping by name or path.
+    - `ath_conflicts_show` · [`ath conflicts show`](/cli/conflicts#ath-conflicts-show) compares two versions of the same entry.
+    - `ath_conflicts_resolve` · [`ath conflicts resolve`](/cli/conflicts#ath-conflicts-resolve) lets the athlete pick which version to keep. Repeat the import afterward.
+    - `ath_export` · [`ath export`](/cli/export) saves a complete backup or a copy for sharing.
   </Accordion>
   <Accordion title="Connections and sharing">
-    - [`ath connect list`](/cli/connect#ath-connect-list) shows what each provider can supply.
-    - [`ath connect garmin`](/cli/connect#ath-connect-garmin) uses the athlete’s personal Garmin key.
-    - [`ath connect polar`](/cli/connect#ath-connect-polar) uses the Polar app’s client ID and secret.
-    - [`ath connect whoop`](/cli/connect#ath-connect-whoop) opens the WHOOP sign-in page.
-    - [`ath connect withings`](/cli/connect#ath-connect-withings) uses the return address registered with Withings. Paste the final browser address into the companion.
-    - [`ath connect ultrahuman`](/cli/connect#ath-connect-ultrahuman) opens Ultrahuman in a browser.
-    - [`ath connect google`](/cli/connect#ath-connect-google) connects the Google Account that holds the data.
-    - [`ath connect status`](/cli/connect#ath-connect-status) lists the accounts linked to this training record.
-    - [`ath pull`](/cli/pull) previews an import from one or more providers. Even a single day from Garmin needs approval.
-    - [`ath sync on`](/cli/sync#ath-sync-on) schedules imports from one provider until the date the athlete chooses.
-    - [`ath sync status`](/cli/sync#ath-sync-status) shows this record’s schedule and end date.
-    - [`ath sync off`](/cli/sync#ath-sync-off) stops this record’s schedule. Stopping all schedules requires a separate review.
-    - [`ath disconnect`](/cli/disconnect) unlinks one record. Review every affected record before revoking a shared login.
-    - [`ath host connect`](/cli/host#ath-host-connect) saves a copy of a hosted record on the athlete’s computer.
-    - [`ath host sign-in`](/cli/host#ath-host-sign-in) signs the athlete back in to use an existing copy.
-    - [`ath host status`](/cli/host#ath-host-status) shows changes waiting for a decision.
-    - [`ath host sync`](/cli/host#ath-host-sync) sends and receives changes.
-    - [`ath host resolve`](/cli/host#ath-host-resolve) lets the athlete choose between the local and hosted versions.
-    - [`ath host disconnect`](/cli/host#ath-host-disconnect) removes the saved login and keeps the local copy.
-    - [`ath host test-kit`](/cli/host#ath-host-test-kit) checks whether a host can export and restore a record. Writing test data is optional.
+    - `ath_connect_list` · [`ath connect list`](/cli/connect#ath-connect-list) shows what each provider can supply.
+    - `ath_connect_garmin` · [`ath connect garmin`](/cli/connect#ath-connect-garmin) uses the athlete’s personal Garmin key.
+    - `ath_connect_polar` · [`ath connect polar`](/cli/connect#ath-connect-polar) uses the Polar app’s client ID and secret.
+    - `ath_connect_whoop` · [`ath connect whoop`](/cli/connect#ath-connect-whoop) opens the WHOOP sign-in page.
+    - `ath_connect_withings` · [`ath connect withings`](/cli/connect#ath-connect-withings) uses the return address registered with Withings. Paste the final browser address into the companion.
+    - `ath_connect_ultrahuman` · [`ath connect ultrahuman`](/cli/connect#ath-connect-ultrahuman) opens Ultrahuman in a browser.
+    - `ath_connect_google` · [`ath connect google`](/cli/connect#ath-connect-google) connects the Google Account that holds the data.
+    - `ath_connect_status` · [`ath connect status`](/cli/connect#ath-connect-status) lists the accounts linked to this training record.
+    - `ath_pull` · [`ath pull`](/cli/pull) previews an import from one or more providers. Even a single day from Garmin needs approval.
+    - `ath_sync_on` · [`ath sync on`](/cli/sync#ath-sync-on) schedules imports from one provider until the date the athlete chooses.
+    - `ath_sync_status` · [`ath sync status`](/cli/sync#ath-sync-status) shows this record’s schedule and end date.
+    - `ath_sync_off` · [`ath sync off`](/cli/sync#ath-sync-off) stops this record’s schedule. Stopping all schedules requires a separate review.
+    - `ath_disconnect` · [`ath disconnect`](/cli/disconnect) unlinks one record. Review every affected record before revoking a shared login.
+    - `ath_host_connect` · [`ath host connect`](/cli/host#ath-host-connect) saves a copy of a hosted record on the athlete’s computer.
+    - `ath_host_sign_in` · [`ath host sign-in`](/cli/host#ath-host-sign-in) signs the athlete back in to use an existing copy.
+    - `ath_host_status` · [`ath host status`](/cli/host#ath-host-status) shows changes waiting for a decision.
+    - `ath_host_sync` · [`ath host sync`](/cli/host#ath-host-sync) sends and receives changes.
+    - `ath_host_resolve` · [`ath host resolve`](/cli/host#ath-host-resolve) lets the athlete choose between the local and hosted versions.
+    - `ath_host_disconnect` · [`ath host disconnect`](/cli/host#ath-host-disconnect) removes the saved login and keeps the local copy.
+    - `ath_host_test_kit` · [`ath host test-kit`](/cli/host#ath-host-test-kit) checks whether a host can export and restore a record. Writing test data is optional.
   </Accordion>
 </AccordionGroup>
 
@@ -294,7 +348,7 @@ A complete backup includes `athlete.ath.json` and any attachments. If the athlet
 
 Call `request_status` with the original `request_id` to see whether the athlete saved a change or finished a task. If you lose a reply, check that request before starting another.
 
-For example, send `{"request_id":"test-stats-01"}` after the athlete checks their totals. The reply tells you the task finished. The totals stay on their computer.
+For the blank form example, send `{"request_id":"test-stats-01"}` after the athlete checks their totals. The reply tells you the task finished. The totals stay on their computer.
 
 ```json
 {

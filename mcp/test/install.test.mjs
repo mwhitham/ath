@@ -109,7 +109,7 @@ test("the packed installer starts from an empty home and a repeat keeps the demo
   function run() {
     const result = spawnSync(process.execPath, [script], { cwd: tmp, env, encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Verified 15 tools/);
+    assert.match(result.stdout, /Verified 67 tools/);
   }
   run();
   const config = readFileSync(join(tmp, "agent.json"), "utf8");

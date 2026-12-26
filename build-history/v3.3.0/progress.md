@@ -124,3 +124,21 @@ Claude Code reported a connected server. Neither check sent a chat.
 Both guides displayed the entire command at widths of 390 and 1,440
 pixels. The copy buttons returned the tested command. The developer
 guide keeps the separate HTTP instructions under an expandable heading.
+
+## Named tools for chat
+
+The 52 command actions each have a named tool. Five command groups still
+provide help only. The 15 earlier tools remain available. The test runner
+now checks which tool started each completed action. The relay and
+installer use the same inventory as the native program.
+
+The paired computer shows pending requests from chats on other devices.
+The local access page offers the data categories open to apps. Only
+workout summaries start checked. Sharing provider schedules is separate.
+
+On macOS the tests checked saved sets, weights, units, a score, a linked
+photo note, the original image bytes and retries. They also checked
+cancellation and refusal of a changed file. A browser test at 390 pixels
+used the file picker, saved a workout, edited another preview and cancelled
+it. The tests used invented records and an MCP client. They did not test
+a live chat reading an image, a public deployment or directory installation.

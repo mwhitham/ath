@@ -19,7 +19,7 @@ compiler. If Cargo is missing, the installer uses curl to download a
 verified copy of rustup. It keeps that copy in the private connector folder.
 
 The installer builds `ath-bridge`, installs the locked Node dependencies,
-copies the demo once and checks all 15 tool names over standard input
+copies the demo once and checks all 67 tool names over standard input
 and output. It registers `athletic-standard` with the agent for your user
 account. The program and demo stay under `~/.athleticstandard/mcp/`.
 Run the command again to update. Older programs stay available to active
@@ -197,18 +197,19 @@ cannot update itself. Leave the setting out to keep the lab separate.
    `get_record` return the fields this client may read. Check `get_access`
    before using `get_record_counts`, `get_record_history`, `get_recording`,
    `list_measurements` or `calculate`. The [tool reference](../docs/developers/api/mcp-tools.mdx)
-   gives inputs and examples for all 15 tools. A host needs the shared query
+   gives inputs and examples for all 67 tools. A host needs the shared query
    route for counts, measurement pages and calculations.
 3. Use `correct_workout` for explicit workout fields. Use `rename_workout`
    for a private name. Both need a new request ID, workout ID and expected
    revision. Open the returned review address on the paired computer.
    Only the owner types the name. Confirm or cancel within five minutes.
    A lost reply can be checked with `request_status` in the same session.
-4. Use `list_workflows` and `describe_workflow` to discover the commands.
-   Call `start_workflow` with only `command` and `request_id`. For example,
-   request `ath export`. Enter the destination in the owner screen,
-   review it and confirm. Files and output stay on the device. The client
-   receives the status. Check the destination before retrying an unknown
+4. Each command action has its own tool. For example, send
+   `{"request_id":"result-01","entry":"Fran in 4:41 rx"}` to `ath_log`.
+   The athlete checks the filled-in preview and confirms or cancels. Use
+   **Check requests** on the paired computer if chat runs on another device.
+   The client can check the status and read permitted saved records.
+   `start_workflow` still opens a blank form for a private task. Check the destination before retrying an unknown
    outcome. General command requests cannot be recovered across restarts.
 5. Select **Disconnect** to stop this client's access. An approved provider
    schedule continues separately. Stop it through the **ath sync off** task.
@@ -238,6 +239,14 @@ list changes. When a provider does not offer remote cancellation, remove
 access at the provider too. Sign in and approve each replacement link
 before turning its schedule back on. The existing computer-wide `ath`
 commands retain their scope.
+
+## Keep the tools in sync
+
+After a CLI change, rebuild `ath-bridge` and run `node mcp/generate-commands.mjs`
+from the repository root. The relay uses this copy of the command definitions
+without installing the CLI. The installer and tests compare it with Rust.
+Classify new inputs in `commands.mjs`. The app can propose typed inputs.
+The owner supplies local paths, credentials and confirmation.
 
 ## Verification limits
 
