@@ -123,3 +123,30 @@ test("the packed installer starts from an empty home and a repeat keeps the demo
   assert.equal(readFileSync(demo, "utf8"), "keep this copy");
   assert.equal(readFileSync(join(tmp, "agent.json"), "utf8"), config);
 });
+
+test("both setup guides offer explicit Codex and Claude Code installs from the same revision", () => {
+  const snippet = readFileSync(new URL("../../docs/snippets/mcp-install.mdx", import.meta.url), "utf8");
+  const setup = readFileSync(new URL("../../docs/developers/ai/mcp-setup.mdx", import.meta.url), "utf8");
+  const athlete = readFileSync(
+    new URL("../../docs/guides/ai/connect-an-ai-app.mdx", import.meta.url),
+    "utf8",
+  );
+  const revision = setup.match(/github\.com\/mwhitham\/ath\/tree\/([a-f0-9]{40})/)[1];
+  for (const doc of [setup, athlete]) {
+    assert.ok(doc.includes('import InstallConnector from "/snippets/mcp-install.mdx"'));
+    assert.ok(doc.includes("<InstallConnector />"));
+    assert.doesNotMatch(doc, /npx .*mwhitham\/ath#/);
+  }
+  const tabs = [...snippet.matchAll(/<Tab title="([^"]+)">\s*\x60{3}bash wrap\s*(.+)\n/g)];
+  assert.equal(tabs.length, 2);
+  for (const [label, client] of [
+    ["Codex", "codex"],
+    ["Claude Code", "claude"],
+  ]) {
+    const [, , command] = tabs.find((m) => m[1] === label);
+    assert.equal(
+      command,
+      "npx -y --allow-git=root 'github:mwhitham/ath#" + revision.slice(0, 9) + "' " + client,
+    );
+  }
+});

@@ -159,3 +159,17 @@ The test opened the review in a temporary browser instead of the system
 browser. The demo still had one workout before confirmation. After
 confirmation, Codex read two workouts and a receipt for one attachment.
 The test supplied the workout details. It did not ask a model to read the image.
+
+## Choose the client in the installation command
+
+The short GitHub command in the earlier guides failed with `EALLOWGIT`
+on npm 12. With npm 11 it could also stop when both clients were installed
+and the command ran outside either client. The guides now share a single
+set of commands. Each names the client and uses `--allow-git=root` for
+that command only.
+
+The commands installed revision `16ddc015d` in four temporary macOS
+profiles. Tests used Node.js 24.24.0 with npm 11.20.0 and 12.2.3. For
+each npm version, Codex listed 67 tools and three views. Claude Code
+reported a connected server. The tests used the installed Rust toolchain
+and a shared build cache. They did not change the user's agent settings.

@@ -4,13 +4,15 @@ description: "Connect Codex or Claude Code to Athletic Standard and try a demo w
 keywords: ["Model Context Protocol", "MCP server", "Codex", "Claude Code", "relay", "companion", "OAuth", "AI connector", "ath-bridge"]
 ---
 
-On a Mac or Linux desktop, paste this command into your agent’s chat.
+import InstallConnector from "/snippets/mcp-install.mdx";
 
-```bash
-npx -y mwhitham/ath#16ddc015d
-```
+Choose your agent and paste its command into a chat on your Mac or Linux computer. The agent needs permission to run commands.
 
-Look for **Verified 67 tools**. Your agent can now find the [MCP tools](/developers/api/mcp-tools). You still choose what it can read.
+<InstallConnector />
+
+Look for **Verified 67 tools**. Start a new chat to [try the demo](#try-the-demo).
+
+These commands install the connector from GitHub. The installer isn’t in `athleticstandard@3.2.0` on npm. If your app asks for a server address, see [HTTP setup](#connect-an-app-over-http).
 
 <Accordion title="What the command installs">
   In Codex, the installer prints these last two lines. Claude Code shows its own name in the first line.
@@ -20,7 +22,9 @@ Look for **Verified 67 tools**. Your agent can now find the [MCP tools](/develop
   Start a new chat and ask which workouts you can see. Choose a record in your browser.
   ```
 
-  The command uses [Node.js](https://nodejs.org/) 22.15 or later, npm 11, Git, and a C compiler. The agent’s command line program must be available on the same computer.
+  The installer needs [Node.js](https://nodejs.org/) 22.15 or later, npm, Git, and a C compiler. The setup tests used Node.js 24.24 with npm 11.20 and 12.2. Install the agent’s command line program on the same computer.
+
+  The final word selects the agent. `--allow-git=root` lets npm fetch the installer from GitHub for this command. It leaves your npm settings alone.
 
   The code after `#` selects the [tested version](https://github.com/mwhitham/ath/tree/16ddc015d95d99619e1ea3f98a8b2c1035534cda). The installer builds `ath-bridge`, installs the required packages, and copies the demo record. If it cannot find Cargo, it uses `curl` to download and check a private copy of Rust.
 
@@ -28,8 +32,6 @@ Look for **Verified 67 tools**. Your agent can now find the [MCP tools](/develop
 
   The agent starts the connector and talks to it through standard input and output (`stdio`). The [Model Context Protocol (MCP)](/reference/help/glossary#m) defines how the agent calls each tool. This connection needs no relay or sign-in service.
 </Accordion>
-
-If your app needs a server address, use the [HTTP setup](#connect-an-app-over-http).
 
 ## Try the demo
 
@@ -306,7 +308,9 @@ Try **“Log Fran in 4:41 Rx.”** The app calls [`ath_log`](/developers/api/mcp
 
 ## What can go wrong
 
-**The installer asks which agent to use.** Add `codex` or `claude` to the end of the command. The installer leaves a different connection with the same name alone.
+**npm reports `EALLOWGIT`.** Copy the whole command, including `--allow-git=root` before the GitHub address. If your computer blocks Git downloads, check with your administrator.
+
+**The installer asks which agent to use.** Copy the final word too. Use `codex` for Codex or `claude` for Claude Code. The installer leaves a different connection with the same name alone.
 
 **The agent cannot see a workout.** Open a new chat in the agent you chose. Ask it to open **Record access**. Check the record and approve **Workout summaries**. Each new connector process needs fresh approval.
 

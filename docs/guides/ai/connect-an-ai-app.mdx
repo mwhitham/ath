@@ -4,16 +4,20 @@ description: "Choose which workouts Codex or Claude Code can read."
 keywords: ["AI connector", "MCP", "Codex", "Claude Code", "record access", "workout summaries", "disconnect an AI app"]
 ---
 
-On your Mac or Linux computer, paste this command into your agent’s chat.
+import InstallConnector from "/snippets/mcp-install.mdx";
 
-```bash
-npx -y mwhitham/ath#16ddc015d
-```
+Choose your agent and paste its command into a chat on your Mac or Linux computer. The agent needs permission to run commands.
 
-Your agent installs the connector. It can’t read a workout through the connector until you approve access in your browser.
+<InstallConnector />
+
+When you see **Verified 67 tools**, start a new chat. On the first request, your browser opens so you can choose which workouts to share.
+
+These commands work with Codex and Claude Code on your computer. If your app asks for a server address, see [MCP setup](/developers/ai/mcp-setup#connect-an-app-over-http).
 
 <Accordion title="What the installer needs">
-  Your agent needs permission to run commands on this computer. It uses [Node.js](https://nodejs.org/) 22.15 or later, npm 11, Git, and your computer’s build tools.
+  The installer needs [Node.js](https://nodejs.org/), npm, Git, and your computer’s build tools. One tested setup uses Node.js 24.24 with npm 12.2.
+
+  The command downloads the connector from GitHub. It gives npm permission to do this once.
 
   If Rust is missing, the installer downloads a private copy. See [MCP setup](/developers/ai/mcp-setup) for details.
 </Accordion>
@@ -22,7 +26,7 @@ Your agent installs the connector. It can’t read a workout through the connect
 
 <Steps>
   <Step title="Ask about your workouts">
-    Start a new chat with the same agent. Ask **“What workouts can you see?”** The first time, Athletic Standard opens **Record access** in your browser.
+    In the new chat, ask **“What workouts can you see?”** The first time, Athletic Standard opens **Record access** in your browser.
   </Step>
   <Step title="Pick a record">
     Check the agent’s name. Choose **Demo record** to try an example, or select `My training record` and **Choose file** to use your own [training record](/guides/basics/create-your-record).
@@ -66,6 +70,8 @@ The connector stops sharing the record. The agent may keep past replies. Any [sc
 </Note>
 
 ## What can go wrong
+
+**The installer shows `EALLOWGIT`.** Copy the full command for your agent. Include `--allow-git=root` and the agent name.
 
 **The agent cannot find the connector.** Check that the installer finished. Start a new chat in the same agent. If the installer asks which agent to use, tell it `codex` or `claude`.
 
