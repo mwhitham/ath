@@ -70,7 +70,7 @@ const PUBLISHED: &[(&str, &str)] = &[
     ("schema/3.2.0/athleticstandard.schema.json", "e92a52c248477172a2cb203cfd6ea7322d0d3e86d4a6b9da033549d0b5623ab7"),
     ("schema/3.2.0/export-manifest.schema.json", "530822e0c0b9d2c47d32d6eec782706e9ba9309ac9aba8563128914fb33191e5"),
     ("schema/3.2.0/measurement-series.schema.json", "ff0b59d3b53a9cc148989888fa8e2b1de76cbdc6401d12dbc7e3e58cc9284b1e"),
-    ("schema/3.2.0/host-api.json", "abb1e6e2fc3d59f359e036eb9ac670e958e5f6e5636c68805e0da1142e9a479a"),
+    ("schema/3.2.0/host-api.json", "d410469c07b9bdc5c69c4805ab8213555f69f7734eca2861ef7ce487a256f133"),
     ("schema/host-api/1/openapi.json", "15c96d65d3a23b28bc9a02a02259f521f01d9e2a6b80d826b8a1ab1a0fe1053a"),
 ];
 

@@ -521,7 +521,7 @@ fn an_apps_change_keeps_the_parts_it_cannot_read() {
     assert!(sent["nutrition"].get("food_allergies").is_none(), "the app cannot read allergies");
     sent["display_units"] = json!("imperial");
     sent["nutrition"]["foods_avoided"] = json!(["MARKER-AVOIDED mushrooms", "olives"]);
-    let kept = keep_unread_parts(&access, profile_type, &sent, &existing, NOW).unwrap();
+    let kept = keep_unread_parts(&access, profile_type, &sent, &existing, NOW, &lookup).unwrap();
     assert_eq!(kept["display_units"], "imperial");
     assert_eq!(kept["nutrition"]["foods_avoided"][1], "olives");
     assert_eq!(kept["nutrition"]["food_allergies"], existing["nutrition"]["food_allergies"]);
@@ -533,19 +533,179 @@ fn an_apps_change_keeps_the_parts_it_cannot_read() {
     // A part the app cannot read cannot be changed, added, or emptied by it.
     let mut changed = sent.clone();
     changed["nutrition"]["food_allergies"] = json!(["shellfish"]);
-    let refused = keep_unread_parts(&access, profile_type, &changed, &existing, NOW).unwrap_err();
+    let refused = keep_unread_parts(&access, profile_type, &changed, &existing, NOW, &lookup).unwrap_err();
     assert_eq!(refused, "this app cannot read nutrition.food_allergies, so it cannot change it");
     let mut note = sent.clone();
     note["training_schedule"]["note"] = json!("Evenings");
-    assert!(keep_unread_parts(&access, profile_type, &note, &existing, NOW).is_err());
+    assert!(keep_unread_parts(&access, profile_type, &note, &existing, NOW, &lookup).is_err());
 
     // Leaving out the whole object keeps the hidden parts and drops the rest.
     let mut without = sent.clone();
     without.as_object_mut().unwrap().remove("nutrition");
-    let kept = keep_unread_parts(&access, profile_type, &without, &existing, NOW).unwrap();
+    let kept = keep_unread_parts(&access, profile_type, &without, &existing, NOW, &lookup).unwrap();
     assert_eq!(kept["nutrition"].as_object().unwrap().len(), 2, "{}", kept["nutrition"]);
 
     // The owner and a coach are unchanged.
-    assert_eq!(keep_unread_parts(&AccessDescription::full(), profile_type, &sent, &existing, NOW).unwrap(), sent);
-    assert_eq!(keep_unread_parts(&coach(vec![]), profile_type, &sent, &existing, NOW).unwrap(), sent);
+    assert_eq!(
+        keep_unread_parts(&AccessDescription::full(), profile_type, &sent, &existing, NOW, &lookup).unwrap(),
+        sent
+    );
+    assert_eq!(keep_unread_parts(&coach(vec![]), profile_type, &sent, &existing, NOW, &lookup).unwrap(), sent);
+}
+
+fn change(category: Category, detail: DetailLevel) -> CategoryPermission {
+    let mut permission = read(category, detail);
+    permission.operations = vec![AccessOperation::Read, AccessOperation::Change];
+    permission
+}
+
+fn attachment(id: &str, deleted: bool) -> Value {
+    let mut attachment = record(
+        id,
+        "attachment",
+        json!({ "file_name": "photo.png", "media_type": "image/png", "byte_count": 10, "sha256": "0".repeat(64) }),
+    );
+    attachment["is_deleted"] = json!(deleted);
+    attachment
+}
+
+#[test]
+fn an_apps_change_keeps_links_to_records_it_cannot_see() {
+    const SEEN: &str = "01930000-0000-7000-8000-0000000000c1";
+    const GONE: &str = "01930000-0000-7000-8000-0000000000c2";
+    const NEW: &str = "01930000-0000-7000-8000-0000000000c3";
+    const WORKOUT: &str = "01930000-0000-7000-8000-000000000001";
+    let access = app(vec![
+        change(Category::SessionFeedback, DetailLevel::Summary),
+        read(Category::AttachmentsAndFiles, DetailLevel::Summary),
+    ]);
+    let soreness = report(
+        "01930000-0000-7000-8000-0000000000c9",
+        "soreness",
+        json!({ "rating": 3, "attachment_ids": [SEEN, GONE], "workout_session_id": WORKOUT }),
+    );
+    let records =
+        vec![workout(), attachment(SEEN, false), attachment(GONE, true), attachment(NEW, false), soreness.clone()];
+    let lookup = MemoryLookup::new(records);
+    let shown = Filter::new(&access, NOW, &lookup).record(&soreness).unwrap()["data"].clone();
+    assert_eq!(shown["attachment_ids"], json!([SEEN]), "a deleted photo is not shown");
+    assert!(shown.get("workout_session_id").is_none(), "the app cannot see workouts");
+    let report_type = crate::model::RecordType::AthleteReport;
+    let existing = soreness["data"].clone();
+
+    // A new rating and one more photo: the hidden photo and the workout stay linked.
+    let mut sent = shown.clone();
+    sent["rating"] = json!(4);
+    sent["attachment_ids"] = json!([SEEN, NEW]);
+    let kept = keep_unread_parts(&access, report_type, &sent, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["rating"], 4);
+    assert_eq!(kept["attachment_ids"], json!([SEEN, NEW, GONE]));
+    assert_eq!(kept["workout_session_id"], WORKOUT);
+    assert_eq!(kept["note"], existing["note"], "the note is free text the app cannot read");
+
+    // Removing the photo it sees keeps only the hidden one.
+    let mut fewer = shown.clone();
+    fewer.as_object_mut().unwrap().remove("attachment_ids");
+    let kept = keep_unread_parts(&access, report_type, &fewer, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["attachment_ids"], json!([GONE]));
+
+    // The app cannot link to a record it cannot see, or replace a hidden link.
+    let mut hidden = shown.clone();
+    hidden["attachment_ids"] = json!([SEEN, GONE]);
+    let refused = keep_unread_parts(&access, report_type, &hidden, &existing, NOW, &lookup).unwrap_err();
+    assert_eq!(refused, "this app cannot see the record named in attachment_ids, so it cannot link to it");
+    let mut relinked = shown.clone();
+    relinked["workout_session_id"] = json!(NEW);
+    let refused = keep_unread_parts(&access, report_type, &relinked, &existing, NOW, &lookup).unwrap_err();
+    assert_eq!(refused, "this app cannot see all of workout_session_id, so it cannot change it");
+}
+
+#[test]
+fn an_apps_change_keeps_hidden_supplied_fields_and_summaries() {
+    let access = app(vec![
+        change(Category::CompletedWorkouts, DetailLevel::Summary),
+        read(Category::TrainingPerformance, DetailLevel::Summary),
+    ]);
+    let stored = workout();
+    let existing = stored["data"].clone();
+    let lookup = MemoryLookup::new([stored.clone()]);
+    let shown = Filter::new(&access, NOW, &lookup).record(&stored).unwrap()["data"].clone();
+    assert_eq!(shown["supplied_fields"], json!({ "resting_heart_rate_setting_bpm": 52 }));
+    let workout_type = crate::model::RecordType::WorkoutSession;
+
+    // Sent back as shown, with a new activity type: every hidden part stays.
+    let mut sent = shown.clone();
+    sent["activity_type"] = json!("Rowing");
+    let kept = keep_unread_parts(&access, workout_type, &sent, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["activity_type"], "Rowing");
+    for field in
+        ["supplied_fields", "source_reported_summaries", "route", "heart_rate_samples", "name", "input_start_timestamp"]
+    {
+        assert_eq!(kept[field], existing[field], "{field}");
+    }
+
+    // A visible supplied field and a visible summary change; the hidden ones stay.
+    let mut edited = sent.clone();
+    edited["supplied_fields"] = json!({ "resting_heart_rate_setting_bpm": 50 });
+    edited["source_reported_summaries"] =
+        json!([{ "standard_value": 10500, "standard_unit": "m", "summary_type": "distance" }]);
+    let kept = keep_unread_parts(&access, workout_type, &edited, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["supplied_fields"]["resting_heart_rate_setting_bpm"], 50);
+    assert_eq!(kept["supplied_fields"]["home_gym_gps"], existing["supplied_fields"]["home_gym_gps"]);
+    let summaries = kept["source_reported_summaries"].as_array().unwrap();
+    assert_eq!(summaries.len(), 2);
+    assert_eq!(summaries[0]["standard_value"], 10500);
+    assert_eq!(summaries[1]["summary_type"], "MARKER-UNKNOWN-SUMMARY");
+
+    // The app cannot add a supplied field or a summary it cannot read.
+    let mut supplied = sent.clone();
+    supplied["supplied_fields"]["home_gym_gps"] = json!("somewhere else");
+    let refused = keep_unread_parts(&access, workout_type, &supplied, &existing, NOW, &lookup).unwrap_err();
+    assert_eq!(refused, "this app cannot read supplied_fields.home_gym_gps, so it cannot change it");
+    let mut summary = sent.clone();
+    summary["source_reported_summaries"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "standard_value": 1, "standard_unit": "x", "summary_type": "MARKER-UNKNOWN-SUMMARY" }));
+    assert!(keep_unread_parts(&access, workout_type, &summary, &existing, NOW, &lookup).is_err());
+
+    // A field with a hidden part, the start time's named time zone, cannot be replaced.
+    let mut start = sent.clone();
+    start["input_start_timestamp"]["timestamp_text"] = json!("2026-11-20T08:00:00+01:00");
+    let refused = keep_unread_parts(&access, workout_type, &start, &existing, NOW, &lookup).unwrap_err();
+    assert_eq!(refused, "this app cannot see all of input_start_timestamp, so it cannot change it");
+}
+
+#[test]
+fn an_apps_change_keeps_each_laps_hidden_summaries_in_place() {
+    let access = app(vec![change(Category::CompletedWorkouts, DetailLevel::Summary)]);
+    let mut stored = workout();
+    stored["data"]["segments"] = json!([
+        { "label": "lap 1", "source_reported_summaries": [
+            { "standard_value": 5000, "standard_unit": "m", "summary_type": "distance" },
+            { "standard_value": 7, "standard_unit": "x", "summary_type": "MARKER-UNKNOWN-SUMMARY" }
+        ] },
+        { "label": "lap 2", "source_reported_summaries": [
+            { "standard_value": 5000, "standard_unit": "m", "summary_type": "distance" }
+        ] }
+    ]);
+    let existing = stored["data"].clone();
+    let lookup = MemoryLookup::new([stored.clone()]);
+    let shown = Filter::new(&access, NOW, &lookup).record(&stored).unwrap()["data"].clone();
+    assert_eq!(shown["segments"][0]["source_reported_summaries"].as_array().unwrap().len(), 1);
+    let workout_type = crate::model::RecordType::WorkoutSession;
+
+    // Renaming a lap keeps its hidden summary at the same lap.
+    let mut renamed = shown.clone();
+    renamed["segments"][0]["label"] = json!("warm-up");
+    let kept = keep_unread_parts(&access, workout_type, &renamed, &existing, NOW, &lookup).unwrap();
+    assert_eq!(kept["segments"][0]["label"], "warm-up");
+    assert_eq!(kept["segments"][0]["source_reported_summaries"], existing["segments"][0]["source_reported_summaries"]);
+    assert_eq!(kept["segments"][1], existing["segments"][1]);
+
+    // While a lap holds a hidden summary, the app cannot add or remove laps.
+    let mut fewer = shown.clone();
+    fewer["segments"].as_array_mut().unwrap().pop();
+    let refused = keep_unread_parts(&access, workout_type, &fewer, &existing, NOW, &lookup).unwrap_err();
+    assert_eq!(refused, "this app cannot read every summary in segments, so it cannot add or remove laps");
 }

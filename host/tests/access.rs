@@ -613,6 +613,63 @@ fn an_apps_change_keeps_the_profile_parts_it_cannot_read() {
     assert_eq!(refused.status, 403, "{}", refused.json);
 }
 
+/// An app that cannot see a linked workout keeps the link when it changes a
+/// report, and cannot point the report at another record (D374).
+#[test]
+fn an_apps_change_keeps_a_link_it_cannot_see() {
+    const SORENESS: &str = "01890f3e-e7d3-7cc0-88c8-00000000a0f2";
+    let host = directory_host();
+    let owner = token("athlete-1", ATHLETE_APP);
+    let id = seeded(&host, &owner);
+    let at = days_ago(2);
+    let report = json!({
+        "report_type": "soreness", "reported_at": at, "input_reported_at": receipt(&at), "reported_via": "text",
+        "rating": 3, "rating_scale": "1-5", "workout_session_id": WORKOUT });
+    let creates = vec![create(SORENESS, RecordType::AthleteReport, report)];
+    runtime()
+        .block_on(
+            host.state.storage.write(&id, None, move |store, _| {
+                store.apply(Changes { creates: creates.clone(), ..Changes::default() })
+            }),
+        )
+        .unwrap();
+
+    let app = token("athlete-1", TRAINING_APP);
+    let feedback = json!({ "category": "session_feedback", "detail": "summary", "operations": ["read", "change"] });
+    let access = json!({ "access": [feedback] });
+    assert_eq!(call("PUT", &url(&host, &id, "/app-request"), &app, Some(access.clone()), None).status, 200);
+    let approved = call("PUT", &url(&host, &id, &format!("/apps/{TRAINING_APP}/access")), &owner, Some(access), None);
+    assert_eq!(approved.status, 200, "{}", approved.json);
+
+    let seen = call("GET", &url(&host, &id, &format!("/shared/records/{SORENESS}")), &app, None, None);
+    assert_eq!(seen.status, 200, "{}", seen.json);
+    let mut data = seen.json["record"]["data"].clone();
+    assert!(data.get("workout_session_id").is_none(), "the app cannot see workouts: {data}");
+    data["rating"] = json!(4);
+    let changed = call(
+        "POST",
+        &url(&host, &id, &format!("/shared/records/{SORENESS}/corrections")),
+        &app,
+        Some(json!({ "expected_revision": 1, "data": data.clone() })),
+        Some("l-1"),
+    );
+    assert_eq!(changed.status, 200, "{}", changed.json);
+    let full = call("GET", &url(&host, &id, &format!("/records/{SORENESS}")), &owner, None, None);
+    assert_eq!(full.json["record"]["data"]["rating"], 4, "{}", full.json);
+    assert_eq!(full.json["record"]["data"]["workout_session_id"], WORKOUT, "{}", full.json);
+
+    let mut relinked = data;
+    relinked["workout_session_id"] = json!(SORENESS);
+    let refused = call(
+        "POST",
+        &url(&host, &id, &format!("/shared/records/{SORENESS}/corrections")),
+        &app,
+        Some(json!({ "expected_revision": 2, "data": relinked })),
+        Some("l-2"),
+    );
+    assert_eq!(refused.status, 403, "{}", refused.json);
+}
+
 // ---- Services -------------------------------------------------------------------------
 
 #[test]

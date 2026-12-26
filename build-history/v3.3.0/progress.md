@@ -8,7 +8,7 @@ are D370–D374 in [decisions.md](decisions.md).
 | 0 | Plan and decisions D370–D374 | done |
 | 1 | The calculation skill files 3.1.0 and 3.2.0 shipped, in the list `ath skill install` checks (D370) | done |
 | 2 | Version 3.3.0, migration step 11, the profile fields, the `nutrition_target` record, and their categories (D370–D373) | done |
-| 3 | An app's change keeps the parts it cannot read (D374) | done |
+| 3 | An app's change keeps the parts it cannot read, including links, supplied fields, and summaries (D374) | done |
 | 4 | Swift and Kotlin round trips of the new data | done; Kotlin not run here |
 | 5 | The tool skill, the CrossFit and HYROX skills, and the docs pages | done |
 | 6 | Release | not started |
@@ -75,8 +75,9 @@ A real upgrade of a 3.2.0 record ran step 10 to 11, and `ath check` reported a v
 3.3.0 database. `ath correct` saved a profile with every new field, and `ath log` saved
 a food target.
 
-## Not covered yet
-
-D374 covers fields and parts of object fields. Links to records an app cannot see,
-supplied fields, and source summaries are filtered one by one, so an app's change can
-still drop them.
+Moving onto `main` closed the gap the earlier branch left. `keep_unread_parts` now
+compares each field with what the app was shown and puts back hidden links, supplied
+fields, summaries, and lap summaries one by one (D374). Three core tests cover links,
+supplied fields with summaries, and laps; a host test changes a report whose workout
+link the app cannot see. The pin on `schema/3.2.0/host-api.json` now holds the bytes of
+the `v3.2.1` tag. The earlier branch had pinned the copy from its docs-site base.

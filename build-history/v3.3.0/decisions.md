@@ -173,8 +173,15 @@ record, so an app that sent back what it had read erased what it could not see. 
 allergies on the profile, an app that changed the athlete's units would have erased
 them. The same was true of a workout's name, which an app cannot read.
 
-Links to records the app cannot see, supplied fields, and summaries are filtered one by
-one, not by field, so this rule does not cover them yet.
+The parts the read filter takes out one by one are put back one by one. Links to
+records the app cannot see stay in their list or field. Supplied fields and summaries
+the app cannot read stay beside the ones it sends. Each lap keeps its hidden summaries
+in place, so while any lap holds one, the app can change laps but not add or remove
+them. A new link must name a record the app can see, and a new supplied field or
+summary must be one it can read. A field with any other hidden part, such as a start
+time with a named time zone the app cannot see, can be sent back unchanged but not
+replaced. The host reads the linked records from the same store as the record it
+changes.
 
 Rejected alternatives:
 
@@ -182,3 +189,8 @@ Rejected alternatives:
   app cannot see the part, so it could never change the record.
 - Keep the old behavior. Rejected because a change by an app erased private data
   without anyone choosing to.
+- Leave links, supplied fields, and summaries to a later rule. Rejected because an
+  app's change could still drop a hidden link or reading without anyone choosing to.
+- Take a list of changed fields instead of the complete record. Rejected because every
+  current client (npm, iPhone, Android) sends the complete record it can see, and a
+  new body would need a new host API version (D348).

@@ -97,7 +97,7 @@ impl<'a> Filter<'a> {
         data.pointer("/authorship/author/coach_id").and_then(Value::as_str)
     }
 
-    fn is_own(&self, data: &Value) -> bool {
+    pub(super) fn is_own(&self, data: &Value) -> bool {
         match (&self.access.author_id, Self::author_id(data)) {
             (Some(mine), Some(author)) => mine == author,
             _ => false,
@@ -257,8 +257,8 @@ impl<'a> Filter<'a> {
     }
 
     /// What the recipient sees of one field under its rule, or `None` when the
-    /// field is left out.
-    fn kept(
+    /// field is left out. An app's change is compared with it (D374).
+    pub(super) fn kept(
         &self,
         record_type: RecordType,
         main: Class,
