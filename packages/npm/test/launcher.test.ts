@@ -492,6 +492,37 @@ describe("native executable lookup", () => {
   });
 });
 
+describe("npm connector setup", () => {
+  it("runs the packaged installer only for mcp install and passes the optional agent", () => {
+    const pkg = makePackage(freshDirectory("connector setup"));
+    mkdirSync(join(pkg.root, "mcp"));
+    writeFileSync(join(pkg.root, "mcp", "installer.mjs"), `
+      console.log(JSON.stringify(process.argv.slice(2)));
+      process.exitCode = 17;
+    `);
+    for (const args of [[], ["codex"], ["claude"]]) {
+      const result = launch(pkg.cli, ["mcp", "install", ...args], cleanEnvironment({}));
+      expect(result.status).toBe(17);
+      expect(JSON.parse(result.stdout)).toEqual(args);
+    }
+  });
+
+  it("shows help and rejects unknown commands or options without starting the installer", () => {
+    const pkg = makePackage(freshDirectory("connector help"));
+    const usage = "npx -y athleticstandard@latest mcp install [codex|claude]";
+    for (const args of [[], ["--help"], ["install", "-h"]]) {
+      const result = launch(pkg.cli, ["mcp", ...args], cleanEnvironment({}));
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(usage);
+    }
+    for (const args of [["run"], ["install", "--path"], ["install", "codex", "claude"]]) {
+      const result = launch(pkg.cli, ["mcp", ...args], cleanEnvironment({}));
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(usage);
+    }
+  });
+});
+
 describe.skipIf(!posix)("forwarding", () => {
   it("passes arguments, standard input, output, error, environment, and exit status", () => {
     const directory = freshDirectory("forwarding");

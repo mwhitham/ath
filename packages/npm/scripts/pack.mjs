@@ -12,7 +12,7 @@
  *
  * What CI must supply:
  *
- * 1. One executable per target, built at the repository root with
+ * 1. The CLI for each target and ath-bridge for macOS and Linux, built with
  *    `cargo build --release --locked` and copied from target/release/.
  *    With --native-dir the folder holds exactly this layout:
  *
@@ -20,6 +20,7 @@
  *      <dir>/darwin-arm64/ath      from macos-latest    (aarch64-apple-darwin)
  *      <dir>/win32-x64/ath.exe     from windows-latest  (x86_64-pc-windows-msvc)
  *
+ *    Put ath-bridge beside ath for linux-x64 and darwin-arm64.
  *    File modes do not matter. Artifact downloads drop them, and the packed
  *    copies get mode 0755. --native <target>=<file> names one file and wins
  *    over --native-dir for that target.
@@ -76,6 +77,7 @@ import {
   sha256,
   TARGETS,
 } from "./package-tools.mjs";
+import { demoFiles, runtimeFiles } from "../../../mcp/installer.mjs";
 
 const SKILL_NAME = "athletic-standard";
 
@@ -233,18 +235,32 @@ async function main() {
     fail("missing the WebAssembly core. Pass --core <file>; see the header of this script.");
   }
   const packed = [];
-  for (const { target, executable } of TARGETS) {
-    const file = inputs.get(target);
-    if (file === null) continue;
+  const bridges = [];
+  function program(target, executable, file, directory) {
     if (!existsSync(file) || !lstatSync(file).isFile()) {
       fail(`the ${target} executable ${file} is not a file`);
     }
     const bytes = readFileSync(file);
     const problem = executableFormatProblem(target, bytes);
-    if (problem !== null) {
-      fail(`the ${target} executable ${file} ${problem}`);
+    if (problem !== null) fail(`the ${target} executable ${file} ${problem}`);
+    const path = `${directory}/${target}/${executable}`;
+    return { target, path, input: file, sha256: sha256(bytes), size: bytes.length };
+  }
+  for (const { target, executable } of TARGETS) {
+    const file = inputs.get(target);
+    if (file === null) continue;
+    packed.push(program(target, executable, file, "native"));
+    if (target !== "win32-x64") {
+      bridges.push(program(target, "ath-bridge", join(dirname(file), "ath-bridge"), "mcp/native"));
     }
-    packed.push({ target, executable, input: file, sha256: sha256(bytes), size: bytes.length });
+  }
+  const programs = [...packed, ...bridges];
+  const connector = new Map();
+  for (const file of ["installer.mjs", ...runtimeFiles]) {
+    connector.set(`mcp/${file}`, join(repositoryRoot, "mcp", file));
+  }
+  for (const file of demoFiles) {
+    connector.set(`mcp/demo/${file}`, join(repositoryRoot, "examples/demo-athlete", file));
   }
 
   // The JSON Schema files are committed once, in the repository's schema/.
@@ -262,6 +278,7 @@ async function main() {
 
   const staged = [
     join(packageDirectory, "native"),
+    join(packageDirectory, "mcp"),
     join(packageDirectory, "core"),
     join(packageDirectory, "skills"),
     join(packageDirectory, "schema"),
@@ -291,11 +308,16 @@ async function main() {
       fail(`the launcher supports ${launcherTargets} but this script packs ${packTargets}`);
     }
 
-    for (const item of packed) {
-      const destination = join(packageDirectory, "native", item.target, item.executable);
-      mkdirSync(join(packageDirectory, "native", item.target), { recursive: true });
+    for (const item of programs) {
+      const destination = join(packageDirectory, item.path);
+      mkdirSync(dirname(destination), { recursive: true });
       copyFileSync(item.input, destination);
       chmodSync(destination, 0o755);
+    }
+    for (const [file, input] of connector) {
+      const destination = join(packageDirectory, file);
+      mkdirSync(dirname(destination), { recursive: true });
+      copyFileSync(input, destination);
     }
     if (core !== null) {
       mkdirSync(join(packageDirectory, "core"), { recursive: true });
@@ -348,20 +370,24 @@ async function main() {
       const path = `package/skills/${SKILL_NAME}/${relative(skillSource, file).split("\\").join("/")}`;
       if (!byPath.has(path)) problems.push(`the tarball has no ${path.slice("package/".length)}`);
     }
-    const nativeEntries = entries.filter((entry) => entry.path.startsWith("package/native/"));
-    for (const item of packed) {
-      const path = `package/native/${item.target}/${item.executable}`;
+    for (const [file, input] of connector) {
+      const entry = byPath.get(`package/${file}`);
+      if (!entry || !entry.data.equals(readFileSync(input))) problems.push(`missing or changed ${file}`);
+    }
+    for (const item of programs) {
+      const path = `package/${item.path}`;
       const entry = byPath.get(path);
       if (entry === undefined) {
-        problems.push(`the tarball has no native/${item.target}/${item.executable}`);
+        problems.push(`the tarball has no ${item.path}`);
         continue;
       }
       if ((entry.mode & 0o111) === 0) problems.push(`${path} is not executable (mode ${entry.mode.toString(8)})`);
-      item.packedSha256 = sha256(entry.data);
-      if (item.packedSha256 !== item.sha256) problems.push(`${path} differs from ${item.input}`);
+      if (sha256(entry.data) !== item.sha256) problems.push(`${path} differs from ${item.input}`);
     }
-    for (const entry of nativeEntries) {
-      if (!packed.some((item) => entry.path === `package/native/${item.target}/${item.executable}`)) {
+    for (const entry of entries) {
+      if (!/^package\/(native|mcp)\//.test(entry.path)) continue;
+      const file = entry.path.slice("package/".length);
+      if (!connector.has(file) && !programs.some((item) => item.path === file)) {
         problems.push(`${entry.path} was not given as an input`);
       }
     }
@@ -376,19 +402,14 @@ async function main() {
       sha256: tarballSha256,
       files: entries.length,
       missing_targets: missing,
-      native: packed.map((item) => ({
-        target: item.target,
-        path: `native/${item.target}/${item.executable}`,
-        sha256: item.packedSha256,
-        size: item.size,
-        input: item.input,
-      })),
+      native: packed,
+      bridges,
     };
     writeFileSync(join(out, "pack-summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
 
     console.log(`packed ${tarball} (${entries.length} files)`);
     console.log(`${tarballSha256}  ${report[0].filename}`);
-    for (const item of summary.native) {
+    for (const item of programs) {
       console.log(`${item.sha256}  ${item.path}  (from ${item.input})`);
     }
     if (missing.length > 0) {

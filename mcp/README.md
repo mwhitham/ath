@@ -6,24 +6,30 @@ to try it with the demo record. You can still run `ath` offline.
 
 ## Install for a local agent
 
-From this checkout, run one command for the agent you use.
+The next npm release includes the connector for Apple silicon Macs and
+x64 Linux. Version 3.2.0 on npm does not include it.
+
+Ask Codex or Claude Code to run this command on your computer.
 
 ```sh
-node mcp/install.mjs codex
+npx -y athleticstandard@latest mcp install
 ```
 
-For Claude Code, replace `codex` with `claude`. The installer also recognizes
-the agent when it runs the command itself. Use a Mac or Linux desktop with
-Node.js 22.15 or newer, npm, the agent's command line program and a C
-compiler. If Cargo is missing, the installer uses curl to download a
-verified copy of rustup. It keeps that copy in the private connector folder.
+Use Node.js 22.15 or newer, npm and the agent's command line program.
+If the installer cannot tell which agent you use, add `codex` or `claude`
+after `install`.
 
-The installer builds `ath-bridge`, installs the locked Node dependencies,
-copies the demo once and checks all 67 tool names over standard input
-and output. It registers `athletic-standard` with the agent for your user
-account. The program and demo stay under `~/.athleticstandard/mcp/`.
-Run the command again to update. Older programs stay available to active
-sessions and scheduled jobs.
+The npm package includes `ath-bridge`. The installer adds the required
+Node packages, copies the demo once and checks all 67 tool names over
+standard input and output. It registers `athletic-standard` with the agent
+for your user account. The program and demo stay under
+`~/.athleticstandard/mcp/`. Run the command again to update. Older
+programs stay available to active sessions and scheduled jobs.
+
+To test **from this checkout** before release, run `node mcp/install.mjs codex`
+or `node mcp/install.mjs claude`. This builds `ath-bridge` from source and
+needs a C compiler. If Cargo is missing, the source installer uses curl to
+download a verified copy of rustup into the private connector folder.
 
 Start a new chat and ask “What workouts can you see?” In the browser,
 choose **Demo record** or use **My training record** to pick an existing

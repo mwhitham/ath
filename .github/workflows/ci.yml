@@ -113,6 +113,18 @@ jobs:
         run: |
           npm ci
           npm test
+      - name: Install the packed MCP connector without a compiler
+        env:
+          DISABLE_TELEMETRY: "1"
+          DO_NOT_TRACK: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/connector"
+          for program in ath ath-bridge; do
+            strip --strip-debug -o "$RUNNER_TEMP/connector/$program" "target/debug/$program"
+          done
+          node packages/npm/scripts/pack.mjs --allow-missing-targets \
+            --native "linux-x64=$RUNNER_TEMP/connector/ath" --out "$RUNNER_TEMP/connector"
+          node packages/npm/scripts/smoke.mjs "$RUNNER_TEMP"/connector/athleticstandard-*.tgz
 
   macos:
     needs: docs-changes

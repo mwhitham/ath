@@ -185,3 +185,19 @@ Separate tests check confirmed actions. All 88 connector tests passed.
 The local browser check opened all 67 entries at widths of 390 and 1,440
 pixels. It checked the example JSON and reply text. The copy buttons
 returned the tested install commands in both guides at both widths.
+
+## Install from the npm package (D379)
+
+Both setup guides and both READMEs now use
+`npx -y athleticstandard@latest mcp install`. The command needs a new
+npm release. Public version 3.2.0 does not contain the installer.
+
+The test packed the macOS arm64 files and served that package as
+`latest` from a temporary registry on the same computer. The command
+installed the connector in four fresh profiles with Node.js 24.24.0.
+Codex and Claude Code each passed with npm 11.20.0 and 12.2.3. Each
+install verified 67 tools. After the test moved the npm caches away,
+Codex listed 67 tools and three views and Claude Code reported a
+connected server. The package passed all 20 checks without build tools
+on the search path. The Linux pull request job now checks installation
+from a packed Linux build. No package was published.

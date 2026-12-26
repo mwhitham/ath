@@ -22,7 +22,9 @@
  *    scripts, and its native executable must equal the packed one.
  * 4. `npx --no -- ath --version` prints the package version.
  * 5. The installed `ath --help` exits 0.
- * 6. smoke-library.mjs imports every export, parses a record with Zod, and
+ * 6. On macOS and Linux, install the connector for a temporary agent. The
+ *    offline check skips the connector's separate npm dependency install.
+ * 7. smoke-library.mjs imports every export, parses a record with Zod, and
  *    creates, writes, reads, checks, and closes a database.
  *
  * Every step after the install runs even if an earlier one failed. The exit
@@ -248,6 +250,38 @@ try {
     help.status === 0 && help.stdout.trim() !== "",
     help.status === 0 ? `${help.stdout.split("\n").length} lines` : describe(help),
   );
+
+  if (!windows && offlineDeps === null) {
+    // The only agent on PATH writes its settings inside this temporary home.
+    // The real installer, dependency lock, demo and bridge all come from npm.
+    const home = join(work, "home");
+    mkdirSync(home);
+    symlinkSync(npm, join(tools, "npm"));
+    writeFileSync(join(tools, "codex"), `#!/usr/bin/env node
+const fs = require("node:fs");
+const config = process.env.HOME + "/agent.json";
+const [, , mcp, op, name, separator, command, ...args] = process.argv;
+if (mcp !== "mcp" || name !== "athletic-standard") process.exit(2);
+if (op === "get") {
+  if (!fs.existsSync(config)) { console.error("No MCP server named " + name); process.exit(1); }
+  console.log(fs.readFileSync(config, "utf8"));
+} else if (op === "add" && separator === "--") {
+  const transport = {type: "stdio", command, args};
+  fs.writeFileSync(config, JSON.stringify({enabled: true, transport}), {flag: "wx"});
+} else process.exit(2);
+`, { mode: 0o755 });
+    const connector = run(process.execPath, [npx, "--no", "--", "ath", "mcp", "install"], {
+      env: { ...env, HOME: home, CODEX_THREAD_ID: "smoke", CLAUDECODE: "0" },
+    });
+    const folder = join(home, ".athleticstandard", "mcp", "codex");
+    record(
+      "ath mcp install",
+      connector.status === 0 && connector.stdout.includes("Verified 67 tools") &&
+        existsSync(join(folder, "demo", "athlete.ath.sqlite")) &&
+        existsSync(join(folder, "current", "ath-bridge")),
+      describe(connector),
+    );
+  }
 
   copyFileSync(new URL("./smoke-library.mjs", import.meta.url), join(project, "smoke-library.mjs"));
   const library = run(process.execPath, ["smoke-library.mjs"]);

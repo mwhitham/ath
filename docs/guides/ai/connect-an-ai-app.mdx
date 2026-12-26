@@ -6,20 +6,16 @@ keywords: ["AI connector", "MCP", "Codex", "Claude Code", "record access", "work
 
 import InstallConnector from "/snippets/mcp-install.mdx";
 
-Choose your agent and paste its command into a chat on your Mac or Linux computer. The agent needs permission to run commands.
-
 <InstallConnector />
 
-When you see **Verified 67 tools**, start a new chat. On the first request, your browser opens so you can choose which workouts to share.
+When you see **Verified 67 tools**, start a new chat. You choose what to share the first time your agent asks about a workout.
 
-These commands work with Codex and Claude Code on your computer. If your app asks for a server address, see [MCP setup](/developers/ai/mcp-setup#connect-an-app-over-http).
+If your app asks for a server address, see [MCP setup](/developers/ai/mcp-setup#connect-an-app-over-http).
 
 <Accordion title="What the installer needs">
-  The installer needs [Node.js](https://nodejs.org/), npm, Git, and your computer’s build tools. One tested setup uses Node.js 24.24 with npm 12.2.
+  Use a Mac with Apple silicon or a Linux computer with an x64 processor. You need [Node.js](https://nodejs.org/) 22.15 or later, npm, and the command line program for Codex or Claude Code.
 
-  The command downloads the connector from GitHub. It gives npm permission to do this once.
-
-  If Rust is missing, the installer downloads a private copy. See [MCP setup](/developers/ai/mcp-setup) for details.
+  Let your agent run the command. The installer detects which agent you’re using and adds the connector to it.
 </Accordion>
 
 ## Choose what to share
@@ -71,9 +67,9 @@ The connector stops sharing the record. The agent may keep past replies. Any [sc
 
 ## What can go wrong
 
-**The installer shows `EALLOWGIT`.** Copy the full command for your agent. Include `--allow-git=root` and the agent name.
+**The installer asks which agent to use.** Add `codex` or `claude` after `install` and run the command again.
 
-**The agent cannot find the connector.** Check that the installer finished. Start a new chat in the same agent. If the installer asks which agent to use, tell it `codex` or `claude`.
+**The agent cannot find the connector.** Check that the installer finished. Start a new chat in the same agent.
 
 **The browser does not open.** Run the agent on the computer with your record. Ask it to reopen **Record access**. Each time the connector restarts, you choose what to share again.
 

@@ -29,10 +29,14 @@ steps for each system.
 
 ## Connect an AI agent
 
-Paste this command into Codex or Claude Code on a Mac or Linux desktop.
+The connector needs the next npm release. For now, use the
+[preview instructions](https://github.com/mwhitham/ath/pull/96).
+
+Once released, ask Codex or Claude Code to run this command on a Mac with
+Apple silicon or an x64 Linux computer.
 
 ```sh
-npx -y mwhitham/ath#2dbeed4bb
+npx -y athleticstandard@latest mcp install
 ```
 
 Start a new chat and ask “What workouts can you see?” Choose the demo or

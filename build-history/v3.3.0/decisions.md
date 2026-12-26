@@ -138,3 +138,19 @@ Accept original bytes with a plain file name or let the athlete pick
 files on their device. The assistant reads the picture. The connector
 checks the proposed fields and the files. It never fetches an address
 supplied as an attachment.
+
+## D379. Install the connector from the Athletic Standard npm package
+
+Use `npx -y athleticstandard@latest mcp install` for local setup. The npm
+launcher handles this one setup command. It detects the agent or accepts
+`codex` or `claude` after `install`. This lets a person give either agent
+the same command without knowing a Git revision or installing a compiler.
+The native command inventory still defines the actions an agent can take
+on a record. Installing a connector is a separate step.
+
+Ship the macOS arm64 and Linux x64 builds of `ath-bridge` beside the
+connector files, dependency lock and demo. Check the packed files against
+their inputs. Run setup only when requested. Keep the verified copy under
+the person's home folder so the agent still works after npm clears its
+cache. The source installer in D376 remains available for development.
+Both paths use the same checks and grant no record access on install.

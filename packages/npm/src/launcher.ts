@@ -3,8 +3,8 @@
  *
  * The launcher runs the native executable packed in this package. It passes the
  * same arguments, standard input, output, error, and environment, forwards
- * termination signals, and exits with the native status. It holds no command of
- * its own. Nothing is downloaded or compiled.
+ * termination signals, and exits with the native status. Only the explicit
+ * `mcp install` command starts the packaged connector installer instead.
  *
  * `ath --update` ends with a handoff. A running executable cannot be replaced on
  * Windows, so the native program writes an update plan and exits. The launcher
@@ -669,6 +669,29 @@ export async function main(
   const relay = new SignalRelay();
   relay.install();
   try {
+    if (args[0] === "mcp") {
+      const usage = "Usage: npx -y athleticstandard@latest mcp install [codex|claude]";
+      const help = (arg: string | undefined) => arg === "--help" || arg === "-h";
+      if (
+        args.length === 1 ||
+        (args.length === 2 && help(args[1])) ||
+        (args.length === 3 && args[1] === "install" && help(args[2]))
+      ) {
+        say(process.stdout, usage);
+        return { code: 0 };
+      }
+      if (
+        args[1] !== "install" ||
+        args.length > 3 ||
+        (args.length === 3 && args[2] !== "codex" && args[2] !== "claude")
+      ) {
+        say(process.stderr, usage);
+        return { code: 1 };
+      }
+      const installer = join(packageRoot(), "mcp", "installer.mjs");
+      const result = await runChild(process.execPath, [installer, ...args.slice(2)], env, relay);
+      return endOf(result, installer);
+    }
     let executable: string;
     try {
       executable = resolveNativeExecutable(env);

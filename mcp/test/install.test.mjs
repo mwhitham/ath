@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { binary } from "../common.mjs";
-import { chooseClient, registration } from "../install.mjs";
+import { chooseClient, registration } from "../installer.mjs";
 
 test("choose only the requested agent and refuse ambiguous installs", () => {
   assert.equal(chooseClient(["claude"], { CODEX_THREAD_ID: "test" }), "claude");
@@ -124,29 +124,17 @@ test("the packed installer starts from an empty home and a repeat keeps the demo
   assert.equal(readFileSync(join(tmp, "agent.json"), "utf8"), config);
 });
 
-test("both setup guides offer explicit Codex and Claude Code installs from the same revision", () => {
-  const snippet = readFileSync(new URL("../../docs/snippets/mcp-install.mdx", import.meta.url), "utf8");
-  const setup = readFileSync(new URL("../../docs/developers/ai/mcp-setup.mdx", import.meta.url), "utf8");
-  const athlete = readFileSync(
-    new URL("../../docs/guides/ai/connect-an-ai-app.mdx", import.meta.url),
-    "utf8",
-  );
-  const revision = setup.match(/github\.com\/mwhitham\/ath\/tree\/([a-f0-9]{40})/)[1];
-  for (const doc of [setup, athlete]) {
-    assert.ok(doc.includes('import InstallConnector from "/snippets/mcp-install.mdx"'));
-    assert.ok(doc.includes("<InstallConnector />"));
-    assert.doesNotMatch(doc, /npx .*mwhitham\/ath#/);
+test("the README and both setup guides use one npm install command", () => {
+  const read = (file) => readFileSync(new URL("../../" + file, import.meta.url), "utf8");
+  const snippet = read("docs/snippets/mcp-install.mdx");
+  for (const file of ["docs/developers/ai/mcp-setup.mdx", "docs/guides/ai/connect-an-ai-app.mdx"]) {
+    const page = read(file);
+    assert.ok(page.includes('import InstallConnector from "/snippets/mcp-install.mdx"'));
+    assert.ok(page.includes("<InstallConnector />"));
+    assert.doesNotMatch(page, /--allow-git|EALLOWGIT|npx .*mwhitham\/ath#/);
   }
-  const tabs = [...snippet.matchAll(/<Tab title="([^"]+)">\s*\x60{3}bash wrap\s*(.+)\n/g)];
-  assert.equal(tabs.length, 2);
-  for (const [label, client] of [
-    ["Codex", "codex"],
-    ["Claude Code", "claude"],
-  ]) {
-    const [, , command] = tabs.find((m) => m[1] === label);
-    assert.equal(
-      command,
-      "npx -y --allow-git=root 'github:mwhitham/ath#" + revision.slice(0, 9) + "' " + client,
-    );
+  const command = "npx -y athleticstandard@latest mcp install";
+  for (const text of [snippet, read("README.md"), read("mcp/README.md")]) {
+    assert.deepEqual(text.match(/^npx .*mcp install.*$|^npx .*mwhitham\/ath#.*$/gm), [command]);
   }
 });

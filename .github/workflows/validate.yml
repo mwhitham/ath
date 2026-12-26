@@ -83,6 +83,9 @@ jobs:
         run: |
           mkdir -p native-artifact/${{ matrix.target }} archive-artifact
           cp target/release/${{ matrix.executable }} native-artifact/${{ matrix.target }}/
+          if [ "${{ runner.os }}" != "Windows" ]; then
+            cp target/release/ath-bridge native-artifact/${{ matrix.target }}/
+          fi
           name="ath-${version}-${{ matrix.triple }}"
           mkdir -p "archive-work/$name"
           cp target/release/${{ matrix.executable }} LICENSE README.md "archive-work/$name/"
@@ -202,9 +205,9 @@ jobs:
           path: native-artifacts
       - run: npx vitest run test/launcher.test.ts
 
-  # Packs the three executables above without building one. The download
-  # gives pack.mjs its required layout: native-artifacts/linux-x64/ath,
-  # native-artifacts/darwin-arm64/ath, and native-artifacts/win32-x64/ath.exe.
+  # Pack the three CLI programs and the macOS and Linux connectors.
+  # Each downloaded folder holds ath (ath.exe on Windows) and, where
+  # supported, ath-bridge from the same build.
   # It builds the WebAssembly core (D312), checks it with gate 5, and packs
   # that same module, so the package never ships a core that was not checked.
   npm-pack:
