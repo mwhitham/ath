@@ -1,9 +1,8 @@
 # Athletic Standard MCP connector
 
-This lab build lets an AI client read an approved part of a record and ask
-the owner to review a change. Use invented data while testing it. It needs
-a paired device, an OAuth issuer and an existing record. Local `ath` works
-as before when the connector is off.
+The connector lets an AI app read the workouts an athlete shares and ask
+the athlete to review a change. Follow [MCP setup](../docs/developers/ai/mcp-setup.mdx)
+to try it with the demo record. You can still run `ath` offline.
 
 ## Run the tests
 
@@ -42,7 +41,7 @@ their way to the AI client. Keep request bodies and authorization headers
 out of proxy logs. Do not expose the companion, its approval page, or
 the native program to the network.
 
-## Configure a lab
+## Connect an app on your computer
 
 Store both settings files outside the repository. Give only the account
 running each process permission to read its file. On macOS and Linux,
