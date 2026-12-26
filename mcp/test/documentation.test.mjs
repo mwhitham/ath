@@ -25,7 +25,7 @@ test("published tool examples, permissions and task links agree with the running
   const { resources } = await session.listResources();
   assert.equal(resources.length, 3);
   for (const tool of tools) {
-    assert.ok(reference.includes("`" + tool.name + "`"), tool.name);
+    assert.ok(reference.includes('<Accordion title="' + tool.name + '">'), tool.name);
     if (tool._meta?.ui) assert.ok(resources.some((resource) => resource.uri === tool._meta.ui.resourceUri));
   }
   for (const resource of resources) {
@@ -86,4 +86,54 @@ test("published tool examples, permissions and task links agree with the running
   const { confirmation } = await owner("prepare", { ...stats, values: {} });
   await owner("confirm", { ...stats, confirmation });
   assert.deepEqual(await call("request_status", { request_id: stats.request_id }), completed);
+});
+
+test("every tool has a working example, its public inputs and an explanation of the reply", async (t) => {
+  const { connect, folder } = await lab(t);
+  const { owner, call, session, options } = await connect();
+  const [, config, , extra] = examples(read("ai/mcp-setup"));
+  const path = join(folder, "tool-examples.ath.sqlite");
+  copyFileSync(new URL("../../examples/demo-athlete/athlete.ath.sqlite", import.meta.url), path);
+  chmodSync(path, 0o600);
+  const source = { ...config.sources[0], path };
+  source.access.permissions.push(...extra);
+  const index = options.sources.push(source) - 1;
+  await owner("select", { index });
+
+  const { tools } = await session.listTools();
+  const sections = read("api/mcp-tools").split("## Find a task\n")[1];
+  const entries = [...sections.matchAll(/<Accordion title="(\w+)">([\s\S]*?)<\/Accordion>/g)];
+  assert.deepEqual(entries.map((m) => m[1]).sort(), tools.map((tool) => tool.name).sort());
+  const pending = new Set();
+  for (const [, name, body] of entries) {
+    const { properties, required } = tools.find((tool) => tool.name === name).inputSchema;
+    const fields = (label) => {
+      const line = body.split("\n").find((line) => line.includes("**" + label + "**")) ?? "";
+      return [...line.matchAll(/\x60(\w+)\x60/g)].map((match) => match[1]).sort();
+    };
+    assert.deepEqual(fields("Required"), [...required].sort(), name);
+    assert.deepEqual(
+      fields("Optional"),
+      Object.keys(properties)
+        .filter((k) => !required.includes(k))
+        .sort(),
+      name,
+    );
+    assert.match(body, /\*\*Reply\*\* \S+/, name);
+    const inputs = examples(body);
+    assert.equal(inputs.length, 1, name);
+    // Run the documented call. Never approve changes or enter owner-only details here.
+    const answer = await call(name, inputs[0]);
+    assert.ok(answer, name);
+    if (name === "request_status") {
+      assert.ok(pending.has(inputs[0].request_id));
+      assert.equal(answer.status, "pending");
+    } else if (answer.status === "pending") {
+      assert.ok(!pending.has(answer.request_id), name);
+      pending.add(answer.request_id);
+    } else {
+      assert.ok(!required.includes("request_id"), name);
+    }
+  }
+  for (const request_id of pending) await owner("cancel", { request_id });
 });

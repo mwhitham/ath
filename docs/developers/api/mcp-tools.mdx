@@ -1,10 +1,12 @@
 ---
 title: "MCP tools"
-description: "Your AI app can answer training questions using the data an athlete chooses to share."
+description: "Find the inputs, example calls, and replies for all 67 tools in the Athletic Standard connector."
 keywords: ["Model Context Protocol", "ath_log", "list_workout_summaries", "correct_workout", "rename_workout", "start_workflow", "request_status"]
 ---
 
-Use the [MCP connector](/developers/ai/mcp-setup) to read shared data or prepare a change from chat. Each of the 52 actions in `ath` has its own [tool](#find-a-task).
+[Connect your app](/developers/ai/mcp-setup) to ask about shared workouts or prepare a change from chat.
+
+[Browse all 67 tools](#find-a-task). Each of the 52 actions in `ath` has its own tool. The other 15 help apps read shared data, suggest corrections, and check requests.
 
 > **Log this workout from my whiteboard photo.**
 
@@ -242,11 +244,13 @@ Call `ath_export` with `{"request_id":"backup-01"}`. The athlete chooses a folde
 
 Your app can [check whether the export finished](#check-a-request). The file and folder name stay on the athlete’s computer.
 
+A complete backup includes `athlete.ath.json` and any attachments. If the athlete shares only part of the record, the export contains `shared-copy.json`. Only the complete backup can restore the whole record.
+
 ### Choose a task
 
 Use the [named tool](#find-a-task) to fill in the details from chat. For example, call `ath_pull` with `{"request_id":"import-01","provider":"polar","from":"2026-08-01","to":"2026-08-07"}`. The athlete reviews the import before saving it.
 
-The older `start_workflow` tool still opens a blank form when the athlete wants to enter everything themselves.
+Use `start_workflow` when the athlete wants to fill in the whole form privately.
 
 1. Call `list_workflows` with `{}` to see all 52 tasks. Choose one with `action: true`. Five other entries open help for `ath connect`, `ath sync`, `ath records`, `ath conflicts`, and `ath host`.
 2. Call `describe_workflow` with the command name, such as `{"command":"ath stats"}`. The reply lists the options, their defaults, and the `fields` the athlete fills in.
@@ -264,85 +268,6 @@ For example, this request lets the athlete check their totals on their computer.
 If you want the totals in chat, use `get_record_counts`. Look for `shared_tool` in the reply from `describe_workflow` to find other tools that return data to your app.
 
 Some tasks [send data to other services](/guides/privacy/what-leaves-your-computer). Before requesting a prediction, the athlete can review which data goes to the AI model.
-
-## Find a task
-
-Call `tools/list` for the inputs each tool accepts. Use underscores in place of spaces and hyphens. For example, `ath records show` becomes `ath_records_show` and `record-id` becomes `record_id`.
-
-Shared reads return the fields the athlete allows. For example, `ath_stats` returns counts and `ath_records_list` with `type` returns a page of entries. On tools that offer `private_review`, set it to `true` to show the full command output on the athlete’s computer.
-
-Give each change a new `request_id`. The athlete reviews the details on their computer. When chat runs on a different device, they can open **Check requests** on that computer.
-
-Use `ath_sync_status` or `ath_connect_status` to check the selected record. The athlete can share provider names and schedules once or for the connection. Account details stay private.
-
-For `ath_import`, send a single file in `upload` with `name` and `data_base64`, or let the athlete choose a file or folder. Only the athlete can pick local paths, enter keys, change service addresses, or approve a task.
-
-<AccordionGroup>
-  <Accordion title="Setup and maintenance">
-    - `ath` · [`ath`](/cli) shows the version or lets the athlete [check for updates](/developers/ai/mcp-setup#check-for-updates).
-    - `ath_init` · [`ath init`](/cli/init) creates an empty training record in a new file.
-    - `ath_skill` · [`ath skill`](/cli/skill) lists the skills in the current folder.
-    - `ath_skill_install` · [`ath skill install`](/cli/skill#ath-skill-install) installs skills. Enter one name per line.
-    - `ath_key` · [`ath key`](/cli/key) lists services with saved keys. The keys stay hidden.
-    - `ath_key_set` · [`ath key set`](/cli/key#ath-key-set) saves a key the athlete enters on their computer.
-    - `ath_key_clear` · [`ath key clear`](/cli/key#ath-key-clear) removes a saved key.
-    - `ath_models` · [`ath models`](/cli/models) lists AI models or sets a default.
-    - `ath_check` · [`ath check`](/cli/check) checks the database for problems.
-    - `ath_migrate` · [`ath migrate`](/cli/migrate) updates an older database. Check the backup and approve the record again.
-    - `ath_repair` · [`ath repair`](/cli/repair) previews repairs. To rebuild an entry from a saved version, confirm the database ID first.
-  </Accordion>
-  <Accordion title="Records and calculations">
-    - `ath_records_list` · [`ath records list`](/cli/records#ath-records-list) lists entries by type and can include deleted entries.
-    - `ath_records_show` · [`ath records show`](/cli/records#ath-records-show) shows one entry, its history, or related entries.
-    - `ath_lookup` · [`ath lookup`](/cli/lookup) finds an entry by its reference.
-    - `ath_stats` · [`ath stats`](/cli/stats) counts entries by type and lists their sources.
-    - `ath_series` · [`ath series`](/cli/series) shows readings over time.
-    - `ath_recordings` · [`ath recordings`](/cli/recordings) shows a recording and its readings.
-    - `ath_calculate` · [`ath calculate`](/cli/calculate) runs a calculation for the athlete.
-    - `ath_apply` · [`ath apply`](/cli/apply) runs a calculation skill. The athlete decides whether to save the result.
-  </Accordion>
-  <Accordion title="Predictions and grades">
-    - `ath_predict` · [`ath predict`](/cli/predict) predicts a workout result. Choose JSON to review the evidence without sending it to a model.
-    - `ath_grade` · [`ath grade`](/cli/grade) compares a prediction with the actual result.
-    - `ath_backtest` · [`ath backtest`](/cli/backtest) tests predictions against past results and saves a report.
-    - `ath_share` · [`ath share`](/cli/share) opens the latest report summary. The athlete decides whether to send it.
-  </Accordion>
-  <Accordion title="Changes and backups">
-    - `ath_log` · [`ath log`](/cli/log) adds a workout result or a personal note, with an optional photo.
-    - `ath_link` · [`ath link`](/cli/link) links a result to a workout using both IDs.
-    - `ath_correct` · [`ath correct`](/cli/correct) shows the proposed correction before saving it.
-    - `ath_delete` · [`ath delete`](/cli/delete) marks an entry as deleted and keeps its history.
-    - `ath_erase` · [`ath erase`](/cli/erase) removes a deleted entry’s data for good. The athlete must type the ID again. They cannot undo this.
-    - `ath_import` · [`ath import`](/cli/import) previews data from a file or folder. If needed, choose a mapping by name or path.
-    - `ath_conflicts_show` · [`ath conflicts show`](/cli/conflicts#ath-conflicts-show) compares two versions of the same entry.
-    - `ath_conflicts_resolve` · [`ath conflicts resolve`](/cli/conflicts#ath-conflicts-resolve) lets the athlete pick which version to keep. Repeat the import afterward.
-    - `ath_export` · [`ath export`](/cli/export) saves a complete backup or a copy for sharing.
-  </Accordion>
-  <Accordion title="Connections and sharing">
-    - `ath_connect_list` · [`ath connect list`](/cli/connect#ath-connect-list) shows what each provider can supply.
-    - `ath_connect_garmin` · [`ath connect garmin`](/cli/connect#ath-connect-garmin) uses the athlete’s personal Garmin key.
-    - `ath_connect_polar` · [`ath connect polar`](/cli/connect#ath-connect-polar) uses the Polar app’s client ID and secret.
-    - `ath_connect_whoop` · [`ath connect whoop`](/cli/connect#ath-connect-whoop) opens the WHOOP sign-in page.
-    - `ath_connect_withings` · [`ath connect withings`](/cli/connect#ath-connect-withings) uses the return address registered with Withings. Paste the final browser address into the companion.
-    - `ath_connect_ultrahuman` · [`ath connect ultrahuman`](/cli/connect#ath-connect-ultrahuman) opens Ultrahuman in a browser.
-    - `ath_connect_google` · [`ath connect google`](/cli/connect#ath-connect-google) connects the Google Account that holds the data.
-    - `ath_connect_status` · [`ath connect status`](/cli/connect#ath-connect-status) lists the accounts linked to this training record.
-    - `ath_pull` · [`ath pull`](/cli/pull) previews an import from one or more providers. Even a single day from Garmin needs approval.
-    - `ath_sync_on` · [`ath sync on`](/cli/sync#ath-sync-on) schedules imports from one provider until the date the athlete chooses.
-    - `ath_sync_status` · [`ath sync status`](/cli/sync#ath-sync-status) shows this record’s schedule and end date.
-    - `ath_sync_off` · [`ath sync off`](/cli/sync#ath-sync-off) stops this record’s schedule. Stopping all schedules requires a separate review.
-    - `ath_disconnect` · [`ath disconnect`](/cli/disconnect) unlinks one record. Review every affected record before revoking a shared login.
-    - `ath_host_connect` · [`ath host connect`](/cli/host#ath-host-connect) saves a copy of a hosted record on the athlete’s computer.
-    - `ath_host_sign_in` · [`ath host sign-in`](/cli/host#ath-host-sign-in) signs the athlete back in to use an existing copy.
-    - `ath_host_status` · [`ath host status`](/cli/host#ath-host-status) shows changes waiting for a decision.
-    - `ath_host_sync` · [`ath host sync`](/cli/host#ath-host-sync) sends and receives changes.
-    - `ath_host_resolve` · [`ath host resolve`](/cli/host#ath-host-resolve) lets the athlete choose between the local and hosted versions.
-    - `ath_host_disconnect` · [`ath host disconnect`](/cli/host#ath-host-disconnect) removes the saved login and keeps the local copy.
-    - `ath_host_test_kit` · [`ath host test-kit`](/cli/host#ath-host-test-kit) checks whether a host can export and restore a record. Writing test data is optional.
-  </Accordion>
-</AccordionGroup>
-
-A complete backup includes `athlete.ath.json` and any attachments. If the athlete shares only part of the record, the export contains `shared-copy.json`. Only the complete backup can restore the whole record.
 
 ## Check a request
 
@@ -370,6 +295,1085 @@ For the blank form example, send `{"request_id":"test-stats-01"}` after the athl
 - **A calculation fails.** Check that the athlete shared the readings. Check the time zone and try a shorter date range.
 - **The workout changed during review.** Read the current workout and start a new request with its latest revision.
 - **The computer or host is offline.** Reconnect to the same record. Your app cannot switch to a different record on its own.
+
+## Find a task
+
+Choose a group, then open a tool for its inputs, an example, and the reply your app can expect.
+
+- [Workouts and corrections](#workouts-and-corrections)
+- [Access and records](#access-and-records)
+- [Readings and calculations](#readings-and-calculations)
+- [Files and imports](#files-and-imports)
+- [Providers and scheduled imports](#providers-and-scheduled-imports)
+- [Predictions and grades](#predictions-and-grades)
+- [Hosted records](#hosted-records)
+- [Setup and maintenance](#setup-and-maintenance)
+- [Requests and private tasks](#requests-and-private-tasks)
+
+### How to use the examples
+
+Send the JSON inside each example as the tool’s `arguments`. Call `tools/list` for the exact types and limits. Use `true` or `false` for a switch. Unmarked inputs take text.
+
+- **Read shared data.** The app gets only the fields the athlete shares. When available, `private_review` lets the athlete see the full result on their computer.
+- **Ask for a change.** Replace sample IDs and revisions with values from the current record. Give each new request a unique `request_id`. The examples show separate requests.
+- **Check a reply.** A `pending` reply means the athlete needs to [review the request](/guides/ai/review-ai-changes). Call [`request_status`](#check-a-request) with the same ID afterward. On another device, use **Check requests** on the paired computer.
+- **Keep details private.** The athlete enters keys, paths, and server addresses on their computer. The app cannot confirm a request. The `json` option controls command output on that computer. It grants no extra access.
+
+The examples use the demo workout and invented IDs for other entries. For a prediction or a connection, use a configured service. Choose a future date for a new schedule.
+
+### Workouts and corrections
+
+<AccordionGroup>
+  <Accordion title="ath_log">
+    Log a score, a workout, or several entries. Send exactly one of `entry`, `workout`, or `records`. See [how to include a photo](#log-a-photo).
+
+    **Required** `request_id`.
+
+    **Optional** `entry`, `benchmark`, `at`, `answer` (list), `assume` (list), `dry_run` (switch), `json` (switch), `workout` (object), `records` (list), `pick_files` (switch), `attachments` (list).
+
+    ```json wrap
+    {"request_id": "ath-log-01", "entry": "Fran in 4:41 rx"}
+    ```
+
+    **Reply** After approval, check `result.saved` and `result.attachments`. The app receives only the new entries it can read. A preview saves nothing.
+
+    Command guide · [`ath log`](/cli/log)
+  </Accordion>
+  <Accordion title="list_workout_summaries">
+    Show workout times and activities in the order the athlete added them. Compare start times to find the latest workout.
+
+    **Optional** `limit` (number), `after`.
+
+    ```json wrap
+    {"limit": 1}
+    ```
+
+    **Reply** Read `workouts` for the ID, revision, times, and activity. Use `next` to [get another page](#get-the-next-page).
+  </Accordion>
+  <Accordion title="ath_link">
+    Link a benchmark score to the workout where the athlete set it. Use the current revision of the score.
+
+    **Required** `request_id`, `result_id`, `session_id`, `revision` (number).
+
+    **Optional** `dry_run` (switch), `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-link-01",
+      "result_id": "01890f3e-e7d3-7cc0-88c8-0000000000a1",
+      "session_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+      "revision": 1,
+      "dry_run": true
+    }
+    ```
+
+    **Reply** The athlete sees both entries. The app gets the request status. Omit `dry_run` to request a real change.
+
+    Command guide · [`ath link`](/cli/link)
+  </Accordion>
+  <Accordion title="ath_correct">
+    Suggest changing the activity, sport, or machine on a workout. Other corrections require the athlete to enter replacement data on their computer.
+
+    **Required** `request_id`, `record_id`, `revision` (number).
+
+    **Optional** `dry_run` (switch), `json` (switch), `changes` (object), `attachments` (list).
+
+    ```json wrap
+    {
+      "request_id": "ath-correct-01",
+      "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+      "revision": 1,
+      "changes": {
+        "activity_type": "walking"
+      }
+    }
+    ```
+
+    **Reply** With `changes`, the app sees a preview and gets the new revision after approval. Other edits return a status. Send attachments only with an owner edit.
+
+    Command guide · [`ath correct`](/cli/correct)
+  </Accordion>
+  <Accordion title="correct_workout">
+    Suggest a [workout correction](#change-the-activity) using the revision the app read. Include at least one of `activity_type`, `sport`, or `machine` in `changes`.
+
+    **Required** `request_id`, `record_id`, `expected_revision` (number), `changes` (object).
+
+    ```json wrap
+    {
+      "request_id": "correct-workout-01",
+      "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+      "expected_revision": 1,
+      "changes": {
+        "activity_type": "walking"
+      }
+    }
+    ```
+
+    **Reply** The preview shows the old and new values. If the athlete saves the change, check `revision` for the new version.
+  </Accordion>
+  <Accordion title="rename_workout">
+    Ask the athlete to [enter a private workout name](#rename-a-workout) on their computer. Leave the name out of chat.
+
+    **Required** `request_id`, `record_id`, `expected_revision` (number).
+
+    ```json wrap
+    {
+      "request_id": "rename-workout-01",
+      "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+      "expected_revision": 1
+    }
+    ```
+
+    **Reply** Check the request status to see whether they saved the name. Neither name appears in the reply.
+  </Accordion>
+  <Accordion title="ath_delete">
+    Mark an entry as deleted and keep its history. Read the current revision first.
+
+    **Required** `request_id`, `record_id`, `revision` (number).
+
+    **Optional** `dry_run` (switch), `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-delete-01",
+      "record_id": "01890f3e-e7d3-7cc0-88c8-0000000000a3",
+      "revision": 1,
+      "dry_run": true
+    }
+    ```
+
+    **Reply** The athlete sees the proposed deletion. The app gets the status. This example only previews the change.
+
+    Command guide · [`ath delete`](/cli/delete)
+  </Accordion>
+  <Accordion title="ath_erase">
+    Permanently remove the data in a deleted entry. The athlete must confirm the ID on their computer. They cannot undo an erasure.
+
+    **Required** `request_id`, `record_id`, `revision` (number).
+
+    **Optional** `reason`, `dry_run` (switch), `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-erase-01",
+      "record_id": "01890f3e-e7d3-7cc0-88c8-0000000000a3",
+      "revision": 1,
+      "dry_run": true
+    }
+    ```
+
+    **Reply** The app gets the request status. This example previews the erasure. The athlete can check the result on their computer.
+
+    Command guide · [`ath erase`](/cli/erase)
+  </Accordion>
+</AccordionGroup>
+
+### Access and records
+
+<AccordionGroup>
+  <Accordion title="get_access">
+    Check which fields and dates the athlete shares. In a local connection, send `{"open":true}` to reopen **Record access**.
+
+    Send an empty object.
+
+    ```json wrap
+    {}
+    ```
+
+    **Reply** Read `permissions` for the data types and allowed actions. Check `ends_at` for an overall time limit.
+  </Accordion>
+  <Accordion title="get_record_counts">
+    Count entries the app can read. Leave out `record_type` to count all shared types.
+
+    **Optional** `record_type`.
+
+    ```json wrap
+    {"record_type": "workout_session"}
+    ```
+
+    **Reply** Read `counts` for each type and `total` for the sum. The demo has one workout.
+  </Accordion>
+  <Accordion title="ath_stats">
+    Count shared entries by type. Set `private_review` to show the full record statistics to the athlete.
+
+    **Optional** `request_id`, `json` (switch), `private_review` (switch).
+
+    ```json wrap
+    {}
+    ```
+
+    **Reply** The app receives `counts` and `total` for shared entries. A private review returns a request ID instead.
+
+    Command guide · [`ath stats`](/cli/stats)
+  </Accordion>
+  <Accordion title="list_records">
+    Find entries of one [record type](/reference/format/record-types). Use each entry’s ID to look it up later.
+
+    **Required** `record_type`.
+
+    **Optional** `limit` (number), `after`.
+
+    ```json wrap
+    {"record_type": "workout_session", "limit": 1}
+    ```
+
+    **Reply** Read `records` for the shared entries. Use `next` to [get another page](#get-the-next-page).
+  </Accordion>
+  <Accordion title="ath_records_list">
+    List one type of entry. Use a limit of 1 to 100. An unfiltered list or deleted entries require review.
+
+    **Optional** `request_id`, `type`, `include_deleted` (switch), `limit` (number), `json` (switch), `private_review` (switch), `after`.
+
+    ```json wrap
+    {"type": "workout_session", "limit": 1}
+    ```
+
+    **Reply** The app gets `records` and `next` for a shared page. For a private list, the athlete sees the entries and the app gets a status.
+
+    Command guide · [`ath records list`](/cli/records#ath-records-list)
+  </Accordion>
+  <Accordion title="get_record">
+    Read the current version of an entry. Copy its ID from `list_records`.
+
+    **Required** `record_id`.
+
+    ```json wrap
+    {"record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a"}
+    ```
+
+    **Reply** Use `data` for the shared fields and `current_revision` for the version number.
+  </Accordion>
+  <Accordion title="get_record_history">
+    See how one entry changed. Earlier versions follow the same access rules as the current one.
+
+    **Required** `record_id`.
+
+    ```json wrap
+    {"record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a"}
+    ```
+
+    **Reply** Read `record` for the current entry and `revisions` for its visible history.
+  </Accordion>
+  <Accordion title="ath_records_show">
+    Read an entry by ID. Set `history` to include earlier versions. A specific revision or linked entries require private review.
+
+    **Required** `record_id`.
+
+    **Optional** `request_id`, `revision` (number), `history` (switch), `links` (switch), `json` (switch), `private_review` (switch).
+
+    ```json wrap
+    {
+      "record_id": "01890f3e-e7d3-7cc0-88c8-00000000000a",
+      "history": true
+    }
+    ```
+
+    **Reply** The app gets the current entry or the entry with its history. A private review returns a request ID.
+
+    Command guide · [`ath records show`](/cli/records#ath-records-show)
+  </Accordion>
+  <Accordion title="ath_lookup">
+    Look up a shared entry using its full ID. The athlete reviews other kinds of reference on their computer.
+
+    **Required** `reference`.
+
+    **Optional** `request_id`, `json` (switch), `private_review` (switch).
+
+    ```json wrap
+    {"reference": "01890f3e-e7d3-7cc0-88c8-00000000000a"}
+    ```
+
+    **Reply** A full ID returns the shared entry, including `data` and `current_revision`. Other references return a request ID.
+
+    Command guide · [`ath lookup`](/cli/lookup)
+  </Accordion>
+</AccordionGroup>
+
+### Readings and calculations
+
+<AccordionGroup>
+  <Accordion title="list_measurements">
+    Read individual measurements. The default is samples from a recording. Choose `point_measurement` for a single reading such as a morning measurement.
+
+    **Required** `quantity`.
+
+    **Optional** `limit` (number), `after`, `record_type`, `source_id`, `from`, `to`.
+
+    ```json wrap
+    {"quantity": "hrv_rmssd", "record_type": "point_measurement"}
+    ```
+
+    **Reply** Read `measurements` for the values and units. Use `next` for another page. The demo reading is 64 milliseconds.
+  </Accordion>
+  <Accordion title="ath_series">
+    Use `raw` for individual samples. For daily summaries, omit `raw` and `limit`, then set `timezone` to a name such as `UTC`.
+
+    **Required** `quantity`.
+
+    **Optional** `request_id`, `from`, `to`, `source`, `timezone`, `limit` (number), `raw` (switch), `json` (switch), `private_review` (switch), `after`.
+
+    ```json wrap
+    {"quantity": "heart_rate", "raw": true, "limit": 10}
+    ```
+
+    **Reply** Raw results contain `measurements` and `next`. Daily results contain `result`. Some filters open a private review.
+
+    Command guide · [`ath series`](/cli/series)
+  </Accordion>
+  <Accordion title="get_recording">
+    Get a complete recording by its `device_recording` ID. The athlete must share the recording.
+
+    **Required** `record_id`.
+
+    ```json wrap
+    {"record_id": "01890f3e-e7d3-7cc0-88c8-000000000024"}
+    ```
+
+    **Reply** Read `values` alongside the time of each sample. The demo power recording has 139 values.
+  </Accordion>
+  <Accordion title="ath_recordings">
+    Send one recording ID to read its samples. The athlete can also review a search by date or quantity.
+
+    **Optional** `request_id`, `recording`, `quantity`, `from`, `to`, `timezone`, `revision` (number), `limit` (number), `json` (switch), `private_review` (switch).
+
+    ```json wrap
+    {"recording": "01890f3e-e7d3-7cc0-88c8-000000000024"}
+    ```
+
+    **Reply** An ID alone returns a shared recording. Searches and additional filters return a request ID for the private review.
+
+    Command guide · [`ath recordings`](/cli/recordings)
+  </Accordion>
+  <Accordion title="calculate">
+    Run one of [eight calculations](#calculate-a-result) on shared data. Use `time_zone` with calendar dates.
+
+    **Required** `operation`, `quantity`.
+
+    **Optional** `record_kind`, `period_type`, `source_id`, `compare_source_id`, `other_quantity`, `workout_session_id`, `from`, `to`, `time_zone`, `group`.
+
+    ```json wrap
+    {"operation": "summary", "quantity": "hrv_rmssd"}
+    ```
+
+    **Reply** Read `result` for the answer and `input` for the readings used. In the demo, `result[0].mean` is 64 milliseconds.
+  </Accordion>
+  <Accordion title="ath_calculate">
+    Run a [calculation](#calculate-a-result) with the command’s input names. For example, this tool uses `timezone` where `calculate` uses `time_zone`.
+
+    **Required** `operation`, `quantity`.
+
+    **Optional** `request_id`, `record_kind`, `period_type`, `source`, `compare_source`, `other_quantity`, `session`, `from`, `to`, `timezone`, `group`, `json` (switch), `private_review` (switch).
+
+    ```json wrap
+    {
+      "operation": "summary",
+      "quantity": "hrv_rmssd",
+      "timezone": "UTC"
+    }
+    ```
+
+    **Reply** Read `result` and `input` for the answer and the data behind it. A private review keeps the full result on the computer.
+
+    Command guide · [`ath calculate`](/cli/calculate)
+  </Accordion>
+  <Accordion title="ath_apply">
+    Run a calculation skill by name. Supply the ID of a suitable workout for skills that read one entry. Set `save` to request a new result entry.
+
+    **Required** `request_id`, `calculation`.
+
+    **Optional** `record`, `set` (list), `save` (switch), `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-apply-01",
+      "calculation": "heart-rate-zones",
+      "record": "01890f3e-e7d3-7cc0-88c8-00000000000a"
+    }
+    ```
+
+    **Reply** The athlete sees the calculation. If they save it, the app can receive the new record when access allows.
+
+    Command guide · [`ath apply`](/cli/apply)
+  </Accordion>
+</AccordionGroup>
+
+### Files and imports
+
+<AccordionGroup>
+  <Accordion title="ath_import">
+    Ask the athlete to pick a file or backup folder. For one file, the app can send `upload` with `name` and `data_base64`. Use a mapping name in chat.
+
+    **Required** `request_id`.
+
+    **Optional** `mapping`, `json` (switch), `upload` (object).
+
+    ```json wrap
+    {"request_id": "ath-import-01"}
+    ```
+
+    **Reply** The athlete sees the import preview and resolves any conflicts. The app can check the status without receiving the path.
+
+    Command guide · [`ath import`](/cli/import)
+  </Accordion>
+  <Accordion title="ath_export">
+    Ask the athlete to choose a new folder for a complete backup or a copy for sharing.
+
+    **Required** `request_id`.
+
+    **Optional** `exported_at`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-export-01"}
+    ```
+
+    **Reply** The app gets a status. The athlete keeps the files. Only the complete backup includes everything needed to restore the record.
+
+    Command guide · [`ath export`](/cli/export)
+  </Accordion>
+  <Accordion title="ath_conflicts_show">
+    Compare entries that disagree with an import. Omit the ID to see all unresolved conflicts on the paired computer.
+
+    **Required** `request_id`.
+
+    **Optional** `record_id`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-conflicts-show-01"}
+    ```
+
+    **Reply** The athlete sees the conflicting versions. The app gets the status of the review.
+
+    Command guide · [`ath conflicts show`](/cli/conflicts#ath-conflicts-show)
+  </Accordion>
+  <Accordion title="ath_conflicts_resolve">
+    Suggest which version to keep. Here the athlete reviews the incoming entry. Use `local` to keep the existing entry or `corrected` for a replacement the athlete enters privately.
+
+    **Required** `request_id`, `record_id`, `choice`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-conflicts-resolve-01",
+      "record_id": "01890f3e-e7d3-7cc0-88c8-0000000000a3",
+      "choice": "imported"
+    }
+    ```
+
+    **Reply** The app gets a status. After approval, run the import again to apply the decision.
+
+    Command guide · [`ath conflicts resolve`](/cli/conflicts#ath-conflicts-resolve)
+  </Accordion>
+</AccordionGroup>
+
+### Providers and scheduled imports
+
+<AccordionGroup>
+  <Accordion title="ath_connect_list">
+    Find which providers Athletic Standard supports and what each can supply. This list is available before the athlete links an account.
+
+    **Optional** `request_id`, `json` (switch), `private_review` (switch).
+
+    ```json wrap
+    {}
+    ```
+
+    **Reply** Read `providers` for the supported services. Use `ath_connect_status` to check which ones the athlete connected.
+
+    Command guide · [`ath connect list`](/cli/connect#ath-connect-list)
+  </Accordion>
+  <Accordion title="ath_connect_garmin">
+    Connect Garmin to the selected record. The athlete enters their personal key on the paired computer.
+
+    **Required** `request_id`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-connect-garmin-01"}
+    ```
+
+    **Reply** Check the status after the athlete finishes. The app receives no login details. Scheduling imports takes a separate request.
+
+    Command guide · [`ath connect garmin`](/cli/connect#ath-connect-garmin)
+  </Accordion>
+  <Accordion title="ath_connect_polar">
+    Connect Polar to the selected record. The athlete enters their app details and signs in to Polar.
+
+    **Required** `request_id`.
+
+    **Optional** `client_id`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-connect-polar-01"}
+    ```
+
+    **Reply** Check the status after the athlete finishes. The app receives no login details. Scheduling imports takes a separate request.
+
+    Command guide · [`ath connect polar`](/cli/connect#ath-connect-polar)
+  </Accordion>
+  <Accordion title="ath_connect_whoop">
+    Connect WHOOP to the selected record. The athlete signs in to WHOOP in their browser.
+
+    **Required** `request_id`.
+
+    **Optional** `client_id`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-connect-whoop-01"}
+    ```
+
+    **Reply** Check the status after the athlete finishes. The app receives no login details. Scheduling imports takes a separate request.
+
+    Command guide · [`ath connect whoop`](/cli/connect#ath-connect-whoop)
+  </Accordion>
+  <Accordion title="ath_connect_withings">
+    Connect Withings to the selected record. The athlete pastes the final browser address into the review page after signing in.
+
+    **Required** `request_id`.
+
+    **Optional** `client_id`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-connect-withings-01"}
+    ```
+
+    **Reply** Check the status after the athlete finishes. The app receives no login details. Scheduling imports takes a separate request.
+
+    Command guide · [`ath connect withings`](/cli/connect#ath-connect-withings)
+  </Accordion>
+  <Accordion title="ath_connect_ultrahuman">
+    Connect Ultrahuman to the selected record. The athlete completes sign-in in their browser.
+
+    **Required** `request_id`.
+
+    **Optional** `client_id`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-connect-ultrahuman-01"}
+    ```
+
+    **Reply** Check the status after the athlete finishes. The app receives no login details. Scheduling imports takes a separate request.
+
+    Command guide · [`ath connect ultrahuman`](/cli/connect#ath-connect-ultrahuman)
+  </Accordion>
+  <Accordion title="ath_connect_google">
+    Connect Google to the selected record. The athlete chooses the Google Account that holds their data.
+
+    **Required** `request_id`.
+
+    **Optional** `client_id`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-connect-google-01"}
+    ```
+
+    **Reply** Check the status after the athlete finishes. The app receives no login details. Scheduling imports takes a separate request.
+
+    Command guide · [`ath connect google`](/cli/connect#ath-connect-google)
+  </Accordion>
+  <Accordion title="ath_connect_status">
+    Check the providers linked to this record. The athlete can share this information once or for the current connection.
+
+    **Optional** `request_id`, `json` (switch), `private_review` (switch).
+
+    ```json wrap
+    {}
+    ```
+
+    **Reply** With access, read `providers` for names and schedules. Otherwise, the athlete reviews the request. Account IDs stay private.
+
+    Command guide · [`ath connect status`](/cli/connect#ath-connect-status)
+  </Accordion>
+  <Accordion title="ath_pull">
+    Fetch data from a connected provider. Choose one `provider` or send `all` for every connected provider. Use `date` only for one Garmin day.
+
+    **Required** `request_id`.
+
+    **Optional** `provider`, `all` (switch), `from`, `to`, `date`, `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-pull-01",
+      "provider": "polar",
+      "from": "2026-08-01",
+      "to": "2026-08-07"
+    }
+    ```
+
+    **Reply** The athlete checks an import preview before saving. Check the status, then read any new entries the athlete shares.
+
+    Command guide · [`ath pull`](/cli/pull)
+  </Accordion>
+  <Accordion title="ath_sync_on">
+    Schedule an import every six hours. Choose a future stop date or let the athlete set it during review. The schedule stops at midnight UTC.
+
+    **Required** `request_id`, `provider`.
+
+    **Optional** `json` (switch), `until`.
+
+    ```json wrap
+    {
+      "request_id": "ath-sync-on-01",
+      "provider": "polar",
+      "until": "2027-08-01"
+    }
+    ```
+
+    **Reply** The athlete approves the record, provider, and end date. Check `ath_sync_status` after the request finishes.
+
+    Command guide · [`ath sync on`](/cli/sync#ath-sync-on)
+  </Accordion>
+  <Accordion title="ath_sync_status">
+    Check the selected record’s scheduled imports. The athlete chooses whether to share the schedule.
+
+    **Optional** `request_id`, `json` (switch), `private_review` (switch).
+
+    ```json wrap
+    {}
+    ```
+
+    **Reply** When shared, each provider in `providers` includes its schedule status and expiry. Otherwise, check the request after review.
+
+    Command guide · [`ath sync status`](/cli/sync#ath-sync-status)
+  </Accordion>
+  <Accordion title="ath_sync_off">
+    Stop scheduled imports from one provider for this record. Stopping schedules for every record requires a separate choice on the computer.
+
+    **Required** `request_id`, `provider`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-sync-off-01", "provider": "polar"}
+    ```
+
+    **Reply** The app gets a status. The provider stays connected for manual imports.
+
+    Command guide · [`ath sync off`](/cli/sync#ath-sync-off)
+  </Accordion>
+  <Accordion title="ath_disconnect">
+    Unlink a provider from this record. Removing a login used by other records requires a separate review of affected schedules.
+
+    **Required** `request_id`, `provider`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-disconnect-01", "provider": "polar"}
+    ```
+
+    **Reply** The app gets the request status. Check `ath_connect_status` to see the remaining connections if the athlete shares them.
+
+    Command guide · [`ath disconnect`](/cli/disconnect)
+  </Accordion>
+</AccordionGroup>
+
+### Predictions and grades
+
+<AccordionGroup>
+  <Accordion title="ath_predict">
+    Preview the evidence for a benchmark prediction. The athlete chooses whether to send data to a model provider.
+
+    **Required** `request_id`, `benchmark`.
+
+    **Optional** `model`, `gateway`, `as_of`, `timezone`, `dry_run` (switch), `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-predict-01",
+      "benchmark": "fran",
+      "dry_run": true
+    }
+    ```
+
+    **Reply** The example only previews the inputs. After a real prediction, the reply can include the saved prediction if the athlete shares it.
+
+    Command guide · [`ath predict`](/cli/predict)
+  </Accordion>
+  <Accordion title="ath_grade">
+    Compare a prediction with a recorded benchmark result. Supply both IDs. This example previews the grade.
+
+    **Required** `request_id`, `prediction_id`, `result`.
+
+    **Optional** `calculation_version`, `dry_run` (switch), `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-grade-01",
+      "prediction_id": "01890f3e-e7d3-7cc0-88c8-0000000000a2",
+      "result": "01890f3e-e7d3-7cc0-88c8-0000000000a1",
+      "dry_run": true
+    }
+    ```
+
+    **Reply** The athlete reviews the comparison. After a save, the app can receive the grade if the athlete shares it.
+
+    Command guide · [`ath grade`](/cli/grade)
+  </Accordion>
+  <Accordion title="ath_backtest">
+    Test predictions against past results. Select models with `model` or use `all` to test every available model. The athlete reviews what goes to the model provider.
+
+    **Required** `request_id`.
+
+    **Optional** `model` (list), `all` (switch), `gateway`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-backtest-01", "all": true}
+    ```
+
+    **Reply** The athlete gets the report on their computer. The app can check when the test finishes.
+
+    Command guide · [`ath backtest`](/cli/backtest)
+  </Accordion>
+  <Accordion title="ath_share">
+    Find the latest report from a test of past predictions. This command only names the report. It does not send it.
+
+    **Required** `request_id`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-share-01"}
+    ```
+
+    **Reply** The athlete sees the report name if one exists. The app receives only the request status.
+
+    Command guide · [`ath share`](/cli/share)
+  </Accordion>
+</AccordionGroup>
+
+### Hosted records
+
+<AccordionGroup>
+  <Accordion title="ath_host_connect">
+    Connect to a host and save a working copy. The athlete supplies the host address, chooses a destination, and signs in.
+
+    **Required** `request_id`.
+
+    **Optional** `client_id`, `athlete`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-host-connect-01"}
+    ```
+
+    **Reply** Check the status after sign-in. The app does not receive the local path or sign-in details.
+
+    Command guide · [`ath host connect`](/cli/host#ath-host-connect)
+  </Accordion>
+  <Accordion title="ath_host_sign_in">
+    Renew access to an existing copy of a hosted record. The athlete signs in through the browser.
+
+    **Required** `request_id`.
+
+    ```json wrap
+    {"request_id": "ath-host-sign-in-01"}
+    ```
+
+    **Reply** The app can check whether sign-in finished. The sign-in credentials stay on the computer.
+
+    Command guide · [`ath host sign-in`](/cli/host#ath-host-sign-in)
+  </Accordion>
+  <Accordion title="ath_host_status">
+    Check for changes waiting to sync and any conflicts between the two copies.
+
+    **Required** `request_id`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-host-status-01"}
+    ```
+
+    **Reply** The athlete sees the details on their computer. The app receives a request status.
+
+    Command guide · [`ath host status`](/cli/host#ath-host-status)
+  </Accordion>
+  <Accordion title="ath_host_sync">
+    Send local changes to the host and download changes from the host. The athlete reviews the request first.
+
+    **Required** `request_id`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-host-sync-01"}
+    ```
+
+    **Reply** The app receives a status. The athlete can check which changes need a decision on the paired computer.
+
+    Command guide · [`ath host sync`](/cli/host#ath-host-sync)
+  </Accordion>
+  <Accordion title="ath_host_resolve">
+    Choose which version to keep. Use `host` for the host’s version. Use `mine` to add the local change to the host’s history.
+
+    **Required** `request_id`, `record_id`, `keep`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-host-resolve-01",
+      "record_id": "01890f3e-e7d3-7cc0-88c8-0000000000a3",
+      "keep": "host"
+    }
+    ```
+
+    **Reply** The athlete checks the choice. After approval, the app can check the status and request another sync.
+
+    Command guide · [`ath host resolve`](/cli/host#ath-host-resolve)
+  </Accordion>
+  <Accordion title="ath_host_disconnect">
+    Remove the saved host login and keep the local copy. The athlete can still open that file on the computer.
+
+    **Required** `request_id`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-host-disconnect-01"}
+    ```
+
+    **Reply** The app receives a status. Signing in again requires the athlete.
+
+    Command guide · [`ath host disconnect`](/cli/host#ath-host-disconnect)
+  </Accordion>
+  <Accordion title="ath_host_test_kit">
+    Check a host’s ability to export and restore a record. The athlete enters the address. Use `write` only on a test record.
+
+    **Required** `request_id`.
+
+    **Optional** `athlete`, `client_id`, `write` (switch), `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-host-test-kit-01"}
+    ```
+
+    **Reply** The athlete sees the test results. The app receives the request status.
+
+    Command guide · [`ath host test-kit`](/cli/host#ath-host-test-kit)
+  </Accordion>
+</AccordionGroup>
+
+### Setup and maintenance
+
+<AccordionGroup>
+  <Accordion title="ath">
+    Read the program version. To request an [update](/developers/ai/mcp-setup#check-for-updates) for a separate installation, use `update` instead of `version`.
+
+    **Optional** `request_id`, `version` (switch), `update` (switch), `private_review` (switch).
+
+    ```json wrap
+    {"version": true}
+    ```
+
+    **Reply** The app gets `version`. An update requires review on the computer and returns a request ID.
+
+    Command guide · [`ath`](/cli)
+  </Accordion>
+  <Accordion title="ath_init">
+    Create a new training file. For a restore, start with an empty file. The athlete chooses the destination on their computer.
+
+    **Required** `request_id`.
+
+    **Optional** `name`, `birth_year`, `sex`, `units`, `timezone`, `empty` (switch), `no_skill` (switch), `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-init-01", "empty": true}
+    ```
+
+    **Reply** The app can check whether creation finished. The new file needs its own approval before the app can read it.
+
+    Command guide · [`ath init`](/cli/init)
+  </Accordion>
+  <Accordion title="ath_skill">
+    Show the skills installed in the record’s folder.
+
+    **Required** `request_id`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-skill-01"}
+    ```
+
+    **Reply** The list appears on the paired computer. The app gets the status of the request.
+
+    Command guide · [`ath skill`](/cli/skill)
+  </Accordion>
+  <Accordion title="ath_skill_install">
+    Install named skills in the record’s folder. Send the names as a list, even for one skill.
+
+    **Required** `request_id`.
+
+    **Optional** `name` (list), `json` (switch).
+
+    ```json wrap
+    {
+      "request_id": "ath-skill-install-01",
+      "name": [
+        "heart-rate-zones"
+      ]
+    }
+    ```
+
+    **Reply** The athlete reviews the names and sees where the files went. The app receives the request status.
+
+    Command guide · [`ath skill install`](/cli/skill#ath-skill-install)
+  </Accordion>
+  <Accordion title="ath_key">
+    Check which services have a saved key on this computer.
+
+    **Required** `request_id`.
+
+    **Optional** `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-key-01"}
+    ```
+
+    **Reply** The athlete sees the service names. The app receives a status. Key values stay hidden.
+
+    Command guide · [`ath key`](/cli/key)
+  </Accordion>
+  <Accordion title="ath_key_set">
+    Save a service key. The athlete enters it in the private field on their computer. Keep the key out of chat.
+
+    **Required** `request_id`, `gateway`.
+
+    ```json wrap
+    {"request_id": "ath-key-set-01", "gateway": "openrouter"}
+    ```
+
+    **Reply** The app can check whether the task finished. It never receives the key.
+
+    Command guide · [`ath key set`](/cli/key#ath-key-set)
+  </Accordion>
+  <Accordion title="ath_key_clear">
+    Remove a saved key from the computer. Other records that use this key may lose access to the service.
+
+    **Required** `request_id`.
+
+    **Optional** `gateway`.
+
+    ```json wrap
+    {"request_id": "ath-key-clear-01", "gateway": "openrouter"}
+    ```
+
+    **Reply** The athlete checks the service before removal. The app receives the request status.
+
+    Command guide · [`ath key clear`](/cli/key#ath-key-clear)
+  </Accordion>
+  <Accordion title="ath_models">
+    List prediction models from a service. To change the default, include the model name in `default`.
+
+    **Required** `request_id`.
+
+    **Optional** `default`, `gateway`, `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-models-01", "gateway": "openrouter"}
+    ```
+
+    **Reply** The model list or saved choice appears on the computer. The app gets the request status.
+
+    Command guide · [`ath models`](/cli/models)
+  </Accordion>
+  <Accordion title="ath_check">
+    Check the selected database. Set `validate_export` to check whether it can produce a valid export too.
+
+    **Required** `request_id`.
+
+    **Optional** `validate_export` (switch), `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-check-01"}
+    ```
+
+    **Reply** The athlete sees the report on their computer. The app receives the request status.
+
+    Command guide · [`ath check`](/cli/check)
+  </Accordion>
+  <Accordion title="ath_migrate">
+    Check whether an older database needs an update. Review the backup before approving an update. This example only previews it.
+
+    **Required** `request_id`.
+
+    **Optional** `dry_run` (switch), `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-migrate-01", "dry_run": true}
+    ```
+
+    **Reply** The athlete sees the required steps. After a real update, approve the record again before reading it.
+
+    Command guide · [`ath migrate`](/cli/migrate)
+  </Accordion>
+  <Accordion title="ath_repair">
+    Check for differences between saved versions and the copies used for reading. Rebuilding changed values with `from_revision` requires the database ID on the computer.
+
+    **Required** `request_id`.
+
+    **Optional** `from_revision` (switch), `dry_run` (switch), `json` (switch).
+
+    ```json wrap
+    {"request_id": "ath-repair-01", "dry_run": true}
+    ```
+
+    **Reply** The athlete sees how many entries would change. The app receives the status. This example changes nothing.
+
+    Command guide · [`ath repair`](/cli/repair)
+  </Accordion>
+</AccordionGroup>
+
+### Requests and private tasks
+
+<AccordionGroup>
+  <Accordion title="list_workflows">
+    List the tasks available on the paired computer. Use this when you need to find the tool name for a command.
+
+    Send an empty object.
+
+    ```json wrap
+    {}
+    ```
+
+    **Reply** Read `workflows`. Each of the 52 actions has a `tool` name. Five groups have `action: false` and provide help only.
+  </Accordion>
+  <Accordion title="describe_workflow">
+    Look up the command’s options, default values, and fields the athlete fills in.
+
+    **Required** `command`.
+
+    ```json wrap
+    {"command": "ath log"}
+    ```
+
+    **Reply** Use `tool` to find the named tool and `fields` for the private form. Use `tools/list` for the exact inputs the app may send.
+  </Accordion>
+  <Accordion title="start_workflow">
+    Open a blank form for an athlete who wants to enter the details privately. Only the command and request ID go through chat.
+
+    **Required** `command`, `request_id`.
+
+    ```json wrap
+    {"command": "ath stats", "request_id": "private-stats-01"}
+    ```
+
+    **Reply** The app gets a pending request. After review, the full answer stays on the paired computer.
+  </Accordion>
+  <Accordion title="request_status">
+    Check the [status of a request](#check-a-request) using the original ID. This example checks the private statistics request from `start_workflow`.
+
+    **Required** `request_id`.
+
+    ```json wrap
+    {"request_id": "private-stats-01"}
+    ```
+
+    **Reply** Read `status`. A finished request can also include a revision, a result, or records the app can read.
+  </Accordion>
+</AccordionGroup>
 
 ## Related pages
 

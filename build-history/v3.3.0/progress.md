@@ -173,3 +173,15 @@ profiles. Tests used Node.js 24.24.0 with npm 11.20.0 and 12.2.3. For
 each npm version, Codex listed 67 tools and three views. Claude Code
 reported a connected server. The tests used the installed Rust toolchain
 and a shared build cache. They did not change the user's agent settings.
+
+## Test the tool reference
+
+The MCP tools page now has an entry for each of the 67 tools. Each entry
+lists the inputs, shows a JSON example, and explains the reply. A test
+compares required and optional fields with the running HTTP server and
+calls each example on a copy of the demo. It cancels pending requests.
+Separate tests check confirmed actions. All 88 connector tests passed.
+
+The local browser check opened all 67 entries at widths of 390 and 1,440
+pixels. It checked the example JSON and reply text. The copy buttons
+returned the tested install commands in both guides at both widths.
