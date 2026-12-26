@@ -142,3 +142,20 @@ cancellation and refusal of a changed file. A browser test at 390 pixels
 used the file picker, saved a workout, edited another preview and cancelled
 it. The tests used invented records and an MCP client. They did not test
 a live chat reading an image, a public deployment or directory installation.
+
+## Install the named tools
+
+Both setup guides use `npx -y mwhitham/ath#16ddc015d`. The command
+installed the connector from GitHub with npm 11 in two temporary macOS
+profiles. Both installers verified 67 tools. Codex listed all 67 tools
+and three views. Claude Code reported a connected server.
+
+All 86 connector tests passed. Each of the three test paths completed
+all 52 actions through their named tools. The two host addresses use the
+same test server. The tests include previews and read-only checks.
+
+The Codex app server called `ath_log` with two sets and a synthetic PNG.
+The test opened the review in a temporary browser instead of the system
+browser. The demo still had one workout before confirmation. After
+confirmation, Codex read two workouts and a receipt for one attachment.
+The test supplied the workout details. It did not ask a model to read the image.

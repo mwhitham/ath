@@ -7,7 +7,7 @@ keywords: ["Model Context Protocol", "MCP server", "Codex", "Claude Code", "rela
 On a Mac or Linux desktop, paste this command into your agent’s chat.
 
 ```bash
-npx -y mwhitham/ath#2dbeed4bb
+npx -y mwhitham/ath#16ddc015d
 ```
 
 Look for **Verified 67 tools**. Your agent can now find the [MCP tools](/developers/api/mcp-tools). You still choose what it can read.
@@ -20,9 +20,9 @@ Look for **Verified 67 tools**. Your agent can now find the [MCP tools](/develop
   Start a new chat and ask which workouts you can see. Choose a record in your browser.
   ```
 
-  The command uses [Node.js](https://nodejs.org/) 22.15 or later, npm, Git, and a C compiler. The agent’s command line program must be available on the same computer.
+  The command uses [Node.js](https://nodejs.org/) 22.15 or later, npm 11, Git, and a C compiler. The agent’s command line program must be available on the same computer.
 
-  The code after `#` selects the [tested version](https://github.com/mwhitham/ath/tree/2dbeed4bbf9420b217043e3073c9e816ba1a9aa0). The installer builds `ath-bridge`, installs the required packages, and copies the demo record. If it cannot find Cargo, it uses `curl` to download and check a private copy of Rust.
+  The code after `#` selects the [tested version](https://github.com/mwhitham/ath/tree/16ddc015d95d99619e1ea3f98a8b2c1035534cda). The installer builds `ath-bridge`, installs the required packages, and copies the demo record. If it cannot find Cargo, it uses `curl` to download and check a private copy of Rust.
 
   The installer puts the files in `~/.athleticstandard/mcp/`. It registers `athletic-standard` with the agent for your computer account. It leaves any existing `ath` installation alone.
 
