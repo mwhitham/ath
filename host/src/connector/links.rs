@@ -45,6 +45,37 @@ pub struct Timing {
     /// How often the host pings a link. A link that has not answered for two
     /// pings gets no new call, and one silent for three is closed.
     pub ping_every: Duration,
+    /// The slowest connection a link is given time for, in bytes a second. A
+    /// call's send gets time for its size, and while an answer may be on its
+    /// way, silence is allowed for the largest answer at this speed.
+    pub slowest_bytes_per_second: u64,
+}
+
+/// The largest message the host reads on a link. One answer past
+/// [`LARGEST_ANSWER`] is refused for its call only, and the link stays.
+pub const LARGEST_MESSAGE: usize = 64 << 20;
+/// The largest answer the host shows: what `ath mcp link` reads and sends.
+pub const LARGEST_ANSWER: usize = 48 << 20;
+
+const TOO_LARGE: &str = "The athlete's computer answered with more than this host takes in one answer, 48 MiB, so the answer is not shown. Ask for less, such as fewer records or a shorter time.";
+
+impl Timing {
+    /// How long sending `bytes` may take.
+    pub fn send_limit(&self, bytes: usize) -> Duration {
+        self.ping_every + Duration::from_secs_f64(bytes as f64 / self.slowest_bytes_per_second.max(1) as f64)
+    }
+
+    /// How long a link may be silent: three pings, and while a call waits,
+    /// time for the largest answer to arrive, since the computer's answers to
+    /// pings wait behind it.
+    fn silence_allowed(&self, waiting: bool) -> Duration {
+        let pings = self.ping_every * 3;
+        if waiting {
+            pings + self.send_limit(LARGEST_ANSWER) - self.ping_every
+        } else {
+            pings
+        }
+    }
 }
 
 impl Default for Timing {
@@ -53,6 +84,7 @@ impl Default for Timing {
             turn_wait: Duration::from_secs(60),
             answer_wait: Duration::from_secs(600),
             ping_every: Duration::from_secs(30),
+            slowest_bytes_per_second: 256 * 1024,
         }
     }
 }
@@ -360,6 +392,9 @@ pub(crate) async fn route(State(state): State<Shared>, caller: Caller, upgrade: 
     }
     let principal_id = caller.principal.principal_id;
     let task = state.connector.links.tasks.enter();
+    // An answer can be as large as the computer sends, 48 MiB, and more is
+    // refused for its call only.
+    let upgrade = upgrade.max_frame_size(LARGEST_MESSAGE).max_message_size(LARGEST_MESSAGE);
     upgrade.on_upgrade(move |socket| async move {
         serve(state, principal_id, socket).await;
         drop(task);
@@ -445,8 +480,12 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
             received = socket.recv() => match received {
                 Some(Ok(Message::Text(text))) => {
                     link.heard_now();
-                    if let Ok(done @ ComputerMessage::Done { .. }) = serde_json::from_str::<ComputerMessage>(&text) {
-                        link.answered(done);
+                    match serde_json::from_str::<ComputerMessage>(&text) {
+                        Ok(ComputerMessage::Done { id, .. }) if text.len() > LARGEST_ANSWER => {
+                            link.answered(ComputerMessage::Done { id, executed: None, refused: Some(TOO_LARGE.to_string()) });
+                        }
+                        Ok(done @ ComputerMessage::Done { .. }) => link.answered(done),
+                        _ => {}
                     }
                 }
                 Some(Ok(Message::Close(frame))) => {
@@ -458,7 +497,12 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
             },
             outgoing = inbox.recv() => match outgoing {
                 Some(Outgoing::Message(message)) => {
-                    if !send_within(&mut socket, text(&message), timing.ping_every).await {
+                    // A call with photos can be 34 MB, so its send gets time for
+                    // its size on a slow connection.
+                    let message = text(&message);
+                    let size = if let Message::Text(body) = &message { body.len() } else { 0 };
+                    let limit = timing.send_limit(size);
+                    if !send_within(&mut socket, message, limit).await {
                         break;
                     }
                 }
@@ -472,7 +516,7 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
                 // The computer answers every ping, also while it runs a call. One
                 // that missed three is off, asleep, or cut off without a close, so
                 // its waiting calls end now instead of at their limit.
-                if link.silent_for() > timing.ping_every * 3 {
+                if link.silent_for() > timing.silence_allowed(!link.pending.lock().expect("pending").waiting.is_empty()) {
                     let reason = "The computer did not answer the host's pings, so the host ended the link.";
                     let frame = CloseFrame { code: CLOSE_SILENT, reason: reason.into() };
                     let _ = send_within(&mut socket, Message::Close(Some(frame)), timing.ping_every).await;
@@ -517,6 +561,17 @@ mod tests {
             agent_version: None,
             files: Vec::new(),
         }
+    }
+
+    /// A call of 34 MB gets time for its size on a slow connection, and a
+    /// waiting call gets time for the largest answer to arrive.
+    #[test]
+    fn a_large_call_and_a_large_answer_get_time_for_their_size() {
+        let timing = Timing::default();
+        let limit = timing.send_limit(34 * 1000 * 1000);
+        assert!(limit > Duration::from_secs(150) && limit < Duration::from_secs(200), "{limit:?}");
+        assert_eq!(timing.silence_allowed(false), Duration::from_secs(90));
+        assert!(timing.silence_allowed(true) > Duration::from_secs(250), "{:?}", timing.silence_allowed(true));
     }
 
     /// A call that gets its turn after the link ended, while the host still

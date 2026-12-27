@@ -94,7 +94,14 @@ pub fn answer(
         HostMessage::Call { id, call, access } => {
             let effective = limit.narrow(&access);
             match super::local::execute(&call, record, env, &effective, true, None) {
-                Ok(executed) => Some(ComputerMessage::Done { id, executed: Some(Box::new(executed)), refused: None }),
+                Ok(mut executed) => {
+                    // The host shows the parsed result, never the printed one
+                    // beside it, so the answer leaves it out and stays smaller.
+                    if executed.value.is_some() {
+                        executed.ran.stdout.clear();
+                    }
+                    Some(ComputerMessage::Done { id, executed: Some(Box::new(executed)), refused: None })
+                }
                 Err(refused) => Some(ComputerMessage::Done { id, executed: None, refused: Some(refused) }),
             }
         }
