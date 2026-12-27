@@ -510,3 +510,18 @@ fn a_log_saves_only_what_its_preview_showed() {
     let saved = call(&record, &Access::Full, "log", quads, Mode::Save);
     assert!(!failed(&saved), "{saved}");
 }
+
+#[test]
+fn a_series_the_app_may_not_read_is_refused_whether_or_not_it_has_readings() {
+    let (_folder, record) = demo();
+    // The demo holds one heart rate sample, on 9 August.
+    let held =
+        json!({ "quantity": "heart_rate", "from": "2026-08-09T00:00:00.000Z", "to": "2026-08-09T23:59:59.999Z" });
+    let none =
+        json!({ "quantity": "heart_rate", "from": "2020-01-01T00:00:00.000Z", "to": "2020-01-01T23:59:59.999Z" });
+    assert!(!failed(&read(&record, &Access::Full, "series", held.clone())));
+    let workouts = chosen(&["completed_workouts"], false);
+    let refused = read(&record, &workouts, "series", held);
+    assert!(failed(&refused), "{refused}");
+    assert_eq!(read(&record, &workouts, "series", none), refused, "an empty range says the same");
+}

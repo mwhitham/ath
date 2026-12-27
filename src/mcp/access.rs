@@ -141,6 +141,16 @@ pub fn check_read(access: &Access, tool: &ToolSpec, inputs: &Map<String, Value>)
     let filter = Filter::new(&description, &now(), &lookup);
     let reads = |class: Class| filter.reads(class, None);
     let text = |name: &str| inputs.get(name).and_then(Value::as_str);
+    if let ["series"] = tool.path {
+        // A series reads every sample of its quantity, and its class comes
+        // from the quantity alone. The command refuses a quantity it does not
+        // know.
+        if let Some(quantity) = text("quantity").and_then(SeriesQuantity::parse) {
+            if !reads(access::series_quantity_class(quantity)) {
+                return Err(format!("the {quantity} series is not shared with this app"));
+            }
+        }
+    }
     if let ["recordings"] = tool.path {
         // One recording read by its ID is checked as that record. A time range
         // reads every recording of the quantity in it, in a workout or not.
@@ -385,14 +395,6 @@ pub fn after(
                     "{} reads data this app may not see, so its result is not shared. The athlete can share more with `ath mcp access`. For a hosted connector, the athlete can withdraw this app on the host's account page, then ask in the chat again and choose new access.",
                     tool.name()
                 ));
-            }
-            if read.is_empty() && tool.path == ["series"] {
-                let quantity = inputs.get("quantity").and_then(Value::as_str).unwrap_or_default();
-                let shared = crate::model::SeriesQuantity::parse(quantity)
-                    .is_some_and(|quantity| filter.reads(access::series_quantity_class(quantity), None));
-                if !shared {
-                    return Err(format!("the {quantity} series is not shared with this app"));
-                }
             }
         }
         _ => {}
