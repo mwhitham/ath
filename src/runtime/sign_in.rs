@@ -165,6 +165,21 @@ pub fn sign_in(
     open_browser: &mut (dyn FnMut(&str) -> Result<()> + Send),
     wait: Duration,
 ) -> Result<Tokens> {
+    sign_in_showing(provider, client_id, resource, &mut |_| {}, open_browser, wait)
+}
+
+/// Sign in through the browser, as [`sign_in`] does. `show` gets the address
+/// first, on this thread, so a command can print it on the standard error it
+/// holds. `open_browser` runs on another thread, which must not write there:
+/// the command's lock on standard error would hold it forever.
+pub fn sign_in_showing(
+    provider: &Provider,
+    client_id: &str,
+    resource: &str,
+    show: &mut dyn FnMut(&str),
+    open_browser: &mut (dyn FnMut(&str) -> Result<()> + Send),
+    wait: Duration,
+) -> Result<Tokens> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
     let redirect_uri = format!("http://127.0.0.1:{port}/callback");
@@ -183,6 +198,7 @@ pub fn sign_in(
         encode(resource),
     );
     listener.set_nonblocking(true)?;
+    show(&address);
     // The browser is opened on another thread, so a caller that follows the
     // redirects itself does not wait on this one.
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -279,6 +295,12 @@ fn token_request(endpoint: &str, form: &[(&str, &str)]) -> Result<Tokens> {
         Ok(response) => response
             .into_json()
             .map_err(|error| Error::other(format!("The sign-in provider's tokens are not JSON: {error}"))),
+        // A provider that is down is not a refusal: a linked computer tries
+        // again later, and stops only when the sign-in itself is refused.
+        Err(ureq::Error::Status(status, response)) if status >= 500 => {
+            let text = response.into_string().unwrap_or_default();
+            Err(Error::other(format!("The sign-in provider could not answer the token request ({status}): {text}")))
+        }
         Err(ureq::Error::Status(status, response)) => {
             let text = response.into_string().unwrap_or_default();
             Err(Error::refused(format!("The sign-in provider refused the token request ({status}): {text}")))

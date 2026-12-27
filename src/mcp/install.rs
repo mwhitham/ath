@@ -109,7 +109,7 @@ pub fn program_for(env: &BTreeMap<String, String>) -> Result<Program, String> {
 }
 
 /// The command that installs this version with `manager`.
-fn install_words(manager: PackageManager) -> Vec<String> {
+pub(crate) fn install_words(manager: PackageManager) -> Vec<String> {
     let verb = if manager == PackageManager::Npm { "install" } else { "add" };
     vec![manager.program().to_string(), verb.to_string(), "-g".to_string(), format!("athleticstandard@{VERSION}")]
 }
@@ -130,7 +130,7 @@ fn run(env: &BTreeMap<String, String>, words: &[String]) -> Result<String, Strin
 }
 
 /// Install this version for the user, and return the program it put in place.
-fn install_globally(env: &BTreeMap<String, String>, manager: PackageManager) -> Result<PathBuf, String> {
+pub(crate) fn install_globally(env: &BTreeMap<String, String>, manager: PackageManager) -> Result<PathBuf, String> {
     run(env, &install_words(manager))?;
     let root = match manager {
         PackageManager::Npm | PackageManager::Pnpm => {
@@ -1164,10 +1164,12 @@ pub fn status(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let seen = look(&env).map_err(refuse)?;
     let current = this_program();
     let values: Vec<Value> = seen.iter().map(|seen| status_value(seen, current.as_deref(), &env)).collect();
+    let link = super::computer::status_value(&env);
     let value = serde_json::json!({
         "version": VERSION,
         "program": current.as_ref().map(|path| path.display().to_string()),
         "apps": values,
+        "link": link,
     });
     context.report(value.clone());
     if args.flag("json") {
@@ -1177,6 +1179,9 @@ pub fn status(context: &mut Context<'_>, args: &Args) -> CommandResult {
         .say(&format!("ath {VERSION}{}", current.map(|path| format!(" at {}", path.display())).unwrap_or_default()))?;
     for (seen, value) in seen.iter().zip(&values) {
         context.say(&status_line(seen, value))?;
+    }
+    for line in super::computer::status_lines(&link) {
+        context.say(&line)?;
     }
     Ok(())
 }
@@ -1270,7 +1275,8 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
 }
 
 /// After `ath --update`: point every app whose `ath` entry starts a program that
-/// is gone at this installed program. Returns a line for each app it fixed.
+/// is gone at this installed program, and the link's login item too. Returns a
+/// line for each one it fixed.
 pub fn refresh(env: &BTreeMap<String, String>) -> Vec<String> {
     let Ok(Program::Ready { path, note: None }) = program_for(env) else { return Vec::new() };
     let Ok(saved) = settings::load(env) else { return Vec::new() };
@@ -1285,6 +1291,7 @@ pub fn refresh(env: &BTreeMap<String, String>) -> Vec<String> {
             Err(error) => format!("ath: warning: {} still starts a missing program: {error}", app.name),
         });
     }
+    lines.extend(super::computer::refresh(env, &path));
     lines
 }
 

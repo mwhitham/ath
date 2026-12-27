@@ -20,6 +20,7 @@ mod setup;
 mod shared;
 mod write;
 
+pub(crate) use host::sign_in_with;
 pub use host::{open_system_browser, HOST_TOKEN_VARIABLE};
 pub use package::render_package_preview;
 pub use write::render_provider_preview;
@@ -85,6 +86,8 @@ pub fn handler(path: &[&str]) -> Handler {
         ["mcp", "access"] => crate::mcp::commands::access,
         ["mcp", "remove"] => crate::mcp::install::remove,
         ["mcp", "serve"] => mcp_serve,
+        ["mcp", "link"] => crate::mcp::computer::link,
+        ["mcp", "unlink"] => crate::mcp::computer::unlink,
         _ => not_connected,
     }
 }
@@ -150,6 +153,8 @@ pub const CONNECTED: &[&[&str]] = &[
     &["mcp", "access"],
     &["mcp", "remove"],
     &["mcp", "serve"],
+    &["mcp", "link"],
+    &["mcp", "unlink"],
 ];
 
 /// A command whose library operation is not connected to this executable

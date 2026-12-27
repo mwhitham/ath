@@ -21,10 +21,12 @@ is offered, it shows the write and writes nothing.
 - [ath models](#ath-models) — list the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses
 - [ath mcp](#ath-mcp) — use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs
 - [ath mcp install](#ath-mcp-install) — set up the connector in the AI apps on this computer, such as Claude Code and Codex, and choose what they may see and which record they use
-- [ath mcp status](#ath-mcp-status) — show which AI apps have the connector, the ath version each starts, and the record and access each uses
+- [ath mcp status](#ath-mcp-status) — show which AI apps have the connector, the ath version each starts, the record and access each uses, and any link to a hosted connector
 - [ath mcp access](#ath-mcp-access) — show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose
 - [ath mcp remove](#ath-mcp-remove) — take the connector out of AI apps; your record stays as it is
 - [ath mcp serve](#ath-mcp-serve) — run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself
+- [ath mcp link](#ath-mcp-link) — link this computer to a hosted connector, so Claude or ChatGPT on the web or a phone can use the record on it while it is on, and keep the link running whenever you are logged in
+- [ath mcp unlink](#ath-mcp-unlink) — end this computer's link to a hosted connector, and remove its sign-in and its login item; your record stays as it is
 - [ath import](#ath-import) — add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes
 - [ath connect](#ath-connect) — connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers
 - [ath connect garmin](#ath-connect-garmin) — save your own Garmin Personal API key, after checking that it works
@@ -385,8 +387,8 @@ Commands:
                               computer, such as Claude Code and Codex, and
                               choose what they may see and which record they use
   status [options]            show which AI apps have the connector, the ath
-                              version each starts, and the record and access
-                              each uses
+                              version each starts, the record and access each
+                              uses, and any link to a hosted connector
   access [options] [app]      show or change what your AI apps may see and do:
                               full access, read only, or only the kinds of data
                               you choose
@@ -394,6 +396,13 @@ Commands:
                               stays as it is
   serve [options]             run the connector for one AI app; the app starts
                               it and talks to it, so you do not run it yourself
+  link [options] <address>    link this computer to a hosted connector, so
+                              Claude or ChatGPT on the web or a phone can use
+                              the record on it while it is on, and keep the link
+                              running whenever you are logged in
+  unlink [options]            end this computer's link to a hosted connector,
+                              and remove its sign-in and its login item; your
+                              record stays as it is
   help [command]              show the help for a command
 
 Examples:
@@ -412,13 +421,22 @@ Examples:
   Let every app read only your workouts:
     $ ath mcp access --access choose --share completed_workouts
 
+  Let Claude or ChatGPT use the record in this folder through a hosted
+  connector, while this computer is on:
+    $ ath mcp link https://records.example.org/mcp
+
+  End that link:
+    $ ath mcp unlink
+
 The connector lets an AI app use every ath command from a chat, and gives the
 app each command's real result. An app you set up starts ath mcp serve itself.
 
 When an AI agent runs ath mcp install, there is no terminal to ask you in. So
 ath opens a page on this computer that asks instead, and prints its address.
 
-Nothing leaves your computer except what the app sends to its own AI model.
+With an app on this computer, nothing leaves your computer except what the app
+sends to its own AI model. With ath mcp link, the host sends each chat call to
+this computer and passes its result back to the chat app.
 ```
 
 ## ath mcp install
@@ -453,8 +471,8 @@ Options:
 ```
 Usage: ath mcp status [options]
 
-show which AI apps have the connector, the ath version each starts, and the
-record and access each uses
+show which AI apps have the connector, the ath version each starts, the record
+and access each uses, and any link to a hosted connector
 
 Options:
   --json      print the result as JSON, for an agent or a script
@@ -518,6 +536,38 @@ Options:
   --file <path>  the record the app uses; without it, the one in the folder the
                  app started in
   -h, --help     show this help
+```
+
+## ath mcp link
+
+```
+Usage: ath mcp link [options] <address>
+
+link this computer to a hosted connector, so Claude or ChatGPT on the web or a
+phone can use the record on it while it is on, and keep the link running
+whenever you are logged in
+
+Arguments:
+  address        the hosted connector's address, such as
+                 https://records.example.org/mcp, or the host's own address
+
+Options:
+  --file <path>  the record chat apps use; without it, the one in this folder
+  --json         print the result as JSON, for an agent or a script
+  -h, --help     show this help
+```
+
+## ath mcp unlink
+
+```
+Usage: ath mcp unlink [options]
+
+end this computer's link to a hosted connector, and remove its sign-in and its
+login item; your record stays as it is
+
+Options:
+  --json      print the result as JSON, for an agent or a script
+  -h, --help  show this help
 ```
 
 ## ath import
