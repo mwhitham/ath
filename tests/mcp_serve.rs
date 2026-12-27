@@ -734,3 +734,14 @@ fn the_connector_ends_soon_when_the_app_leaves_while_a_page_waits() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
+
+#[test]
+fn a_change_with_nothing_to_do_asks_for_no_id() {
+    let (_folder, record) = demo();
+    // The app declines any form, so a form asked for would end the call.
+    let mut app = App::start(&record, json!({ "elicitation": { "form": {} } }));
+    let migrated = app.call("migrate", json!({}));
+    assert_eq!(migrated["isError"], false, "{migrated}");
+    assert!(migrated.to_string().contains("no migration is required"), "{migrated}");
+    assert!(!migrated.to_string().contains("did not confirm"), "{migrated}");
+}

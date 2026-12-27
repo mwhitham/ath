@@ -108,6 +108,11 @@ pub fn execute(
         }
     }
     let mut ran = run_in(call.mode, &run_inputs)?;
+    // `ath repair --json` names no database ID, which the athlete types to
+    // rebuild records from their revisions, so the preview gets it here.
+    if call.mode == Mode::Preview && tool.typed == Some(super::catalog::Typed::RevisionAlign) && ran.status == 0 {
+        ran.stdout = with_database_id(&ran.stdout, record);
+    }
     swapped.restore(&mut ran);
     if let (Some(key), 0) = (&key, ran.status) {
         match call.mode {
@@ -288,6 +293,19 @@ fn replace_text(value: &mut Value, from: &str, to: &str) {
         Value::Object(map) => map.values_mut().for_each(|item| replace_text(item, from, to)),
         _ => {}
     }
+}
+
+/// The JSON a command printed, with the record's database ID added when it
+/// has none.
+fn with_database_id(stdout: &str, record: &Path) -> String {
+    let Some(Value::Object(mut map)) = parse(stdout) else { return stdout.to_string() };
+    if map.contains_key("database_id") {
+        return stdout.to_string();
+    }
+    let options = crate::store::OpenOptions { read_only: true, allow_outdated_schema: true };
+    let Ok(store) = crate::store::Store::open(record, options) else { return stdout.to_string() };
+    map.insert("database_id".into(), Value::String(store.metadata().database_id.clone()));
+    crate::json::to_string(&Value::Object(map))
 }
 
 /// The result a command printed or reported.

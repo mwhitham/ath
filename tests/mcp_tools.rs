@@ -135,8 +135,6 @@ fn migrate_updates_a_2_1_0_record_after_the_database_id_is_typed() {
 }
 
 #[test]
-#[ignore = "bug: `ath repair --from-revision --json` prints no database_id, so the connector cannot ask for it \
-            and answers \"The preview named no ID to confirm, so nothing was changed.\" (src/mcp/confirm.rs)"]
 fn repair_from_revision_asks_for_the_database_id() {
     let computer = Computer::new(false);
     let damage = rusqlite::Connection::open(&computer.record).unwrap();

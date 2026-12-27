@@ -70,6 +70,17 @@ pub fn expected_id(tool: &ToolSpec, preview: &Value) -> Option<String> {
     preview.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
+/// True when the preview shows the change would change nothing, so there is
+/// nothing for the athlete to confirm: a record that needs no migration, or a
+/// repair with no record to rebuild from its revision.
+pub fn nothing_to_confirm(tool: &ToolSpec, preview: &Value) -> bool {
+    match tool.typed {
+        Some(Typed::Migration) => preview.get("migration_needed").and_then(Value::as_bool) == Some(false),
+        Some(Typed::RevisionAlign) => preview.get("revision_align_candidates").and_then(Value::as_u64) == Some(0),
+        _ => false,
+    }
+}
+
 /// A fresh key for sealing requests, kept for this process only.
 pub fn new_codec() -> RequestStateCodec {
     let mut key = uuid::Uuid::new_v4().as_bytes().to_vec();

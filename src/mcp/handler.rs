@@ -187,6 +187,14 @@ impl<B: Backend> Handler<B> {
             if preview.ran.status != 0 {
                 return Ok(result(Mode::Preview, &preview).into());
             }
+            if preview.value.as_ref().is_some_and(|value| confirm::nothing_to_confirm(tool, value)) {
+                // Nothing would change, so the command says so without an ID.
+                return Ok(match self.backend.execute(call, self.access.clone()).await {
+                    Ok(executed) => result(mode, &executed),
+                    Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
+                }
+                .into());
+            }
             // The athlete runs it in a terminal, maybe in another folder, so it
             // names the record the chat was about.
             let mut terminal = preview.ran.shown.replace(" --json", "");
