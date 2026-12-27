@@ -108,6 +108,7 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
             RecordActor::Athlete,
         ))?;
         let revision = written_revision(&applied.records, &result.record_id)?;
+        context.report(super::shared::applied_value(&applied));
         context.say(&format!("linked {} to {} at revision {revision}", result.record_id, session.record_id))
     })
 }
@@ -130,7 +131,7 @@ pub fn correct(context: &mut Context<'_>, args: &Args) -> CommandResult {
         })?;
         let actor = match agent {
             None => RecordActor::Athlete,
-            Some(agent) => RecordActor::Agent { agent, agent_version: None },
+            Some(agent) => RecordActor::Agent { agent, agent_version: context.services.agent_version.clone() },
         };
         let paths: Vec<PathBuf> = attachments.iter().map(|path| context.resolve(path)).collect();
         let prepared = prepare_attachments(store, &paths, &actor, &time::now_utc())?;
@@ -221,6 +222,7 @@ pub fn correct(context: &mut Context<'_>, args: &Args) -> CommandResult {
         changes.creates = prepared.iter().map(|file| file.new_record()).collect();
         let applied = apply_with_attachments(store, &prepared, changes)?;
         let revision = written_revision(&applied.records, &current.record_id)?;
+        context.report(super::shared::applied_value(&applied));
         context.say(&format!(
             "corrected {} to revision {revision} (database revision {})",
             current.record_id, applied.database_revision
@@ -259,6 +261,11 @@ pub fn delete(context: &mut Context<'_>, args: &Args) -> CommandResult {
             }],
             ..Changes::default()
         })?;
+        context.report(object(vec![
+            ("deleted_record_id", Value::String(current.record_id.clone())),
+            ("database_revision", Value::from(applied.database_revision)),
+            ("retained_history", Value::Bool(true)),
+        ]));
         context.say(&format!(
             "deleted {} at database revision {}; history retained",
             current.record_id, applied.database_revision

@@ -64,6 +64,15 @@ pub fn file_or_argument(args: &Args) -> Option<&str> {
     args.value("file").or_else(|| args.argument("file"))
 }
 
+/// What a write saved, as the MCP connector reports it (D377): the database
+/// revision and every record it created or corrected, in full.
+pub fn applied_value(applied: &crate::store::Applied) -> Value {
+    object(vec![
+        ("database_revision", Value::from(applied.database_revision)),
+        ("records", Value::Array(applied.records.iter().map(|record| record.to_value()).collect())),
+    ])
+}
+
 /// An object with fields in the given order.
 pub fn object(fields: Vec<(&str, Value)>) -> Value {
     let mut map = Map::new();

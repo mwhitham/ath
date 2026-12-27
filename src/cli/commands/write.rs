@@ -2,7 +2,7 @@
 //! `import`. Each previews, stops for `--json` or `--dry-run`, and writes
 //! one change after confirmation.
 
-use super::shared::{confirm_flags, proceed, required_argument, with_store, Open};
+use super::shared::{applied_value, confirm_flags, object, proceed, required_argument, with_store, Open};
 use crate::cli::parse::Args;
 use crate::cli::runtime::{refuse, CommandResult, Context, Failure};
 use crate::ids::new_record_id;
@@ -22,7 +22,9 @@ pub fn log(context: &mut Context<'_>, args: &Args) -> CommandResult {
         let text = if words.is_empty() { context.read_stdin()? } else { words.join(" ") };
         let actor = match args.value("agent") {
             None => RecordActor::Athlete,
-            Some(agent) => RecordActor::Agent { agent: agent.to_string(), agent_version: None },
+            Some(agent) => {
+                RecordActor::Agent { agent: agent.to_string(), agent_version: context.services.agent_version.clone() }
+            }
         };
         let request = LogRequest {
             text,
@@ -84,6 +86,7 @@ pub fn log(context: &mut Context<'_>, args: &Args) -> CommandResult {
             return context.say("nothing written");
         }
         let written = apply_with_attachments(store, &prepared, plan.changes())?;
+        context.report(applied_value(&written));
         let count = written.records.len();
         context.say(&format!(
             "wrote {count} record{} at database revision {}",
@@ -114,6 +117,7 @@ pub fn grade(context: &mut Context<'_>, args: &Args) -> CommandResult {
             return Ok(());
         }
         let written = grade_prediction(store, &plan)?;
+        context.report(json::to_value(&written));
         context.say(&written.summary_line())?;
         context.say(&format!("grade {} at database revision {}", written.grade.record_id, written.database_revision))
     })
@@ -154,6 +158,13 @@ pub fn import(context: &mut Context<'_>, args: &Args) -> CommandResult {
             )));
         }
         let imported = preview.apply(store)?;
+        context.report(object(vec![
+            ("imported", json::Value::String(preview.imported.to_string())),
+            ("new_record_count", json::Value::from(imported.new_record_count)),
+            ("changed_record_count", json::Value::from(imported.changed_record_count)),
+            ("matching_record_count", json::Value::from(imported.matching_record_count)),
+            ("database_revision", json::Value::from(imported.database_revision)),
+        ]));
         context.say(&format!(
             "imported {}: {} new, {} changed, {} matching at database revision {}",
             preview.imported,

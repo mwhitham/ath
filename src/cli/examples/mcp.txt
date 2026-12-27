@@ -1,0 +1,8 @@
+Examples:
+
+  Set up the connector in the AI apps on this computer, and choose what they may see:
+    $ ath mcp install
+
+The connector lets an AI app use every ath command from a chat, and gives the
+app each command's real result. An app you set up starts ath mcp serve itself.
+Nothing leaves your computer except what the app sends to its own AI model.

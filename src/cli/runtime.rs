@@ -99,6 +99,10 @@ pub struct Services {
     /// Now, in seconds since 1970, for provider connections. `None` means
     /// the computer's clock.
     pub connect_now: Option<i64>,
+    /// The version of the AI app that writes through the MCP connector, kept
+    /// with `--agent` on the records it saves (spec section 12.8). `None` on
+    /// the terminal.
+    pub agent_version: Option<String>,
 }
 
 impl Default for Services {
@@ -114,6 +118,7 @@ impl Default for Services {
             connect_waiter: None,
             connect_callback_port: None,
             connect_now: None,
+            agent_version: None,
         }
     }
 }
@@ -144,10 +149,15 @@ fn confirmed_migration(store: &mut Store, preview: &MigrationPreview) -> crate::
     result.backup_path.map(PathBuf::from).ok_or_else(|| Error::other("Migration backup path is missing"))
 }
 
-/// One running command: its I/O and the services it may call.
+/// One running command: its I/O, the services it may call, and the result it
+/// reports for a caller that wants data instead of text.
 pub struct Context<'a> {
     pub io: Io<'a>,
     pub services: Services,
+    /// What a command saved or did, as JSON, for the MCP connector (D377). The
+    /// terminal never prints it: a command reports it beside its usual output,
+    /// so the text a person or a script reads stays as it is.
+    pub outcome: Option<Value>,
 }
 
 /// Why a command stopped early.
@@ -198,6 +208,12 @@ pub struct Confirm {
 }
 
 impl Context<'_> {
+    /// Keep what the command saved or did, for the MCP connector. The last
+    /// report wins.
+    pub fn report(&mut self, outcome: Value) {
+        self.outcome = Some(outcome);
+    }
+
     /// `console.log`: the text and a newline on stdout.
     pub fn say(&mut self, text: &str) -> CommandResult {
         self.io.stdout.write_all(text.as_bytes())?;

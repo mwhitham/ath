@@ -1,0 +1,371 @@
+//! Run one tool: turn its inputs into the command's words, run the command in
+//! this process with its streams held in memory, and return what it printed and
+//! reported (spec section 12.2).
+//!
+//! The command runs through `cli::run_with_outcome`, the one command-line entry
+//! point, so every check, refusal, and message the terminal has applies. Nothing
+//! the command prints reaches this process's own standard output, which carries
+//! only MCP messages.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, Read};
+use std::path::{Path, PathBuf};
+
+use crate::cli::runtime::{Io, Services, Terminal};
+use crate::cli::spec::OptionKind;
+use crate::json::{Map, Value};
+use crate::runtime::keyring::KeyRefusal;
+
+use super::catalog::{argument_id, input, Input, Kind, ToolSpec, Typed};
+
+/// How a tool call runs the command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Run a read, or a change without a preview, as it is.
+    Run,
+    /// Show what a saving command would save, and save nothing.
+    Preview,
+    /// Save what the preview showed.
+    Save,
+}
+
+/// One tool call.
+pub struct Call<'a> {
+    pub tool: &'static ToolSpec,
+    pub inputs: &'a Map<String, Value>,
+    /// The record the AI app was set up with.
+    pub record: &'a Path,
+    pub mode: Mode,
+    /// Through a hosted connector, which never names files on the computer
+    /// (D384).
+    pub hosted: bool,
+    /// The ID the athlete typed to confirm a change that cannot be undone.
+    pub confirmation: Option<String>,
+    /// The AI app, recorded as the agent that wrote an entry (spec section
+    /// 12.8).
+    pub agent: Option<String>,
+}
+
+/// What a command printed and reported.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ran {
+    /// The command line that ran, without the record path, for the athlete to
+    /// read.
+    pub shown: String,
+    pub status: i32,
+    pub stdout: String,
+    pub stderr: String,
+    /// What the command reported it saved or did.
+    pub outcome: Option<Value>,
+}
+
+/// The saving commands that also print their result as JSON when `--yes` and
+/// `--json` are given together.
+fn save_prints_json(path: &[&str]) -> bool {
+    matches!(path, ["pull"] | ["sync", "on"] | ["apply"])
+}
+
+/// The command's words for this call.
+pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
+    let tool = call.tool;
+    let path = tool.path;
+    let mut words: Vec<String> = path.iter().map(|word| word.to_string()).collect();
+    if path.is_empty() {
+        if let Some(name) = call.inputs.keys().next() {
+            return Err(format!("update takes no inputs, but got {name}"));
+        }
+        words.push("--update".into());
+        return Ok(words);
+    }
+    let command = tool.command();
+    let mut known: Vec<String> = Vec::new();
+    for option in command.options {
+        if option.kind == OptionKind::Version {
+            continue;
+        }
+        let id = option.id;
+        let kind = input(path, id);
+        if matches!(kind, Input::Hidden) {
+            continue;
+        }
+        known.push(id.to_string());
+        let Some(value) = call.inputs.get(id) else { continue };
+        if call.hosted && matches!(kind, Input::Path) {
+            return Err(hosted_path(id));
+        }
+        // `apply` saves through the saving step, never through an input.
+        if path == ["apply"] && id == "save" {
+            continue;
+        }
+        let long = option.long().to_string();
+        if !option.takes_value() {
+            let on = value.as_bool().ok_or_else(|| format!("{id} must be true or false"))?;
+            if option.negated() {
+                if !on {
+                    words.push(long);
+                }
+            } else if on {
+                words.push(long);
+            }
+            continue;
+        }
+        match kind {
+            Input::Pairs => {
+                let pairs = value.as_object().ok_or_else(|| format!("{id} must be an object of names and values"))?;
+                for (name, value) in pairs {
+                    words.push(long.clone());
+                    words.push(format!("{name}={}", text(value)));
+                }
+            }
+            Input::Json => {
+                words.push(long);
+                words.push(crate::json::to_string(value));
+            }
+            _ if option.repeatable => {
+                let items = value.as_array().ok_or_else(|| format!("{id} must be a list"))?;
+                for item in items {
+                    words.push(long.clone());
+                    words.push(text(item));
+                }
+            }
+            _ => {
+                words.push(long);
+                words.push(text(value));
+            }
+        }
+    }
+    if command.option("file").is_some() {
+        words.push("--file".into());
+        words.push(call.record.display().to_string());
+    }
+    if let Some(agent) = &call.agent {
+        if command.option("agent").is_some() {
+            words.push("--agent".into());
+            words.push(agent.clone());
+        }
+    }
+    match (call.mode, tool.kind) {
+        (Mode::Preview, Kind::Save) => words.push("--json".into()),
+        (Mode::Preview, _) => return Err(format!("{} saves nothing, so it has no preview", tool.name())),
+        (Mode::Save, Kind::Save) => {
+            if path == ["apply"] {
+                words.push("--save".into());
+            }
+            words.push("--yes".into());
+            if save_prints_json(path) {
+                words.push("--json".into());
+            }
+            match (tool.typed, &call.confirmation) {
+                (Some(Typed::RecordId), Some(id)) => {
+                    words.push("--confirm-erasure".into());
+                    words.push(id.clone());
+                }
+                (Some(Typed::Migration), Some(id)) => {
+                    words.push("--confirm-migration".into());
+                    words.push(id.clone());
+                }
+                (Some(Typed::RevisionAlign), Some(id)) => {
+                    words.push("--confirm-revision-align".into());
+                    words.push(id.clone());
+                }
+                _ => {}
+            }
+        }
+        (Mode::Save, _) => return Err(format!("{} has no saving step", tool.name())),
+        (Mode::Run, Kind::Save) => return Err(format!("{} saves something: preview it, then save it", tool.name())),
+        (Mode::Run, _) => {
+            if tool.json {
+                words.push("--json".into());
+            }
+            if tool.kind == Kind::Direct && command.option("yes").is_some() {
+                words.push("--yes".into());
+            }
+        }
+    }
+    let mut positional = Vec::new();
+    for argument in command.arguments {
+        let id = argument_id(argument.name);
+        let kind = input(path, &id);
+        if matches!(kind, Input::Hidden) {
+            continue;
+        }
+        known.push(id.clone());
+        let Some(value) = call.inputs.get(&id) else {
+            if argument.required {
+                return Err(format!("{id} is required"));
+            }
+            continue;
+        };
+        if call.hosted && matches!(kind, Input::Path) {
+            return Err(hosted_path(&id));
+        }
+        match value {
+            Value::Array(items) if argument.variadic => positional.extend(items.iter().map(text)),
+            other => positional.push(text(other)),
+        }
+    }
+    for name in call.inputs.keys() {
+        if !known.contains(name) {
+            return Err(format!("{} has no input named {name}", tool.name()));
+        }
+    }
+    if !positional.is_empty() {
+        words.push("--".into());
+        words.extend(positional);
+    }
+    Ok(words)
+}
+
+fn hosted_path(id: &str) -> String {
+    format!(
+        "{id} names a file on the athlete's computer, which a hosted connector cannot do. Run this command on the computer instead."
+    )
+}
+
+/// The text of an input value: a string as it is, a number or a boolean as
+/// JSON prints it.
+fn text(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        other => crate::json::to_string(other),
+    }
+}
+
+/// The command line as the athlete reads it: `ath` and the words, without the
+/// record path the connector adds.
+fn shown(words: &[String]) -> String {
+    let mut out = vec!["ath".to_string()];
+    let mut skip = false;
+    for word in words {
+        if skip {
+            skip = false;
+            continue;
+        }
+        if word == "--file" {
+            skip = true;
+            continue;
+        }
+        out.push(if word.contains(' ') || word.is_empty() { format!("'{word}'") } else { word.clone() });
+    }
+    out.join(" ")
+}
+
+/// A hidden secret prompt that refuses: the connector never reads a secret from
+/// the chat (D378). A page asks for it instead.
+fn no_secret(_: &str, _: &mut dyn Read) -> Result<String, KeyRefusal> {
+    Err(KeyRefusal::new("a secret is never typed into a chat; the connector asks for it on a page instead"))
+}
+
+/// The services a tool call's command uses.
+pub fn services() -> Services {
+    Services { prompt_secret: no_secret, ..Services::default() }
+}
+
+/// Run the call's command in this process.
+pub fn run(call: &Call<'_>, env: &BTreeMap<String, String>, stdin: &[u8], services: Services) -> Result<Ran, String> {
+    let words = words(call)?;
+    let cwd: PathBuf = call.record.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let mut input: &[u8] = stdin;
+    let mut no_terminal = || -> Option<Box<dyn BufRead>> { None };
+    let io = Io {
+        stdout: &mut stdout,
+        stderr: &mut stderr,
+        stdin: &mut input,
+        terminal: Terminal::default(),
+        open_terminal: &mut no_terminal,
+        cwd,
+        env: env.clone(),
+    };
+    let (status, outcome) = crate::cli::run_with_outcome(&words, io, services);
+    Ok(Ran {
+        shown: shown(&words),
+        status,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+        outcome,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::catalog::find;
+    use super::*;
+
+    fn call<'a>(name: &str, inputs: &'a Map<String, Value>, mode: Mode) -> Call<'a> {
+        Call {
+            tool: find(name).unwrap(),
+            inputs,
+            record: Path::new("/athlete/athlete.ath.sqlite"),
+            mode,
+            hosted: false,
+            confirmation: None,
+            agent: Some("codex".into()),
+        }
+    }
+
+    fn inputs(value: Value) -> Map<String, Value> {
+        value.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn a_read_gets_the_record_and_json_and_its_values_after_the_end_of_options() {
+        let given = inputs(serde_json::json!({ "record_id": "-starts-with-a-hyphen", "history": true }));
+        let words = words(&call("records_show", &given, Mode::Run)).unwrap();
+        assert_eq!(
+            words,
+            [
+                "records",
+                "show",
+                "--history",
+                "--file",
+                "/athlete/athlete.ath.sqlite",
+                "--json",
+                "--",
+                "-starts-with-a-hyphen"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_save_runs_with_yes_and_its_preview_with_json() {
+        let given = inputs(serde_json::json!({ "entry": "Fran 4:32", "answer": { "benchmark": "Fran" } }));
+        let preview = words(&call("log", &given, Mode::Preview)).unwrap();
+        assert!(preview.contains(&"--json".to_string()) && !preview.contains(&"--yes".to_string()));
+        assert!(preview.windows(2).any(|pair| pair == ["--agent", "codex"]));
+        assert!(preview.windows(2).any(|pair| pair == ["--answer", "benchmark=Fran"]));
+        assert_eq!(preview.last().unwrap(), "Fran 4:32");
+        let saved = words(&call("log", &given, Mode::Save)).unwrap();
+        assert!(saved.contains(&"--yes".to_string()) && !saved.contains(&"--json".to_string()));
+        assert!(words(&call("log", &given, Mode::Run)).is_err(), "a save needs its preview first");
+    }
+
+    #[test]
+    fn an_unknown_input_a_hosted_path_and_a_connector_input_are_refused() {
+        let unknown = inputs(serde_json::json!({ "colour": "red" }));
+        assert!(words(&call("stats", &unknown, Mode::Run)).unwrap_err().contains("no input named colour"));
+        let file = inputs(serde_json::json!({ "file": "/elsewhere/other.ath.sqlite" }));
+        assert!(words(&call("stats", &file, Mode::Run)).is_err(), "an agent cannot point a tool at another file");
+        let path = inputs(serde_json::json!({ "path": "/Users/athlete/Downloads/export.zip" }));
+        let mut hosted = call("import", &path, Mode::Preview);
+        hosted.hosted = true;
+        assert!(words(&hosted).unwrap_err().contains("hosted connector"));
+    }
+
+    #[test]
+    fn a_typed_confirmation_goes_to_its_own_option() {
+        let given = inputs(serde_json::json!({ "record_id": "0193", "revision": 2 }));
+        let mut erase = call("erase", &given, Mode::Save);
+        erase.confirmation = Some("0193".into());
+        let words = words(&erase).unwrap();
+        assert!(words.windows(2).any(|pair| pair == ["--confirm-erasure", "0193"]));
+        assert!(words.windows(2).any(|pair| pair == ["--revision", "2"]));
+    }
+
+    #[test]
+    fn the_shown_command_leaves_out_the_record_path() {
+        let words: Vec<String> = ["stats", "--file", "/a b/athlete.ath.sqlite", "--json"].map(String::from).to_vec();
+        assert_eq!(shown(&words), "ath stats --json");
+    }
+}

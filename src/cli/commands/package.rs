@@ -86,6 +86,10 @@ pub fn import_package(context: &mut Context<'_>, store: &mut Store, input: &Path
     }
     let applied = apply_package_import(store, &preview, &resolutions)?;
     clear_conflict_set(store)?;
+    context.report(object(vec![
+        ("restored", Value::Bool(applied.restored)),
+        ("database_revision", Value::from(applied.database_revision)),
+    ]));
     context.say(&format!(
         "{} package at database revision {}",
         if applied.restored { "restored" } else { "imported" },
@@ -239,6 +243,11 @@ pub fn erase(context: &mut Context<'_>, args: &Args) -> CommandResult {
             return Err(refuse("second confirmation did not exactly match the record ID; nothing was erased"));
         }
         let erased = erase_record(store, &preview, reason, None)?;
+        context.report(object(vec![
+            ("erased_record_ids", json::to_value(&erased.erased_record_ids)),
+            ("erased_attachment_count", Value::from(erased.erased_attachment_count)),
+            ("database_revision", Value::from(erased.database_revision)),
+        ]));
         let records = erased.erased_record_ids.len();
         let files = erased.erased_attachment_count;
         context.say(&format!(

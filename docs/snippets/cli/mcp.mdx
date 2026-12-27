@@ -1,0 +1,9 @@
+## What it does
+
+`ath mcp` connects your record to an AI app through MCP, the Model Context Protocol that AI apps use to call other programs. The app can then use every `ath` command as a tool, and it gets each command's real result.
+
+`ath mcp serve` is the part the app runs. The app starts it and talks to it, so you do not run it yourself. It uses the record it was set up with, and an app cannot point it at another file.
+
+## What can go wrong
+
+**`ath: ath mcp serve talks to an AI app over standard input and output, and the app starts it`.** You ran `ath mcp serve` in a way an app does not, for example inside another command. Let the app start it.

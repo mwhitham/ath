@@ -97,6 +97,11 @@ pub fn migrate(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let closed = store.close();
     let result = result?;
     closed?;
+    context.report(super::shared::object(vec![
+        ("source_sql_schema_version", crate::json::Value::from(preview.source_sql_schema_version)),
+        ("target_sql_schema_version", crate::json::Value::from(preview.target_sql_schema_version)),
+        ("backup_path", crate::json::Value::String(result.backup_path.clone().unwrap_or_default())),
+    ]));
     context.say(&format!(
         "migrated SQL schema {} to {} with verified backup at {}",
         preview.source_sql_schema_version,
@@ -165,6 +170,12 @@ fn repair_with(context: &mut Context<'_>, args: &Args, store: &mut crate::store:
     } else {
         String::new()
     };
+    context.report(super::shared::object(vec![
+        ("repaired_record_count", crate::json::Value::from(result.repaired_record_count)),
+        ("revision_align_record_count", crate::json::Value::from(result.revision_align_record_count)),
+        ("database_revision", crate::json::Value::from(result.database_revision)),
+        ("backup_path", crate::json::Value::String(result.backup_path.clone())),
+    ]));
     context.say(&format!(
         "repaired {} record(s); database revision {}{aligned}{backup}",
         result.repaired_record_count, result.database_revision

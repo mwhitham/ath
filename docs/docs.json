@@ -215,7 +215,8 @@
                       "cli/init",
                       "cli/skill",
                       "cli/key",
-                      "cli/models"
+                      "cli/models",
+                      "cli/mcp"
                     ]
                   },
                   {

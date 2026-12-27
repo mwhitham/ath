@@ -1,0 +1,53 @@
+//! The MCP connector: every `ath` command as a tool an AI app can call (D376,
+//! D377). `build-history/v3.3.0/spec.md` Part B describes it.
+//!
+//! - [`catalog`] lists one tool for each command in the command table.
+//! - [`run`] runs a tool's command in this process and keeps what it printed.
+//! - [`server`] is the MCP server `ath mcp serve` runs.
+
+pub mod catalog;
+pub mod confirm;
+pub mod run;
+pub mod server;
+
+use std::ffi::OsString;
+
+use crate::cli::parse::{self, Parsed};
+
+/// True when the words start the connector, `ath mcp serve`. It runs as its own
+/// process loop, because MCP messages own standard output (spec section 12.2).
+pub fn selects_server(words: &[OsString]) -> bool {
+    words.len() >= 2 && words[0] == "mcp" && words[1] == "serve"
+}
+
+/// Run `ath mcp serve` with these words. Help and mistakes in the words are
+/// printed by the command line as usual.
+pub fn serve_main(words: &[OsString]) -> i32 {
+    let argv: Vec<String> = words.iter().map(|word| word.to_string_lossy().into_owned()).collect();
+    let Parsed::Run(args) = parse::parse(&argv) else {
+        return crate::cli::main();
+    };
+    if args.path != ["mcp", "serve"] {
+        return crate::cli::main();
+    }
+    let cwd = match std::env::current_dir() {
+        Ok(cwd) => cwd,
+        Err(error) => {
+            eprintln!("ath: {error}");
+            return 1;
+        }
+    };
+    let file = args.value("file").filter(|file| !file.is_empty());
+    let record = crate::cli::runtime::resolve_path(&cwd, file.unwrap_or(crate::cli::runtime::DEFAULT_FILENAME));
+    let app = args.value("app").filter(|app| !app.is_empty()).map(str::to_string);
+    let env = std::env::vars_os()
+        .map(|(key, value)| (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
+        .collect();
+    match server::serve(record, app, env) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("ath: {error}");
+            1
+        }
+    }
+}

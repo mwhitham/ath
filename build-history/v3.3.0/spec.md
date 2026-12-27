@@ -221,12 +221,13 @@ command has no tool, or any other tool names no command.
   `records_list`, and `connect_whoop`. The root command's `--update` is `update`.
   Names use only lowercase letters, digits, and underscores, and stay under 55
   characters, which every app accepts.
-- **Title:** a short plain-English title from a new field in the command table, such
-  as "Log a workout or report".
+- **Title:** a short plain-English title, such as "Log a workout or report", from the
+  tool table in `src/mcp/catalog.rs`. That table adds what an AI app needs to each
+  command in the command table, and a test fails when the two differ.
 - **Description:** the command's description from the table, which is already
   plain English (D368), and what the tool returns.
 - **Hints:** `readOnlyHint`, `destructiveHint`, `idempotentHint`, and
-  `openWorldHint`, set explicitly on every tool from new fields in the command table.
+  `openWorldHint`, set explicitly on every tool from the tool table.
   A read sets `readOnlyHint: true`. `delete`, `key_clear`, `disconnect`, `sync_off`,
   `host_disconnect`, `erase`, `migrate`, and `repair` set `destructiveHint: true`.
   Commands that call a provider, a model, or a host set `openWorldHint: true`.
@@ -235,8 +236,8 @@ command has no tool, or any other tool names no command.
 
 Each argument and option becomes one input, with the same name in snake case. The
 type comes from the table: text, a whole number of at least 1, true or false, or a
-list for repeated options and the last argument when it takes several words. New
-fields in the table add what the help text only describes today: the allowed values,
+list for repeated options and the last argument when it takes several words. The
+tool table adds what the help text only describes today: the allowed values,
 taken from the model's own lists (record types, quantities, calculations, providers,
 gateways, erasure reasons); whether a value is a day, a UTC time, JSON, a
 `name=value` pair, or a path; and which inputs go together, which the tool's

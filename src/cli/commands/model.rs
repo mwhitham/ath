@@ -130,6 +130,10 @@ pub fn predict(context: &mut Context<'_>, args: &Args) -> CommandResult {
             return Ok(());
         }
         let written = write_prediction(store, &preview)?;
+        let mut saved = crate::json::Map::new();
+        saved.insert("prediction".into(), written.record.to_value());
+        saved.insert("database_revision".into(), crate::json::Value::from(written.database_revision));
+        context.report(crate::json::Value::Object(saved));
         context.say(&format!(
             "saved prediction {} at database revision {}",
             written.record.record_id, written.database_revision

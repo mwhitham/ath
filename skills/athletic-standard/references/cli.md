@@ -19,6 +19,8 @@ is offered, it shows the write and writes nothing.
 - [ath key set](#ath-key-set) — save a key in your computer's password store: a Vercel or OpenRouter gateway key, or your Garmin Personal API key
 - [ath key clear](#ath-key-clear) — delete a saved AI gateway key from your computer's password store
 - [ath models](#ath-models) — list the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses
+- [ath mcp](#ath-mcp) — use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs
+- [ath mcp serve](#ath-mcp-serve) — run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself
 - [ath import](#ath-import) — add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes
 - [ath connect](#ath-connect) — connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers
 - [ath connect garmin](#ath-connect-garmin) — save your own Garmin Personal API key, after checking that it works
@@ -88,6 +90,7 @@ Set up:
   skill [options]                             show where the agent skills are installed here, and whether each copy is up to date; a skill is a folder of instructions an AI agent reads
   key [options]                               save or show your keys: an AI gateway key to call a model, or your Garmin Personal API key; keys stay in your password store, never in your record
   models [options]                            list the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses
+  mcp                                         use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs
 
 Add your data:
   import [options] <path>                     add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes
@@ -360,6 +363,48 @@ time, so a new model shows up without a new version of ath.
 
 Models for images, audio, and embeddings are left out. Athletic Standard
 does not favor any AI company's models.
+```
+
+## ath mcp
+
+```
+Usage: ath mcp [options] [command]
+
+use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT,
+through MCP, the Model Context Protocol AI apps use to call other programs
+
+Options:
+  -h, --help       show this help
+
+Commands:
+  serve [options]  run the connector for one AI app; the app starts it and talks
+                   to it, so you do not run it yourself
+  help [command]   show the help for a command
+
+Examples:
+
+  Set up the connector in the AI apps on this computer, and choose what they may see:
+    $ ath mcp install
+
+The connector lets an AI app use every ath command from a chat, and gives the
+app each command's real result. An app you set up starts ath mcp serve itself.
+Nothing leaves your computer except what the app sends to its own AI model.
+```
+
+## ath mcp serve
+
+```
+Usage: ath mcp serve [options]
+
+run the connector for one AI app; the app starts it and talks to it, so you do
+not run it yourself
+
+Options:
+  --app <name>   the AI app that started the connector, such as codex, which
+                 entries it saves are credited to
+  --file <path>  the record the app uses; without it, the one in the folder the
+                 app started in
+  -h, --help     show this help
 ```
 
 ## ath import

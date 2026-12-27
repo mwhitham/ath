@@ -23,7 +23,13 @@ pub use runtime::{CommandResult, Confirm, Context, Failure, Io, Services, Termin
 
 /// Run `ath` with the words after the program name. Returns the exit status.
 pub fn run(argv: &[String], io: Io<'_>, services: Services) -> i32 {
-    let mut context = Context { io, services };
+    run_with_outcome(argv, io, services).0
+}
+
+/// Run `ath` like [`run`], and also return what the command reported it saved
+/// or did ([`Context::report`]). The MCP connector calls this (D377).
+pub fn run_with_outcome(argv: &[String], io: Io<'_>, services: Services) -> (i32, Option<crate::json::Value>) {
+    let mut context = Context { io, services, outcome: None };
     let status = match parse::parse(argv) {
         Parsed::Done(outcome) => finish(&mut context, outcome),
         Parsed::Run(args) => {
@@ -40,7 +46,7 @@ pub fn run(argv: &[String], io: Io<'_>, services: Services) -> i32 {
     };
     let _ = context.io.stdout.flush();
     let _ = context.io.stderr.flush();
-    status
+    (status, context.outcome)
 }
 
 /// Say once, on standard error, when this folder's tool skill is older than

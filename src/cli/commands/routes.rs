@@ -134,6 +134,7 @@ pub fn import_shared(
         }
         preview.apply(store)?;
         let written = preview.report_value(true)?;
+        context.report(written.clone());
         context.say(&format!("imported {}: {}", kind.as_str(), json::to_string(&written)))
     })
 }

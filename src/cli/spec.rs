@@ -249,7 +249,7 @@ pub static ROOT: CommandSpec = CommandSpec {
     ],
     // The order sets the help groups and the order within each group.
     subcommands: &[
-        INIT, SKILL, KEY, MODELS, // Set up
+        INIT, SKILL, KEY, MODELS, MCP, // Set up
         IMPORT, CONNECT, DISCONNECT, PULL, SYNC, LOG, LINK, // Add your data
         STATS, SERIES, RECORDINGS, RECORDS, LOOKUP, CHECK, // Look at your data
         APPLY, CALCULATE, PREDICT, GRADE, BACKTEST, SHARE, // Calculate and predict
@@ -310,6 +310,35 @@ pub const INIT: CommandSpec = CommandSpec {
     subcommands: &[],
     action: true,
     examples: Some(include_str!("examples/init.txt")),
+};
+
+pub const MCP: CommandSpec = CommandSpec {
+    name: "mcp",
+    description: "use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs",
+    group: Some(GROUP_SET_UP),
+    arguments: &[],
+    options: &[],
+    subcommands: &[MCP_SERVE],
+    action: false,
+    examples: Some(include_str!("examples/mcp.txt")),
+};
+
+pub const MCP_SERVE: CommandSpec = CommandSpec {
+    name: "serve",
+    description: "run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself",
+    group: None,
+    arguments: &[],
+    options: &[
+        value(
+            "app",
+            "--app <name>",
+            "the AI app that started the connector, such as codex, which entries it saves are credited to",
+        ),
+        value("file", "--file <path>", "the record the app uses; without it, the one in the folder the app started in"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
 };
 
 pub const SKILL: CommandSpec = CommandSpec {

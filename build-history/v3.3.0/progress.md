@@ -21,9 +21,9 @@ The steps follow spec section 19.
 | Step | What | Status |
 |---|---|---|
 | 0 | Plan and decisions D375–D385 | done |
-| 1 | Command table fields and the generated tool list | not started |
-| 2 | `ath mcp serve`: reads, results, errors, protocol | not started |
-| 3 | Saving: result slot, `preview`, typed confirmation | not started |
+| 1 | The tool table and the generated tool list | done |
+| 2 | `ath mcp serve`: reads, results, errors, protocol | done |
+| 3 | Saving: result slot, `preview`, typed confirmation | done |
 | 4 | Access levels and the settings file | not started |
 | 5 | Secret and sign-in pages, files and photos | not started |
 | 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | not started |
@@ -31,6 +31,32 @@ The steps follow spec section 19.
 | 8 | Computer links: `ath mcp link`, login item, relay | not started |
 | 9 | Operator features, releases, container image, recipes | not started |
 | 10 | Docs, generated tools reference, release | not started |
+
+## Part B, steps 1 to 3
+
+- `src/mcp/catalog.rs` lists one tool for each of the 52 commands, with its title,
+  kind (read, save, or direct change), hints, and the kind of each input. Its tests
+  check that every command has a tool and every tool a command, that names and
+  titles suit every app, and that no tool offers `--file`, `--json`, `--yes`, or a
+  typed confirmation.
+- `ath mcp serve` uses `rmcp` 3.17.0 and answers MCP 2025-11-25 and 2026-07-28.
+  `src/main.rs` starts it before the command line takes the standard streams.
+- Each call runs the command through `cli::run_with_outcome` with its streams in
+  memory. The saving commands report what they saved through `Context::report`,
+  and the terminal text is unchanged.
+- `erase`, `migrate`, and `repair --from-revision` ask the athlete to type the ID
+  in a form: on 2026-07-28 as an "input required" result sealed to the call's
+  inputs, and on 2025-11-25 as an `elicitation/create` request.
+- `tests/mcp_serve.rs` starts the built `ath` on a copy of the demo record and
+  checks, through the protocol: the tool list and hints; that a read returns what
+  the command prints; refusals; that a preview saves nothing and a save stores the
+  report with the app's name and version; a wrong typed ID, a declined form, an app
+  without forms, and the right ID; and the sealed 2026-07-28 form, including a
+  changed request state and changed inputs.
+- Checks on macOS at this step: `cargo fmt --check` and `cargo clippy --all-targets
+  -- -D warnings` clean; `cargo test`: 1,160 passed, 0 failed, 18 ignored.
+- `link` and `delete` take no `--agent` option, so the records they change name the
+  athlete, as on the terminal.
 
 # Part A notes
 
