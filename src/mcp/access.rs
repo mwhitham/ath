@@ -39,13 +39,12 @@ pub fn allows_preview(access: &Access) -> bool {
 }
 
 /// The refusal for a tool the access does not list. Through a hosted connector
-/// the athlete chose the access on the host's account page, and a linked
-/// computer applies it as the host sends it (spec section 15.2).
+/// the athlete chose the access on the host's approval page, and a linked
+/// computer applies it as the host sends it (spec section 15.2). The account
+/// page only withdraws an app, so new access is chosen when the app asks again.
 pub fn not_allowed(tool: &str, app: Option<&str>, hosted: bool) -> String {
     if hosted {
-        return format!(
-            "This app's access does not include {tool}. The athlete can change what it may do on the host's account page."
-        );
+        return format!("This app's access does not include {tool}. {HOSTED_CHANGE}");
     }
     let change = match app {
         Some(app) => format!("ath mcp access {app}"),
@@ -53,6 +52,11 @@ pub fn not_allowed(tool: &str, app: Option<&str>, hosted: bool) -> String {
     };
     format!("This app's access does not include {tool}. The athlete can change what it may do with `{change}`.")
 }
+
+/// How the athlete gives a hosted chat app other access: the account page
+/// withdraws the app, and the next call from the chat asks again.
+const HOSTED_CHANGE: &str =
+    "The athlete can withdraw this app on the host's account page, then ask in the chat again and choose new access.";
 
 /// Current records read by ID from the record, for the filter's links and
 /// inputs.
@@ -171,7 +175,7 @@ pub fn after(
             if let Some(hidden) = read.iter().find(|id| !filter.sees(id)) {
                 let _ = hidden;
                 return Err(format!(
-                    "{} reads data this app may not see, so its result is not shared. The athlete can share more with `ath mcp access`, or on the host's account page for a hosted connector.",
+                    "{} reads data this app may not see, so its result is not shared. The athlete can share more with `ath mcp access`. For a hosted connector, the athlete can withdraw this app on the host's account page, then ask in the chat again and choose new access.",
                     tool.name()
                 ));
             }
