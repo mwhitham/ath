@@ -69,6 +69,8 @@ pub const TICK: Duration = Duration::from_secs(15);
 pub const FIRST_WAIT: Duration = Duration::from_secs(2);
 /// The longest wait before trying again.
 pub const LONGEST_WAIT: Duration = Duration::from_secs(300);
+/// The longest wait a sign-in provider's Retry-After is followed for.
+const LONGEST_ASKED_WAIT: Duration = Duration::from_secs(1800);
 /// A link that stayed up this long starts its waits from the first again.
 const STEADY: Duration = Duration::from_secs(60);
 /// How long an access token is used when the provider does not say.
@@ -422,8 +424,8 @@ enum TokenError {
     Missing,
     /// The provider refused the saved sign-in.
     Refused(String),
-    /// The provider could not be reached.
-    Unreachable(String),
+    /// The provider could not answer now, and maybe asked to wait this long.
+    Unreachable(String, Option<Duration>),
 }
 
 /// A new access token from the saved sign-in. A new refresh token from the
@@ -431,10 +433,13 @@ enum TokenError {
 fn new_token(link: &LinkSettings, store: &dyn SecretStore, log: &mut dyn Write) -> Result<Token, TokenError> {
     let account = account(&link.host);
     let saved = store.get(&account).ok_or(TokenError::Missing)?;
-    let provider = sign_in::discover(&link.issuer).map_err(|error| TokenError::Unreachable(error.to_string()))?;
-    let tokens = sign_in::refresh(&provider, &link.client_id, &link.resource, &saved).map_err(|error| match error {
-        crate::Error::Refused(message) => TokenError::Refused(message),
-        other => TokenError::Unreachable(other.to_string()),
+    let provider =
+        sign_in::discover(&link.issuer).map_err(|error| TokenError::Unreachable(error.to_string(), None))?;
+    let tokens = sign_in::refresh_or_later(&provider, &link.client_id, &link.resource, &saved).map_err(|failure| {
+        match failure {
+            sign_in::TokenFailure::Refused(message) => TokenError::Refused(message),
+            sign_in::TokenFailure::Later { message, retry_after } => TokenError::Unreachable(message, retry_after),
+        }
     })?;
     if let Some(next) = tokens.refresh_token.as_deref().filter(|next| *next != saved) {
         if let Err(error) = store.set(&account, next) {
@@ -532,17 +537,20 @@ impl<'a> Runner<'a> {
                         ));
                     }
                     Err(failure) => {
-                        let detail = match failure {
-                            TokenError::Missing => format!(
-                                "The password store holds no sign-in for {}. Run ath mcp link {} to sign in again.",
-                                link.host, link.host
+                        let (detail, asked) = match failure {
+                            TokenError::Missing => (
+                                format!(
+                                    "The password store holds no sign-in for {}. Run ath mcp link {} to sign in again.",
+                                    link.host, link.host
+                                ),
+                                None,
                             ),
-                            TokenError::Unreachable(message) => {
-                                format!("The sign-in provider could not be reached: {message}.")
+                            TokenError::Unreachable(message, asked) => {
+                                (format!("The sign-in provider could not be reached: {message}."), asked)
                             }
                             TokenError::Refused(_) => unreachable!("handled above"),
                         };
-                        if !self.wait(&mut backoff, &detail) {
+                        if !self.wait_at_least(&mut backoff, &detail, asked) {
                             return 0;
                         }
                         continue;
@@ -781,7 +789,13 @@ impl<'a> Runner<'a> {
 
     /// Note why, wait, and say whether to go on.
     fn wait(&mut self, backoff: &mut Backoff, detail: &str) -> bool {
-        let wait = backoff.next(spread());
+        self.wait_at_least(backoff, detail, None)
+    }
+
+    /// Wait as [`Runner::wait`] does, and at least as long as `asked`, the wait
+    /// a provider asked for, up to [`LONGEST_ASKED_WAIT`].
+    fn wait_at_least(&mut self, backoff: &mut Backoff, detail: &str, asked: Option<Duration>) -> bool {
+        let wait = backoff.next(spread()).max(asked.unwrap_or_default().min(LONGEST_ASKED_WAIT));
         self.record(Phase::Waiting, &format!("{detail} Trying again in {} seconds.", wait.as_secs().max(1)));
         self.pause.wait(wait)
     }

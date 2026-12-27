@@ -238,7 +238,7 @@ pub fn sign_in_showing(
         ("code_verifier", verifier.as_str()),
         ("resource", resource),
     ];
-    token_request(&provider.token_endpoint, &form)
+    Ok(token_request(&provider.token_endpoint, &form)?)
 }
 
 /// Read one request on the loopback address. Returns the code, or None for a
@@ -283,7 +283,33 @@ fn answer_callback(stream: std::net::TcpStream, state: &str) -> Result<Option<St
     Ok(Some(code))
 }
 
-fn token_request(endpoint: &str, form: &[(&str, &str)]) -> Result<Tokens> {
+/// Why the sign-in provider gave no tokens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenFailure {
+    /// The provider refused the request: the sign-in or the app is not
+    /// accepted, so asking again cannot help.
+    Refused(String),
+    /// The provider could not answer now: it was down, busy, too slow, or out
+    /// of reach. `retry_after` is the wait it asked for, if any.
+    Later { message: String, retry_after: Option<Duration> },
+}
+
+impl From<TokenFailure> for Error {
+    fn from(failure: TokenFailure) -> Error {
+        match failure {
+            TokenFailure::Refused(message) => Error::refused(message),
+            TokenFailure::Later { message, .. } => Error::other(message),
+        }
+    }
+}
+
+/// Statuses that mean "not now" rather than "no": a request that took too long
+/// (408), came too early (425), or came too often (429), and every server error.
+fn passing(status: u16) -> bool {
+    matches!(status, 408 | 425 | 429) || status >= 500
+}
+
+fn token_request(endpoint: &str, form: &[(&str, &str)]) -> std::result::Result<Tokens, TokenFailure> {
     let body =
         form.iter().map(|(name, value)| format!("{}={}", encode(name), encode(value))).collect::<Vec<_>>().join("&");
     let response = agent()
@@ -292,25 +318,46 @@ fn token_request(endpoint: &str, form: &[(&str, &str)]) -> Result<Tokens> {
         .set("Accept", "application/json")
         .send_string(&body);
     match response {
-        Ok(response) => response
-            .into_json()
-            .map_err(|error| Error::other(format!("The sign-in provider's tokens are not JSON: {error}"))),
-        // A provider that is down is not a refusal: a linked computer tries
-        // again later, and stops only when the sign-in itself is refused.
-        Err(ureq::Error::Status(status, response)) if status >= 500 => {
+        Ok(response) => response.into_json().map_err(|error| TokenFailure::Later {
+            message: format!("The sign-in provider's tokens are not JSON: {error}"),
+            retry_after: None,
+        }),
+        // A provider that is down or busy is not a refusal: a linked computer
+        // tries again later, and stops only when the sign-in itself is refused.
+        Err(ureq::Error::Status(status, response)) if passing(status) => {
+            // Only the number of seconds is read; a date is left to the wait.
+            let retry_after =
+                response.header("Retry-After").and_then(|value| value.trim().parse().ok()).map(Duration::from_secs);
             let text = response.into_string().unwrap_or_default();
-            Err(Error::other(format!("The sign-in provider could not answer the token request ({status}): {text}")))
+            Err(TokenFailure::Later {
+                message: format!("The sign-in provider could not answer the token request ({status}): {text}"),
+                retry_after,
+            })
         }
         Err(ureq::Error::Status(status, response)) => {
             let text = response.into_string().unwrap_or_default();
-            Err(Error::refused(format!("The sign-in provider refused the token request ({status}): {text}")))
+            Err(TokenFailure::Refused(format!("The sign-in provider refused the token request ({status}): {text}")))
         }
-        Err(error) => Err(Error::other(format!("Could not reach the sign-in provider: {error}"))),
+        Err(error) => Err(TokenFailure::Later {
+            message: format!("Could not reach the sign-in provider: {error}"),
+            retry_after: None,
+        }),
     }
 }
 
 /// New tokens from a refresh token, without the browser.
 pub fn refresh(provider: &Provider, client_id: &str, resource: &str, refresh_token: &str) -> Result<Tokens> {
+    Ok(refresh_or_later(provider, client_id, resource, refresh_token)?)
+}
+
+/// New tokens from a refresh token, with a failure that says whether to ask
+/// again later, and how long the provider asked to wait.
+pub fn refresh_or_later(
+    provider: &Provider,
+    client_id: &str,
+    resource: &str,
+    refresh_token: &str,
+) -> std::result::Result<Tokens, TokenFailure> {
     token_request(
         &provider.token_endpoint,
         &[

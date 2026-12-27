@@ -76,6 +76,9 @@ struct Script {
     refused: Vec<String>,
     /// The link route refuses every token.
     refuse_all: bool,
+    /// Answers the provider gives the next token requests when it is busy:
+    /// the status line, and maybe a Retry-After in seconds.
+    busy: VecDeque<(&'static str, Option<u64>)>,
     issued: u32,
     connector: bool,
     computer_client: Option<String>,
@@ -96,6 +99,7 @@ impl Host {
             accepted: Vec::new(),
             refused: Vec::new(),
             refuse_all: false,
+            busy: VecDeque::new(),
             issued: 0,
             connector: true,
             computer_client: Some(COMPUTER_APP.to_string()),
@@ -328,7 +332,10 @@ fn http(stream: TcpStream, base: &str, script: &Mutex<Script>, seen: &Mutex<Seen
             seen.lock().unwrap().token_requests.push(grant.clone());
             let mut script = script.lock().unwrap();
             let refused = grant == "refresh_token" && script.refused.contains(&form["refresh_token"]);
-            if refused {
+            if let Some((busy, retry_after)) = script.busy.pop_front() {
+                let wait = retry_after.map(|seconds| format!("Retry-After: {seconds}\r\n")).unwrap_or_default();
+                (busy, wait, json!({ "error": "temporarily_unavailable" }).to_string())
+            } else if refused {
                 ("400 Bad Request", String::new(), json!({ "error": "invalid_grant", "error_description": "The sign-in has ended" }).to_string())
             } else {
                 script.issued += 1;
@@ -852,6 +859,31 @@ fn an_unreachable_host_is_tried_again_with_a_growing_wait() {
     assert!(state.detail.contains("could not be reached") && state.detail.contains("Trying again in"), "{state:?}");
     // The provider was asked once: the token is kept between tries.
     assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token"]);
+}
+
+#[test]
+fn a_busy_sign_in_provider_is_tried_again_after_the_wait_it_asks_for() {
+    let busy_answers: [(&'static str, Option<u64>, Duration); 4] = [
+        ("429 Too Many Requests", Some(7), Duration::from_secs(7)),
+        ("429 Too Many Requests", None, Duration::from_secs(2)),
+        ("408 Request Timeout", None, Duration::from_secs(2)),
+        ("425 Too Early", Some(3), Duration::from_secs(3)),
+    ];
+    for (busy, retry_after, least) in busy_answers {
+        let host = Host::start();
+        let computer = Computer::new();
+        let store = Rc::new(MemorySecretStore::new());
+        computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+        host.script.lock().unwrap().busy.push_back((busy, retry_after));
+        host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+        let mut waits = Waits::allowing(5);
+        let (status, log) = run_link(&computer, &store, &mut waits);
+        assert_eq!(status, 0, "{busy}: {log}");
+        assert_eq!(waits.waits.len(), 1, "{busy} is a wait, not a stop: {log}");
+        assert!(waits.waits[0] >= least, "{busy} waits at least {least:?}: {:?}", waits.waits);
+        assert_eq!(host.hellos(), 1, "{busy}: the next try links: {log}");
+        assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token", "refresh_token"], "{busy}");
+    }
 }
 
 #[test]
