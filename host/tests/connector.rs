@@ -1180,6 +1180,43 @@ fn a_slow_call_keeps_the_computer_s_turn_until_it_answers() {
     assert!(!computer.overlapped.load(Ordering::SeqCst), "the computer ran one call at a time");
 }
 
+/// Withdrawing an app's approval stops its calls that wait their turn on a
+/// linked computer: they are never sent, as on the copy on the host.
+#[test]
+fn withdrawing_an_approval_stops_calls_that_wait_for_the_computer() {
+    let (connected, record, computer, _chat) = linked_and_approved(Timing::default());
+    let chat = Chat::modern(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    computer.slow_down(Duration::from_millis(1500));
+    let before = local_records(&record, RecordType::AthleteReport);
+    let slow = call_beside(&connected, &chat, "stats", json!({}));
+    wait_until("the slow call reached the computer", || computer.calls.load(Ordering::SeqCst) == 1);
+    let queued = call_beside(&connected, &chat, "log", json!({ "entry": "sore quads 4/5" }));
+    let principal = connected.principal("athlete-1");
+    let links = &connected.host.state.connector.links;
+    let link = links.connected(&principal, &database_id(&record)).unwrap();
+    wait_until("the save waits its turn", || link.calls() == 2);
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let withdrawn = browser.post(
+        &format!("{}/account/apps/withdraw", connected.host.url),
+        &[
+            ("csrf", &field(&account.body, "csrf")),
+            ("client_id", "chat-app"),
+            ("record", &field(&account.body, "record")),
+        ],
+    );
+    assert_eq!(withdrawn.status, 303, "{}", withdrawn.body);
+
+    let queued = queued.join().unwrap();
+    assert_eq!(queued["isError"], true, "{queued}");
+    assert!(text(&queued).contains("changed or withdrew"), "{queued}");
+    let slow = slow.join().unwrap();
+    assert_eq!(slow["isError"], false, "{slow}");
+    assert_eq!(computer.calls.load(Ordering::SeqCst), 1, "the save was never sent");
+    assert_eq!(local_records(&record, RecordType::AthleteReport), before, "nothing was saved");
+}
+
 #[test]
 fn an_unlinked_computer_and_an_old_ath_are_refused() {
     let connected = connector_host();

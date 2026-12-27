@@ -339,6 +339,24 @@ pub struct ComputerHome {
     pub database_id: String,
 }
 
+/// The refusal when the athlete withdrew or changed an app's approval while
+/// its call waited.
+pub const APPROVAL_CHANGED: &str =
+    "The athlete changed or withdrew this app's approval while this call waited, so nothing was saved or sent. Ask again.";
+
+/// True while this app's approval for the record is in force with `access`.
+pub async fn still_approved(
+    state: &AppState,
+    principal_id: &str,
+    client_id: &str,
+    database_id: &str,
+    access: &Access,
+) -> Result<bool, String> {
+    let approvals =
+        state.directory.chat_app_approvals_for(principal_id, client_id).await.map_err(|error| error.to_string())?;
+    Ok(approvals.iter().any(|approval| approval.database_id == database_id && &approval.access == access))
+}
+
 impl Home {
     /// The sentence added to the summary, so the athlete knows which home
     /// answered (spec section 15.3).
@@ -370,6 +388,13 @@ impl Backend for Answering {
         match &self.home {
             Home::Computer(home) => {
                 let turn = home.link.take_turn().await?;
+                // The athlete may have withdrawn or changed the approval while
+                // the call waited its turn behind a slow one.
+                let approved =
+                    still_approved(&home.state, &home.principal_id, &home.client_id, &home.database_id, &access);
+                if !approved.await? {
+                    return Err(APPROVAL_CHANGED.to_string());
+                }
                 match turn.send(call, access).await {
                     Ok(executed) => {
                         self.answered();

@@ -121,15 +121,8 @@ impl HostCopy {
         // The epoch is read before the approval is checked again. Withdrawing
         // the approval raises it, so a save that waited fails (D262).
         let epoch = state.storage.access_epoch(id).await.map_err(|error| error.message)?;
-        let approved = state
-            .directory
-            .chat_app_approvals_for(&self.principal_id, &self.client_id)
-            .await
-            .map_err(|error| error.to_string())?
-            .into_iter()
-            .any(|approval| approval.database_id == self.database_id && approval.access == access);
-        if !approved {
-            return Err("The athlete changed or withdrew this app's approval. Ask again.".to_string());
+        if !super::still_approved(state, &self.principal_id, &self.client_id, &self.database_id, &access).await? {
+            return Err(super::APPROVAL_CHANGED.to_string());
         }
         let receipts = receipts(&state.receipt_key, &self.principal_id, &self.client_id, &call);
         state
