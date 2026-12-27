@@ -597,6 +597,29 @@ fn relay_answer(
     athleticstandard::mcp::link::answer(message, record, env, access)
 }
 
+/// An answer to a call that is larger than a link carries, as a `records list`
+/// with a huge limit could be: 49 MiB of output.
+fn huge_answer(
+    message: HostMessage,
+    record: &Path,
+    env: &BTreeMap<String, String>,
+    access: &Access,
+) -> Option<ComputerMessage> {
+    let HostMessage::Call { id, .. } = &message else {
+        return athleticstandard::mcp::link::answer(message, record, env, access);
+    };
+    let done = json!({
+        "type": "done",
+        "id": id,
+        "executed": {
+            "ran": { "shown": "ath records list --json", "status": 0, "stdout": "x".repeat(49 << 20), "stderr": "", "outcome": null },
+            "value": null,
+        },
+        "refused": null,
+    });
+    Some(serde_json::from_value(done).unwrap())
+}
+
 /// The real answer to a call, half a second late, as a long call would be.
 fn slow_answer(
     message: HostMessage,
@@ -1068,6 +1091,34 @@ fn each_close_code_either_stops_the_link_or_links_again_after_a_wait() {
         // One sign-in served both links.
         assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token"], "{code}");
     }
+}
+
+#[test]
+fn an_answer_too_large_for_the_link_is_refused_and_the_link_stays() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![
+        Step::Welcome,
+        Step::Ask(call("big", "records_list", json!({ "limit": 1000000 }))),
+        Step::Ask(ping()),
+        Step::Close(4001, ""),
+    ]);
+    // A link that broke would link again; this ends that one, so the test
+    // fails rather than waits.
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let mut waits = Waits::allowing(5);
+    let mut log = Vec::new();
+    let status = runner(&computer, &store, &mut waits, &mut log, huge_answer).run();
+    let log = String::from_utf8(log).unwrap();
+    assert_eq!(status, 0, "{log}");
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.hellos.len(), 1, "the link stayed: {log}");
+    assert_eq!(seen.answers[0]["id"], "big");
+    let refused = seen.answers[0]["refused"].as_str().unwrap_or_default();
+    assert!(refused.contains("48 MiB") && refused.contains("Ask for less"), "{}", seen.answers[0]);
+    assert_eq!(seen.answers[1], json!({ "type": "pong" }), "the link still answers");
 }
 
 #[test]

@@ -65,6 +65,11 @@ const WRITE_WAIT: Duration = Duration::from_secs(30);
 /// The largest message the computer reads from the host: a call with up to
 /// 25 MiB of files, as base64, and room for its inputs.
 const LARGEST_MESSAGE: usize = 48 << 20;
+/// The largest answer the computer sends. The host refuses a larger one for
+/// its call, and one over its read limit, 64 MiB, would end the whole link.
+const LARGEST_ANSWER: usize = 48 << 20;
+/// The refusal for a call whose answer is larger than [`LARGEST_ANSWER`].
+const TOO_LARGE: &str = "The result is larger than the 48 MiB a linked computer can send, so it was not sent. Ask for less, such as a shorter time range or a smaller limit.";
 /// How often a quiet link checks the settings, the clock, and the host.
 pub const TICK: Duration = Duration::from_secs(15);
 /// The first wait before trying again.
@@ -212,8 +217,17 @@ impl Socket {
         }
     }
 
+    /// Send one message. An answer larger than [`LARGEST_ANSWER`] is not sent:
+    /// the call gets a plain refusal instead, so the link stays for the others
+    /// (spec section 15.2).
     fn send(&mut self, message: &ComputerMessage) -> tungstenite::Result<()> {
-        let text = serde_json::to_string(message).expect("computer messages serialize");
+        let mut text = serde_json::to_string(message).expect("computer messages serialize");
+        if text.len() > LARGEST_ANSWER {
+            if let ComputerMessage::Done { id, .. } = message {
+                let refused = ComputerMessage::Done { id: id.clone(), executed: None, refused: Some(TOO_LARGE.into()) };
+                text = serde_json::to_string(&refused).expect("computer messages serialize");
+            }
+        }
         self.socket.send(Message::text(text))
     }
 
