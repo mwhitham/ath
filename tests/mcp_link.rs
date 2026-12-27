@@ -1555,7 +1555,15 @@ fn an_update_points_the_link_at_the_installed_program() {
     assert_eq!(out.status, 0, "{out:?}");
     assert!(out.stdout.contains(&format!("pointed the link to {} at", host.base)), "{out:?}");
     let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
-    assert_eq!(item["program"], program.display().to_string());
+    if cfg!(windows) {
+        // On Windows the login item starts the link's own copy, made again from
+        // the installed program (D394).
+        let started = PathBuf::from(item["program"].as_str().unwrap());
+        assert!(started.ends_with("ath-link.exe"), "{item}");
+        assert!(started.is_file(), "the copy is made again: {item}");
+    } else {
+        assert_eq!(item["program"], program.display().to_string());
+    }
     assert_eq!(settings::load(&env).unwrap().link.unwrap().program, program);
 
     // A link whose program is there is left alone.

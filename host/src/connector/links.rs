@@ -462,15 +462,19 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
             return close(&mut socket, 1011, "The host could not record the link. Try again later.").await;
         }
     };
-    let welcome = HostMessage::Welcome { protocol: PROTOCOL, host_version: crate::version().to_string() };
-    if socket.send(text(&welcome)).await.is_err() {
-        return;
-    }
+    // The link is in the list before the computer hears welcome, so a computer
+    // that was welcomed can always be reached. A call sent meanwhile waits in the
+    // outbox, and goes out after the welcome.
     let timing = state.connector.links.timing();
     let (outbox, mut inbox) = mpsc::unbounded_channel();
     let link = Arc::new(Link::new(row.link_id.clone(), principal_id.clone(), database_id, outbox, timing));
     if let Some(earlier) = state.connector.links.add(link.clone()) {
         earlier.close(CLOSE_REPLACED, "This computer linked again on another connection.");
+    }
+    let welcome = HostMessage::Welcome { protocol: PROTOCOL, host_version: crate::version().to_string() };
+    if socket.send(text(&welcome)).await.is_err() {
+        state.connector.links.remove(&link);
+        return;
     }
     let mut ping = tokio::time::interval(timing.ping_every);
     ping.tick().await;
