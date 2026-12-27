@@ -94,6 +94,9 @@ pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
         if call.hosted && matches!(kind, Input::Path) {
             return Err(hosted_path(id));
         }
+        if matches!(kind, Input::Path) {
+            full_paths(id, value)?;
+        }
         // `apply` saves through the saving step, never through an input.
         if path == ["apply"] && id == "save" {
             continue;
@@ -200,6 +203,9 @@ pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
         if call.hosted && matches!(kind, Input::Path) {
             return Err(hosted_path(&id));
         }
+        if matches!(kind, Input::Path) {
+            full_paths(&id, value)?;
+        }
         match value {
             Value::Array(items) if argument.variadic => positional.extend(items.iter().map(text)),
             other => positional.push(text(other)),
@@ -215,6 +221,24 @@ pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
         words.extend(positional);
     }
     Ok(words)
+}
+
+/// A path input must be a full path: the connector runs beside the record, not
+/// in the folder the app works in, so a short path could name another file.
+fn full_paths(id: &str, value: &Value) -> Result<(), String> {
+    let items: Vec<&Value> = match value {
+        Value::Array(items) => items.iter().collect(),
+        other => vec![other],
+    };
+    for item in items {
+        let path = text(item);
+        if !Path::new(&path).is_absolute() {
+            let example =
+                if cfg!(windows) { "C:\\Users\\you\\Downloads\\photo.jpg" } else { "/Users/you/Downloads/photo.jpg" };
+            return Err(format!("{id} must be a full path, such as {example}, not {path}"));
+        }
+    }
+    Ok(())
 }
 
 fn hosted_path(id: &str) -> String {
@@ -384,5 +408,19 @@ mod tests {
         let words: Vec<String> =
             ["correct", "--data", "{\"description\":\"SECRET\"}", "--", "id"].map(String::from).to_vec();
         assert_eq!(shown(&words), "ath correct --data <data> -- id");
+    }
+
+    #[test]
+    fn a_file_input_must_be_a_full_path() {
+        let tool = find("log").unwrap();
+        let record = Path::new("/athlete/athlete.ath.sqlite");
+        let short = serde_json::json!({ "entry": "sore quads 4/5", "attachment": ["photo.jpg"] });
+        let inputs = short.as_object().unwrap();
+        let call = Call { tool, inputs, record, mode: Mode::Preview, hosted: false, confirmation: None, agent: None };
+        assert!(words(&call).unwrap_err().contains("attachment must be a full path"));
+        let full = serde_json::json!({ "entry": "sore quads 4/5", "attachment": [if cfg!(windows) { "C:\\photos\\photo.jpg" } else { "/photos/photo.jpg" }] });
+        let inputs = full.as_object().unwrap();
+        let call = Call { tool, inputs, record, mode: Mode::Preview, hosted: false, confirmation: None, agent: None };
+        assert!(words(&call).is_ok());
     }
 }

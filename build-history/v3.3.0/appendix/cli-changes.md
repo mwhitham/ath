@@ -48,3 +48,13 @@ the text they print. The text on the terminal is unchanged. `ath log --agent` an
   sign-in already printed its address, so it is unchanged otherwise.
 
 Tests: `src/mcp/apps.rs`, `src/mcp/page.rs`, and `tests/mcp_install.rs`.
+
+## 4. Secrets and sign-ins through the connector
+
+- `ath key set`, `ath connect`, `ath host connect`, `ath host sign-in`, and
+  `ath host test-kit` ask through pages and links when the MCP connector runs them
+  (spec section 12.6). On the terminal they ask as before.
+- `ath host connect` refuses an existing target file before it signs in, with the
+  same message it gave after the sign-in.
+
+Tests: `src/mcp/person.rs`, `connect/tests/fake_provider.rs`, and `tests/mcp_serve.rs`.

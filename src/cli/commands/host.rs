@@ -63,7 +63,12 @@ fn browser_sign_in(
     let provider = sign_in::discover(issuer.unwrap_or(&named))?;
     context.note("ath: opening your browser to sign in to the host.");
     let opener = context.services.open_browser;
+    let person = context.services.person.clone();
     let mut open = move |address: &str| -> crate::Result<()> {
+        // Through the MCP connector, the chat app opens the link.
+        if let Some(person) = &person {
+            return person.open(address, "sign in to the host").map_err(crate::Error::refused);
+        }
         use std::io::Write;
         let _ = writeln!(std::io::stderr(), "ath: if the browser does not open, visit this address:\n{address}");
         let _ = opener(address);
@@ -117,6 +122,13 @@ pub fn connect(context: &mut Context<'_>, args: &Args) -> CommandResult {
         return Err(refuse("A host address must start with https://, or name this computer for a test host"));
     }
     let database = context.resolve(args.value("to").unwrap_or(crate::cli::runtime::DEFAULT_FILENAME));
+    // Checked before the sign-in too, so nobody signs in only to be refused.
+    if database.exists() {
+        return Err(refuse(format!(
+            "{} already exists. Connect to a new file, so no local record is replaced",
+            database.display()
+        )));
+    }
     let issuer = args.value("issuer");
     let client_id = args.value("client_id");
     let (token, tokens, provider) = match context.env(HOST_TOKEN_VARIABLE).filter(|token| !token.is_empty()) {

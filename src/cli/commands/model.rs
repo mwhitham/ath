@@ -75,7 +75,7 @@ pub fn key_status(context: &mut Context<'_>, args: &Args) -> CommandResult {
 /// `ath key set <gateway>`: hidden input, saved in the password store.
 pub fn key_set(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let account = KeyAccount::for_key_set(required_argument(args, "gateway"))?;
-    if !context.io.terminal.stdin {
+    if !context.io.terminal.stdin && context.services.person.is_none() {
         return Err(refuse(no_terminal_message()));
     }
     let secret = context.ask_secret(&account.prompt()).map_err(Error::from)?;

@@ -78,7 +78,7 @@ pub fn new_codec() -> RequestStateCodec {
 }
 
 /// The bytes a sealed request is bound to: the tool, its inputs, and the ID.
-fn binding(request: &CallToolRequestParams, expected: &str) -> Vec<u8> {
+pub(super) fn binding(request: &CallToolRequestParams, expected: &str) -> Vec<u8> {
     let arguments = request.arguments.clone().map(Value::Object).unwrap_or(Value::Null);
     let mut digest = Sha256::new();
     digest.update(request.name.as_bytes());
@@ -89,7 +89,7 @@ fn binding(request: &CallToolRequestParams, expected: &str) -> Vec<u8> {
     digest.finalize().to_vec()
 }
 
-fn modern(context: &RequestContext<RoleServer>) -> bool {
+pub(super) fn modern(context: &RequestContext<RoleServer>) -> bool {
     context.protocol_version().is_some_and(|version| version.as_str() >= ProtocolVersion::V_2026_07_28.as_str())
 }
 

@@ -72,7 +72,7 @@ pub fn answer(
         HostMessage::Ping => Some(ComputerMessage::Pong),
         HostMessage::Call { id, call, access } => {
             let effective = limit.narrow(&access);
-            match super::local::execute(&call, record, env, &effective, true) {
+            match super::local::execute(&call, record, env, &effective, true, None) {
                 Ok(executed) => Some(ComputerMessage::Done { id, executed: Some(Box::new(executed)), refused: None }),
                 Err(refused) => Some(ComputerMessage::Done { id, executed: None, refused: Some(refused) }),
             }
@@ -137,6 +137,16 @@ mod tests {
             panic!("a call gets an answer")
         };
         assert!(refused.unwrap().contains("does not include log"), "the computer's read-only limit holds");
+        let key = call("key_set", serde_json::json!({ "gateway": "vercel" }));
+        let Some(ComputerMessage::Done { refused, .. }) = answer(
+            HostMessage::Call { id: "3".into(), call: Box::new(key), access: Access::Full },
+            record,
+            &env,
+            &Access::Full,
+        ) else {
+            panic!("a call gets an answer")
+        };
+        assert!(refused.unwrap().contains("hosted connector never starts"), "a host cannot start a secret prompt here");
         assert_eq!(answer(HostMessage::Ping, record, &env, &Access::Full), Some(ComputerMessage::Pong));
     }
 }

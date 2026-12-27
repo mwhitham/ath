@@ -25,7 +25,7 @@ The steps follow spec section 19.
 | 2 | `ath mcp serve`: reads, results, errors, protocol | done |
 | 3 | Saving: result slot, `preview`, typed confirmation | done |
 | 4 | Access levels and the settings file | done |
-| 5 | Secret and sign-in pages, files and photos | not started |
+| 5 | Secret and sign-in pages, files and photos | done on the computer; hosted photo upload is in step 7 |
 | 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | done |
 | 7 | Hosted connector: sign-in, approval, pages, host copy | not started |
 | 8 | Computer links: `ath mcp link`, login item, relay | not started |
@@ -74,6 +74,28 @@ The steps follow spec section 19.
   that keep a hidden description, and `ath mcp access`.
 - Checks on macOS at this step: `cargo fmt --check` and `cargo clippy --all-targets
   -- -D warnings` clean; `cargo test`: 1,168 passed, 0 failed, 18 ignored.
+
+## Part B, step 5
+
+- `Services.person` (`src/cli/runtime.rs`) lets a command ask for a secret, open a
+  sign-in link, or take a pasted address. `key set`, `connect`, and the host sign-in
+  use it; on the terminal it is empty, and nothing there changed.
+- `src/mcp/person.rs` serves the pages, asks the app to open each link on MCP
+  2025-11-25, and on 2026-07-28 returns "input required" and keeps the command
+  running until the app's next call. `oauth::wait_for_code` now ends at once when the
+  athlete declines the sign-in link.
+- A linked computer refuses these tools. File inputs must be full paths.
+  `host connect` checks that its target file is new before the sign-in.
+- Before this step, `key set` and every first provider connection failed through the
+  connector, and `connect withings` always failed at its paste step.
+- New tests: `src/mcp/person.rs`, `src/mcp/run.rs`, `src/mcp/link.rs`,
+  `connect/tests/fake_provider.rs`, and in `tests/mcp_serve.rs` a key typed on a page
+  (and a declined link, and an app without links), the same on 2026-07-28 with a
+  tampered state and a used step, and a Polar sign-in through the connector: the app
+  secret on a page, then the sign-in link, against a fake provider. The password
+  store's own program is a stand-in in these tests.
+- Checks on macOS at this step: `cargo fmt --check` and `cargo clippy --all-targets
+  -- -D warnings` clean; `cargo test`: 1,194 passed, 0 failed, 18 ignored.
 
 ## Part B, step 6
 

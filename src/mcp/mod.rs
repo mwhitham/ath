@@ -10,7 +10,8 @@
 //! - [`server`] is the MCP server `ath mcp serve` runs.
 //! - [`commands`] are the `ath mcp` commands a person runs, and [`install`]
 //!   sets the connector up in AI apps, which [`apps`] describes.
-//! - [`page`] is a page on this computer for choices made in the browser.
+//! - [`page`] is a page on this computer for choices made in the browser, and
+//!   [`person`] asks for secrets and sign-ins through such pages and links.
 
 pub mod access;
 pub mod apps;
@@ -22,6 +23,7 @@ pub mod install;
 pub mod link;
 pub mod local;
 pub mod page;
+pub mod person;
 pub mod run;
 pub mod server;
 pub mod settings;

@@ -86,11 +86,26 @@ impl Page {
     pub fn serve<T>(
         &self,
         wait: Duration,
+        show: impl FnMut(Option<&str>) -> String,
+        accept: impl FnMut(&Form) -> Result<(T, String), String>,
+    ) -> Result<T, String> {
+        self.serve_while(wait, || true, show, accept)
+    }
+
+    /// [`Page::serve`], which also stops as soon as `open` turns false, for
+    /// example when the athlete declined to open the page.
+    pub fn serve_while<T>(
+        &self,
+        wait: Duration,
+        open: impl Fn() -> bool,
         mut show: impl FnMut(Option<&str>) -> String,
         mut accept: impl FnMut(&Form) -> Result<(T, String), String>,
     ) -> Result<T, String> {
         let deadline = Instant::now() + wait;
         loop {
+            if !open() {
+                return Err("the page was closed, so nothing was changed".to_string());
+            }
             match self.listener.accept() {
                 Ok((stream, _)) => {
                     if let Some(value) = self.answer(stream, &mut show, &mut accept) {

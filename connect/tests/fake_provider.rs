@@ -408,7 +408,18 @@ fn the_browser_comes_back_to_this_computer_with_the_code() {
         oauth::authorize_address(connection.oauth().unwrap(), &endpoints, "client-9", &redirect, &state, Some(&pkce));
     let mut browser = move || {
         let _ = ureq::get(&address).call();
+        Ok(())
     };
     let code = oauth::wait_for_code(listener, &state, Duration::from_secs(20), &mut browser).unwrap();
     assert_eq!(code, "code-9");
+}
+
+#[test]
+fn a_declined_sign_in_ends_the_wait_at_once() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let started = std::time::Instant::now();
+    let mut declined = || Err("the athlete did not open the sign-in page, so nothing was saved".to_string());
+    let error = oauth::wait_for_code(listener, "state", Duration::from_secs(20), &mut declined).unwrap_err();
+    assert_eq!(error, ConnectError::SignIn("the athlete did not open the sign-in page, so nothing was saved".into()));
+    assert!(started.elapsed() < Duration::from_secs(5), "the wait did not run to its end");
 }

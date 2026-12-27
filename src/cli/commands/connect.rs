@@ -149,6 +149,8 @@ fn connect_oauth(context: &mut Context<'_>, args: &Args, provider: ProviderId, j
     let state = oauth::random_text();
     let pkce = oauth.pkce.then(Pkce::new);
     let opener = context.services.open_browser;
+    let person = context.services.person.clone();
+    let purpose = format!("sign in to {} and let ath read your data", connection.label);
     let (code, redirect_uri) = match oauth.redirect {
         Redirect::Loopback => {
             let port = context.services.connect_callback_port.unwrap_or(CALLBACK_PORT);
@@ -160,8 +162,14 @@ fn connect_oauth(context: &mut Context<'_>, args: &Args, provider: ProviderId, j
             let address = oauth::authorize_address(&oauth, &endpoints, &client_id, &redirect, &state, pkce.as_ref());
             context.note(&format!("ath: opening your browser to sign in to {}.", connection.label));
             context.note(&format!("ath: if the browser does not open, visit this address:\n{address}"));
-            let mut open = move || {
-                let _ = opener(&address);
+            // Through the MCP connector, the chat app opens the link, and a
+            // declined link ends the wait at once.
+            let mut open = move || match &person {
+                Some(person) => person.open(&address, &purpose),
+                None => {
+                    let _ = opener(&address);
+                    Ok(())
+                }
             };
             let code = oauth::wait_for_code(listener, &state, oauth::SIGN_IN_WAIT, &mut open)?;
             (code, redirect)
@@ -183,11 +191,20 @@ fn connect_oauth(context: &mut Context<'_>, args: &Args, provider: ProviderId, j
             let address = oauth::authorize_address(&oauth, &endpoints, &client_id, &redirect, &state, pkce.as_ref());
             context.note(&format!("ath: opening your browser to sign in to {}.", connection.label));
             context.note(&format!("ath: if the browser does not open, visit this address:\n{address}"));
-            let _ = opener(&address);
-            let pasted = context
-                .ask("Paste the address the browser landed on: ")
-                .filter(|text| !text.is_empty())
-                .ok_or_else(|| refuse("no address was pasted, so nothing was saved"))?;
+            let question = "Paste the address the browser landed on: ";
+            let pasted = match &person {
+                // The address holds a one-time code, so a page takes it, not the chat.
+                Some(person) => {
+                    person.open(&address, &purpose).map_err(refuse)?;
+                    Some(person.paste(question).map_err(refuse)?)
+                }
+                None => {
+                    let _ = opener(&address);
+                    context.ask(question)
+                }
+            }
+            .filter(|text| !text.is_empty())
+            .ok_or_else(|| refuse("no address was pasted, so nothing was saved"))?;
             (oauth::code_from_address(&pasted, &state)?, redirect)
         }
     };

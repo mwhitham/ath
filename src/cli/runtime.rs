@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::error::Error;
 use crate::files;
@@ -103,6 +104,23 @@ pub struct Services {
     /// with `--agent` on the records it saves (spec section 12.8). `None` on
     /// the terminal.
     pub agent_version: Option<String>,
+    /// What the athlete does outside the chat when the MCP connector runs the
+    /// command: type a secret on a page, open a sign-in link, or paste an
+    /// address on a page (spec section 12.6). `None` on the terminal.
+    pub person: Option<Arc<dyn AskPerson>>,
+}
+
+/// The steps only the athlete can take, for a command the MCP connector runs.
+/// A secret or a one-time sign-in code goes to a page on this computer, never
+/// through the chat.
+pub trait AskPerson: Send + Sync {
+    /// Ask for a secret on a page. `prompt` is the terminal's question.
+    fn secret(&self, prompt: &str) -> Result<String, String>;
+    /// Ask the athlete to open `address`, such as a provider's sign-in page, to
+    /// do `purpose`. Returns when they agree, and fails when they decline.
+    fn open(&self, address: &str, purpose: &str) -> Result<(), String>;
+    /// Ask for one line, such as the address a sign-in ended on, on a page.
+    fn paste(&self, prompt: &str) -> Result<String, String>;
 }
 
 impl Default for Services {
@@ -119,6 +137,7 @@ impl Default for Services {
             connect_callback_port: None,
             connect_now: None,
             agent_version: None,
+            person: None,
         }
     }
 }
@@ -400,6 +419,9 @@ impl Context<'_> {
     /// It reads the standard input this command holds, never a second lock
     /// of it.
     pub fn ask_secret(&mut self, question: &str) -> Result<String, KeyRefusal> {
+        if let Some(person) = &self.services.person {
+            return person.secret(question).map_err(KeyRefusal::new);
+        }
         (self.services.prompt_secret)(question, &mut *self.io.stdin)
     }
 

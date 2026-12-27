@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use crate::cli::runtime::AskPerson;
 use crate::json::{Map, Value};
 
 use super::access;
@@ -20,16 +22,27 @@ pub fn execute(
     env: &BTreeMap<String, String>,
     access: &Access,
     hosted: bool,
+    person: Option<Arc<dyn AskPerson>>,
 ) -> Result<Executed, String> {
     let tool = call.spec()?;
     if !access::allows(access, tool) {
         return Err(access::not_allowed(&tool.name(), call.agent.as_deref()));
+    }
+    // A secret or a browser sign-in on this computer is never started from a
+    // hosted chat (D384), even when the host sends one.
+    if hosted && tool.person.is_some() {
+        return Err(format!(
+            "{} needs a secret or a sign-in on this computer, which a hosted connector never starts. Run `ath {}` on the computer instead.",
+            tool.name(),
+            tool.path.join(" ")
+        ));
     }
     let mut inputs = call.inputs.clone();
     access::before(access, tool, &mut inputs, record)?;
     let services = || {
         let mut services = run::services();
         services.agent_version = call.agent_version.clone();
+        services.person = person.clone();
         services
     };
     let run_in = |mode: Mode, inputs: &Map<String, Value>| {
@@ -81,7 +94,21 @@ impl Backend for Local {
         let record = self.record.clone();
         let env = self.env.clone();
         let hosted = self.hosted;
-        tokio::task::spawn_blocking(move || execute(&call, &record, &env, &access, hosted))
+        tokio::task::spawn_blocking(move || execute(&call, &record, &env, &access, hosted, None))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
+    async fn execute_person(
+        &self,
+        call: ToolCall,
+        access: Access,
+        person: Arc<dyn AskPerson>,
+    ) -> Result<Executed, String> {
+        let record = self.record.clone();
+        let env = self.env.clone();
+        let hosted = self.hosted;
+        tokio::task::spawn_blocking(move || execute(&call, &record, &env, &access, hosted, Some(person)))
             .await
             .map_err(|error| error.to_string())?
     }

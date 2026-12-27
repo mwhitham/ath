@@ -18,6 +18,7 @@ use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer};
 use serde::{Deserialize, Serialize};
 
+use crate::cli::runtime::AskPerson;
 use crate::json::{Map, Value};
 
 use super::access;
@@ -69,6 +70,21 @@ pub struct Executed {
 pub trait Backend: Send + Sync + 'static {
     /// Run one call with this access. An error is a refusal the app reads.
     fn execute(&self, call: ToolCall, access: Access) -> impl Future<Output = Result<Executed, String>> + Send;
+
+    /// Run a call that needs the athlete, such as a secret or a sign-in, with
+    /// pages to ask on (spec section 12.6). Only a backend on the athlete's own
+    /// computer can: a hosted connector never handles one (D384).
+    fn execute_person(
+        &self,
+        call: ToolCall,
+        access: Access,
+        person: Arc<dyn AskPerson>,
+    ) -> impl Future<Output = Result<Executed, String>> + Send {
+        let _ = (call, access, person);
+        std::future::ready(Err(
+            "a secret or a sign-in is handled only by the connector on the athlete's computer".to_string()
+        ))
+    }
 }
 
 /// The connector's handling of calls, for one AI app with one access.
@@ -124,6 +140,9 @@ impl<B: Backend> Handler<B> {
         let agent = self.app.clone().or_else(|| client.as_ref().map(|client| client.name.clone()));
         let agent_version = client.map(|client| client.version).filter(|version| is_version(version));
         let mut call = ToolCall { tool: tool.name(), inputs, mode, confirmation: None, agent, agent_version };
+        if tool.person.is_some() && mode == Mode::Run {
+            return Ok(super::person::call(self, tool, call, request, context).await);
+        }
         if mode == Mode::Save && needs_typed(tool, &call.inputs) {
             let preview =
                 match self.backend.execute(ToolCall { mode: Mode::Preview, ..call.clone() }, self.access.clone()).await

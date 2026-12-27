@@ -307,25 +307,44 @@ terminal command instead.
 ### 12.6 Secrets and sign-in
 
 A secret never passes through the chat: the API key for `key set`, a provider app's
-client secret, a Garmin personal key, or a sign-in to a provider or a host. The tool
-asks the chat app to open a link (MCP URL elicitation) to a page that `ath mcp serve`
-serves on `127.0.0.1` for this one request. The athlete types the secret there, or
-signs in to the provider in the browser as `ath connect` does today. The tool returns
-only that the step finished. An app that cannot open links gets a refusal that gives
-the terminal command.
+client secret, a Garmin personal key, the address a Withings sign-in ends on, or a
+sign-in to a provider or a host. The command asks through one hook
+(`Services.person`) that the connector fills, and that the terminal leaves empty:
+
+- **A secret, or a pasted address**, is typed on a page that `ath mcp serve` serves
+  on `127.0.0.1` for this one step (section 14.2 describes the page's checks). The
+  chat app is asked to open the page's link (MCP URL elicitation). The tool returns
+  only the command's result, never the value.
+- **A provider's or a host's sign-in page** is the link the app is asked to open. The
+  command's own loopback listener takes the browser's answer, as on the terminal. A
+  declined link ends the wait at once, and nothing is saved.
+
+On MCP 2025-11-25 the connector asks the app with `elicitation/create` while the
+tool call waits. On MCP 2026-07-28 a server cannot ask the app anything, so the tool
+returns an "input required" result with the link, sealed to the call's inputs. The
+command keeps running in the connector, kept under a random ID inside the sealed
+state, and the app's next call with the athlete's answer finds it. Each step is used
+once and ends after 10 minutes. An app that cannot open links gets a refusal that
+gives the terminal command.
+
+A linked computer refuses these tools even when its host sends one (D384).
 
 ### 12.7 Files and photos
 
 An agent on the athlete's computer can name a file on it for `import`, `export`,
-`log` and `correct` attachments, and `share`, as a terminal user can. Every path is
-shown in the chat app's approval prompt.
+`log` and `correct` attachments, and `host connect --to`, as a terminal user can.
+Every path must be a full path, because the connector runs beside the record, not in
+the folder the app works in. Every path is shown in the chat app's approval prompt.
 
 Through a hosted connector, a tool cannot name a file on the linked computer, and a
 command that needs a secret or a browser on that computer is not run (D384). The
 refusal says to run it on the computer. A photo the athlete sends in the chat
 reaches `log` through the chat app's own file upload, and the host passes its bytes
 to the computer. The host fetches only the addresses the chat app gives for uploaded
-files.
+files. Both documented ways need a tool built for files: Claude's file extension
+(`io.modelcontextprotocol/files`, an `x-mcp-file` argument, for directory
+connectors only) and ChatGPT's `openai/fileParams`. That tool is part of the hosted
+connector (step 7).
 
 ### 12.8 Who wrote it
 

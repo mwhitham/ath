@@ -457,6 +457,12 @@ fn value_schema(kind: Input, description: &str, _option: bool) -> Value {
             schema.insert("type".into(), "string".into());
         }
     }
+    // The connector runs beside the record, not in the app's folder.
+    let description = if matches!(kind, Input::Path) {
+        format!("{description}; a full path on the athlete's computer")
+    } else {
+        description.to_string()
+    };
     schema.insert("description".into(), description.into());
     Value::Object(schema)
 }
@@ -486,10 +492,12 @@ pub fn description(tool: &ToolSpec) -> String {
     };
     text.push_str(returns);
     match tool.person {
-        Some(Person::Secret) => {
-            text.push_str(" The athlete types the secret on a page in their browser; it never passes through the chat.")
-        }
-        Some(Person::SignIn) => text.push_str(" The athlete signs in in their browser."),
+        Some(Person::Secret) => text.push_str(
+            " The app is asked to open a page on the athlete's computer, where the athlete types the secret; it never passes through the chat.",
+        ),
+        Some(Person::SignIn) => text.push_str(
+            " The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.",
+        ),
         None => {}
     }
     text

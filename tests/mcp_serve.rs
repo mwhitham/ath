@@ -4,6 +4,9 @@
 //! holds afterwards.
 
 mod common;
+#[cfg(unix)]
+#[path = "../connect/tests/support/fake_server.rs"]
+mod fake_server;
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -32,6 +35,12 @@ struct App {
     capabilities: Value,
     /// The answer to a form the connector asks the app to show.
     answer: Option<Value>,
+    /// What the athlete types on a page the connector asks the app to open.
+    /// `None` declines the link.
+    page_value: Option<String>,
+    /// A link under this address is a provider's sign-in page: "opening" it
+    /// follows its redirects back to the connector, as a browser would.
+    provider_root: Option<String>,
 }
 
 impl App {
@@ -42,7 +51,16 @@ impl App {
 
     /// Start the connector with these settings for the app `probe`.
     fn start_with(record: &Path, capabilities: Value, access: Option<Value>) -> App {
-        let mut app = App::spawn(record, capabilities, false, access);
+        App::greet(App::spawn(record, capabilities, false, access, None))
+    }
+
+    /// Start the connector with these stand-in programs first on `PATH`.
+    #[cfg(unix)]
+    fn start_in(record: &Path, capabilities: Value, bin: &Path) -> App {
+        App::greet(App::spawn(record, capabilities, false, None, Some(bin)))
+    }
+
+    fn greet(mut app: App) -> App {
         let greeting = app.request(
             "initialize",
             json!({ "protocolVersion": "2025-11-25", "capabilities": app.capabilities.clone(), "clientInfo": { "name": "probe", "version": "1.2.3" } }),
@@ -55,10 +73,35 @@ impl App {
     /// Start the connector for an app on MCP 2026-07-28, which sends no
     /// greeting.
     fn modern(record: &Path, capabilities: Value) -> App {
-        App::spawn(record, capabilities, true, None)
+        App::spawn(record, capabilities, true, None, None)
     }
 
-    fn spawn(record: &Path, capabilities: Value, modern: bool, access: Option<Value>) -> App {
+    #[cfg(unix)]
+    fn modern_in(record: &Path, capabilities: Value, bin: &Path) -> App {
+        App::spawn(record, capabilities, true, None, Some(bin))
+    }
+
+    /// Start the connector with stand-in programs first on `PATH`, and every
+    /// provider moved to `provider`.
+    #[cfg(unix)]
+    fn start_for_provider(record: &Path, capabilities: Value, bin: &Path, provider: &str) -> App {
+        let mut app = App::greet(App::spawn_with(record, capabilities, false, None, Some(bin), Some(provider)));
+        app.provider_root = Some(provider.to_string());
+        app
+    }
+
+    fn spawn(record: &Path, capabilities: Value, modern: bool, access: Option<Value>, bin: Option<&Path>) -> App {
+        App::spawn_with(record, capabilities, modern, access, bin, None)
+    }
+
+    fn spawn_with(
+        record: &Path,
+        capabilities: Value,
+        modern: bool,
+        access: Option<Value>,
+        bin: Option<&Path>,
+        provider: Option<&str>,
+    ) -> App {
         let home = tempfile::tempdir().unwrap();
         let mut env = std::collections::BTreeMap::new();
         env.insert("HOME".to_string(), home.path().display().to_string());
@@ -69,7 +112,15 @@ impl App {
             let settings = json!({ "apps": { "probe": { "record": record, "access": access } } });
             std::fs::write(folder.join("mcp.json"), settings.to_string()).unwrap();
         }
-        let mut child = Command::new(env!("CARGO_BIN_EXE_ath"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ath"));
+        if let Some(bin) = bin {
+            let path = std::env::var("PATH").unwrap_or_default();
+            command.env("PATH", format!("{}:{path}", bin.display()));
+        }
+        if let Some(provider) = provider {
+            command.env("ATH_CONNECT_BASE_URL", provider);
+        }
+        let mut child = command
             .args(["mcp", "serve", "--app", "probe", "--file"])
             .arg(record)
             .current_dir(record.parent().unwrap())
@@ -83,7 +134,18 @@ impl App {
             .unwrap();
         let input = child.stdin.take().unwrap();
         let output = BufReader::new(child.stdout.take().unwrap());
-        App { _home: home, child, input, output, next: 1, modern, capabilities, answer: None }
+        App {
+            _home: home,
+            child,
+            input,
+            output,
+            next: 1,
+            modern,
+            capabilities,
+            answer: None,
+            page_value: None,
+            provider_root: None,
+        }
     }
 
     fn send(&mut self, message: Value) {
@@ -114,6 +176,24 @@ impl App {
             assert!(self.output.read_line(&mut line).unwrap() > 0, "the connector closed its output");
             // Standard output carries only MCP messages.
             let message: Value = serde_json::from_str(&line).unwrap_or_else(|_| panic!("not an MCP message: {line}"));
+            if message["method"] == "elicitation/create" && message["params"]["mode"] == "url" {
+                let url = message["params"]["url"].as_str().unwrap().to_string();
+                if self.provider_root.as_ref().is_some_and(|root| url.starts_with(root.as_str())) {
+                    let accept = json!({ "action": "accept" });
+                    self.send(json!({ "jsonrpc": "2.0", "id": message["id"].clone(), "result": accept }));
+                    ureq::get(&url).call().unwrap();
+                    continue;
+                }
+                let answer = match self.page_value.clone() {
+                    Some(value) => {
+                        fill_page(message["params"]["url"].as_str().unwrap(), &value);
+                        json!({ "action": "accept" })
+                    }
+                    None => json!({ "action": "decline" }),
+                };
+                self.send(json!({ "jsonrpc": "2.0", "id": message["id"].clone(), "result": answer }));
+                continue;
+            }
             if message["method"] == "elicitation/create" {
                 let answer = self.answer.clone().unwrap_or(json!({ "action": "decline" }));
                 let reply = json!({ "jsonrpc": "2.0", "id": message["id"].clone(), "result": answer });
@@ -453,4 +533,164 @@ fn ath_mcp_access_changes_what_an_app_may_see() {
     assert!(String::from_utf8_lossy(&private.stderr).contains("never shared with an app"));
     let unknown = run(&["mcp", "access", "cursor", "--access", "full"]);
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("cursor is not set up"));
+}
+
+/// Fill a page the connector serves: read its form, then send `value`.
+fn fill_page(address: &str, value: &str) -> String {
+    use std::io::Read;
+    let send = |method: &str, body: &str| {
+        let rest = address.trim_start_matches("http://");
+        let (host, path) = rest.split_once('/').unwrap();
+        let mut stream = std::net::TcpStream::connect(host).unwrap();
+        let origin = if method == "POST" { format!("Origin: http://{host}\r\n") } else { String::new() };
+        write!(
+            stream,
+            "{method} /{path} HTTP/1.1\r\nHost: {host}\r\n{origin}Content-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).unwrap();
+        reply
+    };
+    let page = send("GET", "");
+    let marker = "name=\"nonce\" value=\"";
+    let start = page.find(marker).unwrap_or_else(|| panic!("no form: {page}")) + marker.len();
+    let nonce = page[start..start + page[start..].find('"').unwrap()].to_string();
+    send("POST", &format!("nonce={nonce}&value={value}"))
+}
+
+/// Stand-ins for the password store's own programs (`security` on macOS,
+/// `secret-tool` on Linux), which write what they are given to a log beside
+/// them, so no test touches the real store.
+#[cfg(unix)]
+fn stand_in_store(folder: &Path) -> (PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = folder.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let log = folder.join("store.log");
+    let script = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{0}'\nif [ \"$1\" = store ]; then cat >> '{0}'; printf '\\n' >> '{0}'; fi\nexit 0\n",
+        log.display()
+    );
+    for name in ["security", "secret-tool"] {
+        let path = bin.join(name);
+        std::fs::write(&path, &script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    (bin, log)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_secret_is_typed_on_a_page_and_never_passes_through_the_chat() {
+    let (folder, record) = demo();
+    let (bin, log) = stand_in_store(folder.path());
+    let links = json!({ "elicitation": { "form": {}, "url": {} } });
+
+    let mut app = App::start_in(&record, links.clone(), &bin);
+    app.page_value = Some("s3cret-key".to_string());
+    let saved = app.call("key_set", json!({ "gateway": "vercel" }));
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert!(saved["structuredContent"]["output"].as_str().unwrap().contains("saved a vercel key"), "{saved}");
+    assert!(!saved.to_string().contains("s3cret-key"), "the reply never holds the secret: {saved}");
+    let stored = std::fs::read_to_string(&log).unwrap();
+    assert!(stored.contains("vercel") && stored.contains("s3cret-key"), "{stored}");
+
+    // A declined link saves nothing, and says so.
+    std::fs::remove_file(&log).unwrap();
+    app.page_value = None;
+    let declined = app.call("key_set", json!({ "gateway": "openrouter" }));
+    assert_eq!(declined["isError"], true, "{declined}");
+    assert!(text(&declined).contains("did not open the page"), "{declined}");
+    assert!(!log.exists(), "nothing was saved");
+
+    // An app that cannot open links gets the terminal command.
+    let mut forms_only = App::start_in(&record, json!({ "elicitation": { "form": {} } }), &bin);
+    let refused = forms_only.call("key_set", json!({ "gateway": "vercel" }));
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert!(text(&refused).contains("cannot open links") && text(&refused).contains("`ath key set`"), "{refused}");
+}
+
+#[cfg(unix)]
+#[test]
+fn on_mcp_2026_07_28_a_page_comes_back_as_input_required_and_the_command_waits() {
+    let (folder, record) = demo();
+    let (bin, log) = stand_in_store(folder.path());
+    let mut app = App::modern_in(&record, json!({ "elicitation": { "url": {} } }), &bin);
+    let arguments = json!({ "gateway": "vercel" });
+    let first =
+        app.request("tools/call", json!({ "name": "key_set", "arguments": arguments.clone() }))["result"].clone();
+    assert_eq!(first["resultType"], "input_required", "{first}");
+    let asked = &first["inputRequests"]["page"]["params"];
+    assert_eq!(asked["mode"], "url", "{first}");
+    let address = asked["url"].as_str().unwrap().to_string();
+    assert!(address.starts_with("http://127.0.0.1:"), "{address}");
+    let state = first["requestState"].as_str().unwrap().to_string();
+
+    // A changed request state finds nothing, and the command keeps waiting.
+    let mut tampered = state.clone();
+    tampered.pop();
+    tampered.push(if state.ends_with('A') { 'B' } else { 'A' });
+    let answer = json!({ "page": { "action": "accept" } });
+    let refused = app.request(
+        "tools/call",
+        json!({ "name": "key_set", "arguments": arguments.clone(), "inputResponses": answer.clone(), "requestState": tampered }),
+    )["result"]
+        .clone();
+    assert!(text(&refused).contains("does not match"), "{refused}");
+
+    // The athlete types the secret on the page, and the app calls again.
+    assert!(fill_page(&address, "m0dern-key").contains("You can close this page"));
+    let done = app.request(
+        "tools/call",
+        json!({ "name": "key_set", "arguments": arguments.clone(), "inputResponses": answer.clone(), "requestState": state.clone() }),
+    )["result"]
+        .clone();
+    assert_eq!(done["resultType"], "complete", "{done}");
+    assert_eq!(done["isError"], false, "{done}");
+    assert!(std::fs::read_to_string(&log).unwrap().contains("m0dern-key"));
+    // The step is used once.
+    let again = app.request(
+        "tools/call",
+        json!({ "name": "key_set", "arguments": arguments, "inputResponses": answer, "requestState": state }),
+    )["result"]
+        .clone();
+    assert!(text(&again).contains("has ended"), "{again}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_provider_sign_in_asks_for_the_app_secret_on_a_page_then_opens_the_sign_in_link() {
+    use fake_server::{Answer, FakeServer, Seen};
+    if std::net::TcpListener::bind(("127.0.0.1", athleticstandard_connect::providers::CALLBACK_PORT)).is_err() {
+        eprintln!("skipped: port {} is in use on this computer", athleticstandard_connect::providers::CALLBACK_PORT);
+        return;
+    }
+    let polar = FakeServer::start(|seen: &Seen| match (seen.method.as_str(), seen.path()) {
+        ("GET", "/oauth2/authorization") => {
+            let redirect = seen.param("redirect_uri").unwrap();
+            let state = seen.param("state").unwrap();
+            Answer::text(302, "").header("Location", &format!("{redirect}?code=code-1&state={state}"))
+        }
+        ("POST", "/v2/oauth2/token") => {
+            Answer::json(200, json!({ "access_token": "invented-token-55", "x_user_id": 4242 }))
+        }
+        ("POST", "/v3/users") => Answer::json(200, json!({})),
+        _ => Answer::text(404, ""),
+    });
+    let (folder, record) = demo();
+    let (bin, log) = stand_in_store(folder.path());
+    let links = json!({ "elicitation": { "url": {} } });
+    let mut app = App::start_for_provider(&record, links, &bin, &polar.root);
+    app.page_value = Some("invented-client-secret-77".to_string());
+    let connected = app.call("connect_polar", json!({ "client_id": "invented-client" }));
+    assert_eq!(connected["isError"], false, "{connected}");
+    assert_eq!(connected["structuredContent"]["connected"], true, "{connected}");
+    assert!(!connected.to_string().contains("invented-client-secret-77"), "{connected}");
+    assert!(!connected.to_string().contains("invented-token-55"), "{connected}");
+    let token = &polar.seen_at("/v2/oauth2/token")[0];
+    assert_eq!(token.param("code").as_deref(), Some("code-1"));
+    let stored = std::fs::read_to_string(&log).unwrap();
+    assert!(stored.contains("connect:polar") && stored.contains("invented-client-secret-77"), "{stored}");
 }
