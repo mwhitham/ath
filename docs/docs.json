@@ -470,6 +470,7 @@
                 "group": "Set up",
                 "pages": [
                   "developers/host/install-and-start",
+                  "developers/host/run-with-docker",
                   "developers/host/store-records-in-a-folder",
                   "developers/host/store-records-in-libsql",
                   "developers/host/store-attachments-in-s3",

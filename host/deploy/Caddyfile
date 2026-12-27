@@ -1,0 +1,7 @@
+# Caddy gets an HTTPS certificate for this address and passes every request to
+# ath-host. Write the same address as public_url in ath-host.json. The address
+# must point to this machine, and ports 80 and 443 must be open, before the first
+# start.
+records.example.org {
+	reverse_proxy ath-host:8080
+}

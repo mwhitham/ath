@@ -1,14 +1,20 @@
 # ath-host, the optional program that serves many athletes' records over HTTPS.
-# docs/developers/host/install-and-start.mdx explains the configuration and how
-# to run it.
+# docs/developers/host/install-and-start.mdx explains the configuration, and
+# docs/developers/host/run-with-docker.mdx explains how to run this image. Each
+# release publishes it for linux/amd64 and linux/arm64 (D385).
 #
 # Build from the repository root:
 #
 #   docker build -f host/Dockerfile -t ath-host .
 #
-# Run it with a configuration file in /config and the data folder as a volume:
+# Run it with the settings in the ATH_HOST_SETTINGS environment variable and the
+# data folder as a volume:
 #
-#   docker run -v ath-host-data:/data -v /etc/ath-host:/config:ro -p 127.0.0.1:8080:8080 ath-host
+#   docker run -v ath-host-data:/data -e ATH_HOST_SETTINGS="$(cat ath-host.json)" -p 127.0.0.1:8080:8080 ath-host
+#
+# Or mount a settings file and name it:
+#
+#   docker run -v ath-host-data:/data -v /etc/ath-host:/config:ro -p 127.0.0.1:8080:8080 ath-host serve --config /config/ath-host.json
 
 # Keep this equal to the channel in rust-toolchain.toml. The install step below reads
 # that file, so the build uses the pinned toolchain in any case.
@@ -22,6 +28,12 @@ COPY . .
 RUN cargo build --release --locked -p athleticstandard-host --bin ath-host
 
 FROM debian:trixie-slim
+# The GitHub Container Registry shows these on the image's page, and the source
+# address links the image to this repository.
+LABEL org.opencontainers.image.title="ath-host" \
+      org.opencontainers.image.description="ath-host, the optional Athletic Standard program that serves athletes' records over HTTPS" \
+      org.opencontainers.image.source="https://github.com/mwhitham/ath" \
+      org.opencontainers.image.licenses="MIT"
 # The libSQL client reads the system's certificate authorities for TLS.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
@@ -37,7 +49,10 @@ COPY --from=build /src/target/release/ath-host /usr/local/bin/ath-host
 USER ath-host
 VOLUME ["/data"]
 EXPOSE 8080
-# The host finishes open requests and stops on SIGINT.
-STOPSIGNAL SIGINT
+# Container platforms stop a container with SIGTERM; Railway sends nothing else.
+# The host then takes no new connections, finishes the requests it has, and exits.
+# It does the same on SIGINT.
+STOPSIGNAL SIGTERM
 ENTRYPOINT ["ath-host"]
-CMD ["serve", "--config", "/config/ath-host.json"]
+# With no --config, the host reads its settings from ATH_HOST_SETTINGS.
+CMD ["serve"]

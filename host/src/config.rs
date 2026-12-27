@@ -1,9 +1,14 @@
-//! The host's configuration: a JSON file. Secrets are never in the file. The file
-//! names environment variables that hold them.
+//! The host's configuration: a JSON file, or the same JSON in the environment
+//! variable `ATH_HOST_SETTINGS`. Secrets are never in the settings. The settings
+//! name environment variables that hold them.
 
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+
+/// The environment variable that can hold the whole configuration as JSON, for a
+/// platform that cannot mount a settings file, such as Railway.
+pub const SETTINGS_VARIABLE: &str = "ATH_HOST_SETTINGS";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -207,12 +212,38 @@ impl Config {
         18
     }
 
+    /// Read the configuration file. A relative `data_directory` is read from the
+    /// folder that holds the file.
     pub fn read(path: &Path) -> Result<Config, String> {
         let text = std::fs::read_to_string(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-        let mut config: Config = serde_json::from_str(&text)
-            .map_err(|error| format!("{} is not a valid configuration: {error}", path.display()))?;
+        Config::parse(&text, &path.display().to_string(), path.parent().unwrap_or(Path::new(".")))
+    }
+
+    /// The configuration in [`SETTINGS_VARIABLE`], or `None` when that variable is
+    /// not set or is empty. A relative `data_directory` is read from the folder the
+    /// host starts in.
+    pub fn from_environment() -> Option<Result<Config, String>> {
+        let text = std::env::var_os(SETTINGS_VARIABLE)?;
+        if text.is_empty() {
+            return None;
+        }
+        let Some(text) = text.to_str() else {
+            return Some(Err(format!("{SETTINGS_VARIABLE} holds text that is not UTF-8")));
+        };
+        Some(
+            std::env::current_dir()
+                .map_err(|error| format!("cannot read the current folder: {error}"))
+                .and_then(|folder| Config::parse(text, SETTINGS_VARIABLE, &folder)),
+        )
+    }
+
+    /// Read a configuration's JSON. `origin` names where the JSON came from in an
+    /// error. A relative `data_directory` is read from the folder `base`.
+    pub fn parse(text: &str, origin: &str, base: &Path) -> Result<Config, String> {
+        let mut config: Config =
+            serde_json::from_str(text).map_err(|error| format!("{origin} is not a valid configuration: {error}"))?;
         if config.data_directory.is_relative() {
-            config.data_directory = path.parent().unwrap_or(Path::new(".")).join(&config.data_directory);
+            config.data_directory = base.join(&config.data_directory);
         }
         Ok(config)
     }
