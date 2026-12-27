@@ -298,7 +298,7 @@ fn saved(
     let files: Vec<std::path::PathBuf> = received.as_ref().map(|received| received.paths.clone()).unwrap_or_default();
     let mut prepared = Vec::new();
     let (mut changes, outcome): (Changes, fn(&Applied, &Args) -> Value) = match tool.path {
-        ["log"] => (log_changes(store, &args, actor(), access, &files, &mut prepared)?, applied_value),
+        ["log"] => (log_changes(store, &args, actor(), access, &files, &mut prepared, (call, path))?, applied_value),
         ["correct"] => {
             let mut changes = correct_changes(store, &args, actor(), &files, &mut prepared)?;
             // The attachment records go in the same change, and with chosen
@@ -439,6 +439,7 @@ fn log_changes(
     access: &Access,
     files: &[std::path::PathBuf],
     prepared: &mut Vec<PreparedAttachment>,
+    shown: (&ToolCall, &Path),
 ) -> Result<Changes, String> {
     let words = args.arguments("entry");
     if words.is_empty() {
@@ -473,9 +474,14 @@ fn log_changes(
         })
         .collect();
     let plan = add_attachments(plan, records).map_err(failed)?;
+    let planned = json::to_value(&plan.preview(""));
     if access.description().is_some() {
-        access::check_planned(access, &json::to_value(&plan.preview("")))?;
+        access::check_planned(access, &planned)?;
     }
+    // The save must be what the athlete saw in the preview on this copy (spec
+    // section 12.4).
+    let (call, path) = shown;
+    athleticstandard::mcp::local::check_shown_preview(call, path, &planned)?;
     Ok(plan.changes())
 }
 
