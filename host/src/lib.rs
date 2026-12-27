@@ -7,6 +7,7 @@ pub mod api;
 pub mod auth;
 pub mod backup;
 pub mod config;
+pub mod connector;
 pub mod db;
 pub mod description;
 pub mod directory;
@@ -57,6 +58,7 @@ pub async fn open_directory(config: &Config) -> Result<Directory, String> {
 
 /// Everything a running host needs.
 pub async fn state(config: Config) -> Result<Arc<AppState>, String> {
+    connector::check_config(&config)?;
     let directory = open_directory(&config).await?;
     directory.set_setting_once("receipt_key", &directory::new_code()).await.map_err(|error| error.to_string())?;
     let receipt_key = directory
@@ -66,7 +68,7 @@ pub async fn state(config: Config) -> Result<Arc<AppState>, String> {
         .ok_or("the receipt key is missing")?;
     let storage = storage::Storage::new(&config)?;
     let verifier = auth::Verifier::new(config.sign_in.clone());
-    Ok(Arc::new(AppState { config, directory, storage, verifier, receipt_key }))
+    Ok(Arc::new(AppState { config, directory, storage, verifier, receipt_key, connector: connector::Connector::new() }))
 }
 
 /// The state of a host that is starting to serve: working copies and leftover

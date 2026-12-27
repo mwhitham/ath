@@ -1,0 +1,481 @@
+//! The tools on a copy of the record kept on this host (spec section 15.3, D380).
+//!
+//! A read and a preview run the command itself, in this process, on the copy,
+//! inside the host's read path, so the result has the shape `--json` prints. A
+//! save runs the library operations the command calls, inside the host's write
+//! path: the access epoch guards it, and a receipt in the record makes a
+//! repeated call return the first result instead of saving twice. The record's
+//! change log then carries the change to the athlete's computer on its next
+//! `ath host sync`.
+//!
+//! Commands that need the athlete's computer are refused: provider
+//! connections, pulls, schedules, keys, skills, models, imports, exports,
+//! migration, repair, and updates.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use athleticstandard::cli::parse::{self, Args, Outcome, Parsed};
+use athleticstandard::follow_up::Answers;
+use athleticstandard::json::{self, Map, Value};
+use athleticstandard::log::{add_attachments, plan_log_entry, LogRequest};
+use athleticstandard::mcp::access;
+use athleticstandard::mcp::catalog::ToolSpec;
+use athleticstandard::mcp::handler::{Executed, ToolCall};
+use athleticstandard::mcp::local;
+use athleticstandard::mcp::run::{self, Call, Mode, Ran};
+use athleticstandard::mcp::settings::Access;
+use athleticstandard::model::{
+    record_id, BecameKnownAtBasis, CurrentRecord, PathSegment, RecordActor, RecordData, RecordType,
+    RETIRED_WORKOUT_FIELDS,
+};
+use athleticstandard::store::hosting::WriteReceipt;
+use athleticstandard::store::write::StaleStyle;
+use athleticstandard::store::{Applied, Changes, Correction, Deletion, ExtensionsUpdate, Store};
+use sha2::{Digest, Sha256};
+
+use crate::api::Shared;
+use crate::directory::{hex, Athlete};
+
+/// The commands that run on a copy on this host.
+const ON_COPY: &[&[&str]] = &[
+    &["records", "list"],
+    &["records", "show"],
+    &["lookup"],
+    &["stats"],
+    &["series"],
+    &["recordings"],
+    &["calculate"],
+    &["check"],
+    &["log"],
+    &["correct"],
+    &["delete"],
+    &["link"],
+];
+
+/// The same save from the same app with the same inputs, within this many
+/// seconds, is one request: a retry after a lost reply gets the first result.
+const REPEAT_SECONDS: u64 = 600;
+
+/// True when the tool runs on a copy on this host.
+pub fn runs_on_copy(tool: &ToolSpec) -> bool {
+    ON_COPY.contains(&tool.path)
+}
+
+/// The refusal for a tool that needs the athlete's computer.
+pub fn needs_computer(tool: &ToolSpec) -> String {
+    format!(
+        "{} needs the athlete's computer, and this chat reaches the copy of the record on this host. The athlete can run `ath {}` on the computer, or link the computer with `ath mcp link` so chat reaches it while it is on.",
+        tool.name(),
+        if tool.path.is_empty() { "--update".to_string() } else { tool.path.join(" ") }
+    )
+}
+
+/// The copy of one record on this host, for one person and one chat app.
+pub struct HostCopy {
+    pub state: Shared,
+    pub athlete: Athlete,
+    pub principal_id: String,
+    pub client_id: String,
+    /// The record's database ID, which the approval names.
+    pub database_id: String,
+}
+
+impl HostCopy {
+    /// Run one call on the copy.
+    pub async fn execute(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+        let tool = call.spec()?;
+        if !runs_on_copy(tool) {
+            return Err(needs_computer(tool));
+        }
+        match call.mode {
+            Mode::Save => self.save(call, access).await,
+            Mode::Run | Mode::Preview => self.read(call, access).await,
+        }
+    }
+
+    async fn read(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+        let ran = self
+            .state
+            .storage
+            .read(&self.athlete.resource_id, move |store| {
+                let path = store.path().to_path_buf();
+                Ok(local::execute(&call, &path, &BTreeMap::new(), &access, true)
+                    .map(|executed| scrubbed(executed, &path)))
+            })
+            .await
+            .map_err(|error| error.message)?;
+        ran
+    }
+
+    async fn save(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+        let state = &self.state;
+        let id = &self.athlete.resource_id;
+        if self.athlete.state != "active" {
+            return Err("This record is moving to another host, so it takes no changes now.".to_string());
+        }
+        // The epoch is read before the approval is checked again. Withdrawing
+        // the approval raises it, so a save that waited fails (D262).
+        let epoch = state.storage.access_epoch(id).await.map_err(|error| error.message)?;
+        let approved = state
+            .directory
+            .chat_app_approvals_for(&self.principal_id, &self.client_id)
+            .await
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .any(|approval| approval.database_id == self.database_id && approval.access == access);
+        if !approved {
+            return Err("The athlete changed or withdrew this app's approval. Ask again.".to_string());
+        }
+        let receipts = receipts(&state.receipt_key, &self.principal_id, &self.client_id, &call);
+        state
+            .storage
+            .write(id, Some(epoch), move |store, epoch| Ok(save_on(store, epoch, &call, &access, &receipts)))
+            .await
+            .map_err(|error| error.message)
+    }
+}
+
+/// A result without the host's own path to the copy: the `file` a preview
+/// names, and the path in any message.
+fn scrubbed(mut executed: Executed, path: &Path) -> Executed {
+    let shown = path.display().to_string();
+    for text in [&mut executed.ran.stdout, &mut executed.ran.stderr, &mut executed.ran.shown] {
+        *text = text.replace(&shown, "the record");
+    }
+    for value in [&mut executed.value, &mut executed.ran.outcome].into_iter().flatten() {
+        if let Some(object) = value.as_object_mut() {
+            object.remove("file");
+        }
+    }
+    executed
+}
+
+/// The receipts a save may have: one for this window of time and one for the
+/// window before, so a retry just after a window ends still finds the first.
+struct Receipts {
+    now: WriteReceipt,
+    before: WriteReceipt,
+}
+
+fn receipts(key: &str, principal_id: &str, client_id: &str, call: &ToolCall) -> Receipts {
+    let mut request = Map::new();
+    request.insert("tool".into(), Value::String(call.tool.clone()));
+    request.insert("inputs".into(), Value::Object(call.inputs.clone()));
+    let body = crate::api::canonical_body(json::to_string(&Value::Object(request)).as_bytes());
+    let operation = format!("mcp {}", call.tool);
+    let mut digest = Sha256::new();
+    digest.update(key.as_bytes());
+    digest.update([0]);
+    digest.update(operation.as_bytes());
+    digest.update([0]);
+    digest.update(&body);
+    let digest = hex(&digest.finalize());
+    let window = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() / REPEAT_SECONDS)
+        .unwrap_or_default();
+    let receipt = |window: u64| WriteReceipt {
+        principal_id: principal_id.to_string(),
+        client_id: client_id.to_string(),
+        request_id: format!("mcp-{window}-{}", &digest[..32]),
+        operation: operation.clone(),
+        request_digest: digest.clone(),
+    };
+    Receipts { now: receipt(window), before: receipt(window.saturating_sub(1)) }
+}
+
+/// What a save reports, filtered as the app may see it.
+fn done(shown: String, value: Value) -> Executed {
+    Executed {
+        ran: Ran { shown, status: 0, stdout: String::new(), stderr: String::new(), outcome: Some(value.clone()) },
+        value: Some(value),
+    }
+}
+
+/// A save the command refused, with its own message.
+fn stopped(shown: String, message: &str) -> Executed {
+    Executed {
+        ran: Ran { shown, status: 1, stdout: String::new(), stderr: format!("ath: {message}\n"), outcome: None },
+        value: None,
+    }
+}
+
+fn save_on(store: &mut Store, epoch: Option<u64>, call: &ToolCall, access: &Access, receipts: &Receipts) -> Executed {
+    let path = store.path().to_path_buf();
+    let mut shown = format!("ath {}", call.tool.replace('_', " "));
+    match saved(store, epoch, call, access, receipts, &path, &mut shown) {
+        Ok(value) => scrubbed(done(shown, value), &path),
+        Err(message) => scrubbed(stopped(shown, &message), &path),
+    }
+}
+
+/// The command's words, read by the command line's own parser.
+fn arguments(
+    call: &ToolCall,
+    tool: &'static ToolSpec,
+    inputs: &Map<String, Value>,
+    path: &Path,
+) -> Result<(Args, String), String> {
+    let borrowed = Call {
+        tool,
+        inputs,
+        record: path,
+        mode: Mode::Save,
+        hosted: true,
+        confirmation: None,
+        agent: call.agent.clone(),
+    };
+    let words = run::words(&borrowed)?;
+    let shown = run::shown(&words);
+    match parse::parse(&words) {
+        Parsed::Run(args) => Ok((args, shown)),
+        Parsed::Done(Outcome::CommanderError(text) | Outcome::ValueRefused(text)) => Err(text),
+        Parsed::Done(_) => Err(format!("the inputs of {} were not accepted", call.tool)),
+    }
+}
+
+fn saved(
+    store: &mut Store,
+    epoch: Option<u64>,
+    call: &ToolCall,
+    access: &Access,
+    receipts: &Receipts,
+    path: &Path,
+    shown: &mut String,
+) -> Result<Value, String> {
+    let tool = call.spec()?;
+    let (sent, words) = arguments(call, tool, &call.inputs, path)?;
+    *shown = words;
+    let failed = |error: athleticstandard::Error| error.to_string();
+    if let Some(expected) = epoch {
+        if store.current_access_epoch().map_err(failed)? != expected {
+            return Err("Access to this record changed while the request was waiting; try again".to_string());
+        }
+    }
+    // A repeat gets the first result, even when the record it changed is gone.
+    for receipt in [&receipts.now, &receipts.before] {
+        if let Some(found) =
+            store.find_receipt(&receipt.principal_id, &receipt.client_id, &receipt.request_id).map_err(failed)?
+        {
+            if found.request_digest == receipt.request_digest {
+                return repeated(store, tool, &sent, &found.result)
+                    .and_then(|value| shown_to(access, tool, &call.inputs, value, path));
+            }
+        }
+    }
+    // Chosen data: a change keeps the parts the app cannot read, and stays in
+    // the shared categories (D374).
+    let mut inputs = call.inputs.clone();
+    access::before(access, tool, &mut inputs, path)?;
+    let (args, _) = arguments(call, tool, &inputs, path)?;
+    let actor = || match args.value("agent") {
+        None => RecordActor::Athlete,
+        Some(agent) => RecordActor::Agent { agent: agent.to_string(), agent_version: call.agent_version.clone() },
+    };
+    let (mut changes, outcome): (Changes, fn(&Applied, &Args) -> Value) = match tool.path {
+        ["log"] => (log_changes(store, &args, actor(), access)?, applied_value),
+        ["correct"] => (correct_changes(store, &args, actor())?, applied_value),
+        ["delete"] => (delete_changes(store, &args)?, deleted_value),
+        ["link"] => (link_changes(store, &args)?, applied_value),
+        _ => return Err(format!("{} saves nothing on a copy on this host", tool.name())),
+    };
+    changes.receipt = Some(receipts.now.clone());
+    changes.expected_access_epoch = epoch;
+    let applied = store.apply(changes).map_err(failed)?;
+    shown_to(access, tool, &inputs, outcome(&applied, &args), path)
+}
+
+/// The result as the app may see it.
+fn shown_to(
+    access: &Access,
+    tool: &ToolSpec,
+    inputs: &Map<String, Value>,
+    value: Value,
+    path: &Path,
+) -> Result<Value, String> {
+    access::after(access, tool, inputs, value, path)
+}
+
+/// What a repeated save returns: the first save's result, read again.
+fn repeated(store: &Store, tool: &ToolSpec, args: &Args, stored: &serde_json::Value) -> Result<Value, String> {
+    let revision = stored["database_revision"].as_u64().unwrap_or_default();
+    if tool.path == ["delete"] {
+        return Ok(object(vec![
+            ("deleted_record_id", Value::String(args.argument("record-id").unwrap_or_default().to_string())),
+            ("database_revision", Value::from(revision)),
+            ("retained_history", Value::Bool(true)),
+        ]));
+    }
+    let mut records = Vec::new();
+    for written in stored["records"].as_array().into_iter().flatten() {
+        let Some(id) = written["record_id"].as_str() else { continue };
+        if let Some(record) = store.get_record(id).map_err(|error| error.to_string())? {
+            records.push(record.to_value());
+        }
+    }
+    Ok(object(vec![("database_revision", Value::from(revision)), ("records", Value::Array(records))]))
+}
+
+fn object(fields: Vec<(&str, Value)>) -> Value {
+    let mut map = Map::new();
+    for (key, value) in fields {
+        map.insert(key.to_string(), value);
+    }
+    Value::Object(map)
+}
+
+/// What `ath log`, `ath correct`, and `ath link` report they saved (D377).
+fn applied_value(applied: &Applied, _: &Args) -> Value {
+    object(vec![
+        ("database_revision", Value::from(applied.database_revision)),
+        ("records", Value::Array(applied.records.iter().map(|record| record.to_value()).collect())),
+    ])
+}
+
+/// What `ath delete` reports.
+fn deleted_value(applied: &Applied, args: &Args) -> Value {
+    object(vec![
+        ("deleted_record_id", Value::String(args.argument("record-id").unwrap_or_default().to_string())),
+        ("database_revision", Value::from(applied.database_revision)),
+        ("retained_history", Value::Bool(true)),
+    ])
+}
+
+/// `--answer <id>=<value>` pairs, as `ath log` reads them.
+fn pairs(values: &[String], flag: &str) -> Result<Vec<(String, String)>, String> {
+    values
+        .iter()
+        .map(|pair| match pair.split_once('=') {
+            Some((id, value)) if !id.trim().is_empty() => Ok((id.trim().to_string(), value.trim().to_string())),
+            _ => Err(format!("{flag} takes <question>=<answer>, such as one_full_rep=yes")),
+        })
+        .collect()
+}
+
+/// `ath log`: plan the entry from the copy, as the command does.
+fn log_changes(store: &Store, args: &Args, actor: RecordActor, access: &Access) -> Result<Changes, String> {
+    let words = args.arguments("entry");
+    if words.is_empty() {
+        return Err("log needs the text of the entry".to_string());
+    }
+    let request = LogRequest {
+        text: words.join(" "),
+        actor,
+        created_at: args.value("at").map(ToString::to_string),
+        benchmark: args.value("benchmark").map(ToString::to_string),
+        answers: Answers {
+            answers: pairs(&args.values("answer"), "--answer")?,
+            assumed: pairs(&args.values("assume"), "--assume")?,
+        },
+    };
+    let failed = |error: athleticstandard::Error| error.to_string();
+    let plan = plan_log_entry(store, &request, &mut athleticstandard::ids::new_record_id).map_err(failed)?;
+    let plan = add_attachments(plan, Vec::new()).map_err(failed)?;
+    if access.description().is_some() {
+        access::check_planned(access, &json::to_value(&plan.preview("")))?;
+    }
+    Ok(plan.changes())
+}
+
+/// A current record, read as the commands read one: the ID must be a record
+/// ID, and a deleted record is not current.
+fn current(store: &Store, id: &str) -> Result<Option<CurrentRecord>, String> {
+    record_id()
+        .validate(&Value::String(id.to_string()))
+        .map_err(|error| athleticstandard::Error::Invalid(error).to_string())?;
+    Ok(store.get_record(id).map_err(|error| error.to_string())?.filter(|record| !record.is_deleted))
+}
+
+/// The checks `ath correct` and `ath link` make before they write.
+fn at_revision(record: &CurrentRecord, expected: u64) -> Result<(), String> {
+    if record.current_revision != expected {
+        return Err(format!(
+            "Record {} is at revision {}, not expected revision {expected}",
+            record.record_id, record.current_revision
+        ));
+    }
+    Ok(())
+}
+
+fn expected(args: &Args) -> Result<u64, String> {
+    args.positive_integer("revision").map(|revision| revision.get()).ok_or_else(|| "--revision is required".to_string())
+}
+
+fn correction(record_id: &str, expected: u64, data: RecordData, changed_by: RecordActor) -> Changes {
+    Changes {
+        corrections: vec![Correction {
+            record_id: record_id.to_string(),
+            expected_revision: expected,
+            data,
+            extensions: ExtensionsUpdate::Keep,
+            changed_by,
+            became_known_at: None,
+            became_known_at_basis: BecameKnownAtBasis::LocalWrite,
+            stale_style: StaleStyle::Revision,
+        }],
+        ..Changes::default()
+    }
+}
+
+/// `ath correct`.
+fn correct_changes(store: &Store, args: &Args, actor: RecordActor) -> Result<Changes, String> {
+    let id = args.argument("record-id").ok_or("record_id is required")?;
+    let expected = expected(args)?;
+    let record = current(store, id)?.ok_or_else(|| format!("current record not found: {id}"))?;
+    let text = args.value("data").ok_or("data is required")?;
+    let mut data = json::parse(text).map_err(|error| {
+        let reason = error.message.strip_prefix("Invalid JSON: ").unwrap_or(&error.message).to_string();
+        format!("--data is not valid JSON: {reason}")
+    })?;
+    // A workout saved before 3.0.0 may hold a retired field; the correction
+    // drops it, as the command does (D301).
+    if record.record_type() == RecordType::WorkoutSession {
+        if let Value::Object(fields) = &mut data {
+            for field in RETIRED_WORKOUT_FIELDS {
+                fields.remove(field);
+            }
+        }
+    }
+    at_revision(&record, expected)?;
+    let decoded = RecordData::decode(record.record_type(), &data).map_err(|error| {
+        athleticstandard::Error::Invalid(error.under(&[PathSegment::Key("data".to_string())])).to_string()
+    })?;
+    Ok(correction(&record.record_id, expected, decoded, actor))
+}
+
+/// `ath delete`.
+fn delete_changes(store: &Store, args: &Args) -> Result<Changes, String> {
+    let id = args.argument("record-id").ok_or("record_id is required")?;
+    let expected = expected(args)?;
+    let record = current(store, id)?.ok_or_else(|| format!("current record not found: {id}"))?;
+    Ok(Changes {
+        deletions: vec![Deletion {
+            record_id: record.record_id.clone(),
+            expected_revision: expected,
+            deleted_by: RecordActor::Athlete,
+            deleted_at: None,
+        }],
+        ..Changes::default()
+    })
+}
+
+/// `ath link`.
+fn link_changes(store: &Store, args: &Args) -> Result<Changes, String> {
+    let result_id = args.argument("result-id").ok_or("result_id is required")?;
+    let session_id = args.argument("session-id").ok_or("session_id is required")?;
+    let expected = expected(args)?;
+    let result = current(store, result_id)?
+        .filter(|record| record.record_type() == RecordType::BenchmarkResult)
+        .ok_or_else(|| format!("{result_id} is not a current benchmark result"))?;
+    let session = current(store, session_id)?
+        .filter(|record| record.record_type() == RecordType::WorkoutSession)
+        .ok_or_else(|| format!("{session_id} is not a current workout session"))?;
+    let RecordData::BenchmarkResult(data) = &result.data else {
+        return Err(format!("{result_id} is not a current benchmark result"));
+    };
+    at_revision(&result, expected)?;
+    let mut linked = data.clone();
+    linked.workout_session_id = Some(session.record_id.clone());
+    Ok(correction(&result.record_id, expected, RecordData::BenchmarkResult(linked), RecordActor::Athlete))
+}

@@ -31,6 +31,65 @@ pub struct Config {
     /// by local law; it is often between 13 and 18.
     #[serde(default = "Config::default_guardian_age")]
     pub guardian_age: u32,
+    /// Who runs this host, how to reach them, and every service that handles
+    /// athletes' data. The connector's consent page shows it (spec section 15.4).
+    #[serde(default)]
+    pub operator: Option<Operator>,
+    /// The hosted MCP connector for chat apps at `/mcp`, its pages, and computer
+    /// links (spec section 15). Without it, the host serves none of them.
+    #[serde(default)]
+    pub connector: Option<ConnectorConfig>,
+}
+
+/// The operator's disclosure (spec section 15.4).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Operator {
+    /// The person or organization that runs this host.
+    pub name: String,
+    /// How an athlete reaches them, such as an email address.
+    pub contact: String,
+    /// Every service that handles athletes' data for this host, such as the
+    /// server, the database, the file storage, and the sign-in provider.
+    #[serde(default)]
+    pub services: Vec<DataService>,
+}
+
+/// One service that handles athletes' data.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DataService {
+    pub name: String,
+    /// What it does with the data, such as "stores the records".
+    pub purpose: String,
+}
+
+/// The hosted connector (spec section 15).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConnectorConfig {
+    /// The client ID the sign-in provider gave the host's own pages: the
+    /// approval page and the account page. Its redirect address is
+    /// `<public_url>/account/callback`.
+    pub pages_client_id: String,
+    /// The environment variable that holds that client's secret, when the
+    /// provider gave it one. Without one, the pages sign in as a public client,
+    /// with PKCE only.
+    #[serde(default)]
+    pub pages_client_secret_env: Option<String>,
+    /// The client ID of the public app that `ath mcp link` signs in with. The
+    /// host names it in `/v1/capabilities`.
+    #[serde(default)]
+    pub computer_client_id: Option<String>,
+    /// The scopes a chat app asks the provider for.
+    #[serde(default = "ConnectorConfig::default_scopes")]
+    pub scopes: Vec<String>,
+}
+
+impl ConnectorConfig {
+    pub fn default_scopes() -> Vec<String> {
+        ["openid", "profile", "email", "offline_access"].map(String::from).to_vec()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -160,5 +219,16 @@ impl Config {
 
     pub fn secret(name: &str) -> Result<String, String> {
         std::env::var(name).map_err(|_| format!("the environment variable {name} is not set"))
+    }
+
+    /// The public address without a trailing slash.
+    pub fn public_base(&self) -> &str {
+        self.public_url.trim_end_matches('/')
+    }
+
+    /// The hosted connector's address, which is also the audience of a chat
+    /// app's token (spec section 15.1).
+    pub fn connector_resource(&self) -> String {
+        format!("{}/mcp", self.public_base())
     }
 }

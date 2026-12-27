@@ -1,0 +1,574 @@
+//! The hosted MCP connector for chat apps such as Claude and ChatGPT (spec
+//! section 15, D380, D381, D384).
+//!
+//! A chat app calls `<public_url>/mcp` with a token whose audience is that
+//! address. The host checks the token, and the token goes no further. The calls
+//! run with the same tool code as `ath mcp serve` (`athleticstandard::mcp`), with
+//! `hosted` set, so a tool never names a file and never asks for a secret.
+//!
+//! The record lives in one of two homes: on the athlete's computer, which keeps
+//! a WebSocket open to the host ([`links`]), or in a copy on the host
+//! ([`copy`]). A record is named by its database ID, which both homes share.
+//! The athlete approves each chat app for one record on the host's approval
+//! page ([`pages`]).
+//!
+//! - [`check`] is `ath-host check-sign-in`.
+
+pub mod check;
+pub mod copy;
+pub mod links;
+pub mod pages;
+
+use std::sync::{Arc, OnceLock, Weak};
+use std::time::{Duration, Instant};
+
+use athleticstandard::mcp::confirm;
+use athleticstandard::mcp::handler::{tool_list, Backend, Executed, Handler, ToolCall};
+use athleticstandard::mcp::settings::Access;
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ElicitRequest, ElicitRequestParams,
+    InputRequest, InputRequests, InputRequiredResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
+    RequestStateCodec, ServerConfig, Tool,
+};
+use rmcp::service::RequestContext;
+use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
+use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
+use rmcp::{ErrorData, RoleServer, ServerHandler};
+use serde_json::Value;
+use tokio::sync::RwLock;
+
+use crate::api::{AppState, Shared};
+use crate::directory::{Athlete, ChatAppApproval, ComputerLink, Principal};
+use crate::error::{ApiError, ApiResult};
+
+/// How long the provider's published settings are kept before they are read
+/// again.
+const PROVIDER_LIFETIME: Duration = Duration::from_secs(600);
+
+/// How long a chat app that can open links is given to answer the request to
+/// open the approval page.
+const URL_WAIT: Duration = Duration::from_secs(120);
+
+/// The key of the approval link in an "input required" result.
+const APPROVE: &str = "approve";
+
+/// What the hosted connector keeps while the host runs.
+pub struct Connector {
+    /// Seals a confirmation form's request between two calls, for every
+    /// connection to this host.
+    pub codec: Arc<RequestStateCodec>,
+    /// The computers linked now.
+    pub links: links::Links,
+    /// Chat app sessions on MCP versions before 2026-07-28.
+    sessions: Arc<LocalSessionManager>,
+    server: StreamableHttpServerConfig,
+    /// The sign-in provider's published settings, read when first needed.
+    provider: RwLock<Option<(Instant, Value)>>,
+}
+
+impl Default for Connector {
+    fn default() -> Self {
+        Connector::new()
+    }
+}
+
+impl Connector {
+    pub fn new() -> Connector {
+        // The host checks every request's token before the library sees it, so
+        // the library's check of the `Host` header, which protects programs
+        // without sign-in on a person's computer, is left off.
+        let server = StreamableHttpServerConfig::default().disable_allowed_hosts().with_json_response(true);
+        Connector {
+            codec: Arc::new(confirm::new_codec()),
+            links: links::Links::default(),
+            sessions: Arc::new(LocalSessionManager::default()),
+            server,
+            provider: RwLock::new(None),
+        }
+    }
+
+    /// End every chat app stream and every computer link, so the host can stop.
+    pub fn stop(&self) {
+        self.server.cancellation_token.cancel();
+        self.links.close_all();
+    }
+
+    /// The sign-in provider's published settings.
+    pub async fn provider(&self, issuer: &str) -> ApiResult<Value> {
+        if let Some((read_at, settings)) = &*self.provider.read().await {
+            if read_at.elapsed() < PROVIDER_LIFETIME {
+                return Ok(settings.clone());
+            }
+        }
+        let issuer = issuer.to_string();
+        let found = tokio::task::spawn_blocking(move || check::fetch_metadata(&issuer))
+            .await
+            .map_err(|error| ApiError::internal("reading the provider's settings", error))?
+            .map_err(|error| ApiError::internal("reading the provider's settings", error))?;
+        *self.provider.write().await = Some((Instant::now(), found.1.clone()));
+        Ok(found.1)
+    }
+}
+
+/// A person signed in to a chat app, as the `/mcp` route found them.
+#[derive(Debug, Clone)]
+pub struct ChatCaller {
+    pub principal: Principal,
+    /// The chat app's client ID at the sign-in provider.
+    pub client_id: String,
+}
+
+/// The connector's settings, or `None` when this host runs no connector.
+fn running(state: &AppState) -> Option<&crate::config::ConnectorConfig> {
+    state.config.connector.as_ref()
+}
+
+/// The answer when this host runs no connector.
+pub(crate) fn not_running() -> Response {
+    ApiError::new(StatusCode::NOT_FOUND, "not_found", "This host does not run the hosted connector").into_response()
+}
+
+/// A 401 that names the connector's protected-resource metadata and the scopes
+/// to ask for (RFC 9728 section 5.1, RFC 6750 section 3).
+fn challenge(state: &AppState, refused: Option<&str>) -> Response {
+    let base = state.config.public_base();
+    let scopes = running(state).map(|connector| connector.scopes.join(" ")).unwrap_or_default();
+    let mut value =
+        format!("Bearer resource_metadata=\"{base}/.well-known/oauth-protected-resource/mcp\", scope=\"{scopes}\"");
+    if refused.is_some() {
+        value.push_str(", error=\"invalid_token\"");
+    }
+    let message = refused.unwrap_or("Sign in to use this connector, and send the access token as a Bearer token");
+    let mut response = ApiError::sign_in_required(message).into_response();
+    if let Ok(value) = HeaderValue::from_str(&value) {
+        response.headers_mut().insert(header::WWW_AUTHENTICATE, value);
+    }
+    response
+}
+
+/// `GET /.well-known/oauth-protected-resource/mcp`: the connector's resource and
+/// the sign-in provider as its only authorization server (spec section 15.1).
+pub(crate) async fn protected_resource(State(state): State<Shared>) -> Response {
+    let Some(connector) = running(&state) else { return not_running() };
+    axum::Json(crate::shapes::ProtectedResource {
+        resource: state.config.connector_resource(),
+        authorization_servers: vec![state.verifier.issuer().to_string()],
+        bearer_methods_supported: vec!["header".to_string()],
+        resource_name: "Athletic Standard connector".to_string(),
+        scopes_supported: Some(connector.scopes.clone()),
+    })
+    .into_response()
+}
+
+/// `POST`, `GET`, and `DELETE /mcp`: one MCP message, a session's event stream,
+/// or the end of a session. The token is checked here and removed, so neither
+/// the library nor a linked computer ever sees it (spec section 15.1).
+pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Response {
+    if running(&state).is_none() {
+        return not_running();
+    }
+    let token = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(crate::api::bearer_token)
+        .map(str::to_string);
+    let Some(token) = token else { return challenge(&state, None) };
+    let verified = match state.verifier.verify_connector(&token, &state.config.connector_resource()).await {
+        Ok(verified) => verified,
+        Err(error) => return challenge(&state, Some(&error.message)),
+    };
+    if verified.service {
+        return ApiError::permission_denied("A service adds data to records; it never uses the connector")
+            .into_response();
+    }
+    let principal = match state.directory.principal(&verified.issuer, &verified.subject, verified.name.as_deref()).await
+    {
+        Ok(principal) => principal,
+        Err(error) => return ApiError::internal("directory", error).into_response(),
+    };
+    request.headers_mut().remove(header::AUTHORIZATION);
+    request.extensions_mut().insert(ChatCaller { principal, client_id: verified.client_id });
+    let weak = Arc::downgrade(&state);
+    let service = StreamableHttpService::new(
+        move || Ok(HostedServer { state: weak.clone(), bound: OnceLock::new() }),
+        state.connector.sessions.clone(),
+        state.connector.server.clone(),
+    );
+    service.handle(request).await.map(axum::body::Body::new)
+}
+
+/// The MCP server for one chat app connection. On MCP versions before
+/// 2026-07-28 it lives as long as the session, which belongs to the person and
+/// app that started it.
+pub struct HostedServer {
+    state: Weak<AppState>,
+    /// The person and app the session belongs to.
+    bound: OnceLock<(String, String)>,
+}
+
+impl HostedServer {
+    fn caller(&self, context: &RequestContext<RoleServer>) -> Result<(Shared, ChatCaller), ErrorData> {
+        let state = self.state.upgrade().ok_or_else(|| ErrorData::internal_error("the host is stopping", None))?;
+        let caller = context
+            .extensions
+            .get::<axum::http::request::Parts>()
+            .and_then(|parts| parts.extensions.get::<ChatCaller>())
+            .cloned()
+            .ok_or_else(|| ErrorData::invalid_request("the request names no signed-in person", None))?;
+        let key = (caller.principal.principal_id.clone(), caller.client_id.clone());
+        if self.bound.get_or_init(|| key.clone()) != &key {
+            return Err(ErrorData::invalid_request("this session belongs to another person or app", None));
+        }
+        Ok((state, caller))
+    }
+}
+
+impl ServerHandler for HostedServer {
+    fn get_info(&self) -> ServerConfig {
+        athleticstandard::mcp::server::info()
+    }
+
+    async fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        let (state, caller) = self.caller(&context)?;
+        // An app the athlete has not approved sees the full list; each call
+        // then answers with the approval link.
+        let approvals = state
+            .directory
+            .chat_app_approvals_for(&caller.principal.principal_id, &caller.client_id)
+            .await
+            .map_err(|error| ErrorData::internal_error(error.to_string(), None))?;
+        let access = approvals.first().map_or(Access::Full, |approval| approval.access.clone());
+        Ok(ListToolsResult::with_all_items(tool_list(true, &access)))
+    }
+
+    fn get_tool(&self, name: &str) -> Option<Tool> {
+        tool_list(true, &Access::Full).into_iter().find(|tool| tool.name == name)
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let (state, caller) = self.caller(&context)?;
+        answer(&state, &caller, request, &context).await
+    }
+}
+
+// ---- Record homes ------------------------------------------------------------------
+
+/// One record a person has on this host or a linked computer, by its database
+/// ID.
+#[derive(Debug, Clone)]
+pub struct KnownRecord {
+    pub database_id: String,
+    /// The copy on this host, when there is one.
+    pub copy: Option<Athlete>,
+    /// The computer link, when one was made and not unlinked.
+    pub link: Option<ComputerLink>,
+    /// The linked computer is connected now.
+    pub connected: bool,
+}
+
+/// Every record this person has, in a fixed order: host copies first, then
+/// linked computers.
+pub async fn known_records(state: &AppState, principal_id: &str) -> ApiResult<Vec<KnownRecord>> {
+    let mut known: Vec<KnownRecord> = Vec::new();
+    let athletes = state
+        .directory
+        .athletes_owned_by(principal_id)
+        .await
+        .map_err(|error| ApiError::internal("directory", error))?;
+    for athlete in athletes.into_iter().filter(|athlete| athlete.state == "active" || athlete.state == "frozen") {
+        let Ok(database_id) =
+            state.storage.read(&athlete.resource_id, |store| Ok(store.metadata().database_id.clone())).await
+        else {
+            continue;
+        };
+        match known.iter_mut().find(|record| record.database_id == database_id) {
+            // Two host records with one database ID: the first one answers.
+            Some(_) => {}
+            None => known.push(KnownRecord { database_id, copy: Some(athlete), link: None, connected: false }),
+        }
+    }
+    let links =
+        state.directory.computer_links(principal_id).await.map_err(|error| ApiError::internal("directory", error))?;
+    for link in links.into_iter().filter(|link| link.unlinked_at.is_none()) {
+        let connected = state.connector.links.connected(principal_id, &link.database_id).is_some();
+        match known.iter_mut().find(|record| record.database_id == link.database_id) {
+            Some(record) => {
+                record.connected = connected;
+                record.link = Some(link);
+            }
+            None => known.push(KnownRecord {
+                database_id: link.database_id.clone(),
+                copy: None,
+                link: Some(link),
+                connected,
+            }),
+        }
+    }
+    Ok(known)
+}
+
+/// Where one call runs.
+pub enum Home {
+    Computer(Arc<links::Link>),
+    Copy(copy::HostCopy),
+}
+
+impl Home {
+    /// The sentence added to the summary, so the athlete knows which home
+    /// answered (spec section 15.3).
+    fn note(&self) -> &'static str {
+        match self {
+            Home::Computer(_) => "The athlete's computer answered.",
+            Home::Copy(_) => "The copy on this host answered.",
+        }
+    }
+}
+
+/// A home, and whether it ran a call: a call the host refused first reached
+/// no home.
+struct Answering {
+    home: Home,
+    ran: std::sync::atomic::AtomicBool,
+}
+
+impl Backend for Answering {
+    async fn execute(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+        self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
+        match &self.home {
+            Home::Computer(link) => link.call(call, access).await,
+            Home::Copy(copy) => copy.execute(call, access).await,
+        }
+    }
+}
+
+/// What a chat app's call reaches.
+enum Resolved {
+    /// The approved record, and the home that answers for it.
+    Answer(Box<(ChatAppApproval, Home)>),
+    /// The approved record is only on a computer that is off.
+    Offline,
+    /// The athlete has not approved this app for any record that is here.
+    Unapproved,
+    /// The person has no record on this host or a linked computer.
+    NoRecord,
+}
+
+/// Choose the home for a call. The newest approval whose record can answer
+/// wins. A connected computer answers before the copy on this host, because the
+/// record on the computer is the athlete's own (D380).
+async fn resolve(state: &Shared, caller: &ChatCaller) -> ApiResult<Resolved> {
+    let principal_id = &caller.principal.principal_id;
+    let known = known_records(state, principal_id).await?;
+    if known.is_empty() {
+        return Ok(Resolved::NoRecord);
+    }
+    let approvals = state
+        .directory
+        .chat_app_approvals_for(principal_id, &caller.client_id)
+        .await
+        .map_err(|error| ApiError::internal("directory", error))?;
+    let mut offline = false;
+    for approval in approvals {
+        let Some(record) = known.iter().find(|record| record.database_id == approval.database_id) else { continue };
+        if let Some(link) = state.connector.links.connected(principal_id, &approval.database_id) {
+            return Ok(Resolved::Answer(Box::new((approval, Home::Computer(link)))));
+        }
+        if let Some(athlete) = &record.copy {
+            let copy = copy::HostCopy {
+                state: state.clone(),
+                athlete: athlete.clone(),
+                principal_id: principal_id.clone(),
+                client_id: caller.client_id.clone(),
+                database_id: approval.database_id.clone(),
+            };
+            return Ok(Resolved::Answer(Box::new((approval, Home::Copy(copy)))));
+        }
+        offline |= record.link.is_some();
+    }
+    Ok(if offline { Resolved::Offline } else { Resolved::Unapproved })
+}
+
+/// The plain message when the approved record is only on a computer that is
+/// off. The host never keeps a call for later (spec section 15.2).
+pub const OFFLINE: &str = "The athlete's computer is offline, so this chat cannot reach the record now. Nothing was read or saved, and the host keeps no call for later. The computer answers while it is on and `ath mcp link` runs on it.";
+
+fn said(text: impl Into<String>) -> CallToolResponse {
+    CallToolResult::success(vec![ContentBlock::text(text.into())]).into()
+}
+
+fn refused(text: impl Into<String>) -> CallToolResponse {
+    CallToolResult::error(vec![ContentBlock::text(text.into())]).into()
+}
+
+/// Answer one `tools/call` from a chat app.
+async fn answer(
+    state: &Shared,
+    caller: &ChatCaller,
+    request: CallToolRequestParams,
+    context: &RequestContext<RoleServer>,
+) -> Result<CallToolResponse, ErrorData> {
+    let (request, asked_before) = without_approval_answer(request);
+    let resolved = match resolve(state, caller).await {
+        Ok(resolved) => resolved,
+        Err(error) => return Ok(refused(error.message)),
+    };
+    match resolved {
+        Resolved::NoRecord => Ok(said(format!(
+            "This person has no Athletic Standard record on this host yet, so nothing was read or saved. To chat about the record on a computer, the athlete runs `ath mcp link {base}` on it. To keep a copy on this host, the athlete runs `ath host connect` on the computer.",
+            base = state.config.public_base()
+        ))),
+        Resolved::Offline => Ok(said(OFFLINE)),
+        Resolved::Unapproved => ask_for_approval(state, caller, context, asked_before).await,
+        Resolved::Answer(answer) => {
+            let (approval, home) = *answer;
+            let note = home.note();
+            let backend = Arc::new(Answering { home, ran: Default::default() });
+            let handler = Handler {
+                backend: backend.clone(),
+                access: approval.access,
+                app: None,
+                hosted: true,
+                codec: state.connector.codec.clone(),
+            };
+            let mut response = handler.call(&request, context).await?;
+            if let CallToolResponse::Complete(result) = &mut response {
+                if backend.ran.load(std::sync::atomic::Ordering::SeqCst) {
+                    add_note(result, note);
+                }
+            }
+            Ok(response)
+        }
+    }
+}
+
+/// Add a sentence to the summary line, the first text of a result.
+fn add_note(result: &mut CallToolResult, note: &str) {
+    let first = result.content.first().and_then(|content| content.as_text()).map(|text| text.text.clone());
+    match first {
+        Some(text) => result.content[0] = ContentBlock::text(format!("{text} {note}")),
+        None => result.content.insert(0, ContentBlock::text(note)),
+    }
+}
+
+/// A call that comes back from the approval link of MCP 2026-07-28 carries the
+/// app's answer to it. The answer is taken off, so the tool sees the call as it
+/// was. The second value is true when the call is such a return.
+fn without_approval_answer(mut request: CallToolRequestParams) -> (CallToolRequestParams, bool) {
+    let returned = request.input_responses.as_ref().is_some_and(|responses| responses.contains_key(APPROVE));
+    if returned {
+        request.input_responses = None;
+        request.request_state = None;
+    }
+    (request, returned)
+}
+
+fn modern(context: &RequestContext<RoleServer>) -> bool {
+    context.protocol_version().is_some_and(|version| version.as_str() >= ProtocolVersion::V_2026_07_28.as_str())
+}
+
+/// The first call from an app the athlete has not approved: a normal result
+/// with a link to the approval page (spec sections 13.2 and 15.5). An app that
+/// can open links is asked to open it first (MCP URL elicitation).
+async fn ask_for_approval(
+    state: &Shared,
+    caller: &ChatCaller,
+    context: &RequestContext<RoleServer>,
+    asked_before: bool,
+) -> Result<CallToolResponse, ErrorData> {
+    let client = context.client_info();
+    let name = client
+        .as_ref()
+        .map(|client| client.title.clone().filter(|title| !title.trim().is_empty()).unwrap_or(client.name.clone()))
+        .filter(|name| !name.trim().is_empty());
+    let code = match state
+        .directory
+        .request_chat_app(&caller.principal.principal_id, &caller.client_id, name.as_deref())
+        .await
+    {
+        Ok(code) => code,
+        Err(error) => return Ok(refused(ApiError::internal("directory", error).message)),
+    };
+    let link = format!("{}/account/approve?request={code}", state.config.public_base());
+    let text = format!(
+        "The athlete has not approved this app on this host yet, so nothing was read or saved. The athlete opens {link} , signs in, and chooses what this app may see. Then ask again."
+    );
+    let opens_links = context
+        .client_capabilities()
+        .and_then(|capabilities| capabilities.elicitation)
+        .is_some_and(|elicitation| elicitation.supports_url());
+    if opens_links && !asked_before {
+        let message = format!(
+            "Approve {} for your Athletic Standard record: sign in and choose what it may see.",
+            name.as_deref().unwrap_or("this app")
+        );
+        if modern(context) {
+            let params = ElicitRequestParams::UrlElicitationParams {
+                meta: None,
+                message,
+                url: link,
+                elicitation_id: String::new(),
+            };
+            // The app calls again once the athlete opens the link. That call
+            // reads the approval from the directory, so it needs no request
+            // state.
+            let mut requests = InputRequests::new();
+            requests.insert(APPROVE.into(), InputRequest::Elicitation(ElicitRequest::new(params)));
+            return Ok(InputRequiredResult::new(Some(requests), None).into());
+        } else {
+            let params = ElicitRequestParams::UrlElicitationParams {
+                meta: None,
+                message,
+                url: link,
+                elicitation_id: uuid::Uuid::new_v4().to_string(),
+            };
+            // Whatever the app answers, the result below still carries the link.
+            let _ = context.peer.create_elicitation_with_timeout(params, Some(URL_WAIT)).await;
+        }
+    }
+    Ok(said(text))
+}
+
+/// The connector's part of `/v1/capabilities` (spec section 16).
+pub fn capabilities(state: &AppState) -> Option<crate::shapes::ConnectorCapabilities> {
+    let connector = running(state)?;
+    let base = state.config.public_base();
+    Some(crate::shapes::ConnectorCapabilities {
+        mcp: state.config.connector_resource(),
+        protected_resource: format!("{base}/.well-known/oauth-protected-resource/mcp"),
+        links: format!("{}{}", websocket_base(base), athleticstandard::mcp::link::ROUTE),
+        link_protocol: u64::from(athleticstandard::mcp::link::PROTOCOL),
+        account: format!("{base}/account"),
+        computer_client_id: connector.computer_client_id.clone(),
+    })
+}
+
+/// The public address with the WebSocket scheme.
+fn websocket_base(base: &str) -> String {
+    if let Some(rest) = base.strip_prefix("https://") {
+        format!("wss://{rest}")
+    } else if let Some(rest) = base.strip_prefix("http://") {
+        format!("ws://{rest}")
+    } else {
+        base.to_string()
+    }
+}
+
+/// Check, when the host starts, that a connector has what its pages show.
+pub fn check_config(config: &crate::config::Config) -> Result<(), String> {
+    if config.connector.is_some() && config.operator.is_none() {
+        return Err("the connector needs the operator settings: name, contact, and every service that handles athletes' data, which the consent page shows".to_string());
+    }
+    Ok(())
+}
