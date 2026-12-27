@@ -319,6 +319,22 @@ impl Directory {
         Ok(rows.iter().map(super::athlete).collect())
     }
 
+    /// True when the host knows this person: they own a record here, used an
+    /// invitation, or have a linked computer or an approved chat app.
+    pub async fn knows(&self, principal_id: &str) -> DbResult<bool> {
+        let rows = self
+            .db
+            .query(
+                "SELECT EXISTS (SELECT 1 FROM athletes WHERE owner_principal_id = ?1 AND state <> 'staged')
+                     OR EXISTS (SELECT 1 FROM invitations WHERE used_by = ?1)
+                     OR EXISTS (SELECT 1 FROM computer_links WHERE principal_id = ?1)
+                     OR EXISTS (SELECT 1 FROM chat_app_approvals WHERE principal_id = ?1)",
+                vec![t(principal_id)],
+            )
+            .await?;
+        Ok(crate::db::first_integer(&rows).unwrap_or(0) != 0)
+    }
+
     /// Every deletion record, oldest first.
     pub async fn deletions(&self) -> DbResult<Vec<Deletion>> {
         let rows = self

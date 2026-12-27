@@ -59,6 +59,12 @@ impl ApiError {
         )
     }
 
+    /// A host that takes people by invitation only, and a person it does not
+    /// know (`open_enrollment` false).
+    pub fn invitation_needed() -> ApiError {
+        ApiError::permission_denied("This host needs an invitation to create a record")
+    }
+
     pub fn not_found() -> ApiError {
         ApiError::new(StatusCode::NOT_FOUND, "not_found", "There is no such resource, or it is not shared with you")
     }

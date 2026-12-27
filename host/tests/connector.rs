@@ -1434,6 +1434,53 @@ fn a_computer_that_unlinks_itself_can_link_again() {
     again.stop();
 }
 
+/// On a host that takes people by invitation only (`open_enrollment` false),
+/// the connector serves only people the host knows: an owner of a record here,
+/// or someone who used an invitation. Anyone else is refused on `/v1/links`,
+/// on `/mcp`, and on the approval page, with the host API's message.
+#[test]
+fn an_invitation_only_host_serves_only_people_it_knows() {
+    let connected = connector_host_with(|config| config.open_enrollment = false);
+    let refusal = "This host needs an invitation to create a record";
+    let directory = &connected.host.state.directory;
+
+    assert_eq!(link_status(&connected, &connected.api_token("stranger", COMPUTER_APP)), 403);
+    let greeting = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe-chat", "version": "1.2.3" } } });
+    let request = ureq::post(&format!("{}/mcp", connected.host.url))
+        .set("Accept", "application/json, text/event-stream")
+        .set("Authorization", &format!("Bearer {}", connected.chat_token("stranger", "chat-app")));
+    let (status, body) = match request.send_json(greeting) {
+        Ok(response) => (response.status(), response.into_string().unwrap()),
+        Err(ureq::Error::Status(status, response)) => (status, response.into_string().unwrap()),
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(status, 403, "{body}");
+    assert!(body.contains(refusal), "{body}");
+    let stranger = connected.principal("stranger");
+    let code = runtime().block_on(directory.request_chat_app(&stranger, "chat-app", None)).unwrap();
+    let page = Browser::new("stranger").open(&format!("{}/account/approve?request={code}", connected.host.url));
+    assert_eq!(page.status, 403, "{}", page.body);
+    assert!(page.body.contains(refusal), "{}", page.body);
+
+    // A person who used an invitation keeps working on all three.
+    let offer = runtime().block_on(directory.create_athlete_invitation("operator", 3600)).unwrap();
+    let invited = connected.api_token("invited", ATHLETE_APP);
+    let created = call(
+        "POST",
+        &format!("{}/v1/athletes", connected.host.url),
+        &invited,
+        Some(json!({ "invitation": offer.code })),
+        None,
+    );
+    assert_eq!(created.status, 201, "{}", created.json);
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("invited", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "invited", &[("level", "read-only")]);
+    let computer = link_computer(&connected, "invited", &demo_record(), Access::Full, PROTOCOL).unwrap();
+    computer.stop();
+}
+
 /// One person may link only so many computers at once, each with its own
 /// record. Linking the same record again replaces its link and is not counted
 /// (spec section 15.4).

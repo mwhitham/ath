@@ -176,6 +176,20 @@ pub struct ChatCaller {
     pub client_id: String,
 }
 
+/// On a host that takes people by invitation only (`open_enrollment` false),
+/// the connector serves only a person the host knows, with the message the host
+/// API gives a person without an invitation.
+pub(crate) async fn admitted(state: &AppState, principal_id: &str) -> ApiResult<()> {
+    if state.config.open_enrollment {
+        return Ok(());
+    }
+    match state.directory.knows(principal_id).await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(ApiError::invitation_needed()),
+        Err(error) => Err(ApiError::internal("directory", error)),
+    }
+}
+
 /// The connector's settings, or `None` when this host runs no connector.
 fn running(state: &AppState) -> Option<&crate::config::ConnectorConfig> {
     state.config.connector.as_ref()
@@ -250,6 +264,9 @@ pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Re
         Err(error) => return ApiError::internal("directory", error).into_response(),
     };
     if let Err(error) = state.limiter.person(&state.config.limits, &principal.principal_id, request.headers()) {
+        return error.into_response();
+    }
+    if let Err(error) = admitted(&state, &principal.principal_id).await {
         return error.into_response();
     }
     request.headers_mut().remove(header::AUTHORIZATION);
