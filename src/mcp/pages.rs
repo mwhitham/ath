@@ -14,6 +14,7 @@ use crate::mdx::{self, Page};
 use super::access;
 use super::catalog::{self, Kind, Person, ToolSpec, TOOLS};
 use super::settings::Access;
+use super::views::View;
 
 /// Where the pages go.
 pub const PAGES_FOLDER: &str = "docs/developers/api/mcp";
@@ -129,6 +130,20 @@ fn overview(groups: &[(&'static str, Vec<&'static ToolSpec>)]) -> String {
             "",
             "A hosted connector, such as one for Claude or ChatGPT on the web, offers the same tools with three limits. Inputs that name a file on the athlete's computer are left out, and tools that need a secret or a sign-in on that computer are refused, with the command to run there instead. When the record is a copy on the host, not a linked computer, the tools that need the computer, such as imports, exports, provider pulls, schedules, keys, skills, predictions, migration, repair, and updates, are refused there too, with the command to run on the computer.",
             "",
+            "## Views",
+            "",
+            "Some AI apps can show a small page beside a tool's answer. MCP Apps is the standard for these pages, which it calls views. These tools name a view that `ath` holds:",
+            "",
+        ]
+        .iter()
+        .map(|line| line.to_string()),
+    );
+    lines.extend(views_list());
+    lines.extend(
+        [
+            "",
+            "A view draws only the result the app hands it, so it never shows more than the result holds. All its code is in the page, and it loads nothing and sends nothing anywhere. Every tool still returns its whole result as text and JSON, because most apps show no views.",
+            "",
             "## Tools by group",
         ]
         .iter()
@@ -186,6 +201,13 @@ fn tool_section(tool: &ToolSpec) -> Vec<String> {
     if let Some(note) = hosted_note(tool) {
         lines.push(format!("- Through a hosted connector: {note}"));
     }
+    if let Some(view) = tool.view {
+        lines.push(format!(
+            "- View: the {}, `{}`, in an app that shows MCP Apps views",
+            view.title().to_lowercase(),
+            view.uri()
+        ));
+    }
     lines.push(String::new());
     let inputs = inputs(tool);
     if inputs.is_empty() {
@@ -196,6 +218,26 @@ fn tool_section(tool: &ToolSpec) -> Vec<String> {
         lines.extend(mdx::name_table("Input", "What it holds", &inputs));
     }
     lines
+}
+
+/// One item for each view: its title, its address, the tools that name it, and
+/// what it draws.
+fn views_list() -> Vec<String> {
+    View::ALL
+        .into_iter()
+        .map(|view| {
+            let tools: Vec<String> =
+                TOOLS.iter().filter(|tool| tool.view == Some(view)).map(|tool| format!("`{}`", tool.name())).collect();
+            let tools: Vec<&str> = tools.iter().map(String::as_str).collect();
+            format!(
+                "- The {}, `{}`, for {}. {}",
+                view.title().to_lowercase(),
+                view.uri(),
+                and_list(&tools),
+                view.description()
+            )
+        })
+        .collect()
 }
 
 /// The tool's description, as the app reads it, without decision numbers.
@@ -386,5 +428,11 @@ mod tests {
         assert!(stats.contains("- Access levels that list it: full access, read only, and chosen data\n"), "{stats}");
         let log = all.split("\n## `log`\n").nth(1).unwrap().split("\n## ").next().unwrap();
         assert!(log.contains("a full path on the athlete's computer"), "a list of paths says so: {log}");
+        assert!(!log.contains("- View:"), "{log}");
+        let series = all.split("\n## `series`\n").nth(1).unwrap().split("\n## ").next().unwrap();
+        assert!(series.contains("- View: the readings chart, `ui://ath/readings.html`"), "{series}");
+        let overview = &pages[0].text;
+        assert!(overview.contains("- The workout list, `ui://ath/workouts.html`, for `records_list`. It shows"));
+        assert!(overview.contains("- The readings chart, `ui://ath/readings.html`, for `series` and `recordings`."));
     }
 }
