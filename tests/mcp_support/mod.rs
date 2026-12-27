@@ -351,6 +351,10 @@ fn answer_gateway(stream: TcpStream, seen: &Mutex<Vec<String>>) {
 
 // ---- The athlete, who answers forms and pages ---------------------------------------------
 
+/// What the athlete does with a link to a page elsewhere, such as a host's
+/// approval page. True when they did what the page asked.
+pub type Opener = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
 /// What the athlete does when the connector asks.
 #[derive(Default)]
 pub struct Answers {
@@ -358,6 +362,8 @@ pub struct Answers {
     pub typed: Option<String>,
     /// What is typed on a page on this computer. `None` declines the link.
     pub page: Option<String>,
+    /// What the athlete does with any other link. `None` declines it.
+    pub opener: Option<Opener>,
     /// Every form and link the connector asked for, as JSON.
     pub asked: Vec<Value>,
 }
@@ -387,24 +393,31 @@ impl ClientHandler for Athlete {
         request: ElicitRequestParams,
         _context: RequestContext<RoleClient>,
     ) -> Result<ElicitResult, ErrorData> {
-        let (typed, page) = {
+        let (typed, page, opener) = {
             let mut answers = self.answers.lock().unwrap();
             answers.asked.push(serde_json::to_value(&request).unwrap());
-            (answers.typed.clone(), answers.page.clone())
+            (answers.typed.clone(), answers.page.clone(), answers.opener.clone())
         };
         match request {
             ElicitRequestParams::FormElicitationParams { .. } => Ok(match typed {
                 Some(id) => ElicitResult::new(ElicitationAction::Accept).with_content(json!({ "id": id })),
                 None => ElicitResult::new(ElicitationAction::Decline),
             }),
-            ElicitRequestParams::UrlElicitationParams { url, .. } => match page {
-                // The athlete opens the page on this computer and types the value.
-                Some(value) if url.starts_with("http://127.0.0.1:") => {
-                    tokio::task::spawn_blocking(move || fill_page(&url, &value)).await.unwrap();
-                    Ok(ElicitResult::new(ElicitationAction::Accept))
-                }
-                _ => Ok(ElicitResult::new(ElicitationAction::Decline)),
-            },
+            ElicitRequestParams::UrlElicitationParams { url, .. } => {
+                let opened = match (page, opener) {
+                    // The athlete opens the page on this computer and types the value.
+                    (Some(value), _) if url.starts_with("http://127.0.0.1:") => {
+                        tokio::task::spawn_blocking(move || fill_page(&url, &value)).await.unwrap();
+                        true
+                    }
+                    (_, Some(opener)) if !url.starts_with("http://127.0.0.1:") => {
+                        tokio::task::spawn_blocking(move || opener(&url)).await.unwrap()
+                    }
+                    _ => false,
+                };
+                let action = if opened { ElicitationAction::Accept } else { ElicitationAction::Decline };
+                Ok(ElicitResult::new(action))
+            }
             // A kind of request this app does not know is declined.
             _ => Ok(ElicitResult::new(ElicitationAction::Decline)),
         }
@@ -521,6 +534,11 @@ impl Client {
     /// What the athlete types on the next page, or `None` to decline the link.
     pub fn types_on_page(&self, value: Option<&str>) {
         self.athlete.answers.lock().unwrap().page = value.map(str::to_string);
+    }
+
+    /// What the athlete does with a link to a page elsewhere, or `None` to decline it.
+    pub fn opens(&self, opener: Option<Opener>) {
+        self.athlete.answers.lock().unwrap().opener = opener;
     }
 
     /// The forms and links asked for since the last time, as JSON.
@@ -723,7 +741,7 @@ pub fn sweep(client: &mut Client, record: &dyn Record, sweep: &Sweep<'_>) {
     if home == Home::Computer {
         whoop_import(client, record);
     }
-    saves(client, record);
+    saves(client, record, home);
     if on_copy {
         for (tool, inputs) in [
             ("apply", json!({ "calculation": "best-efforts", "record": WORKOUT })),
@@ -977,7 +995,7 @@ fn whoop_import(client: &mut Client, record: &dyn Record) {
 }
 
 /// The saving tools every home runs: log, link, grade, correct, and delete.
-fn saves(client: &mut Client, record: &dyn Record) {
+fn saves(client: &mut Client, record: &dyn Record, home: Home) {
     // log: a preview saves nothing, and the save names the app as its agent.
     let reports = ids(&record.records(Some("athlete_report")));
     let entry = json!({ "entry": "sore quads 4/5" });
@@ -1038,9 +1056,17 @@ fn saves(client: &mut Client, record: &dyn Record) {
     let corrected = record.record(WORKOUT).unwrap();
     assert_eq!(corrected["current_revision"], revision + 1, "{corrected}");
     assert_eq!(corrected["data"]["activity_type"], "Rowing", "{corrected}");
-    // The old revision is stale now.
-    let stale = client.call("correct", inputs);
-    assert_eq!(stale["isError"], true, "{stale}");
+    let again = client.call("correct", inputs);
+    if home == Home::HostCopy {
+        // On the copy on a host, the same save with the same inputs soon after
+        // is a retry after a lost reply, and saves nothing twice (D389).
+        assert_eq!(again["isError"], false, "{again}");
+        assert!(text(&again).contains("so nothing new was saved"), "{again}");
+        assert!(again["structuredContent"]["repeat"]["first_saved_at"].is_string(), "{again}");
+    } else {
+        // Elsewhere the old revision is stale now.
+        assert_eq!(again["isError"], true, "{again}");
+    }
     assert_eq!(record.record(WORKOUT).unwrap()["current_revision"], revision + 1);
 
     // delete: the report logged above.
