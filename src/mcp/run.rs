@@ -97,10 +97,6 @@ pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
         if matches!(kind, Input::Path) {
             full_paths(id, value)?;
         }
-        // `apply` saves through the saving step, never through an input.
-        if path == ["apply"] && id == "save" {
-            continue;
-        }
         let long = option.long().to_string();
         if !option.takes_value() {
             let on = value.as_bool().ok_or_else(|| format!("{id} must be true or false"))?;
@@ -149,7 +145,14 @@ pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
         }
     }
     match (call.mode, tool.kind) {
-        (Mode::Preview, Kind::Save) => words.push("--json".into()),
+        (Mode::Preview, Kind::Save) => {
+            // `apply --save` without `--yes` writes nothing and returns the
+            // record it would save, so the athlete sees what the save writes.
+            if path == ["apply"] {
+                words.push("--save".into());
+            }
+            words.push("--json".into());
+        }
         (Mode::Preview, _) => return Err(format!("{} saves nothing, so it has no preview", tool.name())),
         (Mode::Save, Kind::Save) => {
             if path == ["apply"] {
@@ -410,6 +413,36 @@ mod tests {
         let saved = words(&call("log", &given, Mode::Save)).unwrap();
         assert!(saved.contains(&"--yes".to_string()) && !saved.contains(&"--json".to_string()));
         assert!(words(&call("log", &given, Mode::Run)).is_err(), "a save needs its preview first");
+    }
+
+    /// The preview of `apply` asks for the record a save would write, and
+    /// writes nothing: `--save` without `--yes`. Only the saving step adds
+    /// `--yes`, and an app cannot ask for `save` itself.
+    #[test]
+    fn the_apply_preview_shows_the_record_it_would_save() {
+        let given = inputs(serde_json::json!({ "calculation": "heart-rate-zones", "record": "0193" }));
+        let preview = words(&call("apply", &given, Mode::Preview)).unwrap();
+        assert!(preview.contains(&"--save".to_string()) && preview.contains(&"--json".to_string()), "{preview:?}");
+        assert!(!preview.contains(&"--yes".to_string()), "{preview:?}");
+        let saved = words(&call("apply", &given, Mode::Save)).unwrap();
+        assert!(saved.contains(&"--save".to_string()) && saved.contains(&"--yes".to_string()), "{saved:?}");
+        let asked = inputs(serde_json::json!({ "calculation": "heart-rate-zones", "record": "0193", "save": true }));
+        assert!(words(&call("apply", &asked, Mode::Preview)).unwrap_err().contains("no input named save"));
+    }
+
+    /// `ath pull --date` writes the day at once, even without `--yes`, so a
+    /// tool call cannot give it: its preview would save before the athlete
+    /// agreed. `from` and `to` on the same day read that day with a preview.
+    #[test]
+    fn pull_takes_no_date_because_that_path_writes_without_a_preview() {
+        let given = inputs(serde_json::json!({ "provider": "garmin", "date": "2026-12-01" }));
+        for mode in [Mode::Preview, Mode::Save] {
+            assert!(words(&call("pull", &given, mode)).unwrap_err().contains("no input named date"));
+        }
+        let day = inputs(serde_json::json!({ "provider": "garmin", "from": "2026-12-01", "to": "2026-12-01" }));
+        let preview = words(&call("pull", &day, Mode::Preview)).unwrap();
+        assert!(preview.windows(2).any(|pair| pair == ["--from", "2026-12-01"]), "{preview:?}");
+        assert!(!preview.contains(&"--yes".to_string()) && !preview.iter().any(|word| word == "--date"));
     }
 
     #[test]

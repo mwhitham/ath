@@ -7,7 +7,7 @@ keywords: ["MCP tools", "stats", "series", "recordings", "records_list", "record
 
 {/* Generated from `src/mcp/catalog.rs` and `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files. */}
 
-These tools run the `ath` commands in the "Look at your data" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the preview, and the access levels.
+These tools run the `ath` commands in the "Look at your data" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the hints, the preview, and the access levels.
 
 ## `stats`
 
@@ -15,67 +15,71 @@ These tools run the `ath` commands in the "Look at your data" group of [the comm
 
 - Runs: [`ath stats`](/cli/stats)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access, read only, and chosen data
 
 It takes no inputs.
 
 ## `series`
 
-**Read a measurement series.** Show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with --raw. Returns the command's full result as JSON. This can return many items; use limit to ask for fewer at a time.
+**Read a measurement series.** Show the readings a device takes many times a day, such as heart rate: one row per day, or every reading when `raw` is true. Returns the command's full result as JSON. This can return many items; use `limit` to ask for fewer at a time.
 
 - Runs: [`ath series`](/cli/series)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access, read only, and chosen data
 - View: the readings chart, `ui://ath/readings.html`, in an app that shows MCP Apps views
 
-### Inputs
-
-- `quantity`: A name from the list on the command's page. Required. The kind of reading, one of: heart_rate, hrv_beats, ecg_beats, hrv_sdnn, respiratory_rate, oxygen_saturation, steps, active_energy, distance_walking_running, distance_cycling, distance_swimming, running_speed, running_power, running_stride_length, running_vertical_oscillation, running_ground_contact_time, physical_effort, basal_energy, exercise_time, flights_climbed, walking_speed, walking_step_length, walking_asymmetry_percentage, time_in_daylight.
-- `from`: Text. The first day to read, such as 2026-01-31, or an exact UTC time.
-- `to`: Text. The last day to read, such as 2026-01-31, or an exact UTC time.
-- `source`: Text. Readings from one source only, the device or app they came from, when two measured the same thing; ath stats lists the IDs.
-- `timezone`: Text. The time zone that decides where each day starts, such as America/Chicago; without it, the one in your athlete profile.
-- `limit`: A whole number, 1 or more. The most readings to read. Default: `10000`.
-- `raw`: True or false. Show every reading, not one row per day.
-
-## `recordings`
-
-**Read device recordings.** Show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings. Returns the command's full result as JSON. This can return many items; use limit to ask for fewer at a time.
-
-- Runs: [`ath recordings`](/cli/recordings)
-- Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
-- Access levels that list it: full access, read only, and chosen data
-- View: the readings chart, `ui://ath/readings.html`, in an app that shows MCP Apps views
-
-### Inputs
-
-- `recording`: Text. The ID of a device recording; ath records list --type device_recording lists them.
-- `quantity`: One of `heart_rate`, `power`, `cadence`, `speed`, `distance`, `altitude`, `temperature`, `position`. The kind of reading to read across recordings: heart_rate, power, cadence, speed, distance, altitude, temperature, or position; needed without a recording ID.
-- `from`: Text. The first day to read, such as 2026-01-31, or an exact UTC time.
-- `to`: Text. The last day to read, such as 2026-01-31, or an exact UTC time.
-- `timezone`: Text. The time zone that decides where each day starts, such as America/Chicago; without it, the one in your athlete profile.
-- `revision`: A whole number, 1 or more. Read an earlier version of the recording, by its revision number.
-- `limit`: A whole number, 1 or more. The most readings to read. Default: `100000`.
-
-## `records_list`
-
-**List records.** List the current records with their IDs, always in the same order. Returns the command's full result as JSON. This can return many items; use limit to ask for fewer at a time.
-
-- Runs: [`ath records list`](/cli/records#ath-records-list)
-- Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
-- Access levels that list it: full access, read only, and chosen data
-- View: the workout list, `ui://ath/workouts.html`, in an app that shows MCP Apps views
-
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `type` | A name from the list on the command's page. Show only one record type, such as workout_session. |
-| `include_deleted` | True or false. Also show records hidden with ath delete. |
+| `quantity` | A name from [the `ath series` page](/cli/series#arguments). Required. The kind of reading. |
+| `from` | Text. The first day to read, such as `2026-01-31`, or an exact UTC time. |
+| `to` | Text. The last day to read, such as `2026-01-31`, or an exact UTC time. |
+| `source` | Text. Readings from one source only, the device or app they came from, when two measured the same thing; the `stats` tool lists the IDs. |
+| `timezone` | Text. The time zone that decides where each day starts, such as `America/Chicago`; without it, the one in your athlete profile. |
+| `limit` | A whole number, 1 or more. The most readings to read. Default: `10000`. |
+| `raw` | True or false. Show every reading, not one row per day. |
+
+## `recordings`
+
+**Read device recordings.** Show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings. Returns the command's full result as JSON. This can return many items; use `limit` to ask for fewer at a time.
+
+- Runs: [`ath recordings`](/cli/recordings)
+- Kind: read
+- Hints: read only, safe to repeat, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
+- View: the readings chart, `ui://ath/readings.html`, in an app that shows MCP Apps views
+
+**Inputs**
+
+| Input | What it holds |
+| --- | --- |
+| `recording` | Text. The ID of a device recording; the `records_list` tool lists them when `type` is `device_recording`. |
+| `quantity` | One of `heart_rate`, `power`, `cadence`, `speed`, `distance`, `altitude`, `temperature`, `position`. The kind of reading to read across recordings; needed without a recording ID. |
+| `from` | Text. The first day to read, such as `2026-01-31`, or an exact UTC time. |
+| `to` | Text. The last day to read, such as `2026-01-31`, or an exact UTC time. |
+| `timezone` | Text. The time zone that decides where each day starts, such as `America/Chicago`; without it, the one in your athlete profile. |
+| `revision` | A whole number, 1 or more. Read an earlier version of the recording, by its revision number. |
+| `limit` | A whole number, 1 or more. The most readings to read. Default: `100000`. |
+
+## `records_list`
+
+**List records.** List the current records with their IDs, always in the same order. Returns the command's full result as JSON. This can return many items; use `limit` to ask for fewer at a time.
+
+- Runs: [`ath records list`](/cli/records#ath-records-list)
+- Kind: read
+- Hints: read only, safe to repeat, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
+- View: the workout list, `ui://ath/workouts.html`, in an app that shows MCP Apps views
+
+**Inputs**
+
+| Input | What it holds |
+| --- | --- |
+| `type` | A name from [the record types](/reference/format/record-types/index). Show only one record type, such as `workout_session`. |
+| `include_deleted` | True or false. Also show records hidden with the `delete` tool. |
 | `limit` | A whole number, 1 or more. The most records to show. Default: `100`. |
 
 ## `records_show`
@@ -84,14 +88,14 @@ It takes no inputs.
 
 - Runs: [`ath records show`](/cli/records#ath-records-show)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access, read only, and chosen data
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `record_id` | Text. Required. The ID of the record, from ath records list. |
+| `record_id` | Text. Required. The ID of the record, from the `records_list` tool. |
 | `revision` | A whole number, 1 or more. Show this earlier version, by its revision number. |
 | `history` | True or false. Also list every version of the record. |
 | `links` | True or false. Also list the records it links to, and the records that link to it. |
@@ -102,12 +106,14 @@ It takes no inputs.
 
 - Runs: [`ath lookup`](/cli/lookup)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access, read only, and chosen data
 
-### Inputs
+**Inputs**
 
-- `reference`: Text. Required. A reference such as athleticstandard:&lt;database_id&gt;/&lt;record_id&gt;@&lt;revision&gt;, or the ID of a record in this file, with @&lt;revision&gt; if you want one.
+| Input | What it holds |
+| --- | --- |
+| `reference` | Text. Required. A reference such as `athleticstandard:<database_id>/<record_id>@<revision>`, or the ID of a record in this file, with `@<revision>` if you want one. |
 
 ## `check`
 
@@ -115,10 +121,10 @@ It takes no inputs.
 
 - Runs: [`ath check`](/cli/check)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access and read only
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |

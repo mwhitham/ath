@@ -1082,9 +1082,13 @@ fn saves(client: &mut Client, record: &dyn Record, home: Home) {
 /// A calculation skill on the demo workout's power recording.
 fn apply(client: &mut Client, record: &dyn Record) {
     let results = ids(&record.records(Some("calculation_result")));
-    let inputs = json!({ "calculation": "best-efforts", "record": WORKOUT, "save": true });
+    // The connector adds `--save` itself, so `apply` offers no `save` input.
+    // The preview shows the calculation and the record the save would write.
+    let inputs = json!({ "calculation": "best-efforts", "record": WORKOUT });
     let preview = done("preview", &client.preview("apply", inputs.clone()));
-    assert_eq!(preview["result"]["efforts"][0]["recording_id"], RECORDING, "{preview}");
+    assert_eq!(preview["result"]["result"]["efforts"][0]["recording_id"], RECORDING, "{preview}");
+    assert_eq!(preview["would_save"]["record_type"], "calculation_result", "{preview}");
+    assert_eq!(preview["write_confirmed"], false, "{preview}");
     assert_eq!(ids(&record.records(Some("calculation_result"))), results, "a preview saves nothing");
     done("apply", &client.call("apply", inputs));
     let new = added(record, "calculation_result", &results);

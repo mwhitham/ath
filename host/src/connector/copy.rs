@@ -22,7 +22,7 @@ use athleticstandard::follow_up::Answers;
 use athleticstandard::json::{self, Map, Value};
 use athleticstandard::log::{add_attachments, plan_log_entry, LogRecord, LogRequest};
 use athleticstandard::mcp::access;
-use athleticstandard::mcp::catalog::ToolSpec;
+use athleticstandard::mcp::catalog::{self, ToolSpec};
 use athleticstandard::mcp::handler::{Executed, ToolCall};
 use athleticstandard::mcp::local;
 use athleticstandard::mcp::run::{self, Call, Mode, Ran};
@@ -43,30 +43,14 @@ use sha2::{Digest, Sha256};
 use crate::api::Shared;
 use crate::directory::{hex, Athlete};
 
-/// The commands that run on a copy on this host.
-const ON_COPY: &[&[&str]] = &[
-    &["records", "list"],
-    &["records", "show"],
-    &["lookup"],
-    &["stats"],
-    &["series"],
-    &["recordings"],
-    &["calculate"],
-    &["check"],
-    &["log"],
-    &["grade"],
-    &["correct"],
-    &["delete"],
-    &["link"],
-];
-
 /// The same save from the same app with the same inputs, within this many
 /// seconds, is one request: a retry after a lost reply gets the first result.
 const REPEAT_SECONDS: u64 = 600;
 
-/// True when the tool runs on a copy on this host.
+/// True when the tool runs on a copy on this host. The list is in the tool
+/// catalog, so the tools reference and the host cannot disagree.
 pub fn runs_on_copy(tool: &ToolSpec) -> bool {
-    ON_COPY.contains(&tool.path)
+    catalog::runs_on_host_copy(tool)
 }
 
 /// The refusal for a tool that needs the athlete's computer.

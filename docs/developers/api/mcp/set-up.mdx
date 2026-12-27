@@ -1,45 +1,47 @@
 ---
-title: "MCP tools to set up"
-sidebarTitle: "Set up"
-description: "The MCP tools to set up: what each one does, its inputs, its hints, and which access levels list it."
+title: "MCP tools to set up ath"
+sidebarTitle: "Set up ath"
+description: "The MCP tools to set up ath: what each one does, its inputs, its hints, and which access levels list it."
 keywords: ["MCP tools", "update", "init", "skill", "skill_install", "key", "key_set", "key_clear", "models"]
 ---
 
 {/* Generated from `src/mcp/catalog.rs` and `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files. */}
 
-These tools run the `ath` commands in the "Set up" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the preview, and the access levels.
+These tools run the `ath` commands in the "Set up" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the hints, the preview, and the access levels.
 
 ## `update`
 
-**Update Athletic Standard.** Update ath to the newest version, with the tool it was installed with, then update the agent skills. Returns the command's result.
+**Update Athletic Standard.** Update `ath` to the newest version, with the tool it was installed with, then update the agent skills. Returns the command's result.
 
 - Runs: [`ath --update`](/cli/index)
 - Kind: direct
-- Hints: changes something and reaches outside the record
+- Hints: changes something and reaches other services
 - Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
 It takes no inputs.
 
 ## `init`
 
-**Create a record.** Create your record, the file athlete.ath.sqlite, in this folder, with well-known benchmark workouts such as Fran already defined. Returns the command's result.
+**Create a record.** Create the record the connector was set up to use, with well-known benchmark workouts such as Fran already defined. Returns the command's result.
 
 - Runs: [`ath init`](/cli/init)
 - Kind: direct
 - Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
 | `name` | Text. Your name, so the record says whose it is. |
 | `birth_year` | Text. Your birth year, which some calculations need, such as maximum heart rate by age. |
-| `sex` | One of `male`, `female`. Male or female, which some calculations also need. |
-| `units` | One of `metric`, `imperial`. Metric or imperial, for showing values; your record always stores them in metric units. Default: `metric`. |
-| `timezone` | Text. Your usual time zone, such as America/Chicago, which decides where each day starts and ends. |
-| `empty` | True or false. Create an empty record, with no profile and no benchmarks, to restore a package from ath export into. |
-| `skill` | True or false. Do not install the agent skill, even when an AI agent's folder is here. Default: `true`. |
+| `sex` | One of `male`, `female`. Your sex, which some calculations also need. |
+| `units` | One of `metric`, `imperial`. The units for showing values; your record always stores them in metric units. Default: `metric`. |
+| `timezone` | Text. Your usual time zone, such as `America/Chicago`, which decides where each day starts and ends. |
+| `empty` | True or false. Create an empty record, with no profile and no benchmarks, to restore a package from the `export` tool into. |
+| `skill` | True or false. Install the agent skills and mapping files into `.agents` in the record's folder, and the skills into each AI agent's folder there, such as `.claude`; false installs none. Default: `true`. |
 
 ## `skill`
 
@@ -47,52 +49,55 @@ It takes no inputs.
 
 - Runs: [`ath skill`](/cli/skill)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access and read only
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
 It takes no inputs.
 
 ## `skill_install`
 
-**Install the agent skills.** Copy the skills into .agents/skills, and into each AI agent's folder here, such as .claude. Returns the command's result.
+**Install the agent skills.** Copy the skills into `.agents/skills`, and into each AI agent's folder here, such as `.claude`. Returns the command's result.
 
 - Runs: [`ath skill install`](/cli/skill#ath-skill-install)
 - Kind: direct
 - Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `name` | A list, each item text. Install only the skills you name, such as the coaching skill crossfit or hyrox. |
+| `name` | A list, each item text. Install only the skills you name, such as the coaching skill `crossfit` or `hyrox`. |
 
 ## `key`
 
-**See which keys are saved.** Save or show your keys: an AI gateway key to call a model, or your Garmin Personal API key; keys stay in your password store, never in your record. Returns the command's full result as JSON.
+**See which keys are saved.** Show which AI gateway keys, for vercel or openrouter, are saved in your computer's password store or set in the environment. Keys are never stored in your record. For Garmin's Personal API key, the `connect_status` tool shows whether Garmin is connected. Returns the command's full result as JSON.
 
 - Runs: [`ath key`](/cli/key)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access and read only
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
 It takes no inputs.
 
 ## `key_set`
 
-**Save an API key.** Save a key in your computer's password store: a Vercel or OpenRouter gateway key, or your Garmin Personal API key. Returns the command's result. The app is asked to open a page on the athlete's computer, where the athlete types the secret; it never passes through the chat.
+**Save an API key.** Save a key in your computer's password store: a Vercel or OpenRouter gateway key, or your Garmin Personal API key. The AI app is asked to open a page on the athlete's computer, where the athlete types the secret. The secret never passes through the chat. Returns the command's result.
 
 - Runs: [`ath key set`](/cli/key#ath-key-set)
 - Kind: direct
 - Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
-- Through a hosted connector: refused, because it needs a secret typed on the athlete's computer.
+- Through a hosted connector: refused, because the athlete must type the secret on their own computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `gateway` | One of `vercel`, `openrouter`, `garmin`. Required. Vercel or openrouter for an AI gateway key, or garmin for your Garmin Personal API key. |
+| `gateway` | One of `vercel`, `openrouter`, `garmin`. Required. `vercel` or `openrouter` for an AI gateway key, or `garmin` for your Garmin Personal API key. |
 
 ## `key_clear`
 
@@ -102,25 +107,27 @@ It takes no inputs.
 - Kind: direct
 - Hints: changes something, deletes or overwrites, and stays inside the record and this computer
 - Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `gateway` | One of `vercel`, `openrouter`. Vercel or openrouter; without it, both are deleted. |
+| `gateway` | One of `vercel`, `openrouter`. Without it, both are deleted. |
 
 ## `models`
 
-**List or choose AI models.** List the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses. Returns the command's result.
+**List or choose AI models.** List the AI models your gateway offers that can reason through a prediction, or save the one the `predict` tool uses. Returns the command's result.
 
 - Runs: [`ath models`](/cli/models)
 - Kind: direct
-- Hints: changes something and reaches outside the record
+- Hints: changes something and reaches other services
 - Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `default` | Text. Save this model as your usual one, in the file athlete.ath.model next to your record. |
-| `gateway` | One of `vercel`, `openrouter`. The AI gateway to ask, vercel or openrouter, when you saved keys for both. |
+| `default` | Text. Save this model as your usual one, in the file `athlete.ath.model` next to your record. |
+| `gateway` | One of `vercel`, `openrouter`. The AI gateway to ask, when you saved keys for both. |

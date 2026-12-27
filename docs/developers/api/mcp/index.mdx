@@ -1,12 +1,13 @@
 ---
 title: "MCP tools"
+sidebarTitle: "Overview"
 description: "The tools ath gives an AI app through MCP: one for each ath command, what each kind does, and which tools each access level lists."
 keywords: ["MCP tools", "ath mcp", "MCP connector", "tool reference"]
 ---
 
 {/* Generated from `src/mcp/catalog.rs` and `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files. */}
 
-An AI app that uses your record through [`ath mcp`](/cli/mcp), on your computer or through a hosted connector, gets one tool for each `ath` command. Each tool runs the command and returns its real result: the JSON the command prints with `--json`, or what it saved.
+MCP, the Model Context Protocol, is the standard way AI apps call tools in other programs. An AI app that uses your record through [`ath mcp`](/cli/mcp), on your computer or through a hosted connector, gets one tool for each `ath` command. Each tool runs the command and returns its real result: the JSON the command prints with `--json`, or what it saved.
 
 ## How tools are named
 
@@ -18,9 +19,20 @@ A tool's name is the command's words joined by underscores, with hyphens as unde
 - **Save** tools add or change records. The app first calls `preview` with the same inputs and shows the athlete what would be saved. Then it calls the tool, which saves and returns what it saved.
 - **Direct** tools change something other than records, such as a file, a setting, a schedule, or a sign-in. They have no preview, and return the command's result.
 
+## Hints
+
+Each tool carries hints: the MCP tool annotations an app reads before it calls the tool, for example to decide whether to ask the athlete first. Each tool's section lists its hints in these words:
+
+- **Read only**: `readOnlyHint` is true. The tool changes nothing.
+- **Changes something**: `readOnlyHint` is false. The tool adds, changes, or removes something.
+- **Safe to repeat**: `idempotentHint` is true. Calling it again with the same inputs changes nothing more. Every read tool sets it.
+- **Deletes or overwrites**: `destructiveHint` is true. The change can remove or replace something, so an app should ask the athlete first.
+- **Reaches other services**: `openWorldHint` is true. The tool talks to a service beyond the record and this computer: a provider, an AI model, a host, or the package registry that updates `ath`.
+- **Stays inside the record and this computer**: `openWorldHint` is false. The tool works only with the record and the files on the computer that runs it.
+
 ## The preview tool
 
-`preview` takes `tool`, the name of a save tool, and `inputs`, the inputs you would give that tool. It returns exactly what the tool would save, and any follow-up questions `ath log` asks, and saves nothing. An app sees it whenever its access lets it save.
+`preview` takes `tool`, the name of a save tool, and `inputs`, the inputs you would give that tool. It returns exactly what the tool would save, and any follow-up questions the `log` tool asks, and saves nothing. An app sees it whenever its access lets it save.
 
 ## What each access level lists
 
@@ -28,18 +40,28 @@ The athlete chooses each app's access with [`ath mcp access`](/cli/mcp#ath-mcp-a
 
 - **Full access** lists every tool, and `preview`.
 - **Read only** lists the read tools.
-- **Chosen data** lists the read tools that are not for the record's owner alone, and each result holds only the shared kinds of data. With changes allowed, it also lists those save tools, and `preview`.
+- **Chosen data** lists only the read tools that work on records: `stats`, `series`, `recordings`, `records_list`, `records_show`, `lookup`, and `calculate`. Each result holds only the kinds of data the athlete shared. If the athlete also allows changes, it also lists `preview` and these save tools, for records of those kinds only: `log`, `link`, `correct`, and `delete`.
 
 Each tool's section says which levels list it.
 
 ## Steps only the athlete takes
 
-- A change that cannot be undone, through `erase`, `migrate`, or `repair` with `from_revision`, asks the athlete to type an ID in a form the app shows. An app that cannot show forms gets the terminal command instead.
+- A change that cannot be undone, through `erase`, `migrate`, or `repair` with `from_revision`, asks the athlete to type the record ID or the record's database ID in a form the app shows. An app that cannot show forms gets the terminal command instead.
 - A tool that needs a secret or a sign-in asks the app to open a link: a page on the athlete's computer where they type the secret, or the provider's own sign-in page. The secret never passes through the chat. An app that cannot open links gets the terminal command instead.
 
 ## Through a hosted connector
 
-A hosted connector, such as one for Claude or ChatGPT on the web, offers the same tools with three limits. Inputs that name a file on the athlete's computer are left out, and tools that need a secret or a sign-in on that computer are refused, with the command to run there instead. When the record is a copy on the host, not a linked computer, the tools that need the computer, such as imports, exports, provider pulls, schedules, keys, skills, predictions, migration, repair, and updates, are refused there too, with the command to run on the computer.
+A hosted connector serves chat apps such as Claude or ChatGPT on the web. It offers the same tools, with three limits:
+
+1. Inputs that name a file or folder on the athlete's computer are left out. A tool that needs one is refused.
+2. Tools that need a secret or a sign-in on the athlete's computer are refused, with the command to run there instead.
+3. When the record is a copy kept on the host, not a linked computer, the host refuses every tool but these, with the command to run on the computer instead:
+
+   `log`, `link`, `stats`, `series`, `recordings`, `records_list`, `records_show`, `lookup`, `check`, `calculate`, `grade`, `correct`, and `delete`.
+
+   It also runs `preview` for each save tool in that list.
+
+Each tool's section says when a hosted connector limits it.
 
 ## Views
 
@@ -52,18 +74,16 @@ A view draws only the result the app hands it, so it never shows more than the r
 
 ## Tools by group
 
-### [Set up](/developers/api/mcp/set-up)
+### [Set up ath](/developers/api/mcp/set-up)
 
-| Tool | What it does |
-| --- | --- |
-| [`update`](/developers/api/mcp/set-up#update) | Update Athletic Standard. |
-| [`init`](/developers/api/mcp/set-up#init) | Create a record. |
-| [`skill`](/developers/api/mcp/set-up#skill) | Check the agent skills. |
-| [`skill_install`](/developers/api/mcp/set-up#skill_install) | Install the agent skills. |
-| [`key`](/developers/api/mcp/set-up#key) | See which keys are saved. |
-| [`key_set`](/developers/api/mcp/set-up#key_set) | Save an API key. |
-| [`key_clear`](/developers/api/mcp/set-up#key_clear) | Delete a saved API key. |
-| [`models`](/developers/api/mcp/set-up#models) | List or choose AI models. |
+- [`update`](/developers/api/mcp/set-up#update): Update Athletic Standard.
+- [`init`](/developers/api/mcp/set-up#init): Create a record.
+- [`skill`](/developers/api/mcp/set-up#skill): Check the agent skills.
+- [`skill_install`](/developers/api/mcp/set-up#skill_install): Install the agent skills.
+- [`key`](/developers/api/mcp/set-up#key): See which keys are saved.
+- [`key_set`](/developers/api/mcp/set-up#key_set): Save an API key.
+- [`key_clear`](/developers/api/mcp/set-up#key_clear): Delete a saved API key.
+- [`models`](/developers/api/mcp/set-up#models): List or choose AI models.
 
 ### [Add your data](/developers/api/mcp/add-your-data)
 
@@ -86,48 +106,40 @@ A view draws only the result the app hands it, so it never shows more than the r
 
 ### [Look at your data](/developers/api/mcp/look-at-your-data)
 
-| Tool | What it does |
-| --- | --- |
-| [`stats`](/developers/api/mcp/look-at-your-data#stats) | Summarize the record. |
-| [`series`](/developers/api/mcp/look-at-your-data#series) | Read a measurement series. |
-| [`recordings`](/developers/api/mcp/look-at-your-data#recordings) | Read device recordings. |
-| [`records_list`](/developers/api/mcp/look-at-your-data#records_list) | List records. |
-| [`records_show`](/developers/api/mcp/look-at-your-data#records_show) | Show a record. |
-| [`lookup`](/developers/api/mcp/look-at-your-data#lookup) | Look up a reference. |
-| [`check`](/developers/api/mcp/look-at-your-data#check) | Check the record. |
+- [`stats`](/developers/api/mcp/look-at-your-data#stats): Summarize the record.
+- [`series`](/developers/api/mcp/look-at-your-data#series): Read a measurement series.
+- [`recordings`](/developers/api/mcp/look-at-your-data#recordings): Read device recordings.
+- [`records_list`](/developers/api/mcp/look-at-your-data#records_list): List records.
+- [`records_show`](/developers/api/mcp/look-at-your-data#records_show): Show a record.
+- [`lookup`](/developers/api/mcp/look-at-your-data#lookup): Look up a reference.
+- [`check`](/developers/api/mcp/look-at-your-data#check): Check the record.
 
 ### [Calculate and predict](/developers/api/mcp/calculate-and-predict)
 
-| Tool | What it does |
-| --- | --- |
-| [`apply`](/developers/api/mcp/calculate-and-predict#apply) | Run a calculation skill. |
-| [`calculate`](/developers/api/mcp/calculate-and-predict#calculate) | Calculate over a time range. |
-| [`predict`](/developers/api/mcp/calculate-and-predict#predict) | Predict a benchmark score. |
-| [`grade`](/developers/api/mcp/calculate-and-predict#grade) | Grade a prediction. |
-| [`backtest`](/developers/api/mcp/calculate-and-predict#backtest) | Test predictions on past results. |
-| [`share`](/developers/api/mcp/calculate-and-predict#share) | Show what is shared. |
+- [`apply`](/developers/api/mcp/calculate-and-predict#apply): Run a calculation skill.
+- [`calculate`](/developers/api/mcp/calculate-and-predict#calculate): Calculate over a time range.
+- [`predict`](/developers/api/mcp/calculate-and-predict#predict): Predict a benchmark score.
+- [`grade`](/developers/api/mcp/calculate-and-predict#grade): Grade a prediction.
+- [`backtest`](/developers/api/mcp/calculate-and-predict#backtest): Test predictions on past results.
+- [`share`](/developers/api/mcp/calculate-and-predict#share): Name the newest backtest report.
 
 ### [Fix your data](/developers/api/mcp/fix-your-data)
 
-| Tool | What it does |
-| --- | --- |
-| [`correct`](/developers/api/mcp/fix-your-data#correct) | Correct a record. |
-| [`delete`](/developers/api/mcp/fix-your-data#delete) | Delete a record. |
-| [`erase`](/developers/api/mcp/fix-your-data#erase) | Erase a record permanently. |
-| [`conflicts_show`](/developers/api/mcp/fix-your-data#conflicts_show) | Show import conflicts. |
-| [`conflicts_resolve`](/developers/api/mcp/fix-your-data#conflicts_resolve) | Resolve an import conflict. |
+- [`correct`](/developers/api/mcp/fix-your-data#correct): Correct a record.
+- [`delete`](/developers/api/mcp/fix-your-data#delete): Delete a record.
+- [`erase`](/developers/api/mcp/fix-your-data#erase): Erase a record permanently.
+- [`conflicts_show`](/developers/api/mcp/fix-your-data#conflicts_show): Show import conflicts.
+- [`conflicts_resolve`](/developers/api/mcp/fix-your-data#conflicts_resolve): Resolve an import conflict.
 
 ### [Share and back up](/developers/api/mcp/share-and-back-up)
 
-| Tool | What it does |
-| --- | --- |
-| [`export`](/developers/api/mcp/share-and-back-up#export) | Export a backup package. |
-| [`host_connect`](/developers/api/mcp/share-and-back-up#host_connect) | Connect to a host. |
-| [`host_sign_in`](/developers/api/mcp/share-and-back-up#host_sign_in) | Sign in to the host again. |
-| [`host_sync`](/developers/api/mcp/share-and-back-up#host_sync) | Sync with the host. |
-| [`host_status`](/developers/api/mcp/share-and-back-up#host_status) | Check the host connection. |
-| [`host_resolve`](/developers/api/mcp/share-and-back-up#host_resolve) | Resolve a host conflict. |
-| [`host_disconnect`](/developers/api/mcp/share-and-back-up#host_disconnect) | Disconnect from the host. |
-| [`host_test_kit`](/developers/api/mcp/share-and-back-up#host_test_kit) | Test a host. |
-| [`migrate`](/developers/api/mcp/share-and-back-up#migrate) | Update an older record. |
-| [`repair`](/developers/api/mcp/share-and-back-up#repair) | Repair a record's copies. |
+- [`export`](/developers/api/mcp/share-and-back-up#export): Export a backup package.
+- [`host_connect`](/developers/api/mcp/share-and-back-up#host_connect): Connect to a host.
+- [`host_sign_in`](/developers/api/mcp/share-and-back-up#host_sign_in): Sign in to the host again.
+- [`host_sync`](/developers/api/mcp/share-and-back-up#host_sync): Sync with the host.
+- [`host_status`](/developers/api/mcp/share-and-back-up#host_status): Check the host connection.
+- [`host_resolve`](/developers/api/mcp/share-and-back-up#host_resolve): Resolve a host conflict.
+- [`host_disconnect`](/developers/api/mcp/share-and-back-up#host_disconnect): Disconnect from the host.
+- [`host_test_kit`](/developers/api/mcp/share-and-back-up#host_test_kit): Test a host.
+- [`migrate`](/developers/api/mcp/share-and-back-up#migrate): Update an older record.
+- [`repair`](/developers/api/mcp/share-and-back-up#repair): Repair the record.

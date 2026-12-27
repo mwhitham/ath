@@ -189,7 +189,7 @@ pub const TOOLS: &[ToolSpec] = &[
     save(&["predict"], "Predict a benchmark score").owner().open_world(),
     save(&["grade"], "Grade a prediction").owner(),
     direct(&["backtest"], "Test predictions on past results").owner().open_world(),
-    read(&["share"], "Show what is shared").owner(),
+    read(&["share"], "Name the newest backtest report").owner(),
     save(&["correct"], "Correct a record"),
     save(&["delete"], "Delete a record").destructive(),
     save(&["erase"], "Erase a record permanently").owner().destructive().typed(Typed::RecordId),
@@ -204,8 +204,32 @@ pub const TOOLS: &[ToolSpec] = &[
     direct(&["host", "disconnect"], "Disconnect from the host").owner().destructive(),
     direct(&["host", "test-kit"], "Test a host").owner().open_world().person(Person::SignIn),
     save(&["migrate"], "Update an older record").owner().destructive().typed(Typed::Migration),
-    save(&["repair"], "Repair a record's copies").owner().destructive().typed(Typed::RevisionAlign),
+    save(&["repair"], "Repair the record").owner().destructive().typed(Typed::RevisionAlign),
 ];
+
+/// The commands a host runs on the copy of a record it keeps (spec section
+/// 15.3, D380). Every other tool needs the athlete's computer, so a host
+/// refuses it on a copy and names the command to run on the computer.
+pub const ON_HOST_COPY: &[&[&str]] = &[
+    &["records", "list"],
+    &["records", "show"],
+    &["lookup"],
+    &["stats"],
+    &["series"],
+    &["recordings"],
+    &["calculate"],
+    &["check"],
+    &["log"],
+    &["grade"],
+    &["correct"],
+    &["delete"],
+    &["link"],
+];
+
+/// True when a host runs the tool on the copy of a record it keeps.
+pub fn runs_on_host_copy(tool: &ToolSpec) -> bool {
+    ON_HOST_COPY.contains(&tool.path)
+}
 
 /// The tool with this name.
 pub fn find(name: &str) -> Option<&'static ToolSpec> {
@@ -306,7 +330,12 @@ pub fn input(path: &[&str], id: &str) -> Input {
         // The AI app is named at install, and a model must not choose where a
         // provider key is sent.
         (["log"] | ["correct"], "agent") => Input::Hidden,
-        (["pull"], "base_url") => Input::Hidden,
+        // `--date` reads one Garmin day the 2.1.0 way and writes it at once,
+        // even in a preview, so a tool call never takes it. `from` and `to`
+        // set to the same day read that day, with a preview.
+        (["pull"], "base_url" | "date") => Input::Hidden,
+        // `apply` saves through the saving step, which adds `--save` itself.
+        (["apply"], "save") => Input::Hidden,
         (["init"], "sex") => Input::Choice(sexes),
         (["init"], "units") => Input::Choice(units),
         (["key", "set"], "gateway") => Input::Choice(key_names),
@@ -329,7 +358,7 @@ pub fn input(path: &[&str], id: &str) -> Input {
         (["host", "connect"], "to") => Input::Path,
         (["correct"] | ["conflicts", "resolve"], "data") => Input::Json,
         (["log"], "answer" | "assume") | (["apply"], "set") => Input::Pairs,
-        (["pull"], "from" | "to" | "date") => Input::Day,
+        (["pull"], "from" | "to") => Input::Day,
         (["series"] | ["recordings"] | ["calculate"], "from" | "to") => Input::Time,
         (["log"], "at") | (["predict"], "as_of") | (["export"], "exported_at") => Input::Time,
         _ => Input::Text,
@@ -352,12 +381,10 @@ pub fn input_schema(tool: &ToolSpec, hosted: bool) -> Value {
             let id = argument_id(argument.name);
             let kind = input(tool.path, &id);
             if offered(kind, hosted) {
-                let item = value_schema(kind, argument.description, false);
-                let schema = if argument.variadic && !matches!((tool.path, id.as_str()), (["log"], "entry")) {
-                    list(item, &described(kind, argument.description))
-                } else {
-                    item
-                };
+                let many = argument.variadic && !matches!((tool.path, id.as_str()), (["log"], "entry"));
+                let text = input_description(tool, &id, kind, argument.description, many);
+                let item = value_schema(kind, &text);
+                let schema = if many { list(item, &text) } else { item };
                 properties.insert(id.clone(), schema);
                 if argument.required {
                     required.push(Value::String(id));
@@ -372,20 +399,22 @@ pub fn input_schema(tool: &ToolSpec, hosted: bool) -> Value {
             if !offered(kind, hosted) {
                 continue;
             }
+            let many = option.repeatable && !matches!(kind, Input::Pairs);
+            let text = input_description(tool, option.id, kind, option.description, many);
             let mut schema = if !option.takes_value() {
                 let mut flag = Map::new();
                 flag.insert("type".into(), "boolean".into());
-                flag.insert("description".into(), option.description.into());
+                flag.insert("description".into(), text.into());
                 flag.insert("default".into(), Value::Bool(option.negated()));
                 Value::Object(flag)
             } else {
                 let item = if option.parser == ValueParser::PositiveInteger {
-                    integer_schema(option.description)
+                    integer_schema(&text)
                 } else {
-                    value_schema(kind, option.description, true)
+                    value_schema(kind, &text)
                 };
-                if option.repeatable && !matches!(kind, Input::Pairs) {
-                    list(item, &described(kind, option.description))
+                if many {
+                    list(item, &text)
                 } else {
                     item
                 }
@@ -446,7 +475,7 @@ fn integer_schema(description: &str) -> Value {
     Value::Object(schema)
 }
 
-fn value_schema(kind: Input, description: &str, _option: bool) -> Value {
+fn value_schema(kind: Input, description: &str) -> Value {
     let mut schema = Map::new();
     match kind {
         Input::Choice(values) => {
@@ -470,55 +499,308 @@ fn value_schema(kind: Input, description: &str, _option: bool) -> Value {
             schema.insert("type".into(), "string".into());
         }
     }
-    schema.insert("description".into(), described(kind, description).into());
+    schema.insert("description".into(), description.into());
     Value::Object(schema)
 }
 
-/// An input's description. A path must be a full path, because the connector
-/// runs beside the record, not in the folder the app works in.
-fn described(kind: Input, description: &str) -> String {
-    if matches!(kind, Input::Path) {
-        format!("{description}; a full path on the athlete's computer")
-    } else {
-        description.to_string()
+/// What one input holds, in words for an AI app that calls the tool.
+///
+/// The command table's help is written for a terminal, so it names flags,
+/// such as `--data`, and says how to type them. A tool takes inputs instead.
+/// The tool's own wording comes first, from [`input_wording`]. Otherwise the
+/// help is rewritten by [`for_a_tool`], and a list of the allowed values that
+/// the schema's `enum` already gives is left out. A path must be a full path,
+/// because the connector runs beside the record, not in the folder the app
+/// works in.
+fn input_description(tool: &ToolSpec, id: &str, kind: Input, help: &str, many: bool) -> String {
+    let text = match input_wording(tool.path, id) {
+        Some(text) => text.to_string(),
+        None => {
+            let help = match kind {
+                Input::Choice(values) => without_value_list(help, &values()),
+                _ => help.to_string(),
+            };
+            let help = if many { help.replace("give it once for each ", "one item for each ") } else { help };
+            for_a_tool(tool, &help)
+        }
+    };
+    match (kind, many) {
+        (Input::Path, false) => format!("{text}; a full path on the athlete's computer"),
+        (Input::Path, true) => format!("{text}; each a full path on the athlete's computer"),
+        _ => text,
     }
 }
 
-/// The tool's description: the command's description from the table, which is
-/// written in plain English (D368), and what the tool returns.
-pub fn description(tool: &ToolSpec) -> String {
-    let command = tool.command();
-    let what = if tool.path.is_empty() {
-        "update ath to the newest version, with the tool it was installed with, then update the agent skills"
+/// An input's own wording for a tool, where the terminal help does not fit a
+/// tool call. A negated flag, such as `--no-skill`, is an input that is true
+/// unless the app says false, so its wording says what true does.
+fn input_wording(path: &[&str], id: &str) -> Option<&'static str> {
+    Some(match (path, id) {
+        (["init"], "skill") => {
+            "install the agent skills and mapping files into `.agents` in the record's folder, and the skills into each AI agent's folder there, such as `.claude`; false installs none"
+        }
+        (["log"], "entry") => "what to write: the athlete's own words, or one record or a list of records as JSON",
+        (["log"], "answer") => {
+            "answers to the follow-up questions the preview asks, each under the question's name"
+        }
+        (["log"], "assume") => {
+            "the agent's guesses for questions it may answer, each under the question's name; allowed only when the athlete's `follow_up_questions` preference is `ask_none`, which means ask no questions"
+        }
+        (["log"] | ["correct"], "attachment") => "pictures or documents to attach: PNG, JPEG, WebP, or PDF files",
+        (["apply"], "set") => {
+            "settings for a threshold calculation, each a name and its value, such as `sport` with the value `cycling`"
+        }
+        (["backtest"], "model") => "the AI models to test; name more than one to compare them",
+        (["backtest"], "all") => {
+            "test every model that the `models` tool lists; the run starts at once without asking, and each model call is charged to the athlete's gateway key, so first tell the athlete how many models the `models` tool lists"
+        }
+        (["conflicts", "resolve"], "choice") => {
+            "`local` keeps yours, `imported` takes the package's, and `corrected` uses the `data` input"
+        }
+        (["conflicts", "resolve"], "data") => {
+            "all of the corrected record's data, as JSON; needed when `choice` is `corrected`"
+        }
+        (["calculate"], "period_type") => "the provider's own period; needed when `operation` is `provider-period-summary`",
+        (["calculate"], "compare_source") => "the second source, when `operation` is `compare-sources` or `correlation`",
+        (["calculate"], "other_quantity") => "the second quantity, when `operation` is `correlation`",
+        (["calculate"], "session") => "the ID of the workout session, when `operation` is `workout-drift`",
+        (["recordings"], "recording") => {
+            "the ID of a device recording; the `records_list` tool lists them when `type` is `device_recording`"
+        }
+        _ => return None,
+    })
+}
+
+/// A command's own wording for its tool, where the command's description
+/// does not fit a tool call.
+fn tool_wording(path: &[&str]) -> Option<&'static str> {
+    Some(match path {
+        [] => "update ath to the newest version, with the tool it was installed with, then update the agent skills",
+        ["init"] => {
+            "create the record the connector was set up to use, with well-known benchmark workouts such as Fran already defined"
+        }
+        ["key"] => {
+            "show which AI gateway keys, for vercel or openrouter, are saved in your computer's password store or set in the environment. Keys are never stored in your record. For Garmin's Personal API key, the `connect_status` tool shows whether Garmin is connected"
+        }
+        ["connect", "withings"] => {
+            "sign in to Withings with your own app's client ID and secret; the athlete then pastes the address the browser ends on into a page on their own computer"
+        }
+        ["predict"] => "predict your next result on a benchmark, a named workout such as Fran, with an AI model",
+        ["host", "test-kit"] => {
+            "check that a host lets you download your complete record at any time; the result is an error when it does not"
+        }
+        ["migrate"] => {
+            "update a record made by an older ath to the layout this version uses; ath makes a checked backup before it changes anything"
+        }
+        _ => return None,
+    })
+}
+
+/// Help text in words that fit a tool call. A flag that is one of the tool's
+/// inputs is named as that input: `with --raw` becomes "when `raw` is true",
+/// and `--share` becomes `share`. A command that has a tool is named as that
+/// tool: `ath records list` becomes "the `records_list` tool". A clause that
+/// still names a flag is about the terminal, such as "then writes with
+/// --yes", so it is left out.
+fn for_a_tool(tool: &ToolSpec, help: &str) -> String {
+    let inputs = input_schema_ids(tool);
+    let clauses: Vec<String> =
+        help.split("; ").map(|clause| tool_clause(clause, &inputs)).filter(|clause| !clause.contains("--")).collect();
+    if clauses.is_empty() {
+        tool_clause(help, &inputs)
     } else {
-        command.description
+        clauses.join("; ")
+    }
+}
+
+/// The ids of the inputs a tool offers on this computer, with whether each
+/// is true or false.
+fn input_schema_ids(tool: &ToolSpec) -> Vec<(String, bool)> {
+    let command = tool.command();
+    let mut ids: Vec<(String, bool)> = command
+        .arguments
+        .iter()
+        .map(|argument| argument_id(argument.name))
+        .filter(|id| offered(input(tool.path, id), false))
+        .map(|id| (id, false))
+        .collect();
+    ids.extend(
+        command
+            .options
+            .iter()
+            .filter(|option| option.kind != OptionKind::Version && offered(input(tool.path, option.id), false))
+            .map(|option| (option.id.to_string(), !option.takes_value())),
+    );
+    ids
+}
+
+fn tool_clause(clause: &str, inputs: &[(String, bool)]) -> String {
+    let words: Vec<&str> = clause.split(' ').collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut index = 0;
+    while index < words.len() {
+        let word = words[index];
+        let core = word.trim_end_matches(['.', ',', ':', ';', ')']);
+        let rest = &word[core.len()..];
+        if let Some(flag) = core.strip_prefix("--") {
+            let id = flag.replace('-', "_");
+            if let Some((_, boolean)) = inputs.iter().find(|(input, _)| *input == id) {
+                if *boolean && out.last().is_some_and(|last| last == "with") {
+                    out.pop();
+                    out.push(format!("when `{id}` is true{rest}"));
+                } else if out.is_empty() {
+                    out.push(format!("the `{id}` input{rest}"));
+                } else {
+                    out.push(format!("`{id}`{rest}"));
+                }
+                index += 1;
+                continue;
+            }
+        }
+        if core == "ath" && rest.is_empty() {
+            let mut longest = 0;
+            for length in 1..words.len() - index {
+                let path: Vec<&str> = words[index + 1..=index + length]
+                    .iter()
+                    .map(|word| word.trim_end_matches(['.', ',', ':', ';', ')']))
+                    .collect();
+                if spec::find(&path).is_none() || path.iter().any(|word| word.is_empty()) {
+                    break;
+                }
+                longest = length;
+                if words[index + length].len() != path[length - 1].len() {
+                    break;
+                }
+            }
+            if longest > 0 {
+                let last = words[index + longest];
+                let path: Vec<&str> = words[index + 1..=index + longest]
+                    .iter()
+                    .map(|word| word.trim_end_matches(['.', ',', ':', ';', ')']))
+                    .collect();
+                let rest = &last[path[longest - 1].len()..];
+                match TOOLS.iter().find(|tool| tool.path == path.as_slice()) {
+                    Some(named) => out.push(format!("the `{}` tool{rest}", named.name())),
+                    None => out.push(format!("`ath {}`{rest}", path.join(" "))),
+                }
+                index += longest + 1;
+                continue;
+            }
+        }
+        out.push(word.to_string());
+        index += 1;
+    }
+    out.join(" ")
+}
+
+/// The help without its own list of the allowed values, such as ": garmin,
+/// polar, or whoop", when the list names every value. The schema's `enum`
+/// gives the values, so the list would say them twice.
+fn without_value_list(help: &str, values: &[&str]) -> String {
+    let Some((start, end)) = value_list(help, values) else { return help.to_string() };
+    let before = &help[..start];
+    let after = &help[end..];
+    for lead in [", one of: ", " one of: ", ": "] {
+        if let Some(kept) = before.strip_suffix(lead) {
+            return format!("{kept}{after}");
+        }
+    }
+    if let Some(kept) = before.strip_suffix(", ") {
+        if after.starts_with([',', ';']) || after.is_empty() {
+            return format!("{kept}{after}");
+        }
+    }
+    if before.is_empty() {
+        if let Some(kept) = after.strip_prefix("; ") {
+            return kept.to_string();
+        }
+    }
+    help.to_string()
+}
+
+/// Where the help lists every one of the values, joined as a sentence joins
+/// them: `a, b, or c`.
+fn value_list(help: &str, values: &[&str]) -> Option<(usize, usize)> {
+    let starts = |at: usize| at == 0 || help[..at].ends_with([' ', '(']);
+    let value_at = |at: usize| -> Option<&str> {
+        values
+            .iter()
+            .filter(|value| help[at..].starts_with(**value))
+            .filter(|value| {
+                !help[at + value.len()..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '\''))
+            })
+            .max_by_key(|value| value.len())
+            .copied()
     };
-    let mut text = capitalize(what);
+    for start in (0..help.len()).filter(|at| help.is_char_boundary(*at) && starts(*at)) {
+        let Some(first) = value_at(start) else { continue };
+        let mut seen = vec![first];
+        let mut end = start + first.len();
+        loop {
+            let next = [", or ", ", and ", ", ", " or ", " and "]
+                .iter()
+                .find_map(|joint| help[end..].strip_prefix(joint).map(|_| end + joint.len()))
+                .and_then(|at| value_at(at).map(|value| (at, value)));
+            match next {
+                Some((at, value)) => {
+                    seen.push(value);
+                    end = at + value.len();
+                }
+                None => break,
+            }
+        }
+        if values.iter().all(|value| seen.contains(value)) {
+            return Some((start, end));
+        }
+    }
+    None
+}
+
+/// The tool's description: the command's description from the table, which is
+/// written in plain English (D368), in words that fit a tool call, then what
+/// the athlete does, how to call the tool, and what it returns.
+pub fn description(tool: &ToolSpec) -> String {
+    let what = match tool_wording(tool.path) {
+        Some(text) => text.to_string(),
+        None => for_a_tool(tool, tool.command().description),
+    };
+    let mut text = capitalize(&what);
     if !text.ends_with('.') {
         text.push('.');
     }
-    let returns = match (tool.kind, tool.typed) {
-        (Kind::Read, _) => " Returns the command's full result as JSON.",
-        (Kind::Save, Some(_)) => {
-            " This cannot be undone. Call preview first and show the athlete the result. The athlete then types an ID in a form to confirm. Returns what changed."
-        }
-        (Kind::Save, None) => {
-            " Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved."
-        }
-        (Kind::Direct, _) => " Returns the command's result.",
-    };
-    text.push_str(returns);
-    if tool.large {
-        text.push_str(" This can return many items; use limit to ask for fewer at a time.");
-    }
     match tool.person {
         Some(Person::Secret) => text.push_str(
-            " The app is asked to open a page on the athlete's computer, where the athlete types the secret; it never passes through the chat.",
+            " The AI app is asked to open a page on the athlete's computer, where the athlete types the secret. The secret never passes through the chat.",
         ),
         Some(Person::SignIn) => text.push_str(
-            " The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.",
+            " The AI app is asked to open the sign-in page for the athlete. Any secret the sign-in needs, and any address the athlete must paste back, go on a page on the athlete's computer, never in the chat.",
         ),
         None => {}
+    }
+    let preview = " Call the preview tool first with the same inputs, and show the athlete";
+    let steps = match (tool.kind, tool.typed, tool.destructive) {
+        (Kind::Read, _, _) => " Returns the command's full result as JSON.".to_string(),
+        (Kind::Direct, _, _) => " Returns the command's result.".to_string(),
+        (Kind::Save, Some(Typed::RecordId), _) => format!(
+            "{preview} everything that will be erased. Then call this tool. The athlete must type the record ID in a form to confirm. Returns what was erased."
+        ),
+        (Kind::Save, Some(Typed::Migration), _) => format!(
+            "{preview} what will change. Then call this tool. The athlete must type the record's database ID, which the preview shows, in a form to confirm. Returns what changed."
+        ),
+        (Kind::Save, Some(Typed::RevisionAlign), _) => format!(
+            "{preview} what will change. Then call this tool. With `from_revision`, the athlete must type the record's database ID, which the preview shows, in a form to confirm. Returns what changed."
+        ),
+        (Kind::Save, None, _) if tool.path == ["predict"] => " Call the preview tool first with the same inputs: it returns the evidence as JSON, needs no model or key, and saves nothing, so the AI app can predict from it. Then call this tool to have the AI model predict and save the prediction. Returns what was saved.".to_string(),
+        (Kind::Save, None, true) => {
+            format!("{preview} what will change. Then call this tool to make the change. Returns what changed.")
+        }
+        (Kind::Save, None, false) => {
+            format!("{preview} what will be saved. Then call this tool to save it. Returns what was saved.")
+        }
+    };
+    text.push_str(&steps);
+    if tool.large {
+        text.push_str(" This can return many items; use `limit` to ask for fewer at a time.");
     }
     text
 }
@@ -581,6 +863,95 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Every description in a schema, with where it is.
+    fn descriptions(value: &Value, at: &str, out: &mut Vec<(String, String)>) {
+        match value {
+            Value::Object(map) => {
+                for (key, item) in map {
+                    match (key.as_str(), item) {
+                        ("description", Value::String(text)) => out.push((at.to_string(), text.clone())),
+                        _ => descriptions(item, &format!("{at}.{key}"), out),
+                    }
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| descriptions(item, at, out)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn tools_and_inputs_are_described_for_a_tool_call_not_a_terminal() {
+        for tool in TOOLS {
+            let mut texts = vec![(tool.name(), description(tool))];
+            for hosted in [false, true] {
+                descriptions(&input_schema(tool, hosted), &tool.name(), &mut texts);
+            }
+            for (at, text) in texts {
+                for terminal in ["--", "Ctrl-", "paste it", "give it once", "give it more than once", "at a terminal"] {
+                    assert!(!text.contains(terminal), "{at}: \"{terminal}\" is terminal help: {text}");
+                }
+                for (path, command) in spec::all_commands() {
+                    let words = format!("ath {}", path.join(" "));
+                    let named = text.match_indices(&words).any(|(index, _)| {
+                        !text[index + words.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '-')
+                    });
+                    let tool_of_it = TOOLS.iter().any(|tool| tool.path == path.as_slice());
+                    assert!(!(named && tool_of_it && command.action), "{at} names `{words}`, not its tool: {text}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_negated_flag_says_what_true_does() {
+        for tool in TOOLS {
+            for option in tool.command().options.iter().filter(|option| option.negated()) {
+                if !offered(input(tool.path, option.id), false) {
+                    continue;
+                }
+                assert!(
+                    input_wording(tool.path, option.id).is_some(),
+                    "{} {} needs its own wording",
+                    tool.name(),
+                    option.long()
+                );
+                let schema = input_schema(tool, false);
+                let property = &schema["properties"][option.id];
+                assert_eq!(property["default"], Value::Bool(true), "{}", tool.name());
+                let text = property["description"].as_str().unwrap();
+                assert!(!text.starts_with("do not"), "{}: {text}", tool.name());
+            }
+        }
+        let init = input_schema(find("init").unwrap(), false);
+        assert!(init["properties"]["skill"]["description"].as_str().unwrap().starts_with("install the agent skill"));
+    }
+
+    #[test]
+    fn a_list_of_the_allowed_values_is_not_said_twice() {
+        let providers = providers();
+        assert_eq!(
+            without_value_list(
+                "the provider to stop: garmin, polar, whoop, withings, ultrahuman, or google",
+                &providers
+            ),
+            "the provider to stop"
+        );
+        let gateways = ["vercel", "openrouter"];
+        assert_eq!(
+            without_value_list("the AI gateway to ask, vercel or openrouter, when you saved keys for both", &gateways),
+            "the AI gateway to ask, when you saved keys for both"
+        );
+        assert_eq!(
+            without_value_list("vercel or openrouter; without it, both are deleted", &gateways),
+            "without it, both are deleted"
+        );
+        let keys = ["vercel", "openrouter", "garmin"];
+        let both = "vercel or openrouter for an AI gateway key, or garmin for your Garmin Personal API key";
+        assert_eq!(without_value_list(both, &keys), both, "a list without every value stays");
+        let disconnect = input_schema(find("disconnect").unwrap(), false);
+        assert_eq!(disconnect["properties"]["provider"]["description"], "the provider to disconnect");
     }
 
     #[test]

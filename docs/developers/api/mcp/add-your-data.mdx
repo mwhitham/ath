@@ -7,48 +7,48 @@ keywords: ["MCP tools", "import", "connect_garmin", "connect_polar", "connect_wh
 
 {/* Generated from `src/mcp/catalog.rs` and `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files. */}
 
-These tools run the `ath` commands in the "Add your data" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the preview, and the access levels.
+These tools run the `ath` commands in the "Add your data" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the hints, the preview, and the access levels.
 
 ## `import`
 
-**Import an export file.** Add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
+**Import an export file.** Add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from the `export` tool. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
 
 - Runs: [`ath import`](/cli/import)
 - Kind: save
 - Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
-- Through a hosted connector: `path` is not offered, because it names a file on the athlete's computer.
+- Through a hosted connector: refused, because `path` names a file or folder on the athlete's computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `path` | Text. Required. The export file or folder from a provider, or a package folder that ath export wrote; a full path on the athlete's computer. |
-| `mapping` | Text. Read a JSON file from another app through a mapping file, which says which field is which: a name such as open-wearables, or a path. |
+| `path` | Text. Required. The export file or folder from a provider, or a package folder that the `export` tool wrote; a full path on the athlete's computer. |
+| `mapping` | Text. Read a JSON file from another app through a mapping file, which says which field is which: a name such as `open-wearables`, or a path. |
 
 ## `connect_garmin`
 
-**Connect Garmin.** Save your own Garmin Personal API key, after checking that it works. Returns the command's result. The app is asked to open a page on the athlete's computer, where the athlete types the secret; it never passes through the chat.
+**Connect Garmin.** Save your own Garmin Personal API key, after checking that it works. The AI app is asked to open a page on the athlete's computer, where the athlete types the secret. The secret never passes through the chat. Returns the command's result.
 
 - Runs: [`ath connect garmin`](/cli/connect#ath-connect-garmin)
 - Kind: direct
-- Hints: changes something and reaches outside the record
+- Hints: changes something and reaches other services
 - Access levels that list it: full access
-- Through a hosted connector: refused, because it needs a secret typed on the athlete's computer.
+- Through a hosted connector: refused, because the athlete must type the secret on their own computer.
 
 It takes no inputs.
 
 ## `connect_polar`
 
-**Connect Polar.** Sign in to Polar AccessLink, Polar's data service, with your own app's client ID and secret. Returns the command's result. The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.
+**Connect Polar.** Sign in to Polar AccessLink, Polar's data service, with your own app's client ID and secret. The AI app is asked to open the sign-in page for the athlete. Any secret the sign-in needs, and any address the athlete must paste back, go on a page on the athlete's computer, never in the chat. Returns the command's result.
 
 - Runs: [`ath connect polar`](/cli/connect#ath-connect-polar)
 - Kind: direct
-- Hints: changes something and reaches outside the record
+- Hints: changes something and reaches other services
 - Access levels that list it: full access
-- Through a hosted connector: refused, because it needs a sign-in in a browser on the athlete's computer.
+- Through a hosted connector: refused, because the athlete must sign in through a browser on their own computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
@@ -57,15 +57,15 @@ It takes no inputs.
 
 ## `connect_whoop`
 
-**Connect WHOOP.** Sign in to WHOOP with your own app's client ID and secret. Returns the command's result. The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.
+**Connect WHOOP.** Sign in to WHOOP with your own app's client ID and secret. The AI app is asked to open the sign-in page for the athlete. Any secret the sign-in needs, and any address the athlete must paste back, go on a page on the athlete's computer, never in the chat. Returns the command's result.
 
 - Runs: [`ath connect whoop`](/cli/connect#ath-connect-whoop)
 - Kind: direct
-- Hints: changes something and reaches outside the record
+- Hints: changes something and reaches other services
 - Access levels that list it: full access
-- Through a hosted connector: refused, because it needs a sign-in in a browser on the athlete's computer.
+- Through a hosted connector: refused, because the athlete must sign in through a browser on their own computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
@@ -74,15 +74,15 @@ It takes no inputs.
 
 ## `connect_withings`
 
-**Connect Withings.** Sign in to Withings with your own app's client ID and secret, then paste back the address the browser ends on. Returns the command's result. The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.
+**Connect Withings.** Sign in to Withings with your own app's client ID and secret; the athlete then pastes the address the browser ends on into a page on their own computer. The AI app is asked to open the sign-in page for the athlete. Any secret the sign-in needs, and any address the athlete must paste back, go on a page on the athlete's computer, never in the chat. Returns the command's result.
 
 - Runs: [`ath connect withings`](/cli/connect#ath-connect-withings)
 - Kind: direct
-- Hints: changes something and reaches outside the record
+- Hints: changes something and reaches other services
 - Access levels that list it: full access
-- Through a hosted connector: refused, because it needs a sign-in in a browser on the athlete's computer.
+- Through a hosted connector: refused, because the athlete must sign in through a browser on their own computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
@@ -91,15 +91,15 @@ It takes no inputs.
 
 ## `connect_ultrahuman`
 
-**Connect Ultrahuman.** Sign in to Ultrahuman with your own app's client ID and secret. Returns the command's result. The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.
+**Connect Ultrahuman.** Sign in to Ultrahuman with your own app's client ID and secret. The AI app is asked to open the sign-in page for the athlete. Any secret the sign-in needs, and any address the athlete must paste back, go on a page on the athlete's computer, never in the chat. Returns the command's result.
 
 - Runs: [`ath connect ultrahuman`](/cli/connect#ath-connect-ultrahuman)
 - Kind: direct
-- Hints: changes something and reaches outside the record
+- Hints: changes something and reaches other services
 - Access levels that list it: full access
-- Through a hosted connector: refused, because it needs a sign-in in a browser on the athlete's computer.
+- Through a hosted connector: refused, because the athlete must sign in through a browser on their own computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
@@ -108,15 +108,15 @@ It takes no inputs.
 
 ## `connect_google`
 
-**Connect Google Health.** Sign in to the Google Health API with the client ID and secret of your own Google Cloud project. Returns the command's result. The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.
+**Connect Google Health.** Sign in to the Google Health API with the client ID and secret of your own Google Cloud project. The AI app is asked to open the sign-in page for the athlete. Any secret the sign-in needs, and any address the athlete must paste back, go on a page on the athlete's computer, never in the chat. Returns the command's result.
 
 - Runs: [`ath connect google`](/cli/connect#ath-connect-google)
 - Kind: direct
-- Hints: changes something and reaches outside the record
+- Hints: changes something and reaches other services
 - Access levels that list it: full access
-- Through a hosted connector: refused, because it needs a sign-in in a browser on the athlete's computer.
+- Through a hosted connector: refused, because the athlete must sign in through a browser on their own computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
@@ -125,12 +125,13 @@ It takes no inputs.
 
 ## `connect_list`
 
-**List provider connections.** Show each provider: whether ath can read from it, how, and what you need; and if not, why, and whose decision it was. Returns the command's full result as JSON.
+**List provider connections.** Show each provider: whether `ath` can read from it, how, and what you need; and if not, why, and whose decision it was. Returns the command's full result as JSON.
 
 - Runs: [`ath connect list`](/cli/connect#ath-connect-list)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access and read only
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
 It takes no inputs.
 
@@ -140,8 +141,9 @@ It takes no inputs.
 
 - Runs: [`ath connect status`](/cli/connect#ath-connect-status)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access and read only
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
 It takes no inputs.
 
@@ -151,33 +153,34 @@ It takes no inputs.
 
 - Runs: [`ath disconnect`](/cli/disconnect)
 - Kind: direct
-- Hints: changes something, deletes or overwrites, and reaches outside the record
+- Hints: changes something, deletes or overwrites, and reaches other services
 - Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `provider` | One of `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, `google`. Required. The provider to disconnect: garmin, polar, whoop, withings, ultrahuman, or google. |
+| `provider` | One of `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, `google`. Required. The provider to disconnect. |
 
 ## `pull`
 
-**Pull data from a provider.** Get new data from a provider you connected; shows a preview, then writes with --yes. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
+**Pull data from a provider.** Get new data from a provider you connected. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
 
 - Runs: [`ath pull`](/cli/pull)
 - Kind: save
-- Hints: changes something and reaches outside the record
+- Hints: changes something and reaches other services
 - Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `provider` | One of `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, `google`. The provider to read from: garmin, polar, whoop, withings, ultrahuman, or google. |
+| `provider` | One of `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, `google`. The provider to read from. |
 | `all` | True or false. Read from every provider you connected. |
-| `from` | A day, such as `2026-12-01`. The first day to read, such as 2026-01-31; without it, 3 days before your newest record from this provider. |
-| `to` | A day, such as `2026-12-01`. The last day to read, such as 2026-01-31; without it, today. |
-| `date` | A day, such as `2026-12-01`. Garmin only: read one day the way version 2.1.0 did, and write it at once, with no preview. |
+| `from` | A day. The first day to read, such as `2026-01-31`; without it, 3 days before your newest record from this provider. |
+| `to` | A day. The last day to read, such as `2026-01-31`; without it, today. |
 
 ## `sync_on`
 
@@ -187,12 +190,13 @@ It takes no inputs.
 - Kind: save
 - Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `provider` | One of `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, `google`. Required. The provider to pull from: garmin, polar, whoop, withings, ultrahuman, or google. |
+| `provider` | One of `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, `google`. Required. The provider to pull from. |
 
 ## `sync_off`
 
@@ -202,12 +206,13 @@ It takes no inputs.
 - Kind: direct
 - Hints: changes something, deletes or overwrites, and stays inside the record and this computer
 - Access levels that list it: full access
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `provider` | One of `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, `google`. Required. The provider to stop: garmin, polar, whoop, withings, ultrahuman, or google. |
+| `provider` | One of `garmin`, `polar`, `whoop`, `withings`, `ultrahuman`, `google`. Required. The provider to stop. |
 
 ## `sync_status`
 
@@ -215,8 +220,9 @@ It takes no inputs.
 
 - Runs: [`ath sync status`](/cli/sync#ath-sync-status)
 - Kind: read
-- Hints: read only, the same result each time, and stays inside the record and this computer
+- Hints: read only, safe to repeat, and stays inside the record and this computer
 - Access levels that list it: full access and read only
+- Through a hosted connector: refused when the record is a copy kept on the host, because it needs the athlete's computer.
 
 It takes no inputs.
 
@@ -228,18 +234,18 @@ It takes no inputs.
 - Kind: save
 - Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access and chosen data with changes
-- Through a hosted connector: `attachment` is not offered, because it names a file on the athlete's computer. It also takes `photos`, the photos or PDF files the athlete sent in the chat. The host downloads each one and attaches it.
+- Through a hosted connector: `attachment` is not offered, because it names a file or folder on the athlete's computer. It also takes `photos`, the photos or PDF files the athlete sent in the chat. The host downloads each one and attaches it.
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
-| `entry` | Text. What to write, in your own words, with no quotes needed; leave it off to paste it instead, then press Ctrl-D. |
+| `entry` | Text. What to write: the athlete's own words, or one record or a list of records as JSON. |
 | `benchmark` | Text. The name of the workout for a result you type, instead of a name made from the day. |
-| `at` | Text. When it happened, as an exact UTC time with milliseconds; without it, now. |
-| `answer` | Names and their values. Answer a follow-up question the preview asks; give it once for each answer. |
-| `assume` | Names and their values. An agent's best guess for a question it may answer for you, only when you chose to be asked no questions (ask_none). |
-| `attachment` | A list, each item text. Attach a picture or a document: a PNG, JPEG, WebP, or PDF file; give it once for each file; a full path on the athlete's computer. |
+| `at` | Text. When it happened, as an exact UTC time with milliseconds, such as `2026-12-08T18:30:00.000Z`; without it, now. |
+| `answer` | Names and their values. Answers to the follow-up questions the preview asks, each under the question's name. |
+| `assume` | Names and their values. The agent's guesses for questions it may answer, each under the question's name; allowed only when the athlete's `follow_up_questions` preference is `ask_none`, which means ask no questions. |
+| `attachment` | A list, each item text. Pictures or documents to attach: PNG, JPEG, WebP, or PDF files; each a full path on the athlete's computer. |
 
 ## `link`
 
@@ -250,10 +256,10 @@ It takes no inputs.
 - Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access and chosen data with changes
 
-### Inputs
+**Inputs**
 
 | Input | What it holds |
 | --- | --- |
 | `result_id` | Text. Required. The ID of the benchmark result. |
 | `session_id` | Text. Required. The ID of the workout session. |
-| `revision` | A whole number, 1 or more. Required. The result's current revision, its version number, as ath records list shows it. |
+| `revision` | A whole number, 1 or more. Required. The result's current revision, its version number, as the `records_list` tool shows it. |
