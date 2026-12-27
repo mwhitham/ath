@@ -23,7 +23,7 @@ pub fn execute(
 ) -> Result<Executed, String> {
     let tool = call.spec()?;
     if !access::allows(access, tool) {
-        return Err(access::not_allowed(&tool.name(), call.agent.as_deref()));
+        return Err(access::not_allowed(&tool.name(), call.agent.as_deref(), hosted));
     }
     let mut inputs = call.inputs.clone();
     access::before(access, tool, &mut inputs, record)?;

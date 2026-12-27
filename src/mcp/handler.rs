@@ -111,7 +111,7 @@ impl<B: Backend> Handler<B> {
         };
         let listed = if mode == Mode::Preview { access::allows_preview(&self.access) } else { true };
         if !listed || !access::allows(&self.access, tool) {
-            return Ok(refusal(access::not_allowed(&tool.name(), self.app.as_deref())));
+            return Ok(refusal(access::not_allowed(&tool.name(), self.app.as_deref(), self.hosted)));
         }
         if self.hosted && tool.person.is_some() {
             return Ok(refusal(format!(
