@@ -19,7 +19,8 @@ use crate::runtime::keyring::KeyRefusal;
 use super::catalog::{argument_id, input, Input, Kind, ToolSpec, Typed};
 
 /// How a tool call runs the command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// Run a read, or a change without a preview, as it is.
     Run,
@@ -47,7 +48,7 @@ pub struct Call<'a> {
 }
 
 /// What a command printed and reported.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Ran {
     /// The command line that ran, without the record path, for the athlete to
     /// read.

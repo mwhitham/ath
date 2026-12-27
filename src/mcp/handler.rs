@@ -1,0 +1,291 @@
+//! What every MCP connector does with a tool call, wherever the record is: the
+//! tool list, the access check, the preview, the typed confirmation, and the
+//! result (spec sections 12 and 13).
+//!
+//! A [`Backend`] runs the call where the record lives. `ath mcp serve` runs it in
+//! this process (`local`). `ath-host` runs it on a linked computer or on its own
+//! copy (spec section 15). Each backend gets the same [`ToolCall`] and returns the
+//! same [`Executed`], so every connector answers the same way.
+
+use std::future::Future;
+use std::sync::Arc;
+
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, MetaObject, RequestStateCodec, Tool,
+    ToolAnnotations,
+};
+use rmcp::service::RequestContext;
+use rmcp::{ErrorData, RoleServer};
+use serde::{Deserialize, Serialize};
+
+use crate::json::{Map, Value};
+
+use super::access;
+use super::catalog::{self, Kind, ToolSpec, Typed, TOOLS};
+use super::confirm::{self, Answer};
+use super::run::{Mode, Ran};
+use super::settings::Access;
+
+/// What the connector tells an AI app about itself.
+pub const INSTRUCTIONS: &str = "Athletic Standard keeps one athlete's training and recovery record. \
+Every ath command is a tool here, and each returns the command's real result. \
+To save a change, call preview first with the tool's name and inputs, show the athlete what will be saved, then call the tool itself. \
+A record is health data: share only what the athlete asks for.";
+
+/// The name of the read-only preview tool (spec section 12.4).
+pub const PREVIEW: &str = "preview";
+
+/// One tool call, as a backend runs it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolCall {
+    /// The tool's name, such as `log`.
+    pub tool: String,
+    pub inputs: Map<String, Value>,
+    pub mode: Mode,
+    /// The ID the athlete typed to confirm a change that cannot be undone.
+    pub confirmation: Option<String>,
+    /// The AI app, recorded as the agent of what it saves.
+    pub agent: Option<String>,
+    /// The app's version, when it is a version number.
+    pub agent_version: Option<String>,
+}
+
+impl ToolCall {
+    /// The tool in the catalog.
+    pub fn spec(&self) -> Result<&'static ToolSpec, String> {
+        catalog::find(&self.tool).ok_or_else(|| format!("there is no tool named {}", self.tool))
+    }
+}
+
+/// What one call produced: what the command printed and reported, and the
+/// result as the app may see it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Executed {
+    pub ran: Ran,
+    pub value: Option<Value>,
+}
+
+/// Where a connector's calls run.
+pub trait Backend: Send + Sync + 'static {
+    /// Run one call with this access. An error is a refusal the app reads.
+    fn execute(&self, call: ToolCall, access: Access) -> impl Future<Output = Result<Executed, String>> + Send;
+}
+
+/// The connector's handling of calls, for one AI app with one access.
+pub struct Handler<B: Backend> {
+    pub backend: Arc<B>,
+    pub access: Access,
+    /// The app's name from the install, or `None` when it named none.
+    pub app: Option<String>,
+    /// Calls reach the record through a hosted connector (D384).
+    pub hosted: bool,
+    /// Seals a confirmation form's request between the two calls.
+    pub codec: Arc<RequestStateCodec>,
+}
+
+impl<B: Backend> Handler<B> {
+    /// The tools this app sees.
+    pub fn tools(&self) -> Vec<Tool> {
+        tool_list(self.hosted, &self.access)
+    }
+
+    /// Answer one `tools/call`.
+    pub async fn call(
+        &self,
+        request: &CallToolRequestParams,
+        context: &RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let inputs = request.arguments.clone().unwrap_or_default();
+        let (tool, inputs, mode) = if request.name == PREVIEW {
+            let name = inputs.get("tool").and_then(Value::as_str).unwrap_or_default();
+            let tool = catalog::find(name).filter(|tool| tool.kind == Kind::Save).ok_or_else(|| {
+                ErrorData::invalid_params(format!("preview needs the name of a saving tool, not {name:?}"), None)
+            })?;
+            let given = inputs.get("inputs").cloned().unwrap_or(Value::Object(Map::new()));
+            (tool, object(given), Mode::Preview)
+        } else {
+            let tool = catalog::find(&request.name)
+                .ok_or_else(|| ErrorData::invalid_params(format!("there is no tool named {}", request.name), None))?;
+            let mode = if tool.kind == Kind::Save { Mode::Save } else { Mode::Run };
+            (tool, inputs, mode)
+        };
+        let listed = if mode == Mode::Preview { access::allows_preview(&self.access) } else { true };
+        if !listed || !access::allows(&self.access, tool) {
+            return Ok(refusal(access::not_allowed(&tool.name(), self.app.as_deref())));
+        }
+        if self.hosted && tool.person.is_some() {
+            return Ok(refusal(format!(
+                "{} needs a secret or a sign-in on the athlete's computer, which a hosted connector never handles. The athlete can run `ath {}` on the computer instead.",
+                tool.name(),
+                tool.path.join(" ")
+            )));
+        }
+        let client = context.client_info();
+        let agent = self.app.clone().or_else(|| client.as_ref().map(|client| client.name.clone()));
+        let agent_version = client.map(|client| client.version).filter(|version| is_version(version));
+        let mut call = ToolCall { tool: tool.name(), inputs, mode, confirmation: None, agent, agent_version };
+        if mode == Mode::Save && needs_typed(tool, &call.inputs) {
+            let preview =
+                match self.backend.execute(ToolCall { mode: Mode::Preview, ..call.clone() }, self.access.clone()).await
+                {
+                    Ok(executed) => executed,
+                    Err(message) => return Ok(refusal(message)),
+                };
+            if preview.ran.status != 0 {
+                return Ok(result(Mode::Preview, &preview).into());
+            }
+            let terminal = preview.ran.shown.replace(" --json", "");
+            let Some(expected) = preview.value.as_ref().and_then(|value| confirm::expected_id(tool, value)) else {
+                return Ok(refusal("The preview named no ID to confirm, so nothing was changed."));
+            };
+            match confirm::ask(tool, request, context, &self.codec, &expected).await {
+                Answer::Typed(id) if id == expected => call.confirmation = Some(id),
+                Answer::Typed(_) => return Ok(said("The ID the athlete typed did not match, so nothing was changed.")),
+                Answer::Declined => return Ok(said("The athlete did not confirm, so nothing was changed.")),
+                Answer::NoForms => return Ok(refusal(confirm::terminal_command(&terminal))),
+                Answer::Tampered => {
+                    return Ok(refusal(
+                        "The confirmation does not match this request, so nothing was changed. Call the tool again.",
+                    ))
+                }
+                Answer::Ask(input_required) => return Ok(CallToolResponse::InputRequired(input_required)),
+            }
+        }
+        Ok(match self.backend.execute(call, self.access.clone()).await {
+            Ok(executed) => result(mode, &executed),
+            Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
+        }
+        .into())
+    }
+}
+
+fn refusal(message: impl Into<String>) -> CallToolResponse {
+    CallToolResult::error(vec![ContentBlock::text(message.into())]).into()
+}
+
+fn said(message: &str) -> CallToolResponse {
+    CallToolResult::success(vec![ContentBlock::text(message)]).into()
+}
+
+/// True for a semantic version, which a record's agent version must be.
+fn is_version(text: &str) -> bool {
+    let core = text.split(['-', '+']).next().unwrap_or_default();
+    let parts: Vec<&str> = core.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// True when this call needs the athlete to type an ID (spec section 12.5).
+fn needs_typed(tool: &ToolSpec, inputs: &Map<String, Value>) -> bool {
+    match tool.typed {
+        Some(Typed::RevisionAlign) => inputs.get("from_revision").and_then(Value::as_bool).unwrap_or(false),
+        Some(_) => true,
+        None => false,
+    }
+}
+
+/// The tools an AI app with this access sees, in a fixed order: the commands,
+/// then `preview`.
+pub fn tool_list(hosted: bool, access: &Access) -> Vec<Tool> {
+    let mut tools: Vec<Tool> =
+        TOOLS.iter().filter(|tool| access::allows(access, tool)).map(|tool| definition(tool, hosted)).collect();
+    if access::allows_preview(access) {
+        tools.push(preview_definition(access));
+    }
+    tools
+}
+
+fn object(value: Value) -> Map<String, Value> {
+    match value {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    }
+}
+
+fn definition(tool: &ToolSpec, hosted: bool) -> Tool {
+    let annotations = ToolAnnotations::with_title(tool.title)
+        .read_only(tool.read_only())
+        .destructive(tool.destructive)
+        .idempotent(tool.read_only())
+        .open_world(tool.open_world);
+    let mut definition =
+        Tool::new(tool.name(), catalog::description(tool), Arc::new(object(catalog::input_schema(tool, hosted))))
+            .with_title(tool.title)
+            .with_annotations(annotations);
+    if tool.large {
+        let mut meta = MetaObject::new();
+        meta.insert("anthropic/maxResultSizeChars".into(), Value::from(500_000));
+        definition = definition.with_meta(meta);
+    }
+    definition
+}
+
+fn preview_definition(access: &Access) -> Tool {
+    let saving: Vec<Value> = TOOLS
+        .iter()
+        .filter(|tool| tool.kind == Kind::Save && access::allows(access, tool))
+        .map(|tool| Value::String(tool.name()))
+        .collect();
+    let schema = serde_json::json!({
+        "type": "object",
+        "properties": {
+            "tool": { "type": "string", "enum": saving, "description": "the saving tool to preview, such as log" },
+            "inputs": { "type": "object", "description": "the same inputs you would give that tool" }
+        },
+        "required": ["tool"],
+        "additionalProperties": false
+    });
+    Tool::new(
+        PREVIEW,
+        "Show exactly what a saving tool would save, and save nothing. Call it before every save, and show the athlete the result. It also lists any follow-up questions ath log asks, which you answer with that tool's answer input.",
+        Arc::new(object(schema)),
+    )
+    .with_title("Preview a change")
+    .with_annotations(
+        ToolAnnotations::with_title("Preview a change").read_only(true).destructive(false).idempotent(true).open_world(false),
+    )
+}
+
+/// The tool result for what the command printed and reported: one summary line
+/// and the result as JSON text, and the same result as structured content.
+pub fn result(mode: Mode, executed: &Executed) -> CallToolResult {
+    let ran = &executed.ran;
+    let value = executed.value.clone();
+    let failed = ran.status != 0;
+    let message = ran.stderr.lines().filter(|line| !line.trim().is_empty()).collect::<Vec<_>>().join("\n");
+    let summary = match (failed, mode) {
+        (true, _) => format!("{} stopped: {}", ran.shown, if message.is_empty() { "it failed" } else { &message }),
+        (false, Mode::Preview) => format!("Preview of {}. Nothing was saved.", ran.shown.replace(" --json", "")),
+        (false, Mode::Save) => format!("Done: {}.", ran.shown),
+        (false, Mode::Run) => format!("Ran {}.", ran.shown),
+    };
+    let mut content = vec![ContentBlock::text(summary)];
+    let structured = match value {
+        Some(Value::Object(map)) => Some(Value::Object(map)),
+        Some(other) => {
+            let mut wrapped = Map::new();
+            wrapped.insert("result".into(), other);
+            Some(Value::Object(wrapped))
+        }
+        None if !ran.stdout.trim().is_empty() && !failed => {
+            let mut wrapped = Map::new();
+            wrapped.insert("output".into(), Value::String(ran.stdout.trim_end().to_string()));
+            Some(Value::Object(wrapped))
+        }
+        None => None,
+    };
+    if let Some(structured) = &structured {
+        content.push(ContentBlock::text(crate::json::to_pretty(structured)));
+    }
+    let mut result = if failed { CallToolResult::error(content) } else { CallToolResult::success(content) };
+    result.structured_content = structured;
+    result
+}
+
+/// The JSON a command printed, when all it printed is JSON.
+pub fn parse(stdout: &str) -> Option<Value> {
+    let trimmed = stdout.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    serde_json::from_str(trimmed).ok()
+}

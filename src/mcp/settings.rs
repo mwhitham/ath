@@ -90,6 +90,25 @@ impl Access {
         }
     }
 
+    /// What both accesses allow: a linked computer's own limit and a chat app's
+    /// approval on the host each narrow what the other gives (spec section 15.2).
+    pub fn narrow(&self, other: &Access) -> Access {
+        match (self, other) {
+            (Access::Full, other) | (other, Access::Full) => other.clone(),
+            (Access::ReadOnly, Access::ReadOnly) => Access::ReadOnly,
+            (Access::ReadOnly, Access::Choose { categories, .. })
+            | (Access::Choose { categories, .. }, Access::ReadOnly) => {
+                Access::Choose { categories: categories.clone(), changes: false }
+            }
+            (Access::Choose { categories: mine, changes: a }, Access::Choose { categories: theirs, changes: b }) => {
+                Access::Choose {
+                    categories: mine.iter().filter(|name| theirs.contains(name)).cloned().collect(),
+                    changes: *a && *b,
+                }
+            }
+        }
+    }
+
     /// The access description the core filter reads, for chosen data. `None`
     /// for full access and read only, which see the whole record.
     pub fn description(&self) -> Option<AccessDescription> {
@@ -233,6 +252,24 @@ mod tests {
             }
         }
         assert!(!shareable().is_empty());
+    }
+
+    #[test]
+    fn two_accesses_narrow_to_what_both_allow() {
+        let sleep =
+            Access::Choose { categories: vec!["daily_sleep".into(), "completed_workouts".into()], changes: true };
+        let workouts = Access::Choose { categories: vec!["completed_workouts".into()], changes: false };
+        assert_eq!(Access::Full.narrow(&sleep), sleep);
+        assert_eq!(sleep.narrow(&Access::Full), sleep);
+        assert_eq!(Access::ReadOnly.narrow(&Access::Full), Access::ReadOnly);
+        assert_eq!(
+            Access::ReadOnly.narrow(&sleep),
+            Access::Choose { categories: vec!["daily_sleep".into(), "completed_workouts".into()], changes: false }
+        );
+        assert_eq!(
+            sleep.narrow(&workouts),
+            Access::Choose { categories: vec!["completed_workouts".into()], changes: false }
+        );
     }
 
     #[test]

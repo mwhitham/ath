@@ -1,0 +1,88 @@
+//! Run a call on this computer, where the record is: for `ath mcp serve`, and for
+//! a computer linked to a hosted connector (spec sections 12 and 15.2).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use crate::json::{Map, Value};
+
+use super::access;
+use super::handler::{parse, Backend, Executed, ToolCall};
+use super::run::{self, Call, Mode, Ran};
+use super::settings::Access;
+
+/// Run one call: check it against the access, run the command, and filter what
+/// it returned. `hosted` is true for a call that came through a hosted
+/// connector, which never names a file on this computer (D384).
+pub fn execute(
+    call: &ToolCall,
+    record: &Path,
+    env: &BTreeMap<String, String>,
+    access: &Access,
+    hosted: bool,
+) -> Result<Executed, String> {
+    let tool = call.spec()?;
+    if !access::allows(access, tool) {
+        return Err(access::not_allowed(&tool.name(), call.agent.as_deref()));
+    }
+    let mut inputs = call.inputs.clone();
+    access::before(access, tool, &mut inputs, record)?;
+    let services = || {
+        let mut services = run::services();
+        services.agent_version = call.agent_version.clone();
+        services
+    };
+    let run_in = |mode: Mode, inputs: &Map<String, Value>| {
+        let borrowed = Call {
+            tool,
+            inputs,
+            record,
+            mode,
+            hosted,
+            confirmation: call.confirmation.clone(),
+            agent: call.agent.clone(),
+        };
+        run::run(&borrowed, env, &[], services())
+    };
+    // With chosen data, `log` checks what it would add before it saves.
+    if tool.path == ["log"] && access.description().is_some() && call.mode != Mode::Run {
+        let preview = run_in(Mode::Preview, &inputs)?;
+        if preview.status == 0 {
+            if let Some(planned) = parse(&preview.stdout) {
+                access::check_planned(access, &planned)?;
+            }
+        }
+    }
+    let ran = run_in(call.mode, &inputs)?;
+    let value = match value_of(call.mode, &ran) {
+        Some(value) if ran.status == 0 => Some(access::after(access, tool, &inputs, value, record)?),
+        other => other,
+    };
+    Ok(Executed { ran, value })
+}
+
+/// The result a command printed or reported.
+fn value_of(mode: Mode, ran: &Ran) -> Option<Value> {
+    match (mode, &ran.outcome) {
+        (Mode::Save, Some(outcome)) => Some(outcome.clone()),
+        _ => parse(&ran.stdout),
+    }
+}
+
+/// Calls run in this process, on one record.
+pub struct Local {
+    pub record: PathBuf,
+    pub env: BTreeMap<String, String>,
+    pub hosted: bool,
+}
+
+impl Backend for Local {
+    async fn execute(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+        let record = self.record.clone();
+        let env = self.env.clone();
+        let hosted = self.hosted;
+        tokio::task::spawn_blocking(move || execute(&call, &record, &env, &access, hosted))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+}

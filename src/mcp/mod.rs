@@ -3,12 +3,19 @@
 //!
 //! - [`catalog`] lists one tool for each command in the command table.
 //! - [`run`] runs a tool's command in this process and keeps what it printed.
+//! - [`handler`] answers a tool call wherever the record is: access, preview,
+//!   typed confirmation, and the result.
+//! - [`local`] runs a call on this computer.
+//! - [`access`] and [`settings`] keep and apply what each app may see.
 //! - [`server`] is the MCP server `ath mcp serve` runs.
+//! - [`commands`] are the `ath mcp` commands a person runs.
 
 pub mod access;
 pub mod catalog;
 pub mod commands;
 pub mod confirm;
+pub mod handler;
+pub mod local;
 pub mod run;
 pub mod server;
 pub mod settings;
