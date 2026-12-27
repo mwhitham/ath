@@ -61,11 +61,24 @@ fn scheduler(env: &BTreeMap<String, String>) -> Result<Scheduler, Failure> {
 /// the brackets of an IPv6 address.
 fn host_name(address: &str) -> String {
     let rest = address.split_once("://").map(|(_, rest)| rest).unwrap_or(address);
-    let authority = rest.split('/').next().unwrap_or_default();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // A name before an `@` is a user name; the host comes after it.
+    let authority = authority.rsplit('@').next().unwrap_or_default();
     if authority.starts_with('[') {
         authority.split(']').next().map(|name| format!("{name}]")).unwrap_or_default()
     } else {
         authority.split(':').next().unwrap_or_default().to_string()
+    }
+}
+
+/// True for a host address `ath` may send a sign-in to: `https://` with a host
+/// name, or plain `http://` only to exactly 127.0.0.1, localhost, or [::1], for
+/// a test host on this computer.
+pub fn allowed_address(address: &str) -> bool {
+    if address.starts_with("https://") {
+        !host_name(address).is_empty()
+    } else {
+        address.starts_with("http://") && relay::is_loopback(&host_name(address))
     }
 }
 
@@ -76,12 +89,7 @@ pub fn host_address(given: &str) -> Result<String, Failure> {
     if let Some(base) = host.strip_suffix("/mcp") {
         host = base.trim_end_matches('/').to_string();
     }
-    let allowed = if host.starts_with("https://") {
-        !host_name(&host).is_empty()
-    } else {
-        host.starts_with("http://") && relay::is_loopback(&host_name(&host))
-    };
-    if !allowed {
+    if !allowed_address(&host) {
         return Err(refuse(
             "A host address must start with https://, or name this computer for a test host; nothing was changed",
         ));
@@ -647,6 +655,23 @@ mod tests {
             ["http://host.example", "http://localhost.example.com", "host.example", "ftp://host.example", "https://"]
         {
             assert!(host_address(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn plain_http_goes_only_to_exactly_this_computer() {
+        for allowed in ["http://127.0.0.1:8080", "http://localhost", "http://[::1]:9000/base", "https://host.example"] {
+            assert!(allowed_address(allowed), "{allowed}");
+        }
+        // Each is a name on the internet; a name before an `@` is a user name.
+        for refused in [
+            "http://localhost.evil.example",
+            "http://127.0.0.1.evil.example",
+            "http://localhost@evil.example",
+            "http://127.0.0.1:8080@evil.example",
+            "http://evil.example",
+        ] {
+            assert!(!allowed_address(refused), "{refused}");
         }
     }
 

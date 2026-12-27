@@ -133,15 +133,20 @@ pub(super) fn access_token(context: &mut Context<'_>, connection: &HostConnectio
     Ok(tokens.access_token)
 }
 
-/// `ath host connect <url>`.
-pub fn connect(context: &mut Context<'_>, args: &Args) -> CommandResult {
+/// The host address a command was given, which a sign-in may go to: `https://`,
+/// or plain `http://` only to exactly 127.0.0.1, localhost, or [::1].
+/// `http://localhost.example.org` is a name on the internet.
+fn checked_host_url(args: &Args) -> Result<String, Failure> {
     let host_url = args.argument("url").unwrap_or_default().trim_end_matches('/').to_string();
-    if !(host_url.starts_with("https://")
-        || host_url.starts_with("http://127.0.0.1")
-        || host_url.starts_with("http://localhost"))
-    {
+    if !crate::mcp::computer::allowed_address(&host_url) {
         return Err(refuse("A host address must start with https://, or name this computer for a test host"));
     }
+    Ok(host_url)
+}
+
+/// `ath host connect <url>`.
+pub fn connect(context: &mut Context<'_>, args: &Args) -> CommandResult {
+    let host_url = checked_host_url(args)?;
     let database = context.resolve(args.value("to").unwrap_or(crate::cli::runtime::DEFAULT_FILENAME));
     // Checked before the sign-in too, so nobody signs in only to be refused.
     if database.exists() {
@@ -183,7 +188,7 @@ pub fn connect(context: &mut Context<'_>, args: &Args) -> CommandResult {
 /// `ath host test-kit <url>`: does the host let the owner take the complete
 /// record away (D314)? Exits 1 when a required check fails.
 pub fn test_kit(context: &mut Context<'_>, args: &Args) -> CommandResult {
-    let host_url = args.argument("url").unwrap_or_default().trim_end_matches('/').to_string();
+    let host_url = checked_host_url(args)?;
     let token = match context.env(HOST_TOKEN_VARIABLE).filter(|token| !token.is_empty()) {
         Some(token) => token.to_string(),
         None => {

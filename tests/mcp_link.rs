@@ -858,6 +858,19 @@ fn a_host_that_names_another_hosts_resource_gets_no_sign_in() {
     assert!(evil.seen.lock().unwrap().token_requests.is_empty(), "the athlete was never sent to sign in");
     assert_eq!(evil.hellos(), 0);
 
+    // Plain http:// is for a test host on this computer only, and these are
+    // names on the internet.
+    for address in ["http://localhost.evil.example", "http://127.0.0.1.evil.example", "http://localhost@evil.example"] {
+        for words in [
+            vec!["host", "connect", address, "--client-id", COMPUTER_APP, "--to", &to],
+            vec!["host", "test-kit", address, "--client-id", COMPUTER_APP],
+        ] {
+            let refused = session.run(&words);
+            assert_eq!(refused.status, 1, "{words:?}: {refused:?}");
+            assert!(refused.stderr.contains("must start with https://"), "{words:?}: {refused:?}");
+        }
+    }
+
     // The host's own address, with or without a trailing slash, is accepted.
     let host = Host::start();
     host.script.lock().unwrap().resource = Some(format!("{}/", host.base));
