@@ -187,6 +187,14 @@ impl Socket {
         self.socket.send(Message::text(text))
     }
 
+    /// Send a normal close, and end the link without waiting for the host's
+    /// answer to it.
+    fn close_now(&mut self, reason: &str) {
+        let frame = CloseFrame { code: CloseCode::Normal, reason: reason.to_string().into() };
+        let _ = self.socket.close(Some(frame));
+        let _ = self.socket.flush();
+    }
+
     /// Close the link with a normal close.
     pub fn close(self, reason: &str) {
         self.close_with(CloseCode::Normal, reason);
@@ -377,6 +385,18 @@ enum Ended {
     Unlinked,
     /// The computer slept, so the connection is probably gone.
     Woke,
+    /// The record file now holds another record, with another database ID.
+    Replaced,
+}
+
+/// The refusal for a call that arrives after the record file was replaced.
+const REPLACED: &str = "The record on the athlete's computer was replaced by another one, so this call was not run. The computer links again with the new record, which a chat app must be approved for on its own.";
+
+/// True when the record file holds a record other than `expected`. A record
+/// that cannot be opened for a moment counts as unchanged; its calls fail on
+/// their own.
+fn replaced(record: &Path, expected: &str) -> bool {
+    database_id(record).is_ok_and(|id| id != expected)
 }
 
 /// Waits that double after each failure, with a little spread so computers do
@@ -662,7 +682,7 @@ impl<'a> Runner<'a> {
                         ),
                     );
                     let opened = Instant::now();
-                    let ended = self.serve(&mut socket, &link);
+                    let ended = self.serve(&mut socket, &link, &database_id);
                     if opened.elapsed() >= STEADY {
                         backoff.reset();
                     }
@@ -692,6 +712,15 @@ impl<'a> Runner<'a> {
                         }
                         Ended::Woke => {
                             let _ = writeln!(self.log, "ath: this computer woke from sleep, so it links again.");
+                        }
+                        // The host names a record by its database ID (D389), so
+                        // the new record links under its own ID at once.
+                        Ended::Replaced => {
+                            let _ = writeln!(
+                                self.log,
+                                "ath: {} now holds another record, so the computer links again with it.",
+                                link.record.display()
+                            );
                         }
                     }
                 }
@@ -733,7 +762,7 @@ impl<'a> Runner<'a> {
     /// Answer host messages until the link ends. Each call runs on its own
     /// thread, so the link keeps reading and answers the host's pings while a
     /// call runs.
-    fn serve(&mut self, socket: &mut Socket, link: &LinkSettings) -> Ended {
+    fn serve(&mut self, socket: &mut Socket, link: &LinkSettings, database_id: &str) -> Ended {
         let (finished, answers) = mpsc::channel::<ComputerMessage>();
         let mut running = 0usize;
         let mut waiting = None;
@@ -758,6 +787,14 @@ impl<'a> Runner<'a> {
                     heard = Instant::now();
                     probed = false;
                     match serde_json::from_str::<HostMessage>(&text) {
+                        Ok(HostMessage::Call { id, .. }) if replaced(&link.record, database_id) => {
+                            // The host approved the call for the record it linked,
+                            // not for the one now in its place.
+                            let refused = ComputerMessage::Done { id, executed: None, refused: Some(REPLACED.into()) };
+                            let _ = socket.send(&refused);
+                            socket.close_now("the record was replaced");
+                            return Ended::Replaced;
+                        }
                         Ok(message @ HostMessage::Call { .. }) => {
                             running += 1;
                             self.calls.retain(|call| !call.is_finished());
@@ -811,6 +848,10 @@ impl<'a> Runner<'a> {
                 let _ = socket.socket.close(Some(frame));
                 let _ = socket.socket.flush();
                 return Ended::Unlinked;
+            }
+            if replaced(&link.record, database_id) {
+                socket.close_now("the record was replaced");
+                return Ended::Replaced;
             }
             if heard.elapsed() >= self.tick * 10 {
                 return Ended::Lost("The host sent nothing for too long.".to_string());

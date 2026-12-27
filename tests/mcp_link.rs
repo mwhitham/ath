@@ -50,6 +50,12 @@ enum Step {
     Mute(Duration),
     /// Read until the computer closes the link.
     Hold,
+    /// Read until the computer closes the link, or close it with 4001 after
+    /// this long.
+    HoldFor(Duration),
+    /// Put the record file at the second path in place of the first, as an
+    /// athlete who restores another record would.
+    Replace(PathBuf, PathBuf),
 }
 
 /// What the host saw.
@@ -218,6 +224,35 @@ fn link(stream: TcpStream, script: &Mutex<Script>, seen: &Mutex<Seen>) {
                 seen.lock().unwrap().answers.push(serde_json::from_str(&text).unwrap());
             }
             Step::Forget => script.lock().unwrap().accepted.retain(|accepted| *accepted != token),
+            Step::HoldFor(limit) => {
+                let deadline = Instant::now() + limit;
+                socket.get_mut().set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+                while Instant::now() < deadline {
+                    match socket.read() {
+                        Ok(Message::Close(frame)) => {
+                            seen.lock().unwrap().closed_by_computer.push(frame.map(|frame| u16::from(frame.code)));
+                            let _ = socket.flush();
+                            return;
+                        }
+                        Ok(_) => {}
+                        Err(tungstenite::Error::Io(error))
+                            if matches!(
+                                error.kind(),
+                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                            ) => {}
+                        Err(_) => return,
+                    }
+                }
+                let _ = socket.close(Some(CloseFrame { code: 4001.into(), reason: "".into() }));
+                while socket.read().is_ok() {}
+                return;
+            }
+            Step::Replace(record, other) => {
+                for suffix in ["-wal", "-shm"] {
+                    let _ = std::fs::remove_file(format!("{}{suffix}", record.display()));
+                }
+                std::fs::copy(&other, &record).unwrap();
+            }
             Step::Mute(duration) => std::thread::sleep(duration),
             Step::Hold => loop {
                 match socket.read() {
@@ -844,6 +879,56 @@ fn the_computer_answers_pings_while_a_long_call_runs() {
     assert_eq!(seen.answers[1]["id"], "slow");
     assert_eq!(seen.answers[1]["executed"]["ran"]["status"], 0, "{}", seen.answers[1]);
     assert!(seen.pongs >= 1, "the ping frame is answered too");
+}
+
+#[test]
+fn a_replaced_record_is_linked_again_under_its_own_database_id() {
+    // Another record, with another database ID.
+    let elsewhere = common::private_folder();
+    let other = elsewhere.path().join("athlete.ath.sqlite");
+    let made = common::Session::piped(elsewhere.path()).run(&["init", "--yes", "--no-skill"]);
+    assert_eq!(made.status, 0, "{made:?}");
+    let other_id = relay::database_id(&other).unwrap();
+
+    // A call that arrives after the file was replaced is not run on it.
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    let first_id = computer.database_id();
+    assert_ne!(first_id, other_id);
+    host.then(vec![
+        Step::Welcome,
+        Step::Replace(computer.record.clone(), other.clone()),
+        Step::Ask(call("1", "stats", json!({}))),
+        Step::HoldFor(Duration::from_secs(3)),
+    ]);
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let (status, log) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0, "{log}");
+    let seen = host.seen.lock().unwrap();
+    let refused = seen.answers[0]["refused"].as_str().unwrap_or_default();
+    assert!(refused.contains("replaced"), "the call ran on a record it was not approved for: {}", seen.answers[0]);
+    assert_eq!(seen.hellos.len(), 2, "{log}");
+    assert_eq!(seen.hellos[0].1["database_id"], first_id);
+    assert_eq!(seen.hellos[1].1["database_id"], other_id, "the new record links under its own ID");
+    drop(seen);
+
+    // A link with no call notices it at its next check.
+    let host = Host::start();
+    let computer = Computer::new();
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![
+        Step::Welcome,
+        Step::Replace(computer.record.clone(), other.clone()),
+        Step::HoldFor(Duration::from_secs(3)),
+    ]);
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let (status, log) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0, "{log}");
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.hellos.len(), 2, "{log}");
+    assert_eq!(seen.hellos[1].1["database_id"], other_id);
 }
 
 #[test]
