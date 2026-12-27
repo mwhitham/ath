@@ -50,7 +50,16 @@ pub fn execute(
     let received = super::files::receive(tool, &call.files)?;
     let attachments: Vec<PathBuf> = received.as_ref().map(|received| received.paths.clone()).unwrap_or_default();
     let mut inputs = call.inputs.clone();
-    access::before(access, tool, &mut inputs, record)?;
+    access::check_read(access, tool, &inputs)?;
+    // A record the app may not see is run as one that does not exist: each
+    // such ID is swapped for a new one, and swapped back in what the command
+    // says. A hidden record then gets the command's own answer for a missing
+    // one, word for word (spec section 13.1).
+    let swapped = Swapped::new(&access::unseen(access, tool, &inputs, record)?);
+    if swapped.is_empty() {
+        access::before(access, tool, &mut inputs, record)?;
+    }
+    let run_inputs = swapped.inputs(&inputs);
     let services = || {
         let mut services = run::services();
         services.agent_version = call.agent_version.clone();
@@ -77,21 +86,208 @@ pub fn execute(
         ["correct"] => attaching,
         _ => false,
     };
-    if checks_first && access.description().is_some() && call.mode != Mode::Run {
-        let preview = run_in(Mode::Preview, &inputs)?;
+    let chosen = access.description().is_some();
+    let checks_plan = checks_first && chosen && call.mode != Mode::Run;
+    // A save of `log` plans the entry again from the record as it is now. When
+    // this connector showed its preview, the new plan must be the one shown
+    // (spec section 12.4).
+    let key = remembers_preview(tool).then(|| preview_key(call, record));
+    let compares = call.mode == Mode::Save && key.as_deref().and_then(previews::shown).is_some();
+    if checks_plan || compares {
+        let preview = run_in(Mode::Preview, &run_inputs)?;
         if preview.status == 0 {
             if let Some(planned) = parse(&preview.stdout) {
-                access::check_planned(access, &planned)?;
-                access::check_attached(access, &planned)?;
+                if checks_plan {
+                    access::check_planned(access, &planned)?;
+                    access::check_attached(access, &planned)?;
+                }
+                if compares {
+                    check_shown_preview(call, record, &planned)?;
+                }
             }
         }
     }
-    let ran = run_in(call.mode, &inputs)?;
+    let mut ran = run_in(call.mode, &run_inputs)?;
+    swapped.restore(&mut ran);
+    if let (Some(key), 0) = (&key, ran.status) {
+        match call.mode {
+            Mode::Preview => {
+                if let Some(planned) = parse(&ran.stdout) {
+                    previews::remember(key, plan_of(&planned));
+                }
+            }
+            Mode::Save => previews::forget(key),
+            Mode::Run => {}
+        }
+    }
     let value = match value_of(call.mode, &ran) {
         Some(value) if ran.status == 0 => Some(access::after(access, tool, &inputs, value, record)?),
+        // With chosen data only a filtered result leaves this function. A
+        // failed command can print the whole record first, such as `correct`
+        // with the parts the app cannot read put back (D374).
+        _ if chosen => None,
         other => other,
     };
+    if chosen {
+        ran.stdout.clear();
+        ran.outcome = value.clone();
+    }
     Ok(Executed { ran, value })
+}
+
+/// The saving tools whose save makes its plan again from the record and takes
+/// no revision to check it against: `ath log` (spec section 12.4).
+fn remembers_preview(tool: &super::catalog::ToolSpec) -> bool {
+    tool.path == ["log"]
+}
+
+/// Refuse a save of `log` whose new plan differs from the preview this
+/// process showed for the same call, apart from the new record IDs and the
+/// entry time (spec section 12.4). `planned` is the plan as `ath log --json`
+/// prints it. A call with no preview shown here has nothing to match. A
+/// connector that saves with its own code, such as the host's copy, calls this
+/// with its plan before it writes.
+pub fn check_shown_preview(call: &ToolCall, record: &Path, planned: &Value) -> Result<(), String> {
+    let Some(shown) = previews::shown(&preview_key(call, record)) else { return Ok(()) };
+    if shown == plan_of(planned) {
+        return Ok(());
+    }
+    Err(format!(
+        "The record changed after the preview, so {} would now save something else. Call preview again and show the athlete the new result before saving.",
+        call.tool
+    ))
+}
+
+/// The call a preview stands for: the record, the tool, its inputs, the app,
+/// and the files the chat sent, by their names and fingerprints.
+fn preview_key(call: &ToolCall, record: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    let files: Vec<Value> = call
+        .files
+        .iter()
+        .map(|file| {
+            let digest: String =
+                Sha256::digest(file.data.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect();
+            Value::String(format!("{}:{digest}", file.name))
+        })
+        .collect();
+    let key = serde_json::json!({
+        "record": record.display().to_string(),
+        "tool": call.tool,
+        "inputs": call.inputs,
+        "agent": call.agent,
+        "files": files,
+    });
+    crate::json::to_string(&key)
+}
+
+/// A plan as the athlete reads it in a preview, without what changes each time
+/// it is made: the new records' IDs, the entry time a plan takes from the
+/// clock, and the record's path.
+fn plan_of(preview: &Value) -> String {
+    let mut plan = preview.clone();
+    if let Some(map) = plan.as_object_mut() {
+        map.remove("file");
+    }
+    let mut made = Vec::new();
+    for (index, record) in preview.get("records").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        if let Some(id) = record.get("record_id").and_then(Value::as_str) {
+            made.push((id.to_string(), format!("<new record {index}>")));
+        }
+        if let Some(at) = record.get("created_at").and_then(Value::as_str) {
+            made.push((at.to_string(), "<entry time>".to_string()));
+        }
+    }
+    for (from, to) in &made {
+        replace_text(&mut plan, from, to);
+    }
+    crate::json::to_string(&plan)
+}
+
+/// The previews this process showed, for the saves that follow them. Each is
+/// kept for an hour, and at most 100 are kept.
+mod previews {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    const KEPT: Duration = Duration::from_secs(60 * 60);
+    const MOST: usize = 100;
+
+    static SHOWN: Mutex<Vec<(String, String, Instant)>> = Mutex::new(Vec::new());
+
+    fn kept<T>(work: impl FnOnce(&mut Vec<(String, String, Instant)>) -> T) -> T {
+        let mut shown = SHOWN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        shown.retain(|(_, _, at)| at.elapsed() < KEPT);
+        work(&mut shown)
+    }
+
+    /// The plan the last preview of this call showed.
+    pub fn shown(key: &str) -> Option<String> {
+        kept(|shown| shown.iter().find(|(seen, _, _)| seen == key).map(|(_, plan, _)| plan.clone()))
+    }
+
+    pub fn remember(key: &str, plan: String) {
+        kept(|shown| {
+            shown.retain(|(seen, _, _)| seen != key);
+            if shown.len() >= MOST {
+                shown.remove(0);
+            }
+            shown.push((key.to_string(), plan, Instant::now()));
+        });
+    }
+
+    pub fn forget(key: &str) {
+        kept(|shown| shown.retain(|(seen, _, _)| seen != key));
+    }
+}
+
+/// The record IDs a call runs without, each with the new ID that stands in for
+/// it. A new ID is a fresh UUIDv7, so no record holds it and no other text
+/// matches it.
+struct Swapped(Vec<(String, String)>);
+
+impl Swapped {
+    fn new(unseen: &[String]) -> Swapped {
+        Swapped(unseen.iter().map(|id| (id.clone(), crate::ids::new_record_id())).collect())
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The inputs with each swapped ID replaced in the text inputs that name it.
+    fn inputs(&self, inputs: &Map<String, Value>) -> Map<String, Value> {
+        let mut out = inputs.clone();
+        for value in out.values_mut() {
+            if let Value::String(text) = value {
+                for (id, stand_in) in &self.0 {
+                    *text = text.replace(id.as_str(), stand_in);
+                }
+            }
+        }
+        out
+    }
+
+    /// Put each original ID back in what the command printed and reported.
+    fn restore(&self, ran: &mut Ran) {
+        for (id, stand_in) in &self.0 {
+            for text in [&mut ran.shown, &mut ran.stdout, &mut ran.stderr] {
+                *text = text.replace(stand_in.as_str(), id);
+            }
+            if let Some(outcome) = &mut ran.outcome {
+                replace_text(outcome, stand_in, id);
+            }
+        }
+    }
+}
+
+fn replace_text(value: &mut Value, from: &str, to: &str) {
+    match value {
+        Value::String(text) => *text = text.replace(from, to),
+        Value::Array(items) => items.iter_mut().for_each(|item| replace_text(item, from, to)),
+        Value::Object(map) => map.values_mut().for_each(|item| replace_text(item, from, to)),
+        _ => {}
+    }
 }
 
 /// The result a command printed or reported.

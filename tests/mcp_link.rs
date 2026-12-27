@@ -903,7 +903,11 @@ fn the_link_runs_calls_and_pings_and_stops_when_the_host_unlinks_it() {
     // The chat app's approval applies as the host sends it, and only the host
     // can change it.
     let log_call = seen.answers[3]["refused"].as_str().unwrap();
-    assert!(log_call.contains("does not include log") && log_call.contains("host's account page"), "{log_call}");
+    assert!(
+        log_call.contains("does not include log")
+            && log_call.contains("withdraw this app on the host's account page, then ask in the chat again"),
+        "the account page only withdraws an app: {log_call}"
+    );
     assert!(!log_call.contains("linked computer"), "no setting on the computer changes it: {log_call}");
     drop(seen);
 
