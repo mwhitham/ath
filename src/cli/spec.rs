@@ -325,7 +325,7 @@ pub const MCP: CommandSpec = CommandSpec {
 
 pub const MCP_LINK: CommandSpec = CommandSpec {
     name: "link",
-    description: "link this computer to a hosted connector, so Claude or ChatGPT on the web or a phone can use the record on it while it is on, and keep the link running whenever you are logged in",
+    description: "link this computer to a hosted connector, so Claude on the web or a phone, or ChatGPT on the web, can use the record on it while it is on, and keep the link running whenever you are logged in",
     group: None,
     arguments: &[required(
         "address",

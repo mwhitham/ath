@@ -25,7 +25,7 @@ is offered, it shows the write and writes nothing.
 - [ath mcp access](#ath-mcp-access) — show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose
 - [ath mcp remove](#ath-mcp-remove) — take the connector out of AI apps; your record stays as it is
 - [ath mcp serve](#ath-mcp-serve) — run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself
-- [ath mcp link](#ath-mcp-link) — link this computer to a hosted connector, so Claude or ChatGPT on the web or a phone can use the record on it while it is on, and keep the link running whenever you are logged in
+- [ath mcp link](#ath-mcp-link) — link this computer to a hosted connector, so Claude on the web or a phone, or ChatGPT on the web, can use the record on it while it is on, and keep the link running whenever you are logged in
 - [ath mcp unlink](#ath-mcp-unlink) — end this computer's link to a hosted connector, and remove its sign-in and its login item; your record stays as it is
 - [ath import](#ath-import) — add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes
 - [ath connect](#ath-connect) — connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers
@@ -397,9 +397,9 @@ Commands:
   serve [options]             run the connector for one AI app; the app starts
                               it and talks to it, so you do not run it yourself
   link [options] <address>    link this computer to a hosted connector, so
-                              Claude or ChatGPT on the web or a phone can use
-                              the record on it while it is on, and keep the link
-                              running whenever you are logged in
+                              Claude on the web or a phone, or ChatGPT on the
+                              web, can use the record on it while it is on, and
+                              keep the link running whenever you are logged in
   unlink [options]            end this computer's link to a hosted connector,
                               and remove its sign-in and its login item; your
                               record stays as it is
@@ -543,9 +543,9 @@ Options:
 ```
 Usage: ath mcp link [options] <address>
 
-link this computer to a hosted connector, so Claude or ChatGPT on the web or a
-phone can use the record on it while it is on, and keep the link running
-whenever you are logged in
+link this computer to a hosted connector, so Claude on the web or a phone, or
+ChatGPT on the web, can use the record on it while it is on, and keep the link
+running whenever you are logged in
 
 Arguments:
   address        the hosted connector's address, such as
