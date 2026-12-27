@@ -88,6 +88,9 @@ struct Script {
     /// Each refresh token works once, as with a provider that replaces it on
     /// each use.
     rotate: bool,
+    /// The `resource` the host's sign-in metadata names, when it is not the
+    /// host itself.
+    resource: Option<String>,
     issued: u32,
     connector: bool,
     computer_client: Option<String>,
@@ -110,6 +113,7 @@ impl Host {
             refuse_all: false,
             busy: VecDeque::new(),
             rotate: false,
+            resource: None,
             issued: 0,
             connector: true,
             computer_client: Some(COMPUTER_APP.to_string()),
@@ -353,7 +357,8 @@ fn http(stream: TcpStream, base: &str, script: &Mutex<Script>, seen: &Mutex<Seen
             ("200 OK", String::new(), json!({ "api_version": 1, "connector": connector }).to_string())
         }
         ("GET", "/.well-known/oauth-protected-resource") => {
-            ("200 OK", String::new(), json!({ "resource": base, "authorization_servers": [base] }).to_string())
+            let resource = script.lock().unwrap().resource.clone().unwrap_or_else(|| base.to_string());
+            ("200 OK", String::new(), json!({ "resource": resource, "authorization_servers": [base] }).to_string())
         }
         ("GET", "/.well-known/openid-configuration") => (
             "200 OK",
@@ -592,6 +597,29 @@ fn relay_answer(
     athleticstandard::mcp::link::answer(message, record, env, access)
 }
 
+/// An answer to a call that is larger than a link carries, as a `records list`
+/// with a huge limit could be: 49 MiB of output.
+fn huge_answer(
+    message: HostMessage,
+    record: &Path,
+    env: &BTreeMap<String, String>,
+    access: &Access,
+) -> Option<ComputerMessage> {
+    let HostMessage::Call { id, .. } = &message else {
+        return athleticstandard::mcp::link::answer(message, record, env, access);
+    };
+    let done = json!({
+        "type": "done",
+        "id": id,
+        "executed": {
+            "ran": { "shown": "ath records list --json", "status": 0, "stdout": "x".repeat(49 << 20), "stderr": "", "outcome": null },
+            "value": null,
+        },
+        "refused": null,
+    });
+    Some(serde_json::from_value(done).unwrap())
+}
+
 /// The real answer to a call, half a second late, as a long call would be.
 fn slow_answer(
     message: HostMessage,
@@ -768,6 +796,71 @@ fn unlink_says_so_when_the_password_store_keeps_the_sign_in() {
     assert_eq!(settings::load(&computer.env()).unwrap().link, None);
 }
 
+/// A session for `ath` started from npm's cache, with a stand-in `npm` that
+/// keeps a log of its installs and makes the installed program. Returns the
+/// session, the log, and the installed program's path.
+#[cfg(unix)]
+fn from_npx(computer: &Computer, store: &Rc<MemorySecretStore>, terminal: bool) -> (common::Session, PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = computer.home.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let root = computer.home.join("global/lib/node_modules");
+    let native = root.join("athleticstandard/native").join(athleticstandard::mcp::install::native_target());
+    let calls = computer.home.join("npm-calls.log");
+    let script = format!(
+        "#!/bin/sh\ncase \"$1\" in\n  install) printf '%s\\n' \"$*\" >> '{2}'; /bin/mkdir -p '{0}'; printf '#!/bin/sh\\n' > '{0}/ath'; /bin/chmod +x '{0}/ath';;\n  root) printf '%s\\n' '{1}';;\nesac\n",
+        native.display(),
+        root.display(),
+        calls.display()
+    );
+    std::fs::write(bin.join("npm"), script).unwrap();
+    std::fs::set_permissions(bin.join("npm"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut session = if terminal {
+        common::Session::terminal(computer.record.parent().unwrap(), "y\n")
+    } else {
+        common::Session::piped(computer.record.parent().unwrap())
+    };
+    session.env = computer.env();
+    session.env.insert("PATH".to_string(), bin.display().to_string());
+    let npx = computer.home.join(".npm/_npx/0123456789abcdef/node_modules/athleticstandard");
+    session.env.insert("ATH_INSTALL_PATHS".to_string(), npx.display().to_string());
+    session.services.secret_store = Some(store.clone() as Rc<dyn SecretStore>);
+    session.services.open_browser = follow;
+    (session, calls, native.join("ath"))
+}
+
+#[cfg(unix)]
+#[test]
+fn from_npx_ath_is_installed_only_after_the_athlete_agrees_and_the_link_works() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let record = computer.record.display().to_string();
+
+    // With no terminal to ask on, nothing is installed, and nothing starts.
+    let (session, calls, _) = from_npx(&computer, &store, false);
+    let refused = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    assert_eq!(refused.status, 1, "{refused:?}");
+    assert!(refused.stderr.contains("npm install -g athleticstandard@"), "it says what to run: {refused:?}");
+    assert!(!calls.exists(), "npm installed nothing");
+    assert!(host.seen.lock().unwrap().token_requests.is_empty(), "no sign-in started");
+
+    // At a terminal the athlete agrees, but the host refuses the link, so
+    // nothing is installed.
+    let (session, calls, installed) = from_npx(&computer, &store, true);
+    host.then(vec![Step::Close(4005, "")]);
+    let refused = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    assert_eq!(refused.status, 1, "{refused:?}");
+    assert!(!calls.exists(), "npm installed nothing for a link that did not work: {refused:?}");
+
+    // When the link works, ath is installed, and the login item starts it.
+    let linked = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    assert_eq!(linked.status, 0, "{linked:?}");
+    let version = athleticstandard::cli::runtime::VERSION;
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), format!("install -g athleticstandard@{version}\n"));
+    assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().program, installed);
+}
+
 #[test]
 fn linking_to_another_host_keeps_the_earlier_login_item_until_the_new_link_works() {
     let first = Host::start();
@@ -831,6 +924,45 @@ fn link_keeps_what_another_command_saved_while_the_browser_was_open() {
     assert_eq!(saved.link, None);
     assert_eq!(saved.apps["cursor"].access, Access::ReadOnly);
     assert_eq!(saved.apps["vscode"].access, Access::ReadOnly, "VS Code's settings are kept");
+}
+
+#[test]
+fn a_host_that_names_another_hosts_resource_gets_no_sign_in() {
+    // RFC 9728 section 3.3: the metadata's resource must be the address it was
+    // read from, or a host could get a token that works on another host.
+    let evil = Host::start();
+    evil.script.lock().unwrap().resource = Some("https://records.victim.example".to_string());
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    let linked = session.run(&["mcp", "link", &evil.base, "--file", &record]);
+    assert_eq!(linked.status, 1, "{linked:?}");
+    assert!(linked.stderr.contains("https://records.victim.example"), "{linked:?}");
+    let to = computer.home.join("copy.ath.sqlite").display().to_string();
+    let connected = session.run(&["host", "connect", &evil.base, "--client-id", COMPUTER_APP, "--to", &to]);
+    assert_eq!(connected.status, 1, "{connected:?}");
+    assert!(connected.stderr.contains("https://records.victim.example"), "{connected:?}");
+    assert!(evil.seen.lock().unwrap().token_requests.is_empty(), "the athlete was never sent to sign in");
+    assert_eq!(evil.hellos(), 0);
+
+    // Plain http:// is for a test host on this computer only, and these are
+    // names on the internet.
+    for address in ["http://localhost.evil.example", "http://127.0.0.1.evil.example", "http://localhost@evil.example"] {
+        for words in [
+            vec!["host", "connect", address, "--client-id", COMPUTER_APP, "--to", &to],
+            vec!["host", "test-kit", address, "--client-id", COMPUTER_APP],
+        ] {
+            let refused = session.run(&words);
+            assert_eq!(refused.status, 1, "{words:?}: {refused:?}");
+            assert!(refused.stderr.contains("must start with https://"), "{words:?}: {refused:?}");
+        }
+    }
+
+    // The host's own address, with or without a trailing slash, is accepted.
+    let host = Host::start();
+    host.script.lock().unwrap().resource = Some(format!("{}/", host.base));
+    assert_eq!(session.run(&["mcp", "link", &host.base, "--file", &record]).status, 0);
 }
 
 #[test]
@@ -963,6 +1095,34 @@ fn each_close_code_either_stops_the_link_or_links_again_after_a_wait() {
         // One sign-in served both links.
         assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token"], "{code}");
     }
+}
+
+#[test]
+fn an_answer_too_large_for_the_link_is_refused_and_the_link_stays() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![
+        Step::Welcome,
+        Step::Ask(call("big", "records_list", json!({ "limit": 1000000 }))),
+        Step::Ask(ping()),
+        Step::Close(4001, ""),
+    ]);
+    // A link that broke would link again; this ends that one, so the test
+    // fails rather than waits.
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let mut waits = Waits::allowing(5);
+    let mut log = Vec::new();
+    let status = runner(&computer, &store, &mut waits, &mut log, huge_answer).run();
+    let log = String::from_utf8(log).unwrap();
+    assert_eq!(status, 0, "{log}");
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.hellos.len(), 1, "the link stayed: {log}");
+    assert_eq!(seen.answers[0]["id"], "big");
+    let refused = seen.answers[0]["refused"].as_str().unwrap_or_default();
+    assert!(refused.contains("48 MiB") && refused.contains("Ask for less"), "{}", seen.answers[0]);
+    assert_eq!(seen.answers[1], json!({ "type": "pong" }), "the link still answers");
 }
 
 #[test]
@@ -1411,7 +1571,8 @@ fn installed_globally(computer: &Computer, session: &mut common::Session) -> Pat
     std::fs::create_dir_all(&native).unwrap();
     std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
     let program = native.join(if cfg!(windows) { "ath.exe" } else { "ath" });
-    std::fs::write(&program, "").unwrap();
+    // A real program, so Windows can make its windowless copy.
+    std::fs::copy(env!("CARGO_BIN_EXE_ath"), &program).unwrap();
     session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
     session.services.latest_version = current_version;
     program
@@ -1470,62 +1631,98 @@ fn an_update_starts_the_link_again_so_it_runs_the_new_program() {
     assert!(!out.stdout.contains("started the link"), "{out:?}");
     assert_eq!(starts(), 2);
 
-    // On Windows the update stops the link first. The state says so, and the
-    // update's last step starts the link again.
-    write_state(&computer, "connected", version, false, None);
-    let said = athleticstandard::mcp::computer::end_for_update(&computer.env()).unwrap();
-    assert!(said.contains("stops for the update"), "{said}");
-    let state = relay::read_state(&computer.env()).unwrap();
-    assert_eq!((state.phase, state.lasting), (Phase::Stopped, false), "{state:?}");
-    let status = session.run(&["mcp", "status"]);
-    assert!(status.stdout.contains("Stopped since") && status.stdout.contains("ath --update"), "{status:?}");
-    let out = session.run(&["--update"]);
-    assert!(out.stdout.contains("started the link"), "{out:?}");
-    assert_eq!(starts(), 3);
-
     // A stop that asked for an update is what the update answers.
     write_state(&computer, "stopped", "3.2.9", true, Some(4000));
     let out = session.run(&["--update"]);
     assert!(out.stdout.contains("started the link"), "{out:?}");
-    assert_eq!(starts(), 4);
+    assert_eq!(starts(), 3);
     assert!(relay::read_state(&computer.env()).is_none(), "the stop is cleared, so the link starts");
+}
+
+fn newer_version() -> Result<String, String> {
+    Ok("99.0.0".to_string())
+}
+
+#[test]
+fn the_update_before_its_install_leaves_the_link_and_its_stop_alone() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let mut session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    assert_eq!(session.run(&["mcp", "link", &host.base, "--file", &record]).status, 0);
+    installed_globally(&computer, &mut session);
+    // A newer version is out, so this run writes the plan the launcher installs.
+    session.services.latest_version = newer_version;
+    let handoff = computer.home.join("update-plan.json");
+    session.env.insert("ATH_UPDATE_HANDOFF".to_string(), handoff.display().to_string());
+
+    // Another computer took the link, so this one keeps a lasting stop.
+    write_state(&computer, "stopped", "3.2.9", true, Some(4003));
+    let before = relay::read_state(&computer.env()).unwrap();
+    let out = session.run(&["--update"]);
+    assert!(handoff.is_file(), "the plan was written: {out:?}");
+    assert_eq!(relay::read_state(&computer.env()).unwrap(), before, "the lasting stop is kept: {out:?}");
+    let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+    assert_eq!((item["running"].clone(), item["starts"].clone()), (true.into(), 1.into()), "{item}");
+
+    // A running link is not stopped before the install either: it runs from
+    // its own program file (on Windows, its windowless copy), so a cancelled
+    // or failed install leaves it running.
+    write_state(&computer, "connected", "3.2.9", false, None);
+    let _ = std::fs::remove_file(&handoff);
+    let out = session.run(&["--update"]);
+    assert!(handoff.is_file(), "{out:?}");
+    assert!(!out.stderr.contains("stops for the update"), "{out:?}");
+    let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+    assert_eq!(item["running"], true, "{item}");
 }
 
 // ---- The real program --------------------------------------------------------------------
 
-/// The Windows login item starts `conhost.exe --headless` with the program and
-/// its words, so no console window opens. This starts the console host the
-/// same way, without the scheduler, and checks that `ath` ran with its words.
+/// The Windows login item starts a windowless copy of `ath.exe`: the same
+/// program, marked for the GUI subsystem, which Windows starts with no console
+/// and so no window. This makes the copy as `ath mcp link` does, checks the
+/// mark, and checks that the copy runs a command to its end.
+///
+/// What it cannot check: whether a window appears. A runner has no desktop to
+/// look at, so that rests on Microsoft's documented rule that a GUI process is
+/// not attached to a console when it is created.
 #[cfg(windows)]
 #[test]
-fn the_console_host_starts_ath_with_its_words_and_no_window() {
+fn the_windowless_copy_runs_ath_with_no_console() {
+    use athleticstandard::runtime::windowless;
     let folder = common::private_folder();
+    let copy = folder.path().join(windowless::FILE_NAME);
+    windowless::write_copy(Path::new(env!("CARGO_BIN_EXE_ath")), &copy).unwrap();
+    let original = std::fs::read(env!("CARGO_BIN_EXE_ath")).unwrap();
+    assert_eq!(windowless::subsystem(&original), Ok(3), "ath.exe is a console program");
+    assert_eq!(windowless::subsystem(&std::fs::read(&copy).unwrap()), Ok(2), "the copy is a GUI program");
     let made = folder.path().join("made.ath.sqlite");
-    let host = athleticstandard::runtime::scheduler::console_host(std::env::var("SystemRoot").ok().as_deref());
-    assert!(host.is_file(), "{} is part of Windows", host.display());
-    let mut child = std::process::Command::new(&host)
-        .arg("--headless")
-        .arg(env!("CARGO_BIN_EXE_ath"))
+    let mut child = std::process::Command::new(&copy)
         .args(["init", "--yes", "--no-skill", "--file"])
         .arg(&made)
         .current_dir(folder.path())
         .env("USERPROFILE", folder.path())
         .env("APPDATA", folder.path())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(60);
-    while !made.is_file() && Instant::now() < deadline {
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            break None;
+        }
         std::thread::sleep(Duration::from_millis(100));
-    }
-    let ended = (0..100).any(|_| {
-        std::thread::sleep(Duration::from_millis(100));
-        child.try_wait().unwrap().is_some()
-    });
-    if !ended {
-        let _ = child.kill();
-    }
-    assert!(made.is_file(), "ath ran through the console host with its words");
-    assert!(ended, "the console host ends when ath ends");
+    };
+    assert!(status.is_some_and(|status| status.success()), "the copy ran ath init to its end: {status:?}");
+    assert!(made.is_file(), "the copy is the whole program");
 }
 
 /// Stand-ins for the password store's own programs (`security` on macOS,

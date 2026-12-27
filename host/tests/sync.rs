@@ -263,14 +263,16 @@ fn remote_mode_two_devices_stay_in_step_through_two_host_copies() {
 fn the_owner_signs_in_through_the_browser_and_connects() {
     use athleticstandard::runtime::sign_in;
     let jwks = key_server();
-    let host = host(config(&temporary("ath-host-sign-in-"), Mode::Directory, &jwks));
-    let owner = token("athlete-1", ATHLETE_APP);
+    // A host at its own address, as a real one is: `ath` signs in only to a
+    // host whose metadata names the address it read it from (RFC 9728).
+    let host = host_at_its_address(config(&temporary("ath-host-sign-in-"), Mode::Directory, &jwks));
+    let owner = token_for(&host.url, "athlete-1", ATHLETE_APP);
     let reply = call("POST", &format!("{}/v1/athletes", host.url), &owner, Some(json!({})), None);
     assert_eq!(reply.status, 201);
 
     // The host names its own address for tokens.
     let (resource, issuer) = sign_in::host_resource(&host.url).unwrap();
-    assert_eq!((resource.as_str(), issuer.as_str()), (AUDIENCE, ISSUER));
+    assert_eq!((resource.as_str(), issuer.as_str()), (host.url.as_str(), ISSUER));
 
     let provider = sign_in::discover(&sign_in_provider()).unwrap();
     // The "browser" follows the provider's redirect to the loopback address.
@@ -340,8 +342,8 @@ fn ath(
 fn ath_host_connects_syncs_and_disconnects() {
     use athleticstandard::runtime::keyring::{MemorySecretStore, SecretStore};
     let jwks = key_server();
-    let host = host(config(&temporary("ath-host-cli-"), Mode::Directory, &jwks));
-    let owner = token("athlete-1", ATHLETE_APP);
+    let host = host_at_its_address(config(&temporary("ath-host-cli-"), Mode::Directory, &jwks));
+    let owner = token_for(&host.url, "athlete-1", ATHLETE_APP);
     let created = call("POST", &format!("{}/v1/athletes", host.url), &owner, Some(json!({})), None);
     let id = created.json["athlete_id"].as_str().unwrap().to_string();
     let provider = sign_in_provider();

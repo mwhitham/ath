@@ -62,15 +62,40 @@ fn fetch_json(url: &str, what: &str) -> Result<serde_json::Value> {
 }
 
 /// The host's own address for itself (`resource`) and its sign-in provider.
+///
+/// The metadata's `resource` must be the address it was read from (RFC 9728
+/// section 3.3). Otherwise a host could name another host's address and its
+/// sign-in provider, and the athlete's sign-in would give it a token that works
+/// on that other host.
 pub fn host_resource(host_url: &str) -> Result<(String, String)> {
     let base = host_url.trim_end_matches('/');
     let metadata = fetch_json(&format!("{base}/.well-known/oauth-protected-resource"), "the host's sign-in metadata")?;
-    let resource = metadata["resource"].as_str().unwrap_or(base).to_string();
+    let resource = metadata["resource"]
+        .as_str()
+        .ok_or_else(|| Error::refused("The host's sign-in metadata names no resource, so nothing was sent to it"))?
+        .trim_end_matches('/')
+        .to_string();
+    if !same_address(&resource, base) {
+        return Err(Error::refused(format!(
+            "{base} names {resource} as the address its sign-ins are for, which is another address, so no sign-in was started"
+        )));
+    }
     let issuer = metadata["authorization_servers"][0]
         .as_str()
         .ok_or_else(|| Error::refused("The host's sign-in metadata names no sign-in provider"))?
         .to_string();
     Ok((resource, issuer))
+}
+
+/// True when two addresses are the same: the scheme and the host name in any
+/// case, and the rest exactly.
+fn same_address(left: &str, right: &str) -> bool {
+    let split = |address: &str| -> (String, String) {
+        let after_scheme = address.find("://").map(|at| at + 3).unwrap_or(0);
+        let path_at = address[after_scheme..].find('/').map(|at| after_scheme + at).unwrap_or(address.len());
+        (address[..path_at].to_ascii_lowercase(), address[path_at..].to_string())
+    };
+    split(left) == split(right)
 }
 
 /// The provider's endpoints, from OpenID Connect discovery or RFC 8414 metadata.
@@ -386,6 +411,16 @@ mod tests {
         assert_eq!(base64_url(b"f"), "Zg");
         assert_eq!(base64_url(b"fo"), "Zm8");
         assert_eq!(base64_url(b"foo"), "Zm9v");
+    }
+
+    #[test]
+    fn a_resource_is_the_same_address_in_any_case_of_its_host_name() {
+        assert!(same_address("https://Records.Example.org", "https://records.example.org"));
+        assert!(same_address("https://host.example/athletes", "HTTPS://host.example/athletes"));
+        assert!(!same_address("https://host.example/Athletes", "https://host.example/athletes"));
+        assert!(!same_address("https://records.victim.example", "https://evil.example"));
+        assert!(!same_address("https://host.example.evil", "https://host.example"));
+        assert!(!same_address("http://host.example", "https://host.example"));
     }
 
     #[test]

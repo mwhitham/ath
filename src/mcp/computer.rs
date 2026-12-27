@@ -19,7 +19,7 @@ use crate::cli::parse::Args;
 use crate::cli::runtime::{refuse, CommandResult, Context, Failure, VERSION};
 use crate::json::Value;
 use crate::runtime::scheduler::{LoginItem, Scheduler};
-use crate::runtime::{sign_in, Environment};
+use crate::runtime::{sign_in, windowless, Environment};
 
 use super::install::{self, Program};
 use super::link::PROTOCOL;
@@ -61,11 +61,24 @@ fn scheduler(env: &BTreeMap<String, String>) -> Result<Scheduler, Failure> {
 /// the brackets of an IPv6 address.
 fn host_name(address: &str) -> String {
     let rest = address.split_once("://").map(|(_, rest)| rest).unwrap_or(address);
-    let authority = rest.split('/').next().unwrap_or_default();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // A name before an `@` is a user name; the host comes after it.
+    let authority = authority.rsplit('@').next().unwrap_or_default();
     if authority.starts_with('[') {
         authority.split(']').next().map(|name| format!("{name}]")).unwrap_or_default()
     } else {
         authority.split(':').next().unwrap_or_default().to_string()
+    }
+}
+
+/// True for a host address `ath` may send a sign-in to: `https://` with a host
+/// name, or plain `http://` only to exactly 127.0.0.1, localhost, or [::1], for
+/// a test host on this computer.
+pub fn allowed_address(address: &str) -> bool {
+    if address.starts_with("https://") {
+        !host_name(address).is_empty()
+    } else {
+        address.starts_with("http://") && relay::is_loopback(&host_name(address))
     }
 }
 
@@ -76,12 +89,7 @@ pub fn host_address(given: &str) -> Result<String, Failure> {
     if let Some(base) = host.strip_suffix("/mcp") {
         host = base.trim_end_matches('/').to_string();
     }
-    let allowed = if host.starts_with("https://") {
-        !host_name(&host).is_empty()
-    } else {
-        host.starts_with("http://") && relay::is_loopback(&host_name(&host))
-    };
-    if !allowed {
+    if !allowed_address(&host) {
         return Err(refuse(
             "A host address must start with https://, or name this computer for a test host; nothing was changed",
         ));
@@ -144,32 +152,60 @@ pub fn offered(host: &str) -> Result<Offered, Failure> {
 
 /// The `ath` program the login item starts: never a copy in npm's cache,
 /// which npm can clear (spec section 14.3).
-fn login_program(context: &mut Context<'_>) -> Result<PathBuf, Failure> {
+fn login_program(context: &mut Context<'_>) -> Result<LoginProgram, Failure> {
     let env = context.io.env.clone();
     match install::program_for(&env).map_err(refuse)? {
         Program::Ready { path, note } => {
             if let Some(note) = note {
                 context.note(&format!("ath: note: {note}"));
             }
-            Ok(path)
+            Ok(LoginProgram::Ready(path))
         }
         Program::Fetched(manager) => {
             let words = install::install_words(manager).join(" ");
-            if context.is_interactive() {
-                context.say(&format!(
-                    "This ath was started from npm's cache, which npm can clear. So the link keeps starting when you log in, ath will first install ath {VERSION} for you with:\n  {words}"
-                ))?;
-                let answer = context.ask("Go ahead? [y] yes  [n] no ").unwrap_or_default();
-                if !(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes")) {
-                    return Err(refuse("nothing was changed. Install ath, then run ath mcp link again"));
-                }
-            } else {
-                context.note(&format!(
-                    "ath: this ath was started from npm's cache, so it installs ath {VERSION} for you first with: {words}"
-                ));
+            // Installing needs the athlete's yes (spec section 14.3), and there
+            // is no terminal to ask on.
+            if !context.is_interactive() {
+                return Err(refuse(format!(
+                    "this ath was started from npm's cache, which npm can clear, so the link would stop starting when you log in. Install ath first with {words}, then run ath mcp link again; nothing was changed"
+                )));
             }
-            install::install_globally(&env, manager).map_err(refuse)
+            context.say(&format!(
+                "This ath was started from npm's cache, which npm can clear. So the link keeps starting when you log in, ath will install ath {VERSION} for you, once the host accepts the link, with:\n  {words}"
+            ))?;
+            let answer = context.ask("Go ahead? [y] yes  [n] no ").unwrap_or_default();
+            if !(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes")) {
+                return Err(refuse("nothing was changed. Install ath, then run ath mcp link again"));
+            }
+            Ok(LoginProgram::Install(manager))
         }
+    }
+}
+
+/// The program the login item will start: one that is installed, or one to
+/// install after the link check works.
+enum LoginProgram {
+    Ready(PathBuf),
+    Install(crate::runtime::update::PackageManager),
+}
+
+/// The program the login item starts for `program`. On Windows it is the
+/// windowless copy, written now, so no console window opens at login
+/// ([`windowless`]); elsewhere it is `program` itself.
+fn item_program(env: &BTreeMap<String, String>, program: &std::path::Path) -> Result<PathBuf, Failure> {
+    if !cfg!(windows) {
+        return Ok(program.to_path_buf());
+    }
+    let copy = windowless::location(env).map_err(refuse)?;
+    windowless::write_copy(program, &copy).map_err(refuse)?;
+    Ok(copy)
+}
+
+/// A failure's message, for a line that goes on.
+fn failure_text(failure: Failure) -> String {
+    match failure {
+        Failure::Refused(message) | Failure::NotConnected(message) => message,
+        Failure::Exit(status) => format!("it ended with exit status {status}"),
     }
 }
 
@@ -191,7 +227,7 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let offered = offered(&host)?;
     let (resource, issuer) = sign_in::host_resource(&host)?;
     let provider = sign_in::discover(&issuer)?;
-    let program = login_program(context)?;
+    let wanted = login_program(context)?;
     let scheduler = scheduler(&env)?;
     let store = context.secret_store();
     let account = relay::account(&host);
@@ -246,6 +282,15 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
         }
         Err(error) => return Err(restore(context, refuse(format!("{error}; nothing was changed")))),
     }
+    // The host accepts the link, so the program the athlete agreed to install
+    // is installed now; a refused link installs nothing.
+    let program = match wanted {
+        LoginProgram::Ready(path) => path,
+        LoginProgram::Install(manager) => match install::install_globally(&env, manager) {
+            Ok(path) => path,
+            Err(error) => return Err(restore(context, refuse(format!("{error}; nothing was changed")))),
+        },
+    };
     if let Err(error) = store.set(&account, &refresh_token) {
         return Err(restore(context, refuse(format!("the sign-in could not be saved: {error}; nothing was changed"))));
     }
@@ -272,7 +317,9 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     }
     relay::clear_state(&env);
     let item = login_item(&env);
-    if let Err(error) = scheduler.add_login_item(&item, &program) {
+    let added = item_program(&env, &program).and_then(|started| Ok(scheduler.add_login_item(&item, &started)?));
+    if let Err(failure) = added {
+        let error = failure_text(failure);
         store.delete(&account);
         let _ = settings::update(&env, |settings| {
             settings.link = None;
@@ -337,6 +384,11 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
         .map_err(refuse)?;
     }
     let removed = if had_item { scheduler.remove_login_item(LOGIN_ITEM) } else { Ok(()) };
+    if cfg!(windows) {
+        if let Ok(copy) = windowless::location(&env) {
+            let _ = std::fs::remove_file(copy);
+        }
+    }
     let store = context.secret_store();
     // On Windows the task ends with no chance to say goodbye, and a process
     // that was not connected could not, so this command says it too, with the
@@ -430,10 +482,13 @@ fn remove_sign_in_by_hand(account: &str) -> String {
 pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Option<String> {
     let link = settings::load(env).ok()?.link?;
     if link.program.is_file() {
-        return start_new_version(env, &link.host);
+        return start_new_version(env, &link.host, &link.program);
     }
     let host = link.host.clone();
-    let added = scheduler(env).and_then(|scheduler| Ok(scheduler.add_login_item(&login_item(env), program)?));
+    let added = scheduler(env).and_then(|scheduler| {
+        let started = item_program(env, program)?;
+        Ok(scheduler.add_login_item(&login_item(env), &started)?)
+    });
     Some(match added {
         Ok(()) => {
             let saved = settings::update(env, |settings| {
@@ -459,7 +514,7 @@ pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Opt
 /// Start the link again when its process runs another version than this one,
 /// or is not running. A stop the athlete must act on stays, except a stop
 /// because the host needed another version, which this update may answer.
-fn start_new_version(env: &BTreeMap<String, String>, host: &str) -> Option<String> {
+fn start_new_version(env: &BTreeMap<String, String>, host: &str, program: &std::path::Path) -> Option<String> {
     let state = relay::read_state(env);
     if let Some(state) = &state {
         let asked_for_update = state.close_code == Some(super::link::CLOSE_UPDATE);
@@ -476,33 +531,29 @@ fn start_new_version(env: &BTreeMap<String, String>, host: &str) -> Option<Strin
         }
     }
     let scheduler = scheduler(env).ok()?;
-    Some(match scheduler.restart_login_item(LOGIN_ITEM) {
+    let restarted = if cfg!(windows) {
+        // The login item starts a windowless copy, which the running link
+        // holds. So the link stops, the copy is made again from the program
+        // the update put in place, and the link starts. A copy that cannot be
+        // made leaves the old one, which starts again.
+        let _ = scheduler.stop_login_item(LOGIN_ITEM);
+        let copied = item_program(env, program);
+        let started = scheduler.start_login_item(LOGIN_ITEM);
+        if let Err(failure) = copied {
+            let error = failure_text(failure);
+            return Some(format!(
+                "ath: warning: the link to {host} still runs the earlier ath, because its copy could not be made again: {error}"
+            ));
+        }
+        started
+    } else {
+        scheduler.restart_login_item(LOGIN_ITEM)
+    };
+    Some(match restarted {
         Ok(()) => format!("started the link to {host} again, so it runs ath {VERSION}"),
         Err(error) => format!(
             "ath: warning: the link to {host} could not be started again: {error}. It runs ath {VERSION} from the next login."
         ),
-    })
-}
-
-/// Before an update on Windows: stop the link's program, because Windows
-/// cannot replace a program that is running. Its login item stays, so it
-/// starts again at the next login. Returns a line for the athlete.
-pub fn end_for_update(env: &BTreeMap<String, String>) -> Option<String> {
-    let link = settings::load(env).ok()?.link?;
-    let scheduler = scheduler(env).ok()?;
-    Some(match scheduler.stop_login_item(LOGIN_ITEM) {
-        Ok(()) => {
-            // The ended process cannot say so itself.
-            relay::note_stopped(
-                env,
-                "Stopped for ath --update. It starts again when the update ends, or at the next login.",
-            );
-            format!(
-                "ath: the link to {} stops for the update. It starts again when the update ends, or when you next log in.",
-                link.host
-            )
-        }
-        Err(error) => format!("ath: warning: the link to {} could not be stopped for the update: {error}", link.host),
     })
 }
 
@@ -611,6 +662,23 @@ mod tests {
             ["http://host.example", "http://localhost.example.com", "host.example", "ftp://host.example", "https://"]
         {
             assert!(host_address(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn plain_http_goes_only_to_exactly_this_computer() {
+        for allowed in ["http://127.0.0.1:8080", "http://localhost", "http://[::1]:9000/base", "https://host.example"] {
+            assert!(allowed_address(allowed), "{allowed}");
+        }
+        // Each is a name on the internet; a name before an `@` is a user name.
+        for refused in [
+            "http://localhost.evil.example",
+            "http://127.0.0.1.evil.example",
+            "http://localhost@evil.example",
+            "http://127.0.0.1:8080@evil.example",
+            "http://evil.example",
+        ] {
+            assert!(!allowed_address(refused), "{refused}");
         }
     }
 
