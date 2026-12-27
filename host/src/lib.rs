@@ -12,6 +12,7 @@ pub mod db;
 pub mod description;
 pub mod directory;
 pub mod error;
+pub mod health;
 pub mod moves;
 pub mod objects;
 pub mod operations;

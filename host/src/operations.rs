@@ -12,6 +12,7 @@ use axum::routing::{on, MethodFilter, MethodRouter};
 use crate::access_routes as access;
 use crate::api::{self, Shared};
 use crate::connector::{self, links, pages};
+use crate::health;
 use crate::moves;
 use crate::shapes::{self, Permission};
 
@@ -289,6 +290,14 @@ pub fn routes() -> Vec<Route> {
             "getCapabilities", "discovery", "Get capabilities",
             "Get what this host supports: the host API version, the record format version, the kind of storage, and whether people need an invitation to create a record.",
             { who: Anyone, request: Empty, status: 200, response: json(shapes::Capabilities::schema), key: Key::None }),
+        operation!(GET "/v1/health" => health::health,
+            "getHealth", "discovery", "Check the host is up",
+            "Answer while the process runs. A service manager, a container platform, or a load balancer asks it to learn that the host is up. It needs no sign-in and checks nothing else; `/v1/ready` checks storage and the sign-in provider.",
+            { who: Anyone, request: Empty, status: 200, response: json(shapes::Health::schema), key: Key::None }),
+        operation!(GET "/v1/ready" => health::ready,
+            "getReady", "discovery", "Check the host can serve",
+            "Check that the host can read its directory, write to its storage, and read the sign-in provider's signing keys. It answers `200` when every check passes, and `503` with the same body when one fails, so a load balancer sends requests only to a host that can serve them. A problem names no path or address.",
+            { who: Anyone, request: Empty, status: 200, response: json(shapes::Ready::schema), key: Key::None }),
         operation!(GET "/.well-known/oauth-protected-resource/mcp" => connector::protected_resource,
             "getConnectorResource", "discovery", "Get connector sign-in metadata",
             "Get the hosted connector's protected-resource metadata (RFC 9728). It names the `/mcp` address as the resource, the sign-in provider as its only authorization server, and the scopes a chat app asks for. A host without the connector answers `404`.",

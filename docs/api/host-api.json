@@ -115,6 +115,52 @@
         }
       }
     },
+    "/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Check the host is up",
+        "description": "Answer while the process runs. A service manager, a container platform, or a load balancer asks it to learn that the host is up. It needs no sign-in and checks nothing else; `/v1/ready` checks storage and the sign-in provider.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ready": {
+      "get": {
+        "operationId": "getReady",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Check the host can serve",
+        "description": "Check that the host can read its directory, write to its storage, and read the sign-in provider's signing keys. It answers `200` when every check passes, and `503` with the same body when one fails, so a load balancer sends requests only to a host that can serve them. A problem names no path or address.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ready"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/.well-known/oauth-protected-resource/mcp": {
       "get": {
         "operationId": "getConnectorResource",
@@ -5395,6 +5441,70 @@
           "permissions",
           "operator_disclosure",
           "open_enrollment"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ReadyCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "directory",
+              "storage",
+              "sign_in"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name",
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "Ready": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadyCheck"
+            }
+          }
+        },
+        "required": [
+          "ready",
+          "checks"
         ],
         "additionalProperties": false
       },

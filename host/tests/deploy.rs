@@ -63,16 +63,18 @@ fn the_example_and_the_page_name_this_version() {
     }
 }
 
-/// The health check asks for a route the host serves without a sign-in.
+/// The health check asks for `/v1/health`, which the host serves without a
+/// sign-in (spec section 15.4).
 #[test]
-fn the_health_check_asks_for_capabilities() {
+fn the_health_check_asks_for_health() {
     let compose = read("host/deploy/docker-compose.yml");
-    assert!(compose.contains("'GET /v1/capabilities HTTP/1.0\\r\\n\\r\\n'"));
+    assert!(compose.contains("'GET /v1/health HTTP/1.0\\r\\n\\r\\n'"));
     let route = ath_host::operations::routes()
         .into_iter()
-        .find(|route| route.operation.path == "/v1/capabilities")
-        .expect("the host serves /v1/capabilities");
+        .find(|route| route.operation.path == "/v1/health")
+        .expect("the host serves /v1/health");
     assert_eq!(route.operation.method, "GET");
+    assert_eq!(route.operation.who, ath_host::operations::Who::Anyone);
 }
 
 /// Each file the page shows, in a code block titled with its name, is the file

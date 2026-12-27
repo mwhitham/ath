@@ -464,6 +464,34 @@ model_object! {
 }
 
 model_object! {
+    /// `GET /v1/health`: the process is up.
+    pub struct Health {
+        status: String = one_of(&["ok"]),
+        /// The `ath-host` version.
+        version: String,
+    }
+}
+
+model_object! {
+    /// One check of `GET /v1/ready`.
+    pub struct ReadyCheck {
+        /// `directory`, `storage`, or `sign_in`.
+        name: String = one_of(&["directory", "storage", "sign_in"]),
+        ok: bool = boolean(),
+        /// What failed, in words. It names no path or address.
+        problem?: String,
+    }
+}
+
+model_object! {
+    /// `GET /v1/ready`: whether the host can serve requests now.
+    pub struct Ready {
+        ready: bool = boolean(),
+        checks: Vec<ReadyCheck>,
+    }
+}
+
+model_object! {
     /// The hosted connector, when this host runs one (spec section 15).
     pub struct ConnectorCapabilities {
         /// The MCP address for chat apps, which is also the audience of their tokens.
@@ -1091,6 +1119,9 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("ErrorDetail", ErrorDetail::schema()),
         ("ProtectedResource", ProtectedResource::schema()),
         ("Capabilities", Capabilities::schema()),
+        ("Health", Health::schema()),
+        ("ReadyCheck", ReadyCheck::schema()),
+        ("Ready", Ready::schema()),
         ("ConnectorCapabilities", ConnectorCapabilities::schema()),
         ("ApproveForm", ApproveForm::schema()),
         ("WithdrawForm", WithdrawForm::schema()),
