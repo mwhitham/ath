@@ -155,33 +155,37 @@ pub fn check_read(access: &Access, tool: &ToolSpec, inputs: &Map<String, Value>)
         // One recording read by its ID is checked as that record. A time range
         // reads every recording of the quantity in it, in a workout or not.
         // The command refuses a quantity it does not know.
-        let Some(quantity) = text("quantity").and_then(RecordingQuantity::parse) else { return Ok(()) };
-        if text("recording").is_some() {
-            return Ok(());
-        }
-        if quantity == RecordingQuantity::Position {
-            if !reads(access::recording_class(quantity, false)) {
+        let quantity = text("quantity").and_then(RecordingQuantity::parse).filter(|_| text("recording").is_none());
+        match quantity {
+            Some(RecordingQuantity::Position)
+                if !reads(access::recording_class(RecordingQuantity::Position, false)) =>
+            {
                 return Err("position recordings are location data, which this app is not given".to_string());
             }
-        } else if !(reads(access::recording_class(quantity, true)) && reads(access::recording_class(quantity, false))) {
-            let outside = access::recording_class(quantity, false).category().map_or("", |category| category.as_str());
-            return Err(format!(
-                "{quantity} recordings across a time range are workout_streams in a workout and {outside} outside one, and this app is not given both. Read one recording by its ID instead."
-            ));
+            Some(RecordingQuantity::Position) | None => {}
+            Some(quantity) => {
+                if !(reads(access::recording_class(quantity, true)) && reads(access::recording_class(quantity, false)))
+                {
+                    let outside =
+                        access::recording_class(quantity, false).category().map_or("", |category| category.as_str());
+                    return Err(format!(
+                        "{quantity} recordings across a time range are workout_streams in a workout and {outside} outside one, and this app is not given both. Read one recording by its ID instead."
+                    ));
+                }
+            }
         }
     }
     if let ["calculate"] = tool.path {
         // A calculation reads every current record of its quantities in the
         // range, and the receipt lists only the first 1,000. So every class
-        // the quantities can have must be shared before it runs.
+        // the quantities can have must be shared before it runs. The command
+        // refuses a record kind it does not know.
         let kind = match text("record_kind") {
-            None => RecordKind::Measurement,
-            Some(name) => match RecordKind::parse(name) {
-                Some(kind) => kind,
-                None => return Ok(()),
-            },
+            None => Some(RecordKind::Measurement),
+            Some(name) => RecordKind::parse(name),
         };
-        for quantity in [text("quantity"), text("other_quantity")].into_iter().flatten() {
+        let quantities = [text("quantity"), text("other_quantity")];
+        for (kind, quantity) in quantities.into_iter().flatten().filter_map(|quantity| Some((kind?, quantity))) {
             // The command refuses a measurement quantity it does not know.
             let Some(classes) = calculation_classes(kind, quantity) else { continue };
             if let Some(class) = classes.into_iter().find(|class| !reads(*class)) {
@@ -196,7 +200,57 @@ pub fn check_read(access: &Access, tool: &ToolSpec, inputs: &Map<String, Value>)
             }
         }
     }
+    // A calendar day with no time zone from the app is a day in the
+    // athlete's saved one, which is location data.
+    if text("timezone").is_none() && !reads(SAVED_ZONE) && reads_saved_zone(tool, inputs) {
+        let instead = if tool.path == ["series"] { "raw with exact UTC times" } else { "exact UTC times" };
+        return Err(format!(
+            "{} reads calendar days in the athlete's saved time zone, which is location data this app is not given. Give timezone, or use {instead}.",
+            tool.name()
+        ));
+    }
     Ok(())
+}
+
+/// The class of the athlete's saved time zone, `default_time_zone` on the
+/// profile.
+const SAVED_ZONE: Class = Class::In(access::Category::Location, access::DetailLevel::Summary);
+
+/// Whether a read with no `timezone` input takes calendar days in the
+/// athlete's saved time zone, as `resolve_calendar_range` and the
+/// calculations decide: a series by day, a calendar-day bound, and the
+/// calculations that group or pair values by day.
+fn reads_saved_zone(tool: &ToolSpec, inputs: &Map<String, Value>) -> bool {
+    let text = |name: &str| inputs.get(name).and_then(Value::as_str);
+    let day = |name: &str| text(name).is_some_and(crate::view::calendar::looks_like_calendar_date);
+    let bounds = day("from") || day("to");
+    match tool.path {
+        ["series"] => !inputs.get("raw").and_then(Value::as_bool).unwrap_or(false) || bounds,
+        ["recordings"] => bounds,
+        ["calculate"] => {
+            let operation = text("operation").unwrap_or_default();
+            if matches!(operation, "provider-period-summary" | "workout-drift") {
+                return false;
+            }
+            let grouped = text("group").is_some_and(|group| group != "none");
+            let by_day = matches!(operation, "coverage" | "correlation" | "baseline" | "compare-sources");
+            grouped || by_day || bounds
+        }
+        _ => false,
+    }
+}
+
+/// Whether a result names a time zone the app did not give, which can only be
+/// the athlete's saved one.
+fn names_saved_zone(value: &Value, given: Option<&str>) -> bool {
+    match value {
+        Value::Object(map) => map.iter().any(|(key, item)| match item {
+            Value::String(zone) if key == "time_zone" => Some(zone.as_str()) != given,
+            other => names_saved_zone(other, given),
+        }),
+        Value::Array(items) => items.iter().any(|item| names_saved_zone(item, given)),
+        _ => false,
+    }
 }
 
 /// Every class the records a range calculation reads for one quantity can
@@ -390,7 +444,11 @@ pub fn after(
             let hidden = read.iter().any(|id| !filter.sees(id))
                 || (tool.path == ["recordings"] && !recordings_shown(&store, &filter, &result))
                 || (tool.path == ["calculate"] && !session_summaries_shown(&store, &filter, inputs, &result));
-            if hidden {
+            // A backstop for `check_read`: a day in the saved time zone is
+            // location data.
+            let zone = !filter.reads(SAVED_ZONE, None)
+                && names_saved_zone(&result, inputs.get("timezone").and_then(Value::as_str));
+            if hidden || zone {
                 return Err(format!(
                     "{} reads data this app may not see, so its result is not shared. The athlete can share more with `ath mcp access`. For a hosted connector, the athlete can withdraw this app on the host's account page, then ask in the chat again and choose new access.",
                     tool.name()

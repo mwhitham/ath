@@ -525,3 +525,54 @@ fn a_series_the_app_may_not_read_is_refused_whether_or_not_it_has_readings() {
     assert!(failed(&refused), "{refused}");
     assert_eq!(read(&record, &workouts, "series", none), refused, "an empty range says the same");
 }
+
+/// The demo athlete's saved time zone, which is location data.
+const SAVED_ZONE: &str = "America/Chicago";
+
+#[test]
+fn a_read_by_calendar_day_needs_location_or_a_time_zone_from_the_app() {
+    let (_folder, record) = demo();
+    add_steps_and_heart_rate(&record);
+    add_recordings(&record);
+    let days = json!({ "quantity": "steps" });
+    let full = read(&record, &Access::Full, "series", days.clone());
+    assert!(full.to_string().contains(SAVED_ZONE), "{full}");
+
+    // Steps, power in and out of workouts, and no location.
+    let activity = chosen(&["daily_activity", "workout_streams"], false);
+    let power_days = json!({ "quantity": "power", "from": "2026-08-10", "to": "2026-08-11" });
+    for (tool, inputs) in [
+        ("series", days.clone()),
+        ("series", json!({ "quantity": "steps", "raw": true, "from": "2026-08-05", "to": "2026-08-06" })),
+        ("calculate", json!({ "operation": "summary", "quantity": "steps", "group": "day" })),
+        ("calculate", json!({ "operation": "baseline", "quantity": "steps" })),
+        ("calculate", json!({ "operation": "coverage", "quantity": "steps" })),
+        ("recordings", power_days.clone()),
+    ] {
+        let result = read(&record, &activity, tool, inputs.clone());
+        assert!(failed(&result), "{tool} {inputs}: {result}");
+        assert!(!result.to_string().contains(SAVED_ZONE), "{tool} {inputs}: {result}");
+        // The app can give the time zone itself.
+        let mut given = inputs.clone();
+        given["timezone"] = json!("UTC");
+        let result = read(&record, &activity, tool, given);
+        assert!(!failed(&result), "{tool} {inputs} in UTC: {result}");
+    }
+    // Exact UTC instants need no time zone.
+    for (tool, inputs) in [
+        (
+            "series",
+            json!({ "quantity": "steps", "raw": true, "from": "2026-08-05T00:00:00.000Z", "to": "2026-08-05T01:00:00.000Z" }),
+        ),
+        ("calculate", json!({ "operation": "summary", "quantity": "steps" })),
+        ("recordings", across("power")),
+    ] {
+        let result = read(&record, &activity, tool, inputs.clone());
+        assert!(!failed(&result), "{tool} {inputs}: {result}");
+        assert!(!result.to_string().contains(SAVED_ZONE), "{tool} {inputs}: {result}");
+    }
+    // With location the saved time zone is used, as on the terminal.
+    let located = chosen(&["daily_activity", "location"], false);
+    let result = read(&record, &located, "series", days);
+    assert!(!failed(&result) && result.to_string().contains(SAVED_ZONE), "{result}");
+}
