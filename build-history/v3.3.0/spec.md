@@ -809,14 +809,22 @@ approvals and consents, the audit log, and deletion records.
 
 ## 18. Verification
 
-- Every tool is called through a real MCP client in the tests, over standard input
-  and over HTTPS, on a copy of the demo record. Each test checks what was stored, not
-  only that the call returned.
+- Every tool and `preview` is called through rmcp's own client, on a copy of the
+  demo record: over standard input on MCP 2025-11-25 and 2026-07-28
+  (`tests/mcp_tools.rs`), and over HTTPS with `ath-host` behind TLS and a test
+  certificate, with the record on a linked computer and with a copy on the host
+  (`host/tests/mcp_https.rs`). A tool that needs a provider, a sign-in, a key, or the
+  athlete's computer shows its refusal or its page step, with invented values and
+  nothing sent beyond 127.0.0.1. Each test checks what was stored, not only that the
+  call returned.
 - The access levels, the typed confirmation, the link to a secret page, a retry after
   a lost reply, a second athlete, a replaced record file, and a computer going
   offline each have a test.
 - `ath mcp install`, `status`, `access`, and `remove` run against each app in a
-  temporary home folder, through the packed npm package, with npm 11 and 12.
+  temporary home folder, through the packed npm package installed globally into a
+  temporary prefix, with npm 11.21.3 and npm 12.2.3, the newest of each on 27
+  December 2026, on Node.js 24 (`packages/npm/scripts/mcp-install-smoke.mjs`, the
+  `npm-mcp-install` jobs in `ci.yml` and `validate.yml`).
 - The hosted connector runs with the host test kit's sign-in service, including
   client registration, 401 answers, approval, both record homes, and the log check.
 - All of it runs on Linux, macOS, and Windows on every pull request and in the

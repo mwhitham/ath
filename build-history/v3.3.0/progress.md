@@ -290,8 +290,18 @@ rejected 3. Fixed so far, each with a test where one could show it:
   Windows the link runs from a copy marked as a Windows program (D394), because
   `conhost.exe --headless` closed the program at once on GitHub's Windows run.
 
-Still open: the MCP Apps views (spec 12.9), and the section 18 tests through a real
-client and the packed npm package.
+- Section 18 tests: every tool and `preview` through rmcp's client over standard input
+  (`tests/mcp_tools.rs`) and over HTTPS (`host/tests/mcp_https.rs`), and the install
+  commands through the packed npm package with npm 11.21.3 and 12.2.3. They found that
+  `repair` with `from_revision` could never run through the connector, because its
+  preview names no database ID; the computer now adds it. `migrate` on a current
+  record no longer asks for an ID.
+- Questions left: a prediction saved through the connector names `ath-terminal` as
+  its author, as on the terminal, where spec 12.8 may mean the AI app; and on Windows
+  a global npm install is recognized only under a folder named `npm`, so a custom npm
+  prefix counts as a local copy.
+
+Still open: the MCP Apps views (spec 12.9).
 
 ## Part B, step 6 review
 
