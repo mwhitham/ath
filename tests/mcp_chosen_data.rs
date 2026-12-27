@@ -140,3 +140,59 @@ fn a_correction_with_chosen_data_takes_only_a_data_object() {
     assert_eq!(after["current_revision"], revision, "nothing was saved");
     assert_eq!(after["data"], before["data"], "the profile keeps every field");
 }
+
+/// Make the demo workout look like one saved before 3.0.0, which could hold
+/// the retired heart rate fields (D301). A write today refuses them, so they
+/// go straight into the stored copies.
+fn retired_fields(record: &Path, fields: &[(&str, i64)]) {
+    let connection = rusqlite::Connection::open(record).unwrap();
+    for (field, value) in fields {
+        for (table, column) in [("record_revisions", "record_json"), ("workout_sessions", "data_json")] {
+            connection
+                .execute(
+                    &format!("UPDATE {table} SET {column} = json_set({column}, '$.{field}', ?2) WHERE record_id = ?1"),
+                    rusqlite::params![WORKOUT, value],
+                )
+                .unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_correction_with_chosen_data_never_shows_or_drops_a_hidden_retired_field() {
+    let (_folder, record) = demo();
+    retired_fields(&record, &[("resting_heart_rate_bpm", 47), ("maximum_heart_rate_bpm", 193)]);
+    assert_eq!(current(&record, WORKOUT)["data"]["resting_heart_rate_bpm"], 47);
+    // The resting heart rate is daily_heart and the maximum is
+    // training_performance, so this app reads neither.
+    let access = chosen(&["completed_workouts"], true);
+    let shown = read(&record, &access, "records_show", json!({ "record_id": WORKOUT }));
+    let mut data = shown["structuredContent"]["record"]["data"].clone();
+    assert!(data.get("resting_heart_rate_bpm").is_none() && data.get("maximum_heart_rate_bpm").is_none(), "{data}");
+    data["activity_type"] = json!("rowing");
+    let inputs = json!({ "record_id": WORKOUT, "revision": 1, "data": data });
+    for mode in [Mode::Preview, Mode::Save] {
+        let result = call(&record, &access, "correct", inputs.clone(), mode);
+        let text = result.to_string();
+        assert!(failed(&result), "a correction would drop a field the app cannot read: {result}");
+        assert!(!text.contains("\"value\":47") && !text.contains("\"value\":193"), "{result}");
+        assert!(text.contains("full access"), "{result}");
+    }
+    let stored = current(&record, WORKOUT);
+    assert_eq!(stored["current_revision"], 1, "nothing was saved");
+    assert_eq!(stored["data"]["resting_heart_rate_bpm"], 47, "the hidden value stays");
+
+    // An app that reads both fields sees them dropped in the preview, as the
+    // athlete on the terminal does, and the save drops them.
+    let both = chosen(&["completed_workouts", "daily_heart", "training_performance"], true);
+    let shown = read(&record, &both, "records_show", json!({ "record_id": WORKOUT }));
+    let data = shown["structuredContent"]["record"]["data"].clone();
+    assert_eq!(data["resting_heart_rate_bpm"], 47, "{shown}");
+    let inputs = json!({ "record_id": WORKOUT, "revision": 1, "data": data });
+    let preview = call(&record, &both, "correct", inputs.clone(), Mode::Preview);
+    assert!(!failed(&preview), "{preview}");
+    assert_eq!(preview["structuredContent"]["dropped_fields"].as_array().map(Vec::len), Some(2), "{preview}");
+    let saved = call(&record, &both, "correct", inputs, Mode::Save);
+    assert!(!failed(&saved), "{saved}");
+    assert!(current(&record, WORKOUT)["data"].get("resting_heart_rate_bpm").is_none());
+}

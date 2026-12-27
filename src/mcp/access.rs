@@ -108,6 +108,11 @@ pub fn before(access: &Access, tool: &ToolSpec, inputs: &mut Map<String, Value>,
             if !sent.is_object() {
                 return Err("data must be a complete record data object".to_string());
             }
+            if let Some(field) = hidden_retired_field(&filter, &id, record_type, &existing) {
+                return Err(format!(
+                    "This workout holds {field}, which Athletic Standard 3.0.0 retired (D301). A correction removes it, and this app cannot read it. The athlete can correct this workout on the terminal, or from an app with full access."
+                ));
+            }
             let kept = access::keep_unread_parts(&description, record_type, &sent, &existing, &at, &lookup)?;
             access::check_write(&description, AccessOperation::Change, record_type, &kept, Some(&existing), &at)?;
             inputs.insert("data".into(), kept);
@@ -127,6 +132,26 @@ pub fn before(access: &Access, tool: &ToolSpec, inputs: &mut Map<String, Value>,
         _ => {}
     }
     Ok(())
+}
+
+/// A retired field that a workout saved before 3.0.0 still holds and the app
+/// cannot read. `ath correct` removes every retired field and shows its value
+/// in the preview (D301), so the app would see a value it may not read and
+/// remove a part it cannot see (D374).
+fn hidden_retired_field(
+    filter: &Filter<'_>,
+    id: &str,
+    record_type: RecordType,
+    existing: &Value,
+) -> Option<&'static str> {
+    if record_type != RecordType::WorkoutSession {
+        return None;
+    }
+    let stored = serde_json::json!({ "record_id": id, "record_type": record_type.as_str(), "data": existing });
+    let shown = filter.record(&stored).and_then(|record| record.get("data").cloned()).unwrap_or(Value::Null);
+    crate::model::RETIRED_WORKOUT_FIELDS
+        .into_iter()
+        .find(|field| existing.get(*field).is_some() && shown.get(*field).is_none())
 }
 
 /// Check what a preview of `log` would add: every planned record must be in a
