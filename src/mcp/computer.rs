@@ -24,7 +24,7 @@ use crate::runtime::{sign_in, Environment};
 use super::install::{self, Program};
 use super::link::PROTOCOL;
 use super::relay::{self, OpenError, Phase, CONNECT_WAIT};
-use super::settings::{self, Access, LinkSettings};
+use super::settings::{self, LinkSettings};
 
 /// The login item's name in the scheduler. A computer has one link.
 pub const LOGIN_ITEM: &str = "org.athleticstandard.mcp-link";
@@ -247,12 +247,10 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     if let Some(previous) = previous.as_ref().filter(|previous| previous.host != host) {
         store.delete(&relay::account(&previous.host));
     }
-    let access = previous.as_ref().filter(|_| same_app).map(|link| link.access.clone()).unwrap_or(Access::Full);
     let linked = LinkSettings {
         host: host.clone(),
         links: offered.links.clone(),
         record: record.clone(),
-        access,
         issuer,
         client_id: offered.client_id.clone(),
         resource,
@@ -280,8 +278,7 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
         "record": record.display().to_string(),
         "database_id": database_id,
         "links": offered.links,
-        "access": serde_json::to_value(&linked.access).unwrap_or(Value::Null),
-        "login_item": { "label": item.label, "kind": scheduler.login_item_name() },
+        "login_item":{ "label": item.label, "kind": scheduler.login_item_name() },
         "program": program.display().to_string(),
         "signed_in": signed_in,
         "replaced": replaced,
@@ -434,7 +431,6 @@ pub fn status_value(env: &BTreeMap<String, String>) -> Value {
     serde_json::json!({
         "host": link.host,
         "record": link.record.display().to_string(),
-        "access": serde_json::to_value(&link.access).unwrap_or(Value::Null),
         "linked_at": link.linked_at,
         "program": link.program.display().to_string(),
         "login_item": login_item,

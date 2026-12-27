@@ -4,8 +4,8 @@
 //! It keeps one WebSocket open to the link address the host named. Its first
 //! message is `hello`, with the record's database ID, and the host answers
 //! `welcome`. Each later host message is answered with [`link::answer`], the
-//! same tool code as `ath mcp serve`, with the narrower of this computer's limit
-//! and the chat app's approval. The host's token never reaches this computer;
+//! same tool code as `ath mcp serve`, with the chat app's approval as the host
+//! sends it. The host's token never reaches this computer;
 //! this computer's own token, from its saved sign-in, is sent only to the host.
 //!
 //! Each call runs on its own thread, and the link keeps reading while it runs,
@@ -664,7 +664,7 @@ impl<'a> Runner<'a> {
                             self.calls.push(self.start_call(message, link, finished.clone()));
                         }
                         Ok(message) => {
-                            if let Some(reply) = (self.answer)(message, &link.record, &self.env, &link.access) {
+                            if let Some(reply) = (self.answer)(message, &link.record, &self.env, &Access::Full) {
                                 if let Err(error) = socket.send(&reply) {
                                     return Ended::Lost(format!("The answer could not be sent to the host: {error}."));
                                 }
@@ -737,10 +737,11 @@ impl<'a> Runner<'a> {
             HostMessage::Call { id, .. } => id.clone(),
             _ => String::new(),
         };
-        let (record, env, access, answer) = (link.record.clone(), self.env.clone(), link.access.clone(), self.answer);
+        let (record, env, answer) = (link.record.clone(), self.env.clone(), self.answer);
         std::thread::spawn(move || {
+            // The chat app's approval applies as the host sends it.
             let answered =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| answer(message, &record, &env, &access)));
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| answer(message, &record, &env, &Access::Full)));
             let reply = match answered {
                 Ok(Some(reply)) => reply,
                 Ok(None) | Err(_) => ComputerMessage::Done {

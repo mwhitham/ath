@@ -409,7 +409,6 @@ impl Computer {
             host: host.base.clone(),
             links: links.to_string(),
             record: self.record.clone(),
-            access: Access::Full,
             issuer: host.base.clone(),
             client_id: COMPUTER_APP.to_string(),
             resource: host.base.clone(),
@@ -491,6 +490,11 @@ fn call(id: &str, tool: &str, inputs: Value) -> String {
 }
 
 fn call_in(id: &str, tool: &str, inputs: Value, mode: Mode) -> String {
+    call_approved(id, tool, inputs, mode, Access::Full)
+}
+
+/// A call the chat app was approved for with `access` on the host.
+fn call_approved(id: &str, tool: &str, inputs: Value, mode: Mode, access: Access) -> String {
     let message = HostMessage::Call {
         id: id.to_string(),
         call: Box::new(ToolCall {
@@ -502,7 +506,7 @@ fn call_in(id: &str, tool: &str, inputs: Value, mode: Mode) -> String {
             agent_version: None,
             files: Vec::new(),
         }),
-        access: Access::Full,
+        access,
     };
     serde_json::to_string(&message).unwrap()
 }
@@ -540,7 +544,7 @@ fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item(
     assert_eq!(value["record"], record);
     assert_eq!(value["database_id"], computer.database_id());
     assert_eq!(value["signed_in"], true);
-    assert_eq!(value["access"], json!({ "level": "full" }));
+    assert!(value.get("access").is_none(), "the computer sets no access of its own: {value}");
     assert_eq!(value["login_item"]["kind"], "the test scheduler folder");
 
     // The host saw one hello, from the check, with the record's database ID.
@@ -647,6 +651,7 @@ fn the_link_runs_calls_and_pings_and_stops_when_the_host_unlinks_it() {
         Step::Ask(call("1", "stats", json!({}))),
         Step::Ask(call_in("2", "import", json!({ "path": "/Users/athlete/private.zip" }), Mode::Preview)),
         Step::Ask(ping()),
+        Step::Ask(call_approved("3", "log", json!({ "entry": ["sore quads 4/5"] }), Mode::Preview, Access::ReadOnly)),
         Step::Close(4001, "This computer was unlinked on the host's account page."),
     ]);
     let mut waits = Waits::allowing(5);
@@ -665,6 +670,11 @@ fn the_link_runs_calls_and_pings_and_stops_when_the_host_unlinks_it() {
     let import = &seen.answers[1];
     assert!(import["refused"].as_str().unwrap().contains("hosted connector"), "no file on this computer: {import}");
     assert_eq!(seen.answers[2], json!({ "type": "pong" }));
+    // The chat app's approval applies as the host sends it, and only the host
+    // can change it.
+    let log_call = seen.answers[3]["refused"].as_str().unwrap();
+    assert!(log_call.contains("does not include log") && log_call.contains("host's account page"), "{log_call}");
+    assert!(!log_call.contains("linked computer"), "no setting on the computer changes it: {log_call}");
     drop(seen);
 
     let state = link_state(&computer);

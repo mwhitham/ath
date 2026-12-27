@@ -91,8 +91,7 @@ impl Access {
         }
     }
 
-    /// What both accesses allow: a linked computer's own limit and a chat app's
-    /// approval on the host each narrow what the other gives (spec section 15.2).
+    /// What both accesses allow: each narrows what the other gives.
     pub fn narrow(&self, other: &Access) -> Access {
         match (self, other) {
             (Access::Full, other) | (other, Access::Full) => other.clone(),
@@ -176,11 +175,9 @@ pub struct LinkSettings {
     pub host: String,
     /// The WebSocket address the host named in `/v1/capabilities`.
     pub links: String,
-    /// The record the host's chat calls run on, as an absolute path.
+    /// The record the host's chat calls run on, as an absolute path. Each call
+    /// runs with the chat app's approval on the host, as the host sends it.
     pub record: PathBuf,
-    /// The most any hosted chat may do on this computer. Each call runs with
-    /// the narrower of this and the chat app's approval on the host.
-    pub access: Access,
     /// The sign-in provider the host named.
     pub issuer: String,
     /// The host's public client for computers, at that provider.
