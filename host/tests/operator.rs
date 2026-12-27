@@ -261,10 +261,23 @@ fn limits_count_requests_and_bytes_per_person_and_per_address() {
             other => panic!("{other:?}"),
         };
     assert_eq!(refused, 429, "more bytes than the minute allows");
-    // A body sent in chunks has no length to count, so it is refused.
-    let chunked = ureq::put(&format!("{url}/v1/athletes/ath_00000000000000000000000000000000/package"))
-        .send(std::io::Cursor::new(vec![b'x'; 10]));
-    assert!(matches!(chunked, Err(ureq::Error::Status(411, _))), "{chunked:?}");
+    // A body sent in chunks has no length to count, so it is refused. The
+    // host answers before it reads the body, so the client can find the
+    // connection closed while it still writes; it then tries again.
+    let mut answered = None;
+    for _ in 0..10 {
+        match ureq::put(&format!("{url}/v1/athletes/ath_00000000000000000000000000000000/package"))
+            .send(std::io::Cursor::new(vec![b'x'; 10]))
+        {
+            Err(ureq::Error::Status(status, _)) => {
+                answered = Some(status);
+                break;
+            }
+            Err(ureq::Error::Transport(_)) => continue,
+            Ok(response) => panic!("a body in chunks was accepted: {}", response.status()),
+        }
+    }
+    assert_eq!(answered, Some(411), "a body sent in chunks is refused");
 
     // Behind a proxy, each visitor's address counts on its own.
     let mut config = config_for_addresses();
