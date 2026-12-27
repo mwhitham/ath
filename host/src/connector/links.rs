@@ -482,6 +482,7 @@ mod tests {
             confirmation: None,
             agent: None,
             agent_version: None,
+            files: Vec::new(),
         }
     }
 

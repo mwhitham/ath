@@ -60,6 +60,9 @@ pub const STATE_FILE: &str = "mcp-link-state.json";
 pub const CONNECT_WAIT: Duration = Duration::from_secs(15);
 /// How long one write to the host may take.
 const WRITE_WAIT: Duration = Duration::from_secs(30);
+/// The largest message the computer reads from the host: a call with up to
+/// 25 MiB of files, as base64, and room for its inputs.
+const LARGEST_MESSAGE: usize = 48 << 20;
 /// How often a quiet link checks the settings, the clock, and the host.
 pub const TICK: Duration = Duration::from_secs(15);
 /// The first wait before trying again.
@@ -232,7 +235,12 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
         headers.insert("User-Agent", agent);
     }
     let deadline = Instant::now() + wait;
-    let mut attempt = tungstenite::client_tls_with_config(request, stream, None, None);
+    // A call can carry a photo of up to 25 MiB, about 34 MB as base64 in one
+    // message, so frames may be larger than the library's 16 MiB.
+    let config = tungstenite::protocol::WebSocketConfig::default()
+        .max_frame_size(Some(LARGEST_MESSAGE))
+        .max_message_size(Some(LARGEST_MESSAGE));
+    let mut attempt = tungstenite::client_tls_with_config(request, stream, Some(config), None);
     let mut socket = loop {
         match attempt {
             Ok((socket, _)) => break socket,

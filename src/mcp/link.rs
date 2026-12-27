@@ -110,6 +110,7 @@ mod tests {
             confirmation: None,
             agent: Some("claude".into()),
             agent_version: None,
+            files: Vec::new(),
         }
     }
 

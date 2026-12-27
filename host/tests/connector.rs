@@ -854,6 +854,7 @@ fn an_approved_app_reads_and_saves_on_the_copy_on_the_host() {
             confirmation: None,
             agent: None,
             agent_version: None,
+            files: Vec::new(),
         };
         let here = athleticstandard::mcp::local::execute(&call, &computer, &BTreeMap::new(), &Access::Full, true, None)
             .unwrap();

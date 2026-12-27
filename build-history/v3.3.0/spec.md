@@ -349,10 +349,25 @@ command that needs a secret or a browser on that computer is not run (D384). The
 refusal says to run it on the computer. A photo the athlete sends in the chat
 reaches `log` through the chat app's own file upload, and the host passes its bytes
 to the computer. The host fetches only the addresses the chat app gives for uploaded
-files. Both documented ways need a tool built for files: Claude's file extension
-(`io.modelcontextprotocol/files`, an `x-mcp-file` argument, for directory
-connectors only) and ChatGPT's `openai/fileParams`. That tool is part of the hosted
-connector (step 7).
+files.
+
+- Through a hosted connector, `log` and `correct` take a `photos` input: the file
+  objects ChatGPT passes for files the athlete uploaded (`download_url`, `file_id`,
+  and maybe `mime_type` and `file_name`). The tools list it in
+  `_meta["openai/fileParams"]`. Claude passes files only to connectors listed in its
+  directory, through its file extension (`io.modelcontextprotocol/files`), so a
+  private host gets none from Claude.
+- The host downloads each file from its `download_url`, which must use HTTPS, and
+  never from any other input. It passes the bytes in the call's `files`, at most 10
+  files and 25 MiB together, so a call fits one message on the link. The chat app's
+  addresses never reach the computer.
+- The computer checks each file's first bytes (PNG, JPEG, WebP, or PDF), writes it
+  to a private folder for that one call, attaches it as `ath log --attachment` does,
+  keeping its name, and removes the folder when the call ends. The summary names the
+  file, not where it was written. Chosen data needs `attachments_and_files` for a file
+  to be added.
+- A call on the athlete's own computer names full paths instead, and carries no
+  files.
 
 ### 12.8 Who wrote it
 
