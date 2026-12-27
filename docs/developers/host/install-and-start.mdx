@@ -159,7 +159,7 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
     ath-host 3.3.0 listening on 127.0.0.1:8080
     ```
 
-    The host runs until it gets an interrupt signal (SIGINT), such as Ctrl-C, or a terminate signal (SIGTERM), which service managers send. It then stops taking new connections, finishes the requests it has, and exits.
+    The host runs until it gets an interrupt signal (SIGINT), such as Ctrl-C, or a terminate signal (SIGTERM), which service managers send. It then stops taking new connections, finishes the requests it has, and exits. A chat app's tool call that is still running gets up to 20 seconds to finish. Then the host closes chat apps' event streams and linked computers' connections.
   </Step>
   <Step title="Keep it running">
     Use a service manager, the system program that starts and stops services, so the host starts with the server. With systemd, the service manager on most Linux servers, save this as `/etc/systemd/system/ath-host.service`:

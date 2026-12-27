@@ -21,6 +21,8 @@ axum = { version = "0.8.9", features = ["ws"] }
 # The hosted MCP connector at `/mcp` (spec section 15.1). It is the same
 # library the `ath mcp serve` connector uses, with its HTTP server.
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server", "elicitation", "request-state"] }
+# Ends a chat app's event stream when the host stops.
+futures-util = { version = "0.3.31", default-features = false }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 libsql = { version = "0.10.0", default-features = false, features = ["remote", "tls"] }

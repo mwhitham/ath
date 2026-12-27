@@ -258,6 +258,8 @@ impl Turn<'_> {
 pub struct Links {
     open: Mutex<Vec<Arc<Link>>>,
     timing: Mutex<Timing>,
+    /// The tasks that serve a link, from its upgrade until it is noted as seen.
+    tasks: Arc<super::InFlight>,
 }
 
 impl Links {
@@ -311,6 +313,11 @@ impl Links {
         }
     }
 
+    /// Wait until every link task has ended, for at most `wait`.
+    pub async fn wait_closed(&self, wait: Duration) -> bool {
+        self.tasks.idle(wait).await
+    }
+
     /// How many links are connected now.
     pub fn count(&self) -> usize {
         self.open.lock().expect("links").len()
@@ -340,7 +347,11 @@ pub(crate) async fn route(State(state): State<Shared>, caller: Caller, upgrade: 
         .into_response();
     }
     let principal_id = caller.principal.principal_id;
-    upgrade.on_upgrade(move |socket| serve(state, principal_id, socket))
+    let task = state.connector.links.tasks.enter();
+    upgrade.on_upgrade(move |socket| async move {
+        serve(state, principal_id, socket).await;
+        drop(task);
+    })
 }
 
 fn text(message: &HostMessage) -> Message {

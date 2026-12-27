@@ -19,6 +19,7 @@ pub mod copy;
 pub mod links;
 pub mod pages;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -67,6 +68,50 @@ pub struct Connector {
     server: StreamableHttpServerConfig,
     /// The sign-in provider's published settings, read when first needed.
     provider: RwLock<Option<(Instant, Value)>>,
+    /// The chat tool calls running now.
+    calls: Arc<InFlight>,
+    /// Set when the host stops, which ends every chat app event stream.
+    streams_end: tokio::sync::watch::Sender<bool>,
+}
+
+/// A count of work that runs now, and a way to wait until none does.
+#[derive(Default)]
+pub struct InFlight {
+    count: AtomicUsize,
+    idle: tokio::sync::Notify,
+}
+
+/// One piece of work counted in an [`InFlight`], until it is dropped.
+pub struct Entered(Arc<InFlight>);
+
+impl InFlight {
+    pub fn enter(self: &Arc<Self>) -> Entered {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        Entered(self.clone())
+    }
+
+    /// Wait until nothing runs, for at most `wait`. True when nothing runs.
+    pub async fn idle(&self, wait: Duration) -> bool {
+        let deadline = tokio::time::Instant::now() + wait;
+        loop {
+            // Made before the count is read, so a wake between the two is kept.
+            let notified = self.idle.notified();
+            if self.count.load(Ordering::SeqCst) == 0 {
+                return true;
+            }
+            if tokio::time::timeout_at(deadline, notified).await.is_err() {
+                return self.count.load(Ordering::SeqCst) == 0;
+            }
+        }
+    }
+}
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        if self.0.count.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.0.idle.notify_waiters();
+        }
+    }
 }
 
 impl Default for Connector {
@@ -87,13 +132,21 @@ impl Connector {
             sessions: Arc::new(LocalSessionManager::default()),
             server,
             provider: RwLock::new(None),
+            calls: Arc::default(),
+            streams_end: tokio::sync::watch::channel(false).0,
         }
     }
 
-    /// End every chat app stream and every computer link, so the host can stop.
-    pub fn stop(&self) {
-        self.server.cancellation_token.cancel();
+    /// Stop: let the chat tool calls that run finish, for at most `wait`, so
+    /// each app gets its real result. Then end every chat app event stream and
+    /// close every computer link. A call still running after `wait` is ended.
+    pub async fn wind_down(&self, wait: Duration) {
+        let finished = self.calls.idle(wait).await;
+        let _ = self.streams_end.send(true);
         self.links.close_all();
+        if !finished {
+            self.server.cancellation_token.cancel();
+        }
     }
 
     /// The sign-in provider's published settings.
@@ -196,13 +249,26 @@ pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Re
     };
     request.headers_mut().remove(header::AUTHORIZATION);
     request.extensions_mut().insert(ChatCaller { principal, client_id: verified.client_id });
+    let event_stream = request.method() == axum::http::Method::GET;
     let weak = Arc::downgrade(&state);
     let service = StreamableHttpService::new(
         move || Ok(HostedServer { state: weak.clone(), bound: OnceLock::new() }),
         state.connector.sessions.clone(),
         state.connector.server.clone(),
     );
-    service.handle(request).await.map(axum::body::Body::new)
+    let response = service.handle(request).await.map(axum::body::Body::new);
+    if !event_stream {
+        return response;
+    }
+    // A session's event stream stays open until the host stops. It ends then,
+    // after the calls that run finish, so the host can stop.
+    use futures_util::StreamExt;
+    let mut stopping = state.connector.streams_end.subscribe();
+    let (parts, body) = response.into_parts();
+    let until_stop = body.into_data_stream().take_until(async move {
+        let _ = stopping.wait_for(|stopped| *stopped).await;
+    });
+    Response::from_parts(parts, axum::body::Body::from_stream(until_stop))
 }
 
 /// The MCP server for one chat app connection. On MCP versions before
@@ -263,6 +329,8 @@ impl ServerHandler for HostedServer {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let (state, caller) = self.caller(&context)?;
+        // A stop waits for this call to finish (spec section 15.6).
+        let _running = state.connector.calls.enter();
         answer(&state, &caller, request, &context).await
     }
 }

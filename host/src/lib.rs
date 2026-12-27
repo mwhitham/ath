@@ -97,3 +97,40 @@ fn owner_only(path: &std::path::Path, mode: u32) -> Result<(), String> {
     let _ = (path, mode);
     Ok(())
 }
+
+/// How long a stop lets the chat tool calls that run finish before it ends
+/// them. With [`LINK_WAIT`], it stays inside the 30 seconds the Compose file
+/// gives the host to stop.
+pub const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// How long a stop then waits for computer links to close.
+pub const LINK_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Serve the host on `listener` until `stop` resolves, then stop: take no new
+/// connections, let the chat tool calls that run finish, end chat event streams
+/// and computer links, wait for the links to close, and return.
+pub async fn serve_until(
+    listener: tokio::net::TcpListener,
+    state: Arc<AppState>,
+    stop: impl std::future::Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    let (began, winding) = tokio::sync::oneshot::channel();
+    let stopping = state.clone();
+    axum::serve(listener, api::router(state.clone()))
+        .with_graceful_shutdown(async move {
+            stop.await;
+            // From here the host takes no new connections. A chat call waiting
+            // on a computer needs its link, so the links close only after the
+            // calls finish.
+            let _ = began.send(tokio::spawn(async move { stopping.connector.wind_down(STOP_WAIT).await }));
+        })
+        .await?;
+    if let Ok(winding) = winding.await {
+        let _ = winding.await;
+    }
+    // The link tasks are not connections the server waits for, so the host
+    // waits for them here: each sends its close and writes down when the
+    // computer was last seen.
+    state.connector.links.wait_closed(LINK_WAIT).await;
+    Ok(())
+}

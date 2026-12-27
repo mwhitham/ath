@@ -31,6 +31,10 @@ use tokio_tungstenite::tungstenite::Message;
 struct Connected {
     host: Host,
     provider: ConnectorProvider,
+    /// Tells the host to stop, as SIGTERM does.
+    stop: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    /// `serve_until`, which returns once the host has stopped.
+    served: Mutex<Option<tokio::task::JoinHandle<std::io::Result<()>>>>,
 }
 
 /// A host in directory mode with the connector, whose public address is the
@@ -63,12 +67,32 @@ fn connector_host_with(change: impl FnOnce(&mut ath_host::config::Config)) -> Co
     });
     change(&mut config);
     let state = runtime().block_on(ath_host::start(config)).unwrap();
-    let router = ath_host::api::router(state.clone());
-    runtime().spawn(async move { axum::serve(listener, router).await.unwrap() });
-    Connected { host: Host { url: format!("http://{address}"), state }, provider }
+    // The host serves as `ath-host serve` does, and stops when told.
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let served = runtime().spawn(ath_host::serve_until(listener, state.clone(), async move {
+        let _ = stopped.await;
+    }));
+    Connected {
+        host: Host { url: format!("http://{address}"), state },
+        provider,
+        stop: Mutex::new(Some(stop)),
+        served: Mutex::new(Some(served)),
+    }
 }
 
 impl Connected {
+    /// Tell the host to stop, as SIGTERM does for `ath-host serve`.
+    fn stop_host(&self) {
+        let _ = self.stop.lock().unwrap().take().unwrap().send(());
+    }
+
+    /// Wait until the host has stopped.
+    fn wait_stopped(&self, limit: Duration) {
+        let served = self.served.lock().unwrap().take().unwrap();
+        let done = runtime().block_on(async { tokio::time::timeout(limit, served).await });
+        done.expect("the host stopped in time").unwrap().unwrap();
+    }
+
     /// A chat app's token: its audience is the `/mcp` address.
     fn chat_token(&self, subject: &str, client: &str) -> String {
         token_with(json!({
@@ -1443,6 +1467,47 @@ fn an_app_that_opens_links_is_asked_to_open_the_approval_page() {
         .clone();
     assert_eq!(done["isError"], false, "{done}");
     assert!(text(&done).ends_with("The copy on this host answered."), "{done}");
+}
+
+// ---- Stopping ---------------------------------------------------------------------------
+
+/// When the host is told to stop, it takes no new connections and finishes the
+/// requests it has (spec section 15.6). A chat call that waits on a linked
+/// computer returns the computer's real result. Then chat event streams end,
+/// the computer hears that the host is stopping, and the host writes down when
+/// it last saw the computer, all before the host has stopped.
+#[test]
+fn a_stop_lets_running_chat_calls_finish() {
+    let (connected, record, computer, chat) = linked_and_approved(Timing::default());
+    computer.slow_down(Duration::from_millis(1500));
+    // An app on MCP 2025-11-25 keeps an event stream open.
+    let session = chat.session.clone().unwrap();
+    let (address, token) = (format!("{}/mcp", connected.host.url), chat.token.clone());
+    let stream = std::thread::spawn(move || {
+        let response = ureq::get(&address)
+            .set("Authorization", &format!("Bearer {token}"))
+            .set("Accept", "text/event-stream")
+            .set("Mcp-Session-Id", &session)
+            .set("MCP-Protocol-Version", "2025-11-25")
+            .call()
+            .expect("the event stream opened");
+        let mut body = String::new();
+        let _ = std::io::Read::read_to_string(&mut response.into_reader(), &mut body);
+    });
+    let running = call_beside(&connected, &chat, "stats", json!({}));
+    wait_until("the call reached the computer", || computer.calls.load(Ordering::SeqCst) == 1);
+
+    connected.stop_host();
+    let answered = running.join().unwrap();
+    assert_eq!(answered["isError"], false, "{answered}");
+    assert!(text(&answered).ends_with("The athlete's computer answered."), "{answered}");
+    connected.wait_stopped(Duration::from_secs(30));
+    stream.join().unwrap();
+    let principal = connected.principal("athlete-1");
+    let links = runtime().block_on(connected.host.state.directory.computer_links(&principal)).unwrap();
+    let link = links.iter().find(|link| link.database_id == database_id(&record)).unwrap();
+    assert!(link.last_seen_at > link.linked_at, "the host wrote down when it last saw the computer before it stopped");
+    assert_eq!(computer.closed().map(|closed| closed.0), Some(1001), "the computer heard that the host is stopping");
 }
 
 // ---- The page forms ----------------------------------------------------------------------
