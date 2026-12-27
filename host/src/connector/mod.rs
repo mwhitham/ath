@@ -19,6 +19,7 @@ pub mod check;
 pub mod copy;
 pub mod links;
 pub mod pages;
+pub mod photos;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
@@ -497,7 +498,23 @@ pub fn result_categories(value: &Value) -> Vec<String> {
 }
 
 impl Backend for Answering {
-    async fn execute(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+    async fn execute(&self, mut call: ToolCall, access: Access) -> Result<Executed, String> {
+        // Photos sent in the chat: the host downloads them, and the home gets
+        // their bytes (spec section 12.7).
+        if athleticstandard::mcp::files::attaches(call.spec()?) {
+            let offered = athleticstandard::mcp::files::take_photos(&mut call.inputs)?;
+            if !offered.is_empty() {
+                let state = match &self.home {
+                    Home::Computer(home) => &home.state,
+                    Home::Copy(copy) => &copy.state,
+                };
+                let test_server =
+                    state.config.connector.as_ref().and_then(|connector| connector.test_photo_server.clone());
+                call.files = tokio::task::spawn_blocking(move || photos::download(&offered, test_server.as_deref()))
+                    .await
+                    .map_err(|_| "the host could not download a photo, so nothing was saved".to_string())??;
+            }
+        }
         match &self.home {
             Home::Computer(home) => {
                 let turn = home.link.take_turn().await?;

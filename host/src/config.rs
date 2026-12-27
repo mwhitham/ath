@@ -95,6 +95,11 @@ pub struct ConnectorConfig {
     /// The scopes a chat app asks the provider for.
     #[serde(default = "ConnectorConfig::default_scopes")]
     pub scopes: Vec<String>,
+    /// Tests only: the `host:port` of a file server on this machine that the
+    /// host downloads photos from over plain HTTP. Never set it in real use:
+    /// it lifts the rule that a photo comes from a public HTTPS address.
+    #[serde(default)]
+    pub test_photo_server: Option<String>,
 }
 
 impl ConnectorConfig {

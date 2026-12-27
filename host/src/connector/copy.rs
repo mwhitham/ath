@@ -20,7 +20,7 @@ use std::path::Path;
 use athleticstandard::cli::parse::{self, Args, Outcome, Parsed};
 use athleticstandard::follow_up::Answers;
 use athleticstandard::json::{self, Map, Value};
-use athleticstandard::log::{add_attachments, plan_log_entry, LogRequest};
+use athleticstandard::log::{add_attachments, plan_log_entry, LogRecord, LogRequest};
 use athleticstandard::mcp::access;
 use athleticstandard::mcp::catalog::ToolSpec;
 use athleticstandard::mcp::handler::{Executed, ToolCall};
@@ -31,6 +31,7 @@ use athleticstandard::model::{
     record_id, BecameKnownAtBasis, CurrentRecord, PathSegment, RecordActor, RecordData, RecordType,
     RETIRED_WORKOUT_FIELDS,
 };
+use athleticstandard::package::{apply_with_attachments, prepare_attachments, PreparedAttachment};
 use athleticstandard::prediction::grade::{
     plan_prediction_grade, tool_actor, GradeRequest, GradeWritten, PlannedRecord, PredictionGradePlan,
 };
@@ -165,6 +166,13 @@ fn receipts(key: &str, principal_id: &str, client_id: &str, call: &ToolCall) -> 
     let mut request = Map::new();
     request.insert("tool".into(), Value::String(call.tool.clone()));
     request.insert("inputs".into(), Value::Object(call.inputs.clone()));
+    // Other photos with the same words are another save.
+    let files: Vec<Value> = call
+        .files
+        .iter()
+        .map(|file| Value::String(format!("{}:{}", file.name, hex(&Sha256::digest(file.data.as_bytes())))))
+        .collect();
+    request.insert("files".into(), Value::Array(files));
     let body = crate::api::canonical_body(json::to_string(&Value::Object(request)).as_bytes());
     let operation = format!("mcp {}", call.tool);
     let mut digest = Sha256::new();
@@ -285,16 +293,21 @@ fn saved(
         None => RecordActor::Athlete,
         Some(agent) => RecordActor::Agent { agent: agent.to_string(), agent_version: call.agent_version.clone() },
     };
+    // Files a chat sent, checked and written under their own names.
+    let received = athleticstandard::mcp::files::receive(tool, &call.files)?;
+    let files: Vec<std::path::PathBuf> = received.as_ref().map(|received| received.paths.clone()).unwrap_or_default();
+    let mut prepared = Vec::new();
     let (mut changes, outcome): (Changes, fn(&Applied, &Args) -> Value) = match tool.path {
-        ["log"] => (log_changes(store, &args, actor(), access)?, applied_value),
-        ["correct"] => (correct_changes(store, &args, actor())?, applied_value),
+        ["log"] => (log_changes(store, &args, actor(), access, &files, &mut prepared)?, applied_value),
+        ["correct"] => (correct_changes(store, &args, actor(), &files, &mut prepared)?, applied_value),
         ["delete"] => (delete_changes(store, &args)?, deleted_value),
         ["link"] => (link_changes(store, &args)?, applied_value),
         _ => return Err(format!("{} saves nothing on a copy on this host", tool.name())),
     };
     changes.receipt = Some(receipts.now.clone());
     changes.expected_access_epoch = epoch;
-    let applied = store.apply(changes).map_err(failed)?;
+    let applied = apply_with_attachments(store, &prepared, changes).map_err(failed)?;
+    drop(received);
     Ok((shown_to(access, tool, &inputs, outcome(&applied, &args), path)?, None))
 }
 
@@ -410,7 +423,14 @@ fn pairs(values: &[String], flag: &str) -> Result<Vec<(String, String)>, String>
 }
 
 /// `ath log`: plan the entry from the copy, as the command does.
-fn log_changes(store: &Store, args: &Args, actor: RecordActor, access: &Access) -> Result<Changes, String> {
+fn log_changes(
+    store: &Store,
+    args: &Args,
+    actor: RecordActor,
+    access: &Access,
+    files: &[std::path::PathBuf],
+    prepared: &mut Vec<PreparedAttachment>,
+) -> Result<Changes, String> {
     let words = args.arguments("entry");
     if words.is_empty() {
         return Err("log needs the text of the entry".to_string());
@@ -427,7 +447,23 @@ fn log_changes(store: &Store, args: &Args, actor: RecordActor, access: &Access) 
     };
     let failed = |error: athleticstandard::Error| error.to_string();
     let plan = plan_log_entry(store, &request, &mut athleticstandard::ids::new_record_id).map_err(failed)?;
-    let plan = add_attachments(plan, Vec::new()).map_err(failed)?;
+    // The photos sent in the chat, linked to the entry, as `ath log
+    // --attachment` links them.
+    let created_at =
+        plan.inputs.first().map_or_else(athleticstandard::model::time::now_utc, |input| input.created_at.clone());
+    *prepared = prepare_attachments(store, files, &request.actor, &created_at).map_err(failed)?;
+    let records = prepared
+        .iter()
+        .map(|file| {
+            LogRecord::attachment(
+                file.record_id.clone(),
+                file.created_at.clone(),
+                file.changed_by.clone(),
+                file.data.clone(),
+            )
+        })
+        .collect();
+    let plan = add_attachments(plan, records).map_err(failed)?;
     if access.description().is_some() {
         access::check_planned(access, &json::to_value(&plan.preview("")))?;
     }
@@ -475,7 +511,13 @@ fn correction(record_id: &str, expected: u64, data: RecordData, changed_by: Reco
 }
 
 /// `ath correct`.
-fn correct_changes(store: &Store, args: &Args, actor: RecordActor) -> Result<Changes, String> {
+fn correct_changes(
+    store: &Store,
+    args: &Args,
+    actor: RecordActor,
+    files: &[std::path::PathBuf],
+    prepared: &mut Vec<PreparedAttachment>,
+) -> Result<Changes, String> {
     let id = args.argument("record-id").ok_or("record_id is required")?;
     let expected = expected(args)?;
     let record = current(store, id)?.ok_or_else(|| format!("current record not found: {id}"))?;
@@ -494,6 +536,24 @@ fn correct_changes(store: &Store, args: &Args, actor: RecordActor) -> Result<Cha
         }
     }
     at_revision(&record, expected)?;
+    // The photos sent in the chat, named in the data, as `ath correct
+    // --attachment` names them.
+    *prepared = prepare_attachments(store, files, &actor, &athleticstandard::model::time::now_utc())
+        .map_err(|error| error.to_string())?;
+    if !prepared.is_empty() {
+        if !matches!(record.record_type(), RecordType::AthleteReport | RecordType::NutritionEntry) {
+            return Err("photos can be added only to an athlete_report or nutrition_entry".to_string());
+        }
+        let Value::Object(fields) = &mut data else {
+            return Err("data must be a complete record data object".to_string());
+        };
+        let mut ids = match fields.get("attachment_ids") {
+            Some(Value::Array(ids)) => ids.clone(),
+            _ => Vec::new(),
+        };
+        ids.extend(prepared.iter().map(|file| Value::String(file.record_id.clone())));
+        fields.insert("attachment_ids".into(), Value::Array(ids));
+    }
     let decoded = RecordData::decode(record.record_type(), &data).map_err(|error| {
         athleticstandard::Error::Invalid(error.under(&[PathSegment::Key("data".to_string())])).to_string()
     })?;
