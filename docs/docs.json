@@ -67,6 +67,7 @@
               {
                 "group": "Use it with AI",
                 "pages": [
+                  "guides/ai/connect-an-ai-app",
                   "guides/ai/set-up-your-agent",
                   "guides/ai/add-the-skills",
                   "guides/ai/questions-to-ask",

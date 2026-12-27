@@ -157,9 +157,18 @@ Built on `build/3.3.0-host-releases` and merged at `7a81e14`.
   reference" tab, and `tests/generated.rs` checks them.
 - A list of paths, such as `log`'s `attachment`, now says in its schema that each must
   be a full path, as a single path already did.
+- "Connect an AI app" (`docs/guides/ai/connect-an-ai-app.mdx`) has a tab for an app
+  on the computer, Claude, and ChatGPT, and says when the computer must be on. The two
+  privacy pages say what passes through a hosted connector, and that only a hosted
+  connector has accounts.
+- The Claude and ChatGPT steps follow their help pages as read on 27 December 2026.
+  OpenAI's pages offer a custom connector only to ChatGPT Business, Enterprise, and
+  Edu, on the web; they name no personal plan and no phone app. Claude offers one on
+  every plan, with one custom connector on Claude Free, on the web, the desktop, and
+  the phone apps.
 - Checks: `mint validate` and `mint broken-links --check-anchors --check-redirects
-  --check-snippets` pass under Node.js 22 (`npx -p node@22 -p mint`). Vale is not
-  installed on this Mac.
+  --check-snippets` pass under Node.js 22 (`npx -p node@22 -p mint`). Vale 3.25.1
+  (`npx @vvago/vale`) finds 0 errors in the changed pages; CI runs 3.31.0.
 
 ## Checks after merging steps 7 and 9
 

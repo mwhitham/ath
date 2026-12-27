@@ -9,13 +9,13 @@ keywords: ["MCP tools", "apply", "calculate", "predict", "grade", "backtest", "s
 
 These tools run the `ath` commands in the "Calculate and predict" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the preview, and the access levels.
 
-## apply
+## `apply`
 
 **Run a calculation skill.** Run one calculation skill, such as heart-rate-zones, on your data; a calculation skill is an installed file that describes one calculation. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
 
 - Runs: [`ath apply`](/cli/apply)
 - Kind: save
-- Hints: changes something, stays inside the record and this computer
+- Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
 
 ### Inputs
@@ -27,14 +27,14 @@ These tools run the `ath` commands in the "Calculate and predict" group of [the 
 | `set` | Names and their values. A setting for a threshold calculation, such as sport=cycling; give it once for each setting. |
 | `save` | True or false. Show the result record this would save; add --yes to save it. |
 
-## calculate
+## `calculate`
 
 **Calculate over a time range.** Run a built-in calculation on your readings, such as a baseline or a trend; it changes nothing in your record. Returns the command's full result as JSON.
 
 - Runs: [`ath calculate`](/cli/calculate)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only, chosen data
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
 
 ### Inputs
 
@@ -51,13 +51,13 @@ These tools run the `ath` commands in the "Calculate and predict" group of [the 
 - `timezone`: Text. The time zone that decides where each day starts, such as America/Chicago; without it, the one in your athlete profile.
 - `group`: One of `none`, `day`, `week`, `month`. Group the results by none, day, week, or month. Default: `none`.
 
-## predict
+## `predict`
 
 **Predict a benchmark score.** Predict your next result on a benchmark, a named workout such as Fran; --json prints the evidence for your AI agent instead. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
 
 - Runs: [`ath predict`](/cli/predict)
 - Kind: save
-- Hints: changes something, reaches outside the record
+- Hints: changes something and reaches outside the record
 - Access levels that list it: full access
 
 ### Inputs
@@ -70,13 +70,13 @@ These tools run the `ath` commands in the "Calculate and predict" group of [the 
 | `as_of` | Text. Predict as of an earlier day, such as 2026-01-31, or an exact UTC time; ath hides everything after it. |
 | `timezone` | Text. The time zone for an --as-of day, such as America/Chicago. |
 
-## grade
+## `grade`
 
 **Grade a prediction.** Score a saved prediction against a benchmark result you logged; a result inside the predicted range is a hit. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
 
 - Runs: [`ath grade`](/cli/grade)
 - Kind: save
-- Hints: changes something, stays inside the record and this computer
+- Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
 
 ### Inputs
@@ -85,13 +85,13 @@ These tools run the `ath` commands in the "Calculate and predict" group of [the 
 - `result`: Text. Required. The ID of the benchmark result to grade it against.
 - `calculation_version`: Text. The version of the grading method. Default: `prediction-grade-v1`.
 
-## backtest
+## `backtest`
 
 **Test predictions on past results.** Test AI models on your past results, each predicting results you already have; writes a report file and leaves your record as it is. Returns the command's result.
 
 - Runs: [`ath backtest`](/cli/backtest)
 - Kind: direct
-- Hints: changes something, reaches outside the record
+- Hints: changes something and reaches outside the record
 - Access levels that list it: full access
 
 ### Inputs
@@ -102,13 +102,13 @@ These tools run the `ath` commands in the "Calculate and predict" group of [the 
 | `all` | True or false. Test every model that ath models lists, after showing how many there are. |
 | `gateway` | One of `vercel`, `openrouter`. The AI gateway to use, vercel or openrouter, when you saved keys for both. |
 
-## share
+## `share`
 
 **Show what is shared.** Not built yet; for now, it names your latest backtest report. Returns the command's full result as JSON.
 
 - Runs: [`ath share`](/cli/share)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access and read only
 
 It takes no inputs.

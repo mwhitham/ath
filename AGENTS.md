@@ -101,6 +101,7 @@ Generated pages are never edited by hand. Change the source, then run
 - `docs/reference/format/record-types/*.mdx`, from `core/src/model/`.
 - `docs/reference/format/data-categories/*.mdx`, from `core/src/access/`.
 - `docs/reference/providers/sync.mdx`, from `connect/src/providers.rs`.
+- `docs/developers/api/mcp/*.mdx`, from `src/mcp/catalog.rs` and `src/cli/spec.rs`.
 - `docs/api/host-api.json`, from `host/src/operations.rs` and `host/src/shapes.rs`.
 - `docs/developers/api/javascript/*.mdx`, from `packages/npm/src/`, through
   `npm run docs` in `packages/npm`.

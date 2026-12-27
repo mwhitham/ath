@@ -4,7 +4,7 @@ description: "Each time Athletic Standard sends data off your computer: a provid
 keywords: ["privacy", "data sharing", "network", "offline", "what does Athletic Standard send", "telemetry", "local-first", "AI model"]
 ---
 
-Athletic Standard sends data off your computer only when you run a command that needs the internet, or when you send a file yourself. Every other command works without a connection and sends nothing. Athletic Standard has no account, no server of its own, and no usage tracking.
+Athletic Standard sends data off your computer only when you run a command that needs the internet, or when you send a file yourself. Every other command works without a connection and sends nothing. Athletic Standard has no account, no server of its own, and no usage tracking. The only accounts are on a hosted connector, which someone runs for Claude or ChatGPT on the web.
 
 This page lists each case: the commands, what goes out, and where it goes. [Where your data lives](/guides/privacy/where-your-data-lives) lists what stays on your computer.
 
@@ -51,13 +51,28 @@ A host is a server that keeps a copy of your record, so a coach can see the part
 
 **Where it goes:** the host at the address you gave, and the sign-in service that host uses. The host then holds your whole record, and the coaches, apps, and services you allow read parts of it there. `ath host status`, `ath host resolve`, and `ath host disconnect` stay on your computer.
 
+## Using a hosted connector
+
+A hosted connector is a service that someone runs with `ath-host`, so Claude or ChatGPT on the web or a phone can use your record. You sign in to it with an account its operator gives you. [Connect an AI app](/guides/ai/connect-an-ai-app) shows how to add one.
+
+Your record reaches the chat in one of two ways:
+
+- **On your computer**, with [`ath mcp link`](/cli/mcp). Your computer keeps one connection open to the host. The host sends each request from the chat app to your computer, and passes the result back to the app.
+- **A copy on the host**, with `ath host connect`. The host keeps your whole record, as in [Syncing with a host](#syncing-with-a-host), and answers the chat app from that copy.
+
+**What goes out:** each request the chat app makes, and the result `ath` sends back. A result holds only what the access you approved for that app allows. The host also keeps the apps you approved and the consents you gave.
+
+**What never goes out:** a key, a provider sign-in, or a file on your computer. A hosted chat cannot ask for them, so those commands run only on your computer.
+
+**Where it goes:** the host at the address you added to the chat app, the sign-in service it uses, and the company that runs the chat app.
+
 ## Files you send
 
 [`ath export`](/cli/export) writes a complete backup, and `ath export --share` writes a shared copy. Both write files on your computer. A file leaves only when you copy it to a cloud folder, attach it to an email, or move it some other way.
 
 ## Letting an AI agent read your record
 
-When an AI agent, such as Claude Code, Cursor, or Codex, runs `ath`, it reads what `ath` prints. Most agents send what they read to the company that runs their model.
+When an AI agent, such as Claude Code, Cursor, or Codex, runs `ath`, it reads what `ath` prints. An app you connected with [`ath mcp install`](/guides/ai/connect-an-ai-app) reads the result of each tool it calls, limited to the access you chose for it. Most agents send what they read to the company that runs their model.
 
 Athletic Standard does not control this. Check your agent's privacy settings before you ask it about your health data.
 
@@ -65,11 +80,12 @@ Athletic Standard does not control this. Check your agent's privacy settings bef
 
 Every other `ath` command works without an internet connection and sends nothing. That covers creating, importing, logging, correcting, reading, checking, calculating, exporting, upgrading, and repairing your record.
 
-Installing Athletic Standard with `npm install -g athleticstandard` downloads it from npm, the public store of JavaScript packages. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number, then npm, or the tool you installed `ath` with, downloads it. Neither sends anything from your record.
+Installing Athletic Standard with `npm install -g athleticstandard`, or running it with `npx`, downloads it from npm, the public store of JavaScript packages. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number, then npm, or the tool you installed `ath` with, downloads it. Neither sends anything from your record.
 
 ## Related pages
 
 - [Where your data lives](/guides/privacy/where-your-data-lives)
+- [Connect an AI app](/guides/ai/connect-an-ai-app)
 - [How connections work](/guides/connect/how-connections-work)
 - [Choose a model](/guides/predict/choose-a-model)
 - [Work with a coach](/guides/share/work-with-a-coach)

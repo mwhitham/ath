@@ -9,14 +9,14 @@ keywords: ["MCP tools", "correct", "delete", "erase", "conflicts_show", "conflic
 
 These tools run the `ath` commands in the "Fix your data" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the preview, and the access levels.
 
-## correct
+## `correct`
 
 **Correct a record.** Change what one record says by replacing all of its data; the earlier version stays in the record's history. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
 
 - Runs: [`ath correct`](/cli/correct)
 - Kind: save
-- Hints: changes something, stays inside the record and this computer
-- Access levels that list it: full access, chosen data with changes
+- Hints: changes something and stays inside the record and this computer
+- Access levels that list it: full access and chosen data with changes
 - Through a hosted connector: `attachment` is not offered, because it names a file on the athlete's computer.
 
 ### Inputs
@@ -28,14 +28,14 @@ These tools run the `ath` commands in the "Fix your data" group of [the command 
 | `data` | A JSON object. Required. All of the record's new data, as JSON; a field you leave out is not in the new version. |
 | `attachment` | A list, each item text. Attach a picture or a document: a PNG, JPEG, WebP, or PDF file; give it once for each file; a full path on the athlete's computer. |
 
-## delete
+## `delete`
 
 **Delete a record.** Hide one record from your current data; ath keeps the record and its whole history. Call the preview tool first with the same inputs, and show the athlete what will be saved. Then call this tool to save it. Returns what was saved.
 
 - Runs: [`ath delete`](/cli/delete)
 - Kind: save
-- Hints: changes something, deletes or overwrites, stays inside the record and this computer
-- Access levels that list it: full access, chosen data with changes
+- Hints: changes something, deletes or overwrites, and stays inside the record and this computer
+- Access levels that list it: full access and chosen data with changes
 
 ### Inputs
 
@@ -44,13 +44,13 @@ These tools run the `ath` commands in the "Fix your data" group of [the command 
 | `record_id` | Text. Required. The ID of the record to hide. |
 | `revision` | A whole number, 1 or more. Required. The record's current revision, its version number, as ath records list shows it. |
 
-## erase
+## `erase`
 
 **Erase a record permanently.** Remove one record, its history, and every record that depends on it, for good; this cannot be undone. This cannot be undone. Call preview first and show the athlete the result. The athlete then types an ID in a form to confirm. Returns what changed.
 
 - Runs: [`ath erase`](/cli/erase)
 - Kind: save
-- Hints: changes something, deletes or overwrites, stays inside the record and this computer
+- Hints: changes something, deletes or overwrites, and stays inside the record and this computer
 - Access levels that list it: full access
 
 ### Inputs
@@ -61,14 +61,14 @@ These tools run the `ath` commands in the "Fix your data" group of [the command 
 | `revision` | A whole number, 1 or more. Required. The record's current revision, its version number, as ath records list shows it. |
 | `reason` | One of `athlete_request`, `legal_requirement`, `recorded_in_error`, `other`. Why you erase it: athlete_request, legal_requirement, recorded_in_error, or other. Default: `athlete_request`. |
 
-## conflicts_show
+## `conflicts_show`
 
 **Show import conflicts.** Show both versions of each conflicting record: yours, and the package's. Returns the command's full result as JSON.
 
 - Runs: [`ath conflicts show`](/cli/conflicts#ath-conflicts-show)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access and read only
 
 ### Inputs
 
@@ -76,13 +76,13 @@ These tools run the `ath` commands in the "Fix your data" group of [the command 
 | --- | --- |
 | `record_id` | Text. The ID of one conflicting record to show. |
 
-## conflicts_resolve
+## `conflicts_resolve`
 
 **Resolve an import conflict.** Choose which version to keep for one conflict: yours, the package's, or one you correct. Returns the command's result.
 
 - Runs: [`ath conflicts resolve`](/cli/conflicts#ath-conflicts-resolve)
 - Kind: direct
-- Hints: changes something, stays inside the record and this computer
+- Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
 
 ### Inputs

@@ -1,0 +1,153 @@
+---
+title: "Connect an AI app to your record"
+sidebarTitle: "Connect an AI app"
+description: "Let Claude, ChatGPT, Claude Code, Codex, Cursor, or another AI app use your record as tools, with the access you choose for each app."
+keywords: ["MCP", "Model Context Protocol", "connector", "Claude", "ChatGPT", "Claude Code", "Codex", "Cursor", "Claude Desktop", "ath mcp install", "hosted connector"]
+---
+
+When you finish this guide, your AI app can use every `ath` command as a tool and read its real result. The app uses MCP, the Model Context Protocol, which AI apps use to call other programs. You choose what each app may see: everything, only reading, or only the kinds of data you pick.
+
+How you connect depends on where the app runs. An app on your computer, such as Claude Code, Codex, Cursor, or Claude Desktop, runs `ath` itself. Claude or ChatGPT on the web or a phone reaches your record through a hosted connector, a service someone runs with `ath-host`.
+
+<Warning>
+  An AI app sends what it reads to the company that runs its AI model. Before you connect an app to health data, read its privacy terms and [What leaves your computer](/guides/privacy/what-leaves-your-computer).
+</Warning>
+
+## Before you start
+
+- A record in a folder such as `~/my-training`. See [Create your record](/guides/basics/create-your-record).
+- For an app on your computer: the `ath` command, or Node.js so an agent can run `npx`. See [Install Athletic Standard](/guides/basics/install).
+- For Claude or ChatGPT on the web: the address of a hosted connector, such as `https://records.example.org/mcp`, from the person who runs it. [What `ath-host` does](/developers/host/what-ath-host-does) explains how to run one yourself.
+
+## Steps
+
+<Tabs>
+  <Tab title="An app on your computer">
+    `ath mcp install` sets up Claude Code, Codex, Claude Desktop, Cursor, VS Code with Copilot, Gemini CLI, Antigravity CLI, Devin, and Grok Build.
+
+    <Steps>
+      <Step title="Start the install">
+        In a terminal, move into your training folder and run the install:
+
+        ```bash
+        cd ~/my-training
+        ath mcp install
+        ```
+
+        You can also ask an AI agent on your computer to run `npx -y athleticstandard@latest mcp install`. The agent has no terminal to ask you in, so `ath` opens a page in your browser with the same questions. It prints the page's address, in case the browser does not open:
+
+        ```text
+        Open this page to choose the AI apps, what they may see, and the record they use:
+          http://127.0.0.1:53556/11450d74c30f42ebb770e59fc9653a38e2bf3bf1548e47aeb9da5ece63140ee3
+        The page works on this computer only, and stays open for 10 minutes. After you send it, it shows what was set up. ath mcp status shows it too.
+        ```
+      </Step>
+      <Step title="Choose the apps">
+        `ath` lists every app it can set up. The apps it finds on your computer are already ticked. Untick any you do not want to connect.
+      </Step>
+      <Step title="Choose what the apps may see">
+        Pick one of three levels:
+
+        - **Full access**: every command and your whole record, as you have in the terminal.
+        - **Read only**: every command that only reads. The app cannot change anything.
+        - **Choose what to share**: only the kinds of data you tick, such as workouts or sleep. You can also let the app add and change records of those kinds.
+      </Step>
+      <Step title="Choose the record">
+        Pick the record in this folder, another record by its path, or a new record. `ath` saves your choices and adds one entry named `ath` to each app's settings. It keeps every other entry as it was. The output looks like this:
+
+        ```text
+        Set up the connector in Codex and Cursor.
+          Codex: added, in /Users/alex/.codex/config.toml
+          Cursor: added, in /Users/alex/.cursor/mcp.json
+        They use /Users/alex/my-training/athlete.ath.sqlite, with read only.
+        Start a new chat in each app to use it.
+        ```
+      </Step>
+      <Step title="Start a new chat">
+        Each app reads its settings when a chat starts. Start a new chat and ask:
+
+        ```text
+        What is in my record?
+        ```
+
+        Before the app saves anything, it shows you a preview of what it would save. A change that cannot be undone, such as erasing a record, asks you to type the record's ID in a form. A key or a sign-in opens a page in your browser, so the secret never goes through the chat.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Claude on the web, desktop, or phone">
+    Every Claude plan can add a hosted connector, and Claude Free allows one custom connector. Once you add it, it works in Claude on the web, in Claude Desktop, and in the Claude phone apps.
+
+    <Steps>
+      <Step title="Add the connector">
+        Open [the connectors page](https://claude.ai/customize/connectors) in Claude. Choose **+ Add**, then **Add custom connector**. Paste the hosted connector's address, including `/mcp` at the end, and choose **Continue**. Keep the sign-in method Claude finds, and choose **Add**.
+      </Step>
+      <Step title="Sign in">
+        Choose **Connect**. Sign in to the host with the account the host gave you. Claude never sees your password.
+      </Step>
+      <Step title="Choose where your record lives">
+        The hosted connector reaches your record in one of two ways. Pick one:
+
+        - **On your computer.** Run `ath mcp link` with the host's address, such as `ath mcp link https://records.example.org`. It signs your computer in and keeps a link open whenever you are logged in. Chat works only while your computer is on and awake.
+        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time, and `ath host sync` keeps the two copies in step.
+      </Step>
+      <Step title="Approve Claude for your record">
+        In a chat, choose the **+** button, then **Connectors**, and turn the connector on. Ask a question about your record. The first time, Claude shows a link to the host's approval page.
+
+        The page names the data Claude may read, why, and who receives it: the company that runs Claude. Choose full access, read only, or the kinds of data to share, and approve. Then ask your question again.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="ChatGPT on the web">
+    ChatGPT lets a Business, Enterprise, or Edu workspace add a hosted connector, in ChatGPT on the web. On Business, only an administrator or an owner can add one. OpenAI's pages do not offer it on other plans or in the ChatGPT phone apps.
+
+    <Steps>
+      <Step title="Add the connector">
+        In ChatGPT on the web, go to **Plugins**. Choose the plus button, then **Add custom MCP server**. Give it a name, such as Athletic Standard. Under **Connection**, paste the hosted connector's address, including `/mcp` at the end. Choose OAuth for sign-in.
+      </Step>
+      <Step title="Create and install it">
+        Read the warning, tick **I understand and want to continue**, and choose **Create as a plugin**. Install the plugin, so you can use it in a chat.
+      </Step>
+      <Step title="Choose where your record lives">
+        Pick one, as for Claude:
+
+        - **On your computer.** Run `ath mcp link` with the host's address. Chat works only while your computer is on and awake.
+        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time.
+      </Step>
+      <Step title="Approve ChatGPT for your record">
+        Start a new chat, type `@`, and choose the plugin. Ask a question about your record. The first time, ChatGPT shows a link to the host's approval page. Choose what ChatGPT may see, approve, and ask again.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Check that it worked
+
+For an app on your computer, run [`ath mcp status`](/cli/mcp#ath-mcp-status). It lists each app, the `ath` version it starts, and the record and access it uses. The output starts like this:
+
+```text
+ath 3.3.0 at /usr/local/bin/ath
+Claude Code: not found on this computer
+Codex: set up, ath 3.3.0. Read only, with /Users/alex/my-training/athlete.ath.sqlite.
+Claude Desktop: not found on this computer
+Cursor: set up, ath 3.3.0. Read only, with /Users/alex/my-training/athlete.ath.sqlite.
+```
+
+For a hosted connector, open the host's account page, at `/account` on the host's address, such as `https://records.example.org/account`. It lists the chat apps you approved, your linked computers, and your consents.
+
+## What can go wrong
+
+**The app has no Athletic Standard tools.** The app reads its settings when a chat starts. Start a new chat, or quit the app and open it again.
+
+**`Codex: left alone, because its entry named ath starts …`.** The app already has another server named `ath`. `ath` never replaces it without asking. Run `ath mcp install codex` in a terminal and answer yes, or tick it on the page.
+
+**`Codex: set up, but the program it starts is missing`.** The `ath` program the app starts has moved, for example after you changed your Node.js version. Run `ath mcp install` again, or `ath --update`, which fixes it.
+
+**`The athlete's computer is offline, so this chat cannot reach the record now.`** Your record lives on your computer, and the computer is off, asleep, or not linked. Wake it, and check that `ath mcp link` runs on it. The host keeps no call for later, so ask again.
+
+**`This approval link has expired`.** The link was used already, or it is more than a day old. Ask the chat app again to get a new link.
+
+## Next steps
+
+- [Questions to ask your agent](/guides/ai/questions-to-ask)
+- [`ath mcp`](/cli/mcp), every option of the commands on this page
+- [What leaves your computer](/guides/privacy/what-leaves-your-computer)

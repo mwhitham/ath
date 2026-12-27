@@ -4,7 +4,7 @@ description: "Every place Athletic Standard keeps your training data: the record
 keywords: ["where is my data", "data storage", "local-first", "athlete.ath.sqlite", "privacy", "password store", "Keychain", "encryption"]
 ---
 
-Your record is one file on your computer, `athlete.ath.sqlite`, in the folder where you created it. Athletic Standard has no account and no server of its own. Your data stays on your computer unless you run a command that sends it, or you send a file yourself.
+Your record is one file on your computer, `athlete.ath.sqlite`, in the folder where you created it. Athletic Standard has no account and no server of its own. Only a hosted connector, which someone runs for Claude or ChatGPT on the web, has accounts. Your data stays on your computer unless you run a command that sends it, or you send a file yourself.
 
 This page lists every place Athletic Standard keeps something: your training folder, a few places outside it, and the copies you choose to make. [What leaves your computer](/guides/privacy/what-leaves-your-computer) covers the commands that send data.
 
@@ -31,6 +31,8 @@ The backup files from an upgrade or a repair are complete copies of your health 
 A few things live elsewhere on your computer, because they belong to the computer, not to the record:
 
 - **Keys and sign-ins** go in the computer's password store: Keychain on a Mac, Credential Manager on Windows, and the Secret Service on Linux. This covers keys for AI model gateways, sign-ins to providers such as Polar, your Garmin key, and your host sign-in. The operating system encrypts them.
+- **AI app settings** go in a settings folder: `~/Library/Application Support/athleticstandard` on a Mac, `~/.config/athleticstandard` on Linux, and `%APPDATA%\athleticstandard` on Windows. Its `mcp.json` holds the record and the access you chose for each AI app, readable only by you. It holds no data from your record. It appears after [`ath mcp install`](/guides/ai/connect-an-ai-app).
+- **Each AI app's own settings** gain one entry named `ath`, which starts the `ath` program. It holds no data from your record.
 - **Scheduled pulls** are entries in the computer's own scheduler. On a Mac that is a file in `~/Library/LaunchAgents`, on Linux a timer in `~/.config/systemd/user`, and on Windows a Task Scheduler task. Each entry holds the provider name and the path to your record, not your data.
 - **A lock file** sits in the system's temporary folder while `ath` refreshes a provider sign-in, so two pulls never refresh it at once. It holds no data.
 
@@ -42,8 +44,8 @@ Your data is also wherever you put a copy:
 
 - **Backups** you make with [`ath export`](/guides/back-up/back-up-your-record), in the folder you name.
 - **Shared copies** you make with [`ath export --share`](/guides/share/share-part-of-your-record), and anyone you sent one to.
-- **A host**, if you use one. The host keeps a full copy of your record. [Work with a coach](/guides/share/work-with-a-coach) explains how it stays in step.
-- **Your AI agent's conversation.** When an agent reads your record, what it reads becomes part of the conversation. Most agents send that conversation to the company that runs their model.
+- **A host**, if you use one. The host keeps a full copy of your record. [Work with a coach](/guides/share/work-with-a-coach) explains how it stays in step. A hosted connector that reaches your record on your computer, through `ath mcp link`, keeps no copy of it.
+- **Your AI app's conversation.** When an agent or a chat app reads your record, what it reads becomes part of the conversation. Most apps send that conversation to the company that runs their model.
 
 ## Keep your record private
 

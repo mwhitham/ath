@@ -9,24 +9,24 @@ keywords: ["MCP tools", "update", "init", "skill", "skill_install", "key", "key_
 
 These tools run the `ath` commands in the "Set up" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the preview, and the access levels.
 
-## update
+## `update`
 
 **Update Athletic Standard.** Update ath to the newest version, with the tool it was installed with, then update the agent skills. Returns the command's result.
 
 - Runs: [`ath --update`](/cli/index)
 - Kind: direct
-- Hints: changes something, reaches outside the record
+- Hints: changes something and reaches outside the record
 - Access levels that list it: full access
 
 It takes no inputs.
 
-## init
+## `init`
 
 **Create a record.** Create your record, the file athlete.ath.sqlite, in this folder, with well-known benchmark workouts such as Fran already defined. Returns the command's result.
 
 - Runs: [`ath init`](/cli/init)
 - Kind: direct
-- Hints: changes something, stays inside the record and this computer
+- Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
 
 ### Inputs
@@ -41,24 +41,24 @@ It takes no inputs.
 | `empty` | True or false. Create an empty record, with no profile and no benchmarks, to restore a package from ath export into. |
 | `skill` | True or false. Do not install the agent skill, even when an AI agent's folder is here. Default: `true`. |
 
-## skill
+## `skill`
 
 **Check the agent skills.** Show where the agent skills are installed here, and whether each copy is up to date; a skill is a folder of instructions an AI agent reads. Returns the command's full result as JSON.
 
 - Runs: [`ath skill`](/cli/skill)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access and read only
 
 It takes no inputs.
 
-## skill_install
+## `skill_install`
 
 **Install the agent skills.** Copy the skills into .agents/skills, and into each AI agent's folder here, such as .claude. Returns the command's result.
 
 - Runs: [`ath skill install`](/cli/skill#ath-skill-install)
 - Kind: direct
-- Hints: changes something, stays inside the record and this computer
+- Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
 
 ### Inputs
@@ -67,24 +67,24 @@ It takes no inputs.
 | --- | --- |
 | `name` | A list, each item text. Install only the skills you name, such as the coaching skill crossfit or hyrox. |
 
-## key
+## `key`
 
 **See which keys are saved.** Save or show your keys: an AI gateway key to call a model, or your Garmin Personal API key; keys stay in your password store, never in your record. Returns the command's full result as JSON.
 
 - Runs: [`ath key`](/cli/key)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access and read only
 
 It takes no inputs.
 
-## key_set
+## `key_set`
 
 **Save an API key.** Save a key in your computer's password store: a Vercel or OpenRouter gateway key, or your Garmin Personal API key. Returns the command's result. The app is asked to open a page on the athlete's computer, where the athlete types the secret; it never passes through the chat.
 
 - Runs: [`ath key set`](/cli/key#ath-key-set)
 - Kind: direct
-- Hints: changes something, stays inside the record and this computer
+- Hints: changes something and stays inside the record and this computer
 - Access levels that list it: full access
 - Through a hosted connector: refused, because it needs a secret typed on the athlete's computer.
 
@@ -94,13 +94,13 @@ It takes no inputs.
 | --- | --- |
 | `gateway` | One of `vercel`, `openrouter`, `garmin`. Required. Vercel or openrouter for an AI gateway key, or garmin for your Garmin Personal API key. |
 
-## key_clear
+## `key_clear`
 
 **Delete a saved API key.** Delete a saved AI gateway key from your computer's password store. Returns the command's result.
 
 - Runs: [`ath key clear`](/cli/key#ath-key-clear)
 - Kind: direct
-- Hints: changes something, deletes or overwrites, stays inside the record and this computer
+- Hints: changes something, deletes or overwrites, and stays inside the record and this computer
 - Access levels that list it: full access
 
 ### Inputs
@@ -109,13 +109,13 @@ It takes no inputs.
 | --- | --- |
 | `gateway` | One of `vercel`, `openrouter`. Vercel or openrouter; without it, both are deleted. |
 
-## models
+## `models`
 
 **List or choose AI models.** List the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses. Returns the command's result.
 
 - Runs: [`ath models`](/cli/models)
 - Kind: direct
-- Hints: changes something, reaches outside the record
+- Hints: changes something and reaches outside the record
 - Access levels that list it: full access
 
 ### Inputs

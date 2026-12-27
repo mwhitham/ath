@@ -9,25 +9,25 @@ keywords: ["MCP tools", "stats", "series", "recordings", "records_list", "record
 
 These tools run the `ath` commands in the "Look at your data" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the preview, and the access levels.
 
-## stats
+## `stats`
 
 **Summarize the record.** Show what your record holds: how many records of each type, the days they cover, where they came from, and your baselines. Returns the command's full result as JSON.
 
 - Runs: [`ath stats`](/cli/stats)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only, chosen data
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
 
 It takes no inputs.
 
-## series
+## `series`
 
 **Read a measurement series.** Show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with --raw. Returns the command's full result as JSON.
 
 - Runs: [`ath series`](/cli/series)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only, chosen data
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
 
 ### Inputs
 
@@ -39,14 +39,14 @@ It takes no inputs.
 - `limit`: A whole number, 1 or more. The most readings to read. Default: `10000`.
 - `raw`: True or false. Show every reading, not one row per day.
 
-## recordings
+## `recordings`
 
 **Read device recordings.** Show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings. Returns the command's full result as JSON.
 
 - Runs: [`ath recordings`](/cli/recordings)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only, chosen data
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
 
 ### Inputs
 
@@ -58,14 +58,14 @@ It takes no inputs.
 - `revision`: A whole number, 1 or more. Read an earlier version of the recording, by its revision number.
 - `limit`: A whole number, 1 or more. The most readings to read. Default: `100000`.
 
-## records_list
+## `records_list`
 
 **List records.** List the current records with their IDs, always in the same order. Returns the command's full result as JSON.
 
 - Runs: [`ath records list`](/cli/records#ath-records-list)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only, chosen data
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
 
 ### Inputs
 
@@ -75,14 +75,14 @@ It takes no inputs.
 | `include_deleted` | True or false. Also show records hidden with ath delete. |
 | `limit` | A whole number, 1 or more. The most records to show. Default: `100`. |
 
-## records_show
+## `records_show`
 
 **Show a record.** Show one record, an earlier version of it, its history, or the records it links to. Returns the command's full result as JSON.
 
 - Runs: [`ath records show`](/cli/records#ath-records-show)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only, chosen data
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
 
 ### Inputs
 
@@ -93,27 +93,27 @@ It takes no inputs.
 | `history` | True or false. Also list every version of the record. |
 | `links` | True or false. Also list the records it links to, and the records that link to it. |
 
-## lookup
+## `lookup`
 
 **Look up a reference.** Check where a reference to a record leads: available, changed since, deleted, erased, not found, or another database. Returns the command's full result as JSON.
 
 - Runs: [`ath lookup`](/cli/lookup)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only, chosen data
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access, read only, and chosen data
 
 ### Inputs
 
 - `reference`: Text. Required. A reference such as athleticstandard:&lt;database_id&gt;/&lt;record_id&gt;@&lt;revision&gt;, or the ID of a record in this file, with @&lt;revision&gt; if you want one.
 
-## check
+## `check`
 
 **Check the record.** Check that your record still follows every rule of the Athletic Standard format. Returns the command's full result as JSON.
 
 - Runs: [`ath check`](/cli/check)
 - Kind: read
-- Hints: read only, the same result each time, stays inside the record and this computer
-- Access levels that list it: full access, read only
+- Hints: read only, the same result each time, and stays inside the record and this computer
+- Access levels that list it: full access and read only
 
 ### Inputs
 

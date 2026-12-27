@@ -176,7 +176,7 @@ fn group_page(group: &str, tools: &[&'static ToolSpec]) -> String {
 
 fn tool_section(tool: &ToolSpec) -> Vec<String> {
     let (words, address) = command_link(tool);
-    let mut lines = vec![format!("## {}", tool.name()), String::new()];
+    let mut lines = vec![format!("## `{}`", tool.name()), String::new()];
     lines.push(format!("**{}.** {}", mdx::escape_text(tool.title), mdx::escape_text(&describe(tool))));
     lines.push(String::new());
     lines.push(format!("- Runs: [`{words}`]({address})"));
@@ -228,7 +228,17 @@ fn hints(tool: &ToolSpec) -> String {
     } else {
         hints.push("stays inside the record and this computer");
     }
-    hints.join(", ")
+    and_list(&hints)
+}
+
+/// Items joined as a sentence: `a`, `a and b`, or `a, b, and c`.
+fn and_list(items: &[&str]) -> String {
+    match items {
+        [] => String::new(),
+        [only] => only.to_string(),
+        [first, second] => format!("{first} and {second}"),
+        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
+    }
 }
 
 /// The access levels that list the tool.
@@ -246,7 +256,7 @@ fn levels(tool: &ToolSpec) -> String {
     } else if access::allows(&chosen(true), tool) {
         levels.push("chosen data with changes");
     }
-    levels.join(", ")
+    and_list(&levels)
 }
 
 fn hosted_note(tool: &ToolSpec) -> Option<String> {
@@ -274,7 +284,8 @@ fn join_or(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [only] => format!("{only} is"),
-        [first @ .., last] => format!("{} and {last} are", first.join(", ")),
+        [first, second] => format!("{first} and {second} are"),
+        [first @ .., last] => format!("{}, and {last} are", first.join(", ")),
     }
 }
 
@@ -345,7 +356,7 @@ mod tests {
         let overview = &pages[0].text;
         for tool in TOOLS {
             let pages_with_it =
-                pages[1..].iter().filter(|page| page.text.contains(&format!("\n## {}\n", tool.name()))).count();
+                pages[1..].iter().filter(|page| page.text.contains(&format!("\n## `{}`\n", tool.name()))).count();
             assert_eq!(pages_with_it, 1, "{} is on {pages_with_it} pages", tool.name());
             assert!(overview.contains(&tool_link(tool)), "the overview does not link to {}", tool.name());
         }
@@ -355,15 +366,15 @@ mod tests {
     fn the_pages_say_what_the_tools_do() {
         let pages = tool_pages();
         let all: String = pages.iter().map(|page| page.text.as_str()).collect();
-        assert!(all.contains("## log\n"), "log has a section");
+        assert!(all.contains("## `log`\n"), "log has a section");
         assert!(all.contains("Through a hosted connector: `attachment` is not offered"), "a file input is named");
         assert!(all.contains("refused, because it needs a secret"), "a secret tool is named");
-        let erase = all.split("\n## erase\n").nth(1).unwrap().split("\n## ").next().unwrap();
+        let erase = all.split("\n## `erase`\n").nth(1).unwrap().split("\n## ").next().unwrap();
         assert!(erase.contains("- Access levels that list it: full access\n"), "{erase}");
         assert!(erase.contains("deletes or overwrites"), "{erase}");
-        let stats = all.split("\n## stats\n").nth(1).unwrap().split("\n## ").next().unwrap();
-        assert!(stats.contains("- Access levels that list it: full access, read only, chosen data\n"), "{stats}");
-        let log = all.split("\n## log\n").nth(1).unwrap().split("\n## ").next().unwrap();
+        let stats = all.split("\n## `stats`\n").nth(1).unwrap().split("\n## ").next().unwrap();
+        assert!(stats.contains("- Access levels that list it: full access, read only, and chosen data\n"), "{stats}");
+        let log = all.split("\n## `log`\n").nth(1).unwrap().split("\n## ").next().unwrap();
         assert!(log.contains("a full path on the athlete's computer"), "a list of paths says so: {log}");
     }
 }
