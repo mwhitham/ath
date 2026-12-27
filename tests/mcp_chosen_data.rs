@@ -467,3 +467,46 @@ fn a_calculation_with_chosen_data_needs_every_category_it_can_read() {
     let shared = read(&record, &both, "calculate", over_august("correlation", "steps", Some("heart_rate")));
     assert!(!failed(&shared) && shared.to_string().contains("paired_dates"), "{shared}");
 }
+
+fn reports(record: &Path) -> Vec<Value> {
+    let listed = read(record, &Access::Full, "records_list", json!({ "type": "athlete_report" }));
+    listed["structuredContent"]["records"].as_array().cloned().unwrap_or_default()
+}
+
+#[test]
+fn a_log_saves_only_what_its_preview_showed() {
+    let (_folder, record) = demo();
+    let knee =
+        json!({ "entry": "left knee pain gradually since yesterday", "answer": { "training_impact": "reduced" } });
+    let preview = call(&record, &Access::Full, "log", knee.clone(), Mode::Preview);
+    assert!(!failed(&preview), "{preview}");
+    let planned = &preview["structuredContent"]["records"][0]["data"];
+    assert_eq!(planned["problem_status"], "new", "{preview}");
+    let before = reports(&record).len();
+
+    // Before the athlete approves, another app logs the same knee. The same
+    // inputs would now ask whether it is the same problem, and save a report
+    // without a problem status.
+    let other = json!({ "entry": "left knee pain gradually since monday", "answer": { "training_impact": "full" } });
+    assert!(!failed(&call(&record, &Access::Full, "log", other, Mode::Save)));
+    let saved = call(&record, &Access::Full, "log", knee.clone(), Mode::Save);
+    assert!(failed(&saved), "the save differs from the preview the athlete saw: {saved}");
+    assert!(saved.to_string().contains("preview"), "{saved}");
+    assert_eq!(reports(&record).len(), before + 1, "only the other app's report was saved");
+
+    // A new preview shows the question, and its save goes ahead.
+    let again = call(&record, &Access::Full, "log", knee.clone(), Mode::Preview);
+    assert_eq!(again["structuredContent"]["questions"][0]["id"], "same_problem", "{again}");
+    let saved = call(&record, &Access::Full, "log", knee, Mode::Save);
+    assert!(!failed(&saved), "{saved}");
+    assert_eq!(reports(&record).len(), before + 2);
+
+    // A change elsewhere in the record leaves the plan as it was, so the save
+    // goes ahead.
+    let quads = json!({ "entry": "sore quads 4/5" });
+    assert!(!failed(&call(&record, &Access::Full, "log", quads.clone(), Mode::Preview)));
+    let elsewhere = json!({ "entry": "slept badly 2/5" });
+    assert!(!failed(&call(&record, &Access::Full, "log", elsewhere, Mode::Save)));
+    let saved = call(&record, &Access::Full, "log", quads, Mode::Save);
+    assert!(!failed(&saved), "{saved}");
+}

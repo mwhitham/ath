@@ -86,18 +86,46 @@ pub fn execute(
         ["correct"] => attaching,
         _ => false,
     };
-    if checks_first && access.description().is_some() && call.mode != Mode::Run {
+    let chosen = access.description().is_some();
+    let checks_plan = checks_first && chosen && call.mode != Mode::Run;
+    // A save of `log` plans the entry again from the record as it is now. When
+    // this connector showed its preview, the new plan must be the one shown
+    // (spec section 12.4).
+    let key = remembers_preview(tool).then(|| preview_key(call, record));
+    let shown = match (&key, call.mode) {
+        (Some(key), Mode::Save) => previews::shown(key),
+        _ => None,
+    };
+    if checks_plan || shown.is_some() {
         let preview = run_in(Mode::Preview, &run_inputs)?;
         if preview.status == 0 {
             if let Some(planned) = parse(&preview.stdout) {
-                access::check_planned(access, &planned)?;
-                access::check_attached(access, &planned)?;
+                if checks_plan {
+                    access::check_planned(access, &planned)?;
+                    access::check_attached(access, &planned)?;
+                }
+                if shown.as_ref().is_some_and(|shown| *shown != plan_of(&planned)) {
+                    return Err(format!(
+                        "The record changed after the preview, so {} would now save something else. Call preview again and show the athlete the new result before saving.",
+                        tool.name()
+                    ));
+                }
             }
         }
     }
     let mut ran = run_in(call.mode, &run_inputs)?;
     swapped.restore(&mut ran);
-    let chosen = access.description().is_some();
+    if let (Some(key), 0) = (&key, ran.status) {
+        match call.mode {
+            Mode::Preview => {
+                if let Some(planned) = parse(&ran.stdout) {
+                    previews::remember(key, plan_of(&planned));
+                }
+            }
+            Mode::Save => previews::forget(key),
+            Mode::Run => {}
+        }
+    }
     let value = match value_of(call.mode, &ran) {
         Some(value) if ran.status == 0 => Some(access::after(access, tool, &inputs, value, record)?),
         // With chosen data only a filtered result leaves this function. A
@@ -111,6 +139,95 @@ pub fn execute(
         ran.outcome = value.clone();
     }
     Ok(Executed { ran, value })
+}
+
+/// The saving tools whose save makes its plan again from the record and takes
+/// no revision to check it against: `ath log` (spec section 12.4).
+fn remembers_preview(tool: &super::catalog::ToolSpec) -> bool {
+    tool.path == ["log"]
+}
+
+/// The call a preview stands for: the record, the tool, its inputs, the app,
+/// and the files the chat sent, by their names and fingerprints.
+fn preview_key(call: &ToolCall, record: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    let files: Vec<Value> = call
+        .files
+        .iter()
+        .map(|file| {
+            let digest: String =
+                Sha256::digest(file.data.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect();
+            Value::String(format!("{}:{digest}", file.name))
+        })
+        .collect();
+    let key = serde_json::json!({
+        "record": record.display().to_string(),
+        "tool": call.tool,
+        "inputs": call.inputs,
+        "agent": call.agent,
+        "files": files,
+    });
+    crate::json::to_string(&key)
+}
+
+/// A plan as the athlete reads it in a preview, without what changes each time
+/// it is made: the new records' IDs, the entry time a plan takes from the
+/// clock, and the record's path.
+fn plan_of(preview: &Value) -> String {
+    let mut plan = preview.clone();
+    if let Some(map) = plan.as_object_mut() {
+        map.remove("file");
+    }
+    let mut made = Vec::new();
+    for (index, record) in preview.get("records").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        if let Some(id) = record.get("record_id").and_then(Value::as_str) {
+            made.push((id.to_string(), format!("<new record {index}>")));
+        }
+        if let Some(at) = record.get("created_at").and_then(Value::as_str) {
+            made.push((at.to_string(), "<entry time>".to_string()));
+        }
+    }
+    for (from, to) in &made {
+        replace_text(&mut plan, from, to);
+    }
+    crate::json::to_string(&plan)
+}
+
+/// The previews this process showed, for the saves that follow them. Each is
+/// kept for an hour, and at most 100 are kept.
+mod previews {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    const KEPT: Duration = Duration::from_secs(60 * 60);
+    const MOST: usize = 100;
+
+    static SHOWN: Mutex<Vec<(String, String, Instant)>> = Mutex::new(Vec::new());
+
+    fn kept<T>(work: impl FnOnce(&mut Vec<(String, String, Instant)>) -> T) -> T {
+        let mut shown = SHOWN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        shown.retain(|(_, _, at)| at.elapsed() < KEPT);
+        work(&mut shown)
+    }
+
+    /// The plan the last preview of this call showed.
+    pub fn shown(key: &str) -> Option<String> {
+        kept(|shown| shown.iter().find(|(seen, _, _)| seen == key).map(|(_, plan, _)| plan.clone()))
+    }
+
+    pub fn remember(key: &str, plan: String) {
+        kept(|shown| {
+            shown.retain(|(seen, _, _)| seen != key);
+            if shown.len() >= MOST {
+                shown.remove(0);
+            }
+            shown.push((key.to_string(), plan, Instant::now()));
+        });
+    }
+
+    pub fn forget(key: &str) {
+        kept(|shown| shown.retain(|(seen, _, _)| seen != key));
+    }
 }
 
 /// The record IDs a call runs without, each with the new ID that stands in for
