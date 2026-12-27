@@ -595,7 +595,26 @@ it fails. That process keeps one WebSocket open to the host.
   pings while a call runs, runs each call on its own thread, and waits up to 60
   seconds for running calls before it stops.
 - `ath --update` points the login item at the installed program when the old one is
-  gone. On Windows it stops the link's task before the update.
+  gone, and starts the link again when it runs an older version or is not running.
+  On Windows it stops the link's task before the update. An "update needed" stop
+  (4000) is cleared by the update.
+- A stop the athlete must act on is saved with the host's close code and lasts
+  across logins until `ath mcp link` runs again, so two computers with copies of one
+  record do not take the link from each other at each login.
+- The computer applies the chat app's approval as the host sends it; it keeps no
+  limit of its own. Before each call it reads the record's database ID again: a
+  replaced record file refuses the call and links again under its new ID.
+- On Windows the login item starts the program through `conhost.exe --headless`, so
+  no console window opens. On a stop from the system (SIGTERM, SIGINT, SIGHUP, or a
+  console event on Windows), the link takes no new calls, finishes running calls for
+  up to 15 seconds, and closes with 1001, or with 4006 after `ath mcp unlink`. At
+  start it removes `ath-received-*` folders of this user that nobody changed for 15
+  minutes.
+- `ath mcp unlink` tells the host itself, with the saved sign-in, before deleting it,
+  and reports when the host could not be reached. It checks that the password store
+  removed the sign-in, and exits 1 with the item's name when it did not.
+- A rate-limit or server error from the sign-in provider (408, 425, 429, or 5xx)
+  means try later, after any `Retry-After`, never that the sign-in was refused.
 - `ath mcp link` and `ath mcp unlink` are not tools, so no chat can start a sign-in or
   add a login item (D384).
 

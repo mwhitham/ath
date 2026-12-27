@@ -185,7 +185,7 @@ impl Link {
     }
 
     /// Run one call on the computer and wait for its answer. The computer runs
-    /// it with the narrower of its own limit and `access`.
+    /// it with `access`, the approval the athlete gave the chat app on the host.
     pub async fn call(&self, call: ToolCall, access: Access) -> Result<Executed, Failure> {
         self.take_turn().await.map_err(Failure::NoAnswer)?.send(call, access).await
     }
