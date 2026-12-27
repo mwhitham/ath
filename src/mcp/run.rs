@@ -195,6 +195,11 @@ pub fn words(call: &Call<'_>) -> Result<Vec<String>, String> {
         }
         known.push(id.clone());
         let Some(value) = call.inputs.get(&id) else {
+            // A hosted app cannot send a file input, so its refusal is the one
+            // that says to run the command on the computer (D384).
+            if argument.required && call.hosted && matches!(kind, Input::Path) {
+                return Err(hosted_path(&id));
+            }
             if argument.required {
                 return Err(format!("{id} is required"));
             }
@@ -390,6 +395,21 @@ mod tests {
         let mut hosted = call("import", &path, Mode::Preview);
         hosted.hosted = true;
         assert!(words(&hosted).unwrap_err().contains("hosted connector"));
+    }
+
+    /// A hosted chat app cannot send a file input, because the hosted tool list
+    /// leaves it out. The refusal then tells the athlete to run the command on
+    /// the computer, as it does when the input is sent (D384).
+    #[test]
+    fn a_hosted_command_that_needs_a_file_says_to_run_it_on_the_computer() {
+        let none = Map::new();
+        for (tool, input, mode) in [("import", "path", Mode::Preview), ("export", "directory", Mode::Run)] {
+            let mut hosted = call(tool, &none, mode);
+            hosted.hosted = true;
+            assert_eq!(words(&hosted).unwrap_err(), hosted_path(input), "{tool}");
+            let local = call(tool, &none, mode);
+            assert_eq!(words(&local).unwrap_err(), format!("{input} is required"), "{tool}");
+        }
     }
 
     #[test]

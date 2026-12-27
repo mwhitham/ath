@@ -1059,6 +1059,9 @@ fn a_linked_computer_answers_with_the_narrower_access() {
     let import = chat.preview("import", json!({ "path": "/Users/athlete/Downloads/export.zip" }));
     assert_eq!(import["isError"], true);
     assert!(text(&import).contains("names a file on the athlete's computer"), "{import}");
+    // The hosted tool list leaves the file out, so an app sends none.
+    let without = chat.preview("import", json!({}));
+    assert!(text(&without).contains("Run this command on the computer instead"), "{without}");
     let secret = chat.call("key_set", json!({ "gateway": "anthropic" }));
     assert!(text(&secret).contains("secret or a sign-in"), "{secret}");
     let reached = computer.calls.load(Ordering::SeqCst);
