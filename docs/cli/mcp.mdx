@@ -1,14 +1,13 @@
 ---
 title: "ath mcp"
-description: "Use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs."
+description: "Use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol that AI apps use to call other programs."
 keywords: ["ath mcp", "ath mcp install", "ath mcp status", "ath mcp access", "ath mcp remove", "ath mcp serve", "ath mcp link", "ath mcp unlink"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/mcp.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/mcp.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/mcp.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/mcp.mdx` and `docs/snippets/cli/what-can-go-wrong/mcp.mdx`. */}
 
 import Notes from "/snippets/cli/mcp.mdx";
-
-Use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs.
+import Problems from "/snippets/cli/what-can-go-wrong/mcp.mdx";
 
 <Notes />
 
@@ -22,12 +21,12 @@ ath mcp [options] [command]
 
 | Subcommand | What it does |
 | --- | --- |
-| [`ath mcp install`](#ath-mcp-install) | Set up the connector in the AI apps on this computer, such as Claude Code and Codex, and choose what they may see and which record they use. |
-| [`ath mcp status`](#ath-mcp-status) | Show which AI apps have the connector, the ath version each starts, the record and access each uses, and any link to a hosted connector. |
+| [`ath mcp install`](#ath-mcp-install) | Set up the connector in AI apps on this computer, such as Claude Code, and choose their access and record. |
+| [`ath mcp status`](#ath-mcp-status) | Show which AI apps have the connector, the record and access each uses, and any link to a hosted connector. |
 | [`ath mcp access`](#ath-mcp-access) | Show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose. |
 | [`ath mcp remove`](#ath-mcp-remove) | Take the connector out of AI apps; your record stays as it is. |
 | [`ath mcp serve`](#ath-mcp-serve) | Run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself. |
-| [`ath mcp link`](#ath-mcp-link) | Link this computer to a hosted connector, so Claude on the web or a phone, or ChatGPT on the web, can use the record on it while it is on, and keep the link running whenever you are logged in. |
+| [`ath mcp link`](#ath-mcp-link) | Link this computer to a hosted connector, so Claude, or ChatGPT on the web, can use your record while this computer is on; a login item starts the link each time you log in. |
 | [`ath mcp unlink`](#ath-mcp-unlink) | End this computer's link to a hosted connector, and remove its sign-in and its login item; your record stays as it is. |
 
 ## Examples
@@ -70,15 +69,15 @@ ath mcp unlink
 
 ## Details
 
-The connector lets an AI app use every ath command from a chat, and gives the app each command's real result. An app you set up starts ath mcp serve itself.
+The connector lets an AI app use every `ath` command from a chat, and gives the app each command's real result. An app you set up starts `ath mcp serve` itself.
 
-When an AI agent runs ath mcp install, there is no terminal to ask you in. So ath opens a page on this computer that asks instead, and prints its address.
+When an AI agent runs `ath mcp install`, there is no terminal to ask you in. So `ath` opens a page on this computer that asks instead, and prints its address.
 
-With an app on this computer, nothing leaves your computer except what the app sends to its own AI model. With ath mcp link, the host sends each chat call to this computer and passes its result back to the chat app.
+With an app on this computer, nothing leaves your computer except what the app sends to its own AI model. With `ath mcp link`, the host sends each chat call to this computer and passes its result back to the chat app.
 
 ## ath mcp install
 
-Set up the connector in the AI apps on this computer, such as Claude Code and Codex, and choose what they may see and which record they use.
+Set up the connector in AI apps on this computer, such as Claude Code, and choose their access and record.
 
 ### Usage
 
@@ -90,23 +89,23 @@ ath mcp install [options] [app...]
 
 | Argument | What it is |
 | --- | --- |
-| `app...` | Set up only the apps you name: claude-code, codex, claude-desktop, cursor, vscode, gemini, antigravity, devin, or grok. Optional. |
+| `app...` | Set up only the apps you name: `claude-code`, `codex`, `claude-desktop`, `cursor`, `vscode`, `gemini`, `antigravity`, `devin`, or `grok`. Optional. |
 
 ### Options
 
 | Option | What it does |
 | --- | --- |
-| `--file <path>` | The record the apps use; without it, you choose, or with --yes the one in this folder. |
-| `--access <level>` | Full, read-only, or choose; without it, you are asked. |
-| `--share <category>` | A kind of data the apps may read, such as completed_workouts, with --access choose. Can be given more than once. |
-| `--changes` | With --access choose, let the apps also add and change records of those kinds. |
-| `-y, --yes` | Ask nothing: set up the apps you name, or every app found here, with --access and the record. |
+| `--file <path>` | The record the apps use; without it, you choose, or with `--yes` the one in this folder. |
+| `--access <level>` | `full`, `read-only`, or `choose`; without it, you are asked. |
+| `--share <category>` | A kind of data the apps may read, such as `completed_workouts`, with `--access choose`. Can be given more than once. |
+| `--changes` | With `--access choose`, let the apps also add and change records of those kinds. |
+| `-y, --yes` | Ask nothing: set up the apps you name, or every app found here, with `--access` and the record. |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath mcp status
 
-Show which AI apps have the connector, the ath version each starts, the record and access each uses, and any link to a hosted connector.
+Show which AI apps have the connector, the record and access each uses, and any link to a hosted connector.
 
 ### Usage
 
@@ -135,16 +134,16 @@ ath mcp access [options] [app]
 
 | Argument | What it is |
 | --- | --- |
-| `app` | Change one app, such as codex; without it, every app you set up. A new name sets up an app you added by hand. Optional. |
+| `app` | Change one app, such as `codex`; without it, every app you set up. A new name sets up an app you added by hand. Optional. |
 
 ### Options
 
 | Option | What it does |
 | --- | --- |
-| `--access <level>` | Full, read-only, or choose; without it, you are asked at a terminal. |
+| `--access <level>` | `full`, `read-only`, or `choose`; without it, you are asked at a terminal. |
 | `--file <path>` | For an app you added by hand, the record it uses; without it, the record in this folder. |
-| `--share <category>` | A kind of data the apps may read, such as completed_workouts, with --access choose. Can be given more than once. |
-| `--changes` | With --access choose, let the apps also add and change records of those kinds. |
+| `--share <category>` | A kind of data the apps may read, such as `completed_workouts`, with `--access choose`. Can be given more than once. |
+| `--changes` | With `--access choose`, let the apps also add and change records of those kinds. |
 | `--json` | Print every app's settings as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
@@ -186,13 +185,13 @@ ath mcp serve [options]
 
 | Option | What it does |
 | --- | --- |
-| `--app <name>` | The AI app that started the connector, such as codex, which entries it saves are credited to. |
+| `--app <name>` | The AI app that started the connector, such as `codex`; each entry it saves names this app as the agent that wrote it. |
 | `--file <path>` | The record the app uses; without it, the one in the folder the app started in. |
 | `-h, --help` | Show this help in the terminal. |
 
 ## ath mcp link
 
-Link this computer to a hosted connector, so Claude on the web or a phone, or ChatGPT on the web, can use the record on it while it is on, and keep the link running whenever you are logged in.
+Link this computer to a hosted connector, so Claude, or ChatGPT on the web, can use your record while this computer is on; a login item starts the link each time you log in.
 
 ### Usage
 
@@ -202,7 +201,9 @@ ath mcp link [options] <address>
 
 ### Arguments
 
-- `address`: The hosted connector's address, such as https://records.example.org/mcp, or the host's own address. Required.
+| Argument | What it is |
+| --- | --- |
+| `address` | The hosted connector's address, such as `https://records.example.org/mcp`, or the host's own address. Required. |
 
 ### Options
 
@@ -228,3 +229,5 @@ ath mcp unlink [options]
 | --- | --- |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
+
+<Problems />

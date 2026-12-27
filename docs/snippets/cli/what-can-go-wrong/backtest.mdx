@@ -1,0 +1,11 @@
+## What can go wrong
+
+**`ath: A prediction needs a model, and this terminal has no gateway key.`** A backtest always calls a model, so it needs a key. Save one with [`ath key set`](/cli/key).
+
+**`ath: No model chosen. Pick one for this run:`** Name each model with `--model`, or save your usual one with `ath models --default`.
+
+**`replayed 0 results with 1 model`.** Each benchmark in your record has only one result, so there is nothing to replay. Log more results first.
+
+**`openai/gpt-oss-120b: 0 completed, 2 failed`.** The model gave no prediction that `ath` could read, or the gateway refused the request. Open the report file: the `error` line of each replay gives the reason.
+
+**`ath: there is no terminal to ask on, so nothing was written. Pass --yes after reviewing the preview.`** You used `--all` from a script or an agent, and nobody could confirm the run. Check how many models `ath models` lists, then add `--yes`.

@@ -1,14 +1,13 @@
 ---
 title: "ath conflicts"
-description: "Resolve the conflicts that importing a package found: records that differ between your record and the package in a way ath cannot decide alone."
+description: "Resolve the conflicts that importing a package found: records that differ between your record and the package in a way `ath` cannot decide alone."
 keywords: ["ath conflicts", "ath conflicts show", "ath conflicts resolve"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/conflicts.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/conflicts.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/conflicts.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/conflicts.mdx` and `docs/snippets/cli/what-can-go-wrong/conflicts.mdx`. */}
 
 import Notes from "/snippets/cli/conflicts.mdx";
-
-Resolve the conflicts that importing a package found: records that differ between your record and the package in a way ath cannot decide alone.
+import Problems from "/snippets/cli/what-can-go-wrong/conflicts.mdx";
 
 <Notes />
 
@@ -54,9 +53,9 @@ ath conflicts resolve <record-id> --choice corrected \
 
 ## Details
 
-A package is the folder `ath export` writes. A conflict comes up when you import a package into the record it came from. It means one record differs between the two in a way ath cannot decide alone.
+A package is the folder `ath export` writes. A conflict comes up when you import a package into the record it came from. It means one record differs between the two in a way `ath` cannot decide alone.
 
-These commands change only a temporary file of your choices, never your training data. When every conflict has a choice, run the same `ath import` again with --yes. If the package or your record changes in the meantime, every saved choice is out of date.
+These commands change only a temporary file of your choices, never your training data. When every conflict has a choice, run the same `ath import` again with `--yes`. If the package or your record changes in the meantime, every saved choice is out of date.
 
 ## ath conflicts show
 
@@ -102,8 +101,10 @@ ath conflicts resolve [options] <record-id>
 
 | Option | What it does |
 | --- | --- |
-| `--choice <choice>` | Local keeps yours, imported takes the package's, and corrected uses --data. Required. |
-| `--data <json>` | All of the corrected record's data, as JSON; needed with --choice corrected. |
+| `--choice <choice>` | `local` keeps yours, `imported` takes the package's, and `corrected` uses `--data`. Required. |
+| `--data <json>` | All of the corrected record's data, as JSON; needed with `--choice corrected`. |
 | `--file <path>` | Settle the conflicts of a record file other than the one in this folder. |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
+
+<Problems />

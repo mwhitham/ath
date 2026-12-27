@@ -1,0 +1,7 @@
+## What can go wrong
+
+**`ath: record not found: fran`.** A bare ID must belong to a record in this file, and a name such as `fran` is not an ID. Find the ID with `ath records list`. For a record that may be erased, use the full reference that starts with `athleticstandard:`.
+
+**`ath: a reference is written athleticstandard:<database_id>/<record_id>@<revision>; could not read …`.** Part of the reference is missing. Copy the whole reference, from `athleticstandard:` to the number after `@`.
+
+**`ath: x is not a revision number`.** After `@`, write the revision as a whole number, such as `@2`.

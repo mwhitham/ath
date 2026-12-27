@@ -1,14 +1,13 @@
 ---
 title: "ath connect"
-description: "Connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers."
+description: "Connect to a provider, such as Polar or WHOOP, with your own developer app or key, so `ath pull` can read your data; or list the providers."
 keywords: ["ath connect", "ath connect garmin", "ath connect polar", "ath connect whoop", "ath connect withings", "ath connect ultrahuman", "ath connect google", "ath connect list", "ath connect status"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/connect.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/connect.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/connect.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/connect.mdx` and `docs/snippets/cli/what-can-go-wrong/connect.mdx`. */}
 
 import Notes from "/snippets/cli/connect.mdx";
-
-Connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers.
+import Problems from "/snippets/cli/what-can-go-wrong/connect.mdx";
 
 <Notes />
 
@@ -28,12 +27,12 @@ ath connect [options] [command]
 | [`ath connect withings`](#ath-connect-withings) | Sign in to Withings with your own app's client ID and secret, then paste back the address the browser ends on. |
 | [`ath connect ultrahuman`](#ath-connect-ultrahuman) | Sign in to Ultrahuman with your own app's client ID and secret. |
 | [`ath connect google`](#ath-connect-google) | Sign in to the Google Health API with the client ID and secret of your own Google Cloud project. |
-| [`ath connect list`](#ath-connect-list) | Show each provider: whether ath can read from it, how, and what you need; and if not, why, and whose decision it was. |
+| [`ath connect list`](#ath-connect-list) | Show each provider: whether `ath` can read from it, how, and what you need; and if not, why, and whose decision it was. |
 | [`ath connect status`](#ath-connect-status) | Show each provider you connected and its scheduled pulls; it never prints a key or a secret. |
 
 ## Examples
 
-See which providers ath can read from, how, and what you need for each.
+See which providers `ath` can read from, how, and what you need for each.
 
 ```bash
 ath connect list
@@ -45,7 +44,7 @@ Save your own Garmin Personal API key.
 ath connect garmin
 ```
 
-Sign in to Polar with your own developer app. First register http://127.0.0.1:48120/callback with the app as its redirect address, the address Polar sends your browser back to.
+Sign in to Polar with your own developer app. First register `http://127.0.0.1:48120/callback` with the app as its redirect address, the address Polar sends your browser back to.
 
 ```bash
 ath connect polar --client-id <your client ID>
@@ -67,7 +66,7 @@ ath connect status
 
 A provider is a company whose device or app measured your data. A developer app is one you register on the provider's website. It gives you a client ID and a client secret.
 
-ath asks for the secret without showing it on the screen. Sign-ins stay in your computer's password store, never in your record. Connecting reads no data: run `ath pull <provider>` to read it.
+`ath` asks for the secret without showing it on the screen. Sign-ins stay in your computer's password store, never in your record. Connecting reads no data: run `ath pull <provider>` to read it.
 
 ## ath connect garmin
 
@@ -183,7 +182,7 @@ ath connect google [options]
 
 ## ath connect list
 
-Show each provider: whether ath can read from it, how, and what you need; and if not, why, and whose decision it was.
+Show each provider: whether `ath` can read from it, how, and what you need; and if not, why, and whose decision it was.
 
 ### Usage
 
@@ -214,3 +213,5 @@ ath connect status [options]
 | --- | --- |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
+
+<Problems />

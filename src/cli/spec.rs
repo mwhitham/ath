@@ -296,8 +296,8 @@ pub const INIT: CommandSpec = CommandSpec {
     options: &[
         value("name", "--name <name>", "your name, so the record says whose it is"),
         value("birth_year", "--birth-year <year>", "your birth year, which some calculations need, such as maximum heart rate by age"),
-        value("sex", "--sex <sex>", "male or female, which some calculations also need"),
-        value("units", "--units <units>", "metric or imperial, for showing values; your record always stores them in metric units")
+        value("sex", "--sex <sex>", "your sex, male or female, which some calculations also need"),
+        value("units", "--units <units>", "the units for showing values, metric or imperial; your record always stores them in metric units")
             .default_text("metric"),
         value("timezone", "--timezone <name>", "your usual time zone, such as America/Chicago, which decides where each day starts and ends"),
         value("file", "--file <path>", "create the record at this path instead")
@@ -314,7 +314,7 @@ pub const INIT: CommandSpec = CommandSpec {
 
 pub const MCP: CommandSpec = CommandSpec {
     name: "mcp",
-    description: "use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs",
+    description: "use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol that AI apps use to call other programs",
     group: Some(GROUP_SET_UP),
     arguments: &[],
     options: &[],
@@ -325,7 +325,7 @@ pub const MCP: CommandSpec = CommandSpec {
 
 pub const MCP_LINK: CommandSpec = CommandSpec {
     name: "link",
-    description: "link this computer to a hosted connector, so Claude on the web or a phone, or ChatGPT on the web, can use the record on it while it is on, and keep the link running whenever you are logged in",
+    description: "link this computer to a hosted connector, so Claude, or ChatGPT on the web, can use your record while this computer is on; a login item starts the link each time you log in",
     group: None,
     arguments: &[required(
         "address",
@@ -353,7 +353,7 @@ pub const MCP_UNLINK: CommandSpec = CommandSpec {
 
 pub const MCP_INSTALL: CommandSpec = CommandSpec {
     name: "install",
-    description: "set up the connector in the AI apps on this computer, such as Claude Code and Codex, and choose what they may see and which record they use",
+    description: "set up the connector in AI apps on this computer, such as Claude Code, and choose their access and record",
     group: None,
     arguments: &[optional_variadic(
         "app",
@@ -387,7 +387,8 @@ pub const MCP_INSTALL: CommandSpec = CommandSpec {
 
 pub const MCP_STATUS: CommandSpec = CommandSpec {
     name: "status",
-    description: "show which AI apps have the connector, the ath version each starts, the record and access each uses, and any link to a hosted connector",
+    description:
+        "show which AI apps have the connector, the record and access each uses, and any link to a hosted connector",
     group: None,
     arguments: &[],
     options: &[flag("json", "--json", "print the result as JSON, for an agent or a script")],
@@ -449,7 +450,7 @@ pub const MCP_SERVE: CommandSpec = CommandSpec {
         value(
             "app",
             "--app <name>",
-            "the AI app that started the connector, such as codex, which entries it saves are credited to",
+            "the AI app that started the connector, such as codex; each entry it saves names this app as the agent that wrote it",
         ),
         value("file", "--file <path>", "the record the app uses; without it, the one in the folder the app started in"),
     ],
@@ -506,7 +507,7 @@ pub const MIGRATE: CommandSpec = CommandSpec {
 
 pub const REPAIR: CommandSpec = CommandSpec {
     name: "repair",
-    description: "fix the copy of each record that commands read when it differs from the record's saved version; some npm 1.0.0 imports left such copies",
+    description: "check that what commands read matches each record's saved version, and rebuild it where it does not, such as after some npm 1.0.0 imports",
     group: Some(GROUP_SHARE),
     arguments: &[optional("file", "the record file to repair; without it, the one in this folder")],
     options: &[
@@ -515,7 +516,7 @@ pub const REPAIR: CommandSpec = CommandSpec {
         flag(
             "from_revision",
             "--from-revision",
-            "also rebuild copies whose values differ from the saved version, such as after a direct edit to the database",
+            "also rebuild the part that commands read where its values differ from the saved version, such as after a direct edit to the database file",
         ),
         value(
             "confirm_revision_align",
@@ -626,7 +627,8 @@ pub const HOST_CONNECT: CommandSpec = CommandSpec {
 
 pub const HOST_SIGN_IN: CommandSpec = CommandSpec {
     name: "sign-in",
-    description: "sign in to the host again, in your browser",
+    description:
+        "sign in to the host again in your browser, when your saved sign-in has ended or is not on this computer",
     group: None,
     arguments: &[],
     options: &[value("file", "--file <path>", "a record file connected to a host, other than the one in this folder")],
@@ -743,7 +745,7 @@ pub const LOG: CommandSpec = CommandSpec {
     arguments: &[optional_variadic("entry", "what to write, in your own words, with no quotes needed; leave it off to paste it instead, then press Ctrl-D")],
     options: &[
         value("benchmark", "--benchmark <name>", "the name of the workout for a result you type, instead of a name made from the day"),
-        value("at", "--at <timestamp>", "when it happened, as an exact UTC time with milliseconds; without it, now"),
+        value("at", "--at <timestamp>", "when it happened, as an exact UTC time with milliseconds, such as 2026-12-08T18:30:00.000Z; without it, now"),
         value("agent", "--agent <name>", "the name of the AI agent writing the record"),
         value(
             "answer",
@@ -754,7 +756,7 @@ pub const LOG: CommandSpec = CommandSpec {
         value(
             "assume",
             "--assume <question>=<answer>",
-            "an agent's best guess for a question it may answer for you, only when you chose to be asked no questions (ask_none)",
+            "an agent's best guess for a question it may answer for you; allowed only when your athlete profile's follow_up_questions preference is ask_none, which means ask no follow-up questions",
         )
         .repeatable(),
         value(
@@ -1014,7 +1016,7 @@ pub const BACKTEST: CommandSpec = CommandSpec {
 
 pub const SHARE: CommandSpec = CommandSpec {
     name: "share",
-    description: "not built yet; for now, it names your latest backtest report",
+    description: "not built yet; for now, it shows where your newest backtest report is",
     group: Some(GROUP_CALCULATE),
     arguments: &[],
     options: &[
@@ -1279,7 +1281,7 @@ pub const CALCULATE: CommandSpec = CommandSpec {
         value("from", "--from <time>", "the first day to read, such as 2026-01-31, or an exact UTC time"),
         value("to", "--to <time>", "the last day to read, such as 2026-01-31, or an exact UTC time"),
         value("timezone", "--timezone <name>", "the time zone that decides where each day starts, such as America/Chicago; without it, the one in your athlete profile"),
-        value("group", "--group <period>", "group the results by none, day, week, or month").default_text("none"),
+        value("group", "--group <period>", "how to group the results: none, day, week, or month").default_text("none"),
         value("file", "--file <path>", "use a record file other than the one in this folder"),
         flag("json", "--json", "print the result as JSON, with every record it read, for an agent or a script"),
     ],

@@ -1,14 +1,13 @@
 ---
 title: "ath migrate"
-description: "Update a record made by an older ath to the layout this version uses; shows a preview, then makes a checked backup before it changes anything."
+description: "Update a record made by an older `ath` to the layout this version uses; shows a preview, then makes a checked backup before it changes anything."
 keywords: ["ath migrate"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/migrate.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/migrate.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/migrate.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/migrate.mdx` and `docs/snippets/cli/what-can-go-wrong/migrate.mdx`. */}
 
 import Notes from "/snippets/cli/migrate.mdx";
-
-Update a record made by an older ath to the layout this version uses; shows a preview, then makes a checked backup before it changes anything.
+import Problems from "/snippets/cli/what-can-go-wrong/migrate.mdx";
 
 <Notes />
 
@@ -55,6 +54,8 @@ ath migrate --json
 
 ## Details
 
-A newer ath can store your record in a newer layout. `ath migrate` moves a record made by an older ath to that layout. Before its first change, it makes a backup of the database and checks the backup.
+A newer `ath` can store your record in a newer layout. `ath migrate` moves a record made by an older `ath` to that layout. Before its first change, it makes a backup of the database and checks the backup.
 
 The update never runs on its own. In a terminal, another command that finds an older record offers to update it first. When it cannot ask you, it stops and points you here.
+
+<Problems />

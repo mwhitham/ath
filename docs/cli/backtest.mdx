@@ -4,11 +4,10 @@ description: "Test AI models on your past results, each predicting results you a
 keywords: ["ath backtest"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/backtest.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/backtest.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/backtest.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/backtest.mdx` and `docs/snippets/cli/what-can-go-wrong/backtest.mdx`. */}
 
 import Notes from "/snippets/cli/backtest.mdx";
-
-Test AI models on your past results, each predicting results you already have; writes a report file and leaves your record as it is.
+import Problems from "/snippets/cli/what-can-go-wrong/backtest.mdx";
 
 <Notes />
 
@@ -23,10 +22,10 @@ ath backtest [options]
 | Option | What it does |
 | --- | --- |
 | `-m, --model <name>` | An AI model to test; give it more than once to compare models. Can be given more than once. |
-| `--all` | Test every model that ath models lists, after showing how many there are. |
-| `--gateway <name>` | The AI gateway to use, vercel or openrouter, when you saved keys for both. |
+| `--all` | Test every model that `ath models` lists, after showing how many there are. |
+| `--gateway <name>` | The AI gateway to use, `vercel` or `openrouter`, when you saved keys for both. |
 | `--file <path>` | Use a record file other than the one in this folder. |
-| `-y, --yes` | Do not ask before a long run with --all. |
+| `-y, --yes` | Do not ask before a long run with `--all`. |
 | `--json` | Print the result as JSON, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
 
@@ -51,3 +50,5 @@ A backtest calls AI models, so it needs a gateway key, and without one it stops.
 A result is tested only when you have an earlier result on the same benchmark. Each model sees only what your record held the day before that result.
 
 The report is a new file next to your record, and your record does not change. The summary in the report is the part `ath share` will share once it is built.
+
+<Problems />

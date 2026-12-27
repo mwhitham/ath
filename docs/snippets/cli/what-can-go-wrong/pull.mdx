@@ -1,0 +1,11 @@
+## What can go wrong
+
+**`stopped: Polar is not connected. Run ath connect polar first`.** You have not connected that provider on this computer. Run [`ath connect`](/cli/connect) with the provider's name, then pull again.
+
+**`ath: no provider is connected. See ath connect list`.** You used `--all`, and no provider is connected yet. `ath connect list` shows every provider and how to connect it.
+
+**`ath: strava is not a provider ath connects to`.** Strava and Oura forbid using their data with AI tools, so Athletic Standard reads their export files instead. See [Import Strava](/guides/add-data/import-strava) and [Import Oura](/guides/add-data/import-oura).
+
+**`ath: --from must be a day such as 2026-01-31`.** Write the date as year, month, and day, with hyphens: `2026-01-31`.
+
+**`ath: no Garmin key is saved`.** `--date` needs your Garmin Personal API key. Save it with `ath key set garmin`. Or connect Garmin with [`ath connect garmin`](/cli/connect), and pull without `--date`.

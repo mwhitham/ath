@@ -36,8 +36,10 @@ Pick the page type first, then copy its template from `.mintlify/templates/`:
 - `how-to.mdx`: helps a reader who knows what they want to do get it done.
 - `reference.mdx`: lists facts to look up.
 - `explanation.mdx`: says how something works and why.
-- `command-notes.mdx`: the hand-written notes file for one command, in
+- `command-notes.mdx`: the hand-written notes on what one command does, in
   `docs/snippets/cli/`.
+- `command-problems.mdx`: what can go wrong with one command, in
+  `docs/snippets/cli/what-can-go-wrong/`.
 
 ## Do not edit generated pages
 
@@ -45,7 +47,8 @@ A program writes these pages from the code. Change the source instead, then run
 `ATH_WRITE_GENERATED=1 cargo test --test generated`:
 
 - `docs/cli/*.mdx`, from `src/cli/spec.rs` and `src/cli/examples/`. To change what a
-  command page says about the command, edit its notes file in `docs/snippets/cli/`.
+  command page says about the command, edit its notes files in `docs/snippets/cli/` and
+  `docs/snippets/cli/what-can-go-wrong/`.
 - `docs/reference/skills/*.mdx`, from each skill's `SKILL.md` in `skills/`.
 - `docs/reference/format/record-types/*.mdx`, from `core/src/model/`.
 - `docs/reference/format/data-categories/*.mdx`, from `core/src/access/`.

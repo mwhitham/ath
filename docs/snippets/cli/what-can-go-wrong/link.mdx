@@ -1,0 +1,9 @@
+## What can go wrong
+
+**`ath: Record … is at revision 2, not expected revision 1`.** The result changed after you looked, for example because you linked it already. List the results again with `ath records list --type benchmark_result`, and use the current revision.
+
+**`ath: … is not a current benchmark result`.** The first ID is not a result, or the result is hidden. Put the result's ID first and the session's ID second.
+
+**`ath: … is not a current workout session`.** The second ID is not a workout session. Copy it from `ath records list --type workout_session`.
+
+**`error: required option '--revision <number>' not specified`.** Add `--revision` with the result's current revision from `ath records list`.

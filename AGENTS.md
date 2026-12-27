@@ -96,7 +96,8 @@ Generated pages are never edited by hand. Change the source, then run
 `ATH_WRITE_GENERATED=1 cargo test --test generated`, except for the JavaScript pages:
 
 - `docs/cli/*.mdx`, from `src/cli/spec.rs` and `src/cli/examples/`. The hand-written
-  notes on each command page are in `docs/snippets/cli/`.
+  notes on each command page are in `docs/snippets/cli/`, with what can go wrong in
+  `docs/snippets/cli/what-can-go-wrong/`.
 - `docs/reference/skills/*.mdx`, from each skill's `SKILL.md`.
 - `docs/reference/format/record-types/*.mdx`, from `core/src/model/`.
 - `docs/reference/format/data-categories/*.mdx`, from `core/src/access/`.

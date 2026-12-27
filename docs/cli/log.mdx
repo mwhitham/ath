@@ -4,11 +4,10 @@ description: "Add a workout result, a reading, or a note to your record, in your
 keywords: ["ath log"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/log.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/log.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/log.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/log.mdx` and `docs/snippets/cli/what-can-go-wrong/log.mdx`. */}
 
 import Notes from "/snippets/cli/log.mdx";
-
-Add a workout result, a reading, or a note to your record, in your own words or as JSON from an agent.
+import Problems from "/snippets/cli/what-can-go-wrong/log.mdx";
 
 <Notes />
 
@@ -27,10 +26,10 @@ ath log [options] [entry...]
 ## Options
 
 - `--benchmark <name>`: The name of the workout for a result you type, instead of a name made from the day.
-- `--at <timestamp>`: When it happened, as an exact UTC time with milliseconds; without it, now.
+- `--at <timestamp>`: When it happened, as an exact UTC time with milliseconds, such as `2026-12-08T18:30:00.000Z`; without it, now.
 - `--agent <name>`: The name of the AI agent writing the record.
 - `--answer <question>=<answer>`: Answer a follow-up question the preview asks; give it once for each answer. Can be given more than once.
-- `--assume <question>=<answer>`: An agent's best guess for a question it may answer for you, only when you chose to be asked no questions (ask_none). Can be given more than once.
+- `--assume <question>=<answer>`: An agent's best guess for a question it may answer for you; allowed only when your athlete profile's `follow_up_questions` preference is `ask_none`, which means ask no follow-up questions. Can be given more than once.
 - `--attachment <path>`: Attach a picture or a document: a PNG, JPEG, WebP, or PDF file; give it once for each file. Can be given more than once.
 - `--file <path>`: Write into a record file other than the one in this folder.
 - `-y, --yes`: Write it without asking, for scripts or when you are sure.
@@ -84,8 +83,10 @@ Plain text makes one record. A JSON list makes a batch of records that are check
 
 The preview shows each record in full, with its ID, before anything is written. Then they are all written together, or none are.
 
-`--json` prints that preview and never writes. Pass --yes only after the athlete agrees.
+`--json` prints that preview and never writes. Pass `--yes` only after the athlete agrees.
 
-Some entries raise follow-up questions, such as whether a lift was one full repetition. In a terminal, ath asks each one, and Enter skips it. An agent gives the answers with --answer.
+Some entries raise follow-up questions, such as whether a lift was one full repetition. In a terminal, `ath` asks each one, and Enter skips it. An agent gives the answers with `--answer`.
 
---attachment takes PNG, JPEG, WebP, or PDF files up to 25 MiB. Give it once for each file. The files belong to the one athlete report or nutrition entry in the batch, and a JSON preview copies none of them.
+`--attachment` takes PNG, JPEG, WebP, or PDF files up to 25 MiB. Give it once for each file. The files belong to the one athlete report or nutrition entry in the batch, and a JSON preview copies none of them.
+
+<Problems />

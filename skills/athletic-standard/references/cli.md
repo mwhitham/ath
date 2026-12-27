@@ -12,33 +12,33 @@ is offered, it shows the write and writes nothing.
 ## Contents
 
 - [ath](#ath)
-- [ath init](#ath-init) — create your record, the file athlete.ath.sqlite, in this folder, with well-known benchmark workouts such as Fran already defined
+- [ath init](#ath-init) — create your record, the file `athlete.ath.sqlite`, in this folder, with well-known benchmark workouts such as Fran already defined
 - [ath skill](#ath-skill) — show where the agent skills are installed here, and whether each copy is up to date; a skill is a folder of instructions an AI agent reads
-- [ath skill install](#ath-skill-install) — copy the skills into .agents/skills, and into each AI agent's folder here, such as .claude
+- [ath skill install](#ath-skill-install) — copy the skills into `.agents/skills`, and into each AI agent's folder here, such as `.claude`
 - [ath key](#ath-key) — save or show your keys: an AI gateway key to call a model, or your Garmin Personal API key; keys stay in your password store, never in your record
 - [ath key set](#ath-key-set) — save a key in your computer's password store: a Vercel or OpenRouter gateway key, or your Garmin Personal API key
 - [ath key clear](#ath-key-clear) — delete a saved AI gateway key from your computer's password store
-- [ath models](#ath-models) — list the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses
-- [ath mcp](#ath-mcp) — use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs
-- [ath mcp install](#ath-mcp-install) — set up the connector in the AI apps on this computer, such as Claude Code and Codex, and choose what they may see and which record they use
-- [ath mcp status](#ath-mcp-status) — show which AI apps have the connector, the ath version each starts, the record and access each uses, and any link to a hosted connector
+- [ath models](#ath-models) — list the AI models your gateway offers that can reason through a prediction, or save the one `ath predict` uses
+- [ath mcp](#ath-mcp) — use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol that AI apps use to call other programs
+- [ath mcp install](#ath-mcp-install) — set up the connector in AI apps on this computer, such as Claude Code, and choose their access and record
+- [ath mcp status](#ath-mcp-status) — show which AI apps have the connector, the record and access each uses, and any link to a hosted connector
 - [ath mcp access](#ath-mcp-access) — show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose
 - [ath mcp remove](#ath-mcp-remove) — take the connector out of AI apps; your record stays as it is
 - [ath mcp serve](#ath-mcp-serve) — run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself
-- [ath mcp link](#ath-mcp-link) — link this computer to a hosted connector, so Claude on the web or a phone, or ChatGPT on the web, can use the record on it while it is on, and keep the link running whenever you are logged in
+- [ath mcp link](#ath-mcp-link) — link this computer to a hosted connector, so Claude, or ChatGPT on the web, can use your record while this computer is on; a login item starts the link each time you log in
 - [ath mcp unlink](#ath-mcp-unlink) — end this computer's link to a hosted connector, and remove its sign-in and its login item; your record stays as it is
-- [ath import](#ath-import) — add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes
-- [ath connect](#ath-connect) — connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers
+- [ath import](#ath-import) — add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from `ath export`; shows a preview, then writes with `--yes`
+- [ath connect](#ath-connect) — connect to a provider, such as Polar or WHOOP, with your own developer app or key, so `ath pull` can read your data; or list the providers
 - [ath connect garmin](#ath-connect-garmin) — save your own Garmin Personal API key, after checking that it works
 - [ath connect polar](#ath-connect-polar) — sign in to Polar AccessLink, Polar's data service, with your own app's client ID and secret
 - [ath connect whoop](#ath-connect-whoop) — sign in to WHOOP with your own app's client ID and secret
 - [ath connect withings](#ath-connect-withings) — sign in to Withings with your own app's client ID and secret, then paste back the address the browser ends on
 - [ath connect ultrahuman](#ath-connect-ultrahuman) — sign in to Ultrahuman with your own app's client ID and secret
 - [ath connect google](#ath-connect-google) — sign in to the Google Health API with the client ID and secret of your own Google Cloud project
-- [ath connect list](#ath-connect-list) — show each provider: whether ath can read from it, how, and what you need; and if not, why, and whose decision it was
+- [ath connect list](#ath-connect-list) — show each provider: whether `ath` can read from it, how, and what you need; and if not, why, and whose decision it was
 - [ath connect status](#ath-connect-status) — show each provider you connected and its scheduled pulls; it never prints a key or a secret
 - [ath disconnect](#ath-disconnect) — cancel your login at a provider, delete it from this computer, and stop its scheduled pulls; the data you already pulled stays
-- [ath pull](#ath-pull) — get new data from a provider you connected; shows a preview, then writes with --yes
+- [ath pull](#ath-pull) — get new data from a provider you connected; shows a preview, then writes with `--yes`
 - [ath sync](#ath-sync) — pull new data from a provider every 6 hours, through this computer's scheduler; it stays off until you switch it on
 - [ath sync on](#ath-sync-on) — after you confirm, pull new data from a provider into this record every 6 hours
 - [ath sync off](#ath-sync-off) — remove every scheduled pull of a provider from this computer
@@ -46,36 +46,36 @@ is offered, it shows the write and writes nothing.
 - [ath log](#ath-log) — add a workout result, a reading, or a note to your record, in your own words or as JSON from an agent
 - [ath link](#ath-link) — connect a benchmark result, such as your Fran time, to the workout session it happened in
 - [ath stats](#ath-stats) — show what your record holds: how many records of each type, the days they cover, where they came from, and your baselines
-- [ath series](#ath-series) — show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with --raw
+- [ath series](#ath-series) — show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with `--raw`
 - [ath recordings](#ath-recordings) — show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings
 - [ath records](#ath-records) — list your records and their IDs, or show one record and every earlier version of it
 - [ath records list](#ath-records-list) — list the current records with their IDs, always in the same order
 - [ath records show](#ath-records-show) — show one record, an earlier version of it, its history, or the records it links to
 - [ath lookup](#ath-lookup) — check where a reference to a record leads: available, changed since, deleted, erased, not found, or another database
 - [ath check](#ath-check) — check that your record still follows every rule of the Athletic Standard format
-- [ath apply](#ath-apply) — run one calculation skill, such as heart-rate-zones, on your data; a calculation skill is an installed file that describes one calculation
+- [ath apply](#ath-apply) — run one calculation skill, such as `heart-rate-zones`, on your data; a calculation skill is an installed file that describes one calculation
 - [ath calculate](#ath-calculate) — run a built-in calculation on your readings, such as a baseline or a trend; it changes nothing in your record
-- [ath predict](#ath-predict) — predict your next result on a benchmark, a named workout such as Fran; --json prints the evidence for your AI agent instead
+- [ath predict](#ath-predict) — predict your next result on a benchmark, a named workout such as Fran; `--json` prints the evidence for your AI agent instead
 - [ath grade](#ath-grade) — score a saved prediction against a benchmark result you logged; a result inside the predicted range is a hit
 - [ath backtest](#ath-backtest) — test AI models on your past results, each predicting results you already have; writes a report file and leaves your record as it is
-- [ath share](#ath-share) — not built yet; for now, it names your latest backtest report
+- [ath share](#ath-share) — not built yet; for now, it shows where your newest backtest report is
 - [ath correct](#ath-correct) — change what one record says by replacing all of its data; the earlier version stays in the record's history
-- [ath delete](#ath-delete) — hide one record from your current data; ath keeps the record and its whole history
+- [ath delete](#ath-delete) — hide one record from your current data; `ath` keeps the record and its whole history
 - [ath erase](#ath-erase) — remove one record, its history, and every record that depends on it, for good; this cannot be undone
-- [ath conflicts](#ath-conflicts) — resolve the conflicts that importing a package found: records that differ between your record and the package in a way ath cannot decide alone
+- [ath conflicts](#ath-conflicts) — resolve the conflicts that importing a package found: records that differ between your record and the package in a way `ath` cannot decide alone
 - [ath conflicts show](#ath-conflicts-show) — show both versions of each conflicting record: yours, and the package's
 - [ath conflicts resolve](#ath-conflicts-resolve) — choose which version to keep for one conflict: yours, the package's, or one you correct
-- [ath export](#ath-export) — back up your whole record as a package, a new folder of JSON files that other programs can read; --share writes a smaller copy for one person
+- [ath export](#ath-export) — back up your whole record as a package, a new folder of JSON files that other programs can read; `--share` writes a smaller copy for one person
 - [ath host](#ath-host) — keep a copy of your record from a host, work on it offline, and sync the changes; a host is a server that shares a record with a coach or an app
 - [ath host connect](#ath-host-connect) — sign in to a host in your browser, and download your record from it into a new file here
-- [ath host sign-in](#ath-host-sign-in) — sign in to the host again, in your browser
+- [ath host sign-in](#ath-host-sign-in) — sign in to the host again in your browser, when your saved sign-in has ended or is not on this computer
 - [ath host sync](#ath-host-sync) — get the changes from the host, then send the changes you made here
 - [ath host status](#ath-host-status) — show the host, the changes waiting to be sent, and the records waiting for you to choose a version
 - [ath host resolve](#ath-host-resolve) — choose which version to keep of a record that changed both here and on the host
 - [ath host disconnect](#ath-host-disconnect) — forget the host and your saved sign-in; the copy on this computer stays as it is
 - [ath host test-kit](#ath-host-test-kit) — check that a host lets you download your complete record at any time; ends with exit status 1 when it does not
-- [ath migrate](#ath-migrate) — update a record made by an older ath to the layout this version uses; shows a preview, then makes a checked backup before it changes anything
-- [ath repair](#ath-repair) — fix the copy of each record that commands read when it differs from the record's saved version; some npm 1.0.0 imports left such copies
+- [ath migrate](#ath-migrate) — update a record made by an older `ath` to the layout this version uses; shows a preview, then makes a checked backup before it changes anything
+- [ath repair](#ath-repair) — check that what commands read matches each record's saved version, and rebuild it where it does not, such as after some npm 1.0.0 imports
 
 ## ath
 
@@ -96,7 +96,7 @@ Set up:
   skill [options]                             show where the agent skills are installed here, and whether each copy is up to date; a skill is a folder of instructions an AI agent reads
   key [options]                               save or show your keys: an AI gateway key to call a model, or your Garmin Personal API key; keys stay in your password store, never in your record
   models [options]                            list the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses
-  mcp                                         use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs
+  mcp                                         use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol that AI apps use to call other programs
 
 Add your data:
   import [options] <path>                     add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes
@@ -121,7 +121,7 @@ Calculate and predict:
   predict [options] <benchmark>               predict your next result on a benchmark, a named workout such as Fran; --json prints the evidence for your AI agent instead
   grade [options] <prediction-id>             score a saved prediction against a benchmark result you logged; a result inside the predicted range is a hit
   backtest [options]                          test AI models on your past results, each predicting results you already have; writes a report file and leaves your record as it is
-  share [options]                             not built yet; for now, it names your latest backtest report
+  share [options]                             not built yet; for now, it shows where your newest backtest report is
 
 Fix your data:
   correct [options] <record-id>               change what one record says by replacing all of its data; the earlier version stays in the record's history
@@ -133,7 +133,7 @@ Share and back up:
   export [options] <directory>                back up your whole record as a package, a new folder of JSON files that other programs can read; --share writes a smaller copy for one person
   host                                        keep a copy of your record from a host, work on it offline, and sync the changes; a host is a server that shares a record with a coach or an app
   migrate [options] [file]                    update a record made by an older ath to the layout this version uses; shows a preview, then makes a checked backup before it changes anything
-  repair [options] [file]                     fix the copy of each record that commands read when it differs from the record's saved version; some npm 1.0.0 imports left such copies
+  repair [options] [file]                     check that what commands read matches each record's saved version, and rebuild it where it does not, such as after some npm 1.0.0 imports
 ```
 
 ## ath init
@@ -148,9 +148,11 @@ Options:
   --name <name>        your name, so the record says whose it is
   --birth-year <year>  your birth year, which some calculations need, such as
                        maximum heart rate by age
-  --sex <sex>          male or female, which some calculations also need
-  --units <units>      metric or imperial, for showing values; your record
-                       always stores them in metric units (default: "metric")
+  --sex <sex>          your sex, male or female, which some calculations also
+                       need
+  --units <units>      the units for showing values, metric or imperial; your
+                       record always stores them in metric units (default:
+                       "metric")
   --timezone <name>    your usual time zone, such as America/Chicago, which
                        decides where each day starts and ends
   --file <path>        create the record at this path instead (default:
@@ -377,18 +379,18 @@ does not favor any AI company's models.
 Usage: ath mcp [options] [command]
 
 use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT,
-through MCP, the Model Context Protocol AI apps use to call other programs
+through MCP, the Model Context Protocol that AI apps use to call other programs
 
 Options:
   -h, --help                  show this help
 
 Commands:
-  install [options] [app...]  set up the connector in the AI apps on this
-                              computer, such as Claude Code and Codex, and
-                              choose what they may see and which record they use
-  status [options]            show which AI apps have the connector, the ath
-                              version each starts, the record and access each
-                              uses, and any link to a hosted connector
+  install [options] [app...]  set up the connector in AI apps on this computer,
+                              such as Claude Code, and choose their access and
+                              record
+  status [options]            show which AI apps have the connector, the record
+                              and access each uses, and any link to a hosted
+                              connector
   access [options] [app]      show or change what your AI apps may see and do:
                               full access, read only, or only the kinds of data
                               you choose
@@ -397,9 +399,9 @@ Commands:
   serve [options]             run the connector for one AI app; the app starts
                               it and talks to it, so you do not run it yourself
   link [options] <address>    link this computer to a hosted connector, so
-                              Claude on the web or a phone, or ChatGPT on the
-                              web, can use the record on it while it is on, and
-                              keep the link running whenever you are logged in
+                              Claude, or ChatGPT on the web, can use your record
+                              while this computer is on; a login item starts the
+                              link each time you log in
   unlink [options]            end this computer's link to a hosted connector,
                               and remove its sign-in and its login item; your
                               record stays as it is
@@ -444,8 +446,8 @@ this computer and passes its result back to the chat app.
 ```
 Usage: ath mcp install [options] [app...]
 
-set up the connector in the AI apps on this computer, such as Claude Code and
-Codex, and choose what they may see and which record they use
+set up the connector in AI apps on this computer, such as Claude Code, and
+choose their access and record
 
 Arguments:
   app                 set up only the apps you name: claude-code, codex,
@@ -471,8 +473,8 @@ Options:
 ```
 Usage: ath mcp status [options]
 
-show which AI apps have the connector, the ath version each starts, the record
-and access each uses, and any link to a hosted connector
+show which AI apps have the connector, the record and access each uses, and any
+link to a hosted connector
 
 Options:
   --json      print the result as JSON, for an agent or a script
@@ -531,8 +533,8 @@ run the connector for one AI app; the app starts it and talks to it, so you do
 not run it yourself
 
 Options:
-  --app <name>   the AI app that started the connector, such as codex, which
-                 entries it saves are credited to
+  --app <name>   the AI app that started the connector, such as codex; each
+                 entry it saves names this app as the agent that wrote it
   --file <path>  the record the app uses; without it, the one in the folder the
                  app started in
   -h, --help     show this help
@@ -543,9 +545,9 @@ Options:
 ```
 Usage: ath mcp link [options] <address>
 
-link this computer to a hosted connector, so Claude on the web or a phone, or
-ChatGPT on the web, can use the record on it while it is on, and keep the link
-running whenever you are logged in
+link this computer to a hosted connector, so Claude, or ChatGPT on the web, can
+use your record while this computer is on; a login item starts the link each
+time you log in
 
 Arguments:
   address        the hosted connector's address, such as
@@ -1003,13 +1005,16 @@ Options:
   --benchmark <name>            the name of the workout for a result you type,
                                 instead of a name made from the day
   --at <timestamp>              when it happened, as an exact UTC time with
-                                milliseconds; without it, now
+                                milliseconds, such as 2026-12-08T18:30:00.000Z;
+                                without it, now
   --agent <name>                the name of the AI agent writing the record
   --answer <question>=<answer>  answer a follow-up question the preview asks;
                                 give it once for each answer (default: [])
   --assume <question>=<answer>  an agent's best guess for a question it may
-                                answer for you, only when you chose to be asked
-                                no questions (ask_none) (default: [])
+                                answer for you; allowed only when your athlete
+                                profile's follow_up_questions preference is
+                                ask_none, which means ask no follow-up questions
+                                (default: [])
   --attachment <path>           attach a picture or a document: a PNG, JPEG,
                                 WebP, or PDF file; give it once for each file
                                 (default: [])
@@ -1482,8 +1487,8 @@ Options:
   --timezone <name>            the time zone that decides where each day starts,
                                such as America/Chicago; without it, the one in
                                your athlete profile
-  --group <period>             group the results by none, day, week, or month
-                               (default: "none")
+  --group <period>             how to group the results: none, day, week, or
+                               month (default: "none")
   --file <path>                use a record file other than the one in this
                                folder
   --json                       print the result as JSON, with every record it
@@ -1684,7 +1689,7 @@ is built.
 ```
 Usage: ath share [options]
 
-not built yet; for now, it names your latest backtest report
+not built yet; for now, it shows where your newest backtest report is
 
 Options:
   --file <path>  look beside a record file other than the one in this folder
@@ -1973,7 +1978,9 @@ Options:
 Commands:
   connect [options] <url>        sign in to a host in your browser, and download
                                  your record from it into a new file here
-  sign-in [options]              sign in to the host again, in your browser
+  sign-in [options]              sign in to the host again in your browser, when
+                                 your saved sign-in has ended or is not on this
+                                 computer
   sync [options]                 get the changes from the host, then send the
                                  changes you made here
   status [options]               show the host, the changes waiting to be sent,
@@ -2044,7 +2051,8 @@ Options:
 ```
 Usage: ath host sign-in [options]
 
-sign in to the host again, in your browser
+sign in to the host again in your browser, when your saved sign-in has ended or
+is not on this computer
 
 Options:
   --file <path>  a record file connected to a host, other than the one in this
@@ -2187,8 +2195,8 @@ and points you here.
 ```
 Usage: ath repair [options] [file]
 
-fix the copy of each record that commands read when it differs from the record's
-saved version; some npm 1.0.0 imports left such copies
+check that what commands read matches each record's saved version, and rebuild
+it where it does not, such as after some npm 1.0.0 imports
 
 Arguments:
   file                                    the record file to repair; without it, the one in this folder
@@ -2196,7 +2204,7 @@ Arguments:
 Options:
   --file <path>                           repair a record file other than the one in this folder
   -y, --yes                               make the repair, after you read the preview
-  --from-revision                         also rebuild copies whose values differ from the saved version, such as after a direct edit to the database
+  --from-revision                         also rebuild the part that commands read where its values differ from the saved version, such as after a direct edit to the database file
   --confirm-revision-align <database-id>  the record's database ID from the preview, typed exactly, to confirm --from-revision
   --dry-run                               show how many records would change, and change nothing
   --json                                  print the preview as JSON, for an agent or a script; it never repairs

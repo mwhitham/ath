@@ -4,11 +4,10 @@ description: "Run a built-in calculation on your readings, such as a baseline or
 keywords: ["ath calculate"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/calculate.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/calculate.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/calculate.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/calculate.mdx` and `docs/snippets/cli/what-can-go-wrong/calculate.mdx`. */}
 
 import Notes from "/snippets/cli/calculate.mdx";
-
-Run a built-in calculation on your readings, such as a baseline or a trend; it changes nothing in your record.
+import Problems from "/snippets/cli/what-can-go-wrong/calculate.mdx";
 
 <Notes />
 
@@ -22,23 +21,23 @@ ath calculate [options] <operation> <quantity>
 
 | Argument | What it is |
 | --- | --- |
-| `operation` | The calculation to run: summary, baseline, trend, coverage, compare-sources, correlation, workout-drift, or provider-period-summary. Required. |
-| `quantity` | What to calculate on: a measured quantity such as hrv_rmssd, a provider score such as recovery, or a summary type. Required. |
+| `operation` | The calculation to run: `summary`, `baseline`, `trend`, `coverage`, `compare-sources`, `correlation`, `workout-drift`, or `provider-period-summary`. Required. |
+| `quantity` | What to calculate on: a measured quantity such as `hrv_rmssd`, a provider score such as recovery, or a summary type. Required. |
 
 ## Options
 
 | Option | What it does |
 | --- | --- |
-| `--record-kind <kind>` | The kind of data to read: measurement, provider-score, provider-summary, or session-summary. Default: `"measurement"`. |
-| `--period-type <type>` | The provider's own period, such as oura_day_unspecified; needed for provider-period-summary. |
-| `--source <id>` | Use one source only: the device or app the readings came from; ath stats lists the source IDs. |
-| `--compare-source <id>` | The second source, for compare-sources or correlation. |
-| `--other-quantity <quantity>` | The second quantity, for correlation. |
-| `--session <record-id>` | The ID of the workout session, for workout-drift. |
-| `--from <time>` | The first day to read, such as 2026-01-31, or an exact UTC time. |
-| `--to <time>` | The last day to read, such as 2026-01-31, or an exact UTC time. |
-| `--timezone <name>` | The time zone that decides where each day starts, such as America/Chicago; without it, the one in your athlete profile. |
-| `--group <period>` | Group the results by none, day, week, or month. Default: `"none"`. |
+| `--record-kind <kind>` | The kind of data to read: `measurement`, `provider-score`, `provider-summary`, or `session-summary`. Default: `"measurement"`. |
+| `--period-type <type>` | The provider's own period, such as `oura_day_unspecified`; needed for `provider-period-summary`. |
+| `--source <id>` | Use one source only: the device or app the readings came from; `ath stats` lists the source IDs. |
+| `--compare-source <id>` | The second source, for `compare-sources` or `correlation`. |
+| `--other-quantity <quantity>` | The second quantity, for `correlation`. |
+| `--session <record-id>` | The ID of the workout session, for `workout-drift`. |
+| `--from <time>` | The first day to read, such as `2026-01-31`, or an exact UTC time. |
+| `--to <time>` | The last day to read, such as `2026-01-31`, or an exact UTC time. |
+| `--timezone <name>` | The time zone that decides where each day starts, such as `America/Chicago`; without it, the one in your athlete profile. |
+| `--group <period>` | How to group the results: `none`, `day`, `week`, or `month`. Default: `"none"`. |
 | `--file <path>` | Use a record file other than the one in this folder. |
 | `--json` | Print the result as JSON, with every record it read, for an agent or a script. |
 | `-h, --help` | Show this help in the terminal. |
@@ -87,16 +86,18 @@ ath calculate provider-period-summary readiness \
 
 ## Details
 
-The calculations are summary, baseline, trend, coverage, compare-sources, correlation, workout-drift, and provider-period-summary. A baseline is your usual value over a stretch of days.
+The calculations are `summary`, `baseline`, `trend`, `coverage`, `compare-sources`, `correlation`, `workout-drift`, and `provider-period-summary`. A baseline is your usual value over a stretch of days.
 
-provider-period-summary needs --period-type. It never turns the provider's period into a calendar day.
+`provider-period-summary` needs `--period-type`. It never turns the provider's period into a calendar day.
 
-The kinds of data are measurement, provider-score, provider-summary, and session-summary. Measurement is the default. A provider score is a number a provider works out, such as WHOOP recovery.
+The kinds of data are `measurement`, `provider-score`, `provider-summary`, and `session-summary`. Measurement is the default. A provider score is a number a provider works out, such as WHOOP recovery.
 
 Naming the kind keeps measurements, scores, and a provider's own totals apart, even when their names are alike.
 
-A time can be a day, such as 2026-09-01, or an exact UTC time, such as 2026-09-01T06:00:00.000Z. A source is the device or app a reading came from.
+A time can be a day, such as `2026-09-01`, or an exact UTC time, such as `2026-09-01T06:00:00.000Z`. A source is the device or app a reading came from.
 
 The result names its method and the exact revision of each record it read. A revision is one saved version of a record. The result also names what it left out, the sources, the dates, and the time zone or provider period.
 
 These calculations never use readings you entered by hand. They never mix two sources, or RMSSD with SDNN, two different measures of heart rate variability. They never mix two kinds of temperature or two kinds of distance.
+
+<Problems />

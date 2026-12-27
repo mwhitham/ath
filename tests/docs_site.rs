@@ -457,6 +457,11 @@ fn every_command_has_a_page_in_the_menu_and_a_notes_file() {
         if !root.join(format!("snippets/cli/{name}.mdx")).is_file() {
             problems.push(format!("ath {name}: the notes file docs/snippets/cli/{name}.mdx does not exist"));
         }
+        if !root.join(format!("snippets/cli/what-can-go-wrong/{name}.mdx")).is_file() {
+            problems.push(format!(
+                "ath {name}: the notes file docs/snippets/cli/what-can-go-wrong/{name}.mdx does not exist"
+            ));
+        }
     }
     if !root.join("snippets/cli/index.mdx").is_file() {
         problems.push("ath: the notes file docs/snippets/cli/index.mdx does not exist".to_string());

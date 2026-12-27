@@ -4,11 +4,10 @@ description: "Check where a reference to a record leads: available, changed sinc
 keywords: ["ath lookup"]
 ---
 
-{/* Generated from `src/cli/spec.rs` and `src/cli/examples/lookup.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/lookup.mdx`. */}
+{/* Generated from `src/cli/spec.rs` and `src/cli/examples/lookup.txt` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files, or `docs/snippets/cli/lookup.mdx` and `docs/snippets/cli/what-can-go-wrong/lookup.mdx`. */}
 
 import Notes from "/snippets/cli/lookup.mdx";
-
-Check where a reference to a record leads: available, changed since, deleted, erased, not found, or another database.
+import Problems from "/snippets/cli/what-can-go-wrong/lookup.mdx";
 
 <Notes />
 
@@ -20,7 +19,9 @@ ath lookup [options] <reference>
 
 ## Arguments
 
-- `reference`: A reference such as athleticstandard:&lt;database_id&gt;/&lt;record_id&gt;@&lt;revision&gt;, or the ID of a record in this file, with @&lt;revision&gt; if you want one. Required.
+| Argument | What it is |
+| --- | --- |
+| `reference` | A reference such as `athleticstandard:<database_id>/<record_id>@<revision>`, or the ID of a record in this file, with `@<revision>` if you want one. Required. |
 
 ## Options
 
@@ -49,3 +50,5 @@ ath lookup athleticstandard:01890f3e-e7d3-7cc0-88c8-000000000001/01890f3e-e7d3-7
 A reference points to one saved version, or revision, of one record. It names the database the record lives in by its ID.
 
 The answer is available, changed since, deleted, erased, not found, or another database. Nothing checks a reference to another database for you, so look it up before you rely on it.
+
+<Problems />
