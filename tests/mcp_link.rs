@@ -1247,16 +1247,8 @@ fn an_update_points_the_link_at_the_installed_program() {
     let mut saved = settings::load(&env).unwrap();
     saved.link.as_mut().unwrap().program = PathBuf::from("/gone/away/ath");
     settings::save(&env, &saved).unwrap();
-    // A global npm install of ath, as the npm launcher reports it.
-    let package = computer.home.join("global/lib/node_modules/athleticstandard");
-    let native = package.join("native").join(athleticstandard::mcp::install::native_target());
-    std::fs::create_dir_all(&native).unwrap();
-    std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
-    let program = native.join(if cfg!(windows) { "ath.exe" } else { "ath" });
-    std::fs::write(&program, "").unwrap();
     let mut session = session(&computer, &store);
-    session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
-    session.services.latest_version = current_version;
+    let program = installed_globally(&computer, &mut session);
 
     let out = session.run(&["--update"]);
     assert_eq!(out.status, 0, "{out:?}");
@@ -1268,6 +1260,81 @@ fn an_update_points_the_link_at_the_installed_program() {
     // A link whose program is there is left alone.
     let again = session.run(&["--update"]);
     assert!(!again.stdout.contains("pointed the link"), "{again:?}");
+}
+
+/// A global npm install of ath, as the npm launcher reports it, for `ath
+/// --update` in `session`. Returns its program.
+fn installed_globally(computer: &Computer, session: &mut common::Session) -> PathBuf {
+    let package = computer.home.join("global/lib/node_modules/athleticstandard");
+    let native = package.join("native").join(athleticstandard::mcp::install::native_target());
+    std::fs::create_dir_all(&native).unwrap();
+    std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
+    let program = native.join(if cfg!(windows) { "ath.exe" } else { "ath" });
+    std::fs::write(&program, "").unwrap();
+    session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
+    session.services.latest_version = current_version;
+    program
+}
+
+/// Write the link's state as a link process of `version` would.
+fn write_state(computer: &Computer, phase: &str, version: &str, lasting: bool, close_code: Option<u16>) {
+    let state = json!({
+        "phase": phase,
+        "since": "2026-12-26T09:00:00Z",
+        "detail": "Linked.",
+        // This test's own process, so it counts as running.
+        "process": std::process::id(),
+        "lasting": lasting,
+        "close_code": close_code,
+        "version": version,
+    });
+    let folder = settings::folder(&computer.env()).unwrap();
+    std::fs::write(folder.join(relay::STATE_FILE), state.to_string()).unwrap();
+}
+
+#[test]
+fn an_update_starts_the_link_again_so_it_runs_the_new_program() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let mut session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    assert_eq!(session.run(&["mcp", "link", &host.base, "--file", &record]).status, 0);
+    installed_globally(&computer, &mut session);
+    let starts = || -> u64 {
+        let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+        item["starts"].as_u64().unwrap()
+    };
+    let version = athleticstandard::cli::runtime::VERSION;
+
+    // A link process of an older version is started again with this one.
+    write_state(&computer, "connected", "3.2.9", false, None);
+    let out = session.run(&["--update"]);
+    assert_eq!(out.status, 0, "{out:?}");
+    assert!(
+        out.stdout.contains(&format!("started the link to {} again, so it runs ath {version}", host.base)),
+        "{out:?}"
+    );
+    assert_eq!(starts(), 2);
+
+    // A link process of this version is left running.
+    write_state(&computer, "connected", version, false, None);
+    let out = session.run(&["--update"]);
+    assert!(!out.stdout.contains("started the link"), "{out:?}");
+    assert_eq!(starts(), 2);
+
+    // A stop the athlete must act on stays.
+    write_state(&computer, "stopped", "3.2.9", true, Some(4003));
+    let out = session.run(&["--update"]);
+    assert!(!out.stdout.contains("started the link"), "{out:?}");
+    assert_eq!(starts(), 2);
+
+    // A stop that asked for an update is what the update answers.
+    write_state(&computer, "stopped", "3.2.9", true, Some(4000));
+    let out = session.run(&["--update"]);
+    assert!(out.stdout.contains("started the link"), "{out:?}");
+    assert_eq!(starts(), 3);
+    assert!(relay::read_state(&computer.env()).is_none(), "the stop is cleared, so the link starts");
 }
 
 // ---- The real program --------------------------------------------------------------------

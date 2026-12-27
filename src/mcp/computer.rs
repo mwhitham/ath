@@ -374,11 +374,13 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
 
 /// After `ath --update`: when the link's login item starts a program that is
 /// gone, point it at `program`, which starts the link again (spec section
-/// 14.3). Returns a line when it changed something.
+/// 14.3). When the link's process runs another version, start it again, so
+/// it runs the program the update put in place. Returns a line when it changed
+/// something.
 pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Option<String> {
     let link = settings::load(env).ok()?.link?;
     if link.program.is_file() {
-        return None;
+        return start_new_version(env, &link.host);
     }
     let host = link.host.clone();
     let added = scheduler(env).and_then(|scheduler| Ok(scheduler.add_login_item(&login_item(env), program)?));
@@ -401,6 +403,34 @@ pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Opt
             format!("ath: warning: the link to {host} still starts a missing program: {error}")
         }
         Err(Failure::Exit(_)) => format!("ath: warning: the link to {host} still starts a missing program"),
+    })
+}
+
+/// Start the link again when its process runs another version than this one,
+/// or is not running. A stop the athlete must act on stays, except a stop
+/// because the host needed another version, which this update may answer.
+fn start_new_version(env: &BTreeMap<String, String>, host: &str) -> Option<String> {
+    let state = relay::read_state(env);
+    if let Some(state) = &state {
+        let asked_for_update = state.close_code == Some(super::link::CLOSE_UPDATE);
+        if state.phase == Phase::Stopped && state.lasting && !asked_for_update {
+            return None;
+        }
+        let current =
+            state.version == VERSION && state.phase != Phase::Stopped && running(state.process) != Some(false);
+        if current {
+            return None;
+        }
+        if asked_for_update {
+            relay::clear_state(env);
+        }
+    }
+    let scheduler = scheduler(env).ok()?;
+    Some(match scheduler.restart_login_item(LOGIN_ITEM) {
+        Ok(()) => format!("started the link to {host} again, so it runs ath {VERSION}"),
+        Err(error) => format!(
+            "ath: warning: the link to {host} could not be started again: {error}. It runs ath {VERSION} from the next login."
+        ),
     })
 }
 

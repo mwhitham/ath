@@ -117,6 +117,10 @@ pub struct LinkState {
     /// The host's close code that stopped the link, if a host stopped it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub close_code: Option<u16>,
+    /// The `ath` version of the process that wrote it, so an update can tell
+    /// a link that still runs the old program.
+    #[serde(default)]
+    pub version: String,
 }
 
 /// Read the state the process last wrote, if any.
@@ -356,7 +360,7 @@ pub fn database_id(record: &Path) -> Result<String, String> {
 pub fn stop_for(code: u16, reason: &str, host: &str) -> Option<String> {
     let ours = match code {
         CLOSE_UPDATE => format!(
-            "The host needs another version of ath. Update ath with ath --update, then run ath mcp link {host} again."
+            "The host needs another version of ath. Update ath with ath --update, and the link starts again; with another way of updating, run ath mcp link {host} after it."
         ),
         CLOSE_UNLINKED => format!(
             "This computer was unlinked on the host's account page. Choose Allow again there, then run ath mcp link {host} again."
@@ -927,8 +931,15 @@ impl<'a> Runner<'a> {
             _ => now.clone(),
         };
         self.down_since = down(phase).then(|| since.clone());
-        let state =
-            LinkState { phase, since, detail: detail.to_string(), process: std::process::id(), lasting, close_code };
+        let state = LinkState {
+            phase,
+            since,
+            detail: detail.to_string(),
+            process: std::process::id(),
+            lasting,
+            close_code,
+            version: VERSION.to_string(),
+        };
         let text = serde_json::to_string_pretty(&state).expect("the state serializes") + "\n";
         if let Err(error) = settings::write_private(&self.env, STATE_FILE, &text) {
             let _ = writeln!(self.log, "ath: warning: {error}");
