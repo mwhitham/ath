@@ -185,7 +185,11 @@ pub(crate) async fn admitted(state: &AppState, principal_id: &str) -> ApiResult<
     }
     match state.directory.knows(principal_id).await {
         Ok(true) => Ok(()),
-        Ok(false) => Err(ApiError::invitation_needed()),
+        Ok(false) => Err(ApiError::permission_denied(format!(
+            "{}. If you have an invitation code, enter it on your account page: {}/account",
+            ApiError::invitation_needed().message,
+            state.config.public_base()
+        ))),
         Err(error) => Err(ApiError::internal("directory", error)),
     }
 }

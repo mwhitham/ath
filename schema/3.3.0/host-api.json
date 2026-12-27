@@ -4777,6 +4777,39 @@
         }
       }
     },
+    "/account/invitation": {
+      "post": {
+        "operationId": "useInvitation",
+        "tags": [
+          "account"
+        ],
+        "summary": "Use an invitation",
+        "description": "Use an invitation code from `ath-host invite`, on a host that takes people by invitation (`open_enrollment` false). The host then knows the person, as when they create a record with the code, so they can link a computer and approve chat apps without a copy of a record on the host. The code is used up.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/UseInvitationForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
     "/account/export": {
       "get": {
         "operationId": "exportAccount",
@@ -5986,6 +6019,24 @@
         },
         "required": [
           "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "UseInvitationForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "code"
         ],
         "additionalProperties": false
       },

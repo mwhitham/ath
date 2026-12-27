@@ -1481,6 +1481,55 @@ fn an_invitation_only_host_serves_only_people_it_knows() {
     computer.stop();
 }
 
+/// On an invitation-only host, an athlete who uses only a linked computer, with
+/// no copy on the host, enters an invitation code on the account page. The host
+/// then knows them. A forged form, a used code, and an expired code are refused.
+#[test]
+fn a_stranger_uses_an_invitation_on_the_account_page() {
+    let connected = connector_host_with(|config| config.open_enrollment = false);
+    let directory = &connected.host.state.directory;
+    let url = connected.host.url.clone();
+    // The refusal says where to enter a code.
+    let greeting = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe-chat", "version": "1.2.3" } } });
+    let refused = match ureq::post(&format!("{url}/mcp"))
+        .set("Accept", "application/json, text/event-stream")
+        .set("Authorization", &format!("Bearer {}", connected.chat_token("newcomer", "chat-app")))
+        .send_json(greeting)
+    {
+        Err(ureq::Error::Status(403, response)) => response.into_string().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(refused.contains(&format!("{url}/account")), "{refused}");
+    assert_eq!(link_status(&connected, &connected.api_token("newcomer", COMPUTER_APP)), 403);
+
+    let mut browser = Browser::new("newcomer");
+    let account = browser.open(&format!("{url}/account"));
+    assert!(account.body.contains("Use an invitation"), "{}", account.body);
+    let csrf = field(&account.body, "csrf");
+    let offer = runtime().block_on(directory.create_athlete_invitation("operator", 3600)).unwrap();
+    let forged = browser.post(&format!("{url}/account/invitation"), &[("csrf", "forged"), ("code", &offer.code)]);
+    assert_eq!(forged.status, 403, "{}", forged.body);
+    let used = browser.post(&format!("{url}/account/invitation"), &[("csrf", &csrf), ("code", &offer.code)]);
+    assert_eq!(used.status, 200, "{}", used.body);
+    let again = browser.post(&format!("{url}/account/invitation"), &[("csrf", &csrf), ("code", &offer.code)]);
+    assert_eq!(again.status, 400, "a used code is refused: {}", again.body);
+    let short = runtime().block_on(directory.create_athlete_invitation("operator", 1)).unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    let expired = browser.post(&format!("{url}/account/invitation"), &[("csrf", &csrf), ("code", &short.code)]);
+    assert_eq!(expired.status, 400, "an expired code is refused: {}", expired.body);
+
+    // Now the computer links, and a chat app is approved for its record.
+    let record = demo_record();
+    let computer = link_computer(&connected, "newcomer", &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&url, connected.chat_token("newcomer", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "newcomer", &[("level", "full")]);
+    let answered = chat.call("stats", json!({}));
+    assert!(text(&answered).ends_with("The athlete's computer answered."), "{answered}");
+    computer.stop();
+}
+
 /// One person may link only so many computers at once, each with its own
 /// record. Linking the same record again replaces its link and is not counted
 /// (spec section 15.4).
