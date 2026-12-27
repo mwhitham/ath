@@ -59,7 +59,7 @@ The host's log never holds a request body, a tool's input or result, a token, a 
 
 ## Limit use
 
-Settings in `limits` cap how many requests, and how many bytes, each person and each network address may send in a minute. They also cap linked computers per person and the size of one request. A request past a limit gets `429 rate_limited`. [Install and start](/developers/host/install-and-start) lists each setting and its default.
+Settings in `limits` cap how many requests, and how many bytes, each person and each network address may send in a minute. They also cap linked computers per person and the size of one request. A request past a per-minute cap gets `429 rate_limited`, with `Retry-After`. A request larger than `limits.body_bytes` gets `413 limit_reached`. A computer past the cap on linked computers is closed with code 4005. [Install and start](/developers/host/install-and-start) lists each setting and its default.
 
 ## Report a breach
 

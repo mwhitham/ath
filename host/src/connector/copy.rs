@@ -299,7 +299,16 @@ fn saved(
     let mut prepared = Vec::new();
     let (mut changes, outcome): (Changes, fn(&Applied, &Args) -> Value) = match tool.path {
         ["log"] => (log_changes(store, &args, actor(), access, &files, &mut prepared)?, applied_value),
-        ["correct"] => (correct_changes(store, &args, actor(), &files, &mut prepared)?, applied_value),
+        ["correct"] => {
+            let mut changes = correct_changes(store, &args, actor(), &files, &mut prepared)?;
+            // The attachment records go in the same change, and with chosen
+            // data the app must be able to add attachments (D374).
+            let attached: Vec<Value> =
+                prepared.iter().map(|file| object(vec![("data", json::to_value(&file.data))])).collect();
+            access::check_attached(access, &object(vec![("attachments", Value::Array(attached))]))?;
+            changes.creates.extend(prepared.iter().map(PreparedAttachment::new_record));
+            (changes, applied_value)
+        }
         ["delete"] => (delete_changes(store, &args)?, deleted_value),
         ["link"] => (link_changes(store, &args)?, applied_value),
         _ => return Err(format!("{} saves nothing on a copy on this host", tool.name())),

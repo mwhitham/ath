@@ -100,6 +100,17 @@ fn address(limits: &Limits, request: &Request) -> Option<String> {
 
 /// Count every request by its address, and give `Retry-After` with a 429.
 pub(crate) async fn per_address(State(state): State<Shared>, request: Request, next: Next) -> Response {
+    // The byte limits count `Content-Length`, so a body sent without one, in
+    // chunks, is refused before it is read.
+    let chunked = request.headers().contains_key(header::TRANSFER_ENCODING);
+    if chunked && !request.headers().contains_key(header::CONTENT_LENGTH) {
+        return ApiError::new(
+            StatusCode::LENGTH_REQUIRED,
+            "invalid",
+            "Send the request body with a Content-Length header. This host does not take a body sent in chunks.",
+        )
+        .into_response();
+    }
     let path = request.uri().path();
     if path != "/v1/health" && path != "/v1/ready" {
         let limits = &state.config.limits;

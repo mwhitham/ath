@@ -480,9 +480,13 @@ impl Answering {
         self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
-    fn touched(&self, call: &ToolCall, result: Option<&Value>) {
-        let changed = call.mode == athleticstandard::mcp::run::Mode::Save;
-        let categories = result.map(result_categories).unwrap_or_default();
+    /// `executed` is what the home answered; `repeat` is true for a save that
+    /// repeats an earlier one. Only a save that ran and saved is a change.
+    fn touched(&self, call: &ToolCall, executed: Option<&Executed>, repeat: bool) {
+        let saved = executed.is_some_and(|executed| executed.ran.status == 0);
+        let changed = call.mode == athleticstandard::mcp::run::Mode::Save && saved && !repeat;
+        let categories =
+            executed.and_then(|executed| executed.value.as_ref()).map(result_categories).unwrap_or_default();
         self.touched.lock().expect("the audit").push((call.tool.clone(), changed, categories));
     }
 }
@@ -550,12 +554,12 @@ impl Backend for Answering {
                 match turn.send(call, access).await {
                     Ok(executed) => {
                         self.answered();
-                        self.touched(&asked, executed.value.as_ref());
+                        self.touched(&asked, Some(&executed), false);
                         Ok(executed)
                     }
                     Err(links::Failure::Refused(message)) => {
                         self.answered();
-                        self.touched(&asked, None);
+                        self.touched(&asked, None, false);
                         Err(message)
                     }
                     Err(links::Failure::NoAnswer(message)) => Err(message),
@@ -565,7 +569,7 @@ impl Backend for Answering {
                 let asked = call.clone();
                 let (executed, note) = copy.execute(call, access).await?;
                 self.answered();
-                self.touched(&asked, executed.value.as_ref());
+                self.touched(&asked, Some(&executed), note.is_some());
                 *self.note.lock().expect("the note") = note;
                 Ok(executed)
             }

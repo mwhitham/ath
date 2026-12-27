@@ -802,6 +802,7 @@ fn an_approved_app_reads_and_saves_on_the_copy_on_the_host() {
     // Read only.
     let done = approve(&link, "athlete-1", &[("level", "read-only")]);
     assert!(done.contains("read only"), "{done}");
+    assert!(done.contains("withdraw it on your account page, then ask in the chat again"), "{done}");
     let principal = connected.principal("athlete-1");
     let approvals = runtime().block_on(connected.host.state.directory.chat_app_approvals(&principal)).unwrap();
     assert_eq!(approvals.len(), 1);
@@ -1077,6 +1078,12 @@ fn the_audit_log_keeps_what_each_chat_app_read_and_changed() {
     assert!(!change.categories.is_empty(), "{change:?}");
     let kept = serde_json::to_string(&events).unwrap();
     assert!(!kept.contains("sore quads"), "no value is kept: {kept}");
+    // A save that repeats an earlier one changed nothing.
+    chat.call("log", json!({ "entry": "sore quads 4/5" }));
+    let events = runtime().block_on(connected.host.state.directory.audit_of(&principal)).unwrap();
+    let logs: Vec<&str> =
+        events.iter().filter(|event| event.tool.as_deref() == Some("log")).map(|event| event.action.as_str()).collect();
+    assert_eq!(logs, ["change", "read"], "{events:?}");
     for record in listed["structuredContent"]["records"].as_array().unwrap() {
         assert!(!kept.contains(record["record_id"].as_str().unwrap()), "no record entry's ID is kept");
     }
@@ -1900,6 +1907,55 @@ fn a_photo_sent_in_a_chat_is_attached_in_both_homes() {
     let seen = computer.seen.lock().unwrap().join("\n");
     assert!(!seen.contains(&files), "the computer gets the bytes, not the chat app's address");
     computer.stop();
+}
+
+/// On the copy on the host, `correct` with photos adds them to the record, as
+/// `ath correct --attachment` does. With chosen data, the app must be able to
+/// add to `attachments_and_files` (D374).
+#[test]
+fn a_correction_on_the_copy_attaches_photos_only_with_the_attachments_category() {
+    let (connected, files) = photo_server();
+    let id = connected.host_copy("athlete-1");
+    let mut full = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "full-app"), json!({}));
+    let link = approval_link(&full.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let logged = full.call("log", json!({ "entry": "knee is sore 3/5" }));
+    let report = logged["structuredContent"]["records"][0].clone();
+    let report_id = report["record_id"].as_str().unwrap().to_string();
+    // Every category but the one for files.
+    let shared: Vec<String> = athleticstandard::mcp::settings::shareable()
+        .iter()
+        .map(|category| category.as_str().to_string())
+        .filter(|category| category != "attachments_and_files")
+        .collect();
+
+    let mut chosen = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chosen-app"), json!({}));
+    let link = approval_link(&chosen.call("stats", json!({})));
+    let mut choices: Vec<(&str, &str)> = vec![("level", "choose"), ("changes", "yes")];
+    choices.extend(shared.iter().map(|category| ("share", category.as_str())));
+    approve(&link, "athlete-1", &choices);
+    let before = connected.copy_records(&id, RecordType::Attachment).len();
+    let correction = |revision: u64| {
+        json!({ "record_id": report_id, "revision": revision, "data": report["data"],
+            "photos": [photo(&format!("{files}/knee.png"), Some("knee.png"))] })
+    };
+    // The chosen app cannot read the note, so it leaves it out, and the host
+    // keeps it (D374).
+    let mut without_note = correction(1);
+    without_note["data"].as_object_mut().unwrap().remove("note");
+    let refused = chosen.call("correct", without_note);
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert!(text(&refused).contains("attachments_and_files"), "{refused}");
+    assert_eq!(connected.copy_records(&id, RecordType::Attachment).len(), before, "nothing was saved");
+
+    let saved = full.call("correct", correction(1));
+    assert_eq!(saved["isError"], false, "{saved}");
+    let attachments = connected.copy_records(&id, RecordType::Attachment);
+    assert_eq!(attachments.len(), before + 1);
+    let attachment = attachments.iter().find(|record| record.data.to_value()["file_name"] == "knee.png").unwrap();
+    let corrected = connected.copy_records(&id, RecordType::AthleteReport);
+    let corrected = corrected.iter().find(|record| record.record_id == report_id).unwrap();
+    assert!(corrected.data.to_value()["attachment_ids"].to_string().contains(&attachment.record_id));
 }
 
 // ---- The athlete's own data --------------------------------------------------------------

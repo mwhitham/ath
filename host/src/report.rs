@@ -20,7 +20,8 @@ pub struct Reached {
     /// The person who owns it, or `deleted` when the record was deleted since.
     pub owner: String,
     pub categories: BTreeSet<String>,
-    /// Who read it: `person:<id>` for a coach, `app:<client>`, `service:<client>`, or
+    /// Who read it: `person:<id>` for a coach, `app:<client>`, `service:<client>`,
+    /// `operator:<command>`, or
     /// `chat_app:<client>`.
     pub readers: BTreeSet<String>,
     /// The chat tools that read or changed it.
@@ -58,6 +59,13 @@ pub async fn report_access(state: &AppState, from: &str, to: &str) -> Result<Vec
         row.readers.insert(reader);
     }
     let events = state.directory.audit_between(from, to).await.map_err(|error| error.to_string())?;
+    // Operator commands that copied or rewrote a record, such as a backup.
+    for event in events.iter().filter(|event| event.actor == "operator") {
+        let Some(athlete) = event.athlete_id.clone() else { continue };
+        let row = reached.entry(athlete.clone()).or_insert_with(|| Reached { athlete, ..Reached::default() });
+        row.categories.extend(event.categories.iter().cloned());
+        row.readers.insert(format!("operator:{}", event.action));
+    }
     for event in events.into_iter().filter(|event| event.actor == "chat_app") {
         let Some(athlete) = event.athlete_id.clone().or(event.database_id.clone()) else { continue };
         let row = reached.entry(athlete.clone()).or_insert_with(|| Reached { athlete, ..Reached::default() });
