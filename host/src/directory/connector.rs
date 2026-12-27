@@ -212,6 +212,13 @@ impl Directory {
     }
 
     /// Every computer this person linked, unlinked ones too, oldest first.
+    /// Forget a link the computer ended with `ath mcp unlink`. Unlike an
+    /// unlink on the account page, this does not refuse the computer later.
+    pub async fn forget_computer(&self, link_id: &str) -> DbResult<()> {
+        self.db.execute("DELETE FROM computer_links WHERE link_id = ?1", vec![t(link_id)]).await?;
+        Ok(())
+    }
+
     pub async fn computer_links(&self, principal_id: &str) -> DbResult<Vec<ComputerLink>> {
         let rows = self
             .db

@@ -895,7 +895,13 @@ pub(crate) async fn allow(State(state): State<Shared>, headers: HeaderMap, body:
     if let Err(error) = state.directory.relink_computer(&session.principal_id, form.one("link_id")).await {
         return failed(error);
     }
-    see_other("/account")
+    // The computer stopped linking for good when the host unlinked it, so it
+    // does not come back by itself.
+    let body = format!(
+        "<p>This host takes the computer's link again. The computer stopped linking when it was unlinked, so it does not link again by itself. On the computer, run:</p><p><code>ath mcp link {}</code></p><p><a href=\"/account\">Back to your account</a></p>",
+        escape(state.config.public_base())
+    );
+    page(StatusCode::OK, "Link the computer again", &body)
 }
 
 #[cfg(test)]

@@ -57,14 +57,12 @@ impl Default for Timing {
     }
 }
 
-/// Close codes the host sends, each with a reason a person can read.
-pub const CLOSE_UPDATE: u16 = 4000;
-pub const CLOSE_UNLINKED: u16 = 4001;
-pub const CLOSE_REFUSED: u16 = 4002;
-pub const CLOSE_REPLACED: u16 = 4003;
-pub const CLOSE_STOPPING: u16 = 1001;
-pub const CLOSE_SILENT: u16 = 4004;
-pub const CLOSE_TOO_MANY: u16 = 4005;
+/// The close codes, each with a reason a person can read. The computer side
+/// reads the same ones.
+pub use athleticstandard::mcp::link::{
+    CLOSE_GOODBYE, CLOSE_REFUSED, CLOSE_REPLACED, CLOSE_SILENT, CLOSE_STOPPING, CLOSE_TOO_MANY, CLOSE_UNLINKED,
+    CLOSE_UPDATE,
+};
 
 const WENT_OFFLINE: &str = "The athlete's computer went offline before it answered, so the result is unknown. Check the record before calling again.";
 const BUSY: &str = "The athlete's computer is busy with other calls from this chat, so this call was not sent. Wait a moment, then call again.";
@@ -438,6 +436,7 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
     }
     let mut ping = tokio::time::interval(timing.ping_every);
     ping.tick().await;
+    let mut said_goodbye = false;
     loop {
         tokio::select! {
             received = socket.recv() => match received {
@@ -447,7 +446,11 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
                         link.answered(done);
                     }
                 }
-                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                Some(Ok(Message::Close(frame))) => {
+                    said_goodbye = frame.is_some_and(|frame| frame.code == CLOSE_GOODBYE);
+                    break;
+                }
+                Some(Err(_)) | None => break,
                 Some(Ok(_)) => link.heard_now(),
             },
             outgoing = inbox.recv() => match outgoing {
@@ -485,7 +488,14 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
     // Every waiting call learns the computer went offline, and a call that gets
     // its turn from now on is not sent.
     link.end();
-    if let Err(error) = state.directory.computer_seen(&link.link_id).await {
+    // `ath mcp unlink` on the computer: the host forgets the link, so the
+    // account page lists it no more, and a later `ath mcp link` works.
+    let noted = if said_goodbye {
+        state.directory.forget_computer(&link.link_id).await
+    } else {
+        state.directory.computer_seen(&link.link_id).await
+    };
+    if let Err(error) = noted {
         crate::error::log("noting a computer link", error);
     }
 }

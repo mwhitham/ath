@@ -165,8 +165,18 @@ impl Socket {
     }
 
     /// Close the link with a normal close.
-    pub fn close(mut self, reason: &str) {
-        let frame = CloseFrame { code: CloseCode::Normal, reason: reason.to_string().into() };
+    pub fn close(self, reason: &str) {
+        self.close_with(CloseCode::Normal, reason);
+    }
+
+    /// End the link because the athlete removed it with `ath mcp unlink`, so the
+    /// host forgets it ([`link::CLOSE_GOODBYE`]).
+    pub fn goodbye(self) {
+        self.close_with(CloseCode::from(link::CLOSE_GOODBYE), "unlinked with ath mcp unlink");
+    }
+
+    fn close_with(mut self, code: CloseCode, reason: &str) {
+        let frame = CloseFrame { code, reason: reason.to_string().into() };
         let _ = self.socket.close(Some(frame));
         // Read until the host answers the close, briefly.
         let _ = self.connection.set_read_timeout(Some(Duration::from_secs(2)));
@@ -672,7 +682,12 @@ impl<'a> Runner<'a> {
             }
             checked = (Instant::now(), SystemTime::now());
             if !still_linked(&self.env, link) {
-                let _ = socket.socket.close(Some(CloseFrame { code: CloseCode::Normal, reason: "unlinked".into() }));
+                // The host forgets this link, so a later `ath mcp link` works.
+                let frame = CloseFrame {
+                    code: CloseCode::from(link::CLOSE_GOODBYE),
+                    reason: "unlinked with ath mcp unlink".into(),
+                };
+                let _ = socket.socket.close(Some(frame));
                 let _ = socket.socket.flush();
                 return Ended::Unlinked;
             }

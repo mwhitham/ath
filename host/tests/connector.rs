@@ -1394,10 +1394,38 @@ fn an_unlinked_computer_and_an_old_ath_are_refused() {
         &format!("{}/account/computers/allow", connected.host.url),
         &[("csrf", &field(&account.body, "csrf")), ("link_id", &links[0].link_id)],
     );
-    assert_eq!(allowed.status, 303);
+    assert_eq!(allowed.status, 200, "{}", allowed.body);
+    assert!(allowed.body.contains(&format!("ath mcp link {}", connected.host.url)), "{}", allowed.body);
     let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
     assert_eq!(connected.host.state.connector.links.count(), 1);
     computer.stop();
+}
+
+/// When the athlete runs `ath mcp unlink` on the computer, the computer says
+/// goodbye, and the host forgets its link: the account page lists it no more.
+/// Unlike an unlink on the account page (D389), a later `ath mcp link` from that
+/// computer works. Both sides run their own code here.
+#[test]
+fn a_computer_that_unlinks_itself_can_link_again() {
+    let connected = connector_host();
+    let record = demo_record();
+    let links = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
+    let token = connected.api_token("athlete-1", COMPUTER_APP);
+    let opened = athleticstandard::mcp::relay::open(&links, &token, &database_id(&record), Duration::from_secs(10));
+    let (socket, _) = opened.unwrap_or_else(|error| panic!("{error}"));
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    assert_eq!(runtime().block_on(directory.computer_links(&principal)).unwrap().len(), 1);
+    socket.goodbye();
+    wait_until("the host forgot the link", || {
+        connected.host.state.connector.links.count() == 0
+            && runtime().block_on(directory.computer_links(&principal)).unwrap().is_empty()
+    });
+    let account = Browser::new("athlete-1").open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("No computer is linked"), "{}", account.body);
+    let again = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    assert_eq!(runtime().block_on(directory.computer_links(&principal)).unwrap().len(), 1, "it linked again");
+    again.stop();
 }
 
 /// One person may link only so many computers at once, each with its own
