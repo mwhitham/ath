@@ -22,7 +22,13 @@ fn read(path: &str) -> String {
 fn the_example_settings_suit_the_image() {
     let config = Config::read(&root().join("host/deploy/ath-host.json")).unwrap();
     assert_eq!(config.listen, "0.0.0.0:8080");
-    assert_eq!(config.data_directory, Path::new("/data"));
+    // The file names the image's volume. Read on Windows, a path with no drive
+    // gains one, so the file's own value is checked there.
+    let written: serde_json::Value = serde_json::from_str(&read("host/deploy/ath-host.json")).unwrap();
+    assert_eq!(written["data_directory"], "/data");
+    if cfg!(unix) {
+        assert_eq!(config.data_directory, Path::new("/data"));
+    }
     assert!(matches!(config.storage, StorageConfig::Directory));
     assert_eq!(config.sign_in.audience, config.public_url);
     let caddy = read("host/deploy/Caddyfile");
