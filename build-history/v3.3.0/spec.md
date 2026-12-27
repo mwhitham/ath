@@ -173,9 +173,11 @@ implementation, and it works wherever `ath` runs.
 - `ath mcp install` sets the connector up in the athlete's AI apps, and asks what
   the apps may see (D378, D379). `ath mcp status`, `ath mcp access`, and
   `ath mcp remove` show, change, and remove that setup.
-- `ath-host` gains a hosted connector at `/mcp`, for Claude and ChatGPT on the web,
-  on the desktop, and on a phone (D381). The athlete signs in, and chooses where the
-  record lives (D380):
+- `ath-host` gains a hosted connector at `/mcp`, for Claude on the web, on the
+  desktop, and on a phone, and for ChatGPT on the web (D381). As read on 27 December
+  2026, OpenAI's help pages offer a custom connector only to ChatGPT Business,
+  Enterprise, and Edu workspaces, on the web, and not in the phone apps. The athlete
+  signs in, and chooses where the record lives (D380):
   - on their computer, which keeps one connection open to the host with
     `ath mcp link`, so chat works while the computer is on;
   - or a copy on the host, kept in step with `ath host connect`, so chat works at
@@ -669,5 +671,6 @@ These need real accounts or devices, so the maintainer runs them:
   real chat: a question, a logged workout from a photo, and a correction.
 - Windows and Linux: install and one chat in one app each.
 - A WorkOS test environment and a temporary public address: Claude on the web,
-  desktop, and phone, and ChatGPT on the web and phone, with both record homes.
+  desktop, and phone, and ChatGPT on the web in a Business workspace, with both
+  record homes.
 - One provider sign-in from the chat with the athlete's own app.
