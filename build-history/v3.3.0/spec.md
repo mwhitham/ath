@@ -605,7 +605,14 @@ it fails. That process keeps one WebSocket open to the host.
 
 - The address is the host's own address or its `/mcp` address. `ath mcp link` reads
   `/v1/capabilities` for the link address and the computer client ID, and refuses a
-  link address on another host name. Plain `ws://` is allowed only on this computer.
+  link address on another host name. Plain `ws://` and `http://` are allowed only to
+  exactly `127.0.0.1`, `localhost`, or `[::1]`.
+- Every sign-in to a host (`ath mcp link`, `ath host connect`, `ath host sign-in`,
+  `ath host test-kit`, and renewals) refuses protected-resource metadata whose
+  `resource` is not the address it was read from, ignoring a trailing slash and the
+  case of the scheme and host name (RFC 9728 section 3.3). So a host must publish
+  its own `public_url` as its resource, and `sign_in.audience` must be the same
+  address.
 - It signs in, then opens the link once to check that the host accepts it. Only then
   does it save the sign-in, the settings, and the login item; if the check fails,
   nothing changes. Run again for the same host, it reuses the saved sign-in.
@@ -630,12 +637,15 @@ it fails. That process keeps one WebSocket open to the host.
 - The computer applies the chat app's approval as the host sends it; it keeps no
   limit of its own. Before each call it reads the record's database ID again: a
   replaced record file refuses the call and links again under its new ID.
-- On Windows the login item starts the program through `conhost.exe --headless`, so
-  no console window opens. On a stop from the system (SIGTERM, SIGINT, SIGHUP, or a
-  console event on Windows), the link takes no new calls, finishes running calls for
-  up to 15 seconds, and closes with 1001, or with 4006 after `ath mcp unlink`. At
-  start it removes `ath-received-*` folders of this user that nobody changed for 15
-  minutes.
+- On Windows the login item starts `ath-link.exe`, a copy of the installed `ath.exe`
+  in `%LOCALAPPDATA%\athleticstandard` whose header marks it a Windows (GUI)
+  program, so Windows gives it no console window (D394). `ath --update` writes the
+  copy again from the new program, and `ath mcp unlink` removes it. Programs the link
+  starts, such as PowerShell for the password store, start with no window. On a stop
+  from the system (SIGTERM, SIGINT, SIGHUP, or a console event on Windows), the link
+  takes no new calls, finishes running calls for up to 15 seconds, and closes with
+  1001, or with 4006 after `ath mcp unlink`. At start it removes `ath-received-*`
+  folders of this user that nobody changed for 15 minutes.
 - `ath mcp unlink` tells the host itself, with the saved sign-in, before deleting it,
   and reports when the host could not be reached. It checks that the password store
   removed the sign-in, and exits 1 with the item's name when it did not.

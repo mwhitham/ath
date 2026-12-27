@@ -565,3 +565,28 @@ Rejected alternatives:
   app would then read a value it may not see.
 - Let the correction drop it. Rejected because a change by an app must never erase
   what the athlete recorded and the app could not see.
+
+## D394. On Windows the link runs from a copy marked as a Windows program
+
+The login item on Windows starts `ath-link.exe`, a copy of the installed `ath.exe`
+written to `%LOCALAPPDATA%\athleticstandard`, with the subsystem field in its header
+set to the Windows (GUI) value, as Microsoft's `editbin /SUBSYSTEM:WINDOWS` sets it.
+Windows attaches no console to such a program, so no window opens at login, and
+there is no window the athlete could close by mistake. `ath --update` writes the copy
+again, and `ath mcp unlink` removes it.
+
+`ath.exe` is a console program, so a login item that starts it opens a console
+window that stays open, and closing it stops the link. `conhost.exe --headless`
+hides that window only when its own standard handles are a pseudo-console, which a
+scheduled task does not have, and Microsoft does not document its command line.
+
+Rejected alternatives:
+
+- Ship a second program, built with the Windows subsystem, beside `ath.exe` in every
+  package. Rejected for now because it adds a program to every release and package.
+  It becomes the better choice once releases are code-signed, because rewriting a
+  header breaks a signature.
+- Start the link through `conhost.exe --headless`. Rejected for the reasons above;
+  GitHub's Windows run showed it closing the program at once.
+- Run the task without the athlete logged on (S4U). Rejected because such a task
+  cannot read the athlete's password store.

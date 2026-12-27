@@ -20,7 +20,7 @@ The steps follow spec section 19.
 
 | Step | What | Status |
 |---|---|---|
-| 0 | Plan and decisions D375–D385; D386–D393 added while building | done |
+| 0 | Plan and decisions D375–D385; D386–D394 added while building | done |
 | 1 | The tool table and the generated tool list | done |
 | 2 | `ath mcp serve`: reads, results, errors, protocol | done |
 | 3 | Saving: result slot, `preview`, typed confirmation | done |
@@ -283,9 +283,15 @@ rejected 3. Fixed so far, each with a test where one could show it:
   Desktop restarted after an install, the host's call log and the link's login item
   on the privacy pages, and the routes and limits on the host pages.
 
-Still open: the sign-in resource check and the Windows console host (link helper),
-the MCP Apps views (spec 12.9), and the section 18 tests through a real client and
-the packed npm package.
+- Link: sign-ins refuse metadata naming another host's resource; plain `http://`
+  only to this computer's exact names; an answer over 48 MiB is refused for that
+  call; a link started from `npx` with no terminal refuses before anything happens;
+  an update keeps a lasting stop, and a failed update leaves the link running. On
+  Windows the link runs from a copy marked as a Windows program (D394), because
+  `conhost.exe --headless` closed the program at once on GitHub's Windows run.
+
+Still open: the MCP Apps views (spec 12.9), and the section 18 tests through a real
+client and the packed npm package.
 
 ## Part B, step 6 review
 
