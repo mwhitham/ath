@@ -428,11 +428,31 @@ enum TokenError {
     Unreachable(String, Option<Duration>),
 }
 
-/// A new access token from the saved sign-in. A new refresh token from the
-/// provider replaces the saved one.
-fn new_token(link: &LinkSettings, store: &dyn SecretStore, log: &mut dyn Write) -> Result<Token, TokenError> {
+/// The newest refresh token this process holds, and whether the password store
+/// has it yet.
+struct Newest {
+    token: String,
+    saved: bool,
+}
+
+/// A new access token from the sign-in. A new refresh token from the provider
+/// replaces the saved one. A provider may end the old one when it gives a new
+/// one, so the newest is also kept in `newest`: when the store cannot save it,
+/// the next renewal still uses it, and the save is tried again.
+fn new_token(
+    link: &LinkSettings,
+    store: &dyn SecretStore,
+    newest: &mut Option<Newest>,
+    log: &mut dyn Write,
+) -> Result<Token, TokenError> {
     let account = account(&link.host);
-    let saved = store.get(&account).ok_or(TokenError::Missing)?;
+    if let Some(unsaved) = newest.as_mut().filter(|newest| !newest.saved) {
+        unsaved.saved = store.set(&account, &unsaved.token).is_ok();
+    }
+    let saved = match newest.as_ref() {
+        Some(newest) => newest.token.clone(),
+        None => store.get(&account).ok_or(TokenError::Missing)?,
+    };
     let provider =
         sign_in::discover(&link.issuer).map_err(|error| TokenError::Unreachable(error.to_string(), None))?;
     let tokens = sign_in::refresh_or_later(&provider, &link.client_id, &link.resource, &saved).map_err(|failure| {
@@ -442,9 +462,14 @@ fn new_token(link: &LinkSettings, store: &dyn SecretStore, log: &mut dyn Write) 
         }
     })?;
     if let Some(next) = tokens.refresh_token.as_deref().filter(|next| *next != saved) {
-        if let Err(error) = store.set(&account, next) {
-            let _ = writeln!(log, "ath: warning: the new sign-in could not be saved in the password store: {error}");
+        let stored = store.set(&account, next);
+        if let Err(error) = &stored {
+            let _ = writeln!(
+                log,
+                "ath: warning: the new sign-in could not be saved in the password store: {error}. The link keeps it and tries again at the next renewal."
+            );
         }
+        *newest = Some(Newest { token: next.to_string(), saved: stored.is_ok() });
     }
     let lifetime = tokens.expires_in.map(Duration::from_secs).unwrap_or(TOKEN_LIFETIME);
     Ok(Token {
@@ -473,6 +498,8 @@ pub struct Runner<'a> {
     pub answer: Answer,
     /// The calls started on this run.
     calls: Vec<std::thread::JoinHandle<()>>,
+    /// The newest refresh token the provider gave this run.
+    newest: Option<Newest>,
 }
 
 impl<'a> Runner<'a> {
@@ -482,7 +509,7 @@ impl<'a> Runner<'a> {
         pause: &'a mut dyn Pause,
         log: &'a mut dyn Write,
     ) -> Runner<'a> {
-        Runner { env, store, pause, log, tick: TICK, answer: link::answer, calls: Vec::new() }
+        Runner { env, store, pause, log, tick: TICK, answer: link::answer, calls: Vec::new(), newest: None }
     }
 
     /// Run until the link stops. Returns the exit status: 0 for a stop the
@@ -528,7 +555,7 @@ impl<'a> Runner<'a> {
                     token.reused = true;
                     token
                 }
-                None => match new_token(&link, &*self.store, self.log) {
+                None => match new_token(&link, &*self.store, &mut self.newest, self.log) {
                     Ok(token) => token,
                     Err(TokenError::Refused(message)) => {
                         return self.stop(&format!(

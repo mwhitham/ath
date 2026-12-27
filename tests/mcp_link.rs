@@ -79,6 +79,9 @@ struct Script {
     /// Answers the provider gives the next token requests when it is busy:
     /// the status line, and maybe a Retry-After in seconds.
     busy: VecDeque<(&'static str, Option<u64>)>,
+    /// Each refresh token works once, as with a provider that replaces it on
+    /// each use.
+    rotate: bool,
     issued: u32,
     connector: bool,
     computer_client: Option<String>,
@@ -100,6 +103,7 @@ impl Host {
             refused: Vec::new(),
             refuse_all: false,
             busy: VecDeque::new(),
+            rotate: false,
             issued: 0,
             connector: true,
             computer_client: Some(COMPUTER_APP.to_string()),
@@ -338,6 +342,9 @@ fn http(stream: TcpStream, base: &str, script: &Mutex<Script>, seen: &Mutex<Seen
             } else if refused {
                 ("400 Bad Request", String::new(), json!({ "error": "invalid_grant", "error_description": "The sign-in has ended" }).to_string())
             } else {
+                if script.rotate && grant == "refresh_token" {
+                    script.refused.push(form["refresh_token"].clone());
+                }
                 script.issued += 1;
                 let access = format!("invented-access-{}", script.issued);
                 script.accepted.push(access.clone());
@@ -443,6 +450,24 @@ impl Computer {
         if let Some(refresh) = refresh {
             store.set(&relay::account(&host.base), refresh).unwrap();
         }
+    }
+}
+
+/// A password store that reads, and refuses to save, as when one
+/// `secret-tool store` call times out.
+struct NoSaves(MemorySecretStore);
+
+impl SecretStore for NoSaves {
+    fn get(&self, account: &str) -> Option<String> {
+        self.0.get(account)
+    }
+
+    fn set(&self, _: &str, _: &str) -> Result<(), athleticstandard::runtime::keyring::KeyRefusal> {
+        Err(athleticstandard::runtime::keyring::KeyRefusal::new("the password store did not answer in time"))
+    }
+
+    fn delete(&self, account: &str) {
+        self.0.delete(account)
     }
 }
 
@@ -914,6 +939,29 @@ fn a_missing_sign_in_waits_and_a_refused_one_stops() {
     assert!(state.detail.contains("refused this computer's saved sign-in"), "{state:?}");
     assert!(state.detail.contains("ath mcp link"), "{state:?}");
     assert_eq!(host.hellos(), 0);
+}
+
+#[test]
+fn a_new_sign_in_that_cannot_be_saved_is_kept_and_used_for_the_next_renewal() {
+    let host = Host::start();
+    host.script.lock().unwrap().rotate = true;
+    let computer = Computer::new();
+    let memory = MemorySecretStore::new();
+    computer.linked(&host, &host.links(), &memory, Some("invented-refresh-0"));
+    // The first link's token stops working, so the second link needs a renewal.
+    host.then(vec![Step::Welcome, Step::Forget, Step::Close(1011, "")]);
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let store: Rc<dyn SecretStore> = Rc::new(NoSaves(memory));
+    let mut waits = Waits::allowing(5);
+    let mut log = Vec::new();
+    let mut runner = Runner::new(computer.env(), store.clone(), &mut waits, &mut log);
+    runner.tick = Duration::from_millis(100);
+    let status = runner.run();
+    let log = String::from_utf8(log).unwrap();
+    assert_eq!(status, 0, "{log}");
+    assert_eq!(host.hellos(), 2, "the second renewal used the new sign-in, not the ended one: {log}");
+    assert!(link_state(&computer).detail.contains("Allow again"), "{log}");
+    assert!(log.contains("could not be saved"), "the athlete is told: {log}");
 }
 
 #[test]
