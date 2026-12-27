@@ -631,6 +631,28 @@ fn chat_apps_find_the_sign_in_and_need_a_token_for_the_mcp_address() {
     assert_eq!(connector["computer_client_id"], COMPUTER_APP);
 }
 
+/// When the host cannot read the provider's signing keys, a chat app's good
+/// token is not called invalid: the host answers with its own error, so the app
+/// keeps the token and does not ask the athlete to connect again.
+#[test]
+fn a_failure_to_read_the_signing_keys_is_the_host_s_error() {
+    // Nothing listens on port 9 of this machine.
+    let connected = connector_host_with(|config| config.sign_in.jwks_uri = Some("http://127.0.0.1:9/jwks".into()));
+    let token = connected.chat_token("athlete-1", "chat-app");
+    let greeting = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe-chat", "version": "1.2.3" } } });
+    let request = ureq::post(&format!("{}/mcp", connected.host.url))
+        .set("Accept", "application/json, text/event-stream")
+        .set("Authorization", &format!("Bearer {token}"));
+    let (status, challenge) = match request.send_json(greeting) {
+        Ok(response) => (response.status(), response.header("www-authenticate").map(str::to_string)),
+        Err(ureq::Error::Status(status, response)) => (status, response.header("www-authenticate").map(str::to_string)),
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(status, 500, "{challenge:?}");
+    assert!(!challenge.unwrap_or_default().contains("invalid_token"));
+}
+
 #[test]
 fn check_sign_in_names_what_a_chat_app_would_refuse() {
     use ath_host::connector::check;

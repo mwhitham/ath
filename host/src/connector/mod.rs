@@ -179,7 +179,11 @@ pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Re
     let Some(token) = token else { return challenge(&state, None) };
     let verified = match state.verifier.verify_connector(&token, &state.config.connector_resource()).await {
         Ok(verified) => verified,
-        Err(error) => return challenge(&state, Some(&error.message)),
+        // Only a refused token is the app's to fix. When the host cannot read
+        // the provider's signing keys, its own error goes back unchanged, so
+        // the app keeps its token.
+        Err(error) if error.status == StatusCode::UNAUTHORIZED => return challenge(&state, Some(&error.message)),
+        Err(error) => return error.into_response(),
     };
     if verified.service {
         return ApiError::permission_denied("A service adds data to records; it never uses the connector")
