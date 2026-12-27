@@ -129,6 +129,23 @@ pub fn read_state(env: &BTreeMap<String, String>) -> Option<LinkState> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
+/// Note that the link was stopped from outside, such as for an update, which
+/// the ended process cannot write itself. The stop does not last: the link
+/// starts again at the next start of its login item.
+pub fn note_stopped(env: &BTreeMap<String, String>, detail: &str) {
+    let state = LinkState {
+        phase: Phase::Stopped,
+        since: utc(SystemTime::now()),
+        detail: detail.to_string(),
+        process: std::process::id(),
+        lasting: false,
+        close_code: None,
+        version: VERSION.to_string(),
+    };
+    let text = serde_json::to_string_pretty(&state).expect("the state serializes") + "\n";
+    let _ = settings::write_private(env, STATE_FILE, &text);
+}
+
 /// Remove the state file.
 pub fn clear_state(env: &BTreeMap<String, String>) {
     if let Ok(folder) = settings::folder(env) {

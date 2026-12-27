@@ -441,10 +441,17 @@ pub fn end_for_update(env: &BTreeMap<String, String>) -> Option<String> {
     let link = settings::load(env).ok()?.link?;
     let scheduler = scheduler(env).ok()?;
     Some(match scheduler.stop_login_item(LOGIN_ITEM) {
-        Ok(()) => format!(
-            "ath: the link to {} stops for the update. It starts again when you next log in, or run ath mcp link {} after the update.",
-            link.host, link.host
-        ),
+        Ok(()) => {
+            // The ended process cannot say so itself.
+            relay::note_stopped(
+                env,
+                "Stopped for ath --update. It starts again when the update ends, or at the next login.",
+            );
+            format!(
+                "ath: the link to {} stops for the update. It starts again when the update ends, or when you next log in.",
+                link.host
+            )
+        }
         Err(error) => format!("ath: warning: the link to {} could not be stopped for the update: {error}", link.host),
     })
 }
@@ -460,7 +467,30 @@ fn running(process: u32) -> Option<bool> {
             unsafe { libc::kill(id, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM);
         Some(alive)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        type Handle = *mut core::ffi::c_void;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn OpenProcess(access: u32, inherit: i32, process: u32) -> Handle;
+            fn GetExitCodeProcess(process: Handle, code: *mut u32) -> i32;
+            fn CloseHandle(handle: Handle) -> i32;
+        }
+        const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+        const STILL_ACTIVE: u32 = 259;
+        // SAFETY: the handle is checked for null, used for one query, and closed.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
+            if handle.is_null() {
+                return Some(false);
+            }
+            let mut code = 0u32;
+            let read = GetExitCodeProcess(handle, &mut code);
+            CloseHandle(handle);
+            Some(read != 0 && code == STILL_ACTIVE)
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = process;
         None
@@ -563,5 +593,20 @@ mod tests {
         let lines = status_lines(&value);
         assert!(lines[1].contains("Connected since"), "{lines:?}");
         assert!(lines[2].contains("login item is missing"), "{lines:?}");
+    }
+
+    #[test]
+    fn this_system_can_tell_whether_a_link_process_runs() {
+        // Windows too, so a "connected" state from a process that ended is not
+        // shown as connected.
+        assert_eq!(running(std::process::id()), Some(true));
+        let mut ended = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let id = ended.id();
+        ended.wait().unwrap();
+        assert_eq!(running(id), Some(false));
     }
 }

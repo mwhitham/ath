@@ -1329,11 +1329,24 @@ fn an_update_starts_the_link_again_so_it_runs_the_new_program() {
     assert!(!out.stdout.contains("started the link"), "{out:?}");
     assert_eq!(starts(), 2);
 
+    // On Windows the update stops the link first. The state says so, and the
+    // update's last step starts the link again.
+    write_state(&computer, "connected", version, false, None);
+    let said = athleticstandard::mcp::computer::end_for_update(&computer.env()).unwrap();
+    assert!(said.contains("stops for the update"), "{said}");
+    let state = relay::read_state(&computer.env()).unwrap();
+    assert_eq!((state.phase, state.lasting), (Phase::Stopped, false), "{state:?}");
+    let status = session.run(&["mcp", "status"]);
+    assert!(status.stdout.contains("Stopped since") && status.stdout.contains("ath --update"), "{status:?}");
+    let out = session.run(&["--update"]);
+    assert!(out.stdout.contains("started the link"), "{out:?}");
+    assert_eq!(starts(), 3);
+
     // A stop that asked for an update is what the update answers.
     write_state(&computer, "stopped", "3.2.9", true, Some(4000));
     let out = session.run(&["--update"]);
     assert!(out.stdout.contains("started the link"), "{out:?}");
-    assert_eq!(starts(), 3);
+    assert_eq!(starts(), 4);
     assert!(relay::read_state(&computer.env()).is_none(), "the stop is cleared, so the link starts");
 }
 
