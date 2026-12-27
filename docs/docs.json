@@ -518,6 +518,18 @@
                 }
               },
               {
+                "group": "MCP tools",
+                "pages": [
+                  "developers/api/mcp/index",
+                  "developers/api/mcp/set-up",
+                  "developers/api/mcp/add-your-data",
+                  "developers/api/mcp/look-at-your-data",
+                  "developers/api/mcp/calculate-and-predict",
+                  "developers/api/mcp/fix-your-data",
+                  "developers/api/mcp/share-and-back-up"
+                ]
+              },
+              {
                 "group": "JavaScript API",
                 "pages": [
                   "developers/api/javascript/index",

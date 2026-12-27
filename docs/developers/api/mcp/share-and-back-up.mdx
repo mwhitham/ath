@@ -1,0 +1,153 @@
+---
+title: "MCP tools to share and back up"
+sidebarTitle: "Share and back up"
+description: "The MCP tools to share and back up: what each one does, its inputs, its hints, and which access levels list it."
+keywords: ["MCP tools", "export", "host_connect", "host_sign_in", "host_sync", "host_status", "host_resolve", "host_disconnect", "host_test_kit", "migrate", "repair"]
+---
+
+{/* Generated from `src/mcp/catalog.rs` and `src/cli/spec.rs` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change those files. */}
+
+These tools run the `ath` commands in the "Share and back up" group of [the command reference](/cli/index). [MCP tools](/developers/api/mcp/index) explains the kinds of tool, the preview, and the access levels.
+
+## export
+
+**Export a backup package.** Back up your whole record as a package, a new folder of JSON files that other programs can read; --share writes a smaller copy for one person. Returns the command's result.
+
+- Runs: [`ath export`](/cli/export)
+- Kind: direct
+- Hints: changes something, stays inside the record and this computer
+- Access levels that list it: full access
+- Through a hosted connector: `directory` and `share` are not offered, because it names a file on the athlete's computer.
+
+### Inputs
+
+| Input | What it holds |
+| --- | --- |
+| `directory` | Text. Required. The new folder to create for the package; it must not exist yet; a full path on the athlete's computer. |
+| `exported_at` | Text. Write this exact UTC time into the package as the time of the export. |
+| `share` | Text. Write a shared copy that holds only what this access file allows, for a coach or an app; a full path on the athlete's computer. |
+
+## host_connect
+
+**Connect to a host.** Sign in to a host in your browser, and download your record from it into a new file here. Returns the command's result. The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.
+
+- Runs: [`ath host connect`](/cli/host#ath-host-connect)
+- Kind: direct
+- Hints: changes something, reaches outside the record
+- Access levels that list it: full access
+- Through a hosted connector: refused, because it needs a sign-in in a browser on the athlete's computer.
+
+### Inputs
+
+- `url`: Text. Required. The host's address, such as https://records.example.org.
+- `client_id`: Text. The app ID that the host's sign-in provider gave ath.
+- `athlete`: Text. Which record to download, when you have more than one on the host.
+- `issuer`: Text. The address of the sign-in provider, when the host does not name one.
+- `to`: Text. The file to create; without it, athlete.ath.sqlite in this folder; a full path on the athlete's computer.
+
+## host_sign_in
+
+**Sign in to the host again.** Sign in to the host again, in your browser. Returns the command's result. The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.
+
+- Runs: [`ath host sign-in`](/cli/host#ath-host-sign-in)
+- Kind: direct
+- Hints: changes something, reaches outside the record
+- Access levels that list it: full access
+- Through a hosted connector: refused, because it needs a sign-in in a browser on the athlete's computer.
+
+It takes no inputs.
+
+## host_sync
+
+**Sync with the host.** Get the changes from the host, then send the changes you made here. Returns the command's result.
+
+- Runs: [`ath host sync`](/cli/host#ath-host-sync)
+- Kind: direct
+- Hints: changes something, reaches outside the record
+- Access levels that list it: full access
+
+It takes no inputs.
+
+## host_status
+
+**Check the host connection.** Show the host, the changes waiting to be sent, and the records waiting for you to choose a version. Returns the command's full result as JSON.
+
+- Runs: [`ath host status`](/cli/host#ath-host-status)
+- Kind: read
+- Hints: read only, the same result each time, stays inside the record and this computer
+- Access levels that list it: full access, read only
+
+It takes no inputs.
+
+## host_resolve
+
+**Resolve a host conflict.** Choose which version to keep of a record that changed both here and on the host. Returns the command's result.
+
+- Runs: [`ath host resolve`](/cli/host#ath-host-resolve)
+- Kind: direct
+- Hints: changes something, stays inside the record and this computer
+- Access levels that list it: full access
+
+### Inputs
+
+| Input | What it holds |
+| --- | --- |
+| `record_id` | Text. Required. The ID of the record waiting for your choice. |
+| `keep` | One of `host`, `mine`. Required. Host keeps the host's version; mine keeps the host's history and adds your version on top. |
+
+## host_disconnect
+
+**Disconnect from the host.** Forget the host and your saved sign-in; the copy on this computer stays as it is. Returns the command's result.
+
+- Runs: [`ath host disconnect`](/cli/host#ath-host-disconnect)
+- Kind: direct
+- Hints: changes something, deletes or overwrites, stays inside the record and this computer
+- Access levels that list it: full access
+
+It takes no inputs.
+
+## host_test_kit
+
+**Test a host.** Check that a host lets you download your complete record at any time; ends with exit status 1 when it does not. Returns the command's result. The app is asked to open the sign-in page for the athlete. A secret the sign-in needs, such as the provider app's client secret, is typed on a page on the athlete's computer, never in the chat.
+
+- Runs: [`ath host test-kit`](/cli/host#ath-host-test-kit)
+- Kind: direct
+- Hints: changes something, reaches outside the record
+- Access levels that list it: full access
+- Through a hosted connector: refused, because it needs a sign-in in a browser on the athlete's computer.
+
+### Inputs
+
+| Input | What it holds |
+| --- | --- |
+| `url` | Text. Required. The host's address. |
+| `athlete` | Text. Which record to check, when you have more than one on the host. |
+| `client_id` | Text. The app ID that the host's sign-in provider gave ath. |
+| `issuer` | Text. The address of the sign-in provider, when the host does not name one. |
+| `write` | True or false. Also write one note, and check that the next download holds it; use a test record for this. |
+
+## migrate
+
+**Update an older record.** Update a record made by an older ath to the layout this version uses; shows a preview, then makes a checked backup before it changes anything. This cannot be undone. Call preview first and show the athlete the result. The athlete then types an ID in a form to confirm. Returns what changed.
+
+- Runs: [`ath migrate`](/cli/migrate)
+- Kind: save
+- Hints: changes something, deletes or overwrites, stays inside the record and this computer
+- Access levels that list it: full access
+
+It takes no inputs.
+
+## repair
+
+**Repair a record's copies.** Fix the copy of each record that commands read when it differs from the record's saved version; some npm 1.0.0 imports left such copies. This cannot be undone. Call preview first and show the athlete the result. The athlete then types an ID in a form to confirm. Returns what changed.
+
+- Runs: [`ath repair`](/cli/repair)
+- Kind: save
+- Hints: changes something, deletes or overwrites, stays inside the record and this computer
+- Access levels that list it: full access
+
+### Inputs
+
+| Input | What it holds |
+| --- | --- |
+| `from_revision` | True or false. Also rebuild copies whose values differ from the saved version, such as after a direct edit to the database. |

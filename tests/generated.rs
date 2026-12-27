@@ -32,6 +32,8 @@
 //!     categories, one page per area of categories, where each record field
 //!     goes, and where each quantity and name goes, from the classification
 //!     table in `core/src/access/` (D340).
+//!   - `docs/developers/api/mcp/*.mdx`: the MCP tools, from the tool list in
+//!     `src/mcp/catalog.rs`.
 //!   - `docs/reference/providers/sync.mdx`: which providers sync and why not,
 //!     from the provider table in `connect/src/providers.rs` (D353).
 //!
@@ -183,6 +185,12 @@ fn the_skill_pages_match_the_calculation_skills() {
 fn the_skill_command_reference_matches_the_commands() {
     let reference = cli::help::cli_reference();
     check_text("skills/athletic-standard/references/cli.md", &reference);
+}
+
+#[test]
+fn the_mcp_tool_pages_match_the_tools() {
+    use athleticstandard::mcp::pages::{tool_pages, PAGES_FOLDER};
+    check_pages(PAGES_FOLDER, &tool_pages());
 }
 
 #[test]

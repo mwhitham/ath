@@ -344,7 +344,7 @@ pub fn input_schema(tool: &ToolSpec, hosted: bool) -> Value {
             if offered(kind, hosted) {
                 let item = value_schema(kind, argument.description, false);
                 let schema = if argument.variadic && !matches!((tool.path, id.as_str()), (["log"], "entry")) {
-                    list(item, argument.description)
+                    list(item, &described(kind, argument.description))
                 } else {
                     item
                 };
@@ -375,7 +375,7 @@ pub fn input_schema(tool: &ToolSpec, hosted: bool) -> Value {
                     value_schema(kind, option.description, true)
                 };
                 if option.repeatable && !matches!(kind, Input::Pairs) {
-                    list(item, option.description)
+                    list(item, &described(kind, option.description))
                 } else {
                     item
                 }
@@ -457,14 +457,18 @@ fn value_schema(kind: Input, description: &str, _option: bool) -> Value {
             schema.insert("type".into(), "string".into());
         }
     }
-    // The connector runs beside the record, not in the app's folder.
-    let description = if matches!(kind, Input::Path) {
+    schema.insert("description".into(), described(kind, description).into());
+    Value::Object(schema)
+}
+
+/// An input's description. A path must be a full path, because the connector
+/// runs beside the record, not in the folder the app works in.
+fn described(kind: Input, description: &str) -> String {
+    if matches!(kind, Input::Path) {
         format!("{description}; a full path on the athlete's computer")
     } else {
         description.to_string()
-    };
-    schema.insert("description".into(), description.into());
-    Value::Object(schema)
+    }
 }
 
 /// The tool's description: the command's description from the table, which is

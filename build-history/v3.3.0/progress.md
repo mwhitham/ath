@@ -148,6 +148,19 @@ Built on `build/3.3.0-host-releases` and merged at `7a81e14`.
 - Left for the maintainer: make the `ath-host` package public on GitHub after the
   first release, and publish the Railway template.
 
+## Part B, step 10: the tools reference
+
+- `src/mcp/pages.rs` writes `docs/developers/api/mcp/`: an overview of the kinds of
+  tool, the preview, the access levels, and hosted limits, and one page for each help
+  group with each tool's description, hints, access levels, and inputs. Every value
+  comes from the tool list and the schemas an app reads. The pages are in the "API
+  reference" tab, and `tests/generated.rs` checks them.
+- A list of paths, such as `log`'s `attachment`, now says in its schema that each must
+  be a full path, as a single path already did.
+- Checks: `mint validate` and `mint broken-links --check-anchors --check-redirects
+  --check-snippets` pass under Node.js 22 (`npx -p node@22 -p mint`). Vale is not
+  installed on this Mac.
+
 ## Checks after merging steps 7 and 9
 
 On macOS: `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D

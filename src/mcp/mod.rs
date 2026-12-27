@@ -23,6 +23,7 @@ pub mod install;
 pub mod link;
 pub mod local;
 pub mod page;
+pub mod pages;
 pub mod person;
 pub mod run;
 pub mod server;
