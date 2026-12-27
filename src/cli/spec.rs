@@ -388,9 +388,17 @@ pub const MCP_ACCESS: CommandSpec = CommandSpec {
     description:
         "show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose",
     group: None,
-    arguments: &[optional("app", "change one app, such as codex; without it, every app you set up")],
+    arguments: &[optional(
+        "app",
+        "change one app, such as codex; without it, every app you set up. A new name sets up an app you added by hand",
+    )],
     options: &[
         value("access", "--access <level>", "full, read-only, or choose; without it, you are asked at a terminal"),
+        value(
+            "file",
+            "--file <path>",
+            "for an app you added by hand, the record it uses; without it, the record in this folder",
+        ),
         value(
             "share",
             "--share <category>",

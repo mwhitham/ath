@@ -384,7 +384,8 @@
                 "group": "Build with AI",
                 "pages": [
                   "developers/ai/docs-for-your-coding-agent",
-                  "developers/ai/the-ath-agent-skill"
+                  "developers/ai/the-ath-agent-skill",
+                  "developers/ai/add-ath-to-an-mcp-client"
                 ]
               },
               {

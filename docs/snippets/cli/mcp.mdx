@@ -10,6 +10,8 @@ When an AI agent runs `ath mcp install` for you, there is no terminal to ask you
 
 `ath mcp access` shows or changes what your AI apps may see and do. Full access gives them every command and your whole record, as the terminal has. Read only gives them every command that only reads. Choose what to share gives them only the kinds of data you pick, and with `--changes` they can also add and change records of those kinds.
 
+For an app `ath mcp install` does not know, add `ath mcp serve --app <name>` to the app yourself, then give that name to `ath mcp access` with `--access` to choose its record and access. [Add ath to any MCP client](/developers/ai/add-ath-to-an-mcp-client) shows how.
+
 `ath mcp serve` is the part the app runs. The app starts it and talks to it, so you do not run it yourself. It uses the record it was set up with, and an app cannot point it at another file.
 
 ## What can go wrong

@@ -121,13 +121,14 @@ ath mcp access [options] [app]
 
 | Argument | What it is |
 | --- | --- |
-| `app` | Change one app, such as codex; without it, every app you set up. Optional. |
+| `app` | Change one app, such as codex; without it, every app you set up. A new name sets up an app you added by hand. Optional. |
 
 ### Options
 
 | Option | What it does |
 | --- | --- |
 | `--access <level>` | Full, read-only, or choose; without it, you are asked at a terminal. |
+| `--file <path>` | For an app you added by hand, the record it uses; without it, the record in this folder. |
 | `--share <category>` | A kind of data the apps may read, such as completed_workouts, with --access choose. Can be given more than once. |
 | `--changes` | With --access choose, let the apps also add and change records of those kinds. |
 | `--json` | Print every app's settings as JSON, for an agent or a script. |

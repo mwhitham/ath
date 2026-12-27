@@ -202,7 +202,11 @@ implementation, and it works wherever `ath` runs.
 `--access` is `full`, `read-only`, or `choose`. `--share` names a data category, and
 is used with `choose`. `--changes` lets the apps also add and change records of the
 shared kinds. An app set up by hand, with no settings, has full access, as the
-terminal does.
+terminal does. `ath mcp access <name> --access <level> [--file <path>]` gives such an
+app settings of its own: a name of up to 40 lower-case letters, digits, hyphens, or
+underscores that is not one of the apps in 14.1, and the record in this folder or the
+one `--file` names. `ath mcp remove <name>` clears them, and the athlete takes the
+entry out of that app.
 
 The settings live in one file outside the record, owned by the athlete and readable
 by no one else: `mcp.json` in the Athletic Standard settings folder

@@ -471,11 +471,13 @@ the kinds of data you choose
 
 Arguments:
   app                 change one app, such as codex; without it, every app you
-                      set up
+                      set up. A new name sets up an app you added by hand
 
 Options:
   --access <level>    full, read-only, or choose; without it, you are asked at a
                       terminal
+  --file <path>       for an app you added by hand, the record it uses; without
+                      it, the record in this folder
   --share <category>  a kind of data the apps may read, such as
                       completed_workouts, with --access choose (default: [])
   --changes           with --access choose, let the apps also add and change
