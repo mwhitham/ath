@@ -136,6 +136,53 @@ jobs:
       - name: Credential Manager on the Windows runner
         run: cargo test --locked --test runtime_keyring -- --ignored credential_manager_saves_reads_and_clears_a_key_on_windows
 
+  # `ath mcp install`, `status`, `access`, and `remove` through the packed npm
+  # package, with npm 11 and npm 12, against each AI app in a temporary home
+  # folder (build-history/v3.3.0/spec.md section 18). The tarball holds this
+  # system's debug ath only, so it is never published; validate.yml runs the
+  # same script on the release tarball.
+  npm-mcp-install:
+    name: npm mcp install (${{ matrix.os }})
+    needs: docs-changes
+    if: needs.docs-changes.outputs.only == 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+            executable: ath
+          - os: macos-latest
+            target: darwin-arm64
+            executable: ath
+          - os: windows-latest
+            target: win32-x64
+            executable: ath.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked
+      # npm 12 needs Node.js 24.15 or later in the 24 line.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/npm/package-lock.json
+      - run: npm ci
+        working-directory: packages/npm
+      - name: Pack the tarball with this system's ath
+        shell: bash
+        run: >-
+          node packages/npm/scripts/pack.mjs
+          --native ${{ matrix.target }}=target/debug/${{ matrix.executable }}
+          --allow-missing-targets --out npm-tarball
+      - name: Install it with npm 11 and npm 12, and run the install commands
+        shell: bash
+        run: node packages/npm/scripts/mcp-install-smoke.mjs npm-tarball/athleticstandard-*.tgz
+
   # The ath-host container image (D385), built and checked as the release check
   # in validate.yml does, so a broken host/Dockerfile fails here. Pull requests
   # build linux/amd64 only; the release check also builds linux/arm64. Nothing
@@ -212,7 +259,7 @@ jobs:
 
   checks-passed:
     name: checks passed
-    needs: [linux, macos, windows, container, docs-changes, docs, docs-tests]
+    needs: [linux, macos, windows, npm-mcp-install, container, docs-changes, docs, docs-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -232,6 +279,7 @@ jobs:
           test "${{ needs.linux.result }}" = "$platform"
           test "${{ needs.macos.result }}" = "$platform"
           test "${{ needs.windows.result }}" = "$platform"
+          test "${{ needs.npm-mcp-install.result }}" = "$platform"
           test "${{ needs.container.result }}" = "$platform"
           test "${{ needs.docs-tests.result }}" = "$focused"
           test "${{ needs.docs.result }}" = "$site"
