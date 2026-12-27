@@ -86,11 +86,20 @@ pub fn execute(
             }
         }
     }
-    let ran = run_in(call.mode, &inputs)?;
+    let mut ran = run_in(call.mode, &inputs)?;
+    let chosen = access.description().is_some();
     let value = match value_of(call.mode, &ran) {
         Some(value) if ran.status == 0 => Some(access::after(access, tool, &inputs, value, record)?),
+        // With chosen data only a filtered result leaves this function. A
+        // failed command can print the whole record first, such as `correct`
+        // with the parts the app cannot read put back (D374).
+        _ if chosen => None,
         other => other,
     };
+    if chosen {
+        ran.stdout.clear();
+        ran.outcome = value.clone();
+    }
     Ok(Executed { ran, value })
 }
 
