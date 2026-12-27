@@ -86,16 +86,11 @@ async fn serve(config: Config) {
         .unwrap_or_else(|error| fail(&format!("cannot listen on {listen}: {error}")));
     let opened = listener.local_addr().map(|address| address.to_string()).unwrap_or(listen);
     eprintln!("ath-host {} listening on {opened}", ath_host::version());
-    let stopping = state.clone();
-    axum::serve(listener, ath_host::api::router(state))
-        .with_graceful_shutdown(async move {
-            stop.await;
-            eprintln!("ath-host is stopping: it takes no new connections and finishes the requests it has");
-            // Chat streams and computer links stay open until they are ended.
-            stopping.connector.stop();
-        })
-        .await
-        .unwrap_or_else(|error| fail(&error.to_string()));
+    let stop = async move {
+        stop.await;
+        eprintln!("ath-host is stopping: it takes no new connections and finishes the requests it has");
+    };
+    ath_host::serve_until(listener, state, stop).await.unwrap_or_else(|error| fail(&error.to_string()));
     eprintln!("ath-host stopped");
     drop(lock);
 }

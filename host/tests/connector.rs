@@ -11,9 +11,10 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ath_host::config::{ConnectorConfig, DataService, Operator};
+use ath_host::connector::links::Timing;
 use athleticstandard::mcp::handler::ToolCall;
 use athleticstandard::mcp::link::{self, ComputerMessage, HostMessage, PROTOCOL};
 use athleticstandard::mcp::settings::Access;
@@ -30,11 +31,20 @@ use tokio_tungstenite::tungstenite::Message;
 struct Connected {
     host: Host,
     provider: ConnectorProvider,
+    /// Tells the host to stop, as SIGTERM does.
+    stop: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    /// `serve_until`, which returns once the host has stopped.
+    served: Mutex<Option<tokio::task::JoinHandle<std::io::Result<()>>>>,
 }
 
 /// A host in directory mode with the connector, whose public address is the
 /// address it listens on.
 fn connector_host() -> Connected {
+    connector_host_with(|_| {})
+}
+
+/// A connector host with settings that `change` changes first.
+fn connector_host_with(change: impl FnOnce(&mut ath_host::config::Config)) -> Connected {
     let provider = connector_provider();
     let data = temporary("ath-host-connector-");
     let listener = runtime().block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
@@ -55,13 +65,34 @@ fn connector_host() -> Connected {
         computer_client_id: Some(COMPUTER_APP.into()),
         scopes: ConnectorConfig::default_scopes(),
     });
+    change(&mut config);
     let state = runtime().block_on(ath_host::start(config)).unwrap();
-    let router = ath_host::api::router(state.clone());
-    runtime().spawn(async move { axum::serve(listener, router).await.unwrap() });
-    Connected { host: Host { url: format!("http://{address}"), state }, provider }
+    // The host serves as `ath-host serve` does, and stops when told.
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let served = runtime().spawn(ath_host::serve_until(listener, state.clone(), async move {
+        let _ = stopped.await;
+    }));
+    Connected {
+        host: Host { url: format!("http://{address}"), state },
+        provider,
+        stop: Mutex::new(Some(stop)),
+        served: Mutex::new(Some(served)),
+    }
 }
 
 impl Connected {
+    /// Tell the host to stop, as SIGTERM does for `ath-host serve`.
+    fn stop_host(&self) {
+        let _ = self.stop.lock().unwrap().take().unwrap().send(());
+    }
+
+    /// Wait until the host has stopped.
+    fn wait_stopped(&self, limit: Duration) {
+        let served = self.served.lock().unwrap().take().unwrap();
+        let done = runtime().block_on(async { tokio::time::timeout(limit, served).await });
+        done.expect("the host stopped in time").unwrap().unwrap();
+    }
+
     /// A chat app's token: its audience is the `/mcp` address.
     fn chat_token(&self, subject: &str, client: &str) -> String {
         token_with(json!({
@@ -144,12 +175,17 @@ struct Chat {
 impl Chat {
     /// An app on MCP 2025-11-25, which keeps a session.
     fn legacy(url: &str, token: String, capabilities: Value) -> Chat {
+        Chat::legacy_named(url, token, capabilities, "Probe Chat")
+    }
+
+    /// An app on MCP 2025-11-25 that calls itself `title`.
+    fn legacy_named(url: &str, token: String, capabilities: Value, title: &str) -> Chat {
         let mut chat = Chat::modern(url, token, capabilities);
         chat.modern = false;
         let greeting = chat.post(
             json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
                 "protocolVersion": "2025-11-25", "capabilities": chat.capabilities.clone(),
-                "clientInfo": { "name": "probe-chat", "title": "Probe Chat", "version": "1.2.3" } } }),
+                "clientInfo": { "name": "probe-chat", "title": title, "version": "1.2.3" } } }),
             Some(0),
         );
         assert_eq!(greeting["result"]["serverInfo"]["name"], "ath", "{greeting}");
@@ -279,6 +315,9 @@ struct Browser {
     agent: ureq::Agent,
     cookies: HashMap<String, String>,
     subject: String,
+    /// The `Referrer-Policy` of the last page shown, which decides the `Origin`
+    /// a browser sends with that page's forms.
+    referrer_policy: Option<String>,
 }
 
 struct PageReply {
@@ -294,6 +333,7 @@ impl Browser {
             agent: ureq::AgentBuilder::new().redirects(0).build(),
             cookies: HashMap::new(),
             subject: subject.into(),
+            referrer_policy: None,
         }
     }
 
@@ -312,11 +352,14 @@ impl Browser {
                 self.cookies.insert(name.to_string(), value.to_string());
             }
         }
-        let headers = response
+        let headers: HashMap<String, String> = response
             .headers_names()
             .into_iter()
             .filter_map(|name| response.header(&name).map(|v| (name, v.to_string())))
             .collect();
+        if headers.get("content-type").is_some_and(|media| media.starts_with("text/html")) {
+            self.referrer_policy = headers.get("referrer-policy").cloned();
+        }
         PageReply {
             status: response.status(),
             location: response.header("location").map(str::to_string),
@@ -335,9 +378,19 @@ impl Browser {
         self.keep(response)
     }
 
+    /// Send a form as a browser does. Under the Fetch standard, a form on a page
+    /// whose referrer policy is `no-referrer` is sent with `Origin: null`.
     fn post(&mut self, url: &str, fields: &[(&str, &str)]) -> PageReply {
-        let origin = url.split('/').take(3).collect::<Vec<_>>().join("/");
-        let request = self.agent.post(url).set("Cookie", &self.cookie_header()).set("Origin", &origin);
+        let origin = match self.referrer_policy.as_deref() {
+            Some("no-referrer") => "null".to_string(),
+            _ => url.split('/').take(3).collect::<Vec<_>>().join("/"),
+        };
+        self.post_from(url, fields, &origin)
+    }
+
+    /// Send a form with this `Origin`.
+    fn post_from(&mut self, url: &str, fields: &[(&str, &str)], origin: &str) -> PageReply {
+        let request = self.agent.post(url).set("Cookie", &self.cookie_header()).set("Origin", origin);
         let response = match request.send_form(fields) {
             Ok(response) => response,
             Err(ureq::Error::Status(_, response)) => response,
@@ -400,6 +453,11 @@ struct Computer {
     /// Every message the host sent.
     seen: Arc<Mutex<Vec<String>>>,
     closed: Arc<Mutex<Option<(u16, String)>>>,
+    /// How long the computer takes before it runs each call.
+    delay: Arc<Mutex<Duration>>,
+    /// Makes the computer stop reading without closing the connection, as a
+    /// computer that went to sleep or lost its network does.
+    freeze: Arc<tokio::sync::Notify>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -412,6 +470,16 @@ impl Computer {
         std::thread::sleep(Duration::from_millis(200));
     }
 
+    /// Take this long before running each call from now on.
+    fn slow_down(&self, delay: Duration) {
+        *self.delay.lock().unwrap() = delay;
+    }
+
+    /// Stop reading, and answer nothing, without closing the connection.
+    fn go_silent(&self) {
+        self.freeze.notify_one();
+    }
+
     fn closed(&self) -> Option<(u16, String)> {
         for _ in 0..50 {
             if let Some(closed) = self.closed.lock().unwrap().clone() {
@@ -421,6 +489,22 @@ impl Computer {
         }
         None
     }
+}
+
+/// The HTTP status the host answers a link with this token: 101 when it
+/// opens the WebSocket.
+fn link_status(connected: &Connected, token: &str) -> u16 {
+    let address = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
+    let token = token.to_string();
+    runtime().block_on(async move {
+        let mut request = address.into_client_request().unwrap();
+        request.headers_mut().insert("Authorization", format!("Bearer {token}").parse().unwrap());
+        match tokio_tungstenite::connect_async(request).await {
+            Ok(_) => 101,
+            Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status().as_u16(),
+            Err(error) => panic!("the link failed: {error}"),
+        }
+    })
 }
 
 /// Link a computer, or the code and reason the host closed the link with.
@@ -457,6 +541,9 @@ fn link_computer(
         // Each call runs in its own task, as a computer could, so a second call
         // the host sent while one was running would be seen.
         let running = Arc::new(AtomicUsize::new(0));
+        let delay = Arc::new(Mutex::new(Duration::ZERO));
+        let freeze = Arc::new(tokio::sync::Notify::new());
+        let (waits, frozen) = (delay.clone(), freeze.clone());
         let (mut sink, mut stream) = socket.split();
         let (answers, mut outgoing) = tokio::sync::mpsc::unbounded_channel::<ComputerMessage>();
         let writer = tokio::spawn(async move {
@@ -468,7 +555,16 @@ fn link_computer(
         });
         let task = tokio::spawn(async move {
             let env = BTreeMap::new();
-            while let Some(Ok(message)) = stream.next().await {
+            loop {
+                let next = tokio::select! {
+                    next = stream.next() => next,
+                    _ = frozen.notified() => {
+                        // Hold the connection open and read nothing more.
+                        std::future::pending::<()>().await;
+                        None
+                    }
+                };
+                let Some(Ok(message)) = next else { break };
                 let message = match message {
                     Message::Text(text) => {
                         kept.lock().unwrap().push(text.to_string());
@@ -489,7 +585,11 @@ fn link_computer(
                 }
                 let (record, env, limit) = (record.clone(), env.clone(), limit.clone());
                 let (answers, running) = (answers.clone(), running.clone());
+                let delay = *waits.lock().unwrap();
                 tokio::spawn(async move {
+                    if call {
+                        tokio::time::sleep(delay).await;
+                    }
                     let answer = tokio::task::spawn_blocking(move || link::answer(message, &record, &env, &limit))
                         .await
                         .unwrap();
@@ -504,8 +604,37 @@ fn link_computer(
             }
             writer.abort();
         });
-        Ok(Computer { calls, overlapped, closed, seen, task })
+        Ok(Computer { calls, overlapped, closed, seen, delay, freeze, task })
     })
+}
+
+/// Wait until `check` holds, for at most 10 seconds.
+fn wait_until(what: &str, check: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !check() {
+        assert!(Instant::now() < deadline, "{what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// A host copy, a linked computer with the same record, and a chat app the
+/// athlete approved with full access, on a host whose links keep `timing`.
+fn linked_and_approved(timing: Timing) -> (Connected, PathBuf, Computer, Chat) {
+    let connected = connector_host();
+    connected.host.state.connector.links.set_timing(timing);
+    connected.host_copy("athlete-1");
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    (connected, record, computer, chat)
+}
+
+/// Make one call from another chat connection of the same app, on its own thread.
+fn call_beside(connected: &Connected, chat: &Chat, tool: &str, inputs: Value) -> std::thread::JoinHandle<Value> {
+    let (host, token, tool) = (connected.host.url.clone(), chat.token.clone(), tool.to_string());
+    std::thread::spawn(move || Chat::modern(&host, token, json!({})).call(&tool, inputs))
 }
 
 // ---- Sign-in ---------------------------------------------------------------------------------
@@ -585,6 +714,28 @@ fn chat_apps_find_the_sign_in_and_need_a_token_for_the_mcp_address() {
     assert_eq!(connector["account"], format!("{base}/account"));
     assert_eq!(connector["link_protocol"], json!(PROTOCOL));
     assert_eq!(connector["computer_client_id"], COMPUTER_APP);
+}
+
+/// When the host cannot read the provider's signing keys, a chat app's good
+/// token is not called invalid: the host answers with its own error, so the app
+/// keeps the token and does not ask the athlete to connect again.
+#[test]
+fn a_failure_to_read_the_signing_keys_is_the_host_s_error() {
+    // Nothing listens on port 9 of this machine.
+    let connected = connector_host_with(|config| config.sign_in.jwks_uri = Some("http://127.0.0.1:9/jwks".into()));
+    let token = connected.chat_token("athlete-1", "chat-app");
+    let greeting = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe-chat", "version": "1.2.3" } } });
+    let request = ureq::post(&format!("{}/mcp", connected.host.url))
+        .set("Accept", "application/json, text/event-stream")
+        .set("Authorization", &format!("Bearer {token}"));
+    let (status, challenge) = match request.send_json(greeting) {
+        Ok(response) => (response.status(), response.header("www-authenticate").map(str::to_string)),
+        Err(ureq::Error::Status(status, response)) => (status, response.header("www-authenticate").map(str::to_string)),
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(status, 500, "{challenge:?}");
+    assert!(!challenge.unwrap_or_default().contains("invalid_token"));
 }
 
 #[test]
@@ -798,6 +949,88 @@ fn an_approved_app_reads_and_saves_on_the_copy_on_the_host() {
     assert!(import["inputSchema"]["properties"].get("path").is_none(), "a hosted tool names no file: {import}");
 }
 
+/// The same save with the same inputs within 10 to 20 minutes counts once
+/// (D389), so a lost reply is never saved twice. A real second entry with the
+/// same words is then not saved either, so the result says it repeats the first
+/// save, when that was, and how to save it again.
+#[test]
+fn a_repeated_save_says_it_repeats_the_first() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let before = connected.copy_records(&id, RecordType::AthleteReport).len();
+    let entry = json!({ "entry": "sore quads 4/5" });
+    let first = chat.call("log", entry.clone());
+    assert!(!text(&first).contains("repeats"), "{first}");
+    assert!(first["structuredContent"].get("repeat").is_none(), "{first}");
+    let saved = first["structuredContent"]["records"][0]["record_id"].as_str().unwrap().to_string();
+    let lookup = saved.clone();
+    let made = runtime()
+        .block_on(connected.host.state.storage.read(&id, move |store| store.revision(&lookup, 1)))
+        .unwrap()
+        .unwrap()
+        .became_known_at;
+
+    let second = chat.call("log", entry.clone());
+    assert_eq!(second["isError"], false, "{second}");
+    let summary = text(&second);
+    assert!(summary.contains(&format!("repeats one made at {made}")), "{summary}");
+    assert!(summary.contains("nothing new was saved") && summary.contains("`at`"), "{summary}");
+    assert_eq!(second["structuredContent"]["repeat"]["first_saved_at"], made, "{second}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), before + 1);
+
+    // With `at`, the inputs differ, and it is saved.
+    let again = chat.call("log", json!({ "entry": "sore quads 4/5", "at": "2026-12-26T08:00:00.000Z" }));
+    assert_eq!(again["isError"], false, "{again}");
+    assert!(!text(&again).contains("repeats"), "{again}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), before + 2);
+
+    // A repeat of a save whose record was deleted since says so.
+    let deleted = chat.call("delete", json!({ "record_id": saved, "revision": 1 }));
+    assert_eq!(deleted["isError"], false, "{deleted}");
+    let after_delete = chat.call("log", entry);
+    assert!(text(&after_delete).contains("has since been deleted"), "{after_delete}");
+}
+
+/// `grade` needs nothing from the computer, so it runs on the copy on the
+/// host, with its preview, and a retry saves nothing twice (spec section 15.3).
+#[test]
+fn a_prediction_is_graded_on_the_copy_on_the_host() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let prediction = connected.copy_records(&id, RecordType::Prediction).remove(0).record_id;
+    let result = connected.copy_records(&id, RecordType::BenchmarkResult).remove(0).record_id;
+    let before = connected.copy_records(&id, RecordType::PredictionGrade).len();
+    let inputs = json!({ "prediction_id": prediction, "result": result });
+    let preview = chat.preview("grade", inputs.clone());
+    assert_eq!(preview["isError"], false, "{preview}");
+    assert_eq!(connected.copy_records(&id, RecordType::PredictionGrade).len(), before, "a preview saves nothing");
+
+    let graded = chat.call("grade", inputs.clone());
+    assert_eq!(graded["isError"], false, "{graded}");
+    assert!(text(&graded).ends_with("The copy on this host answered."), "{graded}");
+    let grade = graded["structuredContent"]["grade"]["record_id"].as_str().unwrap().to_string();
+    assert!(graded["structuredContent"]["link"]["record_id"].is_string(), "{graded}");
+    let grades = connected.copy_records(&id, RecordType::PredictionGrade);
+    assert_eq!(grades.len(), before + 1);
+    assert!(grades.iter().any(|record| record.record_id == grade));
+
+    let again = chat.call("grade", inputs);
+    assert!(text(&again).contains("repeats"), "{again}");
+    assert_eq!(again["structuredContent"]["grade"]["record_id"], grade, "{again}");
+    assert_eq!(again["structuredContent"]["link"], graded["structuredContent"]["link"], "{again}");
+    assert_eq!(
+        connected.copy_records(&id, RecordType::PredictionGrade).len(),
+        before + 1,
+        "a retry saves nothing twice"
+    );
+}
+
 #[test]
 fn chosen_data_filters_the_copy_on_the_host() {
     let connected = connector_host();
@@ -887,6 +1120,9 @@ fn a_linked_computer_answers_with_the_narrower_access() {
     let import = chat.preview("import", json!({ "path": "/Users/athlete/Downloads/export.zip" }));
     assert_eq!(import["isError"], true);
     assert!(text(&import).contains("names a file on the athlete's computer"), "{import}");
+    // The hosted tool list leaves the file out, so an app sends none.
+    let without = chat.preview("import", json!({}));
+    assert!(text(&without).contains("Run this command on the computer instead"), "{without}");
     let secret = chat.call("key_set", json!({ "gateway": "anthropic" }));
     assert!(text(&secret).contains("secret or a sign-in"), "{secret}");
     let reached = computer.calls.load(Ordering::SeqCst);
@@ -954,6 +1190,131 @@ fn a_linked_computer_answers_with_the_narrower_access() {
     theirs.stop();
 }
 
+/// A computer that stops answering without closing its connection, as one
+/// whose network dropped, is found within three pings, also while a call waits
+/// on it. The call ends with a plain message, and the copy on the host answers
+/// again (spec section 15.2).
+#[test]
+fn a_computer_that_goes_silent_is_closed_within_three_pings() {
+    let ping = Duration::from_millis(300);
+    let timing = Timing { ping_every: ping, answer_wait: Duration::from_secs(10), ..Timing::default() };
+    let (connected, _record, computer, mut chat) = linked_and_approved(timing);
+    // A computer that answers the pings stays linked.
+    std::thread::sleep(ping * 4);
+    let answered = chat.call("stats", json!({}));
+    assert!(text(&answered).ends_with("The athlete's computer answered."), "{answered}");
+
+    computer.go_silent();
+    let started = Instant::now();
+    let lost = chat.call("stats", json!({}));
+    assert!(text(&lost).contains("went offline before it answered"), "{lost}");
+    assert!(!text(&lost).ends_with("The athlete's computer answered."), "the computer did not answer: {lost}");
+    assert!(started.elapsed() < ping * 8, "the call ended after {:?}", started.elapsed());
+    assert_eq!(connected.host.state.connector.links.count(), 0, "the silent link was closed");
+    let copy = chat.call("stats", json!({}));
+    assert!(text(&copy).ends_with("The copy on this host answered."), "{copy}");
+}
+
+/// A call waits a limited time for its turn, and is refused as busy, with
+/// nothing sent, when the turn does not come. A call that ran out of time keeps
+/// the computer's turn until its late answer comes, so the computer still runs
+/// one call at a time (spec section 15.2).
+#[test]
+fn a_slow_call_keeps_the_computer_s_turn_until_it_answers() {
+    let timing =
+        Timing { turn_wait: Duration::from_millis(400), answer_wait: Duration::from_millis(800), ..Timing::default() };
+    let (connected, _record, computer, mut chat) = linked_and_approved(timing);
+    computer.slow_down(Duration::from_millis(2000));
+    let slow = call_beside(&connected, &chat, "stats", json!({}));
+    wait_until("the slow call reached the computer", || computer.calls.load(Ordering::SeqCst) == 1);
+    let started = Instant::now();
+    let queued = chat.call("stats", json!({}));
+    assert!(text(&queued).contains("busy") && text(&queued).contains("was not sent"), "{queued}");
+    assert!(started.elapsed() < Duration::from_millis(1500), "the turn wait has its own limit");
+    let slow = slow.join().unwrap();
+    assert!(text(&slow).contains("did not answer in time"), "{slow}");
+    // The computer is still running the slow call, so the next call is not sent.
+    let after = chat.call("stats", json!({}));
+    assert!(text(&after).contains("was not sent"), "{after}");
+    assert_eq!(computer.calls.load(Ordering::SeqCst), 1, "nothing more was sent while the computer was busy");
+    std::thread::sleep(Duration::from_millis(1500));
+    computer.slow_down(Duration::ZERO);
+    let fine = chat.call("stats", json!({}));
+    assert!(text(&fine).ends_with("The athlete's computer answered."), "{fine}");
+    assert!(!computer.overlapped.load(Ordering::SeqCst), "the computer ran one call at a time");
+}
+
+/// Withdrawing an app's approval stops its calls that wait their turn on a
+/// linked computer: they are never sent, as on the copy on the host.
+#[test]
+fn withdrawing_an_approval_stops_calls_that_wait_for_the_computer() {
+    let (connected, record, computer, _chat) = linked_and_approved(Timing::default());
+    let chat = Chat::modern(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    computer.slow_down(Duration::from_millis(1500));
+    let before = local_records(&record, RecordType::AthleteReport);
+    let slow = call_beside(&connected, &chat, "stats", json!({}));
+    wait_until("the slow call reached the computer", || computer.calls.load(Ordering::SeqCst) == 1);
+    let queued = call_beside(&connected, &chat, "log", json!({ "entry": "sore quads 4/5" }));
+    let principal = connected.principal("athlete-1");
+    let links = &connected.host.state.connector.links;
+    let link = links.connected(&principal, &database_id(&record)).unwrap();
+    wait_until("the save waits its turn", || link.calls() == 2);
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let withdrawn = browser.post(
+        &format!("{}/account/apps/withdraw", connected.host.url),
+        &[
+            ("csrf", &field(&account.body, "csrf")),
+            ("client_id", "chat-app"),
+            ("record", &field(&account.body, "record")),
+        ],
+    );
+    assert_eq!(withdrawn.status, 303, "{}", withdrawn.body);
+
+    let queued = queued.join().unwrap();
+    assert_eq!(queued["isError"], true, "{queued}");
+    assert!(text(&queued).contains("changed or withdrew"), "{queued}");
+    let slow = slow.join().unwrap();
+    assert_eq!(slow["isError"], false, "{slow}");
+    assert_eq!(computer.calls.load(Ordering::SeqCst), 1, "the save was never sent");
+    assert_eq!(local_records(&record, RecordType::AthleteReport), before, "nothing was saved");
+}
+
+/// The athlete replaces the record file on the computer, so the computer links
+/// with a new database ID. The approval names the old record (D389), so chat
+/// asks for a new approval for the record that is here now, instead of saying
+/// the computer is offline (spec section 18).
+#[test]
+fn a_replaced_record_file_asks_for_a_new_approval() {
+    let connected = connector_host();
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let first = chat.call("stats", json!({}));
+    assert!(text(&first).ends_with("The athlete's computer answered."), "{first}");
+    computer.stop();
+
+    let folder = temporary("ath-host-replaced-");
+    let replaced = folder.join("athlete.ath.sqlite");
+    drop(athleticstandard::store::Store::create(&replaced, Default::default()).unwrap());
+    let new_id = database_id(&replaced);
+    assert_ne!(new_id, database_id(&record));
+    let computer = link_computer(&connected, "athlete-1", &replaced, Access::Full, PROTOCOL).unwrap();
+    let asked = chat.call("stats", json!({}));
+    assert!(!text(&asked).contains("offline"), "the computer is on: {asked}");
+    assert!(text(&asked).contains("is not here now"), "{asked}");
+    assert_eq!(computer.calls.load(Ordering::SeqCst), 0, "nothing reached the new record before approval");
+    let link = approval_link(&asked);
+    approve(&link, "athlete-1", &[("level", "full"), ("record", new_id.as_str())]);
+    let answered = chat.call("stats", json!({}));
+    assert!(text(&answered).ends_with("The athlete's computer answered."), "{answered}");
+    assert_eq!(answered["structuredContent"]["database_id"], new_id, "{answered}");
+    computer.stop();
+}
+
 #[test]
 fn an_unlinked_computer_and_an_old_ath_are_refused() {
     let connected = connector_host();
@@ -994,6 +1355,85 @@ fn an_unlinked_computer_and_an_old_ath_are_refused() {
     computer.stop();
 }
 
+/// Only the app `ath mcp link` signs in with links a computer (spec section
+/// 15.2). Another app of the same person has a good token for the host API, but
+/// it cannot stand in for the computer and receive the record's chat calls.
+#[test]
+fn only_the_computer_app_links_a_computer() {
+    let connected = connector_host();
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let other = connected.api_token("athlete-1", ATHLETE_APP);
+    assert_eq!(link_status(&connected, &other), 403, "another app cannot link");
+    assert_eq!(connected.host.state.connector.links.count(), 1, "the computer stays linked");
+    let principal = connected.principal("athlete-1");
+    let links = runtime().block_on(connected.host.state.directory.computer_links(&principal)).unwrap();
+    assert_eq!(links.len(), 1, "nothing was recorded for the other app");
+    computer.stop();
+
+    // A host that names no computer app links no computer.
+    let unnamed = connector_host_with(|config| config.connector.as_mut().unwrap().computer_client_id = None);
+    assert_eq!(link_status(&unnamed, &unnamed.api_token("athlete-1", COMPUTER_APP)), 403);
+    assert_eq!(unnamed.host.state.connector.links.count(), 0);
+}
+
+/// An app may call again before the athlete finishes the approval page, as an
+/// app that opened the link does. Each call gives a link, and every link works
+/// until the athlete uses one. Then none of the others work.
+#[test]
+fn every_approval_link_works_until_one_is_used() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let first = approval_link(&chat.call("stats", json!({})));
+    let second = approval_link(&chat.call("records_list", json!({})));
+    assert_ne!(first, second);
+    approve(&first, "athlete-1", &[("level", "read-only")]);
+    let stats = chat.call("stats", json!({}));
+    assert_eq!(stats["isError"], false, "{stats}");
+    assert!(text(&stats).ends_with("The copy on this host answered."), "{stats}");
+    let mut browser = Browser::new("athlete-1");
+    assert_eq!(browser.open(&second).status, 404, "the other link stops working once one is used");
+
+    // An app that keeps asking keeps only its newest links.
+    let mut other = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "other-app"), json!({}));
+    let links: Vec<String> =
+        (0..=ath_host::directory::LIVE_REQUESTS).map(|_| approval_link(&other.call("stats", json!({})))).collect();
+    assert_eq!(Browser::new("athlete-1").open(&links[0]).status, 404, "the oldest link was dropped");
+    assert_eq!(Browser::new("athlete-1").open(&links[1]).status, 200);
+}
+
+/// An app names itself in MCP, and nothing checks the name. The approval page
+/// and the consent name the app as the sign-in provider knows it: the domain of
+/// a client ID that is the address of the app's own description, or else the
+/// client ID. The name the app gives itself is shown as its own claim.
+#[test]
+fn the_approval_names_the_app_as_the_sign_in_provider_knows_it() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let client = "https://chat.example/client.json";
+    let mut chat =
+        Chat::legacy_named(&connected.host.url, connected.chat_token("athlete-1", client), json!({}), "Claude");
+    let link = approval_link(&chat.call("stats", json!({})));
+    let page = Browser::new("athlete-1").open(&link);
+    assert_eq!(page.status, 200, "{}", page.body);
+    assert!(!page.body.contains("Approve Claude"), "the page does not take the app's word for its name");
+    assert!(!page.body.contains("the company that runs Claude"), "{}", page.body);
+    assert!(page.body.contains("chat.example"), "{}", page.body);
+    assert!(page.body.contains("calls itself"), "{}", page.body);
+    approve(&link, "athlete-1", &[("level", "read-only")]);
+    let principal = connected.principal("athlete-1");
+    let consents = runtime().block_on(connected.host.state.directory.consents(&principal)).unwrap();
+    assert_eq!(consents[0].app_name.as_deref(), Some("chat.example"), "the consent keeps the name the provider knows");
+    let lines = ath_host::connector::pages::consent_lines(&connected.host.state.config, "chat.example");
+    assert!(lines
+        .iter()
+        .any(|line| line.contains("the company that runs the app the sign-in provider knows as chat.example")));
+    let sha = ath_host::directory::hex(&<sha2::Sha256 as sha2::Digest>::digest(lines.join("\n").as_bytes()));
+    assert_eq!(consents[0].text_sha256, sha, "the consent's hash is of the text with the provider's name");
+    assert_eq!(ath_host::connector::pages::verified_app("chat-app"), "chat-app");
+}
+
 // ---- Asking to open the approval link ----------------------------------------------------------
 
 #[test]
@@ -1027,6 +1467,73 @@ fn an_app_that_opens_links_is_asked_to_open_the_approval_page() {
         .clone();
     assert_eq!(done["isError"], false, "{done}");
     assert!(text(&done).ends_with("The copy on this host answered."), "{done}");
+}
+
+// ---- Stopping ---------------------------------------------------------------------------
+
+/// When the host is told to stop, it takes no new connections and finishes the
+/// requests it has (spec section 15.6). A chat call that waits on a linked
+/// computer returns the computer's real result. Then chat event streams end,
+/// the computer hears that the host is stopping, and the host writes down when
+/// it last saw the computer, all before the host has stopped.
+#[test]
+fn a_stop_lets_running_chat_calls_finish() {
+    let (connected, record, computer, chat) = linked_and_approved(Timing::default());
+    computer.slow_down(Duration::from_millis(1500));
+    // An app on MCP 2025-11-25 keeps an event stream open.
+    let session = chat.session.clone().unwrap();
+    let (address, token) = (format!("{}/mcp", connected.host.url), chat.token.clone());
+    let stream = std::thread::spawn(move || {
+        let response = ureq::get(&address)
+            .set("Authorization", &format!("Bearer {token}"))
+            .set("Accept", "text/event-stream")
+            .set("Mcp-Session-Id", &session)
+            .set("MCP-Protocol-Version", "2025-11-25")
+            .call()
+            .expect("the event stream opened");
+        let mut body = String::new();
+        let _ = std::io::Read::read_to_string(&mut response.into_reader(), &mut body);
+    });
+    let running = call_beside(&connected, &chat, "stats", json!({}));
+    wait_until("the call reached the computer", || computer.calls.load(Ordering::SeqCst) == 1);
+
+    connected.stop_host();
+    let answered = running.join().unwrap();
+    assert_eq!(answered["isError"], false, "{answered}");
+    assert!(text(&answered).ends_with("The athlete's computer answered."), "{answered}");
+    connected.wait_stopped(Duration::from_secs(30));
+    stream.join().unwrap();
+    let principal = connected.principal("athlete-1");
+    let links = runtime().block_on(connected.host.state.directory.computer_links(&principal)).unwrap();
+    let link = links.iter().find(|link| link.database_id == database_id(&record)).unwrap();
+    assert!(link.last_seen_at > link.linked_at, "the host wrote down when it last saw the computer before it stopped");
+    assert_eq!(computer.closed().map(|closed| closed.0), Some(1001), "the computer heard that the host is stopping");
+}
+
+// ---- The page forms ----------------------------------------------------------------------
+
+/// A browser sends the page's own origin with its forms, or `null` under some
+/// privacy settings. Both are taken, with the session's form token. A form from
+/// another site is refused (spec section 15.5).
+#[test]
+fn the_pages_take_their_forms_as_browsers_send_them() {
+    let connected = connector_host();
+    let base = connected.host.url.clone();
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{base}/account"));
+    assert_eq!(account.status, 200, "{}", account.body);
+    let policy = account.headers.get("referrer-policy").cloned().unwrap_or_default();
+    assert_ne!(policy, "no-referrer", "with no-referrer, a browser sends every form with `Origin: null`");
+    let csrf = field(&account.body, "csrf");
+    let elsewhere =
+        browser.post_from(&format!("{base}/account/sign-out"), &[("csrf", &csrf)], "https://elsewhere.example");
+    assert_eq!(elsewhere.status, 403, "{}", elsewhere.body);
+    let null = browser.post_from(&format!("{base}/account/sign-out"), &[("csrf", &csrf)], "null");
+    assert_eq!(null.status, 200, "{}", null.body);
+    assert!(null.body.contains("Signed out"), "{}", null.body);
+    // Without the session, the same form does nothing.
+    let again = browser.post_from(&format!("{base}/account/sign-out"), &[("csrf", &csrf)], "null");
+    assert_eq!(again.status, 401, "{}", again.body);
 }
 
 // ---- The directory ----------------------------------------------------------------------------

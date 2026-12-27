@@ -19,6 +19,7 @@ pub mod copy;
 pub mod links;
 pub mod pages;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -67,6 +68,50 @@ pub struct Connector {
     server: StreamableHttpServerConfig,
     /// The sign-in provider's published settings, read when first needed.
     provider: RwLock<Option<(Instant, Value)>>,
+    /// The chat tool calls running now.
+    calls: Arc<InFlight>,
+    /// Set when the host stops, which ends every chat app event stream.
+    streams_end: tokio::sync::watch::Sender<bool>,
+}
+
+/// A count of work that runs now, and a way to wait until none does.
+#[derive(Default)]
+pub struct InFlight {
+    count: AtomicUsize,
+    idle: tokio::sync::Notify,
+}
+
+/// One piece of work counted in an [`InFlight`], until it is dropped.
+pub struct Entered(Arc<InFlight>);
+
+impl InFlight {
+    pub fn enter(self: &Arc<Self>) -> Entered {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        Entered(self.clone())
+    }
+
+    /// Wait until nothing runs, for at most `wait`. True when nothing runs.
+    pub async fn idle(&self, wait: Duration) -> bool {
+        let deadline = tokio::time::Instant::now() + wait;
+        loop {
+            // Made before the count is read, so a wake between the two is kept.
+            let notified = self.idle.notified();
+            if self.count.load(Ordering::SeqCst) == 0 {
+                return true;
+            }
+            if tokio::time::timeout_at(deadline, notified).await.is_err() {
+                return self.count.load(Ordering::SeqCst) == 0;
+            }
+        }
+    }
+}
+
+impl Drop for Entered {
+    fn drop(&mut self) {
+        if self.0.count.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.0.idle.notify_waiters();
+        }
+    }
 }
 
 impl Default for Connector {
@@ -87,13 +132,21 @@ impl Connector {
             sessions: Arc::new(LocalSessionManager::default()),
             server,
             provider: RwLock::new(None),
+            calls: Arc::default(),
+            streams_end: tokio::sync::watch::channel(false).0,
         }
     }
 
-    /// End every chat app stream and every computer link, so the host can stop.
-    pub fn stop(&self) {
-        self.server.cancellation_token.cancel();
+    /// Stop: let the chat tool calls that run finish, for at most `wait`, so
+    /// each app gets its real result. Then end every chat app event stream and
+    /// close every computer link. A call still running after `wait` is ended.
+    pub async fn wind_down(&self, wait: Duration) {
+        let finished = self.calls.idle(wait).await;
+        let _ = self.streams_end.send(true);
         self.links.close_all();
+        if !finished {
+            self.server.cancellation_token.cancel();
+        }
     }
 
     /// The sign-in provider's published settings.
@@ -179,7 +232,11 @@ pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Re
     let Some(token) = token else { return challenge(&state, None) };
     let verified = match state.verifier.verify_connector(&token, &state.config.connector_resource()).await {
         Ok(verified) => verified,
-        Err(error) => return challenge(&state, Some(&error.message)),
+        // Only a refused token is the app's to fix. When the host cannot read
+        // the provider's signing keys, its own error goes back unchanged, so
+        // the app keeps its token.
+        Err(error) if error.status == StatusCode::UNAUTHORIZED => return challenge(&state, Some(&error.message)),
+        Err(error) => return error.into_response(),
     };
     if verified.service {
         return ApiError::permission_denied("A service adds data to records; it never uses the connector")
@@ -192,13 +249,26 @@ pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Re
     };
     request.headers_mut().remove(header::AUTHORIZATION);
     request.extensions_mut().insert(ChatCaller { principal, client_id: verified.client_id });
+    let event_stream = request.method() == axum::http::Method::GET;
     let weak = Arc::downgrade(&state);
     let service = StreamableHttpService::new(
         move || Ok(HostedServer { state: weak.clone(), bound: OnceLock::new() }),
         state.connector.sessions.clone(),
         state.connector.server.clone(),
     );
-    service.handle(request).await.map(axum::body::Body::new)
+    let response = service.handle(request).await.map(axum::body::Body::new);
+    if !event_stream {
+        return response;
+    }
+    // A session's event stream stays open until the host stops. It ends then,
+    // after the calls that run finish, so the host can stop.
+    use futures_util::StreamExt;
+    let mut stopping = state.connector.streams_end.subscribe();
+    let (parts, body) = response.into_parts();
+    let until_stop = body.into_data_stream().take_until(async move {
+        let _ = stopping.wait_for(|stopped| *stopped).await;
+    });
+    Response::from_parts(parts, axum::body::Body::from_stream(until_stop))
 }
 
 /// The MCP server for one chat app connection. On MCP versions before
@@ -259,6 +329,8 @@ impl ServerHandler for HostedServer {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let (state, caller) = self.caller(&context)?;
+        // A stop waits for this call to finish (spec section 15.6).
+        let _running = state.connector.calls.enter();
         answer(&state, &caller, request, &context).await
     }
 }
@@ -321,8 +393,36 @@ pub async fn known_records(state: &AppState, principal_id: &str) -> ApiResult<Ve
 
 /// Where one call runs.
 pub enum Home {
-    Computer(Arc<links::Link>),
+    Computer(ComputerHome),
     Copy(copy::HostCopy),
+}
+
+/// A linked computer, for one person's chat app and one record.
+pub struct ComputerHome {
+    pub link: Arc<links::Link>,
+    pub state: Shared,
+    pub principal_id: String,
+    pub client_id: String,
+    /// The record's database ID, which the approval names.
+    pub database_id: String,
+}
+
+/// The refusal when the athlete withdrew or changed an app's approval while
+/// its call waited.
+pub const APPROVAL_CHANGED: &str =
+    "The athlete changed or withdrew this app's approval while this call waited, so nothing was saved or sent. Ask again.";
+
+/// True while this app's approval for the record is in force with `access`.
+pub async fn still_approved(
+    state: &AppState,
+    principal_id: &str,
+    client_id: &str,
+    database_id: &str,
+    access: &Access,
+) -> Result<bool, String> {
+    let approvals =
+        state.directory.chat_app_approvals_for(principal_id, client_id).await.map_err(|error| error.to_string())?;
+    Ok(approvals.iter().any(|approval| approval.database_id == database_id && &approval.access == access))
 }
 
 impl Home {
@@ -336,19 +436,51 @@ impl Home {
     }
 }
 
-/// A home, and whether it ran a call: a call the host refused first reached
-/// no home.
+/// A home, whether it ran a call, and what it adds to the summary. A call the
+/// host refused first reached no home.
 struct Answering {
     home: Home,
     ran: std::sync::atomic::AtomicBool,
+    /// A sentence for the summary, such as that a save repeats an earlier one.
+    note: std::sync::Mutex<Option<String>>,
+}
+
+impl Answering {
+    fn answered(&self) {
+        self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 impl Backend for Answering {
     async fn execute(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
-        self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
         match &self.home {
-            Home::Computer(link) => link.call(call, access).await,
-            Home::Copy(copy) => copy.execute(call, access).await,
+            Home::Computer(home) => {
+                let turn = home.link.take_turn().await?;
+                // The athlete may have withdrawn or changed the approval while
+                // the call waited its turn behind a slow one.
+                let approved =
+                    still_approved(&home.state, &home.principal_id, &home.client_id, &home.database_id, &access);
+                if !approved.await? {
+                    return Err(APPROVAL_CHANGED.to_string());
+                }
+                match turn.send(call, access).await {
+                    Ok(executed) => {
+                        self.answered();
+                        Ok(executed)
+                    }
+                    Err(links::Failure::Refused(message)) => {
+                        self.answered();
+                        Err(message)
+                    }
+                    Err(links::Failure::NoAnswer(message)) => Err(message),
+                }
+            }
+            Home::Copy(copy) => {
+                let (executed, note) = copy.execute(call, access).await?;
+                self.answered();
+                *self.note.lock().expect("the note") = note;
+                Ok(executed)
+            }
         }
     }
 }
@@ -360,7 +492,9 @@ enum Resolved {
     /// The approved record is only on a computer that is off.
     Offline,
     /// The athlete has not approved this app for any record that is here.
-    Unapproved,
+    /// `elsewhere` is true when the app is approved for a record that is not
+    /// here now, as after the record file on the computer was replaced.
+    Unapproved { elsewhere: bool },
     /// The person has no record on this host or a linked computer.
     NoRecord,
 }
@@ -383,7 +517,14 @@ async fn resolve(state: &Shared, caller: &ChatCaller) -> ApiResult<Resolved> {
     for approval in approvals {
         let Some(record) = known.iter().find(|record| record.database_id == approval.database_id) else { continue };
         if let Some(link) = state.connector.links.connected(principal_id, &approval.database_id) {
-            return Ok(Resolved::Answer(Box::new((approval, Home::Computer(link)))));
+            let home = ComputerHome {
+                link,
+                state: state.clone(),
+                principal_id: principal_id.clone(),
+                client_id: caller.client_id.clone(),
+                database_id: approval.database_id.clone(),
+            };
+            return Ok(Resolved::Answer(Box::new((approval, Home::Computer(home)))));
         }
         if let Some(athlete) = &record.copy {
             let copy = copy::HostCopy {
@@ -397,7 +538,16 @@ async fn resolve(state: &Shared, caller: &ChatCaller) -> ApiResult<Resolved> {
         }
         offline |= record.link.is_some();
     }
-    Ok(if offline { Resolved::Offline } else { Resolved::Unapproved })
+    // The approved record is only on a computer that is off. When another
+    // record of this person can answer now, the computer may hold a new record
+    // file, so the athlete is asked to approve the record that is here.
+    let here = known.iter().any(|record| {
+        record.copy.is_some() || state.connector.links.connected(principal_id, &record.database_id).is_some()
+    });
+    Ok(match (offline, here) {
+        (true, false) => Resolved::Offline,
+        (elsewhere, _) => Resolved::Unapproved { elsewhere },
+    })
 }
 
 /// The plain message when the approved record is only on a computer that is
@@ -430,11 +580,11 @@ async fn answer(
             base = state.config.public_base()
         ))),
         Resolved::Offline => Ok(said(OFFLINE)),
-        Resolved::Unapproved => ask_for_approval(state, caller, context, asked_before).await,
+        Resolved::Unapproved { elsewhere } => ask_for_approval(state, caller, context, asked_before, elsewhere).await,
         Resolved::Answer(answer) => {
             let (approval, home) = *answer;
             let note = home.note();
-            let backend = Arc::new(Answering { home, ran: Default::default() });
+            let backend = Arc::new(Answering { home, ran: Default::default(), note: Default::default() });
             let handler = Handler {
                 backend: backend.clone(),
                 access: approval.access,
@@ -444,6 +594,9 @@ async fn answer(
             };
             let mut response = handler.call(&request, context).await?;
             if let CallToolResponse::Complete(result) = &mut response {
+                if let Some(said) = backend.note.lock().expect("the note").take() {
+                    add_note(result, &said);
+                }
                 if backend.ran.load(std::sync::atomic::Ordering::SeqCst) {
                     add_note(result, note);
                 }
@@ -486,6 +639,7 @@ async fn ask_for_approval(
     caller: &ChatCaller,
     context: &RequestContext<RoleServer>,
     asked_before: bool,
+    elsewhere: bool,
 ) -> Result<CallToolResponse, ErrorData> {
     let client = context.client_info();
     let name = client
@@ -501,9 +655,15 @@ async fn ask_for_approval(
         Err(error) => return Ok(refused(ApiError::internal("directory", error).message)),
     };
     let link = format!("{}/account/approve?request={code}", state.config.public_base());
-    let text = format!(
-        "The athlete has not approved this app on this host yet, so nothing was read or saved. The athlete opens {link} , signs in, and chooses what this app may see. Then ask again."
-    );
+    let text = if elsewhere {
+        format!(
+            "This app is approved for a record that is not here now: the computer that holds it is off, or its record file was replaced. Nothing was read or saved. To use the record that is here now, the athlete opens {link} , signs in, and chooses what this app may see. Then ask again."
+        )
+    } else {
+        format!(
+            "The athlete has not approved this app on this host yet, so nothing was read or saved. The athlete opens {link} , signs in, and chooses what this app may see. Then ask again."
+        )
+    };
     let opens_links = context
         .client_capabilities()
         .and_then(|capabilities| capabilities.elicitation)

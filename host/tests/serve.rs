@@ -186,6 +186,77 @@ mod signals {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
+    /// A computer link is not a connection the server waits for. On SIGTERM
+    /// the host still closes each link with the reason that it is stopping,
+    /// and writes down when it last saw the computer, before it exits (spec
+    /// section 15.6).
+    #[test]
+    fn serve_closes_computer_links_before_it_exits() {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        use tokio_tungstenite::tungstenite::Message;
+
+        let folder = support::temporary("ath-host-stop-link-");
+        let mut settings = settings(&folder.join("data"), &support::key_server());
+        settings["operator"] = serde_json::json!({
+            "name": "The test operator", "contact": "operator@example.org", "services": []
+        });
+        settings["connector"] =
+            serde_json::json!({ "pages_client_id": support::PAGES_APP, "computer_client_id": support::COMPUTER_APP });
+        let file = folder.join("ath-host.json");
+        std::fs::write(&file, settings.to_string()).unwrap();
+        let mut command = host_command();
+        command.arg("serve").arg("--config").arg(&file);
+        let mut host = start(command);
+
+        let record = folder.join("athlete.ath.sqlite");
+        let store = athleticstandard::store::Store::create(&record, Default::default()).unwrap();
+        let database_id = store.metadata().database_id.clone();
+        drop(store);
+        let address = format!("ws://{}/v1/links", host.address);
+        let token = support::token("athlete-with-a-computer", support::COMPUTER_APP);
+        let hello = serde_json::json!({ "type": "hello", "protocol": athleticstandard::mcp::link::PROTOCOL,
+            "ath_version": "3.3.0", "database_id": database_id });
+        let mut socket = support::runtime().block_on(async {
+            let mut request = address.into_client_request().unwrap();
+            request.headers_mut().insert("Authorization", format!("Bearer {token}").parse().unwrap());
+            let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+            socket.send(Message::Text(hello.to_string().into())).await.unwrap();
+            let welcome = socket.next().await.unwrap().unwrap();
+            assert!(welcome.to_text().unwrap().contains("welcome"), "{welcome:?}");
+            socket
+        });
+        // Linked at one time, last seen at a later one.
+        std::thread::sleep(Duration::from_millis(50));
+
+        let sent = Command::new("kill").arg("-TERM").arg(host.child.id().to_string()).status().unwrap();
+        assert!(sent.success(), "kill -TERM failed");
+        let closed = support::runtime().block_on(async {
+            loop {
+                match tokio::time::timeout(Duration::from_secs(30), socket.next()).await {
+                    Ok(Some(Ok(Message::Close(frame)))) => return frame.map(|frame| u16::from(frame.code)),
+                    Ok(Some(Ok(_))) => continue,
+                    other => panic!("the link ended without a close: {other:?}"),
+                }
+            }
+        });
+        assert_eq!(closed, Some(1001), "the computer heard that the host is stopping");
+        let status = wait_for_exit(&mut host);
+        assert!(status.success(), "ath-host exited with {status}");
+        host.wait_for_line("ath-host stopped");
+
+        let db = ath_host::db::Db::open_local(&folder.join("data").join("host.sqlite")).unwrap();
+        let directory = support::runtime().block_on(ath_host::directory::Directory::open(db)).unwrap();
+        let principal = support::runtime()
+            .block_on(directory.principal(support::ISSUER, "athlete-with-a-computer", None))
+            .unwrap()
+            .principal_id;
+        let links = support::runtime().block_on(directory.computer_links(&principal)).unwrap();
+        assert_eq!(links.len(), 1);
+        assert!(links[0].last_seen_at > links[0].linked_at, "the host wrote down when it last saw the computer");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
     /// Docker, Railway, and other container platforms stop a program with SIGTERM.
     #[test]
     fn serve_finishes_the_open_request_and_stops_on_sigterm() {
@@ -274,4 +345,19 @@ fn without_settings_the_host_prints_its_usage() {
     let usage = String::from_utf8(output.stderr).unwrap();
     assert!(usage.contains("ath-host serve [--config <file>]"), "{usage}");
     assert!(usage.contains("from the ATH_HOST_SETTINGS environment variable"), "{usage}");
+}
+
+/// The install guide shows what `ath-host` prints with no command, and says it
+/// lists every command. The two stay the same.
+#[test]
+fn the_install_guide_shows_the_usage_the_host_prints() {
+    let output = host_command().output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let printed = String::from_utf8(output.stderr).unwrap();
+    let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/developers/host/install-and-start.mdx");
+    let page = std::fs::read_to_string(guide).unwrap();
+    let after = page.split("Run `ath-host` with no command to list every command it has:").nth(1).unwrap();
+    let block = after.split("```text\n").nth(1).unwrap().split("```").next().unwrap();
+    let shown: Vec<&str> = block.lines().map(|line| line.strip_prefix("    ").unwrap_or(line)).collect();
+    assert_eq!(shown.join("\n").trim_end(), printed.trim_end());
 }

@@ -83,7 +83,8 @@ pub struct ConnectorConfig {
     #[serde(default)]
     pub pages_client_secret_env: Option<String>,
     /// The client ID of the public app that `ath mcp link` signs in with. The
-    /// host names it in `/v1/capabilities`.
+    /// host names it in `/v1/capabilities`, and links only a computer whose token
+    /// was issued to it. Without it, the host links no computer.
     #[serde(default)]
     pub computer_client_id: Option<String>,
     /// The scopes a chat app asks the provider for.

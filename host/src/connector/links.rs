@@ -7,6 +7,10 @@
 //! each chat call as a `call` with the access the athlete approved, and waits for
 //! `done`. Calls to one computer run one at a time, and a few more may wait
 //! their turn. A call is never kept for a computer that is off.
+//!
+//! The host pings each link, and the computer answers every ping, also while a
+//! call runs. A link that misses three pings is closed, and its calls end with
+//! a plain message.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,7 +23,7 @@ use athleticstandard::mcp::settings::Access;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, OwnedMutexGuard};
 
 use crate::api::{Caller, Shared};
 use crate::directory::LinkStanding;
@@ -27,12 +31,31 @@ use crate::error::ApiError;
 
 /// How many calls may wait behind the one a computer is running.
 pub const QUEUE: usize = 4;
-/// How long a call waits for its turn and its answer together.
-pub const ANSWER_WAIT: Duration = Duration::from_secs(600);
 /// How long a new link has to say hello.
 pub const HELLO_WAIT: Duration = Duration::from_secs(10);
-/// How often an idle link is checked.
-pub const PING_EVERY: Duration = Duration::from_secs(30);
+
+/// The times a link keeps. Tests shorten them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timing {
+    /// How long a call waits for its turn. A call that does not get it in time
+    /// is refused as busy, and nothing is sent.
+    pub turn_wait: Duration,
+    /// How long a call that was sent waits for its answer.
+    pub answer_wait: Duration,
+    /// How often the host pings a link. A link that has not answered for two
+    /// pings gets no new call, and one silent for three is closed.
+    pub ping_every: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Timing {
+        Timing {
+            turn_wait: Duration::from_secs(60),
+            answer_wait: Duration::from_secs(600),
+            ping_every: Duration::from_secs(30),
+        }
+    }
+}
 
 /// Close codes the host sends, each with a reason a person can read.
 pub const CLOSE_UPDATE: u16 = 4000;
@@ -40,15 +63,41 @@ pub const CLOSE_UNLINKED: u16 = 4001;
 pub const CLOSE_REFUSED: u16 = 4002;
 pub const CLOSE_REPLACED: u16 = 4003;
 pub const CLOSE_STOPPING: u16 = 1001;
+pub const CLOSE_SILENT: u16 = 4004;
 
 const WENT_OFFLINE: &str = "The athlete's computer went offline before it answered, so the result is unknown. Check the record before calling again.";
-const BUSY: &str = "The athlete's computer is busy with other calls from this chat. Wait a moment, then call again.";
+const BUSY: &str = "The athlete's computer is busy with other calls from this chat, so this call was not sent. Wait a moment, then call again.";
 const TOO_SLOW: &str =
     "The athlete's computer did not answer in time, so the result is unknown. Check the record before calling again.";
+
+/// Why a call on a linked computer has no result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    /// The computer ran the call and refused it, with its own message.
+    Refused(String),
+    /// The call did not reach the computer, or its answer did not come back.
+    NoAnswer(String),
+}
+
+impl Failure {
+    pub fn message(self) -> String {
+        match self {
+            Failure::Refused(message) | Failure::NoAnswer(message) => message,
+        }
+    }
+}
 
 enum Outgoing {
     Message(HostMessage),
     Close(u16, String),
+}
+
+/// The calls sent to a computer and not yet answered.
+#[derive(Default)]
+struct Pending {
+    /// The link has ended, so no call may be sent on it.
+    ended: bool,
+    waiting: HashMap<String, oneshot::Sender<ComputerMessage>>,
 }
 
 /// One linked computer that is connected now.
@@ -58,10 +107,13 @@ pub struct Link {
     /// The database ID of the record on the computer.
     pub database_id: String,
     outbox: mpsc::UnboundedSender<Outgoing>,
-    pending: Mutex<HashMap<String, oneshot::Sender<ComputerMessage>>>,
-    turn: tokio::sync::Mutex<()>,
+    pending: Mutex<Pending>,
+    turn: Arc<tokio::sync::Mutex<()>>,
     /// Calls running or waiting.
     in_line: AtomicUsize,
+    /// When the computer was last heard from.
+    heard: Mutex<Instant>,
+    timing: Timing,
 }
 
 /// Leaves the line when the call ends, however it ends.
@@ -73,38 +125,57 @@ impl Drop for InLine<'_> {
     }
 }
 
+/// A call's turn on a computer: no other call is sent until it ends.
+pub struct Turn<'a> {
+    link: &'a Link,
+    _in_line: InLine<'a>,
+    turn: OwnedMutexGuard<()>,
+}
+
 impl Link {
+    fn new(
+        link_id: String,
+        principal_id: String,
+        database_id: String,
+        outbox: mpsc::UnboundedSender<Outgoing>,
+        timing: Timing,
+    ) -> Link {
+        Link {
+            link_id,
+            principal_id,
+            database_id,
+            outbox,
+            pending: Mutex::new(Pending::default()),
+            turn: Arc::new(tokio::sync::Mutex::new(())),
+            in_line: AtomicUsize::new(0),
+            heard: Mutex::new(Instant::now()),
+            timing,
+        }
+    }
+
     /// Run one call on the computer and wait for its answer. The computer runs
     /// it with the narrower of its own limit and `access`.
-    pub async fn call(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+    pub async fn call(&self, call: ToolCall, access: Access) -> Result<Executed, Failure> {
+        self.take_turn().await.map_err(Failure::NoAnswer)?.send(call, access).await
+    }
+
+    /// Wait for this call's turn. A call is refused as busy, with nothing sent,
+    /// when too many wait already or the turn does not come in time.
+    pub async fn take_turn(&self) -> Result<Turn<'_>, String> {
         if self.in_line.fetch_add(1, Ordering::SeqCst) > QUEUE {
             self.in_line.fetch_sub(1, Ordering::SeqCst);
             return Err(BUSY.to_string());
         }
-        let _in_line = InLine(&self.in_line);
-        let started = Instant::now();
-        let Ok(_turn) = tokio::time::timeout(ANSWER_WAIT, self.turn.lock()).await else {
-            return Err(TOO_SLOW.to_string());
-        };
-        let id = uuid::Uuid::new_v4().simple().to_string();
-        let (sender, receiver) = oneshot::channel();
-        self.pending.lock().expect("pending calls").insert(id.clone(), sender);
-        let message = HostMessage::Call { id: id.clone(), call: Box::new(call), access };
-        if self.outbox.send(Outgoing::Message(message)).is_err() {
-            self.pending.lock().expect("pending calls").remove(&id);
-            return Err(super::OFFLINE.to_string());
+        let in_line = InLine(&self.in_line);
+        match tokio::time::timeout(self.timing.turn_wait, self.turn.clone().lock_owned()).await {
+            Ok(turn) => Ok(Turn { link: self, _in_line: in_line, turn }),
+            Err(_) => Err(BUSY.to_string()),
         }
-        let left = ANSWER_WAIT.saturating_sub(started.elapsed());
-        match tokio::time::timeout(left, receiver).await {
-            Ok(Ok(ComputerMessage::Done { executed: Some(executed), .. })) => Ok(*executed),
-            Ok(Ok(ComputerMessage::Done { refused: Some(refused), .. })) => Err(refused),
-            Ok(Ok(_)) => Err("The athlete's computer sent an answer the host cannot read.".to_string()),
-            Ok(Err(_)) => Err(WENT_OFFLINE.to_string()),
-            Err(_) => {
-                self.pending.lock().expect("pending calls").remove(&id);
-                Err(TOO_SLOW.to_string())
-            }
-        }
+    }
+
+    /// Calls running or waiting their turn.
+    pub fn calls(&self) -> usize {
+        self.in_line.load(Ordering::SeqCst)
     }
 
     /// Close the link with a reason the computer shows the athlete.
@@ -112,15 +183,73 @@ impl Link {
         let _ = self.outbox.send(Outgoing::Close(code, reason.to_string()));
     }
 
+    /// End the link: every waiting call gets its answer that the computer went
+    /// offline, and no call is sent on it again.
+    fn end(&self) {
+        let mut pending = self.pending.lock().expect("pending calls");
+        pending.ended = true;
+        pending.waiting.clear();
+    }
+
     fn answered(&self, done: ComputerMessage) {
         let ComputerMessage::Done { id, .. } = &done else { return };
-        if let Some(sender) = self.pending.lock().expect("pending calls").remove(id) {
+        if let Some(sender) = self.pending.lock().expect("pending calls").waiting.remove(id) {
             let _ = sender.send(done);
         }
     }
 
-    fn waiting(&self) -> bool {
-        !self.pending.lock().expect("pending calls").is_empty()
+    fn heard_now(&self) {
+        *self.heard.lock().expect("heard") = Instant::now();
+    }
+
+    /// How long the computer has been silent.
+    fn silent_for(&self) -> Duration {
+        self.heard.lock().expect("heard").elapsed()
+    }
+
+    /// True when the computer missed a ping, so it may be off or asleep.
+    fn quiet(&self) -> bool {
+        self.silent_for() > self.timing.ping_every * 2
+    }
+}
+
+impl Turn<'_> {
+    /// Send the call and wait for its answer.
+    pub async fn send(self, call: ToolCall, access: Access) -> Result<Executed, Failure> {
+        let link = self.link;
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let (sender, mut receiver) = oneshot::channel();
+        {
+            let mut pending = link.pending.lock().expect("pending calls");
+            if pending.ended {
+                return Err(Failure::NoAnswer(super::OFFLINE.to_string()));
+            }
+            pending.waiting.insert(id.clone(), sender);
+        }
+        let message = HostMessage::Call { id: id.clone(), call: Box::new(call), access };
+        if link.outbox.send(Outgoing::Message(message)).is_err() {
+            link.pending.lock().expect("pending calls").waiting.remove(&id);
+            return Err(Failure::NoAnswer(super::OFFLINE.to_string()));
+        }
+        match tokio::time::timeout(link.timing.answer_wait, &mut receiver).await {
+            Ok(Ok(ComputerMessage::Done { executed: Some(executed), .. })) => Ok(*executed),
+            Ok(Ok(ComputerMessage::Done { refused: Some(refused), .. })) => Err(Failure::Refused(refused)),
+            Ok(Ok(_)) => {
+                Err(Failure::NoAnswer("The athlete's computer sent an answer the host cannot read.".to_string()))
+            }
+            Ok(Err(_)) => Err(Failure::NoAnswer(WENT_OFFLINE.to_string())),
+            Err(_) => {
+                // The computer may still be running the call. It keeps the turn
+                // until its late answer comes or the link ends, so no other call
+                // is sent while it is busy.
+                let turn = self.turn;
+                tokio::spawn(async move {
+                    let _ = receiver.await;
+                    drop(turn);
+                });
+                Err(Failure::NoAnswer(TOO_SLOW.to_string()))
+            }
+        }
     }
 }
 
@@ -128,18 +257,30 @@ impl Link {
 #[derive(Default)]
 pub struct Links {
     open: Mutex<Vec<Arc<Link>>>,
+    timing: Mutex<Timing>,
+    /// The tasks that serve a link, from its upgrade until it is noted as seen.
+    tasks: Arc<super::InFlight>,
 }
 
 impl Links {
-    /// This person's connected computer that holds this record. Another
-    /// person's computer is never returned.
+    /// This person's connected computer that holds this record, while it
+    /// answers. Another person's computer is never returned.
     pub fn connected(&self, principal_id: &str, database_id: &str) -> Option<Arc<Link>> {
         self.open
             .lock()
             .expect("links")
             .iter()
-            .find(|link| link.principal_id == principal_id && link.database_id == database_id)
+            .find(|link| link.principal_id == principal_id && link.database_id == database_id && !link.quiet())
             .cloned()
+    }
+
+    /// Set the times of links made from now on. Tests shorten them.
+    pub fn set_timing(&self, timing: Timing) {
+        *self.timing.lock().expect("timing") = timing;
+    }
+
+    fn timing(&self) -> Timing {
+        *self.timing.lock().expect("timing")
     }
 
     /// Add a link. An earlier connection for the same person and record is
@@ -172,23 +313,45 @@ impl Links {
         }
     }
 
+    /// Wait until every link task has ended, for at most `wait`.
+    pub async fn wait_closed(&self, wait: Duration) -> bool {
+        self.tasks.idle(wait).await
+    }
+
     /// How many links are connected now.
     pub fn count(&self) -> usize {
         self.open.lock().expect("links").len()
     }
 }
 
-/// `GET /v1/links`: a computer links its record (spec section 15.2).
+/// `GET /v1/links`: a computer links its record (spec section 15.2). Only a
+/// token issued to the connector's computer app links. Another app of the same
+/// person would otherwise receive every chat call for the record, and its
+/// answers would be shown as the record's.
 pub(crate) async fn route(State(state): State<Shared>, caller: Caller, upgrade: WebSocketUpgrade) -> Response {
-    if state.config.connector.is_none() {
-        return super::not_running();
-    }
+    let Some(connector) = &state.config.connector else { return super::not_running() };
     if caller.service {
         return ApiError::permission_denied("A service adds data to records; it never links a computer")
             .into_response();
     }
+    let Some(computer_app) = connector.computer_client_id.as_deref() else {
+        return ApiError::permission_denied(
+            "This host names no app for linking computers, so it links none. The operator sets `connector.computer_client_id`.",
+        )
+        .into_response();
+    };
+    if caller.client_id != computer_app {
+        return ApiError::permission_denied(
+            "Only `ath mcp link` links a computer, and this token was issued to another app",
+        )
+        .into_response();
+    }
     let principal_id = caller.principal.principal_id;
-    upgrade.on_upgrade(move |socket| serve(state, principal_id, socket))
+    let task = state.connector.links.tasks.enter();
+    upgrade.on_upgrade(move |socket| async move {
+        serve(state, principal_id, socket).await;
+        drop(task);
+    })
 }
 
 fn text(message: &HostMessage) -> Message {
@@ -209,6 +372,12 @@ async fn first_text(socket: &mut WebSocket) -> Option<String> {
             Ok(_) => continue,
         }
     }
+}
+
+/// Send one message, or give up when the computer does not take it within
+/// `limit`, as when it stopped reading.
+async fn send_within(socket: &mut WebSocket, message: Message, limit: Duration) -> bool {
+    matches!(tokio::time::timeout(limit, socket.send(message)).await, Ok(Ok(())))
 }
 
 async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
@@ -241,37 +410,29 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
     if socket.send(text(&welcome)).await.is_err() {
         return;
     }
+    let timing = state.connector.links.timing();
     let (outbox, mut inbox) = mpsc::unbounded_channel();
-    let link = Arc::new(Link {
-        link_id: row.link_id.clone(),
-        principal_id: principal_id.clone(),
-        database_id,
-        outbox,
-        pending: Mutex::new(HashMap::new()),
-        turn: tokio::sync::Mutex::new(()),
-        in_line: AtomicUsize::new(0),
-    });
+    let link = Arc::new(Link::new(row.link_id.clone(), principal_id.clone(), database_id, outbox, timing));
     if let Some(earlier) = state.connector.links.add(link.clone()) {
         earlier.close(CLOSE_REPLACED, "This computer linked again on another connection.");
     }
-    let mut ping = tokio::time::interval(PING_EVERY);
+    let mut ping = tokio::time::interval(timing.ping_every);
     ping.tick().await;
-    let mut heard = Instant::now();
     loop {
         tokio::select! {
             received = socket.recv() => match received {
                 Some(Ok(Message::Text(text))) => {
-                    heard = Instant::now();
+                    link.heard_now();
                     if let Ok(done @ ComputerMessage::Done { .. }) = serde_json::from_str::<ComputerMessage>(&text) {
                         link.answered(done);
                     }
                 }
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
-                Some(Ok(_)) => heard = Instant::now(),
+                Some(Ok(_)) => link.heard_now(),
             },
             outgoing = inbox.recv() => match outgoing {
                 Some(Outgoing::Message(message)) => {
-                    if socket.send(text(&message)).await.is_err() {
+                    if !send_within(&mut socket, text(&message), timing.ping_every).await {
                         break;
                     }
                 }
@@ -282,22 +443,61 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
                 None => break,
             },
             _ = ping.tick() => {
-                // A computer that runs a long call may be quiet; one with
-                // nothing to do answers each ping.
-                if !link.waiting() && heard.elapsed() > PING_EVERY * 3 {
+                // The computer answers every ping, also while it runs a call. One
+                // that missed three is off, asleep, or cut off without a close, so
+                // its waiting calls end now instead of at their limit.
+                if link.silent_for() > timing.ping_every * 3 {
+                    let reason = "The computer did not answer the host's pings, so the host ended the link.";
+                    let frame = CloseFrame { code: CLOSE_SILENT, reason: reason.into() };
+                    let _ = send_within(&mut socket, Message::Close(Some(frame)), timing.ping_every).await;
                     break;
                 }
-                if heard.elapsed() >= PING_EVERY && socket.send(text(&HostMessage::Ping)).await.is_err() {
+                let ping_frame = Message::Ping(axum::body::Bytes::new());
+                if !send_within(&mut socket, text(&HostMessage::Ping), timing.ping_every).await
+                    || !send_within(&mut socket, ping_frame, timing.ping_every).await
+                {
                     break;
                 }
             }
         }
     }
     state.connector.links.remove(&link);
-    // Dropping the waiting answers tells each waiting call the computer went
-    // offline.
-    link.pending.lock().expect("pending calls").clear();
+    // Every waiting call learns the computer went offline, and a call that gets
+    // its turn from now on is not sent.
+    link.end();
     if let Err(error) = state.directory.computer_seen(&link.link_id).await {
         eprintln!("ath-host: noting a computer link: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stats() -> ToolCall {
+        ToolCall {
+            tool: "stats".into(),
+            inputs: Default::default(),
+            mode: athleticstandard::mcp::run::Mode::Run,
+            confirmation: None,
+            agent: None,
+            agent_version: None,
+        }
+    }
+
+    /// A call that gets its turn after the link ended, while the host still
+    /// writes down that the computer was seen, gets the offline message at once.
+    /// It is never sent to a link that is gone, where it would wait its limit.
+    #[tokio::test]
+    async fn a_call_after_the_link_ended_is_not_sent() {
+        let (outbox, mut inbox) = mpsc::unbounded_channel();
+        let timing = Timing { answer_wait: Duration::from_secs(30), ..Timing::default() };
+        let link = Link::new("link_1".into(), "principal_1".into(), "database_1".into(), outbox, timing);
+        link.end();
+        let started = Instant::now();
+        let answer = link.call(stats(), Access::Full).await;
+        assert_eq!(answer, Err(Failure::NoAnswer(crate::connector::OFFLINE.to_string())));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(inbox.try_recv().is_err(), "nothing was sent");
     }
 }

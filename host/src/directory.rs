@@ -17,8 +17,8 @@ use crate::db::{first_integer, integer, text, Db, DbError, DbResult, Row};
 
 mod connector;
 pub use connector::{
-    ChatAppApproval, ChatAppRequest, ComputerLink, Consent, LinkStanding, PageSession, PendingSignIn, REQUEST_SECONDS,
-    SESSION_SECONDS, SIGN_IN_SECONDS,
+    ChatAppApproval, ChatAppRequest, ComputerLink, Consent, LinkStanding, PageSession, PendingSignIn, LIVE_REQUESTS,
+    REQUEST_SECONDS, SESSION_SECONDS, SIGN_IN_SECONDS,
 };
 
 const SCHEMA: &str = "
