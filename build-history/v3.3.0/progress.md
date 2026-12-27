@@ -1,7 +1,9 @@
 # v3.3.0 progress
 
-Status: **built; not released.** The plan is [spec.md](spec.md), and the decisions
-are D370–D374 in [decisions.md](decisions.md).
+Status: **in progress; not released.** The plan is [spec.md](spec.md), and the
+decisions are D370–D385 in [decisions.md](decisions.md).
+
+## Part A. Profile fields and food targets
 
 | Step | What | Status |
 |---|---|---|
@@ -11,7 +13,26 @@ are D370–D374 in [decisions.md](decisions.md).
 | 3 | An app's change keeps the parts it cannot read, including links, supplied fields, and summaries (D374) | done |
 | 4 | Swift and Kotlin round trips of the new data | done; Kotlin not run here |
 | 5 | The tool skill, the CrossFit and HYROX skills, and the docs pages | done |
-| 6 | Release | not started |
+
+## Part B. The MCP connector
+
+The steps follow spec section 19.
+
+| Step | What | Status |
+|---|---|---|
+| 0 | Plan and decisions D375–D385 | done |
+| 1 | Command table fields and the generated tool list | not started |
+| 2 | `ath mcp serve`: reads, results, errors, protocol | not started |
+| 3 | Saving: result slot, `preview`, typed confirmation | not started |
+| 4 | Access levels and the settings file | not started |
+| 5 | Secret and sign-in pages, files and photos | not started |
+| 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | not started |
+| 7 | Hosted connector: sign-in, approval, pages, host copy | not started |
+| 8 | Computer links: `ath mcp link`, login item, relay | not started |
+| 9 | Operator features, releases, container image, recipes | not started |
+| 10 | Docs, generated tools reference, release | not started |
+
+# Part A notes
 
 ## Built on
 

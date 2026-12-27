@@ -1,10 +1,19 @@
-# Athletic Standard 3.3.0 — equipment, training schedule, food needs, and food targets
+# Athletic Standard 3.3.0 — profile fields, food targets, and an MCP connector built into `ath`
 
-Status: **built; not released.** The decisions are D370–D374 in
-[decisions.md](decisions.md). Progress is in [progress.md](progress.md).
+Status: **in progress; not released.** The profile fields are built. The connector is
+being built. The decisions are D370–D385 in [decisions.md](decisions.md). Progress is
+in [progress.md](progress.md).
 
-Version 3.3.0 lets any coaching app read what equipment an athlete has, when they can
-train, and what they eat or avoid. It follows 3.2.1, which changed no record.
+Version 3.3.0 does two things in one release (D375):
+
+- Part A lets any coaching app read what equipment an athlete has, when they can
+  train, and what they eat or avoid, and adds daily food targets.
+- Part B lets an AI agent use every `ath` command from a chat, on the athlete's own
+  computer or through a hosted connector that `ath-host` serves.
+
+It follows 3.2.1, which changed no record.
+
+# Part A. Profile fields and food targets
 
 ## 1. Why
 
@@ -42,15 +51,16 @@ meals.
   `nutrition_model_interpretation` stay as they are.
 - It does not change who may write the profile. The athlete writes it, or an app or
   agent acting for the athlete after the athlete confirms. A coach or a service cannot.
-- It adds no command. The profile and targets are written with `ath log` and
-  `ath correct`, like other records.
+- Part A adds no command. The profile and targets are written with `ath log` and
+  `ath correct`, like other records. Part B adds the `ath mcp` commands.
 - It removes and refuses nothing. Every 3.2.0 record, package, and database stays
   valid.
 
 ## 4. Version and database
 
-Version 3.3.0 is minor (D290). The program, the record, and the database are 3.3.0
-(D366, D370).
+Version 3.3.0 is minor (D290): it adds fields, a record type, a table, commands, and
+host routes, and removes or refuses nothing. The program, the record, and the
+database are 3.3.0 (D366, D370).
 
 Migration step 11 (`spec/sql/migrations/011-version-3-3-0.sql`) inserts
 `nutrition_target` into `record_types`, creates the `nutrition_targets` table with
@@ -141,3 +151,442 @@ Every part of the profile also needs `profile_basics`. The generated pages in
 - `mobile/scripts/test-apple.sh --mac-only`: a profile with every new field and a
   food target are saved, read back as typed values, and turned into JSON and back.
 - The Kotlin test does the same on Android and runs in the `mobile-android` job.
+
+# Part B. The MCP connector
+
+## 9. Why
+
+An AI agent that runs in a terminal can already call `ath`. A person who chats with
+an AI app cannot: the app has no terminal, and it cannot read the record. The Model
+Context Protocol (MCP) is how AI apps call outside programs. A program that speaks it
+offers named tools, and the app lets its model call them.
+
+Part B makes every `ath` command a tool, with its real result returned to the chat
+(D377). It runs inside the `ath` program itself (D376), so there is still one
+implementation, and it works wherever `ath` runs.
+
+## 10. What the connector is
+
+- `ath mcp serve` is the connector for an AI app on the athlete's own computer, such
+  as Claude Code, Codex, Claude Desktop, Cursor, or VS Code. The app starts it and
+  talks to it over standard input and output. It needs no account or network.
+- `ath mcp install` sets the connector up in the athlete's AI apps, and asks what
+  the apps may see (D378, D379). `ath mcp status`, `ath mcp access`, and
+  `ath mcp remove` show, change, and remove that setup.
+- `ath-host` gains a hosted connector at `/mcp`, for Claude and ChatGPT on the web,
+  on the desktop, and on a phone (D381). The athlete signs in, and chooses where the
+  record lives (D380):
+  - on their computer, which keeps one connection open to the host with
+    `ath mcp link`, so chat works while the computer is on;
+  - or a copy on the host, kept in step with `ath host connect`, so chat works at
+    any time.
+- `ath-host` takes on the duties of storing other people's records as features any
+  operator gets (D382).
+
+## 11. Commands
+
+`ath mcp` is a command group in the "Set up" help group.
+
+| Command | What it does |
+|---|---|
+| `ath mcp serve [--app <name>] [--file <path>]` | Run the connector for one AI app. The app starts it; a person does not. |
+| `ath mcp install [app...] [--file <path>] [--access <level>] [--share <category...>] [-y, --yes] [--json]` | Set up the connector in AI apps, and choose what they may see. |
+| `ath mcp status [--json]` | List the apps that have the connector, its version, the record, the access, and any hosted link. |
+| `ath mcp access [app] [--access <level>] [--share <category...>] [--json]` | Change what one app, or every app, may see. |
+| `ath mcp remove [app...] [-y, --yes] [--json]` | Take the connector out of AI apps. |
+| `ath mcp link <address> [--file <path>] [--json]` | Link this computer to a hosted connector, and keep the link running. |
+| `ath mcp unlink [--json]` | End the link and remove its sign-in and its login item. |
+
+`--access` is `full`, `read-only`, or `choose`. `--share` names data categories, and
+is used with `choose`.
+
+The settings live in one file outside the record, owned by the athlete and readable
+by no one else: `mcp.json` in the Athletic Standard settings folder
+(`~/Library/Application Support/athleticstandard` on macOS,
+`$XDG_CONFIG_HOME/athleticstandard` or `~/.config/athleticstandard` on Linux,
+`%APPDATA%\athleticstandard` on Windows). It holds, for each app, the record path and
+its access. A record never holds which apps may read it, because a copy of the record
+must not carry another computer's permissions.
+
+## 12. Tools
+
+### 12.1 One tool for each command
+
+Every command in the command table that runs on its own becomes one tool. That is 52
+today. The `ath mcp` commands are not tools: a connector does not start another
+connector. The one tool with no command is `preview` (12.4). A test fails when a
+command has no tool, or any other tool names no command.
+
+- **Name:** the command's path joined by underscores, such as `log`,
+  `records_list`, and `connect_whoop`. The root command's `--update` is `update`.
+  Names use only lowercase letters, digits, and underscores, and stay under 55
+  characters, which every app accepts.
+- **Title:** a short plain-English title from a new field in the command table, such
+  as "Log a workout or report".
+- **Description:** the command's description from the table, which is already
+  plain English (D368), and what the tool returns.
+- **Hints:** `readOnlyHint`, `destructiveHint`, `idempotentHint`, and
+  `openWorldHint`, set explicitly on every tool from new fields in the command table.
+  A read sets `readOnlyHint: true`. `delete`, `key_clear`, `disconnect`, `sync_off`,
+  `host_disconnect`, `erase`, `migrate`, and `repair` set `destructiveHint: true`.
+  Commands that call a provider, a model, or a host set `openWorldHint: true`.
+
+### 12.2 Inputs
+
+Each argument and option becomes one input, with the same name in snake case. The
+type comes from the table: text, a whole number of at least 1, true or false, or a
+list for repeated options and the last argument when it takes several words. New
+fields in the table add what the help text only describes today: the allowed values,
+taken from the model's own lists (record types, quantities, calculations, providers,
+gateways, erasure reasons); whether a value is a day, a UTC time, JSON, a
+`name=value` pair, or a path; and which inputs go together, which the tool's
+description states.
+
+The connector supplies some inputs itself, and no tool offers them:
+
+- `--file`: the record set at install. An agent cannot point a tool at another file.
+- `--json`, `--yes`, and `--dry-run`: the connector chooses them (12.4).
+- The typed confirmations `--confirm-erasure`, `--confirm-migration`, and
+  `--confirm-revision-align`: only the athlete supplies them (12.5).
+
+The connector runs the command in the same process through the one command-line entry
+point, with standard input, output, and error held in memory, so every check and
+refusal the terminal has applies unchanged. Nothing reaches the real standard output
+except MCP messages.
+
+### 12.3 Results
+
+Every tool returns the command's real result:
+
+- `structuredContent`: the result as one JSON object. A list is wrapped, such as
+  `{ "records": [...] }`.
+- `content`: one short summary line, then the same JSON as text. Claude Code and
+  Codex read the structured result, and Claude chat reads the text, so both carry the
+  whole result.
+
+A command that saves something reports what it saved: the record IDs, revisions, and
+the saved records. The command line prints these as text today. Each command also
+hands the same result to the connector through a new result slot in the command
+context, so the terminal output stays as it is (D377).
+
+A refusal returns `isError: true` with the command's own message, such as `ath:
+--revision is required`. An unknown tool name or a malformed call is a protocol
+error. Large lists are paged with the command's own `--limit`, and the tools that can
+return many items say so in their description and ask Claude Code to keep up to
+500,000 characters (`_meta["anthropic/maxResultSizeChars"]`).
+
+### 12.4 Saving a change
+
+A tool that saves something runs in two steps, as the command line does:
+
+1. The read-only `preview` tool takes the name of a saving tool and its inputs, and
+   returns exactly what that tool would save, without saving anything. It asks any
+   follow-up questions `ath log` has, such as which benchmark a score belongs to.
+   The agent shows the preview to the athlete in the chat.
+2. The saving tool saves. The chat app asks the athlete first with its own approval
+   prompt, such as "Allow once" or "Always allow" (D378). `ath` adds no second
+   prompt for an ordinary change.
+
+Each saving tool checks that what it saves matches the record as previewed. A tool
+that takes a revision refuses a stale one, and `ath log` refuses a plan made from an
+older record.
+
+### 12.5 A change that cannot be undone
+
+`erase`, `migrate`, and `repair` with `from_revision` cannot be undone. On the
+terminal they ask the person to type the record ID or the database ID. Through the
+connector, `ath` asks the same in a form the chat app shows (MCP elicitation): "Type
+the record ID 0193… to erase this record permanently." The change runs only when the
+athlete accepts and the typed ID matches. Declining, cancelling, or a wrong ID
+changes nothing. An app that cannot show forms gets a refusal that gives the exact
+terminal command instead.
+
+### 12.6 Secrets and sign-in
+
+A secret never passes through the chat: the API key for `key set`, a provider app's
+client secret, a Garmin personal key, or a sign-in to a provider or a host. The tool
+asks the chat app to open a link (MCP URL elicitation) to a page that `ath mcp serve`
+serves on `127.0.0.1` for this one request. The athlete types the secret there, or
+signs in to the provider in the browser as `ath connect` does today. The tool returns
+only that the step finished. An app that cannot open links gets a refusal that gives
+the terminal command.
+
+### 12.7 Files and photos
+
+An agent on the athlete's computer can name a file on it for `import`, `export`,
+`log` and `correct` attachments, and `share`, as a terminal user can. Every path is
+shown in the chat app's approval prompt.
+
+Through a hosted connector, a tool cannot name a file on the linked computer, and a
+command that needs a secret or a browser on that computer is not run (D384). The
+refusal says to run it on the computer. A photo the athlete sends in the chat
+reaches `log` through the chat app's own file upload, and the host passes its bytes
+to the computer. The host fetches only the addresses the chat app gives for uploaded
+files.
+
+### 12.8 Who wrote it
+
+A record saved through the connector names the AI app as its agent: the app's name
+from the install, and its version when it is a version number (`RecordActor::Agent`).
+A coaching note or another authored record also names the model, which the tool asks
+for.
+
+### 12.9 Views
+
+The tools that list workouts and readings point to two views that AI apps able to
+show them draw beside the answer (MCP Apps): a workout list and a readings chart. The
+views are built into `ath`, hold all their code inline, and call nothing outside.
+Every tool still returns its whole result as text and JSON, because most apps show no
+views.
+
+### 12.10 Protocol
+
+The connector uses the official Rust MCP library (`rmcp`) and speaks MCP 2026-07-28
+and every earlier version the library knows, because Claude Code and Claude chat use
+2026-07-28 while Codex and VS Code still start with an earlier one. It answers
+`server/discover` at once and does no network work before its first reply. The tool
+list is the same on every connection.
+
+## 13. Access
+
+### 13.1 Levels
+
+- **Full access:** every tool, with the whole record, as on the terminal.
+- **Read only:** every tool that only reads, with the whole record. No tool that
+  saves is listed.
+- **Choose what to share:** the athlete ticks data categories (the same categories a
+  coach or app is given, D340). Reads are filtered by the same access filter the host
+  uses. A total, a series, a recording, or a calculation runs only when every input's
+  category is shared. The athlete can also allow changes in those categories. Owner
+  actions are not listed: keys, provider connections, pulls, schedules, host
+  commands, a complete export, imports, erasure, migration, repair, skills, models,
+  and updates.
+
+### 13.2 Where the athlete chooses
+
+- **On the computer:** `ath mcp install` asks once, and `ath mcp access` changes it
+  (D378). The choice is kept until the athlete changes it.
+- **Through a hosted connector:** after the athlete signs in, the first call from a
+  new chat app returns a link to the host's approval page. The athlete signs in there
+  too, sees the app's name, and chooses the same three levels. The host keeps the
+  choice for that app and record until the athlete changes or ends it there.
+
+## 14. Install
+
+### 14.1 The menu
+
+`ath mcp install` lists every AI app it can set up, with the ones found on this
+computer already selected. The athlete can unselect any, or select others (D379):
+
+| App | How `ath` adds the connector |
+|---|---|
+| Claude Code | `claude mcp add --scope user ath -- <ath> mcp serve --app claude-code` |
+| Codex | `codex mcp add ath -- <ath> mcp serve --app codex`, and a tool time limit of 600 seconds |
+| Claude Desktop | an `ath` entry in `claude_desktop_config.json` |
+| Cursor | an `ath` entry in `~/.cursor/mcp.json` |
+| VS Code with Copilot | an `ath` entry in `~/.copilot/mcp-config.json` |
+| Gemini CLI | `gemini mcp add -s user ath <ath> mcp serve --app gemini` |
+| Antigravity | `agy mcp add ath -- <ath> mcp serve --app antigravity` |
+| Devin | `devin mcp add -s user ath -- <ath> mcp serve --app devin` |
+| Grok Build | `grok mcp add ath -- <ath> mcp serve --app grok` |
+
+`<ath>` is the absolute path of the installed `ath` program. An entry is added at the
+user level only, never in a project file. A file is changed by reading it, keeping
+every other entry, and replacing it in one step. An existing entry named `ath` that
+points elsewhere is shown, and replaced only when the athlete agrees.
+
+Then it asks what the apps may see (13.1), and which record they use: the record in
+this folder, a path, or a new record that it creates with `ath init`.
+
+### 14.2 When an agent runs it
+
+An athlete can ask an AI agent to run `npx -y athleticstandard@latest mcp install`.
+The agent has no terminal to show the menu in. So `ath` opens the same menu and
+questions as a page in the browser, served on `127.0.0.1` for this one install, and
+waits for the athlete to submit it. With `--yes` and the apps, `--access`, and
+`--file` given, it asks nothing, for scripts.
+
+### 14.3 A program that stays where it is
+
+The registered command must keep working, so `ath` registers the installed program,
+never a temporary copy:
+
+- Run through `npx`, the program sits in npm's cache, which npm can clear. So
+  `mcp install` first installs the same version globally with
+  `npm install -g athleticstandard@<version>`, then registers that program.
+- `ath --update` updates the program the apps start, and then checks every
+  registration and fixes any that points to an old path.
+- `ath mcp status` reports a registration whose program is missing.
+
+`ath mcp serve` ends as soon as its standard input closes. On Windows, `ath --update`
+asks the athlete to close their AI apps first, because a running program cannot be
+replaced.
+
+## 15. The hosted connector in `ath-host`
+
+### 15.1 The address and sign-in
+
+`ath-host` serves MCP at `<public address>/mcp`, through the same operation table as
+every other route, so its description is generated (D271). Sign-in follows the MCP
+rules and the provider-neutral sign-in of D260:
+
+- `/.well-known/oauth-protected-resource/mcp` names `<public address>/mcp` as the
+  resource and the sign-in provider as the only authorization server.
+- A call without a valid sign-in gets 401 with a pointer to that page.
+- The host checks the token's signature, issuer, expiry, and that its audience is the
+  `/mcp` address. The person is the issuer and subject, as for every host route.
+- Chat apps register themselves with the sign-in provider (client ID metadata
+  documents, or dynamic registration), so the host accepts any client ID on `/mcp`
+  and asks the athlete to approve each new app (13.2).
+- The token is never passed on to the athlete's computer or to anyone else.
+
+WorkOS AuthKit is the documented sign-in. Another OpenID provider works when it
+supports the same parts. `ath-host check-sign-in` reads the provider's published
+settings and says in plain English what Claude or ChatGPT would refuse: PKCE with
+S256, the issuer in sign-in replies, client ID metadata documents, dynamic
+registration, and the `/mcp` resource.
+
+### 15.2 The record on the athlete's computer
+
+`ath mcp link <address>` signs the computer in through the browser, with the host's
+public client for computers, and keeps its sign-in in the system password store. It
+adds a login item (a launchd agent, a systemd user service, or a Task Scheduler task)
+that starts `ath mcp link --run` when the athlete logs in and restarts it if it
+stops. That process keeps one WebSocket open to the host.
+
+The host sends each tool call over that connection, and the computer runs it with the
+same tool code as `ath mcp serve`, with the access the athlete chose for that chat
+app. The host keeps a short queue for each computer, so calls the app makes at the
+same time wait their turn. When the computer is off or asleep, the tool returns a
+plain message that the computer is offline. A call is never queued for later.
+
+### 15.3 A copy on the host
+
+When the athlete keeps a copy on the host, the host runs the tools on that copy with
+the same command code, through the host's own write path, so retries do not write
+twice and the athlete's computer receives the changes on its next `ath host sync`.
+Commands that need the athlete's computer are refused with a plain message: provider
+connections, pulls, schedules, keys, skills, models, imports from files, exports to a
+folder, migration, repair, and updates.
+
+### 15.4 Duties of an operator, as features
+
+Anyone who runs a hosted connector for other people holds health data: the record's
+heart rate, heart rate variability, sleep, recovery scores, and injury and illness
+reports are health data under the GDPR, the FTC Health Breach Notification Rule, and
+Washington's My Health My Data Act. So `ath-host` gives every operator these
+features (D382):
+
+- **Consent:** before the first call, a page names the data, the purpose, who
+  receives it (the chat app's company), and how to withdraw. The host keeps the
+  version and time of each consent.
+- **Deletion:** the athlete deletes one record, or the whole account, from the host's
+  account page. That removes the record's storage, its directory rows, retired and
+  replaced copies, and links, and its backups when they expire under the retention
+  setting.
+- **Export:** the athlete downloads everything the host holds about them: the record
+  package and their directory data.
+- **Backups:** of one athlete at a time, kept for the retention setting.
+- **Encryption at rest:** libSQL storage with a key for each database. For SQLite
+  files, the guide asks for an encrypted disk.
+- **Audit log:** what each chat app read and changed, and every operator command,
+  with times and categories, never values.
+- **Logs:** no request body, tool input or result, token, record ID, file path, or
+  signed storage address. A test runs the synthetic fixtures and checks that no value
+  from them appears in the logs.
+- **Limits:** requests and bytes per person and per address, open computer links per
+  person, and request body sizes.
+- **Breach report:** `ath-host report-access --from <time> --to <time>` lists which
+  athletes and which categories were read in a window, for a breach notice.
+- **Disclosure:** the operator's name, contact, and every service that handles the
+  data, shown on the consent page.
+- **Running:** a clean stop on SIGTERM as well as Ctrl-C; `/v1/health` and
+  `/v1/ready`; settings from environment variables as well as the file; and a
+  sign-up setting (open, or invitation only).
+
+### 15.5 Pages
+
+The host's first web pages are small and served by the host itself: the approval and
+consent page, the account page (linked computers, approved chat apps, consent,
+export, deletion), and the computer sign-in page. They sign the athlete in with the
+same provider and hold a short session in a secure cookie. They run no outside
+script.
+
+### 15.6 Releases and running a copy
+
+Every release ships `ath-host` for each platform `ath` ships for, and a container
+image with its digest (D385). The repository has:
+
+- a Docker Compose example for any virtual machine, with automatic HTTPS, a volume,
+  health checks, and a clean stop;
+- a guide to a one-click Railway template for one person hosting their own record.
+  Railway's data processing agreement lists special-category data as none, so the
+  guide says it suits personal use, not a service for other people;
+- a guide to WorkOS AuthKit for a hosted connector;
+- a page on an operator's duties, and which feature meets each one. It is not legal
+  advice.
+
+## 16. Version and host API
+
+The new host routes and bodies are in `schema/3.3.0/host-api.json`. The released
+`schema/3.2.0/host-api.json` stays as 3.2.1 shipped it. `/v1/capabilities` names the
+connector, the computer links, and the account routes, so a client can check what a
+host supports. The host's directory database gains step 3: computer links, chat app
+approvals and consents, the audit log, and deletion records.
+
+## 17. Docs
+
+- **For athletes:** "Connect an AI app" has a tab for each app: an agent on your
+  computer (`npx -y athleticstandard@latest mcp install`), and Claude or ChatGPT
+  through a hosted connector (the app's own "add a connector" steps, then
+  `ath mcp link` or `ath host connect`). It says plainly when the computer must be
+  on. The privacy pages say what passes through a hosted connector, and that only a
+  hosted connector has accounts (D383).
+- **For developers:** MCP setup, running a hosted connector (Docker, Railway, WorkOS,
+  operator duties), and a tools reference generated from the command table with
+  `ATH_WRITE_GENERATED=1 cargo test --test generated`.
+- The install pages go live with the 3.3.0 release, so no page shows a command that
+  does not work yet.
+- No page shows tool counts, pull requests, commits, or test output.
+
+## 18. Verification
+
+- Every tool is called through a real MCP client in the tests, over standard input
+  and over HTTPS, on a copy of the demo record. Each test checks what was stored, not
+  only that the call returned.
+- The access levels, the typed confirmation, the link to a secret page, a retry after
+  a lost reply, a second athlete, a replaced record file, and a computer going
+  offline each have a test.
+- `ath mcp install`, `status`, `access`, and `remove` run against each app in a
+  temporary home folder, through the packed npm package, with npm 11 and 12.
+- The hosted connector runs with the host test kit's sign-in service, including
+  client registration, 401 answers, approval, both record homes, and the log check.
+- All of it runs on Linux, macOS, and Windows on every pull request and in the
+  release check, with the repository checks in `AGENTS.md`.
+- The maintainer checks the real apps by hand (section 20). `progress.md` records
+  each check with where it ran and its result.
+
+## 19. Build order
+
+1. The command table's new fields, and the tool list generated from them.
+2. `ath mcp serve`: reads, results, errors, and the protocol.
+3. Saving: the result slot in every saving command, `preview`, and the typed
+   confirmation.
+4. Access levels and the settings file.
+5. Secret and sign-in pages, and files and photos.
+6. `ath mcp install`, `status`, `access`, `remove`, the browser menu, and updates.
+7. The hosted connector: sign-in, approval, pages, and the host copy.
+8. Computer links: `ath mcp link`, the login item, and the relay.
+9. The operator features, releases, the container image, and the recipes.
+10. Docs, the generated tools reference, and the release.
+
+## 20. Maintainer checks
+
+These need real accounts or devices, so the maintainer runs them:
+
+- Claude Code, Codex, Claude Desktop, Cursor, and VS Code on this Mac, each with a
+  real chat: a question, a logged workout from a photo, and a correction.
+- Windows and Linux: install and one chat in one app each.
+- A WorkOS test environment and a temporary public address: Claude on the web,
+  desktop, and phone, and ChatGPT on the web and phone, with both record homes.
+- One provider sign-in from the chat with the athlete's own app.

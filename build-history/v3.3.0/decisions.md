@@ -194,3 +194,219 @@ Rejected alternatives:
 - Take a list of changed fields instead of the complete record. Rejected because every
   current client (npm, iPhone, Android) sends the complete record it can see, and a
   new body would need a new host API version (D348).
+
+## D375. One 3.3.0 release holds the profile fields and the MCP connector
+
+The profile fields and food targets (D370–D374) and the MCP connector (D376–D385)
+ship together as 3.3.0, with one plan, one migration step, and one decision range.
+The maintainer chose this on 26 December 2026.
+
+One release means one upgrade for athletes, and one version that every program, the
+record, and the database share (D366). The profile fields wait until the connector is
+finished.
+
+Rejected alternatives:
+
+- Release the profile fields first as 3.3.0, and the connector as 3.4.0. Rejected by
+  the maintainer, who wanted one release.
+- Release the connector first as 3.3.0, and move the profile fields to 3.4.0.
+  Rejected for the same reason, and because the profile work would need its numbers
+  changed again.
+
+## D376. The connector is part of the native `ath` program
+
+`ath mcp` is a command group of the Rust `ath` program, built with the official Rust
+MCP library, `rmcp`. It needs no Node.js, works on every platform `ath` ships for,
+updates with `ath --update`, and is in every release download. A connector written in
+Node.js on an earlier branch was dropped without reuse. The maintainer chose this on
+26 December 2026.
+
+One Rust library and one `ath` program implement the project. A connector in another
+language would hold a second copy of the rules for what each command may do, and
+would need Node.js on every athlete's computer.
+
+Rejected alternatives:
+
+- Repair the Node.js connector. Rejected because it decided command rules in
+  JavaScript, returned only a status for most commands, needed Node.js, and did not
+  run on Windows.
+- Expose the client protocol's operations as tools. Rejected because it covers about
+  21 of the 51 commands below the root, and its results are the 2.1.0 JavaScript
+  shapes.
+
+## D377. Every command is a tool that returns its real result
+
+Each command that runs on its own becomes one MCP tool, generated from the command
+table: its name, title, inputs, and hints. A test fails when a command has no tool.
+Each tool returns the command's real result, as structured JSON and as text. A
+command that saves something reports what it saved through a result slot in the
+command context, so the terminal output stays as it is. The maintainer asked for
+this: "a first class MCP server that a user can use directly from the chat all the
+tools available in ath now".
+
+Running the command through the one command-line entry point keeps every check,
+refusal, and message the terminal has. A tool list written by hand would drift from
+the commands.
+
+Rejected alternatives:
+
+- Return only a status from a tool and show the result on a page. Rejected because
+  the chat could not use the answer.
+- Change `--json --yes` to print the saved result. Rejected because rule S18 makes
+  `--json` a preview that never writes, and scripts rely on it.
+- Add tools only for some commands. Rejected because the maintainer asked for every
+  command.
+
+## D378. Approvals follow the common connector pattern
+
+- What an app may see is chosen once: when `ath mcp install` runs, and on a hosted
+  connector's approval page after sign-in. The choices are full access, read only, or
+  chosen data categories.
+- An ordinary change is shown in the chat first through the read-only `preview`
+  tool. The chat app's own approval prompt then confirms the save. `ath` adds no
+  second prompt.
+- A change that cannot be undone (`erase`, `migrate`, and `repair` with
+  `from_revision`) asks the athlete to type the record ID or database ID in a form
+  the chat app shows, as the terminal does. An app that cannot show forms gets the
+  terminal command instead.
+- A secret or a sign-in goes through a page, never the chat.
+
+The maintainer chose this on 26 December 2026, after comparing GitHub, Supabase,
+Cloudflare, Sentry, Linear, Notion, and the approval prompts of Claude, Claude Code,
+ChatGPT, Codex, and VS Code. These connectors choose access at sign-in or in
+settings, leave ordinary saves to the chat app's prompt, and add their own form only
+for what cannot be undone. A person can set a chat app to stop asking, and that is
+their choice, as with any connector.
+
+Rejected alternatives:
+
+- Ask for access in a form in the chat. Rejected because connectors do not do this,
+  and some chat apps show no forms.
+- Show `ath`'s own form before every save as well. Rejected because it asks twice
+  for each save.
+- Open a browser page for every approval and change. Rejected because it sends the
+  athlete out of the chat for each step.
+
+## D379. `ath mcp install` shows a menu of AI apps
+
+`ath mcp install` lists every AI app it can set up, with the ones on the computer
+already selected, and the athlete unselects or adds apps. When an agent runs it
+without a terminal, the same menu opens as a page in the browser. It registers the
+installed `ath` program with each app at the user level. Run through `npx`, it first
+installs the same version with `npm install -g`, because npm can clear its cache.
+`ath --update` fixes registrations that point to an old path. The maintainer chose
+the menu on 26 December 2026.
+
+An athlete can then ask their agent to run
+`npx -y athleticstandard@latest mcp install`, and finish the choices in the browser.
+
+Rejected alternatives:
+
+- Register `npx -y athleticstandard@latest` as the command. Rejected because npm can
+  clear the cache, `npx` needs Node.js on the app's path, and Windows apps cannot
+  start npm's wrapper scripts.
+- Set up only the five most used apps. Rejected because athletes use many apps, and
+  each one adds little work.
+- Set up every app found without asking. Rejected because the athlete should choose.
+
+## D380. The athlete chooses where the record lives for hosted chat
+
+Through a hosted connector, the record stays on the athlete's computer, which keeps a
+link open to the host (`ath mcp link`), or a copy lives on the host (`ath host
+connect`). The maintainer chose this on 26 December 2026.
+
+A record on the computer keeps the local-first rule, but chat works only while the
+computer is on. A copy on the host works at any time, and the host then holds health
+data, with the duties in D382.
+
+Rejected alternatives:
+
+- Connector only, with the record always on the computer. Rejected because chat from
+  a phone stops whenever the computer is off.
+- A host copy always. Rejected because local-first would become the second path.
+
+## D381. The hosted connector is part of `ath-host`, with WorkOS as the documented sign-in
+
+`ath-host` serves MCP at `/mcp`. It reuses the host's sign-in (D260), its directory,
+its access filter, and its container. Anyone can run a hosted connector from this
+repository. WorkOS AuthKit is the documented and tested sign-in, and the host stays
+open to any OpenID provider that supports the same parts. The maintainer chose this
+on 26 December 2026.
+
+One program serves both record homes (D380), and an operator runs and secures one
+thing.
+
+Rejected alternatives:
+
+- A separate relay program. Rejected because the operator would run two programs with
+  two sign-in setups.
+- Keep the hosted connector's server in a private repository. Rejected because the
+  maintainer wants anyone to be able to run one.
+- Keycloak, run by the operator, as the documented sign-in. Rejected because its MCP
+  support is experimental and it refuses ChatGPT's client metadata document.
+- A sign-in server built into `ath-host`. Rejected because it reverses D260 and puts
+  account security code in the project.
+
+## D382. The duties of storing other people's records are `ath-host` features
+
+`ath-host` gives every operator consent records, deletion of a record or an account,
+an export of everything held about a person, backups of one athlete, encryption at
+rest for libSQL storage, an audit log without values, logs that hold no health
+values, limits, a breach report, a disclosure of who handles the data, a clean stop
+on SIGTERM, health routes, settings from the environment, and a sign-up setting. The
+maintainer chose this on 26 December 2026: "it would be up to the ath-host to support
+all that".
+
+The record is health data in law, not a lighter class of fitness data: heart rate,
+heart rate variability, sleep, recovery scores, and injury and illness reports are
+health data under the GDPR (Article 4(15)), and the FTC Health Breach Notification
+Rule and Washington's My Health My Data Act name fitness, sleep, and vital-sign
+tracking. Anyone who runs a host for other people takes on duties such as consent,
+deletion, and breach notice. Features in the program let every operator meet them.
+
+Rejected alternatives:
+
+- Leave the duties to each operator's own tools. Rejected because most operators
+  could not meet them without features in the program.
+
+## D383. Only a hosted connector has accounts
+
+Local use of `ath`, including `ath mcp serve` and every AI app on the athlete's own
+computer, needs no account and no network. A hosted connector signs people in,
+because a chat app on the web reaches it from the internet. This narrows D75, which
+says there is no Athletic Standard account, to local use.
+
+Rejected alternatives:
+
+- Ask for an account for local use too. Rejected because it would break D75's promise
+  for no gain.
+
+## D384. Hosted chat cannot name files or enter secrets on a linked computer
+
+Through a hosted connector, a tool cannot name a file on the athlete's linked
+computer, and a command that needs a secret or a browser on that computer is not run.
+The refusal says to run it on the computer. A photo sent in the chat reaches the
+record through the chat app's own file upload. Agents on the athlete's own computer
+can still name files, as a terminal user can. The maintainer chose this on
+26 December 2026. It keeps D266, which refused to expose operations that take local
+paths over the network.
+
+A remote model that could name any file could attach a private file to a record and
+read it back. A secret typed on a phone would pass through the host.
+
+Rejected alternatives:
+
+- Allow images, PDFs, and provider exports up to a size limit, shown in the approval
+  prompt. Rejected because a file the athlete did not mean to share could reach the
+  record if they approve without reading.
+
+## D385. Every release ships `ath-host` and its container image
+
+Each release includes `ath-host` for each platform `ath` ships for, and a container
+image with its digest. Release 3.2.1 shipped only `ath`, although every program ships
+with every release.
+
+Rejected alternatives:
+
+- Ask operators to build `ath-host` from source. Rejected because a hosted connector
+  should run from a released, checked build.
