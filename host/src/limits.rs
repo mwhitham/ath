@@ -90,7 +90,7 @@ fn too_many(who: &str, wait: u64) -> ApiError {
 fn address(limits: &Limits, request: &Request) -> Option<String> {
     if limits.address_from_forwarded_for {
         let forwarded =
-            request.headers().get_all("x-forwarded-for").iter().filter_map(|value| value.to_str().ok()).last();
+            request.headers().get_all("x-forwarded-for").iter().filter_map(|value| value.to_str().ok()).next_back();
         if let Some(last) = forwarded.and_then(|value| value.rsplit(',').next()) {
             return Some(last.trim().to_string());
         }
