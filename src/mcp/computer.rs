@@ -1,0 +1,474 @@
+//! This computer's link to a hosted connector (spec section 15.2): `ath mcp
+//! link`, `ath mcp unlink`, and the link's part of `ath mcp status`.
+//!
+//! `ath mcp link <address>` reads the host's `/v1/capabilities` for its link
+//! address and its public client for computers, signs the computer in through
+//! the browser with that client, and checks that the host accepts the link.
+//! Only then does it save the sign-in in the password store, the link in
+//! `mcp.json`, and a login item that starts `ath mcp link --run` ([`relay`])
+//! whenever the athlete logs in. Run again for the same host, it uses the saved
+//! sign-in when the provider still accepts it, and starts the link again.
+//!
+//! [`relay`]: super::relay
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use crate::cli::parse::Args;
+use crate::cli::runtime::{refuse, CommandResult, Context, Failure, VERSION};
+use crate::json::Value;
+use crate::runtime::scheduler::{LoginItem, Scheduler};
+use crate::runtime::{sign_in, Environment};
+
+use super::install::{self, Program};
+use super::link::PROTOCOL;
+use super::relay::{self, OpenError, Phase, CONNECT_WAIT};
+use super::settings::{self, Access, LinkSettings};
+
+/// The login item's name in the scheduler. A computer has one link.
+pub const LOGIN_ITEM: &str = "org.athleticstandard.mcp-link";
+
+/// The login item that starts `ath mcp link --run`.
+pub fn login_item(env: &BTreeMap<String, String>) -> LoginItem {
+    let mut environment = Vec::new();
+    // A systemd user service is not given the terminal's settings folder.
+    if let Some(config) = env.get("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
+        environment.push(("XDG_CONFIG_HOME".to_string(), config.clone()));
+    }
+    LoginItem {
+        label: LOGIN_ITEM.to_string(),
+        arguments: vec!["mcp".into(), "link".into(), relay::RUN.into()],
+        description: "keep this computer linked to a hosted connector".to_string(),
+        remove_with: "ath mcp unlink".to_string(),
+        environment,
+    }
+}
+
+struct Env<'a>(&'a BTreeMap<String, String>);
+
+impl Environment for Env<'_> {
+    fn var(&self, name: &str) -> Option<String> {
+        self.0.get(name).cloned()
+    }
+}
+
+fn scheduler(env: &BTreeMap<String, String>) -> Result<Scheduler, Failure> {
+    Ok(Scheduler::for_this_computer(&Env(env))?)
+}
+
+/// The host name in an address such as `https://host.example:8443/path`, with
+/// the brackets of an IPv6 address.
+fn host_name(address: &str) -> String {
+    let rest = address.split_once("://").map(|(_, rest)| rest).unwrap_or(address);
+    let authority = rest.split('/').next().unwrap_or_default();
+    if authority.starts_with('[') {
+        authority.split(']').next().map(|name| format!("{name}]")).unwrap_or_default()
+    } else {
+        authority.split(':').next().unwrap_or_default().to_string()
+    }
+}
+
+/// The host's public address from what the athlete typed: the host itself,
+/// or its `/mcp` address, which is what a chat app is given.
+pub fn host_address(given: &str) -> Result<String, Failure> {
+    let mut host = given.trim().trim_end_matches('/').to_string();
+    if let Some(base) = host.strip_suffix("/mcp") {
+        host = base.trim_end_matches('/').to_string();
+    }
+    let allowed = if host.starts_with("https://") {
+        !host_name(&host).is_empty()
+    } else {
+        host.starts_with("http://") && relay::is_loopback(&host_name(&host))
+    };
+    if !allowed {
+        return Err(refuse(
+            "A host address must start with https://, or name this computer for a test host; nothing was changed",
+        ));
+    }
+    Ok(host)
+}
+
+/// What the host offers a computer, from `/v1/capabilities`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offered {
+    /// The WebSocket address a computer keeps open.
+    pub links: String,
+    /// The host's public client for computers.
+    pub client_id: String,
+    /// The athlete's account page.
+    pub account: Option<String>,
+}
+
+/// Read and check what the host offers a computer.
+pub fn offered(host: &str) -> Result<Offered, Failure> {
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).build();
+    let address = format!("{host}/v1/capabilities");
+    let value: Value = agent
+        .get(&address)
+        .call()
+        .map_err(|error| refuse(format!("Could not read the host's capabilities at {address}: {error}")))?
+        .into_json()
+        .map_err(|error| refuse(format!("The host's capabilities at {address} are not JSON: {error}")))?;
+    let connector = value
+        .get("connector")
+        .filter(|connector| connector.is_object())
+        .ok_or_else(|| refuse(format!("{host} runs no hosted connector, so there is nothing to link to")))?;
+    let protocol = connector["link_protocol"].as_u64().unwrap_or(0);
+    if protocol != u64::from(PROTOCOL) {
+        return Err(refuse(format!(
+            "{host} speaks link protocol {protocol}, and this ath speaks {PROTOCOL}. Update ath with ath --update, or ask the host's operator to update ath-host; nothing was changed"
+        )));
+    }
+    let links = connector["links"]
+        .as_str()
+        .ok_or_else(|| refuse(format!("{host} names no link address for computers")))?
+        .to_string();
+    let (link_host, _) = relay::link_host(&links).map_err(refuse)?;
+    if !link_host.eq_ignore_ascii_case(&host_name(host)) {
+        return Err(refuse(format!(
+            "{host} names a link address on another host, {links}, so this computer's sign-in is not sent there"
+        )));
+    }
+    let client_id = connector["computer_client_id"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| {
+            refuse(format!(
+                "{host} names no app for computers to sign in with, so this computer cannot link. Ask the host's operator to set connector.computer_client_id"
+            ))
+        })?
+        .to_string();
+    Ok(Offered { links, client_id, account: connector["account"].as_str().map(str::to_string) })
+}
+
+/// The `ath` program the login item starts: never a copy in npm's cache,
+/// which npm can clear (spec section 14.3).
+fn login_program(context: &mut Context<'_>) -> Result<PathBuf, Failure> {
+    let env = context.io.env.clone();
+    match install::program_for(&env).map_err(refuse)? {
+        Program::Ready { path, note } => {
+            if let Some(note) = note {
+                context.note(&format!("ath: note: {note}"));
+            }
+            Ok(path)
+        }
+        Program::Fetched(manager) => {
+            let words = install::install_words(manager).join(" ");
+            if context.is_interactive() {
+                context.say(&format!(
+                    "This ath was started from npm's cache, which npm can clear. So the link keeps starting when you log in, ath will first install ath {VERSION} for you with:\n  {words}"
+                ))?;
+                let answer = context.ask("Go ahead? [y] yes  [n] no ").unwrap_or_default();
+                if !(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes")) {
+                    return Err(refuse("nothing was changed. Install ath, then run ath mcp link again"));
+                }
+            } else {
+                context.note(&format!(
+                    "ath: this ath was started from npm's cache, so it installs ath {VERSION} for you first with: {words}"
+                ));
+            }
+            install::install_globally(&env, manager).map_err(refuse)
+        }
+    }
+}
+
+fn now_utc() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+/// `ath mcp link <address>`.
+pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
+    let json = args.flag("json");
+    let host = host_address(args.argument("address").unwrap_or_default())?;
+    let record = context.find_database(args.value("file"))?;
+    let database_id = relay::database_id(&record).map_err(refuse)?;
+    let env = context.io.env.clone();
+    let mut saved = settings::load(&env).map_err(refuse)?;
+    let previous = saved.link.clone();
+    let offered = offered(&host)?;
+    let (resource, issuer) = sign_in::host_resource(&host)?;
+    let provider = sign_in::discover(&issuer)?;
+    let program = login_program(context)?;
+    let scheduler = scheduler(&env)?;
+    let store = context.secret_store();
+    let account = relay::account(&host);
+    // A link that is running stops first, so two processes never use one
+    // sign-in at the same time. If this command fails, it starts again.
+    if previous.is_some() {
+        let _ = scheduler.remove_login_item(LOGIN_ITEM);
+    }
+    let restore = |context: &mut Context<'_>, failure: Failure| -> Failure {
+        if let Some(previous) = &previous {
+            if let Err(error) = scheduler.add_login_item(&login_item(&env), &previous.program) {
+                context.note(&format!("ath: warning: the earlier link could not be started again: {error}"));
+            }
+        }
+        failure
+    };
+    let same_app = previous
+        .as_ref()
+        .is_some_and(|link| link.host == host && link.client_id == offered.client_id && link.issuer == issuer);
+    let kept = if same_app { store.get(&account) } else { None };
+    let refreshed =
+        kept.as_ref().and_then(|saved| sign_in::refresh(&provider, &offered.client_id, &resource, saved).ok());
+    let (tokens, signed_in) = match refreshed {
+        Some(tokens) => (tokens, false),
+        None => match crate::cli::commands::sign_in_with(context, &provider, &offered.client_id, &resource) {
+            Ok(tokens) => (tokens, true),
+            Err(failure) => return Err(restore(context, failure)),
+        },
+    };
+    let Some(refresh_token) = tokens.refresh_token.clone().or(if signed_in { None } else { kept }) else {
+        return Err(restore(
+            context,
+            refuse("The sign-in provider gave no refresh token, so this computer could not stay signed in. Ask the host's operator to let the computer app ask for offline_access; nothing was changed"),
+        ));
+    };
+    match relay::open(&offered.links, &tokens.access_token, &database_id, CONNECT_WAIT) {
+        Ok((socket, _)) => socket.close("checked"),
+        Err(OpenError::Closed(code, reason)) => {
+            let message =
+                relay::stop_for(code, &reason, &host).unwrap_or_else(|| OpenError::Closed(code, reason).to_string());
+            return Err(restore(context, refuse(format!("{message} Nothing was changed"))));
+        }
+        Err(error) => return Err(restore(context, refuse(format!("{error}; nothing was changed")))),
+    }
+    if let Err(error) = store.set(&account, &refresh_token) {
+        return Err(restore(context, refuse(format!("the sign-in could not be saved: {error}; nothing was changed"))));
+    }
+    if let Some(previous) = previous.as_ref().filter(|previous| previous.host != host) {
+        store.delete(&relay::account(&previous.host));
+    }
+    let access = previous.as_ref().filter(|_| same_app).map(|link| link.access.clone()).unwrap_or(Access::Full);
+    let linked = LinkSettings {
+        host: host.clone(),
+        links: offered.links.clone(),
+        record: record.clone(),
+        access,
+        issuer,
+        client_id: offered.client_id.clone(),
+        resource,
+        program: program.clone(),
+        linked_at: now_utc(),
+    };
+    saved.link = Some(linked.clone());
+    if let Err(error) = settings::save(&env, &saved) {
+        store.delete(&account);
+        return Err(refuse(format!("{error}; nothing is linked now. Fix it, then run ath mcp link again")));
+    }
+    relay::clear_state(&env);
+    let item = login_item(&env);
+    if let Err(error) = scheduler.add_login_item(&item, &program) {
+        store.delete(&account);
+        saved.link = None;
+        let _ = settings::save(&env, &saved);
+        return Err(refuse(format!(
+            "the login item could not be added ({error}); nothing is linked now. Fix it, then run ath mcp link again"
+        )));
+    }
+    let replaced = previous.as_ref().filter(|previous| previous.host != host).map(|previous| previous.host.clone());
+    let value = serde_json::json!({
+        "host": host,
+        "record": record.display().to_string(),
+        "database_id": database_id,
+        "links": offered.links,
+        "access": serde_json::to_value(&linked.access).unwrap_or(Value::Null),
+        "login_item": { "label": item.label, "kind": scheduler.login_item_name() },
+        "program": program.display().to_string(),
+        "signed_in": signed_in,
+        "replaced": replaced,
+        "account_page": offered.account.clone(),
+    });
+    context.report(value.clone());
+    if json {
+        return context.say_json(&value);
+    }
+    let mut lines = vec![format!("linked this computer to {host} for {}.", record.display())];
+    if !signed_in {
+        lines.push("It used the sign-in this computer already had.".to_string());
+    }
+    if let Some(replaced) = &replaced {
+        lines.push(format!("This replaced the link to {replaced}."));
+    }
+    lines.push(format!(
+        "A login item ({}) starts the link whenever you log in, and starts it again if it fails.",
+        scheduler.login_item_name()
+    ));
+    let page = offered.account.map(|page| format!(" ({page})")).unwrap_or_default();
+    lines.push(format!(
+        "Chat apps you approve on the host's account page{page} can use this record while this computer is on. They cannot name files on it or ask for secrets."
+    ));
+    lines.push("Unlink it with ath mcp unlink.".to_string());
+    context.say(&lines.join("\n"))
+}
+
+/// `ath mcp unlink`.
+pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
+    let json = args.flag("json");
+    let env = context.io.env.clone();
+    let mut saved = settings::load(&env).map_err(refuse)?;
+    let scheduler = scheduler(&env)?;
+    let had_item = scheduler.has_login_item(LOGIN_ITEM);
+    let link = saved.link.take();
+    if link.is_none() && !had_item {
+        return Err(refuse("this computer is not linked to a hosted connector, so nothing was changed"));
+    }
+    // The link stops first, so it stops using the sign-in.
+    let removed = if had_item { scheduler.remove_login_item(LOGIN_ITEM) } else { Ok(()) };
+    if let Some(link) = &link {
+        context.secret_store().delete(&relay::account(&link.host));
+        settings::save(&env, &saved).map_err(refuse)?;
+    }
+    relay::clear_state(&env);
+    let host = link.as_ref().map(|link| link.host.clone());
+    let value = serde_json::json!({
+        "host": host,
+        "record": link.as_ref().map(|link| link.record.display().to_string()),
+        "login_item_removed": had_item && removed.is_ok(),
+        "sign_in_removed": link.is_some(),
+    });
+    context.report(value.clone());
+    if json {
+        context.say_json(&value)?;
+    } else {
+        let mut lines = vec![match &host {
+            Some(host) => format!(
+                "unlinked this computer from {host}. Its sign-in and its login item are removed, so chat apps on the host can no longer reach this record."
+            ),
+            None => "removed a login item that started a link with no settings.".to_string(),
+        }];
+        if host.is_some() {
+            lines.push(
+                "The host's account page still lists this computer. Unlink it there too to take it off the list."
+                    .to_string(),
+            );
+        }
+        context.say(&lines.join("\n"))?;
+    }
+    if let Err(error) = removed {
+        context.note(&format!(
+            "ath: the login item could not be removed: {error}. The link ends by itself within a minute, because its settings are gone. Remove the login item {LOGIN_ITEM} with the system's own tools."
+        ));
+        return Err(Failure::Exit(1));
+    }
+    Ok(())
+}
+
+/// True when the process with this ID is running. `None` when this system
+/// cannot tell.
+fn running(process: u32) -> Option<bool> {
+    #[cfg(unix)]
+    {
+        let id = libc::pid_t::try_from(process).ok()?;
+        // SAFETY: signal 0 only checks that the process exists.
+        let alive =
+            unsafe { libc::kill(id, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM);
+        Some(alive)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = process;
+        None
+    }
+}
+
+/// The link's part of `ath mcp status`: `null` when this computer has none.
+pub fn status_value(env: &BTreeMap<String, String>) -> Value {
+    let Ok(Some(link)) = settings::load(env).map(|settings| settings.link) else {
+        return Value::Null;
+    };
+    let login_item = scheduler(env).is_ok_and(|scheduler| scheduler.has_login_item(LOGIN_ITEM));
+    let state = relay::read_state(env);
+    let running = state.as_ref().and_then(|state| running(state.process));
+    serde_json::json!({
+        "host": link.host,
+        "record": link.record.display().to_string(),
+        "access": serde_json::to_value(&link.access).unwrap_or(Value::Null),
+        "linked_at": link.linked_at,
+        "program": link.program.display().to_string(),
+        "login_item": login_item,
+        "phase": state.as_ref().map(|state| state.phase),
+        "since": state.as_ref().map(|state| state.since.clone()),
+        "detail": state.as_ref().map(|state| state.detail.clone()),
+        "running": running,
+    })
+}
+
+/// The lines `ath mcp status` prints about the link.
+pub fn status_lines(value: &Value) -> Vec<String> {
+    if value.is_null() {
+        return vec!["Hosted link: none. Link this computer with ath mcp link <address>.".to_string()];
+    }
+    let host = value["host"].as_str().unwrap_or_default();
+    let mut lines = vec![format!("Hosted link: {host}, with {}.", value["record"].as_str().unwrap_or_default())];
+    let phase: Option<Phase> = serde_json::from_value(value["phase"].clone()).ok();
+    let detail = value["detail"].as_str().unwrap_or_default();
+    let since = value["since"].as_str().unwrap_or_default();
+    match phase {
+        Some(Phase::Stopped) => lines.push(format!("  Stopped since {since}: {detail}")),
+        Some(_) if value["running"] == Value::Bool(false) => lines.push(format!(
+            "  The link is not running. It starts when you next log in, or run ath mcp link {host} to start it now."
+        )),
+        Some(Phase::Connected) => lines.push(format!("  Connected since {since}.")),
+        Some(Phase::Connecting) => lines.push(format!("  Linking since {since}.")),
+        Some(Phase::Waiting) => lines.push(format!("  Not connected since {since}: {detail}")),
+        None => lines.push("  The link has not started yet.".to_string()),
+    }
+    if value["login_item"] == Value::Bool(false) {
+        lines.push(format!(
+            "  Its login item is missing, so the link does not start when you log in. Run ath mcp link {host} to add it again."
+        ));
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_address_is_the_host_or_its_mcp_address() {
+        assert_eq!(host_address("https://host.example/").unwrap(), "https://host.example");
+        assert_eq!(host_address("https://host.example/mcp").unwrap(), "https://host.example");
+        assert_eq!(host_address(" https://host.example/athletes/mcp/ ").unwrap(), "https://host.example/athletes");
+        assert_eq!(host_address("http://127.0.0.1:8080/mcp").unwrap(), "http://127.0.0.1:8080");
+        assert_eq!(host_address("http://[::1]:8080").unwrap(), "http://[::1]:8080");
+        for refused in
+            ["http://host.example", "http://localhost.example.com", "host.example", "ftp://host.example", "https://"]
+        {
+            assert!(host_address(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn the_login_item_starts_the_hidden_run_mode_and_keeps_the_settings_folder() {
+        let mut env = BTreeMap::new();
+        let item = login_item(&env);
+        assert_eq!(item.arguments, ["mcp", "link", "--run"]);
+        assert!(item.environment.is_empty());
+        env.insert("XDG_CONFIG_HOME".to_string(), "/home/someone/settings".to_string());
+        assert_eq!(
+            login_item(&env).environment,
+            [("XDG_CONFIG_HOME".to_string(), "/home/someone/settings".to_string())]
+        );
+    }
+
+    #[test]
+    fn status_says_why_a_link_is_down() {
+        assert!(status_lines(&Value::Null)[0].contains("none"));
+        let mut value = serde_json::json!({
+            "host": "https://host.example", "record": "/athlete/athlete.ath.sqlite", "login_item": true,
+            "phase": "stopped", "since": "2026-12-26T10:00:00Z", "detail": "This computer was unlinked on the host's account page.", "running": false,
+        });
+        let lines = status_lines(&value);
+        assert!(lines[1].contains("Stopped since 2026-12-26T10:00:00Z: This computer was unlinked"), "{lines:?}");
+        value["phase"] = "connected".into();
+        assert!(status_lines(&value)[1].contains("not running"), "a connected state from a process that ended");
+        value["running"] = Value::Bool(true);
+        value["login_item"] = Value::Bool(false);
+        let lines = status_lines(&value);
+        assert!(lines[1].contains("Connected since"), "{lines:?}");
+        assert!(lines[2].contains("login item is missing"), "{lines:?}");
+    }
+}

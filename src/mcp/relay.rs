@@ -1,0 +1,827 @@
+//! `ath mcp link --run`: the process a login item starts, which keeps this
+//! computer linked to a hosted connector (spec section 15.2).
+//!
+//! It keeps one WebSocket open to the link address the host named. Its first
+//! message is `hello`, with the record's database ID, and the host answers
+//! `welcome`. Each later host message is answered with [`link::answer`], the
+//! same tool code as `ath mcp serve`, with the narrower of this computer's limit
+//! and the chat app's approval. The host's token never reaches this computer;
+//! this computer's own token, from its saved sign-in, is sent only to the host.
+//!
+//! Each call runs on its own thread, and the link keeps reading while it runs,
+//! so the host's `ping` messages and WebSocket ping frames are answered at once.
+//! The host closes a link that misses three pings (code 4004), even while a
+//! call waits.
+//!
+//! When the link drops, the process tries again after a wait that doubles each
+//! time, from 2 seconds up to 5 minutes, so it never spins. It stops for good,
+//! with exit status 0, when the host ends the link on purpose (an update is
+//! needed, the athlete unlinked the computer on the host, or the record was
+//! linked again on another connection), when the sign-in provider refuses the
+//! saved sign-in, and when `ath mcp unlink` removed the link. The login item
+//! starts it again only after a failure, so a stop lasts until the athlete acts.
+//!
+//! What the process is doing is kept in [`STATE_FILE`] beside `mcp.json`, so
+//! `ath mcp status` can say why chat cannot reach the computer.
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::net::{TcpStream, ToSocketAddrs};
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::mpsc;
+use std::time::{Duration, Instant, SystemTime};
+
+use serde::{Deserialize, Serialize};
+use tungstenite::client::IntoClientRequest;
+use tungstenite::protocol::frame::coding::CloseCode;
+use tungstenite::protocol::CloseFrame;
+use tungstenite::stream::MaybeTlsStream;
+use tungstenite::{HandshakeError, Message, WebSocket};
+
+use crate::cli::runtime::VERSION;
+use crate::runtime::keyring::SecretStore;
+use crate::runtime::sign_in;
+
+use super::link::{
+    self, ComputerMessage, HostMessage, CLOSE_REFUSED, CLOSE_REPLACED, CLOSE_SILENT, CLOSE_STOPPING, CLOSE_UNLINKED,
+    CLOSE_UPDATE, PROTOCOL,
+};
+use super::settings::{self, Access, LinkSettings};
+
+/// The word after `ath mcp link` that starts this process. It is not in the
+/// command table, so help and the docs never show it.
+pub const RUN: &str = "--run";
+
+/// The file in the settings folder that says what the link is doing.
+pub const STATE_FILE: &str = "mcp-link-state.json";
+
+/// How long the computer waits to reach the host, and for its welcome.
+pub const CONNECT_WAIT: Duration = Duration::from_secs(15);
+/// How long one write to the host may take.
+const WRITE_WAIT: Duration = Duration::from_secs(30);
+/// How often a quiet link checks the settings, the clock, and the host.
+pub const TICK: Duration = Duration::from_secs(15);
+/// The first wait before trying again.
+pub const FIRST_WAIT: Duration = Duration::from_secs(2);
+/// The longest wait before trying again.
+pub const LONGEST_WAIT: Duration = Duration::from_secs(300);
+/// A link that stayed up this long starts its waits from the first again.
+const STEADY: Duration = Duration::from_secs(60);
+/// How long an access token is used when the provider does not say.
+const TOKEN_LIFETIME: Duration = Duration::from_secs(300);
+/// How often a link with a call running looks for its answer.
+const ANSWER_POLL: Duration = Duration::from_millis(50);
+/// How long the process waits for running calls before it ends.
+const FINISH_WAIT: Duration = Duration::from_secs(60);
+
+/// The password-store account of this computer's sign-in to one host.
+pub fn account(host: &str) -> String {
+    format!("mcp-link:{}", host.trim_end_matches('/'))
+}
+
+/// What the link is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    /// Opening the link.
+    Connecting,
+    /// Linked: chat calls reach this computer.
+    Connected,
+    /// Not linked now; the process tries again after a wait.
+    Waiting,
+    /// Not linked, and the process ended. It waits for the athlete.
+    Stopped,
+}
+
+/// The state the process keeps for `ath mcp status`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkState {
+    pub phase: Phase,
+    /// When this phase began, in UTC.
+    pub since: String,
+    /// What happened, in a sentence the athlete can read.
+    pub detail: String,
+    /// The process that wrote it.
+    pub process: u32,
+}
+
+/// Read the state the process last wrote, if any.
+pub fn read_state(env: &BTreeMap<String, String>) -> Option<LinkState> {
+    let path = settings::folder(env).ok()?.join(STATE_FILE);
+    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+/// Remove the state file.
+pub fn clear_state(env: &BTreeMap<String, String>) {
+    if let Ok(folder) = settings::folder(env) {
+        let _ = std::fs::remove_file(folder.join(STATE_FILE));
+    }
+}
+
+fn utc(time: SystemTime) -> String {
+    chrono::DateTime::<chrono::Utc>::from(time).to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+/// Why a link could not be opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenError {
+    /// The host answered and closed the link, with its code and reason.
+    Closed(u16, String),
+    /// The host refused the token (401 or 403), with its message.
+    SignIn(u16, String),
+    /// The address cannot be used, so trying again cannot help.
+    Address(String),
+    /// The host could not be reached, or answered in a way that may pass.
+    Unreachable(String),
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OpenError::Closed(code, reason) if reason.is_empty() => {
+                write!(formatter, "the host closed the link ({code})")
+            }
+            OpenError::Closed(code, reason) => write!(formatter, "the host closed the link ({code}): {reason}"),
+            OpenError::SignIn(status, message) => {
+                write!(formatter, "the host refused the sign-in ({status}): {message}")
+            }
+            OpenError::Address(message) | OpenError::Unreachable(message) => formatter.write_str(message),
+        }
+    }
+}
+
+/// An open link: the WebSocket, and a second handle on its connection for its
+/// timeouts.
+pub struct Socket {
+    socket: WebSocket<MaybeTlsStream<TcpStream>>,
+    connection: TcpStream,
+}
+
+impl Socket {
+    fn send(&mut self, message: &ComputerMessage) -> tungstenite::Result<()> {
+        let text = serde_json::to_string(message).expect("computer messages serialize");
+        self.socket.send(Message::text(text))
+    }
+
+    /// Close the link with a normal close.
+    pub fn close(mut self, reason: &str) {
+        let frame = CloseFrame { code: CloseCode::Normal, reason: reason.to_string().into() };
+        let _ = self.socket.close(Some(frame));
+        // Read until the host answers the close, briefly.
+        let _ = self.connection.set_read_timeout(Some(Duration::from_secs(2)));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if self.socket.read().is_err() {
+                break;
+            }
+        }
+    }
+}
+
+/// True for an address on this computer, which may be reached without TLS for
+/// a test host.
+pub fn is_loopback(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "localhost" | "[::1]" | "::1")
+}
+
+/// The host part and the port of a link address, after checking its scheme:
+/// `wss://`, or `ws://` on this computer.
+pub fn link_host(links: &str) -> Result<(String, u16), String> {
+    let request = links.into_client_request().map_err(|_| format!("{links} is not a WebSocket address"))?;
+    let uri = request.uri();
+    let host = uri.host().ok_or_else(|| format!("{links} names no host"))?.to_string();
+    let port = match uri.scheme_str() {
+        Some("wss") => uri.port_u16().unwrap_or(443),
+        Some("ws") if is_loopback(&host) => uri.port_u16().unwrap_or(80),
+        Some("ws") => return Err(format!("{links} is not encrypted; a link address must start with wss://")),
+        _ => return Err(format!("{links} is not a WebSocket address; it must start with wss://")),
+    };
+    Ok((host, port))
+}
+
+/// Open the link: connect, sign in with `token`, say hello for the record with
+/// `database_id`, and wait for the host's welcome. Returns the open link and
+/// the host's version.
+pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Result<(Socket, String), OpenError> {
+    let (host, port) = link_host(links).map_err(OpenError::Address)?;
+    let unreachable =
+        |error: &dyn std::fmt::Display| OpenError::Unreachable(format!("{links} could not be reached: {error}"));
+    let addresses: Vec<_> = (host.trim_start_matches('[').trim_end_matches(']'), port)
+        .to_socket_addrs()
+        .map_err(|error| unreachable(&error))?
+        .collect();
+    let mut connection = Err(std::io::Error::new(std::io::ErrorKind::NotFound, "the name has no address"));
+    for address in &addresses {
+        connection = TcpStream::connect_timeout(address, wait);
+        if connection.is_ok() {
+            break;
+        }
+    }
+    let stream = connection.map_err(|error| unreachable(&error))?;
+    let control = stream.try_clone().map_err(|error| unreachable(&error))?;
+    let _ = control.set_nodelay(true);
+    control.set_read_timeout(Some(wait)).map_err(|error| unreachable(&error))?;
+    control.set_write_timeout(Some(WRITE_WAIT)).map_err(|error| unreachable(&error))?;
+    let mut request = links.into_client_request().map_err(|error| OpenError::Address(error.to_string()))?;
+    let headers = request.headers_mut();
+    let bearer =
+        format!("Bearer {token}").parse().map_err(|_| OpenError::Address("the token cannot be sent".into()))?;
+    headers.insert("Authorization", bearer);
+    if let Ok(agent) = format!("ath/{VERSION}").parse() {
+        headers.insert("User-Agent", agent);
+    }
+    let deadline = Instant::now() + wait;
+    let mut attempt = tungstenite::client_tls_with_config(request, stream, None, None);
+    let mut socket = loop {
+        match attempt {
+            Ok((socket, _)) => break socket,
+            Err(HandshakeError::Interrupted(middle)) if Instant::now() < deadline => attempt = middle.handshake(),
+            Err(HandshakeError::Interrupted(_)) => {
+                return Err(OpenError::Unreachable(format!("{links} did not answer in time")));
+            }
+            Err(HandshakeError::Failure(tungstenite::Error::Http(response))) => {
+                let status = response.status().as_u16();
+                let body = response.body().as_deref().map(String::from_utf8_lossy).unwrap_or_default();
+                let message = serde_json::from_str::<serde_json::Value>(&body)
+                    .ok()
+                    .and_then(|value| value["error"]["message"].as_str().map(str::to_string))
+                    .unwrap_or_else(|| body.trim().to_string());
+                return Err(match status {
+                    401 | 403 => OpenError::SignIn(status, message),
+                    _ => OpenError::Unreachable(format!("{links} answered {status}: {message}")),
+                });
+            }
+            Err(HandshakeError::Failure(error)) => return Err(unreachable(&error)),
+        }
+    };
+    let hello = ComputerMessage::Hello {
+        protocol: PROTOCOL,
+        ath_version: VERSION.to_string(),
+        database_id: Some(database_id.to_string()),
+    };
+    let text = serde_json::to_string(&hello).expect("computer messages serialize");
+    socket.send(Message::text(text)).map_err(|error| unreachable(&error))?;
+    loop {
+        if Instant::now() > deadline {
+            return Err(OpenError::Unreachable(format!("{links} did not answer this computer's hello in time")));
+        }
+        match socket.read() {
+            Ok(Message::Text(text)) => {
+                if let Ok(HostMessage::Welcome { host_version, .. }) = serde_json::from_str(&text) {
+                    return Ok((Socket { socket, connection: control }, host_version));
+                }
+            }
+            Ok(Message::Close(frame)) => {
+                let _ = socket.flush();
+                return Err(closed(frame));
+            }
+            Ok(_) => {}
+            Err(tungstenite::Error::Io(error)) if quiet(&error) => {}
+            Err(error) => return Err(unreachable(&error)),
+        }
+    }
+}
+
+fn closed(frame: Option<CloseFrame>) -> OpenError {
+    match frame {
+        Some(frame) => OpenError::Closed(u16::from(frame.code), frame.reason.to_string()),
+        None => OpenError::Closed(1005, String::new()),
+    }
+}
+
+/// True for a read that ended because nothing arrived in time.
+fn quiet(error: &std::io::Error) -> bool {
+    matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)
+}
+
+/// The record's database ID, which the host names the record by (D389).
+pub fn database_id(record: &Path) -> Result<String, String> {
+    let options = crate::store::OpenOptions { read_only: true, allow_outdated_schema: true };
+    let store = crate::store::Store::open(record, options)
+        .map_err(|error| format!("The record at {} cannot be opened: {error}.", record.display()))?;
+    Ok(store.metadata().database_id.clone())
+}
+
+/// What happens when a host closes the link with `code`: `Some` with what to
+/// tell the athlete when the process should stop, or `None` to try again.
+pub fn stop_for(code: u16, reason: &str, host: &str) -> Option<String> {
+    let ours = match code {
+        CLOSE_UPDATE => format!(
+            "The host needs another version of ath. Update ath with ath --update, then run ath mcp link {host} again."
+        ),
+        CLOSE_UNLINKED => format!(
+            "This computer was unlinked on the host's account page. Choose Allow again there, then run ath mcp link {host} again."
+        ),
+        CLOSE_REFUSED => "The host refused the link.".to_string(),
+        CLOSE_REPLACED => format!(
+            "This record was linked again on another connection, such as a second computer with a copy of it, so this link stopped. Run ath mcp link {host} to link this computer again."
+        ),
+        _ => return None,
+    };
+    Some(if reason.is_empty() { ours } else { format!("{ours} The host said: {reason}") })
+}
+
+/// How a link that was open ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Ended {
+    /// The host closed it, with its code and reason.
+    Closed(u16, String),
+    /// The connection was lost.
+    Lost(String),
+    /// `ath mcp unlink` removed the link from the settings.
+    Unlinked,
+    /// The computer slept, so the connection is probably gone.
+    Woke,
+}
+
+/// Waits that double after each failure, with a little spread so computers do
+/// not all try again at the same moment after a host restarts.
+#[derive(Debug, Default)]
+pub struct Backoff {
+    failures: u32,
+}
+
+impl Backoff {
+    /// The wait before the next try. `spread` is a number from 0 to 1.
+    pub fn next(&mut self, spread: f64) -> Duration {
+        let base = FIRST_WAIT.saturating_mul(1u32 << self.failures.min(16)).min(LONGEST_WAIT);
+        self.failures = self.failures.saturating_add(1);
+        base + base.mul_f64(spread.clamp(0.0, 1.0) / 4.0)
+    }
+
+    /// Start again from the first wait.
+    pub fn reset(&mut self) {
+        self.failures = 0;
+    }
+}
+
+/// A number from 0 to 1 that differs on each call.
+fn spread() -> f64 {
+    f64::from(uuid::Uuid::new_v4().as_bytes()[0]) / 256.0
+}
+
+/// How the process waits between tries. A test's wait can end the run.
+pub trait Pause {
+    /// Wait this long. False ends the run.
+    fn wait(&mut self, duration: Duration) -> bool;
+}
+
+/// The real wait.
+pub struct Sleep;
+
+impl Pause for Sleep {
+    fn wait(&mut self, duration: Duration) -> bool {
+        std::thread::sleep(duration);
+        true
+    }
+}
+
+/// An access token and how long it may be used.
+struct Token {
+    value: String,
+    good_until: Instant,
+    /// The token was used for an earlier link, so a refusal may only mean it
+    /// expired early.
+    reused: bool,
+}
+
+enum TokenError {
+    /// The password store holds no sign-in for this host.
+    Missing,
+    /// The provider refused the saved sign-in.
+    Refused(String),
+    /// The provider could not be reached.
+    Unreachable(String),
+}
+
+/// A new access token from the saved sign-in. A new refresh token from the
+/// provider replaces the saved one.
+fn new_token(link: &LinkSettings, store: &dyn SecretStore, log: &mut dyn Write) -> Result<Token, TokenError> {
+    let account = account(&link.host);
+    let saved = store.get(&account).ok_or(TokenError::Missing)?;
+    let provider = sign_in::discover(&link.issuer).map_err(|error| TokenError::Unreachable(error.to_string()))?;
+    let tokens = sign_in::refresh(&provider, &link.client_id, &link.resource, &saved).map_err(|error| match error {
+        crate::Error::Refused(message) => TokenError::Refused(message),
+        other => TokenError::Unreachable(other.to_string()),
+    })?;
+    if let Some(next) = tokens.refresh_token.as_deref().filter(|next| *next != saved) {
+        if let Err(error) = store.set(&account, next) {
+            let _ = writeln!(log, "ath: warning: the new sign-in could not be saved in the password store: {error}");
+        }
+    }
+    let lifetime = tokens.expires_in.map(Duration::from_secs).unwrap_or(TOKEN_LIFETIME);
+    Ok(Token {
+        value: tokens.access_token,
+        good_until: Instant::now() + lifetime.saturating_sub(Duration::from_secs(60)),
+        reused: false,
+    })
+}
+
+/// How a host message is answered: [`link::answer`], the same tool code as
+/// `ath mcp serve`. Tests slow it down.
+pub type Answer = fn(HostMessage, &Path, &BTreeMap<String, String>, &Access) -> Option<ComputerMessage>;
+
+/// The process `ath mcp link --run` runs.
+pub struct Runner<'a> {
+    /// The environment: where the settings are, and what each command reads.
+    pub env: BTreeMap<String, String>,
+    /// The password store that holds the sign-in.
+    pub store: Rc<dyn SecretStore>,
+    pub pause: &'a mut dyn Pause,
+    /// Where each change of state is written, for the login item's log.
+    pub log: &'a mut dyn Write,
+    /// How often a quiet link checks the settings, the clock, and the host. It
+    /// sends a ping after 3 quiet ticks, and gives up after 10.
+    pub tick: Duration,
+    pub answer: Answer,
+    /// The calls started on this run.
+    calls: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl<'a> Runner<'a> {
+    pub fn new(
+        env: BTreeMap<String, String>,
+        store: Rc<dyn SecretStore>,
+        pause: &'a mut dyn Pause,
+        log: &'a mut dyn Write,
+    ) -> Runner<'a> {
+        Runner { env, store, pause, log, tick: TICK, answer: link::answer, calls: Vec::new() }
+    }
+
+    /// Run until the link stops. Returns the exit status: 0 for a stop the
+    /// athlete must act on, which the login item does not restart. Calls that
+    /// are still running finish first.
+    pub fn run(&mut self) -> i32 {
+        let status = self.keep_linked();
+        self.finish_calls();
+        status
+    }
+
+    fn keep_linked(&mut self) -> i32 {
+        let mut backoff = Backoff::default();
+        let mut token: Option<Token> = None;
+        loop {
+            let link = match settings::load(&self.env) {
+                Ok(settings::Settings { link: Some(link), .. }) => link,
+                Ok(_) => {
+                    let _ = writeln!(
+                        self.log,
+                        "ath: this computer is not linked to a hosted connector, so the link process ended."
+                    );
+                    return 0;
+                }
+                Err(error) => {
+                    if !self.wait(&mut backoff, &format!("The settings cannot be read: {error}.")) {
+                        return 0;
+                    }
+                    continue;
+                }
+            };
+            let database_id = match database_id(&link.record) {
+                Ok(id) => id,
+                Err(detail) => {
+                    if !self.wait(&mut backoff, &detail) {
+                        return 0;
+                    }
+                    continue;
+                }
+            };
+            let current = match token.take().filter(|token| token.good_until > Instant::now()) {
+                Some(mut token) => {
+                    token.reused = true;
+                    token
+                }
+                None => match new_token(&link, &*self.store, self.log) {
+                    Ok(token) => token,
+                    Err(TokenError::Refused(message)) => {
+                        return self.stop(&format!(
+                            "The sign-in provider refused this computer's saved sign-in: {message}. Run ath mcp link {} to sign in again.",
+                            link.host
+                        ));
+                    }
+                    Err(failure) => {
+                        let detail = match failure {
+                            TokenError::Missing => format!(
+                                "The password store holds no sign-in for {}. Run ath mcp link {} to sign in again.",
+                                link.host, link.host
+                            ),
+                            TokenError::Unreachable(message) => {
+                                format!("The sign-in provider could not be reached: {message}.")
+                            }
+                            TokenError::Refused(_) => unreachable!("handled above"),
+                        };
+                        if !self.wait(&mut backoff, &detail) {
+                            return 0;
+                        }
+                        continue;
+                    }
+                },
+            };
+            self.record(Phase::Connecting, &format!("Linking to {}.", link.host));
+            match open(&link.links, &current.value, &database_id, CONNECT_WAIT) {
+                Ok((mut socket, _)) => {
+                    token = Some(current);
+                    self.record(
+                        Phase::Connected,
+                        &format!(
+                            "Linked to {}. Chat apps approved there can use {} while this computer is on.",
+                            link.host,
+                            link.record.display()
+                        ),
+                    );
+                    let opened = Instant::now();
+                    let ended = self.serve(&mut socket, &link);
+                    if opened.elapsed() >= STEADY {
+                        backoff.reset();
+                    }
+                    match ended {
+                        Ended::Closed(code, reason) => {
+                            if let Some(stop) = stop_for(code, &reason, &link.host) {
+                                return self.stop(&stop);
+                            }
+                            // A host that stopped, or that missed this computer's answers
+                            // while it slept, is tried again soon.
+                            if code == CLOSE_STOPPING || code == CLOSE_SILENT {
+                                backoff.reset();
+                            }
+                            let detail = OpenError::Closed(code, reason).to_string();
+                            if !self.wait(&mut backoff, &capitalize(&detail)) {
+                                return 0;
+                            }
+                        }
+                        Ended::Lost(detail) => {
+                            if !self.wait(&mut backoff, &detail) {
+                                return 0;
+                            }
+                        }
+                        Ended::Unlinked => {
+                            let _ = writeln!(self.log, "ath: the link was removed with ath mcp unlink, so it ended.");
+                            return 0;
+                        }
+                        Ended::Woke => {
+                            let _ = writeln!(self.log, "ath: this computer woke from sleep, so it links again.");
+                        }
+                    }
+                }
+                Err(OpenError::SignIn(..)) if current.reused => {
+                    // The token may have ended early. Try once with a new one.
+                }
+                Err(error @ OpenError::SignIn(..)) => {
+                    return self.stop(&format!(
+                        "{}. Run ath mcp link {} to sign in again.",
+                        capitalize(&error.to_string()),
+                        link.host
+                    ));
+                }
+                Err(OpenError::Address(message)) => {
+                    return self.stop(&format!(
+                        "The host's link address cannot be used: {message}. Run ath mcp link {} again.",
+                        link.host
+                    ));
+                }
+                Err(OpenError::Closed(code, reason)) => {
+                    if let Some(stop) = stop_for(code, &reason, &link.host) {
+                        return self.stop(&stop);
+                    }
+                    token = Some(current);
+                    if !self.wait(&mut backoff, &capitalize(&OpenError::Closed(code, reason).to_string())) {
+                        return 0;
+                    }
+                }
+                Err(OpenError::Unreachable(message)) => {
+                    token = Some(current);
+                    if !self.wait(&mut backoff, &format!("{}.", capitalize(&message))) {
+                        return 0;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Answer host messages until the link ends. Each call runs on its own
+    /// thread, so the link keeps reading and answers the host's pings while a
+    /// call runs.
+    fn serve(&mut self, socket: &mut Socket, link: &LinkSettings) -> Ended {
+        let (finished, answers) = mpsc::channel::<ComputerMessage>();
+        let mut running = 0usize;
+        let mut waiting = None;
+        let mut heard = Instant::now();
+        let mut probed = false;
+        let mut checked = (Instant::now(), SystemTime::now());
+        loop {
+            while let Ok(answer) = answers.try_recv() {
+                running = running.saturating_sub(1);
+                if let Err(error) = socket.send(&answer) {
+                    return Ended::Lost(format!("The answer could not be sent to the host: {error}."));
+                }
+            }
+            // While a call runs, the link looks for its answer often.
+            let wait = if running > 0 { ANSWER_POLL } else { self.tick };
+            if waiting != Some(wait) {
+                let _ = socket.connection.set_read_timeout(Some(wait));
+                waiting = Some(wait);
+            }
+            match socket.socket.read() {
+                Ok(Message::Text(text)) => {
+                    heard = Instant::now();
+                    probed = false;
+                    match serde_json::from_str::<HostMessage>(&text) {
+                        Ok(message @ HostMessage::Call { .. }) => {
+                            running += 1;
+                            self.calls.retain(|call| !call.is_finished());
+                            self.calls.push(self.start_call(message, link, finished.clone()));
+                        }
+                        Ok(message) => {
+                            if let Some(reply) = (self.answer)(message, &link.record, &self.env, &link.access) {
+                                if let Err(error) = socket.send(&reply) {
+                                    return Ended::Lost(format!("The answer could not be sent to the host: {error}."));
+                                }
+                            }
+                        }
+                        // A message this version does not know is skipped.
+                        Err(_) => {}
+                    }
+                }
+                Ok(Message::Close(frame)) => {
+                    let _ = socket.socket.flush();
+                    return match closed(frame) {
+                        OpenError::Closed(code, reason) => Ended::Closed(code, reason),
+                        other => Ended::Lost(other.to_string()),
+                    };
+                }
+                Ok(_) => {
+                    heard = Instant::now();
+                    probed = false;
+                }
+                Err(tungstenite::Error::Io(error)) if quiet(&error) => {}
+                Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => {
+                    return Ended::Lost("The host closed the connection.".to_string());
+                }
+                Err(error) => return Ended::Lost(format!("The connection to the host was lost: {error}.")),
+            }
+            if checked.0.elapsed() < self.tick {
+                continue;
+            }
+            // While the computer sleeps, the wall clock moves on and the
+            // monotonic clock does not.
+            let monotonic = checked.0.elapsed();
+            let wall = SystemTime::now().duration_since(checked.1).unwrap_or_default();
+            if wall > monotonic + self.tick * 4 {
+                return Ended::Woke;
+            }
+            checked = (Instant::now(), SystemTime::now());
+            if !still_linked(&self.env, link) {
+                let _ = socket.socket.close(Some(CloseFrame { code: CloseCode::Normal, reason: "unlinked".into() }));
+                let _ = socket.socket.flush();
+                return Ended::Unlinked;
+            }
+            if heard.elapsed() >= self.tick * 10 {
+                return Ended::Lost("The host sent nothing for too long.".to_string());
+            }
+            if heard.elapsed() >= self.tick * 3 && !probed {
+                probed = true;
+                if let Err(error) = socket.socket.send(Message::Ping(Vec::new().into())) {
+                    return Ended::Lost(format!("The connection to the host was lost: {error}."));
+                }
+            }
+        }
+    }
+
+    /// Run one call on its own thread, and send its answer to `finished`. A
+    /// call that fails in an unexpected way is answered with a refusal, so the
+    /// host is not left waiting.
+    fn start_call(
+        &self,
+        message: HostMessage,
+        link: &LinkSettings,
+        finished: mpsc::Sender<ComputerMessage>,
+    ) -> std::thread::JoinHandle<()> {
+        let id = match &message {
+            HostMessage::Call { id, .. } => id.clone(),
+            _ => String::new(),
+        };
+        let (record, env, access, answer) = (link.record.clone(), self.env.clone(), link.access.clone(), self.answer);
+        std::thread::spawn(move || {
+            let answered =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| answer(message, &record, &env, &access)));
+            let reply = match answered {
+                Ok(Some(reply)) => reply,
+                Ok(None) | Err(_) => ComputerMessage::Done {
+                    id,
+                    executed: None,
+                    refused: Some(
+                        "The athlete's computer could not run this call. Run the command on the computer instead."
+                            .to_string(),
+                    ),
+                },
+            };
+            // A link that ended has no one to send the answer to.
+            let _ = finished.send(reply);
+        })
+    }
+
+    /// Wait for the calls that are running, so the process does not end in the
+    /// middle of a change. A call that takes longer than [`FINISH_WAIT`] is
+    /// left; the record's own transactions keep it whole.
+    fn finish_calls(&mut self) {
+        let deadline = Instant::now() + FINISH_WAIT;
+        while self.calls.iter().any(|call| !call.is_finished()) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        self.calls.clear();
+    }
+
+    fn record(&mut self, phase: Phase, detail: &str) {
+        let state =
+            LinkState { phase, since: utc(SystemTime::now()), detail: detail.to_string(), process: std::process::id() };
+        let text = serde_json::to_string_pretty(&state).expect("the state serializes") + "\n";
+        if let Err(error) = settings::write_private(&self.env, STATE_FILE, &text) {
+            let _ = writeln!(self.log, "ath: warning: {error}");
+        }
+        let _ = writeln!(self.log, "ath: {} {}", state.since, detail);
+    }
+
+    /// Note why, wait, and say whether to go on.
+    fn wait(&mut self, backoff: &mut Backoff, detail: &str) -> bool {
+        let wait = backoff.next(spread());
+        self.record(Phase::Waiting, &format!("{detail} Trying again in {} seconds.", wait.as_secs().max(1)));
+        self.pause.wait(wait)
+    }
+
+    /// Note why the process stops, and return its exit status.
+    fn stop(&mut self, detail: &str) -> i32 {
+        self.record(Phase::Stopped, detail);
+        0
+    }
+}
+
+/// True while the settings still hold this link. Settings that cannot be read
+/// for a moment count as unchanged.
+fn still_linked(env: &BTreeMap<String, String>, link: &LinkSettings) -> bool {
+    match settings::load(env) {
+        Ok(settings) => settings.link.as_ref().is_some_and(|now| now.host == link.host && now.record == link.record),
+        Err(_) => true,
+    }
+}
+
+fn capitalize(text: &str) -> String {
+    let mut characters = text.chars();
+    match characters.next() {
+        Some(first) => first.to_uppercase().chain(characters).collect(),
+        None => String::new(),
+    }
+}
+
+/// `ath mcp link --run`, with this process's environment and password store.
+pub fn run_main() -> i32 {
+    let env: BTreeMap<String, String> = std::env::vars_os()
+        .map(|(key, value)| (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
+        .collect();
+    let store: Rc<dyn SecretStore> = Rc::new(crate::runtime::keyring::OsSecretStore::for_this_system());
+    let mut pause = Sleep;
+    let mut log = std::io::stderr();
+    Runner::new(env, store, &mut pause, &mut log).run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waits_double_up_to_five_minutes_and_spread_a_little() {
+        let mut backoff = Backoff::default();
+        let waits: Vec<u64> = (0..10).map(|_| backoff.next(0.0).as_secs()).collect();
+        assert_eq!(waits, [2, 4, 8, 16, 32, 64, 128, 256, 300, 300]);
+        let spread = backoff.next(1.0);
+        assert_eq!(spread, Duration::from_secs(375), "a quarter more at most");
+        backoff.reset();
+        assert_eq!(backoff.next(0.5), Duration::from_millis(2250));
+    }
+
+    #[test]
+    fn the_host_close_codes_that_stop_the_link_say_what_to_do() {
+        let host = "https://host.example";
+        let update = stop_for(CLOSE_UPDATE, "speaks link protocol 2", host).unwrap();
+        assert!(
+            update.contains("ath --update") && update.contains("The host said: speaks link protocol 2"),
+            "{update}"
+        );
+        assert!(stop_for(CLOSE_UNLINKED, "", host).unwrap().contains("Allow again"));
+        assert!(stop_for(CLOSE_REFUSED, "no hello", host).unwrap().contains("no hello"));
+        assert!(stop_for(CLOSE_REPLACED, "", host).unwrap().contains("second computer"));
+        for code in [CLOSE_STOPPING, CLOSE_SILENT, 1000, 1005, 1006, 1011] {
+            assert_eq!(stop_for(code, "", host), None, "{code} tries again");
+        }
+    }
+
+    #[test]
+    fn a_link_address_is_encrypted_or_on_this_computer() {
+        assert_eq!(link_host("wss://host.example/v1/links"), Ok(("host.example".to_string(), 443)));
+        assert_eq!(link_host("wss://host.example:8443/v1/links"), Ok(("host.example".to_string(), 8443)));
+        assert_eq!(link_host("ws://127.0.0.1:9000/v1/links"), Ok(("127.0.0.1".to_string(), 9000)));
+        assert!(link_host("ws://host.example/v1/links").unwrap_err().contains("not encrypted"));
+        assert!(link_host("https://host.example/v1/links").is_err());
+        assert_eq!(account("https://host.example/"), "mcp-link:https://host.example");
+    }
+}

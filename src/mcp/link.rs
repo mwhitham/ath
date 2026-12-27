@@ -4,7 +4,9 @@
 //! The computer keeps one WebSocket open to the host's `/v1/links` route. The
 //! host sends each tool call for the record on the computer as a [`HostMessage`],
 //! and the computer answers each with a [`ComputerMessage`]. Each message is one
-//! JSON text frame. The computer runs the call with the same code as
+//! JSON text frame. The host pings the link every 30 seconds, with a `ping`
+//! message and a WebSocket ping frame, and the computer answers both, also
+//! while a call runs. The computer runs the call with the same code as
 //! `ath mcp serve`, with the narrower of its own limit and the chat app's
 //! approval on the host, and never names a file on itself for a hosted call
 //! (D384). The host's sign-in token never reaches the computer.
@@ -23,6 +25,20 @@ pub const PROTOCOL: u32 = 1;
 
 /// The WebSocket route on the host.
 pub const ROUTE: &str = "/v1/links";
+
+/// The host speaks another version of these messages: update `ath`.
+pub const CLOSE_UPDATE: u16 = 4000;
+/// The athlete unlinked this computer on the host's account page.
+pub const CLOSE_UNLINKED: u16 = 4001;
+/// The host refused the link, such as a computer that said no hello.
+pub const CLOSE_REFUSED: u16 = 4002;
+/// The same person linked the same record again on another connection.
+pub const CLOSE_REPLACED: u16 = 4003;
+/// The computer answered none of the host's last three pings. It links again.
+pub const CLOSE_SILENT: u16 = 4004;
+/// The host is stopping (the WebSocket "going away" code). The computer links
+/// again when the host is back.
+pub const CLOSE_STOPPING: u16 = 1001;
 
 /// What the host sends a linked computer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

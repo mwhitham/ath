@@ -14,10 +14,19 @@ Examples:
   Let every app read only your workouts:
     $ ath mcp access --access choose --share completed_workouts
 
+  Let Claude or ChatGPT use the record in this folder through a hosted
+  connector, while this computer is on:
+    $ ath mcp link https://records.example.org/mcp
+
+  End that link:
+    $ ath mcp unlink
+
 The connector lets an AI app use every ath command from a chat, and gives the
 app each command's real result. An app you set up starts ath mcp serve itself.
 
 When an AI agent runs ath mcp install, there is no terminal to ask you in. So
 ath opens a page on this computer that asks instead, and prints its address.
 
-Nothing leaves your computer except what the app sends to its own AI model.
+With an app on this computer, nothing leaves your computer except what the app
+sends to its own AI model. With ath mcp link, the host sends each chat call to
+this computer and passes its result back to the chat app.

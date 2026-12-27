@@ -295,6 +295,12 @@ fn token_request(endpoint: &str, form: &[(&str, &str)]) -> Result<Tokens> {
         Ok(response) => response
             .into_json()
             .map_err(|error| Error::other(format!("The sign-in provider's tokens are not JSON: {error}"))),
+        // A provider that is down is not a refusal: a linked computer tries
+        // again later, and stops only when the sign-in itself is refused.
+        Err(ureq::Error::Status(status, response)) if status >= 500 => {
+            let text = response.into_string().unwrap_or_default();
+            Err(Error::other(format!("The sign-in provider could not answer the token request ({status}): {text}")))
+        }
         Err(ureq::Error::Status(status, response)) => {
             let text = response.into_string().unwrap_or_default();
             Err(Error::refused(format!("The sign-in provider refused the token request ({status}): {text}")))
