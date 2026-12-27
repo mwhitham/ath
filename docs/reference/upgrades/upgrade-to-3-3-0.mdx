@@ -18,7 +18,7 @@ Nothing in your record changes until you type its database ID, the long code tha
 - **Your profile can hold what you eat or avoid.** It keeps your diets, foods you avoid, and food allergies and intolerances.
 - **Food targets are their own records.** A daily target, such as 140 g of protein, says who set it: you or your coach. A coach who shares your record can set and change their own targets.
 - **Allergies stay private.** Food allergies and intolerances are health information. Apps never see them, and a coach sees them only if you share them with that one person.
-- **Apps cannot erase what they cannot see.** When an app changes a record on a [host](/reference/help/glossary#h), anything it is not allowed to read keeps its value.
+- **Apps cannot erase what they cannot see.** When an app changes a record on a [host](/reference/help/glossary#host), anything it is not allowed to read keeps its value.
 - **AI apps can use your record as tools.** This needs no change to your record. After the upgrade, run `ath mcp install` to set up the apps on your computer. See [Connect an AI app](/guides/ai/connect-an-ai-app).
 - **Nothing is removed.** Every record, package, and database from 3.2.0 stays valid.
 
@@ -91,7 +91,7 @@ Nothing in your record changes until you type its database ID, the long code tha
     nothing migrated; pass --yes after reviewing this preview
     ```
 
-    Here is what to look at:
+    Here is what to look at. The other lines are for developers, and you can skip them:
 
     - **`database_id`** is your record's ID. You type it to confirm the upgrade.
     - **`planned_steps`** lists each step. Step 11 belongs to 3.3.0. A record older than 3.2.0 lists one step for each version it missed, and they all run together.
@@ -134,11 +134,29 @@ The upgrade adds nothing to your profile by itself. Your AI agent can ask you ab
 
 ## What can go wrong
 
-**`ath: Database SQL schema 10 must be upgraded to 11 before other commands can run. Run ath migrate.`** You updated `ath`, but you have not upgraded the record yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
+**`ath` says the record must be upgraded first.**
 
-**`ath: second confirmation is required in non-interactive use; pass --confirm-migration …`**, followed by your database ID. The command had no terminal to ask in, for example because an AI agent ran it. Run `ath migrate --yes` yourself in a terminal, or add `--confirm-migration` and the ID after you read the preview.
+```text wrap
+ath: Database SQL schema 10 must be upgraded to 11 before other commands can run. Run ath migrate.
+```
 
-**`ath: Unsupported Athletic Standard database version: 3.3.0`.** An older version of `ath` opened the upgraded record, for example on another computer or inside an agent's own install. Update that copy of `ath` with `ath --update`.
+You updated `ath`, but you have not upgraded the record yet. Commands that only read, such as `ath stats`, still work. Go back to the step "Preview the upgrade".
+
+**`ath` asks for a second confirmation.**
+
+```text wrap
+ath: second confirmation is required in non-interactive use; pass --confirm-migration 01a271fd-742b-7450-aa64-c5af7dd8568e
+```
+
+The message ends with your database ID. The command had no terminal to ask in, for example because an AI agent ran it. Run `ath migrate --yes` yourself in a terminal, or add `--confirm-migration` and the ID after you read the preview.
+
+**An older `ath` cannot open the upgraded record.**
+
+```text wrap
+ath: Unsupported Athletic Standard database version: 3.3.0
+```
+
+An older version of `ath` opened the upgraded record, for example on another computer or inside an agent's own install. Update that copy of `ath` with `ath --update`.
 
 **You need to undo the upgrade.** Work you did after the upgrade is not in the backup, so save it elsewhere first. Then move `athlete.ath.sqlite` out of your training folder, and copy the backup file from `ath migrate` into its place with the name `athlete.ath.sqlite`.
 

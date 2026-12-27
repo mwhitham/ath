@@ -326,14 +326,25 @@ fn gap_7_the_documents_describe_the_categories() {
     ] {
         assert!(page.contains("](/reference/format/data-categories)"), "{path} does not link to the category list");
     }
+    // Each old name is an item such as "- `add_coach_notes`, add:", with one
+    // nested item per converted category, such as "  - `coaching_notes` at `summary`".
+    let lines: Vec<&str> = upgrade.lines().collect();
     for name in athleticstandard::access::LEGACY_PERMISSIONS {
         let converted = athleticstandard::access::legacy_permission(name).unwrap();
-        let row = upgrade
-            .lines()
-            .find(|line| line.starts_with(&format!("- `{name}` becomes ")))
+        let start = lines
+            .iter()
+            .position(|line| line.starts_with(&format!("- `{name}`, ")))
             .unwrap_or_else(|| panic!("docs/developers/host/upgrade-a-host.mdx has no conversion item for {name}"));
+        let mut operations: Vec<String> =
+            converted.iter().flat_map(|permission| permission.operations.iter().map(ToString::to_string)).collect();
+        operations.dedup();
+        assert_eq!(lines[start], format!("- `{name}`, {}:", operations.join(" and ")), "{name}");
+        let nested: Vec<&str> =
+            lines[start + 1..].iter().take_while(|line| line.starts_with("  - ")).copied().collect();
+        assert_eq!(nested.len(), converted.len(), "{name}: {nested:?}");
         for permission in converted {
-            assert!(row.contains(&format!("`{}`", permission.category)), "{name}: {row}");
+            let item = format!("  - `{}` at `{}`", permission.category, permission.detail);
+            assert!(nested.iter().any(|line| line.starts_with(&item)), "{name}: no {item:?} in {nested:?}");
         }
     }
 }

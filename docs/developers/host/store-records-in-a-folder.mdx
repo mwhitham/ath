@@ -97,7 +97,7 @@ Your athlete ID will be different, and the lines may come in another order. As t
 - `staging/writes/`: large writes sent in pieces, waiting to be committed. Each is removed after 24 hours.
 - `staging/exports/`, `packages/`, `verify/`, and `restore/`: temporary folders for downloads, uploaded backups, backup checks, and restores.
 
-The athlete ID is the host's name for one athlete's whole record: `ath_` followed by 32 characters, each a digit or a letter from `a` to `f`. The host makes it when it creates the record. It is not the [database ID](/reference/help/glossary#d) inside the record.
+The athlete ID is the host's name for one athlete's whole record: `ath_` followed by 32 characters, each a digit or a letter from `a` to `f`. The host makes it when it creates the record. It is not the [database ID](/reference/help/glossary#database-id) inside the record.
 
 When `serve` starts, it deletes the temporary folders and uploads that the last run left. Staged writes stay until they are 24 hours old, so an interrupted upload can go on.
 

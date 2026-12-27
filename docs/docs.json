@@ -680,7 +680,7 @@
                 ]
               },
               {
-                "group": "Files",
+                "group": "Files and versions",
                 "pages": [
                   "reference/format/json-schema",
                   "reference/format/database-tables",

@@ -303,8 +303,10 @@ impl Storage {
     }
 
     /// Delete a record's storage (spec section 15.4): its database, its
-    /// attachments, its working copy, and the copies a restore or a migration
-    /// kept. On a libSQL server the host deletes the database it provisioned; a
+    /// attachments, its working copy, and the copies a restore or a move
+    /// between hosts left in the data folder. The copies `ath-host migrate`
+    /// keeps are in the folder given with `--backup`, which the host does not
+    /// know, so the operator deletes those. On a libSQL server the host deletes the database it provisioned; a
     /// database the operator made is left for the operator, and the answer says
     /// so. Backups go later, under the retention setting.
     pub async fn delete_record(&self, resource_id: &str) -> ApiResult<DeletedStorage> {

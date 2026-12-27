@@ -30,7 +30,7 @@ On a host, the command to run is `ath-host migrate`, as below.
 
 The host's directory, the database of people, records, and grants, upgrades by itself the first time the new host opens it. A grant is an athlete's permission for a coach or an app, and an offer is a grant not yet accepted.
 
-Grants and offers from before 3.2.0 convert to [data categories](/reference/help/glossary#d) with the same reach. The section "What 3.0.0 permission names become", below, lists how.
+Grants and offers from before 3.2.0 convert to [data categories](/reference/help/glossary#data-category) with the same reach. The section "What 3.0.0 permission names become", below, lists how.
 
 ## Before you start
 
@@ -97,28 +97,42 @@ Then ask the host for a record through an app. An athlete's request that answere
 
 ## What the migration keeps
 
-Before it changes a record, `migrate` saves a copy in `<backup folder>/<athlete id>/`:
+Before it changes a record, `migrate` saves a copy in `<backup folder>/<athlete id>/`. Each copy is named for the step the record came from. These names are for a record at step 10, as in the example above:
 
-- **Folder mode.** `athlete-step-9.ath.sqlite`, the library's checked backup of the record, named for the step it came from.
-- **libSQL.** `server-step-9.ath.sqlite`, a copy of every table, checked row by row against the server. The host then migrates a second copy, checks it, and exports the complete package with every attachment from the bucket, as `athlete-step-10.zip`. If any of this fails, the host leaves the server unchanged. The server then migrates in one transaction, and the host compares it row by row with the migrated copy.
+- **Folder mode.** `athlete-step-10.ath.sqlite`, the library's checked backup of the record.
+- **libSQL.** `server-step-10.ath.sqlite`, a copy of every table, checked row by row against the server. The host then migrates a second copy, checks it, and exports the complete package with every attachment from the bucket. The package is named for the step it reaches, `athlete-step-11.zip`. If any of this fails, the host leaves the server unchanged. The server then migrates in one transaction, and the host compares it row by row with the migrated copy.
 
-Step 10 moves GPS routes stored inside workouts into position recordings, recordings of positions over time. With libSQL, this runs as one ordinary write after the migration, and the printed line counts the routes that moved.
+A record at step 9 or older, from host 3.1.0 or older, also goes through step 10. Step 10 moves GPS routes stored inside workouts into position recordings, recordings of positions over time. With libSQL, this runs as one ordinary write after the migration, and the printed line counts the routes that moved. A record already at step 10 has no routes left to move.
 
-The saved package keeps routes inside their workouts. Importing the package moves them.
+The saved package keeps any such routes inside their workouts. Importing the package moves them.
 
-To undo in folder mode, put `athlete-step-9.ath.sqlite` back as the record's `athlete.ath.sqlite`, put back the copy of `host.sqlite`, and run the old version. With libSQL, use the provider's restore to the time you noted, or load `server-step-9.ath.sqlite` with the server's own tools.
+To undo in folder mode, put `athlete-step-10.ath.sqlite` back as the record's `athlete.ath.sqlite`, put back the copy of `host.sqlite`, and run the old version. With libSQL, use the provider's restore to the time you noted, or load `server-step-10.ath.sqlite` with the server's own tools.
 
 ## What 3.0.0 permission names become
 
-Hosts before 3.2.0 shared with seven permission names. The new host converts each grant and each open offer to data categories with the same reach. The converted permissions have no data window, the date limit on what a coach sees, so the coach keeps all the history they had:
+Hosts before 3.2.0 shared with seven permission names. The new host converts each grant and each open offer to data categories with the same reach. The converted permissions have no data window, the date limit on what a coach sees, so the coach keeps all the history they had.
 
-- `read_workout_summaries` becomes `completed_workouts` at `summary`, read.
-- `read_workout_details` becomes `completed_workouts` at `summary` and `workout_streams` at `detail`, read. `workout_streams` holds the recordings that belong to a workout.
-- `read_gps_routes` becomes `location` at `detail`, read.
-- `read_injury_illness_reports` becomes `injury_illness` at `detail`, read.
-- `read_training_setup` becomes `planned_workouts`, `goals_and_events`, and `training_performance` at `detail`, read.
-- `add_coach_notes` becomes `coaching_notes` at `summary`, add.
-- `add_programming` becomes `planned_workouts`, `goals_and_events`, and `training_performance` at `detail`, add.
+Each old name below says whether it lets the coach read or add. Under it, each line gives one data category and its detail level, `summary` or `detail`:
+
+- `read_workout_summaries`, read:
+  - `completed_workouts` at `summary`
+- `read_workout_details`, read:
+  - `completed_workouts` at `summary`
+  - `workout_streams` at `detail`, the recordings that belong to a workout
+- `read_gps_routes`, read:
+  - `location` at `detail`
+- `read_injury_illness_reports`, read:
+  - `injury_illness` at `detail`
+- `read_training_setup`, read:
+  - `planned_workouts` at `detail`
+  - `goals_and_events` at `detail`
+  - `training_performance` at `detail`
+- `add_coach_notes`, add:
+  - `coaching_notes` at `summary`
+- `add_programming`, add:
+  - `planned_workouts` at `detail`
+  - `goals_and_events` at `detail`
+  - `training_performance` at `detail`
 
 [Data categories](/reference/format/data-categories) says what each category covers. For example, a 3.1.0 grant with four names converts like this:
 
@@ -143,15 +157,39 @@ Every app connected to a record before the upgrade becomes a main app, with the 
 
 ## What can go wrong
 
-**`ath-host: stop ath-host before migrating: it is using this data folder`.** A host still runs on this data folder. Stop it, then run `migrate` again.
+**A host still runs on the data folder.**
 
-**`the server database is at SQL step 6; ath-host migrates from step 7`.** A libSQL database from before version 2.1.3. Export it, and restore the package into a new record instead.
+```text wrap
+ath-host: stop ath-host before migrating: it is using this data folder
+```
 
-**`the server database changed after it was copied; nothing was changed`.** A host copy wrote during the run. Stop every copy, and run `migrate` again.
+Stop it, then run `migrate` again.
 
-**`the bucket has no file for attachment …; nothing was changed`.** A file the record names is missing from the bucket. Restore the file from the bucket's own backup, then run `migrate` again.
+**The libSQL database is too old to migrate.**
 
-**Requests still answer `500 internal` after the upgrade.** The log names `Run ath migrate`. A record was missed, or `--athlete` limited the run. Run `migrate` without `--athlete`.
+```text wrap
+the server database is at SQL step 6; ath-host migrates from step 7
+```
+
+The database is from before version 2.1.3. Export it, and restore the package into a new record instead.
+
+**The database changed during the run.**
+
+```text wrap
+the server database changed after it was copied; nothing was changed
+```
+
+A host copy wrote during the run. Stop every copy, and run `migrate` again.
+
+**An attachment file is missing from the bucket.**
+
+```text wrap
+the bucket has no file for attachment …; nothing was changed
+```
+
+A file the record names is missing from the bucket. Restore the file from the bucket's own backup, then run `migrate` again.
+
+**Requests still answer `500 internal` after the upgrade.** The log names `Run ath migrate`. A record was missed, or the run named one athlete with `--athlete`. Run `migrate` again without that option.
 
 ## Next steps
 

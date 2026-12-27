@@ -14,11 +14,11 @@ The library handles the record and its rules. Your app handles everything else: 
 ## What the library includes
 
 - **Records and their checks.** Each [record type](/reference/format/record-types/index), such as a workout or a heart rate reading, has a Swift type and a Kotlin type. The library checks every record before it writes it, and refuses one that breaks a rule. A form can run the same checks before the person saves.
-- **The record file.** The library creates and opens `athlete.ath.sqlite`, the same file that the desktop `ath` uses. It is a SQLite database: a database kept in one file. The library adds, corrects, and deletes records, and keeps each earlier [revision](/reference/help/glossary#r), a saved version of a record. It upgrades a file that an older version wrote, after it makes a checked backup.
+- **The record file.** The library creates and opens `athlete.ath.sqlite`, the same file that the desktop `ath` uses. It is a SQLite database: a database kept in one file. The library adds, corrects, and deletes records, and keeps each earlier [revision](/reference/help/glossary#revision), a saved version of a record. It upgrades a file that an older version wrote, after it makes a checked backup.
 - **Every calculation.** The library runs every shipped [calculation skill](/reference/skills/index), such as `hrv-change`, and the eight range calculations, such as a weekly summary or a baseline. They all run on an open file. Most also run on records your app holds in memory.
 - **Data categories.** The library lists the [data categories](/reference/format/data-categories/index), the groups of data an athlete can share, such as `daily_sleep`. It checks the access your app asks for before you send the request.
 - **Files the person picks.** The library opens a file from iCloud Drive, Google Drive, or another location through a private copy. It saves the file back only if nobody changed it in the meantime.
-- **A host client.** This optional part connects to a [host](/reference/help/glossary#h), a server that runs `ath-host` and keeps a copy of a record to share. It signs the person in through the system browser. On iPhone, it keeps the sign-in in the Keychain, Apple's password store. On Android, it encrypts the sign-in with a key from the Android Keystore, Android's store for secret keys.
+- **A host client.** This optional part connects to a [host](/reference/help/glossary#host), a server that runs `ath-host` and keeps a copy of a record to share. It signs the person in through the system browser. On iPhone, it keeps the sign-in in the Keychain, Apple's password store. On Android, it encrypts the sign-in with a key from the Android Keystore, Android's store for secret keys.
 
 The [phone library reference](/developers/api/phone/library-calls) lists every type and function.
 
@@ -27,7 +27,7 @@ The [phone library reference](/developers/api/phone/library-calls) lists every t
 The phone library leaves out the parts of the desktop program that run commands, read provider files, or call services other than a host:
 
 - **The `ath` command.** There is no command line on a phone.
-- **Provider export importers.** The library does not read an Apple Health `export.zip`, a Garmin export, a WHOOP [CSV file](/reference/help/glossary#c), or any other provider's export file. [`ath import`](/cli/import) does that on a computer.
+- **Provider export importers.** The library does not read an Apple Health `export.zip`, a Garmin export, a WHOOP [CSV file](/reference/help/glossary#csv-file), or any other provider's export file. [`ath import`](/cli/import) does that on a computer.
 - **Live provider connections.** The library does not sign in to Polar, WHOOP, Garmin, or another provider to pull new data. [`ath connect`](/cli/connect) and [`ath pull`](/cli/pull) do that on a computer.
 - **AI predictions.** The library does not gather evidence for a prediction or call an AI model. [`ath predict`](/cli/predict) does that.
 - **Plain-text logging.** The library does not turn a typed note, such as "slept badly, about 5 hours", into records. [`ath log`](/cli/log) does that. Your app writes each record from its own form instead.

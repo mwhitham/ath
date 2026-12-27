@@ -1,10 +1,11 @@
 ---
-title: "Connect an MCP client"
+title: "Run the example MCP server for coaches"
+sidebarTitle: "Example MCP server for coaches"
 description: "Run the example MCP server that lets an AI tool list a coach's athletes' workouts and add coaching notes through ath-host."
 keywords: ["MCP", "Model Context Protocol", "MCP server", "AI agent", "Claude", "coach tools", "host-mcp", "stdio"]
 ---
 
-This guide runs a small MCP server that works through `ath-host`, the Athletic Standard host program, and connects an AI tool to it. MCP, the [Model Context Protocol](/reference/help/glossary#m), is a standard way for AI tools to use other services. When you finish, the tool can list an athlete's workouts and add coaching notes, within the grant the athlete gave the coach.
+This guide runs a small MCP server that works through `ath-host`, the Athletic Standard host program, and connects an AI tool to it. MCP, the [Model Context Protocol](/reference/help/glossary#mcp), is a standard way for AI tools to use other services. When you finish, the tool can list an athlete's workouts and add coaching notes, within the grant the athlete gave the coach.
 
 The example server is in `examples/host-mcp/` in the [Athletic Standard repository](https://github.com/mwhitham/ath). It is an example to copy from. It is not published, and it is not part of the npm package.
 

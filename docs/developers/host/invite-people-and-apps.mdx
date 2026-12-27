@@ -119,7 +119,7 @@ ath host connect https://records.example.org --client-id ath-cli
 
 ## Add a service
 
-A service is a program that signs in as itself, not as a person, such as a sync service that fetches athletes' data from providers. An athlete grants it the right to add data in chosen [data categories](/reference/help/glossary#d), the named groups of data that athletes share.
+A service is a program that signs in as itself, not as a person, such as a sync service that fetches athletes' data from providers. An athlete grants it the right to add data in chosen [data categories](/reference/help/glossary#data-category), the named groups of data that athletes share.
 
 1. Register the service with your provider as a client that signs in with its own client ID and client secret. Providers call this the client credentials flow.
 2. Add its client ID to `sign_in.service_clients`, and to `allowed_clients` if you use that list:

@@ -6,7 +6,7 @@ keywords: ["Athletic Standard data model", "record structure", "athlete.ath.sqli
 
 An Athletic Standard record holds one athlete's training and recovery data in one SQLite file, `athlete.ath.sqlite`. SQLite is a database that keeps all of its tables in a single file.
 
-Inside it, every fact is a record: a JSON object with an ID that never changes, a revision number, and a [record type](/reference/help/glossary#r). A revision is one saved version of the record. The type sets the shape of the record's `data` object.
+Inside it, every fact is a record: a JSON object with an ID that never changes, a revision number, and a [record type](/reference/help/glossary#record-type). A revision is one saved version of the record. The type sets the shape of the record's `data` object.
 
 Records point at each other by ID. A workout names the source that recorded it, and a benchmark result names the workout it happened in. The examples use the invented demo record from the [quickstart](/developers/start/quickstart).
 

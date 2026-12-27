@@ -137,7 +137,9 @@ To build the image yourself, run `docker build -f host/Dockerfile -t ath-host .`
       caddy-config:
     ```
 
-    The health check asks the host for [`GET /v1/health`](/api-reference/discovery/get-health) every 30 seconds. That route answers while the host runs. [`GET /v1/ready`](/api-reference/discovery/get-ready) also checks that the host can reach its storage and the sign-in provider, and answers `503` when it cannot, for a load balancer. Caddy starts only after the host answers it.
+    The health check asks the host for [`GET /v1/health`](/api-reference/discovery/get-health) every 30 seconds. That route answers while the host runs. Caddy starts only after the host passes this health check.
+
+    A load balancer can use [`GET /v1/ready`](/api-reference/discovery/get-ready) instead. It also checks that the host can reach its storage and the sign-in provider, and answers `503` when it cannot.
   </Step>
   <Step title="Start the host">
     Start both containers in the background:
@@ -191,7 +193,12 @@ docker compose exec ath-host ath-host backup --config /config/ath-host.json --ou
 
 `docker compose stop` sends the host SIGTERM, the signal that asks a program to stop. The host takes no new connections, finishes the requests it has, and writes `ath-host stopped` to its log.
 
-To upgrade, change the version in `image`, then run `docker compose pull` and `docker compose up -d`. Read [Upgrade a host](/developers/host/upgrade-a-host) first: a release with a new SQL step needs `ath-host migrate` before the host serves again.
+To upgrade, read [Upgrade a host](/developers/host/upgrade-a-host) first. A release with a new SQL step needs `ath-host migrate` before the host serves again. Then change the version in `image`, download the new image, and start the new container:
+
+```bash
+docker compose pull
+docker compose up -d
+```
 
 ## Run it with docker run
 
@@ -205,17 +212,35 @@ docker run -d --name ath-host \
   ghcr.io/mwhitham/ath-host:3.3.0
 ```
 
-The settings still hold no secrets. Pass each secret they name as its own variable, with `-e NAME` or `--env-file`. Put HTTPS in front as [Install and start ath-host](/developers/host/install-and-start) shows.
+The settings still hold no secrets. Pass each secret they name as its own variable. Use `-e NAME` for one variable, or `--env-file` with a file that lists them. Put HTTPS in front as [Install and start ath-host](/developers/host/install-and-start) shows.
 
 ## What can go wrong
 
 **The `ath-host` container stays `unhealthy`, and Caddy does not start.** The host stopped or never listened. Run `docker compose logs ath-host` to see its message.
 
-**``ath-host: ATH_HOST_SETTINGS is not a valid configuration: missing field `data_directory` at line 1 column 71``.** The settings in the variable lack a field, or name one the host does not know. The message names the field. Fix the JSON in the variable.
+**The settings in `ATH_HOST_SETTINGS` are not valid.**
 
-**`ath-host: the settings are in --config and in ATH_HOST_SETTINGS; give them in one place`.** The host found settings in a file and in the variable, so it refuses to guess which you meant. Remove one of them.
+```text wrap
+ath-host: ATH_HOST_SETTINGS is not a valid configuration: missing field `data_directory` at line 1 column 71
+```
 
-**`ath-host: another ath-host is using this data folder`.** A second container uses the same records volume. One host owns a data folder at a time, so run one container for each volume.
+The settings in the variable lack a field, or name one the host does not know. The message names the field. Fix the JSON in the variable.
+
+**The settings are in two places.**
+
+```text wrap
+ath-host: the settings are in --config and in ATH_HOST_SETTINGS; give them in one place
+```
+
+The host found settings in a file and in the variable, so it refuses to guess which you meant. Remove one of them.
+
+**Two containers use the same records volume.**
+
+```text wrap
+ath-host: another ath-host is using this data folder
+```
+
+One host owns a data folder at a time, so run one container for each volume.
 
 **Caddy cannot get a certificate.** Run `docker compose logs caddy`. Check that your address points to this machine, and that ports 80 and 443 are open.
 

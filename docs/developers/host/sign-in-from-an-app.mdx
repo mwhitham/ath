@@ -17,7 +17,7 @@ The host does not sign people in itself. It trusts one sign-in provider, such as
 3. The provider sends the browser back to your app with a one-time code.
 4. Your app sends the code and the verifier to the provider, and gets the tokens back.
 
-PKCE is the verifier and challenge in steps 1 and 4. Someone who steals the code in step 3 cannot use it, because they do not have the verifier. [OAuth](/reference/help/glossary#o) is the standard this flow belongs to.
+PKCE is the verifier and challenge in steps 1 and 4. Someone who steals the code in step 3 cannot use it, because they do not have the verifier. [OAuth](/reference/help/glossary#oauth) is the standard this flow belongs to.
 
 On a phone, the iPhone and Android libraries do these steps for you. See [Sign in to a host on iPhone](/developers/mobile/iphone/sign-in-to-a-host) and [Sign in to a host on Android](/developers/mobile/android/sign-in-to-a-host). On the command line, [`ath host connect`](/cli/host) does them for the athlete's own copy.
 
@@ -142,7 +142,7 @@ On a phone, the iPhone and Android libraries do these steps for you. See [Sign i
     [ 'access_token', 'token_type', 'expires_in', 'refresh_token' ] 3600
     ```
 
-    `expires_in` is the access token's life in seconds. Keep the refresh token in the computer's [password store](/reference/help/glossary#p), never in a plain file.
+    `expires_in` is the access token's life in seconds. Keep the refresh token in the computer's [password store](/reference/help/glossary#password-store), never in a plain file.
   </Step>
   <Step title="Call the host with the token">
     Give the access token to the host client:
@@ -206,4 +206,4 @@ The host answers every refused token with `401 sign_in_required`. The message sa
 
 - [Ask for access](/developers/host/ask-for-access) to the athlete's data categories.
 - [Read shared data](/developers/host/read-shared-data) as a coach or an app.
-- [Connect an MCP client](/developers/host/connect-an-mcp-client) with a token from this flow.
+- [Run the example MCP server for coaches](/developers/host/connect-an-mcp-client) with a token from this flow.

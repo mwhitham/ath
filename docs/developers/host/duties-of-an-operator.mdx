@@ -16,7 +16,7 @@ A record holds heart rate, heart rate variability, sleep, recovery scores, and i
 
 Before a chat app reads anything, the athlete opens an approval page. It names the data, the purpose, who receives it, and how to withdraw. The host keeps the version of that wording, a fingerprint of the text, and the time of each consent.
 
-The athlete withdraws consent on the account page at any time. [How apps use a host](/developers/host/how-apps-use-a-host#chat-apps-and-linked-computers) lists the account page's routes.
+The athlete withdraws consent on the account page at any time. [How apps use a host](/developers/host/how-apps-use-a-host#pages-for-the-athlete) lists the account page's routes.
 
 ## Say who handles the data
 
@@ -26,15 +26,19 @@ Set `operator` in the configuration file: your name, how to reach you, and every
 
 The athlete deletes one record, or the whole account, on the account page. This cannot be undone. The host removes:
 
-- the record's storage, with the copies that a restore, a migration, or a move kept;
+- the record's storage, and the copies that a restore or a move between hosts left in the data folder;
 - on a libSQL server, the database the host made, and the record's files in the bucket;
-- the record's rows in the host's directory, and its chat app approvals, consents, and computer links.
+- the record's entries in the host's directory database, and its chat app approvals, consents, and computer links.
+
+`ath-host migrate` keeps its copies of each record in `<backup folder>/<athlete id>/`, the folder you named with `--backup`. The host does not know that folder, so it does not delete those copies. When an athlete deletes a record or an account, delete that athlete's folder there yourself.
+
+The directory database is the host's own list of people, records, apps, and access. With folder storage, it is `host.sqlite` in the data folder.
 
 Backups that hold the record are deleted once they are older than `backup_retention_days`. The host keeps a deletion record with the IDs and the time, and no health data. The record on the athlete's own computer stays theirs.
 
 ## Give people their data
 
-On the account page, the athlete downloads everything the host holds about them as one zip file. It has each record on this host as a package, the portable copy of a record that `ath export` writes. It also has `directory.json`, the host's own rows about them, such as approvals, consents, and what was read.
+On the account page, the athlete downloads everything the host holds about them as one zip file. It has each record on this host as a package, the portable copy of a record that `ath export` writes. It also has `directory.json`, the entries about them in the host's directory database, such as approvals, consents, and what was read.
 
 ## Keep backups for a set time
 
@@ -51,7 +55,7 @@ On the account page, the athlete downloads everything the host holds about them 
 
 ## Keep an audit log
 
-The host's directory keeps what each chat app read and changed, and every `ath-host` command you run. Each entry has the time, the tool or command, and the data categories, such as `daily_sleep`. It never keeps a value, a tool's input, or a record entry's ID. The breach report below reads it.
+The host's directory database keeps what each chat app read and changed, and every `ath-host` command you run. Each entry has the time, the tool or command, and the data categories, such as `daily_sleep`. It never keeps a value, a tool's input, or a record entry's ID. The breach report below reads it.
 
 ## Keep health data out of logs
 
@@ -59,7 +63,7 @@ The host's log never holds a request body, a tool's input or result, a token, a 
 
 ## Limit use
 
-Settings in `limits` cap how many requests, and how many bytes, each person and each network address may send in a minute. They also cap linked computers per person and the size of one request. A request past a per-minute cap gets `429 rate_limited`, with `Retry-After`. A request larger than `limits.body_bytes` gets `413 limit_reached`. A computer past the cap on linked computers is closed with code 4005. [Install and start](/developers/host/install-and-start) lists each setting and its default.
+Settings in `limits` cap how many requests, and how many bytes, each person and each network address may send in a minute. They also cap linked computers per person and the size of one request. A request past a per-minute cap gets `429 rate_limited`, with `Retry-After`. A request larger than `limits.body_bytes` gets `413 limit_reached`. When a person links more computers than the cap allows, the host closes the new computer's connection with code 4005. [Install and start](/developers/host/install-and-start#the-limits) lists each setting and its default.
 
 ## Report a breach
 
@@ -69,14 +73,14 @@ When someone may have reached records they should not, list who read what in tha
 ath-host report-access --config /etc/ath-host/ath-host.json --from 2026-12-01 --to 2026-12-07
 ```
 
-It prints one line for each athlete whose data was read: the athlete, the owner, the data categories, who read them, and the chat tools used. The host counts some reads by day, so a day that overlaps the window counts whole. The report holds no values. Use it to decide whom to tell, and what to tell them.
+It prints one line for each athlete whose data was read: the athlete, the owner, the data categories, who read them, and the chat tools used. The host counts reads through its API by day. So a day that is only partly between `--from` and `--to` is reported in full, and no one is left out. The report holds no values. Use it to decide whom to tell, and what to tell them.
 
 ## Run the host reliably
 
 - **A clean stop:** the host stops on SIGTERM, which service managers and container platforms send, and on Ctrl-C. It finishes the requests it has, then exits.
 - **Health checks:** [`GET /v1/health`](/api-reference/discovery/get-health) answers while the host runs. [`GET /v1/ready`](/api-reference/discovery/get-ready) also checks its storage and sign-in provider.
 - **Settings from the environment:** the host reads its settings from a file, or as JSON from the `ATH_HOST_SETTINGS` environment variable.
-- **Who may join:** `open_enrollment` lets anyone who can sign in create a record. When it is `false`, a person needs an invitation, for the hosted connector too. An athlete who uses only a linked computer enters the code on the account page. See [Invite people and apps](/developers/host/invite-people-and-apps).
+- **Who may join:** `open_enrollment` lets anyone who can sign in create a record. When it is `false`, a person needs an invitation. That also applies to the hosted connector, the host's address for chat apps, at `<public_url>/mcp`. An athlete may keep the record only on their own computer, and link that computer with `ath mcp link` so chat apps reach the record through the host. That athlete enters their invitation code on the account page, at `<public_url>/account`. See [Invite people and apps](/developers/host/invite-people-and-apps).
 
 ## Related pages
 

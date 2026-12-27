@@ -85,7 +85,7 @@ When your app is done with the file, call `closeDatabase()` to close the file, t
 
 Each release raises the version of the Android library, the Swift package, and the desktop `ath` together. To update, change the version in the `implementation` line. Read the [release notes](/reference/help/release-notes) first.
 
-A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#m) upgrades an older file to the new layout.
+A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#migration) upgrades an older file to the new layout.
 
 The newer library refuses to open an older file until your app migrates it, and throws `AthleticStandardException.MigrationRequired`. This function, from the example app, handles that:
 

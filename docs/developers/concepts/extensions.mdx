@@ -7,13 +7,13 @@ keywords: ["extensions", "custom fields", "app data", "namespaced keys", "revers
 
 An extension is a value your app keeps on an Athletic Standard record, under a key that names your app, such as `com.example.boxlog/template`. Use one for data the format does not define and other apps do not need. The Athletic Standard library checks the key and the size, and keeps the value through every save, export, and import.
 
-Extensions stay with the athlete and the apps that see the whole record. The access filter is the code that decides what each recipient of shared data sees. It never gives extensions to a coach, a service, or an app that reads only the [data categories](/reference/help/glossary#d) the athlete approved.
+Extensions stay with the athlete and the apps that see the whole record. The access filter is the code that decides what each recipient of shared data sees. It never gives extensions to a coach, a service, or an app that reads only the [data categories](/reference/help/glossary#data-category) the athlete approved.
 
 ## When to use an extension
 
 - **Use one for your app's own data about a record,** such as the workout template the athlete picked, or a color they gave a workout.
 - **Do not use one for a value every app would want.** Propose it as a field of the format instead. [What goes in the record](/project/research/what-goes-in-the-record) explains how the project decides.
-- **Do not use one for something a device measured.** That is a [measured record](/reference/help/glossary#m), which names the device or provider it came from.
+- **Do not use one for something a device measured.** That is a [measured record](/reference/help/glossary#measured-record), which names the device or provider it came from.
 
 The Athletic Standard project publishes two extensions of its own, for benchmark results: `org.athleticstandard/crossfit-score` and `org.athleticstandard/hyrox-race`. They hold details such as a CrossFit time cap or HYROX race splits. Because the project publishes them, the access filter treats them as part of their record and shares them with it.
 

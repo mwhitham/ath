@@ -77,7 +77,7 @@ Call `close()` when your app is done with the file. Each change is already in th
 
 Each release raises the version of the Swift package, the Android library, and the desktop `ath` together. To update, change the version in your project's **Package Dependencies** in Xcode. Read the [release notes](/reference/help/release-notes) first.
 
-A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#m) upgrades an older file to the new layout.
+A release that changes how the file is laid out adds a migration step. A [migration](/reference/help/glossary#migration) upgrades an older file to the new layout.
 
 The newer library refuses to open an older file until your app migrates it, and throws `AthleticStandardError.MigrationRequired`. This function, from the example app, handles that:
 
