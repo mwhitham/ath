@@ -19,7 +19,8 @@
 //! needed, the athlete unlinked the computer on the host, or the record was
 //! linked again on another connection), when the sign-in provider refuses the
 //! saved sign-in, and when `ath mcp unlink` removed the link. The login item
-//! starts it again only after a failure, so a stop lasts until the athlete acts.
+//! starts it again after a failure, and at the next login. A stop is saved as
+//! lasting, so the process then ends at once, until `ath mcp link` runs again.
 //!
 //! What the process is doing is kept in [`STATE_FILE`] beside `mcp.json`, so
 //! `ath mcp status` can say why chat cannot reach the computer.
@@ -109,6 +110,13 @@ pub struct LinkState {
     pub detail: String,
     /// The process that wrote it.
     pub process: u32,
+    /// The stop lasts until the athlete acts: the process ends at once when the
+    /// login item starts it again, until `ath mcp link` clears this state.
+    #[serde(default)]
+    pub lasting: bool,
+    /// The host's close code that stopped the link, if a host stopped it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_code: Option<u16>,
 }
 
 /// Read the state the process last wrote, if any.
@@ -568,6 +576,17 @@ impl<'a> Runner<'a> {
     }
 
     fn keep_linked(&mut self) -> i32 {
+        // The login item starts this process at each login. A stop the athlete
+        // must act on lasts: otherwise two computers with copies of one record
+        // would take the link from each other at each login.
+        if let Some(state) = read_state(&self.env).filter(|state| state.phase == Phase::Stopped && state.lasting) {
+            let _ = writeln!(
+                self.log,
+                "ath: the link stopped at {}, and stays stopped until ath mcp link runs again: {}",
+                state.since, state.detail
+            );
+            return 0;
+        }
         let mut backoff = Backoff::default();
         let mut token: Option<Token> = None;
         loop {
@@ -650,7 +669,7 @@ impl<'a> Runner<'a> {
                     match ended {
                         Ended::Closed(code, reason) => {
                             if let Some(stop) = stop_for(code, &reason, &link.host) {
-                                return self.stop(&stop);
+                                return self.stop_for_code(&stop, code);
                             }
                             // A host that stopped, or that missed this computer's answers
                             // while it slept, is tried again soon.
@@ -694,7 +713,7 @@ impl<'a> Runner<'a> {
                 }
                 Err(OpenError::Closed(code, reason)) => {
                     if let Some(stop) = stop_for(code, &reason, &link.host) {
-                        return self.stop(&stop);
+                        return self.stop_for_code(&stop, code);
                     }
                     token = Some(current);
                     if !self.wait(&mut backoff, &capitalize(&OpenError::Closed(code, reason).to_string())) {
@@ -855,6 +874,11 @@ impl<'a> Runner<'a> {
     /// going from waiting to trying and back, `since` stays the time it went
     /// down.
     fn record(&mut self, phase: Phase, detail: &str) {
+        self.record_stop(phase, detail, false, None);
+    }
+
+    /// Keep the state, with whether a stop lasts and the host's close code.
+    fn record_stop(&mut self, phase: Phase, detail: &str, lasting: bool, close_code: Option<u16>) {
         let now = utc(SystemTime::now());
         let down = |phase: Phase| matches!(phase, Phase::Waiting | Phase::Connecting);
         let since = match &self.down_since {
@@ -862,7 +886,8 @@ impl<'a> Runner<'a> {
             _ => now.clone(),
         };
         self.down_since = down(phase).then(|| since.clone());
-        let state = LinkState { phase, since, detail: detail.to_string(), process: std::process::id() };
+        let state =
+            LinkState { phase, since, detail: detail.to_string(), process: std::process::id(), lasting, close_code };
         let text = serde_json::to_string_pretty(&state).expect("the state serializes") + "\n";
         if let Err(error) = settings::write_private(&self.env, STATE_FILE, &text) {
             let _ = writeln!(self.log, "ath: warning: {error}");
@@ -883,9 +908,16 @@ impl<'a> Runner<'a> {
         self.pause.wait(wait)
     }
 
-    /// Note why the process stops, and return its exit status.
+    /// Note why the process stops, and return its exit status. The stop lasts
+    /// until the athlete runs `ath mcp link` again.
     fn stop(&mut self, detail: &str) -> i32 {
-        self.record(Phase::Stopped, detail);
+        self.record_stop(Phase::Stopped, detail, true, None);
+        0
+    }
+
+    /// Stop, as [`Runner::stop`] does, because the host closed the link with `code`.
+    fn stop_for_code(&mut self, detail: &str, code: u16) -> i32 {
+        self.record_stop(Phase::Stopped, detail, true, Some(code));
         0
     }
 }

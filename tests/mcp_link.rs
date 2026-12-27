@@ -847,6 +847,36 @@ fn the_computer_answers_pings_while_a_long_call_runs() {
 }
 
 #[test]
+fn a_stop_lasts_past_the_next_login_until_the_athlete_links_again() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    // Another computer with a copy of the record linked it.
+    host.then(vec![Step::Welcome, Step::Close(4003, "This computer linked again on another connection.")]);
+    let (status, _) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0);
+    let stopped = link_state(&computer);
+    assert_eq!(stopped.phase, Phase::Stopped);
+
+    // The next login starts the process again, and it ends at once, so the
+    // link does not move back to this computer by itself. (A link it made
+    // anyway would be closed, and the test would fail rather than wait.)
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let (status, log) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0);
+    assert_eq!(host.hellos(), 1, "it did not link again: {log}");
+    assert_eq!(link_state(&computer), stopped, "the reason is kept for ath mcp status");
+    assert!(log.contains("stopped"), "{log}");
+
+    // ath mcp link clears the stop, and the link starts again.
+    relay::clear_state(&computer.env());
+    let (status, _) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0);
+    assert_eq!(host.hellos(), 2);
+}
+
+#[test]
 fn a_host_that_closes_before_its_welcome_is_treated_the_same() {
     let host = Host::start();
     let computer = Computer::new();
