@@ -585,6 +585,17 @@ fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item(
     assert_eq!(status["link"]["login_item"], true);
     let text = session.run(&["mcp", "status"]);
     assert!(text.stdout.contains(&format!("Hosted link: {}, with {record}.", host.base)), "{text:?}");
+
+    // A link again that the host refuses puts the earlier link back, with the
+    // newest sign-in the provider gave.
+    let before = settings::load(&computer.env()).unwrap();
+    host.then(vec![Step::Close(4001, "")]);
+    let refused = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    assert_eq!(refused.status, 1, "{refused:?}");
+    assert!(refused.stderr.contains("Allow again"), "{refused:?}");
+    assert!(computer.login_item().exists(), "the earlier link's login item is back");
+    assert_eq!(settings::load(&computer.env()).unwrap(), before);
+    assert_eq!(store.get(&relay::account(&host.base)).as_deref(), Some("invented-refresh-3"));
 }
 
 #[test]

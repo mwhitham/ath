@@ -212,6 +212,13 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let kept = if same_app { store.get(&account) } else { None };
     let refreshed =
         kept.as_ref().and_then(|saved| sign_in::refresh(&provider, &offered.client_id, &resource, saved).ok());
+    // A provider may end the old refresh token when it gives a new one, so the
+    // new one is saved at once: the earlier link needs it if this one fails.
+    if let Some(next) = refreshed.as_ref().and_then(|tokens| tokens.refresh_token.as_deref()) {
+        if let Err(error) = store.set(&account, next) {
+            context.note(&format!("ath: warning: the new sign-in could not be saved in the password store: {error}"));
+        }
+    }
     let (tokens, signed_in) = match refreshed {
         Some(tokens) => (tokens, false),
         None => match crate::cli::commands::sign_in_with(context, &provider, &offered.client_id, &resource) {
