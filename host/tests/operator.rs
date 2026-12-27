@@ -159,3 +159,48 @@ fn the_breach_report_lists_who_read_which_categories() {
     assert_eq!(backup.athlete_id.as_deref(), Some(id.as_str()));
     assert_eq!(backup.categories.len(), Category::ALL.len(), "a backup copies every category");
 }
+
+/// `ath-host backup --athlete` backs up one athlete. Each run deletes the
+/// backups in its folder older than `backup_retention_days`, and only those
+/// (spec section 15.4).
+#[test]
+fn backups_are_of_one_athlete_and_kept_for_the_retention_setting() {
+    let folder = temporary("ath-host-retention-");
+    let (host, file, mine) = host_with_record(&folder, json!({ "backup_retention_days": 7 }));
+    let other = token("athlete-2", ATHLETE_APP);
+    let created = call("POST", &format!("{}/v1/athletes", host.url), &other, Some(json!({})), None);
+    assert_eq!(created.status, 201, "{}", created.json);
+    let theirs = created.json["athlete_id"].as_str().unwrap().to_string();
+
+    let backups = folder.join("backups");
+    let printed = run(&file, &["backup", "--output", backups.to_str().unwrap(), "--athlete", &mine]);
+    assert_eq!(printed.lines().count(), 1, "{printed}");
+    assert!(printed.starts_with(&mine), "{printed}");
+    assert!(backups.join(&mine).is_dir() && !backups.join(&theirs).exists(), "only that athlete was backed up");
+
+    // Old backups, one of a record deleted since, and a file that is not a backup.
+    let old = "20200101T000000Z-acb11675cdc8.zip";
+    std::fs::write(backups.join(&mine).join(old), b"old").unwrap();
+    std::fs::write(backups.join(&mine).join("notes.txt"), b"kept").unwrap();
+    std::fs::create_dir_all(backups.join("ath_deleted")).unwrap();
+    std::fs::write(backups.join("ath_deleted").join(old), b"old").unwrap();
+    let recent = chrono::Utc::now() - chrono::Duration::days(6);
+    let kept = format!("{}-acb11675cdc8.zip", recent.format("%Y%m%dT%H%M%SZ"));
+    std::fs::write(backups.join(&mine).join(&kept), b"recent").unwrap();
+
+    let printed = run(&file, &["backup", "--output", backups.to_str().unwrap()]);
+    let removed: Vec<&str> = printed.lines().filter(|line| line.starts_with("removed\t")).collect();
+    assert_eq!(removed.len(), 2, "{printed}");
+    assert!(!backups.join(&mine).join(old).exists() && !backups.join("ath_deleted").exists(), "{printed}");
+    assert!(backups.join(&mine).join(&kept).exists(), "a backup within the setting stays");
+    assert!(backups.join(&mine).join("notes.txt").exists(), "a file that is not a backup stays");
+    assert!(backups.join(&theirs).is_dir(), "every athlete was backed up");
+    let refused = Command::new(HOST_PROGRAM)
+        .env_remove(ath_host::config::SETTINGS_VARIABLE)
+        .args(["backup", "--config", file.to_str().unwrap(), "--output", backups.to_str().unwrap()])
+        .args(["--athlete", "ath_00000000000000000000000000000000"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("no athlete"));
+}

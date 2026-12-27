@@ -194,6 +194,7 @@ pub fn config(data: &Path, mode: Mode<'_>, jwks: &str) -> Config {
         guardian_age: 18,
         operator: None,
         connector: None,
+        backup_retention_days: 30,
     }
 }
 

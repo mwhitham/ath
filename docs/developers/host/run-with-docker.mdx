@@ -185,7 +185,7 @@ The answer, shortened:
 Back up every athlete into the `backups` folder. Each backup is checked by a trial restore. See [Back up and restore](/developers/host/back-up-and-restore).
 
 ```bash
-docker compose exec ath-host ath-host backup --config /config/ath-host.json --output /backups/2026-12-26
+docker compose exec ath-host ath-host backup --config /config/ath-host.json --output /backups
 ```
 
 `docker compose stop` sends the host SIGTERM, the signal that asks a program to stop. The host takes no new connections, finishes the requests it has, and writes `ath-host stopped` to its log.

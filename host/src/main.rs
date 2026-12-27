@@ -12,7 +12,7 @@ fn usage() -> ! {
   ath-host serve [--config <file>]
   ath-host setup [--config <file>] --issuer <issuer> --subject <subject> [--name <display name>]
   ath-host invite [--config <file>] [--days <n>]
-  ath-host backup [--config <file>] --output <folder>
+  ath-host backup [--config <file>] --output <folder> [--athlete <athlete id>]
   ath-host restore [--config <file>] --athlete <athlete id> --package <zip>
   ath-host migrate [--config <file>] --backup <folder> [--athlete <athlete id>]
   ath-host report-access [--config <file>] --from <time> --to <time>
@@ -170,10 +170,18 @@ async fn invite(config: Config, args: &[String]) {
 async fn backup(config: Config, args: &[String]) {
     let output = PathBuf::from(option(args, "--output").unwrap_or_else(|| usage()));
     let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
-    let done = ath_host::backup::backup_all(&state, &output).await.unwrap_or_else(|error| fail(&error.to_string()));
+    let only = option(args, "--athlete");
+    let done =
+        ath_host::backup::backup(&state, &output, only.as_deref()).await.unwrap_or_else(|error| fail(&error.message));
     for entry in done {
         ath_host::audit_command(&state, "backup", Some(&entry.athlete_id), true).await;
         println!("{}\t{}\t{}", entry.athlete_id, entry.manifest_digest, entry.file.display());
+    }
+    // Backups older than the retention setting go, a deleted record's too.
+    let removed = ath_host::backup::prune(&output, state.config.backup_retention_days, chrono::Utc::now())
+        .unwrap_or_else(|error| fail(&format!("removing old backups: {error}")));
+    for file in removed {
+        println!("removed\t{}", file.display());
     }
 }
 

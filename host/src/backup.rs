@@ -19,10 +19,29 @@ pub struct BackedUp {
     pub manifest_digest: String,
 }
 
+/// The form of the time at the start of a backup's file name.
+const STAMP: &str = "%Y%m%dT%H%M%SZ";
+
 /// Back up every athlete that is not retired into `output/<athlete>/<time>-<digest>.zip`.
 pub async fn backup_all(state: &AppState, output: &Path) -> ApiResult<Vec<BackedUp>> {
-    let athletes = state.directory.all_athletes().await.map_err(|error| ApiError::internal("directory", error))?;
-    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+    backup(state, output, None).await
+}
+
+/// Back up every athlete that is not retired, or only the athlete `only`, into
+/// `output/<athlete>/<time>-<digest>.zip`.
+pub async fn backup(state: &AppState, output: &Path, only: Option<&str>) -> ApiResult<Vec<BackedUp>> {
+    let mut athletes = state.directory.all_athletes().await.map_err(|error| ApiError::internal("directory", error))?;
+    if let Some(only) = only {
+        athletes.retain(|athlete| athlete.resource_id == only);
+        if athletes.is_empty() {
+            return Err(ApiError::new(
+                axum::http::StatusCode::NOT_FOUND,
+                "not_found",
+                format!("this host has no athlete {only}"),
+            ));
+        }
+    }
+    let stamp = chrono::Utc::now().format(STAMP).to_string();
     let mut done = Vec::new();
     for athlete in athletes.iter().filter(|athlete| athlete.state == "active" || athlete.state == "frozen") {
         let (bytes, digest) = export_zip(state, &athlete.resource_id).await?;
@@ -43,6 +62,31 @@ pub async fn backup_all(state: &AppState, output: &Path) -> ApiResult<Vec<Backed
         done.push(BackedUp { athlete_id: athlete.resource_id.clone(), file, manifest_digest: digest });
     }
     Ok(done)
+}
+
+/// Delete the backups in `output` made more than `retention_days` ago, and the
+/// folders they leave empty (spec section 15.4). Only files named as `backup`
+/// names them are touched. A deleted record's backups go here too, once they
+/// are that old.
+pub fn prune(output: &Path, retention_days: u32, now: chrono::DateTime<chrono::Utc>) -> std::io::Result<Vec<PathBuf>> {
+    let oldest = now - chrono::Duration::days(i64::from(retention_days));
+    let mut removed = Vec::new();
+    let Ok(folders) = std::fs::read_dir(output) else { return Ok(removed) };
+    for folder in folders.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()) {
+        for file in std::fs::read_dir(&folder)?.flatten().map(|entry| entry.path()) {
+            let Some(name) = file.file_name().and_then(|name| name.to_str()) else { continue };
+            let Some(stamp) = name.strip_suffix(".zip").and_then(|name| name.split('-').next()) else { continue };
+            let Ok(made) = chrono::NaiveDateTime::parse_from_str(stamp, STAMP) else { continue };
+            if made.and_utc() < oldest {
+                std::fs::remove_file(&file)?;
+                removed.push(file);
+            }
+        }
+        if std::fs::read_dir(&folder)?.next().is_none() {
+            std::fs::remove_dir(&folder)?;
+        }
+    }
+    Ok(removed)
 }
 
 /// Restore the package into an empty database in the staging folder and check it.

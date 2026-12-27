@@ -44,6 +44,11 @@ pub struct Config {
     /// links (spec section 15). Without it, the host serves none of them.
     #[serde(default)]
     pub connector: Option<ConnectorConfig>,
+    /// How many days `ath-host backup` keeps a backup. Each run deletes older
+    /// backups in its folder, so a deleted record's backups go then too (spec
+    /// section 15.4).
+    #[serde(default = "Config::default_backup_retention_days")]
+    pub backup_retention_days: u32,
 }
 
 /// The operator's disclosure (spec section 15.4).
@@ -209,6 +214,10 @@ impl Default for Limits {
 }
 
 impl Config {
+    pub fn default_backup_retention_days() -> u32 {
+        30
+    }
+
     fn default_guardian_age() -> u32 {
         18
     }
