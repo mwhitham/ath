@@ -51,7 +51,18 @@ pub fn is_public(ip: IpAddr) -> bool {
             if let Some(v4) = v6.to_ipv4_mapped() {
                 return is_public(IpAddr::V4(v4));
             }
-            let first = v6.segments()[0];
+            let segments = v6.segments();
+            // NAT64 (64:ff9b::/96) reaches the IPv4 address in its last 32 bits.
+            if segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                let [.., high, low] = segments;
+                return is_public(IpAddr::V4(std::net::Ipv4Addr::from((u32::from(high) << 16) | u32::from(low))));
+            }
+            // Local NAT64 (64:ff9b:1::/48), IPv4-compatible (::/96), and the old
+            // site-local range (fec0::/10) are not public.
+            if segments[..3] == [0x64, 0xff9b, 1] || segments[..6] == [0; 6] || (segments[0] & 0xffc0) == 0xfec0 {
+                return false;
+            }
+            let first = segments[0];
             !(v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
@@ -160,6 +171,11 @@ mod tests {
     #[test]
     fn only_public_addresses_are_public() {
         for private in [
+            "64:ff9b::7f00:1",
+            "64:ff9b::a00:1",
+            "64:ff9b:1::1",
+            "::7f00:1",
+            "fec0::1",
             "127.0.0.1",
             "10.1.2.3",
             "172.16.0.1",
@@ -174,7 +190,7 @@ mod tests {
         ] {
             assert!(!is_public(private.parse().unwrap()), "{private}");
         }
-        for public in ["93.184.216.34", "1.1.1.1", "2606:4700:4700::1111"] {
+        for public in ["93.184.216.34", "1.1.1.1", "2606:4700:4700::1111", "64:ff9b::5db8:d822"] {
             assert!(is_public(public.parse().unwrap()), "{public}");
         }
     }
