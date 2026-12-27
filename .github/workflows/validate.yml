@@ -386,6 +386,34 @@ jobs:
         shell: bash
         run: node packages/npm/scripts/smoke.mjs npm-tarball/athleticstandard-*.tgz
 
+  # `ath mcp install`, `status`, `access`, and `remove` through the release
+  # tarball, installed globally with npm 11 and with npm 12, against each AI app
+  # in a temporary home folder (build-history/v3.3.0/spec.md section 18). ci.yml
+  # runs the same script on every pull request with a debug build. npm 12 needs
+  # Node.js 24.15 or later in the 24 line.
+  npm-mcp-install:
+    name: npm mcp install (${{ matrix.os }})
+    needs: npm-pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: packages/npm/scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-tarball
+          path: npm-tarball
+      - name: Install the tarball with npm 11 and npm 12, and run the install commands
+        shell: bash
+        run: node packages/npm/scripts/mcp-install-smoke.mjs npm-tarball/athleticstandard-*.tgz
+
   # The iPhone package (D331, D332). Builds the XCFramework, writes the files of
   # the Swift package release commit, stages that commit in a tagged clone of this
   # repository, installs it by version in a consumer package, and runs the package
