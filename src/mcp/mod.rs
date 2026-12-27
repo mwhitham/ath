@@ -15,6 +15,7 @@ pub mod catalog;
 pub mod commands;
 pub mod confirm;
 pub mod handler;
+pub mod link;
 pub mod local;
 pub mod run;
 pub mod server;
