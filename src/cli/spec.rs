@@ -318,9 +318,69 @@ pub const MCP: CommandSpec = CommandSpec {
     group: Some(GROUP_SET_UP),
     arguments: &[],
     options: &[],
-    subcommands: &[MCP_ACCESS, MCP_SERVE],
+    subcommands: &[MCP_INSTALL, MCP_STATUS, MCP_ACCESS, MCP_REMOVE, MCP_SERVE],
     action: false,
     examples: Some(include_str!("examples/mcp.txt")),
+};
+
+pub const MCP_INSTALL: CommandSpec = CommandSpec {
+    name: "install",
+    description: "set up the connector in the AI apps on this computer, such as Claude Code and Codex, and choose what they may see and which record they use",
+    group: None,
+    arguments: &[optional_variadic(
+        "app",
+        "set up only the apps you name: claude-code, codex, claude-desktop, cursor, vscode, gemini, antigravity, devin, or grok",
+    )],
+    options: &[
+        value(
+            "file",
+            "--file <path>",
+            "the record the apps use; without it, you choose, or with --yes the one in this folder",
+        ),
+        value("access", "--access <level>", "full, read-only, or choose; without it, you are asked"),
+        value(
+            "share",
+            "--share <category>",
+            "a kind of data the apps may read, such as completed_workouts, with --access choose",
+        )
+        .repeatable(),
+        flag("changes", "--changes", "with --access choose, let the apps also add and change records of those kinds"),
+        flag(
+            "yes",
+            "-y, --yes",
+            "ask nothing: set up the apps you name, or every app found here, with --access and the record",
+        ),
+        flag("json", "--json", "print the result as JSON, for an agent or a script"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const MCP_STATUS: CommandSpec = CommandSpec {
+    name: "status",
+    description:
+        "show which AI apps have the connector, the ath version each starts, and the record and access each uses",
+    group: None,
+    arguments: &[],
+    options: &[flag("json", "--json", "print the result as JSON, for an agent or a script")],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const MCP_REMOVE: CommandSpec = CommandSpec {
+    name: "remove",
+    description: "take the connector out of AI apps; your record stays as it is",
+    group: None,
+    arguments: &[optional_variadic("app", "take it out of only the apps you name; without it, every app that has it")],
+    options: &[
+        flag("yes", "-y, --yes", "do not ask before taking it out of every app that has it"),
+        flag("json", "--json", "print the result as JSON, for an agent or a script"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
 };
 
 pub const MCP_ACCESS: CommandSpec = CommandSpec {

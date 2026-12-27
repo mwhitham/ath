@@ -201,6 +201,20 @@ pub fn self_update(context: &mut Context<'_>) -> CommandResult {
             Stream::Stderr => context.note(&message.text),
         }
     }
+    // The AI apps start the installed program (spec section 14.3).
+    if outcome.plan.is_some() {
+        if cfg!(windows) && crate::mcp::install::any_set_up(&context.io.env) {
+            context.note("ath: close your AI apps first, because Windows cannot replace a program that is running.");
+        }
+    } else if outcome.exit_code == 0 {
+        for line in crate::mcp::install::refresh(&context.io.env) {
+            if line.starts_with("ath: ") {
+                context.note(&line);
+            } else {
+                context.say(&line)?;
+            }
+        }
+    }
     match outcome.exit_code {
         0 => Ok(()),
         status => Err(Failure::Exit(status)),

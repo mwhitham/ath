@@ -30,3 +30,21 @@ Tests: `src/mcp/catalog.rs`, `src/mcp/run.rs`, `tests/mcp_serve.rs`, and
 `repair`, and `predict` hand what they saved to the MCP connector as JSON, beside
 the text they print. The text on the terminal is unchanged. `ath log --agent` and
 `ath correct --agent` record the AI app's version when the connector knows it.
+
+## 3. `ath mcp install`, `status`, and `remove` set the connector up (D379)
+
+- `ath mcp install [app...] [--file <path>] [--access <level>] [--share
+  <category>]... [--changes] [-y, --yes] [--json]` sets the connector up in AI
+  apps, and saves each app's record and access. At a terminal it asks; with no
+  terminal it starts a page on this computer, prints its address, and ends; with
+  `--yes` it asks nothing and needs `--access`.
+- `ath mcp status [--json]` reports every app it knows.
+- `ath mcp remove [app...] [-y, --yes] [--json]` takes Athletic Standard's entries
+  out of the apps.
+- `ath --update` also points apps whose entry starts a missing `ath` program at the
+  installed program, and prints a line for each. On Windows, when an update is
+  planned and an app is set up, it asks the athlete to close their AI apps first.
+- `ATH_NO_BROWSER`, when set, stops any `ath` command from opening a browser. Host
+  sign-in already printed its address, so it is unchanged otherwise.
+
+Tests: `src/mcp/apps.rs`, `src/mcp/page.rs`, and `tests/mcp_install.rs`.

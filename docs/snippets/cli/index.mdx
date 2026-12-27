@@ -31,6 +31,7 @@ A few settings can come from environment variables, named values that a terminal
 - `OPENROUTER_API_KEY`: an OpenRouter key, for the same use. People usually save it with [`ath key set openrouter`](/cli/key).
 - `GARMIN_PERSONAL_API_KEY`: your Garmin Personal API key, for `ath pull garmin --date`. People usually save it with [`ath key set garmin`](/cli/key).
 - `ATH_HOST_TOKEN`: an access token, a code that lets you into a host, for the [`ath host`](/cli/host) commands. It wins over a saved sign-in. People usually save it with [`ath host sign-in`](/cli/host).
+- `ATH_NO_BROWSER`: when set, `ath` never opens a browser. It prints the address to open instead, which suits a computer with no screen or a session over SSH.
 
 ## Where `ath` keeps things
 

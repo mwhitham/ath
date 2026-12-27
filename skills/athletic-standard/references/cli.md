@@ -20,7 +20,10 @@ is offered, it shows the write and writes nothing.
 - [ath key clear](#ath-key-clear) — delete a saved AI gateway key from your computer's password store
 - [ath models](#ath-models) — list the AI models your gateway offers that can reason through a prediction, or save the one ath predict uses
 - [ath mcp](#ath-mcp) — use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT, through MCP, the Model Context Protocol AI apps use to call other programs
+- [ath mcp install](#ath-mcp-install) — set up the connector in the AI apps on this computer, such as Claude Code and Codex, and choose what they may see and which record they use
+- [ath mcp status](#ath-mcp-status) — show which AI apps have the connector, the ath version each starts, and the record and access each uses
 - [ath mcp access](#ath-mcp-access) — show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose
+- [ath mcp remove](#ath-mcp-remove) — take the connector out of AI apps; your record stays as it is
 - [ath mcp serve](#ath-mcp-serve) — run the connector for one AI app; the app starts it and talks to it, so you do not run it yourself
 - [ath import](#ath-import) — add data from an Apple Health, WHOOP, Oura, Garmin, or Strava export, or restore a package from ath export; shows a preview, then writes with --yes
 - [ath connect](#ath-connect) — connect to a provider, such as Polar or WHOOP, with your own developer app or key, so ath pull can read your data; or list the providers
@@ -375,24 +378,87 @@ use your record from an AI app, such as Claude Code, Codex, Claude, or ChatGPT,
 through MCP, the Model Context Protocol AI apps use to call other programs
 
 Options:
-  -h, --help              show this help
+  -h, --help                  show this help
 
 Commands:
-  access [options] [app]  show or change what your AI apps may see and do: full
-                          access, read only, or only the kinds of data you
-                          choose
-  serve [options]         run the connector for one AI app; the app starts it
-                          and talks to it, so you do not run it yourself
-  help [command]          show the help for a command
+  install [options] [app...]  set up the connector in the AI apps on this
+                              computer, such as Claude Code and Codex, and
+                              choose what they may see and which record they use
+  status [options]            show which AI apps have the connector, the ath
+                              version each starts, and the record and access
+                              each uses
+  access [options] [app]      show or change what your AI apps may see and do:
+                              full access, read only, or only the kinds of data
+                              you choose
+  remove [options] [app...]   take the connector out of AI apps; your record
+                              stays as it is
+  serve [options]             run the connector for one AI app; the app starts
+                              it and talks to it, so you do not run it yourself
+  help [command]              show the help for a command
 
 Examples:
 
-  Set up the connector in the AI apps on this computer, and choose what they may see:
+  Set up the connector in the AI apps on this computer, and choose what they
+  may see and which record they use:
     $ ath mcp install
+
+  Set up Codex alone, read only, with the record in this folder, and ask
+  nothing:
+    $ ath mcp install codex --access read-only --yes
+
+  See which apps have the connector:
+    $ ath mcp status
+
+  Let every app read only your workouts:
+    $ ath mcp access --access choose --share completed_workouts
 
 The connector lets an AI app use every ath command from a chat, and gives the
 app each command's real result. An app you set up starts ath mcp serve itself.
+
+When an AI agent runs ath mcp install, there is no terminal to ask you in. So
+ath opens a page on this computer that asks instead, and prints its address.
+
 Nothing leaves your computer except what the app sends to its own AI model.
+```
+
+## ath mcp install
+
+```
+Usage: ath mcp install [options] [app...]
+
+set up the connector in the AI apps on this computer, such as Claude Code and
+Codex, and choose what they may see and which record they use
+
+Arguments:
+  app                 set up only the apps you name: claude-code, codex,
+                      claude-desktop, cursor, vscode, gemini, antigravity,
+                      devin, or grok
+
+Options:
+  --file <path>       the record the apps use; without it, you choose, or with
+                      --yes the one in this folder
+  --access <level>    full, read-only, or choose; without it, you are asked
+  --share <category>  a kind of data the apps may read, such as
+                      completed_workouts, with --access choose (default: [])
+  --changes           with --access choose, let the apps also add and change
+                      records of those kinds
+  -y, --yes           ask nothing: set up the apps you name, or every app found
+                      here, with --access and the record
+  --json              print the result as JSON, for an agent or a script
+  -h, --help          show this help
+```
+
+## ath mcp status
+
+```
+Usage: ath mcp status [options]
+
+show which AI apps have the connector, the ath version each starts, and the
+record and access each uses
+
+Options:
+  --json      print the result as JSON, for an agent or a script
+  -h, --help  show this help
 ```
 
 ## ath mcp access
@@ -417,6 +483,23 @@ Options:
   --json              print every app's settings as JSON, for an agent or a
                       script
   -h, --help          show this help
+```
+
+## ath mcp remove
+
+```
+Usage: ath mcp remove [options] [app...]
+
+take the connector out of AI apps; your record stays as it is
+
+Arguments:
+  app         take it out of only the apps you name; without it, every app that
+              has it
+
+Options:
+  -y, --yes   do not ask before taking it out of every app that has it
+  --json      print the result as JSON, for an agent or a script
+  -h, --help  show this help
 ```
 
 ## ath mcp serve

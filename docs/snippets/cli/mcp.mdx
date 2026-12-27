@@ -2,11 +2,23 @@
 
 `ath mcp` connects your record to an AI app through MCP, the Model Context Protocol that AI apps use to call other programs. The app can then use every `ath` command as a tool, and it gets each command's real result.
 
+`ath mcp install` sets the connector up in the AI apps on your computer: Claude Code, Codex, Claude Desktop, Cursor, VS Code with Copilot, Gemini CLI, Antigravity CLI, Devin, and Grok Build. It lists them all, with the ones it finds already selected, so you can unselect any. Then it asks what the apps may see and which record they use. Each app gets one entry named `ath`, and every other entry in its settings stays as it was.
+
+When an AI agent runs `ath mcp install` for you, there is no terminal to ask you in. So `ath` opens a page on your computer with the same questions, and prints its address in case the browser does not open. The page works for 10 minutes. Scripts can give every answer as options and add `--yes`.
+
+`ath mcp status` shows which apps have the connector, the `ath` version each one starts, and the record and access each uses. `ath mcp remove` takes the connector out of apps. Your record stays as it is.
+
 `ath mcp access` shows or changes what your AI apps may see and do. Full access gives them every command and your whole record, as the terminal has. Read only gives them every command that only reads. Choose what to share gives them only the kinds of data you pick, and with `--changes` they can also add and change records of those kinds.
 
 `ath mcp serve` is the part the app runs. The app starts it and talks to it, so you do not run it yourself. It uses the record it was set up with, and an app cannot point it at another file.
 
 ## What can go wrong
+
+**`Codex: left alone, because its entry named ath starts …`.** The app already has a different server named `ath`. `ath` never replaces it without asking. Run `ath mcp install codex` at a terminal and answer yes, or tick it on the page.
+
+**`… is not plain JSON, so ath left it alone`.** The app's settings file has comments or a mistake in it, so `ath` cannot change it safely. Fix or remove the comments, then run `ath mcp install` again.
+
+**`Codex: set up, but the program it starts is missing`.** The `ath` program the app starts has moved, for example after a change of Node.js version. Run `ath mcp install` again, or `ath --update`, which fixes it.
 
 **`ath: no AI app is set up; run ath mcp install first`.** `ath mcp access` changes apps you already set up. Set one up first.
 

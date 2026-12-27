@@ -379,46 +379,85 @@ list is the same on every connection.
 ### 14.1 The menu
 
 `ath mcp install` lists every AI app it can set up, with the ones found on this
-computer already selected. The athlete can unselect any, or select others (D379):
+computer already selected. The athlete can unselect any, or select others (D379).
+An app counts as found when its own command is on `PATH` or its settings folder
+exists.
 
-| App | How `ath` adds the connector |
-|---|---|
-| Claude Code | `claude mcp add --scope user ath -- <ath> mcp serve --app claude-code` |
-| Codex | `codex mcp add ath -- <ath> mcp serve --app codex`, and a tool time limit of 600 seconds |
-| Claude Desktop | an `ath` entry in `claude_desktop_config.json` |
-| Cursor | an `ath` entry in `~/.cursor/mcp.json` |
-| VS Code with Copilot | an `ath` entry in `~/.copilot/mcp-config.json` |
-| Gemini CLI | `gemini mcp add -s user ath <ath> mcp serve --app gemini` |
-| Antigravity | `agy mcp add ath -- <ath> mcp serve --app antigravity` |
-| Devin | `devin mcp add -s user ath -- <ath> mcp serve --app devin` |
-| Grok Build | `grok mcp add ath -- <ath> mcp serve --app grok` |
+| App | Name for `ath mcp install` | Where `ath` adds the connector |
+|---|---|---|
+| Claude Code | `claude-code` | `claude mcp add -s user ath -- <ath> mcp serve --app claude-code`; Claude Code's own command, because Claude Code rewrites `~/.claude.json` while it runs |
+| Codex | `codex` | `[mcp_servers.ath]` in `$CODEX_HOME/config.toml` (`~/.codex/config.toml`), with `tool_timeout_sec = 600`, because Codex gives a tool 60 seconds by default |
+| Claude Desktop | `claude-desktop` | `mcpServers.ath` in `claude_desktop_config.json` in Claude's settings folder |
+| Cursor | `cursor` | `mcpServers.ath`, with `"type": "stdio"`, in `~/.cursor/mcp.json` |
+| VS Code with Copilot | `vscode` | `mcpServers.ath`, with `"type": "stdio"` and `"tools": ["*"]`, in `$COPILOT_HOME/mcp-config.json` (`~/.copilot/mcp-config.json`) |
+| Gemini CLI | `gemini` | `mcpServers.ath` in `~/.gemini/settings.json` |
+| Antigravity CLI | `antigravity` | `mcpServers.ath` in `~/.gemini/config/mcp_config.json` |
+| Devin | `devin` | `mcpServers.ath` in `~/.config/devin/mcp_config.json` (`%APPDATA%\devin\mcp_config.json` on Windows) |
+| Grok Build | `grok` | `[mcp_servers.ath]` in `~/.grok/config.toml` |
 
-`<ath>` is the absolute path of the installed `ath` program. An entry is added at the
-user level only, never in a project file. A file is changed by reading it, keeping
-every other entry, and replacing it in one step. An existing entry named `ath` that
-points elsewhere is shown, and replaced only when the athlete agrees.
+`<ath>` is the absolute path of the installed `ath` program, and every entry runs
+`<ath> mcp serve --app <name>`. The record and the access are in the settings file
+(section 11), so changing them never changes an app's entry. An entry is added at
+the user level only, never in a project file, because a project file would hold this
+computer's paths and could be shared.
+
+A file is read, changed with every other entry and setting kept, and replaced in one
+step with the same permissions. JSON keeps its key order and TOML keeps its comments.
+A file that is not plain JSON or valid TOML, such as JSON with comments, is left
+alone, and the app is reported as not changed.
+
+An entry named `ath` that starts another program is shown, and replaced only when the
+athlete agrees: at the terminal, or by ticking it on the page. With `--yes` it is
+left alone and reported. An entry that starts any `ath` program's connector, or this
+program's, is Athletic Standard's, and an install updates it.
 
 Then it asks what the apps may see (13.1), and which record they use: the record in
-this folder, a path, or a new record that it creates with `ath init`.
+this folder, a path, or a new record that it creates with `ath init`. With `--yes`,
+it sets up the apps named, or every app found, with `--access`, which it needs, and
+`--file` or the record in this folder. It never creates a record with `--yes`.
+
+`ath mcp status` reads each app's file itself, because `claude mcp list` and
+`claude mcp get` start every server to check it. It reports each app as set up (with
+the `ath` version its program reports), set up with a missing program, holding
+another program's entry, removed by hand, found but not set up, or not found.
+`ath mcp remove` takes out only Athletic Standard's entries, and the apps' settings.
+Without app names it asks first, or needs `--yes` when there is no terminal.
 
 ### 14.2 When an agent runs it
 
 An athlete can ask an AI agent to run `npx -y athleticstandard@latest mcp install`.
-The agent has no terminal to show the menu in. So `ath` opens the same menu and
-questions as a page in the browser, served on `127.0.0.1` for this one install, and
-waits for the athlete to submit it. With `--yes` and the apps, `--access`, and
-`--file` given, it asks nothing, for scripts.
+The agent has no terminal to show the menu in, and most agents show a command's
+output only when it ends. So `ath` starts a second `ath` process for a page with the
+same menu and questions, prints the page's address, and ends at once. The agent
+passes the address on, and `ath` also opens it in the browser.
+
+The page listens on `127.0.0.1` for 10 minutes, at an address with a random path,
+and takes one submission. A request must name that host and port. A submission must
+carry the page's `Origin` and a random value written into the form. The page is not
+cached and cannot be framed. After the submission, the page shows what was set up,
+and `ath mcp status` shows it too. With `--yes`, it asks nothing, for scripts.
+
+`ATH_NO_BROWSER`, when set, stops every `ath` command from opening a browser; the
+address is printed instead.
 
 ### 14.3 A program that stays where it is
 
 The registered command must keep working, so `ath` registers the installed program,
 never a temporary copy:
 
-- Run through `npx`, the program sits in npm's cache, which npm can clear. So
-  `mcp install` first installs the same version globally with
-  `npm install -g athleticstandard@<version>`, then registers that program.
-- `ath --update` updates the program the apps start, and then checks every
-  registration and fixes any that points to an old path.
+- Run through `npx`, `pnpm dlx`, or `bunx`, the program sits in a cache that can be
+  cleared. So `mcp install` first installs the same version for the user with
+  `npm install -g athleticstandard@<version>` (or `pnpm add -g`, or `bun add -g`),
+  after the athlete agrees, and registers the program it put in the global package
+  folder. If that install fails, no app is changed.
+- A global npm, pnpm, or bun install registers the program under the package path the
+  npm launcher reports, which keeps the link pnpm and bun leave, so an update does not
+  move it. A release archive or `cargo install` registers its own program. A copy in a
+  project or a source folder is registered with a note that the apps start it from
+  there.
+- `ath --update` points every app whose entry starts a missing `ath` program at the
+  installed program, for example after a change of Node.js version moved the global
+  package folder.
 - `ath mcp status` reports a registration whose program is missing.
 
 `ath mcp serve` ends as soon as its standard input closes. On Windows, `ath --update`

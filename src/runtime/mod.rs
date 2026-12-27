@@ -64,8 +64,13 @@ impl<const N: usize> Environment for [(&str, &str); N] {
 /// The first executable named `name` on `PATH`, as `which` or `where` finds it.
 /// On Windows each `PATHEXT` extension is tried.
 pub fn find_on_path(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    for directory in std::env::split_paths(&path) {
+    find_in_path(name, &std::env::var_os("PATH")?)
+}
+
+/// The first executable named `name` in the directories of `path`, a value
+/// like `PATH`'s.
+pub fn find_in_path(name: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
+    for directory in std::env::split_paths(path) {
         if directory.as_os_str().is_empty() {
             continue;
         }

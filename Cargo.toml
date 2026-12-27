@@ -44,6 +44,7 @@ quick-xml = { version = "0.37", optional = true }
 # and WebAssembly builds have no async runtime.
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io", "elicitation", "request-state"], optional = true }
 tokio = { version = "1.54", features = ["rt", "macros", "io-std", "sync", "time"], optional = true }
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"], optional = true }
 rusqlite = { version = "0.42", features = ["bundled", "backup"] }
 ryu-js = "1.0.3"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -71,7 +72,7 @@ required-features = ["changesets"]
 default = ["cli"]
 # The sign-in and sync runtime sends and reads JSON with `ureq` and makes
 # random `uuid` values, so the feature turns those on.
-cli = ["dep:athleticstandard-connect", "dep:clap", "dep:flate2", "dep:libc", "dep:quick-xml", "dep:rmcp", "dep:terminal_size", "dep:tokio", "dep:ureq", "dep:zip", "ureq/json", "uuid/v4"]
+cli = ["dep:athleticstandard-connect", "dep:clap", "dep:flate2", "dep:libc", "dep:quick-xml", "dep:rmcp", "dep:terminal_size", "dep:tokio", "dep:toml_edit", "dep:ureq", "dep:zip", "ureq/json", "uuid/v4"]
 # Record the rows a write changes and replay them on another copy (D268).
 # Only the host program turns this on.
 changesets = []

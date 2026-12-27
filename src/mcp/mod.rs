@@ -8,15 +8,20 @@
 //! - [`local`] runs a call on this computer.
 //! - [`access`] and [`settings`] keep and apply what each app may see.
 //! - [`server`] is the MCP server `ath mcp serve` runs.
-//! - [`commands`] are the `ath mcp` commands a person runs.
+//! - [`commands`] are the `ath mcp` commands a person runs, and [`install`]
+//!   sets the connector up in AI apps, which [`apps`] describes.
+//! - [`page`] is a page on this computer for choices made in the browser.
 
 pub mod access;
+pub mod apps;
 pub mod catalog;
 pub mod commands;
 pub mod confirm;
 pub mod handler;
+pub mod install;
 pub mod link;
 pub mod local;
+pub mod page;
 pub mod run;
 pub mod server;
 pub mod settings;

@@ -22,7 +22,14 @@ fn database_for(context: &Context<'_>, args: &Args) -> Result<PathBuf, Failure> 
     context.find_database(args.value("file"))
 }
 
+/// When set, `ath` never opens a browser. It prints the address instead, for a
+/// computer with no screen or a session over SSH.
+pub const NO_BROWSER_VARIABLE: &str = "ATH_NO_BROWSER";
+
 pub fn open_system_browser(address: &str) -> Result<(), String> {
+    if std::env::var_os(NO_BROWSER_VARIABLE).is_some_and(|value| !value.is_empty()) {
+        return Err(format!("{NO_BROWSER_VARIABLE} is set, so no browser was opened"));
+    }
     let mut command = if cfg!(target_os = "macos") {
         let mut command = std::process::Command::new("open");
         command.arg(address);

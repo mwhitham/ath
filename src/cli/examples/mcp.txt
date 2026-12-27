@@ -1,8 +1,23 @@
 Examples:
 
-  Set up the connector in the AI apps on this computer, and choose what they may see:
+  Set up the connector in the AI apps on this computer, and choose what they
+  may see and which record they use:
     $ ath mcp install
+
+  Set up Codex alone, read only, with the record in this folder, and ask
+  nothing:
+    $ ath mcp install codex --access read-only --yes
+
+  See which apps have the connector:
+    $ ath mcp status
+
+  Let every app read only your workouts:
+    $ ath mcp access --access choose --share completed_workouts
 
 The connector lets an AI app use every ath command from a chat, and gives the
 app each command's real result. An app you set up starts ath mcp serve itself.
+
+When an AI agent runs ath mcp install, there is no terminal to ask you in. So
+ath opens a page on this computer that asks instead, and prints its address.
+
 Nothing leaves your computer except what the app sends to its own AI model.

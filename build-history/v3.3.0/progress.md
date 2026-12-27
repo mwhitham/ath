@@ -26,7 +26,7 @@ The steps follow spec section 19.
 | 3 | Saving: result slot, `preview`, typed confirmation | done |
 | 4 | Access levels and the settings file | done |
 | 5 | Secret and sign-in pages, files and photos | not started |
-| 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | not started |
+| 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | done |
 | 7 | Hosted connector: sign-in, approval, pages, host copy | not started |
 | 8 | Computer links: `ath mcp link`, login item, relay | not started |
 | 9 | Operator features, releases, container image, recipes | not started |
@@ -74,6 +74,31 @@ The steps follow spec section 19.
   that keep a hidden description, and `ath mcp access`.
 - Checks on macOS at this step: `cargo fmt --check` and `cargo clippy --all-targets
   -- -D warnings` clean; `cargo test`: 1,168 passed, 0 failed, 18 ignored.
+
+## Part B, step 6
+
+- `src/mcp/apps.rs` lists the nine apps and where each keeps its MCP servers. Claude
+  Code changes through `claude mcp add` and `claude mcp remove`; every other app's
+  JSON or TOML file is changed with every other entry kept, its key order or
+  comments kept, and replaced in one step. A file that is not plain JSON is left
+  alone.
+- `src/mcp/install.rs` holds `ath mcp install`, `status`, and `remove`. The menu
+  starts with the apps found selected. With no terminal, a second `ath` process
+  serves the page from `src/mcp/page.rs`, and the command prints its address and
+  ends. Run through `npx`, it installs the same version with `npm install -g` first.
+  `ath --update` points apps at the installed program when theirs is gone.
+- A check with Claude Code 2.1.325 and Codex 0.169.0 in temporary folders showed
+  that `claude mcp add` refuses a name it already has, so the install removes the
+  old entry first, and that `codex mcp add` replaces one without asking.
+- New tests: `src/mcp/apps.rs` and `src/mcp/page.rs` (the page refuses another host
+  name, a guessed path, a form from another site, and a missing form value), and
+  `tests/mcp_install.rs` (10 tests: `--yes`, refusals, another program's entry, the
+  terminal menu, status and remove, Claude Code's command, `npx`, the update, the
+  page with a new record, and the page left running after the command ends).
+- Checks on macOS at this step: `cargo fmt --check` and `cargo clippy --all-targets
+  -- -D warnings` clean; `cargo test`: 1,187 passed, 0 failed, 18 ignored; npm
+  typecheck clean, `npm test`: 110 passed, 2 skipped. Vale is not installed on this
+  Mac, and Mintlify does not run on its Node.js 25, so both run in CI only.
 
 # Part A notes
 

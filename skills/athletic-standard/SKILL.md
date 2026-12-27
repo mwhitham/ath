@@ -203,7 +203,10 @@ Set up:
 | `ath --update` | Update `ath` and refresh skills as `ath skill install` does |
 | `ath key` | Manage an optional terminal model-gateway key outside athlete data |
 | `ath models` | List gateway models or save a terminal default |
+| `ath mcp install` | Set up the MCP connector in the AI apps on this computer; with no terminal it prints a page address for the athlete to open |
+| `ath mcp status` | Show which AI apps have the connector, the version each starts, and the record and access each uses |
 | `ath mcp access` | Show or change what the AI apps may see: full access, read only, or chosen data categories |
+| `ath mcp remove` | Take the MCP connector out of AI apps; the record stays as it is |
 | `ath mcp serve` | Run the MCP connector for one AI app; the app starts it itself |
 | `ath migrate` | Preview and apply a SQL schema migration after a verified backup |
 | `ath repair` | Repair typed-table bytes after npm 1.0.0 imports; use `--from-revision` when typed columns disagree with the revision |

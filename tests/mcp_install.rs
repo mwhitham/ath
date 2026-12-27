@@ -1,0 +1,474 @@
+//! `ath mcp install`, `status`, and `remove` (spec Part B, section 14). Each test
+//! runs in a new home folder, with the apps' settings folders made by hand and
+//! stand-in programs on `PATH`, and checks the files the apps read afterwards.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use athleticstandard::cli::runtime::VERSION;
+use athleticstandard::mcp::install::{native_target, PAGE_VARIABLE};
+use common::Session;
+use serde_json::Value;
+
+/// A home folder, a training folder with a record, and the environment both
+/// give a command.
+struct Computer {
+    _home: common::Folder,
+    _training: common::Folder,
+    home: PathBuf,
+    training: PathBuf,
+    bin: PathBuf,
+}
+
+impl Computer {
+    fn new() -> Computer {
+        let home = common::private_folder();
+        let training = common::private_folder();
+        let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/demo-athlete/athlete.ath.sqlite");
+        std::fs::copy(demo, training.path().join("athlete.ath.sqlite")).unwrap();
+        let bin = home.path().join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        Computer {
+            home: home.path().to_path_buf(),
+            training: training.path().to_path_buf(),
+            bin,
+            _home: home,
+            _training: training,
+        }
+    }
+
+    fn env(&self) -> BTreeMap<String, String> {
+        let mut env = BTreeMap::new();
+        let home = self.home.display().to_string();
+        env.insert("HOME".to_string(), home.clone());
+        env.insert("USERPROFILE".to_string(), home);
+        env.insert("APPDATA".to_string(), self.home.join("AppData").display().to_string());
+        let mut path = self.bin.display().to_string();
+        if cfg!(unix) {
+            path.push_str(":/usr/bin:/bin");
+        }
+        env.insert("PATH".to_string(), path);
+        for name in ["SystemRoot", "TEMP", "TMP"] {
+            if let Ok(value) = std::env::var(name) {
+                env.insert(name.to_string(), value);
+            }
+        }
+        env
+    }
+
+    fn session(&self) -> Session {
+        Session { env: self.env(), ..Session::piped(&self.training) }
+    }
+
+    fn terminal(&self, answers: &str) -> Session {
+        Session { env: self.env(), ..Session::terminal(&self.training, answers) }
+    }
+
+    /// Make an app's settings folder, so the app counts as found.
+    fn has(&self, folder: &str) -> PathBuf {
+        let path = self.home.join(folder);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn record(&self) -> PathBuf {
+        self.training.join("athlete.ath.sqlite")
+    }
+
+    fn settings(&self) -> Value {
+        let folder = athleticstandard::mcp::settings::folder(&self.env()).unwrap();
+        match std::fs::read_to_string(folder.join("mcp.json")) {
+            Ok(text) => serde_json::from_str(&text).unwrap(),
+            Err(_) => Value::Null,
+        }
+    }
+
+    /// A stand-in program on `PATH`, written as a shell script.
+    #[cfg(unix)]
+    fn program(&self, name: &str, script: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let path = self.bin.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// The program an in-process command registers: this test's own.
+fn this_program() -> String {
+    std::fs::canonicalize(std::env::current_exe().unwrap()).unwrap().display().to_string()
+}
+
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_else(|error| panic!("{error}: {text}"))
+}
+
+fn codex_toml(computer: &Computer) -> String {
+    std::fs::read_to_string(computer.home.join(".codex/config.toml")).unwrap()
+}
+
+fn results(report: &Value) -> Vec<(String, String)> {
+    report["apps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|app| (app["app"].as_str().unwrap().to_string(), app["result"].as_str().unwrap().to_string()))
+        .collect()
+}
+
+fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
+    items.iter().map(|(app, result)| (app.to_string(), result.to_string())).collect()
+}
+
+#[test]
+fn an_install_with_yes_sets_up_the_apps_found_and_keeps_their_other_entries() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let cursor = computer.has(".cursor").join("mcp.json");
+    std::fs::write(&cursor, "{\"mcpServers\":{\"notes\":{\"type\":\"stdio\",\"command\":\"notes\"}}}\n").unwrap();
+    let out = computer.session().run(&["mcp", "install", "--access", "read-only", "--yes", "--json"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let report = json(&out.stdout);
+    assert_eq!(results(&report), pairs(&[("codex", "added"), ("cursor", "added")]), "only the apps found");
+    assert_eq!(report["record"], computer.record().display().to_string());
+    assert_eq!(report["access"], serde_json::json!({ "level": "read-only" }));
+
+    let toml = codex_toml(&computer);
+    assert!(toml.contains(&format!("command = {:?}", this_program())), "{toml}");
+    assert!(toml.contains("args = [\"mcp\", \"serve\", \"--app\", \"codex\"]"), "{toml}");
+    assert!(toml.contains("tool_timeout_sec = 600"), "{toml}");
+    let cursor = json(&std::fs::read_to_string(&cursor).unwrap());
+    assert_eq!(cursor["mcpServers"]["notes"]["command"], "notes", "another entry is kept");
+    assert_eq!(cursor["mcpServers"]["ath"]["type"], "stdio");
+    assert_eq!(cursor["mcpServers"]["ath"]["args"], serde_json::json!(["mcp", "serve", "--app", "cursor"]));
+
+    let settings = computer.settings();
+    assert_eq!(settings["apps"]["codex"]["record"], computer.record().display().to_string());
+    assert_eq!(settings["apps"]["cursor"]["access"]["level"], "read-only");
+
+    // A second install of one app updates its entry and its access only.
+    let again = computer.session().run(&["mcp", "install", "codex", "--access", "full", "--yes"]);
+    assert_eq!(again.status, 0, "{}", again.stderr);
+    assert!(again.stdout.contains("Codex: updated"), "{}", again.stdout);
+    assert!(again.stdout.contains("with full access"), "{}", again.stdout);
+    assert_eq!(computer.settings()["apps"]["codex"]["access"]["level"], "full");
+    assert_eq!(computer.settings()["apps"]["cursor"]["access"]["level"], "read-only");
+}
+
+#[test]
+fn yes_needs_the_access_and_a_record() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let out = computer.session().run(&["mcp", "install", "--yes"]);
+    assert_eq!(out.status, 1);
+    assert!(out.stderr.contains("--yes needs --access"), "{}", out.stderr);
+    let elsewhere = Session { cwd: computer.home.clone(), ..computer.session() };
+    let out = elsewhere.run(&["mcp", "install", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 1);
+    assert!(out.stderr.contains("there is no athlete.ath.sqlite in this folder"), "{}", out.stderr);
+    let out = computer.session().run(&["mcp", "install", "nope", "--access", "full", "--yes"]);
+    assert!(out.stderr.contains("nope is not an app ath can set up"), "{}", out.stderr);
+    let empty = Computer::new();
+    let out = empty.session().run(&["mcp", "install", "--access", "full", "--yes"]);
+    assert!(out.stderr.contains("no AI app was found on this computer"), "{}", out.stderr);
+    assert!(!computer.home.join(".codex/config.toml").exists(), "nothing was written");
+}
+
+#[test]
+fn an_entry_named_ath_for_another_program_is_left_alone_unless_the_athlete_agrees() {
+    let computer = Computer::new();
+    let gemini = computer.has(".gemini").join("settings.json");
+    let theirs =
+        "{\n  \"mcpServers\": {\n    \"ath\": {\n      \"command\": \"npx\",\n      \"args\": [\"other-ath\"]\n    }\n  }\n}\n";
+    std::fs::write(&gemini, theirs).unwrap();
+    let out = computer.session().run(&["mcp", "install", "gemini", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.contains("Gemini CLI: left alone, because its entry named ath starts npx other-ath"),
+        "{}",
+        out.stdout
+    );
+    assert_eq!(std::fs::read_to_string(&gemini).unwrap(), theirs);
+    assert!(computer.settings()["apps"].get("gemini").is_none());
+
+    let status = computer.session().run(&["mcp", "status"]);
+    assert!(
+        status.stdout.contains("Gemini CLI: has an entry named ath that starts another program: npx"),
+        "{}",
+        status.stdout
+    );
+
+    // At a terminal the athlete is asked, and can agree.
+    let out = computer.terminal("y\n1\n").run(&["mcp", "install", "gemini", "--access", "full"]);
+    assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout.contains("Gemini CLI already has an entry named ath, which starts npx other-ath."),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("Gemini CLI: replaced the old entry named ath"), "{}", out.stdout);
+    let value = json(&std::fs::read_to_string(&gemini).unwrap());
+    assert_eq!(value["mcpServers"]["ath"]["command"], this_program());
+}
+
+#[test]
+fn the_terminal_menu_starts_with_the_apps_found_and_the_athlete_can_change_them() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let cursor = computer.has(".cursor");
+    // Unselect Cursor (4), finish the list, choose read only, and the record here.
+    let out = computer.terminal("4\n\n2\n1\n").run(&["mcp", "install"]);
+    assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("  [x] 2. Codex\n"), "{}", out.stdout);
+    assert!(out.stdout.contains("  [x] 4. Cursor\n"), "{}", out.stdout);
+    assert!(out.stdout.contains("  [ ] 4. Cursor\n"), "the list is shown again: {}", out.stdout);
+    assert!(out.stdout.contains("  [ ] 1. Claude Code (not found on this computer)"), "{}", out.stdout);
+    assert!(out.stdout.contains("Set up the connector in Codex."), "{}", out.stdout);
+    assert!(out.stdout.contains("with read only"), "{}", out.stdout);
+    assert!(!cursor.join("mcp.json").exists(), "an unselected app is not changed");
+    assert_eq!(computer.settings()["apps"]["codex"]["access"]["level"], "read-only");
+}
+
+#[test]
+fn status_and_remove_cover_athletic_standards_entries_only() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    computer.has(".grok");
+    let devin = computer.has(if cfg!(windows) { "AppData/devin" } else { ".config/devin" });
+    std::fs::write(devin.join("mcp_config.json"), "{\"mcpServers\":{\"ath\":{\"command\":\"someone-else\"}}}").unwrap();
+    let out = computer.session().run(&["mcp", "install", "codex", "grok", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+
+    let status = json(&computer.session().run(&["mcp", "status", "--json"]).stdout);
+    let codex = status["apps"].as_array().unwrap().iter().find(|app| app["app"] == "codex").unwrap();
+    assert_eq!(codex["ours"], true);
+    assert_eq!(codex["program_found"], true);
+    assert_eq!(codex["record"], computer.record().display().to_string());
+    let text = computer.session().run(&["mcp", "status"]).stdout;
+    assert!(text.starts_with(&format!("ath {VERSION}")), "{text}");
+    assert!(text.contains("Codex: set up"), "{text}");
+    assert!(text.contains("Full access, with"), "{text}");
+    assert!(text.contains("Cursor: not found on this computer"), "{text}");
+
+    // An entry whose program is gone is reported.
+    let toml = codex_toml(&computer).replace(&this_program(), "/gone/away/ath");
+    std::fs::write(computer.home.join(".codex/config.toml"), toml).unwrap();
+    let text = computer.session().run(&["mcp", "status"]).stdout;
+    assert!(text.contains("Codex: set up, but the program it starts is missing: /gone/away/ath"), "{text}");
+
+    // Without names or --yes, and with no terminal, remove refuses.
+    let refused = computer.session().run(&["mcp", "remove"]);
+    assert_eq!(refused.status, 1);
+    assert!(refused.stderr.contains("name the apps"), "{}", refused.stderr);
+    let removed = json(&computer.session().run(&["mcp", "remove", "--yes", "--json"]).stdout);
+    assert_eq!(results(&removed), pairs(&[("codex", "removed"), ("grok", "removed")]), "devin's is someone else's");
+    assert!(!codex_toml(&computer).contains("mcp_servers.ath"));
+    assert!(std::fs::read_to_string(devin.join("mcp_config.json")).unwrap().contains("someone-else"));
+    assert_eq!(computer.settings()["apps"], serde_json::json!({}));
+}
+
+#[cfg(unix)]
+#[test]
+fn claude_code_is_changed_through_its_own_command() {
+    let computer = Computer::new();
+    computer.program("claude", "printf '%s\\n' \"$*\" >> \"$HOME/claude-calls.log\"");
+    let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let calls = std::fs::read_to_string(computer.home.join("claude-calls.log")).unwrap();
+    assert_eq!(calls, format!("mcp add -s user ath -- {} mcp serve --app claude-code\n", this_program()));
+    // With an entry already there, the old one is taken out first, because
+    // claude mcp add refuses a name it already has.
+    let entry = serde_json::json!({ "mcpServers": { "ath": { "type": "stdio", "command": "/old/ath", "args": ["mcp", "serve"] } } });
+    std::fs::write(computer.home.join(".claude.json"), entry.to_string()).unwrap();
+    std::fs::remove_file(computer.home.join("claude-calls.log")).unwrap();
+    let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("Claude Code: updated"), "{}", out.stdout);
+    let calls = std::fs::read_to_string(computer.home.join("claude-calls.log")).unwrap();
+    assert!(calls.starts_with("mcp remove -s user ath\nmcp add -s user ath -- "), "{calls}");
+    // A failing command is reported, and the app's settings are not saved.
+    computer.program("claude", "echo 'no permission' >&2; exit 3");
+    std::fs::remove_file(computer.home.join(".claude.json")).unwrap();
+    let folder = athleticstandard::mcp::settings::folder(&computer.env()).unwrap();
+    std::fs::remove_file(folder.join("mcp.json")).unwrap();
+    let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 1);
+    assert!(out.stdout.contains("Claude Code: not changed: claude mcp add"), "{}", out.stdout);
+    assert!(out.stdout.contains("no permission"), "{}", out.stdout);
+    assert!(computer.settings()["apps"].get("claude-code").is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_copy_from_npx_installs_ath_for_the_user_first() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let root = computer.home.join("global/lib/node_modules");
+    let native = root.join("athleticstandard/native").join(native_target());
+    computer.program(
+        "npm",
+        &format!(
+            "case \"$1\" in\n  install) printf '%s\\n' \"$*\" >> \"$HOME/npm-calls.log\"; mkdir -p '{0}'; printf '#!/bin/sh\\n' > '{0}/ath'; chmod +x '{0}/ath';;\n  root) printf '%s\\n' '{1}';;\nesac",
+            native.display(),
+            root.display()
+        ),
+    );
+    let mut session = computer.session();
+    let npx = computer.home.join(".npm/_npx/0123456789abcdef/node_modules/athleticstandard");
+    session.env.insert("ATH_INSTALL_PATHS".to_string(), npx.display().to_string());
+    let out = session.run(&["mcp", "install", "--access", "full", "--yes", "--json"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let report = json(&out.stdout);
+    assert_eq!(report["installed"]["command"], format!("npm install -g athleticstandard@{VERSION}"));
+    let program = native.join("ath").display().to_string();
+    assert_eq!(report["program"], program);
+    assert!(codex_toml(&computer).contains(&format!("command = {program:?}")));
+    let calls = std::fs::read_to_string(computer.home.join("npm-calls.log")).unwrap();
+    assert_eq!(calls, format!("install -g athleticstandard@{VERSION}\n"));
+
+    // A failed install changes no app.
+    computer.program("npm", "echo 'npm error code E404' >&2; exit 1");
+    std::fs::remove_file(computer.home.join(".codex/config.toml")).unwrap();
+    let out = session.run(&["mcp", "install", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 1);
+    assert!(out.stderr.contains("npm install -g athleticstandard@") && out.stderr.contains("E404"), "{}", out.stderr);
+    assert!(!computer.home.join(".codex/config.toml").exists());
+}
+
+fn current_version() -> Result<String, String> {
+    Ok(VERSION.to_string())
+}
+
+#[test]
+fn an_update_points_the_apps_at_the_installed_program() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let out = computer.session().run(&["mcp", "install", "codex", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let toml = codex_toml(&computer).replace(&this_program(), "/gone/away/ath");
+    std::fs::write(computer.home.join(".codex/config.toml"), toml).unwrap();
+    // A global npm install of ath, as the npm launcher reports it.
+    let package = computer.home.join("global/lib/node_modules/athleticstandard");
+    let native = package.join("native").join(native_target());
+    std::fs::create_dir_all(&native).unwrap();
+    std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
+    let name = if cfg!(windows) { "ath.exe" } else { "ath" };
+    std::fs::write(native.join(name), "").unwrap();
+    let mut session = computer.session();
+    session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
+    session.services.latest_version = current_version;
+    let out = session.run(&["--update"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("pointed Codex at"), "{}", out.stdout);
+    assert!(codex_toml(&computer).contains(&format!("command = {:?}", native.join(name).display().to_string())));
+}
+
+/// Send one request to a page and return the whole reply.
+fn send(address: &str, method: &str, body: &str) -> String {
+    let rest = address.trim_start_matches("http://");
+    let (host, path) = rest.split_once('/').unwrap();
+    let mut stream = TcpStream::connect(host).unwrap();
+    let origin = if method == "POST" { format!("Origin: http://{host}\r\n") } else { String::new() };
+    let request = format!(
+        "{method} /{path} HTTP/1.1\r\nHost: {host}\r\n{origin}Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).unwrap();
+    reply
+}
+
+fn nonce(page: &str) -> String {
+    let marker = "name=\"nonce\" value=\"";
+    let start = page.find(marker).unwrap() + marker.len();
+    page[start..start + page[start..].find('"').unwrap()].to_string()
+}
+
+fn wait_for_address(handoff: &Path) -> String {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(handoff) {
+            if text.ends_with('\n') {
+                return text.trim().to_string();
+            }
+        }
+        assert!(Instant::now() < deadline, "the page never wrote its address");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn the_page_asks_what_the_terminal_asks_and_can_make_a_new_record() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let empty = common::private_folder();
+    let handoff = computer.home.join("page-address");
+    let mut session = Session { cwd: empty.path().to_path_buf(), ..computer.session() };
+    session.env.insert(PAGE_VARIABLE.to_string(), handoff.display().to_string());
+    let browser = {
+        let handoff = handoff.clone();
+        std::thread::spawn(move || {
+            let address = wait_for_address(&handoff);
+            let page = send(&address, "GET", "");
+            assert!(page.contains("value=\"codex\" checked"), "a found app is selected");
+            assert!(page.contains("value=\"claude-desktop\">"), "an app not found is not selected");
+            assert!(page.contains("A new record in this folder"), "{page}");
+            let nonce = nonce(&page);
+            let none = send(&address, "POST", &format!("nonce={nonce}&access=full&record=new"));
+            assert!(none.contains("Choose at least one app."), "{none}");
+            let unticked = send(&address, "POST", &format!("nonce={nonce}&app=codex&access=choose&record=new"));
+            assert!(unticked.contains("tick at least one kind of data"), "{unticked}");
+            send(
+                &address,
+                "POST",
+                &format!("nonce={nonce}&app=codex&access=choose&share=completed_workouts&changes=yes&record=new"),
+            )
+        })
+    };
+    let out = session.run(&["mcp", "install"]);
+    let done = browser.join().unwrap();
+    assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
+    assert!(done.contains("Set up the connector in Codex."), "{done}");
+    assert!(done.contains("You can close this page."), "{done}");
+    let record = empty.path().join("athlete.ath.sqlite");
+    assert!(record.is_file(), "ath init made the record");
+    let settings = computer.settings();
+    assert_eq!(settings["apps"]["codex"]["record"], record.display().to_string());
+    assert_eq!(
+        settings["apps"]["codex"]["access"],
+        serde_json::json!({ "level": "choose", "categories": ["completed_workouts"], "changes": true })
+    );
+}
+
+#[test]
+fn with_no_terminal_the_command_prints_the_page_and_ends() {
+    let computer = Computer::new();
+    computer.has(".codex");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ath"))
+        .args(["mcp", "install", "--json"])
+        .current_dir(&computer.training)
+        .env_clear()
+        .envs(computer.env())
+        .env("ATH_NO_BROWSER", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let printed = json(&String::from_utf8_lossy(&output.stdout));
+    let address = printed["page"].as_str().unwrap().to_string();
+    assert!(address.starts_with("http://127.0.0.1:"), "{address}");
+    assert_eq!(printed["minutes"], 10);
+    // The page is still there after the command ended.
+    let page = send(&address, "GET", "");
+    let done = send(&address, "POST", &format!("nonce={}&app=codex&access=read-only&record=here", nonce(&page)));
+    assert!(done.contains("Set up the connector in Codex."), "{done}");
+    let toml = codex_toml(&computer);
+    let program = std::fs::canonicalize(env!("CARGO_BIN_EXE_ath")).unwrap().display().to_string();
+    assert!(toml.contains(&format!("command = {program:?}")), "the page's process registers the same program: {toml}");
+    assert_eq!(computer.settings()["apps"]["codex"]["access"]["level"], "read-only");
+}
