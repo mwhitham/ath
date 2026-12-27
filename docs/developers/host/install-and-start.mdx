@@ -51,13 +51,16 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
 
     ```text
     usage:
-      ath-host serve --config <file>
-      ath-host setup --config <file> --issuer <issuer> --subject <subject> [--name <display name>]
-      ath-host invite --config <file> [--days <n>]
-      ath-host backup --config <file> --output <folder>
-      ath-host restore --config <file> --athlete <athlete id> --package <zip>
-      ath-host migrate --config <file> --backup <folder> [--athlete <athlete id>]
+      ath-host serve [--config <file>]
+      ath-host setup [--config <file>] --issuer <issuer> --subject <subject> [--name <display name>]
+      ath-host invite [--config <file>] [--days <n>]
+      ath-host backup [--config <file>] --output <folder>
+      ath-host restore [--config <file>] --athlete <athlete id> --package <zip>
+      ath-host migrate [--config <file>] --backup <folder> [--athlete <athlete id>]
       ath-host version
+
+    Every command except version reads its settings from the file --config names.
+    Without --config, it reads them as JSON from the ATH_HOST_SETTINGS environment variable.
     ```
   </Step>
   <Step title="Make a user for the host">
@@ -72,7 +75,7 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
     The host makes its data folder readable by its own user only. It does the same for the directory database, `host.sqlite`. The directory database is the host's list of people, records, apps, and access.
   </Step>
   <Step title="Write the configuration file">
-    The host reads one JSON file. Save this as `/etc/ath-host/ath-host.json`, with your own addresses:
+    The host reads one JSON file. Save this as `/etc/ath-host/ath-host.json`, with your own addresses. On a platform that cannot hold a file, the same JSON can go in the environment variable `ATH_HOST_SETTINGS` instead, with no `--config`.
 
     ```json ath-host.json
     {
@@ -140,10 +143,10 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
     ath-host 3.3.0 listening on 127.0.0.1:8080
     ```
 
-    The host runs until it gets an interrupt signal (SIGINT), such as Ctrl-C. It then stops taking new connections and finishes the requests it has. A terminate signal (SIGTERM) ends it at once, without finishing them.
+    The host runs until it gets an interrupt signal (SIGINT), such as Ctrl-C, or a terminate signal (SIGTERM), which service managers send. It then stops taking new connections, finishes the requests it has, and exits.
   </Step>
   <Step title="Keep it running">
-    Use a service manager, the system program that starts and stops services, so the host starts with the server. Tell it to stop the host with SIGINT. With systemd, the service manager on most Linux servers, save this as `/etc/systemd/system/ath-host.service`:
+    Use a service manager, the system program that starts and stops services, so the host starts with the server. With systemd, the service manager on most Linux servers, save this as `/etc/systemd/system/ath-host.service`:
 
     ```ini
     [Unit]
@@ -153,7 +156,6 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
     [Service]
     User=ath-host
     ExecStart=/usr/local/bin/ath-host serve --config /etc/ath-host/ath-host.json
-    KillSignal=SIGINT
     Restart=on-failure
 
     [Install]
@@ -228,7 +230,7 @@ Build the image from the root of the source folder:
 docker build -f host/Dockerfile -t ath-host .
 ```
 
-The image reads its configuration from `/config/ath-host.json`, and keeps its data in the volume `/data`. Connections come from outside the container, so change these two fields in the file:
+The image keeps its data in the volume `/data`. Mount the configuration file in `/config`, and name it after `serve --config`. Connections come from outside the container, so change these two fields in the file:
 
 ```json Part of ath-host.json
 {
@@ -246,7 +248,7 @@ docker run -d --name ath-host \
   -v /etc/ath-host:/config:ro \
   -v /srv/ath-host-backups:/backups \
   -p 127.0.0.1:8080:8080 \
-  ath-host
+  ath-host serve --config /config/ath-host.json
 ```
 
 Pass any secrets the file names as environment variables, with `-e NAME` or `--env-file`. Run `setup` and `invite` inside the running container:
@@ -257,7 +259,7 @@ docker exec ath-host ath-host setup --config /config/ath-host.json \
 docker exec ath-host ath-host invite --config /config/ath-host.json
 ```
 
-The image stops the host with SIGINT, so `docker stop` lets open requests finish. With records in a folder, run one container for each volume. A second one on the same volume refuses to start.
+The image stops the host with SIGTERM, so `docker stop` lets open requests finish. With records in a folder, run one container for each volume. A second one on the same volume refuses to start.
 
 ## What can go wrong
 

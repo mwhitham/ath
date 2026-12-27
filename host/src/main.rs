@@ -3,16 +3,21 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use ath_host::config::{Config, SETTINGS_VARIABLE};
+
 fn usage() -> ! {
     eprintln!(
         "usage:
-  ath-host serve --config <file>
-  ath-host setup --config <file> --issuer <issuer> --subject <subject> [--name <display name>]
-  ath-host invite --config <file> [--days <n>]
-  ath-host backup --config <file> --output <folder>
-  ath-host restore --config <file> --athlete <athlete id> --package <zip>
-  ath-host migrate --config <file> --backup <folder> [--athlete <athlete id>]
-  ath-host version"
+  ath-host serve [--config <file>]
+  ath-host setup [--config <file>] --issuer <issuer> --subject <subject> [--name <display name>]
+  ath-host invite [--config <file>] [--days <n>]
+  ath-host backup [--config <file>] --output <folder>
+  ath-host restore [--config <file>] --athlete <athlete id> --package <zip>
+  ath-host migrate [--config <file>] --backup <folder> [--athlete <athlete id>]
+  ath-host version
+
+Every command except version reads its settings from the file --config names.
+Without --config, it reads them as JSON from the {SETTINGS_VARIABLE} environment variable."
     );
     std::process::exit(2)
 }
@@ -21,9 +26,18 @@ fn option(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|arg| arg == name).and_then(|index| args.get(index + 1)).cloned()
 }
 
-fn config(args: &[String]) -> ath_host::config::Config {
-    let path = PathBuf::from(option(args, "--config").unwrap_or_else(|| usage()));
-    ath_host::config::Config::read(&path).unwrap_or_else(|error| fail(&error))
+/// The settings, from the file `--config` names or from `ATH_HOST_SETTINGS`.
+/// Settings in both places are refused, so the host never runs with settings the
+/// operator did not mean.
+fn config(args: &[String]) -> Config {
+    match (option(args, "--config"), Config::from_environment()) {
+        (Some(_), Some(_)) => {
+            fail(&format!("the settings are in --config and in {SETTINGS_VARIABLE}; give them in one place"))
+        }
+        (Some(path), None) => Config::read(&PathBuf::from(path)).unwrap_or_else(|error| fail(&error)),
+        (None, Some(settings)) => settings.unwrap_or_else(|error| fail(&error)),
+        (None, None) => usage(),
+    }
 }
 
 fn fail(message: &str) -> ! {
@@ -46,7 +60,7 @@ async fn main() {
     }
 }
 
-async fn serve(config: ath_host::config::Config) {
+async fn serve(config: Config) {
     std::fs::create_dir_all(&config.data_directory).unwrap_or_else(|error| fail(&error.to_string()));
     // One host process owns a data folder: in directory mode it holds the records.
     let lock = std::fs::File::create(config.data_directory.join(".ath-host.lock"))
@@ -55,6 +69,8 @@ async fn serve(config: ath_host::config::Config) {
         fail("another ath-host is using this data folder");
     }
     let listen = config.listen.clone();
+    // Watch for a stop before listening, so an early one is not missed.
+    let stop = stop_requested();
     let state = ath_host::start(config).await.unwrap_or_else(|error| fail(&error));
     let sweeper = state.clone();
     tokio::spawn(async move {
@@ -70,15 +86,44 @@ async fn serve(config: ath_host::config::Config) {
     eprintln!("ath-host {} listening on {opened}", ath_host::version());
     axum::serve(listener, ath_host::api::router(state))
         .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+            stop.await;
+            eprintln!("ath-host is stopping: it takes no new connections and finishes the requests it has");
         })
         .await
         .unwrap_or_else(|error| fail(&error.to_string()));
+    eprintln!("ath-host stopped");
     drop(lock);
 }
 
+/// Resolves when the host is asked to stop: by Ctrl-C (SIGINT) in a terminal, or by
+/// SIGTERM, which service managers and container platforms send. Railway sends only
+/// SIGTERM, and Docker sends it by default.
+#[cfg(unix)]
+fn stop_requested() -> impl std::future::Future<Output = ()> {
+    use tokio::signal::unix::{signal, SignalKind};
+    let watch = |kind| signal(kind).unwrap_or_else(|error| fail(&format!("cannot watch for a stop signal: {error}")));
+    let mut interrupt = watch(SignalKind::interrupt());
+    let mut terminate = watch(SignalKind::terminate());
+    async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = terminate.recv() => {}
+        }
+    }
+}
+
+/// Resolves when the host is asked to stop by Ctrl-C. Windows has no SIGTERM.
+#[cfg(not(unix))]
+fn stop_requested() -> impl std::future::Future<Output = ()> {
+    let mut interrupt = tokio::signal::windows::ctrl_c()
+        .unwrap_or_else(|error| fail(&format!("cannot watch for a stop signal: {error}")));
+    async move {
+        interrupt.recv().await;
+    }
+}
+
 /// Claim the first owner, once, on the machine (D260): create their record.
-async fn setup(config: ath_host::config::Config, args: &[String]) {
+async fn setup(config: Config, args: &[String]) {
     let issuer = option(args, "--issuer").unwrap_or_else(|| usage());
     let subject = option(args, "--subject").unwrap_or_else(|| usage());
     let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
@@ -105,7 +150,7 @@ async fn setup(config: ath_host::config::Config, args: &[String]) {
 }
 
 /// An invitation code that lets one person create their own record.
-async fn invite(config: ath_host::config::Config, args: &[String]) {
+async fn invite(config: Config, args: &[String]) {
     let days: i64 = option(args, "--days").map(|days| days.parse().unwrap_or_else(|_| usage())).unwrap_or(7);
     let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
     let offer = state
@@ -117,7 +162,7 @@ async fn invite(config: ath_host::config::Config, args: &[String]) {
 }
 
 /// Back up every athlete's complete package, each checked by a trial restore.
-async fn backup(config: ath_host::config::Config, args: &[String]) {
+async fn backup(config: Config, args: &[String]) {
     let output = PathBuf::from(option(args, "--output").unwrap_or_else(|| usage()));
     let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
     let done = ath_host::backup::backup_all(&state, &output).await.unwrap_or_else(|error| fail(&error.to_string()));
@@ -128,7 +173,7 @@ async fn backup(config: ath_host::config::Config, args: &[String]) {
 
 /// Bring every athlete's database, or one, to this version's SQL step. Each change
 /// keeps a restore copy first; in remote mode, the complete package too (D258).
-async fn migrate(config: ath_host::config::Config, args: &[String]) {
+async fn migrate(config: Config, args: &[String]) {
     let backup = PathBuf::from(option(args, "--backup").unwrap_or_else(|| usage()));
     std::fs::create_dir_all(&config.data_directory).unwrap_or_else(|error| fail(&error.to_string()));
     let lock = std::fs::File::create(config.data_directory.join(".ath-host.lock"))
@@ -167,7 +212,7 @@ async fn migrate(config: ath_host::config::Config, args: &[String]) {
 }
 
 /// Restore one athlete from a backup, then reapply later erasures.
-async fn restore(config: ath_host::config::Config, args: &[String]) {
+async fn restore(config: Config, args: &[String]) {
     let athlete = option(args, "--athlete").unwrap_or_else(|| usage());
     let package = PathBuf::from(option(args, "--package").unwrap_or_else(|| usage()));
     let bytes =
