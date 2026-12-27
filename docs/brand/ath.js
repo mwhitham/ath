@@ -435,3 +435,152 @@ document.addEventListener("click", function (e) { if (e.isTrusted && e.target.cl
   new MutationObserver(function () { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; scan(); }); }).observe(document.body, { childList: true, subtree: true });
   scan();
 })();
+
+/* On this page keeps the section you are reading in view. When the highlighted entry leaves the panel, the panel
+   scrolls itself (never the page) to bring it back, a third of the way down. A long list, such as the record fields
+   or the JavaScript schema, ran past the foot of the screen, and the entry for the section on screen was out of sight
+   with nothing to show that the list scrolls. While the pointer is over the panel it is left alone, so it never
+   fights the reader's own scrolling. */
+(function () {
+  if (window.__athToc) return; window.__athToc = true;
+  var still = matchMedia("(prefers-reduced-motion: reduce)"), toc = null, last = null, queued = false, watch = new MutationObserver(later);
+  function later() { if (!queued) { queued = true; requestAnimationFrame(follow); } }
+  function follow() {
+    queued = false;
+    var t = document.getElementById("table-of-contents");
+    if (t !== toc) { watch.disconnect(); toc = t; last = null; if (t) watch.observe(t, { attributes: true, attributeFilter: ["class"], subtree: true }); }
+    if (!t) return;
+    var v = t.querySelector(".size-full"), on = t.querySelectorAll("li a.text-primary"), a = on[on.length - 1];
+    if (!v || !a || a === last) return;
+    last = a;
+    if (v.scrollHeight <= v.clientHeight || v.matches(":hover")) return;
+    var vr = v.getBoundingClientRect(), ar = a.getBoundingClientRect(), top = vr.top + parseFloat(getComputedStyle(v).paddingTop), bottom = vr.bottom - 16;
+    if (ar.top >= top && ar.bottom <= bottom) return;
+    v.scrollTo({ top: v.scrollTop + ar.top - (top + (bottom - top) / 3), behavior: still.matches ? "auto" : "smooth" });
+  }
+  new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("scroll", later, { passive: true });
+  later();
+})();
+
+/* Inline code: which chips stay whole, and where punctuation touches them. ath.css keeps a chip marked data-ath-whole on
+   one line. Outside a table that is a short chip, up to 24 characters, with a space or a hyphen in it (`ath mcp`,
+   `ath --update`, `2025-03-26`), when it fits its line: it then moves to the next line whole instead of splitting at
+   the space or the hyphen. A longer chip wraps as words do. In a table every chip is a name or a value, so any chip
+   that fits its share of the table stays whole: in the first column up to 47% of the table, in another column up to its
+   share of half the table, so a row never runs past the screen. A table whose first column holds only names is marked
+   data-ath-names, and the longest word of a name too long to keep whole is set as --ath-name-w, so that name wraps at
+   its spaces, not at a hyphen. Chips are measured again when the window changes width or a hidden tab opens. The side
+   of a chip that a comma, a full stop or a bracket touches is marked data-ath-tight, so ath.css drops its margin there. */
+(function () {
+  if (window.__athWhole) return; window.__athWhole = true;
+  var CHIPS = "#content code, #header code", AFTER = /^[.,;:!?)\]}'"’”…]/, BEFORE = /[(\[{'"‘“]$/, INLINE = /^(A|B|STRONG|EM|I|SPAN|SMALL|MARK|DEL|INS|SUB|SUP)$/;
+  var queued = false;
+  function set(e, name, v) { if (v) { if (e.getAttribute(name) !== v) e.setAttribute(name, v); } else if (e.hasAttribute(name)) e.removeAttribute(name); }
+  /* (the text that touches a chip on one side: its next or previous sibling, climbing out of a link or bold round it) */
+  function side(c, after) {
+    var n = c;
+    while (!(after ? n.nextSibling : n.previousSibling)) { n = n.parentNode; if (!n || n.nodeType !== 1 || !INLINE.test(n.tagName) || n.hasAttribute("data-as")) return ""; }
+    return (after ? n.nextSibling : n.previousSibling).textContent || "";
+  }
+  function inner(e) { var s = getComputedStyle(e); return e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); }
+  function block(c) { var e = c.parentElement; while (e && e !== document.body) { var d = getComputedStyle(e).display; if (d !== "inline" && d !== "contents") return e; e = e.parentElement; } return null; }
+  /* (a table's room is its column's, read from Mintlify's wrapper, which does not grow with the table) */
+  function room(t) { var w = t.closest('[class*="[--page-padding:"]'); return w ? w.clientWidth - 2 * (parseFloat(getComputedStyle(w).getPropertyValue("--page-padding")) || 0) : t.parentElement.clientWidth; }
+  function share(cell) {
+    var t = cell.closest("table"), n = t.rows[0] ? t.rows[0].cells.length : 1, s = getComputedStyle(cell), pad = parseFloat(s.paddingLeft) + parseFloat(s.paddingRight);
+    return (n < 2 ? 1 : cell.cellIndex === 0 ? 0.47 : 0.5 / (n - 1)) * room(t) - pad;
+  }
+  function names(t) {
+    var b = t.tBodies[0], rows = b ? [].slice.call(b.rows) : [];
+    return rows.length > 0 && t.rows[0].cells.length > 1 && rows.every(function (r) { var c = r.cells[0], x = c && c.textContent.trim(), k = c && c.querySelector("code"); return !!x && (k ? k.textContent.trim() === x : x.length <= 24 && x.split(/\s+/).length <= 3); });
+  }
+  function longest(x) { return x.split(/\s+/).reduce(function (m, w) { return Math.max(m, w.length); }, 0); }
+  function run() {
+    queued = false;
+    var W = innerWidth, chips = [].filter.call(document.querySelectorAll(CHIPS), function (c) { return !c.closest("pre"); });
+    chips.forEach(function (c) { set(c, "data-ath-tight", ((AFTER.test(side(c, true)) ? "end " : "") + (BEFORE.test(side(c, false)) ? "start" : "")).trim()); });
+    var tables = [].slice.call(document.querySelectorAll("#content table"));
+    tables.forEach(function (t) { set(t, "data-ath-names", names(t) ? "true" : ""); });
+    /* (mark every chip that may stay whole, measure them all in one pass, then unmark the ones wider than their room) */
+    var todo = chips.filter(function (c) {
+      if (c.__athW === W && c.__athT === c.textContent) return false;
+      var x = c.textContent.trim(), ok = c.closest("td, th") ? x.length > 0 : x.length <= 24 && /[\s-]/.test(x);
+      if (!ok) { set(c, "data-ath-whole", ""); c.__athW = W; c.__athT = c.textContent; }
+      return ok;
+    });
+    var plain = [].filter.call(document.querySelectorAll("#content table[data-ath-names] > tbody > tr > td:first-child"), function (td) { return td.__athW !== W && !td.querySelector("code"); });
+    if (!todo.length && !plain.length) return;
+    todo.concat(plain).forEach(function (e) { e.setAttribute("data-ath-whole", ""); });
+    var fit = todo.map(function (c) {
+      var r = c.getBoundingClientRect(); if (!r.width) return null;
+      var cell = c.closest("td, th"), b = cell ? null : block(c), s = getComputedStyle(c), box = parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + parseFloat(s.borderLeftWidth) + parseFloat(s.borderRightWidth);
+      var x = c.textContent, word = box + (r.width - box) * longest(x.trim()) / Math.max(1, x.length);
+      return { ok: r.width <= (cell ? share(cell) : b ? inner(b) : 0), word: word, cell: cell };
+    });
+    var fitPlain = plain.map(function (td) {
+      var g = document.createRange(); g.selectNodeContents(td); var w = g.getBoundingClientRect().width; if (!w) return null;
+      var x = td.textContent.trim(); return { ok: w <= share(td), word: w * longest(x) / Math.max(1, x.length) };
+    });
+    /* (the longest word of a name kept from staying whole sets its column's least width, up to the name column's share) */
+    var need = new Map();
+    function want(cell, f) { if (!cell || cell.cellIndex !== 0 || f.ok) return; var t = cell.closest("table"), s = getComputedStyle(cell), pad = parseFloat(s.paddingLeft) + parseFloat(s.paddingRight); need.set(t, Math.max(need.get(t) || 0, Math.min(f.word + pad, share(cell) + pad))); }
+    todo.forEach(function (c, i) { if (fit[i]) want(fit[i].cell, fit[i]); });
+    plain.forEach(function (td, i) { if (fitPlain[i]) want(td, fitPlain[i]); });
+    todo.forEach(function (c, i) { if (!fit[i] || !fit[i].ok) c.removeAttribute("data-ath-whole"); if (fit[i]) { c.__athW = W; c.__athT = c.textContent; } });
+    plain.forEach(function (td, i) { if (!fitPlain[i] || !fitPlain[i].ok) td.removeAttribute("data-ath-whole"); if (fitPlain[i]) td.__athW = W; });
+    tables.forEach(function (t) { var v = need.has(t) ? Math.ceil(need.get(t)) + "px" : ""; if (t.style.getPropertyValue("--ath-name-w") !== v) { if (v) t.style.setProperty("--ath-name-w", v); else if (t.__athNeedW !== W) t.style.removeProperty("--ath-name-w"); } if (need.has(t)) t.__athNeedW = W; });
+  }
+  function later() { if (!queued) { queued = true; requestAnimationFrame(run); } }
+  new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("resize", later);
+  document.addEventListener("click", function () { setTimeout(later, 60); }, true); /* (a tab opened: its chips were hidden, so not yet measured) */
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { [].forEach.call(document.querySelectorAll(CHIPS), function (c) { c.__athW = 0; }); later(); });
+  later();
+})();
+
+/* Wrapped code (a block marked wrap, and a block of one line, which ath.css wraps): a word with a hyphen in it, such as
+   --config, ath-host or a path, up to 30 characters, is held on one line, so a wrapped line never breaks between the two
+   hyphens of an option or inside a name. 30 characters fit the narrowest of these blocks on a phone. Only the layout
+   changes: the text, and what the copy button copies, stay the same. */
+(function () {
+  if (window.__athNobr) return; window.__athNobr = true;
+  var Q = '#content .code-block:is([wrap="true"], [numberoflines="1"]):not(:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"])):not(:has(pre:is([language="shellscript"], [language="bash"], [language="sh"], [language="powershell"]))):not(:has([title="Ask your agent"])) pre code';
+  var WORD = /(\S*[^\s-]-+[^\s-]\S*|(?:^|(?<=\s))-+[^\s-]\S*)/, queued = false;
+  function hold(code) {
+    var w = document.createTreeWalker(code, NodeFilter.SHOW_TEXT), list = [], n;
+    while ((n = w.nextNode())) if (!n.parentElement.closest(".ath-nobr") && n.data.split(WORD).some(function (s, i) { return i % 2 && s.length <= 30; })) list.push(n);
+    list.forEach(function (t) {
+      var f = document.createDocumentFragment();
+      t.data.split(WORD).forEach(function (s, i) { if (!s) return; if (i % 2 && s.length <= 30) { var b = document.createElement("span"); b.className = "ath-nobr"; b.textContent = s; f.appendChild(b); } else f.appendChild(document.createTextNode(s)); });
+      t.parentNode.replaceChild(f, t);
+    });
+  }
+  function scan() { queued = false; document.querySelectorAll(Q).forEach(hold); }
+  new MutationObserver(function () { if (!queued) { queued = true; requestAnimationFrame(scan); } }).observe(document.body, { childList: true, subtree: true });
+  scan();
+})();
+
+/* The phone menu button is named for a screen reader, Open menu or Close menu as the menu stands: its own label went
+   with the icon ath.css replaces. When the menu opens, its list scrolls to the page you are on, a third of the way
+   down, if that page would otherwise sit low in the list or under the colour mode at its foot. */
+(function () {
+  if (window.__athMenuName) return; window.__athMenuName = true;
+  var seen = null, queued = false;
+  function check() {
+    queued = false;
+    var d = document.getElementById("mobile-nav"), open = !!d && !d.hasAttribute("data-ending-style"), b = document.querySelector("#navbar button.lg\\:hidden");
+    if (b) { var name = open ? "Close menu" : "Open menu"; if (b.getAttribute("aria-label") !== name) b.setAttribute("aria-label", name); }
+    if (d === seen) return;
+    seen = d; if (!d) return;
+    requestAnimationFrame(function () {
+      var a = d.querySelector('li[data-active="true"]'), v = a && a.parentElement;
+      while (v && v !== d && !/(auto|scroll)/.test(getComputedStyle(v).overflowY)) v = v.parentElement; /* (the list's own scroll area) */
+      if (!v || !a) return;
+      var top = v.getBoundingClientRect().top, h = innerHeight - 12 - top, y = a.getBoundingClientRect().top - top + v.scrollTop;
+      if (y + a.offsetHeight > h - 96) v.scrollTop = Math.max(0, y - h / 3);
+    });
+  }
+  new MutationObserver(function () { if (!queued) { queued = true; requestAnimationFrame(check); } }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-ending-style"] });
+  check();
+})();
