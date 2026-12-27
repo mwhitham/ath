@@ -87,3 +87,8 @@ codegen-units = 4
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# A real MCP client for the connector tests (spec section 18): the client side
+# of the library the connector itself uses, starting `ath mcp serve` and
+# talking to it over standard input and output.
+rmcp = { version = "3.17", default-features = false, features = ["client", "transport-child-process", "elicitation"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }
