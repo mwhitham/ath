@@ -281,7 +281,7 @@ pub type StageMinutes = crate::json::JsonObject;
 model_enum! {
     /// The kind of a record. It selects the shape of the record's `data`.
     pub enum RecordType {
-        /// The athlete's profile: name, birth year, units, timezone, preferences,
+        /// The athlete's profile: name, birth year, units, time zone, preferences,
         /// equipment, training schedule, and food needs.
         /// Stored as `athlete_profile`.
         AthleteProfile = "athlete_profile",

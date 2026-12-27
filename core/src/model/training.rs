@@ -1215,8 +1215,8 @@ model_object! {
     /// their own words (D371). A food allergy or intolerance is health
     /// information and is shared only as `clinical_records` (D373).
     pub struct NutritionNeeds {
-        /// The diets the athlete follows, from an open list, such as
-        /// `vegetarian`, `vegan`, or `pescatarian`. Each listed once.
+        /// The diets the athlete follows, in any words, such as `vegetarian`,
+        /// `vegan`, or `pescatarian`. Each listed once.
         diets?: Vec<String>,
         /// Foods the athlete is allergic to, such as `peanuts`. Each listed once.
         food_allergies?: Vec<String>,

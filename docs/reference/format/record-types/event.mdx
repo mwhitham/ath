@@ -1,6 +1,6 @@
 ---
 title: "event"
-description: "What an event record holds, its class, and every field of its data, with each field's type and whether it is required."
+description: "What an event record holds, which kind of record it is, and every field of its data, with each field's type and whether it is required."
 keywords: ["event", "event record", "authored work", "record fields"]
 ---
 
@@ -44,7 +44,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   The kind of event, as free text, such as `fitness_race`.
 </ResponseField>
 
-<ResponseField name="segments" type="list of object" required>
+<ResponseField name="segments" type="list of objects" required>
   The pieces of the event, at least one, each with its sport and machine.
 </ResponseField>
 
@@ -76,7 +76,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   The surroundings expected at the event, such as temperature or altitude. [`Environment`](/reference/format/record-types/shared-objects#environment) lists its fields.
 </ResponseField>
 
-<ResponseField name="key_efforts" type="list of object">
+<ResponseField name="key_efforts" type="list of objects">
   The parts of the event that matter, and how far into it each comes.
 </ResponseField>
 

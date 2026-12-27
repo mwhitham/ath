@@ -7,9 +7,15 @@ keywords: ["body and nutrition data", "data categories", "body_size", "body_comp
 
 {/* Generated from the classification table in `core/src/access/` by `ATH_WRITE_GENERATED=1 cargo test --test generated`. Do not edit this page. Change the tables in `core/src/access/`. */}
 
-These are the data categories in the body and nutrition area. Each section lists every part of a record in the category, and the level a permission needs to show it. [Data categories](/reference/format/data-categories) explains the detail levels and the sharing levels.
+These are the data categories in the body and nutrition area. Each section lists every part of a record in the category, under the level a permission needs to show it. Each level includes the ones before it, so a permission at `detail` also shows the parts at `summary`.
 
-Each section also gives the category's default for a coach at the summary and detail levels.
+A part that is a field of a record is shown only when the record itself is shown too. [Data categories](/reference/format/data-categories) explains every detail level and sharing level.
+
+Each section also gives the category's default for a coach at the summary and detail levels. This list says what each default on this page means:
+
+- **Optional**: Off by default, shown in the main list.
+
+The categories in this area:
 
 - [`body_size`](#body_size): Height and body weight.
 - [`body_composition`](#body_composition): Body fat, lean mass, and similar.
@@ -19,28 +25,28 @@ Each section also gives the category's default for a coach at the summary and de
 
 Height and body weight. For a coach: summary is Optional. It has no detail level.
 
-| Level | Part of a record |
-| --- | --- |
-| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `body_weight` |
-| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `height` |
+At the `summary` level:
+
+- A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record whose `quantity` is `body_weight`
+- A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record whose `quantity` is `height`
 
 ## `body_composition`
 
 Body fat, lean mass, and similar. For a coach: summary is Optional. It has no detail level.
 
-| Level | Part of a record |
-| --- | --- |
-| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `lean_body_mass` |
-| `summary` | A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record with `quantity` `body_fat_percentage` |
+At the `summary` level:
+
+- A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record whose `quantity` is `lean_body_mass`
+- A [`point_measurement`](/reference/format/data-categories/record-fields#point_measurement) record whose `quantity` is `body_fat_percentage`
 
 ## `nutrition`
 
 What the athlete ate or drank, and readings of it; the athlete's diets and foods avoided; and daily nutrition targets. For a coach: summary is Optional, detail is Optional.
 
-| Level | Part of a record |
-| --- | --- |
-| `summary` | A [`nutrition_entry`](/reference/format/data-categories/record-fields#nutrition_entry) record with reported items |
-| `summary` | A [`nutrition_model_interpretation`](/reference/format/data-categories/record-fields#nutrition_model_interpretation) record, which also needs every input's category |
-| `summary` | A [`nutrition_target`](/reference/format/data-categories/record-fields#nutrition_target) record, which also needs every input's category |
-| `summary` | The `nutrition.diets` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
-| `summary` | The `nutrition.foods_avoided` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record |
+At the `summary` level:
+
+- A [`nutrition_entry`](/reference/format/data-categories/record-fields#nutrition_entry) record with reported items
+- A [`nutrition_model_interpretation`](/reference/format/data-categories/record-fields#nutrition_model_interpretation) record, which also needs the category of each record named in `authorship.evidence` and `nutrition_entry_id`
+- A [`nutrition_target`](/reference/format/data-categories/record-fields#nutrition_target) record, which also needs the category of each record named in `authorship.evidence`
+- The `nutrition.diets` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record
+- The `nutrition.foods_avoided` field of an [`athlete_profile`](/reference/format/data-categories/record-fields#athlete_profile) record

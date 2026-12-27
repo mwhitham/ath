@@ -1,6 +1,6 @@
 ---
 title: "point_measurement"
-description: "What a point_measurement record holds, its class, and every field of its data, with each field's type and whether it is required."
+description: "What a point_measurement record holds, which kind of record it is, and every field of its data, with each field's type and whether it is required."
 keywords: ["point_measurement", "point measurement record", "measured data", "record fields"]
 ---
 
@@ -56,7 +56,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   The value in the quantity's standard unit, with the value and unit the source wrote. Greater than zero, except for `temperature_deviation`. [`SourceValue`](/reference/format/record-types/shared-objects#sourcevalue) lists its fields.
 </ResponseField>
 
-<ResponseField name="calculations" type="list of object">
+<ResponseField name="calculations" type="list of objects">
   How the software calculated the value from other data. Absent when the source reported the value itself.
 </ResponseField>
 

@@ -1,6 +1,6 @@
 ---
 title: "prediction_error_analysis"
-description: "What a prediction_error_analysis record holds, its class, and every field of its data, with each field's type and whether it is required."
+description: "What a prediction_error_analysis record holds, which kind of record it is, and every field of its data, with each field's type and whether it is required."
 keywords: ["prediction_error_analysis", "prediction error analysis record", "authored work", "record fields"]
 ---
 
@@ -28,7 +28,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   How large the miss was. Values: `minor`, `significant`, `severe`.
 </ResponseField>
 
-<ResponseField name="causes" type="list of object" required>
+<ResponseField name="causes" type="list of objects" required>
   The recorded causes, in order. Empty when nothing in the record explains the miss.
 </ResponseField>
 

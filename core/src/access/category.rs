@@ -75,7 +75,7 @@ model_enum! {
         /// Blood glucose and similar.
         /// Stored as `glucose_metabolic`.
         GlucoseMetabolic = "glucose_metabolic",
-        /// ECG, AFib, rhythm and blood-pressure alerts, and vascular age.
+        /// ECG (heart rhythm tracings), AFib (atrial fibrillation) and other rhythm alerts, blood-pressure alerts, and vascular age.
         /// Stored as `cardiac_medical`.
         CardiacMedical = "cardiac_medical",
         /// Lung function, sleep apnea index, and snoring.
@@ -84,7 +84,7 @@ model_enum! {
         /// Symptoms.
         /// Stored as `symptoms`.
         Symptoms = "symptoms",
-        /// State of mind, PHQ-9, GAD-7, and mindfulness.
+        /// State of mind, PHQ-9 and GAD-7 questionnaire scores for depression and anxiety, and mindfulness.
         /// Stored as `mental_health`.
         MentalHealth = "mental_health",
         /// Medications, immunizations, inhalers, and insulin.
@@ -293,10 +293,10 @@ pub const CATEGORIES: &[CategoryInfo] = &[
     info(Category::MoodAndStressReports, G::Health, "Mood and stress the athlete reported.", None, Some(O), None),
     info(Category::BloodPressure, G::Health, "Blood pressure.", Some("Blood pressure is medical data."), Some(R), Some(R)),
     info(Category::GlucoseMetabolic, G::Health, "Blood glucose and similar.", Some("Glucose readings can reveal diabetes and diet."), Some(R), Some(R)),
-    info(Category::CardiacMedical, G::Health, "ECG, AFib, rhythm and blood-pressure alerts, and vascular age.", Some("Heart conditions."), Some(P), Some(P)),
+    info(Category::CardiacMedical, G::Health, "ECG (heart rhythm tracings), AFib (atrial fibrillation) and other rhythm alerts, blood-pressure alerts, and vascular age.", Some("Heart conditions."), Some(P), Some(P)),
     info(Category::RespiratoryMedical, G::Health, "Lung function, sleep apnea index, and snoring.", Some("Breathing conditions."), Some(P), Some(P)),
     info(Category::Symptoms, G::Health, "Symptoms.", Some("What the athlete felt when unwell."), Some(P), Some(P)),
-    info(Category::MentalHealth, G::Health, "State of mind, PHQ-9, GAD-7, and mindfulness.", Some("Mental health."), Some(P), Some(P)),
+    info(Category::MentalHealth, G::Health, "State of mind, PHQ-9 and GAD-7 questionnaire scores for depression and anxiety, and mindfulness.", Some("Mental health."), Some(P), Some(P)),
     info(Category::Medications, G::Health, "Medications, immunizations, inhalers, and insulin.", Some("What medicines the athlete takes."), Some(P), Some(P)),
     info(Category::ClinicalRecords, G::Health, "Conditions, allergies (including food allergies and intolerances), procedures, lab and urine tests, blood type, and vision and hearing tests.", Some("Medical history."), Some(P), Some(P)),
     info(Category::MobilityAndFalls, G::Health, "Walking steadiness, speed, step length and asymmetry, and falls.", Some("Changes in how the athlete walks, and falls."), Some(P), Some(P)),

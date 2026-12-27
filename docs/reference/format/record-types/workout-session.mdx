@@ -1,6 +1,6 @@
 ---
 title: "workout_session"
-description: "What a workout_session record holds, its class, and every field of its data, with each field's type and whether it is required."
+description: "What a workout_session record holds, which kind of record it is, and every field of its data, with each field's type and whether it is required."
 keywords: ["workout_session", "workout session record", "measured data", "record fields"]
 ---
 
@@ -80,7 +80,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   Retired: new writes refuse it from 3.0.0. The athlete's resting heart rate, in beats per minute. Resting heart rate now comes from measured readings.
 </ResponseField>
 
-<ResponseField name="heart_rate_samples" type="list of object">
+<ResponseField name="heart_rate_samples" type="list of objects">
   Heart rate readings during the workout, each timed from `start_at`.
 </ResponseField>
 
@@ -92,7 +92,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   The heart rate, in beats per minute. Greater than zero.
 </ResponseField>
 
-<ResponseField name="sets" type="list of object">
+<ResponseField name="sets" type="list of objects">
   The strength sets done in the workout.
 </ResponseField>
 
@@ -120,7 +120,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   How many implements carried `weight` each. Only with `per_implement`.
 </ResponseField>
 
-<ResponseField name="route" type="list of object">
+<ResponseField name="route" type="list of objects">
   The points of the route the workout followed.
 </ResponseField>
 
@@ -148,7 +148,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   Totals the source reported for the whole workout, such as distance or average power. May be empty. [`SourceReportedSummary`](/reference/format/record-types/shared-objects#sourcereportedsummary) lists its fields.
 </ResponseField>
 
-<ResponseField name="segments" type="list of object">
+<ResponseField name="segments" type="list of objects">
   The parts of the workout, such as laps, each with its own totals.
 </ResponseField>
 

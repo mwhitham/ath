@@ -1,6 +1,6 @@
 ---
 title: "calculation_result"
-description: "What a calculation_result record holds, its class, and every field of its data, with each field's type and whether it is required."
+description: "What a calculation_result record holds, which kind of record it is, and every field of its data, with each field's type and whether it is required."
 keywords: ["calculation_result", "calculation result record", "authored work", "record fields"]
 ---
 
@@ -28,7 +28,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   The SHA-256 of the calculation file that ran, as 64 lowercase hexadecimal characters.
 </ResponseField>
 
-<ResponseField name="parameters" type="list of object" required>
+<ResponseField name="parameters" type="list of objects" required>
   Every setting the method used, each name once. May be empty.
 </ResponseField>
 
@@ -48,7 +48,7 @@ These are the fields of the record's `data`. Every record also has the [fields a
   The end of the period the calculation covered, `YYYY-MM-DD`. Not before `period_start`.
 </ResponseField>
 
-<ResponseField name="results" type="list of object" required>
+<ResponseField name="results" type="list of objects" required>
   The values the calculation produced, at least one.
 </ResponseField>
 
