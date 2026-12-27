@@ -1031,6 +1031,36 @@ fn a_prediction_is_graded_on_the_copy_on_the_host() {
     );
 }
 
+/// The audit log keeps what each chat app read and changed, with the time, the
+/// tool, where it ran, and the data categories, never a value or a record
+/// entry's ID (spec section 15.4).
+#[test]
+fn the_audit_log_keeps_what_each_chat_app_read_and_changed() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let listed = chat.call("records_list", json!({ "type": "workout_session" }));
+    let saved = chat.call("log", json!({ "entry": "sore quads 4/5" }));
+    assert_eq!(saved["isError"], false, "{saved}");
+    let principal = connected.principal("athlete-1");
+    let events = runtime().block_on(connected.host.state.directory.audit_of(&principal)).unwrap();
+    let read = events.iter().find(|event| event.tool.as_deref() == Some("records_list")).expect("the read is kept");
+    assert_eq!((read.actor.as_str(), read.action.as_str()), ("chat_app", "read"));
+    assert_eq!(read.client_id.as_deref(), Some("chat-app"));
+    assert_eq!((read.home.as_deref(), read.athlete_id.as_deref()), (Some("copy"), Some(id.as_str())));
+    assert!(read.categories.iter().any(|category| category == "completed_workouts"), "{read:?}");
+    let change = events.iter().find(|event| event.tool.as_deref() == Some("log")).expect("the change is kept");
+    assert_eq!(change.action, "change");
+    assert!(!change.categories.is_empty(), "{change:?}");
+    let kept = serde_json::to_string(&events).unwrap();
+    assert!(!kept.contains("sore quads"), "no value is kept: {kept}");
+    for record in listed["structuredContent"]["records"].as_array().unwrap() {
+        assert!(!kept.contains(record["record_id"].as_str().unwrap()), "no record entry's ID is kept");
+    }
+}
+
 #[test]
 fn chosen_data_filters_the_copy_on_the_host() {
     let connected = connector_host();
@@ -1558,9 +1588,16 @@ fn directory_step_2_becomes_step_3() {
     let log = runtime().block_on(directory.access_log(resource, "2026-10-01", "2026-10-31")).unwrap();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].reads, 3);
-    for table in
-        ["computer_links", "chat_app_requests", "chat_app_approvals", "consents", "page_sign_ins", "page_sessions"]
-    {
+    for table in [
+        "computer_links",
+        "chat_app_requests",
+        "chat_app_approvals",
+        "consents",
+        "page_sign_ins",
+        "page_sessions",
+        "audit_log",
+        "deletions",
+    ] {
         assert_eq!(runtime().block_on(directory.count(table)).unwrap(), 0, "{table}");
     }
     // The new tables work, and opening again changes nothing.

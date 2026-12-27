@@ -146,6 +146,7 @@ async fn setup(config: Config, args: &[String]) {
         .await
         .unwrap_or_else(|error| fail(&error.to_string()));
     state.storage.create(&athlete.resource_id).await.unwrap_or_else(|error| fail(&error.to_string()));
+    ath_host::audit_command(&state, "setup", Some(&athlete.resource_id), false).await;
     println!("{}", athlete.resource_id);
 }
 
@@ -158,6 +159,7 @@ async fn invite(config: Config, args: &[String]) {
         .create_athlete_invitation("operator", days.clamp(1, 90) * 24 * 3600)
         .await
         .unwrap_or_else(|error| fail(&error.to_string()));
+    ath_host::audit_command(&state, "invite", None, false).await;
     println!("{}\nexpires {}", offer.code, offer.expires_at);
 }
 
@@ -167,6 +169,7 @@ async fn backup(config: Config, args: &[String]) {
     let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
     let done = ath_host::backup::backup_all(&state, &output).await.unwrap_or_else(|error| fail(&error.to_string()));
     for entry in done {
+        ath_host::audit_command(&state, "backup", Some(&entry.athlete_id), true).await;
         println!("{}\t{}\t{}", entry.athlete_id, entry.manifest_digest, entry.file.display());
     }
 }
@@ -196,6 +199,7 @@ async fn migrate(config: Config, args: &[String]) {
     for athlete in athletes {
         let done =
             state.storage.migrate(&athlete, &backup).await.unwrap_or_else(|error| fail(&format!("{athlete}: {error}")));
+        ath_host::audit_command(&state, "migrate", Some(&athlete), done.restore_copy.is_some()).await;
         match (&done.restore_copy, &done.package) {
             (None, _) => println!("{athlete}\talready at SQL step {}", done.to_step),
             (Some(copy), package) => println!(
@@ -228,6 +232,7 @@ async fn restore(config: Config, args: &[String]) {
     let revision = ath_host::backup::restore_athlete(&state, &athlete, &bytes)
         .await
         .unwrap_or_else(|error| fail(&error.to_string()));
+    ath_host::audit_command(&state, "restore", Some(&athlete), true).await;
     println!("restored {athlete} at database revision {revision}");
 }
 

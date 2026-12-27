@@ -135,3 +135,33 @@ pub async fn serve_until(
     state.connector.links.wait_closed(LINK_WAIT).await;
     Ok(())
 }
+
+/// Add an operator command to the audit log (spec section 15.4), with the
+/// athlete it used. A command that copies or rewrites whole records names every
+/// data category. It never names a value.
+pub async fn audit_command(state: &AppState, command: &str, athlete_id: Option<&str>, whole_records: bool) {
+    let owner = match athlete_id {
+        Some(id) => state.directory.athlete(id).await.ok().flatten().map(|athlete| athlete.owner_principal_id),
+        None => None,
+    };
+    let categories = if whole_records {
+        athleticstandard::access::Category::ALL.iter().map(|category| category.as_str().to_string()).collect()
+    } else {
+        Vec::new()
+    };
+    let event = directory::AuditEvent {
+        at: String::new(),
+        actor: directory::Actor::Operator.as_str().to_string(),
+        principal_id: owner,
+        client_id: None,
+        athlete_id: athlete_id.map(str::to_string),
+        database_id: None,
+        action: command.to_string(),
+        tool: None,
+        home: None,
+        categories,
+    };
+    if let Err(error) = state.directory.audit(&event).await {
+        eprintln!("ath-host: writing the audit log: {error}");
+    }
+}
