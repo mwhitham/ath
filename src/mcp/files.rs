@@ -174,12 +174,15 @@ fn shown_name(name: &str) -> String {
 }
 
 fn private_folder(path: &Path) -> Result<(), String> {
-    let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
-    {
+    let builder = {
         use std::os::unix::fs::DirBuilderExt;
+        let mut builder = std::fs::DirBuilder::new();
         builder.mode(0o700);
-    }
+        builder
+    };
+    #[cfg(not(unix))]
+    let builder = std::fs::DirBuilder::new();
     builder.create(path).map_err(|error| format!("cannot make a folder for the files: {error}"))
 }
 

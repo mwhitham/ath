@@ -200,6 +200,11 @@ pub struct Settings {
     pub apps: BTreeMap<String, AppSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<LinkSettings>,
+    /// Apps set up by hand whose settings `ath mcp remove` took out. Their
+    /// entry may still start `ath mcp serve --app <name>`, and with no settings
+    /// it would have full access, so the connector refuses to start for them.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub removed: std::collections::BTreeSet<String>,
 }
 
 /// The Athletic Standard settings folder, from the environment: `~/Library/
@@ -232,6 +237,31 @@ pub fn load(env: &BTreeMap<String, String>) -> Result<Settings, String> {
 }
 
 /// Write the settings in one step, readable only by their owner.
+/// Change the settings as they are on disk now: hold the settings lock, read
+/// the file again, apply `change`, and save. Two `ath` commands that each wait
+/// on a question or a sign-in can then never undo each other's change.
+pub fn update<T>(
+    env: &BTreeMap<String, String>,
+    change: impl FnOnce(&mut Settings) -> Result<T, String>,
+) -> Result<T, String> {
+    let folder = folder(env)?;
+    std::fs::create_dir_all(&folder).map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
+    private(&folder, true);
+    let path = folder.join(format!("{FILE_NAME}.lock"));
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|error| format!("cannot open {}: {error}", path.display()))?;
+    lock.lock().map_err(|error| format!("cannot lock {}: {error}", path.display()))?;
+    let mut settings = load(env)?;
+    let value = change(&mut settings)?;
+    save(env, &settings)?;
+    let _ = lock.unlock();
+    Ok(value)
+}
+
 pub fn save(env: &BTreeMap<String, String>, settings: &Settings) -> Result<PathBuf, String> {
     let text = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())? + "\n";
     write_private(env, FILE_NAME, &text)
