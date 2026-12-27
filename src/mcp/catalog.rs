@@ -498,6 +498,9 @@ pub fn description(tool: &ToolSpec) -> String {
         (Kind::Direct, _) => " Returns the command's result.",
     };
     text.push_str(returns);
+    if tool.large {
+        text.push_str(" This can return many items; use limit to ask for fewer at a time.");
+    }
     match tool.person {
         Some(Person::Secret) => text.push_str(
             " The app is asked to open a page on the athlete's computer, where the athlete types the secret; it never passes through the chat.",

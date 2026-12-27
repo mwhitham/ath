@@ -82,6 +82,12 @@ pub struct Executed {
 
 /// Where a connector's calls run.
 pub trait Backend: Send + Sync + 'static {
+    /// The record's path on this computer, for a command the athlete runs in a
+    /// terminal. `None` where the record is not on this computer.
+    fn record_shown(&self) -> Option<String> {
+        None
+    }
+
     /// Run one call with this access. An error is a refusal the app reads.
     fn execute(&self, call: ToolCall, access: Access) -> impl Future<Output = Result<Executed, String>> + Send;
 
@@ -163,7 +169,9 @@ impl<B: Backend> Handler<B> {
         }
         let client = context.client_info();
         let agent = self.app.clone().or_else(|| client.as_ref().map(|client| client.name.clone()));
-        let agent_version = client.map(|client| client.version).filter(|version| is_version(version));
+        // Only a version the record can hold: one that fails the model's own
+        // check would make the revision unreadable later.
+        let agent_version = client.map(|client| client.version).filter(|version| crate::model::is_semver(version));
         let mut call =
             ToolCall { tool: tool.name(), inputs, mode, confirmation: None, agent, agent_version, files: Vec::new() };
         if tool.person.is_some() && mode == Mode::Run {
@@ -179,7 +187,12 @@ impl<B: Backend> Handler<B> {
             if preview.ran.status != 0 {
                 return Ok(result(Mode::Preview, &preview).into());
             }
-            let terminal = preview.ran.shown.replace(" --json", "");
+            // The athlete runs it in a terminal, maybe in another folder, so it
+            // names the record the chat was about.
+            let mut terminal = preview.ran.shown.replace(" --json", "");
+            if let Some(record) = self.backend.record_shown() {
+                terminal.push_str(&format!(" --file {}", shell_quoted(&record)));
+            }
             let Some(expected) = preview.value.as_ref().and_then(|value| confirm::expected_id(tool, value)) else {
                 return Ok(refusal("The preview named no ID to confirm, so nothing was changed."));
             };
@@ -212,11 +225,17 @@ fn said(message: &str) -> CallToolResponse {
     CallToolResult::success(vec![ContentBlock::text(message)]).into()
 }
 
-/// True for a semantic version, which a record's agent version must be.
-fn is_version(text: &str) -> bool {
-    let core = text.split(['-', '+']).next().unwrap_or_default();
-    let parts: Vec<&str> = core.split('.').collect();
-    parts.len() == 3 && parts.iter().all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+/// A path as one word for a shell: as it is when it holds only safe characters,
+/// else in single quotes (double quotes on Windows).
+fn shell_quoted(path: &str) -> String {
+    let plain = path.chars().all(|c| c.is_alphanumeric() || matches!(c, '/' | '\\' | '.' | '-' | '_' | ':'));
+    if plain {
+        path.to_string()
+    } else if cfg!(windows) {
+        format!("\"{path}\"")
+    } else {
+        format!("'{}'", path.replace('\'', "'\\''"))
+    }
 }
 
 /// True when this call needs the athlete to type an ID (spec section 12.5).

@@ -82,3 +82,16 @@ Tests: `tests/mcp_install.rs`.
   `--json` marks them `"by_hand": true`.
 
 Tests: `tests/mcp_install.rs` and `src/mcp/settings.rs`.
+
+## 7. Final review fixes
+
+- `ath mcp access` says a running app uses a change from its next request, because
+  `ath mcp serve` now reads its settings again before each request.
+- A wrong `--share` name names the page that lists the data categories.
+- `ath mcp install` opens the record in this folder before it uses it, as it does a
+  typed path.
+- A saved `ath import --mapping` hands what it saved to the MCP connector.
+- An update of Claude Code's entry that holds keys of the athlete's own, such as
+  `env`, uses `claude mcp add-json`, so the keys stay.
+
+Tests: `tests/mcp_serve.rs`, `tests/mcp_install.rs`, and `tests/mcp_files.rs`.

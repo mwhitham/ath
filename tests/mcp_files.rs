@@ -184,3 +184,30 @@ fn a_photo_is_attached_even_when_an_input_is_two_hyphens() {
         "the photo's folder never ends up in the entry"
     );
 }
+
+#[test]
+fn a_saved_import_with_a_mapping_returns_what_it_saved() {
+    let (folder, record) = demo();
+    let mappings = folder.path().join(".agents/mappings");
+    std::fs::create_dir_all(&mappings).unwrap();
+    std::fs::write(
+        mappings.join("my-source.md"),
+        "# My source\n\n```ath-mapping\nname: my-source\nroute: my_source\nwriter_field: maker\nvalue_basis: provider\n\n[sleep]\nid_field: night\nstart_field: from\nend_field: to\nasleep: asleep_seconds s s\n```\n",
+    )
+    .unwrap();
+    let input = folder.path().join("nights.json");
+    std::fs::write(
+        &input,
+        r#"{"sleep":[{"night":"n-1","from":"2026-08-09T01:00:00.000Z","to":"2026-08-09T07:00:00.000Z","maker":"invented-maker","asleep":20000}]}"#,
+    )
+    .unwrap();
+    let inputs = json!({ "path": input.display().to_string(), "mapping": "my-source" });
+    let call = call("import", inputs, Vec::new(), Mode::Save);
+    let executed =
+        athleticstandard::mcp::local::execute(&call, &record, &BTreeMap::new(), &Access::Full, false, None).unwrap();
+    assert_eq!(executed.ran.status, 0, "{}{}", executed.ran.stdout, executed.ran.stderr);
+    let value = executed.value.expect("a saved result");
+    assert!(value.get("output").is_none(), "the result is what was saved, not the printed text: {value}");
+    assert_eq!(value["record_ids"].as_array().map(Vec::len), Some(1), "{value}");
+    assert_eq!(value["outcome"]["new"], 1, "{value}");
+}

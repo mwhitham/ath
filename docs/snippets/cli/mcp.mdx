@@ -14,7 +14,7 @@ For an app `ath mcp install` does not know, add `ath mcp serve --app <name>` to 
 
 `ath mcp serve` is the part the app runs. The app starts it and talks to it, so you do not run it yourself. It uses the record it was set up with, and an app cannot point it at another file.
 
-`ath mcp link` links this computer to a hosted connector, so Claude or ChatGPT on the web, on the desktop, or on a phone can use the record on it. Give it the connector's address, the one you added to the chat app. It opens your browser to sign in to the host, checks that the host accepts this computer, and keeps the sign-in in your computer's password store. It also adds a login item, so the link starts whenever you log in and starts again if it fails.
+`ath mcp link` links this computer to a hosted connector, so Claude on the web, the desktop, or a phone, or ChatGPT on the web, can use the record on it. Run it in the folder that holds your record, or name the record with `--file`. Give it the connector's address, the one you added to the chat app. It opens your browser to sign in to the host, checks that the host accepts this computer, and keeps the sign-in in your computer's password store. It also adds a login item, so the link starts whenever you log in and starts again if it fails.
 
 Chat reaches the record only while this computer is on and awake. Each chat app gets the access you approved for it on the host's account page. A hosted chat cannot name files on this computer or ask for secrets. Run those commands on the computer.
 

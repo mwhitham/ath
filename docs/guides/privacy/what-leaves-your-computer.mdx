@@ -60,7 +60,7 @@ Your record reaches the chat in one of two ways:
 - **On your computer**, with [`ath mcp link`](/cli/mcp). Your computer keeps one connection open to the host. The host sends each request from the chat app to your computer, and passes the result back to the app.
 - **A copy on the host**, with `ath host connect`. The host keeps your whole record, as in [Syncing with a host](#syncing-with-a-host), and answers the chat app from that copy.
 
-**What goes out:** each request the chat app makes, and the result `ath` sends back. A result holds only what the access you approved for that app allows. The host also keeps the apps you approved and the consents you gave.
+**What goes out:** each request the chat app makes, and the result `ath` sends back. A result holds only what the access you approved for that app allows. The host also keeps the apps you approved, the consents you gave, your linked computers with when each was last seen, and a log of each call: the time, the app, the tool, and the kinds of data it read, never the values.
 
 **What never goes out:** a key, a provider sign-in, or a file on your computer. A hosted chat cannot ask for them, so those commands run only on your computer.
 

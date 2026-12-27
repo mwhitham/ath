@@ -97,6 +97,7 @@ impl Pages {
             return Err(refusal.clone());
         }
         let answer = Arc::new(Answer::default());
+        open_answers().lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(Arc::downgrade(&answer));
         self.links
             .send(Link { url, message, answer: answer.clone() })
             .map_err(|_| "the chat app is gone, so nothing was saved".to_string())?;
@@ -195,6 +196,26 @@ struct Parked {
     job: Job,
     answer: Arc<Answer>,
     since: Instant,
+}
+
+/// Every link this process asked the athlete to open, so that all can be
+/// declined when the app goes away.
+fn open_answers() -> &'static Mutex<Vec<std::sync::Weak<Answer>>> {
+    static OPEN: OnceLock<Mutex<Vec<std::sync::Weak<Answer>>>> = OnceLock::new();
+    OPEN.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+/// The app closed the connection: decline every link it was asked to open, so a
+/// command that waits on a page or a sign-in ends now and saves nothing.
+pub fn decline_all() {
+    for answer in open_answers().lock().unwrap_or_else(|poisoned| poisoned.into_inner()).drain(..) {
+        if let Some(answer) = answer.upgrade() {
+            answer.set(false);
+        }
+    }
+    for (_, waiting) in parked().lock().unwrap_or_else(|poisoned| poisoned.into_inner()).drain() {
+        waiting.answer.set(false);
+    }
 }
 
 fn parked() -> &'static Mutex<HashMap<String, Parked>> {

@@ -28,7 +28,8 @@ struct App {
     /// The home folder the connector reads its settings from.
     _home: tempfile::TempDir,
     child: Child,
-    input: ChildStdin,
+    /// `None` once the test closed it, as an app that quits does.
+    input: Option<ChildStdin>,
     output: BufReader<ChildStdout>,
     next: u64,
     modern: bool,
@@ -132,7 +133,7 @@ impl App {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let input = child.stdin.take().unwrap();
+        let input = Some(child.stdin.take().unwrap());
         let output = BufReader::new(child.stdout.take().unwrap());
         App {
             _home: home,
@@ -149,8 +150,9 @@ impl App {
     }
 
     fn send(&mut self, message: Value) {
-        writeln!(self.input, "{message}").unwrap();
-        self.input.flush().unwrap();
+        let input = self.input.as_mut().expect("the connector's input is open");
+        writeln!(input, "{message}").unwrap();
+        input.flush().unwrap();
     }
 
     fn notify(&mut self, method: &str) {
@@ -347,6 +349,9 @@ fn erasing_needs_the_record_id_typed_in_a_form() {
     let refused = no_forms.call("erase", json!({ "record_id": id, "revision": revision }));
     assert_eq!(refused["isError"], true);
     assert!(text(&refused).contains("cannot show forms") && text(&refused).contains("ath erase"), "{refused}");
+    // The command names the record, because the athlete may run it in another folder.
+    assert!(text(&refused).contains(" --file "), "{refused}");
+    assert!(text(&refused).contains("athlete.ath.sqlite"), "{refused}");
     assert_eq!(records(&record, "goal").len(), 1, "nothing was erased");
 
     app.answer = Some(json!({ "action": "accept", "content": { "id": id } }));
@@ -693,4 +698,39 @@ fn a_provider_sign_in_asks_for_the_app_secret_on_a_page_then_opens_the_sign_in_l
     assert_eq!(token.param("code").as_deref(), Some("code-1"));
     let stored = std::fs::read_to_string(&log).unwrap();
     assert!(stored.contains("connect:polar") && stored.contains("invented-client-secret-77"), "{stored}");
+}
+
+#[test]
+fn a_change_of_access_reaches_a_connector_that_keeps_running() {
+    let (_folder, record) = demo();
+    let mut app = App::start_with(&record, json!({}), Some(json!({ "level": "full" })));
+    assert!(names(&mut app).contains(&"log".to_string()));
+    // The athlete runs ath mcp access probe --access read-only while the app runs.
+    let mut env = std::collections::BTreeMap::new();
+    env.insert("HOME".to_string(), app._home.path().display().to_string());
+    env.insert("APPDATA".to_string(), app._home.path().display().to_string());
+    let folder = athleticstandard::mcp::settings::folder(&env).unwrap();
+    let settings = json!({ "apps": { "probe": { "record": record, "access": { "level": "read-only" } } } });
+    std::fs::write(folder.join("mcp.json"), settings.to_string()).unwrap();
+    let refused = app.call("log", json!({ "entry": "sore quads 4/5" }));
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert!(!names(&mut app).contains(&"log".to_string()), "the tool list follows the new access");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_connector_ends_soon_when_the_app_leaves_while_a_page_waits() {
+    let (folder, record) = demo();
+    let (bin, _log) = stand_in_store(folder.path());
+    let mut app = App::modern_in(&record, json!({ "elicitation": { "url": {} } }), &bin);
+    let first =
+        app.request("tools/call", json!({ "name": "key_set", "arguments": { "gateway": "vercel" } }))["result"].clone();
+    assert_eq!(first["resultType"], "input_required", "{first}");
+    // The app quits without opening the page.
+    app.input = None;
+    let started = std::time::Instant::now();
+    while app.child.try_wait().unwrap().is_none() {
+        assert!(started.elapsed() < std::time::Duration::from_secs(20), "ath mcp serve still runs after the app left");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }

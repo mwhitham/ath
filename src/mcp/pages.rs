@@ -127,7 +127,7 @@ fn overview(groups: &[(&'static str, Vec<&'static ToolSpec>)]) -> String {
             "",
             "## Through a hosted connector",
             "",
-            "A hosted connector, such as one for Claude or ChatGPT on the web, offers the same tools with two limits. Inputs that name a file on the athlete's computer are left out, and tools that need a secret or a sign-in on that computer are refused, with the command to run there instead.",
+            "A hosted connector, such as one for Claude or ChatGPT on the web, offers the same tools with three limits. Inputs that name a file on the athlete's computer are left out, and tools that need a secret or a sign-in on that computer are refused, with the command to run there instead. When the record is a copy on the host, not a linked computer, the tools that need the computer, such as imports, exports, provider pulls, schedules, keys, skills, predictions, migration, repair, and updates, are refused there too, with the command to run on the computer.",
             "",
             "## Tools by group",
         ]

@@ -22,7 +22,7 @@ It takes no inputs.
 
 ## `series`
 
-**Read a measurement series.** Show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with --raw. Returns the command's full result as JSON.
+**Read a measurement series.** Show the readings a device takes many times a day, such as heart rate: one row per day, or every reading with --raw. Returns the command's full result as JSON. This can return many items; use limit to ask for fewer at a time.
 
 - Runs: [`ath series`](/cli/series)
 - Kind: read
@@ -41,7 +41,7 @@ It takes no inputs.
 
 ## `recordings`
 
-**Read device recordings.** Show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings. Returns the command's full result as JSON.
+**Read device recordings.** Show the readings of a device recording, such as heart rate every second of a ride, or one kind of reading across recordings. Returns the command's full result as JSON. This can return many items; use limit to ask for fewer at a time.
 
 - Runs: [`ath recordings`](/cli/recordings)
 - Kind: read
@@ -60,7 +60,7 @@ It takes no inputs.
 
 ## `records_list`
 
-**List records.** List the current records with their IDs, always in the same order. Returns the command's full result as JSON.
+**List records.** List the current records with their IDs, always in the same order. Returns the command's full result as JSON. This can return many items; use limit to ask for fewer at a time.
 
 - Runs: [`ath records list`](/cli/records#ath-records-list)
 - Kind: read

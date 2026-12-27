@@ -46,7 +46,7 @@ This guide adds the Athletic Standard connector to an MCP client by hand. MCP, t
     It saves the record in this folder, or the one you name with `--file`:
 
     ```text
-    Saved the settings for my-client: chosen data, with changes: completed_workouts, daily_sleep. It uses /Users/alex/my-training/athlete.ath.sqlite. Start it with ath mcp serve --app my-client; a new chat picks it up.
+    Saved the settings for my-client: chosen data, with changes: completed_workouts, daily_sleep. It uses /Users/alex/my-training/athlete.ath.sqlite. Start it with ath mcp serve --app my-client; a running app uses it from its next request.
     ```
 
     A client with no settings has full access, as the terminal has. It uses the record named by `--file` in its arguments, or `athlete.ath.sqlite` in the folder the client starts it in.
@@ -128,7 +128,7 @@ A refused call sets `isError` to `true`, and its text gives the command's own me
 
 **``This app cannot open links, so ath cannot ask for a secret or a sign-in here. Run `ath key set` in a terminal on the computer instead.``** The client cannot open links. Run the command it names in a terminal.
 
-**``ath: sleep is not a data category; ath mcp access --help lists them``.** A name after `--share` is not a data category. [Data categories](/reference/format/data-categories/index) lists every name.
+**``ath: sleep is not a data category; the names are listed at https://ath.fit/docs/reference/format/data-categories/index``.** A name after `--share` is not a data category. [Data categories](/reference/format/data-categories/index) lists every name.
 
 ## Next steps
 

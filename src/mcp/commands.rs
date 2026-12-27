@@ -86,7 +86,7 @@ fn add_by_hand(context: &mut Context<'_>, args: &Args, settings: Settings, name:
         return context.say_json(&settings_value(&settings));
     }
     context.say(&format!(
-        "Saved the settings for {name}: {}. It uses {}. Start it with ath mcp serve --app {name}; a new chat picks it up.",
+        "Saved the settings for {name}: {}. It uses {}. Start it with ath mcp serve --app {name}; a running app uses it from its next request.",
         access.describe(),
         record.display()
     ))
@@ -182,7 +182,7 @@ pub fn access(context: &mut Context<'_>, args: &Args) -> CommandResult {
             if let Some(record) = &record {
                 said.push_str(&format!(" It uses {}.", record.display()));
             }
-            said.push_str(" A new chat picks it up.");
+            said.push_str(" A running app uses it from its next request.");
             context.say(&said)?;
         }
     }

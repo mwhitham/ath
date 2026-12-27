@@ -110,6 +110,10 @@ pub struct Local {
 }
 
 impl Backend for Local {
+    fn record_shown(&self) -> Option<String> {
+        Some(self.record.display().to_string())
+    }
+
     async fn execute(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
         let record = self.record.clone();
         let env = self.env.clone();

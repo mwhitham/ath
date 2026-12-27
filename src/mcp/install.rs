@@ -554,7 +554,7 @@ fn from_options(
                     "there is no {DEFAULT_FILENAME} in this folder; give the record with --file, or make one with ath init first"
                 )));
             }
-            Record::Use(here)
+            existing(&context.io.cwd, DEFAULT_FILENAME).map_err(refuse)?
         }
     };
     Ok(Choices { apps, access, record, replace: Vec::new() })
@@ -650,7 +650,7 @@ fn ask_record(context: &mut Context<'_>) -> Result<Record, Failure> {
     }
     context.say("  2. Another record: you type its path")?;
     match context.ask("Choose 1 or 2: ").unwrap_or_default().as_str() {
-        "1" if here.exists() => Ok(Record::Use(here)),
+        "1" if here.exists() => existing(&context.io.cwd, DEFAULT_FILENAME).map_err(refuse),
         "1" => Ok(Record::Create(here)),
         "2" => {
             let path = context.ask("The record's path: ").unwrap_or_default();
@@ -1044,7 +1044,7 @@ fn read_form(
         );
     }
     let record = match form.get("record") {
-        Some("here") if here.exists() => Record::Use(here),
+        Some("here") if here.exists() => existing(cwd, DEFAULT_FILENAME)?,
         Some("new") if !here.exists() => Record::Create(here),
         Some("path") => {
             let path = form.get("path").unwrap_or_default().trim();

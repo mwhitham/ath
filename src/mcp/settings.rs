@@ -75,7 +75,11 @@ impl Access {
                 let mut names = Vec::new();
                 for name in categories {
                     let category = Category::parse(name)
-                        .ok_or_else(|| format!("{name} is not a data category; ath mcp access --help lists them"))?;
+                        .ok_or_else(|| {
+                            format!(
+                                "{name} is not a data category; the names are listed at https://ath.fit/docs/reference/format/data-categories/index"
+                            )
+                        })?;
                     if granted_level(category).is_none() {
                         return Err(format!(
                             "{name} is never shared with an app; a person can share it only with one named coach"

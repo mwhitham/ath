@@ -737,3 +737,23 @@ fn a_removed_app_set_up_by_hand_does_not_fall_back_to_full_access() {
     assert_eq!(again.status, 0, "{}", again.stderr);
     assert!(computer.settings().get("removed").is_none(), "{}", computer.settings());
 }
+
+#[cfg(unix)]
+#[test]
+fn an_update_of_claude_codes_entry_keeps_its_env() {
+    let computer = Computer::new();
+    computer.program("claude", "printf '%s\\n' \"$*\" >> \"$HOME/claude-calls.log\"");
+    let entry = serde_json::json!({ "mcpServers": { "ath": {
+        "type": "stdio", "command": "/old/ath", "args": ["mcp", "serve", "--app", "claude-code"],
+        "env": { "ATH_NO_BROWSER": "1" }
+    } } });
+    std::fs::write(computer.home.join(".claude.json"), entry.to_string()).unwrap();
+    let out = computer.session().run(&["mcp", "install", "claude-code", "--access", "full", "--yes"]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    let calls = std::fs::read_to_string(computer.home.join("claude-calls.log")).unwrap();
+    let added =
+        calls.lines().find(|line| line.starts_with("mcp add-json -s user ath ")).unwrap_or_else(|| panic!("{calls}"));
+    let json: serde_json::Value = serde_json::from_str(added.trim_start_matches("mcp add-json -s user ath ")).unwrap();
+    assert_eq!(json["env"]["ATH_NO_BROWSER"], "1", "the athlete's env stays");
+    assert_eq!(json["command"], this_program());
+}

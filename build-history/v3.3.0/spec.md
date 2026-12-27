@@ -540,7 +540,12 @@ never a temporary copy:
   the npm registry.
 - `ath mcp status` reports a registration whose program is missing.
 
-`ath mcp serve` ends as soon as its standard input closes. On Windows, `ath --update`
+`ath mcp serve` ends as soon as its standard input closes: every page or sign-in
+link it was waiting on is declined, and a command still running cannot keep the
+process for more than 2 seconds. It reads its app's settings again before each
+request, so an `ath mcp access` change reaches an app that keeps the connector
+running, such as Claude Desktop, from its next request, and it tells the app when
+its tool list changed. On Windows, `ath --update`
 asks the athlete to close their AI apps first, because a running program cannot be
 replaced, and waits at a terminal until they press Enter. The npm launcher installs
 the update only after `ath` ends.

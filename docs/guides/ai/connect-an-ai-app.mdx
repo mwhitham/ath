@@ -64,7 +64,7 @@ How you connect depends on where the app runs. An app on your computer, such as 
         ```
       </Step>
       <Step title="Start a new chat">
-        Each app reads its settings when a chat starts. Start a new chat and ask:
+        Each app reads its settings when it starts the connector. Start a new chat in Claude Code, Codex, Cursor, and the others. Quit Claude Desktop and open it again first, as the install output says. Then ask:
 
         ```text
         What is in my record?
@@ -87,7 +87,14 @@ How you connect depends on where the app runs. An app on your computer, such as 
       <Step title="Choose where your record lives">
         The hosted connector reaches your record in one of two ways. Pick one:
 
-        - **On your computer.** Run `ath mcp link` with the host's address, such as `ath mcp link https://records.example.org`. It signs your computer in and keeps a link open whenever you are logged in. Chat works only while your computer is on and awake.
+        - **On your computer.** In the folder that holds your record, run `ath mcp link` with the host's address:
+
+          ```bash
+          cd ~/my-training
+          ath mcp link https://records.example.org
+          ```
+
+          It signs your computer in and keeps a link open whenever you are logged in. Chat works only while your computer is on and awake.
         - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time, and `ath host sync` keeps the two copies in step.
       </Step>
       <Step title="Approve Claude for your record">
@@ -110,7 +117,7 @@ How you connect depends on where the app runs. An app on your computer, such as 
       <Step title="Choose where your record lives">
         Pick one, as for Claude:
 
-        - **On your computer.** Run `ath mcp link` with the host's address. Chat works only while your computer is on and awake.
+        - **On your computer.** In the folder that holds your record, run `ath mcp link` with the host's address, as for Claude. Chat works only while your computer is on and awake.
         - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time.
       </Step>
       <Step title="Approve ChatGPT for your record">

@@ -312,13 +312,31 @@ pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Resul
     match app.format {
         Format::Command(_) => {
             let had = read(app, env)? != Found::Missing;
+            // Keys the athlete gave Athletic Standard's entry, such as `env`,
+            // which `claude mcp add` cannot carry.
+            let own = if keep { own_keys(&path)? } else { None };
             if had {
                 run_own_command(app, env, &["mcp", "remove", "-s", "user", SERVER_NAME])?;
             }
-            let mut words: Vec<String> =
-                ["mcp", "add", "-s", "user", SERVER_NAME, "--"].iter().map(|word| word.to_string()).collect();
-            words.push(command);
-            words.extend(args);
+            let words: Vec<String> = match own {
+                Some(mut entry) => {
+                    entry.insert("type".into(), Value::from("stdio"));
+                    entry.insert("command".into(), Value::from(command));
+                    entry.insert("args".into(), Value::from(args));
+                    ["mcp", "add-json", "-s", "user", SERVER_NAME]
+                        .iter()
+                        .map(|word| word.to_string())
+                        .chain(std::iter::once(crate::json::to_string(&Value::Object(entry))))
+                        .collect()
+                }
+                None => {
+                    let mut words: Vec<String> =
+                        ["mcp", "add", "-s", "user", SERVER_NAME, "--"].iter().map(|word| word.to_string()).collect();
+                    words.push(command);
+                    words.extend(args);
+                    words
+                }
+            };
             let words: Vec<&str> = words.iter().map(String::as_str).collect();
             run_own_command(app, env, &words).map_err(|error| {
                 if had {
@@ -396,6 +414,18 @@ pub fn write(app: &App, env: &BTreeMap<String, String>, program: &Path) -> Resul
             Ok(path.display().to_string())
         }
     }
+}
+
+/// The entry named `ath` in a JSON settings file, when it holds keys beyond
+/// `type`, `command`, and `args`.
+fn own_keys(path: &Path) -> Result<Option<Map<String, Value>>, String> {
+    let Some(text) = read_text(path)? else { return Ok(None) };
+    let map = parse_json(path, &text)?;
+    let Some(Value::Object(entry)) = map.get("mcpServers").and_then(|servers| servers.get(SERVER_NAME)) else {
+        return Ok(None);
+    };
+    let extra = entry.keys().any(|key| !matches!(key.as_str(), "type" | "command" | "args"));
+    Ok(extra.then(|| entry.clone()))
 }
 
 /// Take the app's entry named `ath` out. Returns the file that held it.
