@@ -178,14 +178,27 @@ impl Links {
     }
 }
 
-/// `GET /v1/links`: a computer links its record (spec section 15.2).
+/// `GET /v1/links`: a computer links its record (spec section 15.2). Only a
+/// token issued to the connector's computer app links. Another app of the same
+/// person would otherwise receive every chat call for the record, and its
+/// answers would be shown as the record's.
 pub(crate) async fn route(State(state): State<Shared>, caller: Caller, upgrade: WebSocketUpgrade) -> Response {
-    if state.config.connector.is_none() {
-        return super::not_running();
-    }
+    let Some(connector) = &state.config.connector else { return super::not_running() };
     if caller.service {
         return ApiError::permission_denied("A service adds data to records; it never links a computer")
             .into_response();
+    }
+    let Some(computer_app) = connector.computer_client_id.as_deref() else {
+        return ApiError::permission_denied(
+            "This host names no app for linking computers, so it links none. The operator sets `connector.computer_client_id`.",
+        )
+        .into_response();
+    };
+    if caller.client_id != computer_app {
+        return ApiError::permission_denied(
+            "Only `ath mcp link` links a computer, and this token was issued to another app",
+        )
+        .into_response();
     }
     let principal_id = caller.principal.principal_id;
     upgrade.on_upgrade(move |socket| serve(state, principal_id, socket))

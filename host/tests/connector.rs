@@ -35,6 +35,11 @@ struct Connected {
 /// A host in directory mode with the connector, whose public address is the
 /// address it listens on.
 fn connector_host() -> Connected {
+    connector_host_with(|_| {})
+}
+
+/// A connector host with settings that `change` changes first.
+fn connector_host_with(change: impl FnOnce(&mut ath_host::config::Config)) -> Connected {
     let provider = connector_provider();
     let data = temporary("ath-host-connector-");
     let listener = runtime().block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
@@ -55,6 +60,7 @@ fn connector_host() -> Connected {
         computer_client_id: Some(COMPUTER_APP.into()),
         scopes: ConnectorConfig::default_scopes(),
     });
+    change(&mut config);
     let state = runtime().block_on(ath_host::start(config)).unwrap();
     let router = ath_host::api::router(state.clone());
     runtime().spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -438,6 +444,22 @@ impl Computer {
         }
         None
     }
+}
+
+/// The HTTP status the host answers a link with this token: 101 when it
+/// opens the WebSocket.
+fn link_status(connected: &Connected, token: &str) -> u16 {
+    let address = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
+    let token = token.to_string();
+    runtime().block_on(async move {
+        let mut request = address.into_client_request().unwrap();
+        request.headers_mut().insert("Authorization", format!("Bearer {token}").parse().unwrap());
+        match tokio_tungstenite::connect_async(request).await {
+            Ok(_) => 101,
+            Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status().as_u16(),
+            Err(error) => panic!("the link failed: {error}"),
+        }
+    })
 }
 
 /// Link a computer, or the code and reason the host closed the link with.
@@ -1009,6 +1031,28 @@ fn an_unlinked_computer_and_an_old_ath_are_refused() {
     let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
     assert_eq!(connected.host.state.connector.links.count(), 1);
     computer.stop();
+}
+
+/// Only the app `ath mcp link` signs in with links a computer (spec section
+/// 15.2). Another app of the same person has a good token for the host API, but
+/// it cannot stand in for the computer and receive the record's chat calls.
+#[test]
+fn only_the_computer_app_links_a_computer() {
+    let connected = connector_host();
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let other = connected.api_token("athlete-1", ATHLETE_APP);
+    assert_eq!(link_status(&connected, &other), 403, "another app cannot link");
+    assert_eq!(connected.host.state.connector.links.count(), 1, "the computer stays linked");
+    let principal = connected.principal("athlete-1");
+    let links = runtime().block_on(connected.host.state.directory.computer_links(&principal)).unwrap();
+    assert_eq!(links.len(), 1, "nothing was recorded for the other app");
+    computer.stop();
+
+    // A host that names no computer app links no computer.
+    let unnamed = connector_host_with(|config| config.connector.as_mut().unwrap().computer_client_id = None);
+    assert_eq!(link_status(&unnamed, &unnamed.api_token("athlete-1", COMPUTER_APP)), 403);
+    assert_eq!(unnamed.host.state.connector.links.count(), 0);
 }
 
 // ---- Asking to open the approval link ----------------------------------------------------------
