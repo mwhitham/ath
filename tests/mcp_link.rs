@@ -773,6 +773,71 @@ fn unlink_says_so_when_the_password_store_keeps_the_sign_in() {
     assert_eq!(settings::load(&computer.env()).unwrap().link, None);
 }
 
+/// A session for `ath` started from npm's cache, with a stand-in `npm` that
+/// keeps a log of its installs and makes the installed program. Returns the
+/// session, the log, and the installed program's path.
+#[cfg(unix)]
+fn from_npx(computer: &Computer, store: &Rc<MemorySecretStore>, terminal: bool) -> (common::Session, PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = computer.home.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let root = computer.home.join("global/lib/node_modules");
+    let native = root.join("athleticstandard/native").join(athleticstandard::mcp::install::native_target());
+    let calls = computer.home.join("npm-calls.log");
+    let script = format!(
+        "#!/bin/sh\ncase \"$1\" in\n  install) printf '%s\\n' \"$*\" >> '{2}'; /bin/mkdir -p '{0}'; printf '#!/bin/sh\\n' > '{0}/ath'; /bin/chmod +x '{0}/ath';;\n  root) printf '%s\\n' '{1}';;\nesac\n",
+        native.display(),
+        root.display(),
+        calls.display()
+    );
+    std::fs::write(bin.join("npm"), script).unwrap();
+    std::fs::set_permissions(bin.join("npm"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut session = if terminal {
+        common::Session::terminal(computer.record.parent().unwrap(), "y\n")
+    } else {
+        common::Session::piped(computer.record.parent().unwrap())
+    };
+    session.env = computer.env();
+    session.env.insert("PATH".to_string(), bin.display().to_string());
+    let npx = computer.home.join(".npm/_npx/0123456789abcdef/node_modules/athleticstandard");
+    session.env.insert("ATH_INSTALL_PATHS".to_string(), npx.display().to_string());
+    session.services.secret_store = Some(store.clone() as Rc<dyn SecretStore>);
+    session.services.open_browser = follow;
+    (session, calls, native.join("ath"))
+}
+
+#[cfg(unix)]
+#[test]
+fn from_npx_ath_is_installed_only_after_the_athlete_agrees_and_the_link_works() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let record = computer.record.display().to_string();
+
+    // With no terminal to ask on, nothing is installed, and nothing starts.
+    let (session, calls, _) = from_npx(&computer, &store, false);
+    let refused = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    assert_eq!(refused.status, 1, "{refused:?}");
+    assert!(refused.stderr.contains("npm install -g athleticstandard@"), "it says what to run: {refused:?}");
+    assert!(!calls.exists(), "npm installed nothing");
+    assert!(host.seen.lock().unwrap().token_requests.is_empty(), "no sign-in started");
+
+    // At a terminal the athlete agrees, but the host refuses the link, so
+    // nothing is installed.
+    let (session, calls, installed) = from_npx(&computer, &store, true);
+    host.then(vec![Step::Close(4005, "")]);
+    let refused = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    assert_eq!(refused.status, 1, "{refused:?}");
+    assert!(!calls.exists(), "npm installed nothing for a link that did not work: {refused:?}");
+
+    // When the link works, ath is installed, and the login item starts it.
+    let linked = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    assert_eq!(linked.status, 0, "{linked:?}");
+    let version = athleticstandard::cli::runtime::VERSION;
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), format!("install -g athleticstandard@{version}\n"));
+    assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().program, installed);
+}
+
 #[test]
 fn linking_to_another_host_keeps_the_earlier_login_item_until_the_new_link_works() {
     let first = Host::start();

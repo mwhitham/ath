@@ -152,33 +152,41 @@ pub fn offered(host: &str) -> Result<Offered, Failure> {
 
 /// The `ath` program the login item starts: never a copy in npm's cache,
 /// which npm can clear (spec section 14.3).
-fn login_program(context: &mut Context<'_>) -> Result<PathBuf, Failure> {
+fn login_program(context: &mut Context<'_>) -> Result<LoginProgram, Failure> {
     let env = context.io.env.clone();
     match install::program_for(&env).map_err(refuse)? {
         Program::Ready { path, note } => {
             if let Some(note) = note {
                 context.note(&format!("ath: note: {note}"));
             }
-            Ok(path)
+            Ok(LoginProgram::Ready(path))
         }
         Program::Fetched(manager) => {
             let words = install::install_words(manager).join(" ");
-            if context.is_interactive() {
-                context.say(&format!(
-                    "This ath was started from npm's cache, which npm can clear. So the link keeps starting when you log in, ath will first install ath {VERSION} for you with:\n  {words}"
-                ))?;
-                let answer = context.ask("Go ahead? [y] yes  [n] no ").unwrap_or_default();
-                if !(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes")) {
-                    return Err(refuse("nothing was changed. Install ath, then run ath mcp link again"));
-                }
-            } else {
-                context.note(&format!(
-                    "ath: this ath was started from npm's cache, so it installs ath {VERSION} for you first with: {words}"
-                ));
+            // Installing needs the athlete's yes (spec section 14.3), and there
+            // is no terminal to ask on.
+            if !context.is_interactive() {
+                return Err(refuse(format!(
+                    "this ath was started from npm's cache, which npm can clear, so the link would stop starting when you log in. Install ath first with {words}, then run ath mcp link again; nothing was changed"
+                )));
             }
-            install::install_globally(&env, manager).map_err(refuse)
+            context.say(&format!(
+                "This ath was started from npm's cache, which npm can clear. So the link keeps starting when you log in, ath will install ath {VERSION} for you, once the host accepts the link, with:\n  {words}"
+            ))?;
+            let answer = context.ask("Go ahead? [y] yes  [n] no ").unwrap_or_default();
+            if !(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes")) {
+                return Err(refuse("nothing was changed. Install ath, then run ath mcp link again"));
+            }
+            Ok(LoginProgram::Install(manager))
         }
     }
+}
+
+/// The program the login item will start: one that is installed, or one to
+/// install after the link check works.
+enum LoginProgram {
+    Ready(PathBuf),
+    Install(crate::runtime::update::PackageManager),
 }
 
 /// The program the login item starts for `program`. On Windows it is the
@@ -219,7 +227,7 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let offered = offered(&host)?;
     let (resource, issuer) = sign_in::host_resource(&host)?;
     let provider = sign_in::discover(&issuer)?;
-    let program = login_program(context)?;
+    let wanted = login_program(context)?;
     let scheduler = scheduler(&env)?;
     let store = context.secret_store();
     let account = relay::account(&host);
@@ -274,6 +282,15 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
         }
         Err(error) => return Err(restore(context, refuse(format!("{error}; nothing was changed")))),
     }
+    // The host accepts the link, so the program the athlete agreed to install
+    // is installed now; a refused link installs nothing.
+    let program = match wanted {
+        LoginProgram::Ready(path) => path,
+        LoginProgram::Install(manager) => match install::install_globally(&env, manager) {
+            Ok(path) => path,
+            Err(error) => return Err(restore(context, refuse(format!("{error}; nothing was changed")))),
+        },
+    };
     if let Err(error) = store.set(&account, &refresh_token) {
         return Err(restore(context, refuse(format!("the sign-in could not be saved: {error}; nothing was changed"))));
     }
