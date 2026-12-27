@@ -19,6 +19,11 @@ use super::handler::CallFile;
 /// The input that holds the chat app's file objects, on a hosted connector only.
 pub const PHOTOS: &str = "photos";
 
+/// The start of the name of each call's private folder in the temporary
+/// folder. `ath mcp link --run` removes old ones a process left when it was
+/// ended during a call.
+pub const FOLDER_PREFIX: &str = "ath-received-";
+
 /// The most files one call may carry.
 pub const MOST_FILES: usize = 10;
 
@@ -132,7 +137,7 @@ pub fn receive(tool: &ToolSpec, files: &[CallFile]) -> Result<Option<Received>, 
     // The command refuses a path that passes through a link, and the temporary
     // folder is one on macOS (`/var` is `/private/var`).
     let base = std::fs::canonicalize(std::env::temp_dir()).map_err(|error| error.to_string())?;
-    let folder = base.join(format!("ath-received-{}", uuid::Uuid::new_v4().simple()));
+    let folder = base.join(format!("{FOLDER_PREFIX}{}", uuid::Uuid::new_v4().simple()));
     private_folder(&folder)?;
     let mut received = Received { folder, paths: Vec::new() };
     for (index, (name, bytes)) in decoded.into_iter().enumerate() {

@@ -261,6 +261,10 @@ fn link(stream: TcpStream, script: &Mutex<Script>, seen: &Mutex<Seen>) {
                         let _ = socket.flush();
                         return;
                     }
+                    // An answer to a call sent earlier with `Send`.
+                    Ok(Message::Text(text)) => {
+                        seen.lock().unwrap().answers.push(serde_json::from_str(&text).unwrap());
+                    }
                     Ok(_) => {}
                     Err(_) => {
                         seen.lock().unwrap().closed_by_computer.push(None);
@@ -1214,6 +1218,78 @@ fn unlinking_while_linked_ends_the_link_at_once() {
     assert_eq!(host.seen.lock().unwrap().closed_by_computer, [Some(athleticstandard::mcp::link::CLOSE_GOODBYE)]);
 }
 
+/// Run the link with `answer`, and ask it to stop, as SIGTERM does, once the
+/// host saw its hello and the call it sent has started. `unlink` first removes
+/// the link from the settings, as `ath mcp unlink` does before it stops the
+/// login item.
+fn stop_while_a_call_runs(unlink: bool) -> (Host, Computer, i32, Duration) {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![Step::Welcome, Step::Send(call("slow", "stats", json!({}))), Step::Hold]);
+    let stop: &'static std::sync::atomic::AtomicBool = Box::leak(Box::new(std::sync::atomic::AtomicBool::new(false)));
+    let (seen, env) = (host.seen.clone(), computer.env());
+    let asker = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while seen.lock().unwrap().hellos.is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        if unlink {
+            settings::update(&env, |saved| {
+                saved.link = None;
+                Ok(())
+            })
+            .unwrap();
+        }
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    let mut waits = Waits::allowing(5);
+    let mut log = Vec::new();
+    let mut runner = runner(&computer, &store, &mut waits, &mut log, slow_answer);
+    runner.stop = stop;
+    let started = Instant::now();
+    let status = runner.run();
+    let took = started.elapsed();
+    asker.join().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.seen.lock().unwrap().closed_by_computer.is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    (host, computer, status, took)
+}
+
+#[test]
+fn a_stop_from_the_system_lets_the_running_call_finish_then_ends_the_link() {
+    let (host, computer, status, took) = stop_while_a_call_runs(false);
+    assert_eq!(status, 0);
+    assert!(took < Duration::from_secs(10), "{took:?}");
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.answers.len(), 1, "the running call's answer was sent: {:?}", seen.answers);
+    assert_eq!(seen.answers[0]["id"], "slow");
+    assert_eq!(seen.answers[0]["executed"]["ran"]["status"], 0, "{}", seen.answers[0]);
+    assert_eq!(seen.closed_by_computer, [Some(1001)], "going away for now");
+    drop(seen);
+    let state = link_state(&computer);
+    assert_eq!((state.phase, state.lasting), (Phase::Stopped, false), "it starts again at the next login: {state:?}");
+}
+
+#[test]
+fn a_stop_after_ath_mcp_unlink_says_goodbye() {
+    let (host, computer, status, _) = stop_while_a_call_runs(true);
+    assert_eq!(status, 0);
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.answers.len(), 1, "{:?}", seen.answers);
+    assert_eq!(
+        seen.closed_by_computer,
+        [Some(athleticstandard::mcp::link::CLOSE_GOODBYE)],
+        "the host forgets the link"
+    );
+    drop(seen);
+    assert_ne!(link_state(&computer).phase, Phase::Stopped, "nothing is written for a link that is gone");
+}
+
 #[test]
 fn a_host_that_goes_quiet_is_left_and_linked_again() {
     let host = Host::start();
@@ -1572,4 +1648,61 @@ fn the_real_program_never_spins_when_the_host_is_unreachable() {
     assert!((1..=2).contains(&tries), "a 2 second wait, then a 4 second one: {log}");
     assert!(log.contains("Trying again in 2 seconds"), "{log}");
     assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token"], "{log}");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_real_program_ends_cleanly_when_stopped_and_removes_photos_an_ended_call_left() {
+    use std::process::Stdio;
+    let host = Host::start();
+    let computer = Computer::new();
+    let (bin, secrets) = stand_in_store(&computer.home);
+    computer.linked(&host, &host.links(), &MemorySecretStore::new(), None);
+    let account = relay::account(&host.base);
+    let key: String = account.bytes().map(|byte| format!("{byte:02x}")).collect();
+    std::fs::write(secrets.join(key), "invented-refresh-0").unwrap();
+    // A folder of received photos that a call ended by force left an hour ago,
+    // and one that a call running in another process uses now.
+    let temporary = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+    let name = |which: &str| {
+        format!("{}test-{which}-{}", athleticstandard::mcp::files::FOLDER_PREFIX, uuid::Uuid::new_v4().simple())
+    };
+    let left = temporary.join(name("left"));
+    std::fs::create_dir_all(left.join("0")).unwrap();
+    std::fs::write(left.join("0/whiteboard.jpg"), b"\xff\xd8\xff").unwrap();
+    let an_hour_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+    std::fs::File::open(&left).unwrap().set_modified(an_hour_ago).unwrap();
+    let in_use = temporary.join(name("in-use"));
+    std::fs::create_dir_all(&in_use).unwrap();
+
+    host.then(vec![Step::Welcome, Step::Hold]);
+    let child = ath(&computer, &bin)
+        .env("TMPDIR", &temporary)
+        .args(["mcp", "link", "--run"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while host.hellos() == 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(host.hellos(), 1);
+    // launchctl bootout and systemctl stop send SIGTERM.
+    let sent = std::process::Command::new("kill").args(["-TERM", &child.id().to_string()]).status().unwrap();
+    assert!(sent.success());
+    let ended = within(child, Duration::from_secs(20));
+    let log = String::from_utf8_lossy(&ended.stderr);
+    assert!(ended.status.success(), "{log}");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.seen.lock().unwrap().closed_by_computer.is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(host.seen.lock().unwrap().closed_by_computer, [Some(1001)], "it said it is going away: {log}");
+    assert!(!left.exists(), "the photo an ended call left is removed: {log}");
+    assert!(in_use.is_dir(), "a folder a running call may use is kept");
+    let _ = std::fs::remove_dir_all(&in_use);
+    let state = relay::read_state(&computer.env()).unwrap();
+    assert_eq!((state.phase, state.lasting), (Phase::Stopped, false), "{state:?}");
 }
