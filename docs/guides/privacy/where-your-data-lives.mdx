@@ -36,7 +36,7 @@ A few things live elsewhere on your computer, because they belong to the compute
   - on Linux, `~/.config/athleticstandard`
   - on Windows, `%APPDATA%\athleticstandard`
 - **Each AI app's own settings** gain one entry named `ath`, which starts the `ath` program. It holds no data from your record.
-- **A linked computer's login item** starts `ath mcp link --run` when you log in: a launchd agent in `~/Library/LaunchAgents` on a Mac, a systemd user service on Linux, or a Task Scheduler task on Windows. Its state, such as when the link last connected, is in `mcp-link-state.json` in the settings folder. Neither holds data from your record. They appear after [`ath mcp link`](/cli/mcp).
+- **A linked computer's login item** starts `ath mcp link --run` when you log in: a launchd agent in `~/Library/LaunchAgents` on a Mac, a systemd user service on Linux, or a Task Scheduler task on Windows, which runs the link in a terminal window. Its state, such as when the link last connected, is in `mcp-link-state.json` in the settings folder. Neither holds data from your record. They appear after [`ath mcp link`](/cli/mcp).
 - **Scheduled pulls** are entries in the computer's own scheduler. On a Mac that is a file in `~/Library/LaunchAgents`, on Linux a timer in `~/.config/systemd/user`, and on Windows a Task Scheduler task. Each entry holds the provider name and the path to your record, not your data.
 - **A lock file** sits in the system's temporary folder while `ath` refreshes a provider sign-in, so two pulls never refresh it at once. It holds no data.
 

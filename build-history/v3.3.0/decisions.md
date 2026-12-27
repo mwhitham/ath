@@ -605,3 +605,38 @@ Rejected alternatives:
 
 - List different tools to apps that show views. Rejected because the tools would
   then differ by app, and a tool's result must not depend on whether it is drawn.
+
+## D396. On Windows the link runs in a visible terminal window
+
+This replaces D394. On Windows the login item starts the installed `ath.exe`
+itself, as it does on macOS and Linux. Windows gives a command-line program started
+at login a console window, so the link runs in a window titled "Athletic Standard
+link". Its first line says that the window keeps chat apps linked to the record, and
+that closing it stops the link until the athlete logs in again or runs
+`ath mcp link` again.
+
+The link runs the same program, with the same signature once releases are signed,
+as every other command, and nothing is written at install or update. The window
+also shows the athlete that the link is running. The cost is a window that stays
+open while the athlete is logged in, and a link that stops when it is closed.
+
+Closing the window ends the link with exit status 0, so Task Scheduler, which starts
+the link again after a failure, does not open the window again. The window's
+QuickEdit mode is off: with it on, one click in the window starts a selection, and
+the link's next line of output waits until the athlete presses Enter. Because the
+link holds `ath.exe` while it runs, and Windows cannot replace a program that is
+running, `ath --update` stops the link before the install, and the run after the
+install starts it again. If the install fails, the link starts at the next login.
+For an install that `ath --update` only explains, such as one made with Cargo or
+from a release archive, it tells the athlete to close the window before replacing
+`ath.exe`.
+
+Rejected alternatives:
+
+- Keep D394's copy of `ath.exe`, marked as a Windows program, which opens no window.
+  Rejected because the copy is a changed program file: once releases are signed, it
+  no longer carries the release's signature, and it must be written again at every
+  update.
+- Ship a second program, built as a Windows program, beside `ath.exe` in every
+  package. Rejected because it adds a program to every release and package, for a
+  window that the athlete can see and understand.

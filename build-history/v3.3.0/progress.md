@@ -1,7 +1,7 @@
 # v3.3.0 progress
 
 Status: **in progress; not released.** The plan is [spec.md](spec.md), and the
-decisions are D370–D395 in [decisions.md](decisions.md).
+decisions are D370–D396 in [decisions.md](decisions.md).
 
 ## Part A. Profile fields and food targets
 
@@ -293,6 +293,18 @@ and 1,440 pixels wide, by nine helpers, each with its own group of pages.
   mint 4.3.166, the version `ci.yml` pins. That version counts only headings as
   anchors, so glossary links go to the letter headings, as on `main`.
 - Not checked: the pages in Safari or Firefox, or on a real phone.
+
+## The link's window on Windows
+
+The maintainer chose a visible terminal window for the link on Windows (D396, which
+replaces D394). The login item starts the installed `ath.exe`; the copy
+`ath-link.exe` and the code that wrote it are gone. The window's title and first line
+say what it is and that closing it stops the link, and closing it ends the link with
+status 0, and QuickEdit is off in it. `ath --update` stops the link on Windows before
+the install, and tells a Cargo or release-archive install to close the window first. A
+Windows test checks the window's first line. A review of the change, with each
+finding checked a second time, confirmed 6 findings and rejected 1; all 6 are fixed. Not checked: a real Windows desktop, where the window
+can be seen and closed by hand.
 
 ## Checks after merging steps 7 and 9
 

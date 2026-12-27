@@ -651,11 +651,16 @@ it fails. That process keeps one WebSocket open to the host.
 - The computer applies the chat app's approval as the host sends it; it keeps no
   limit of its own. Before each call it reads the record's database ID again: a
   replaced record file refuses the call and links again under its new ID.
-- On Windows the login item starts `ath-link.exe`, a copy of the installed `ath.exe`
-  in `%LOCALAPPDATA%\athleticstandard` whose header marks it a Windows (GUI)
-  program, so Windows gives it no console window (D394). `ath --update` writes the
-  copy again from the new program, and `ath mcp unlink` removes it. Programs the link
-  starts, such as PowerShell for the password store, start with no window. On a stop
+- On Windows the login item starts the installed `ath.exe`, which runs in a terminal
+  window titled "Athletic Standard link" (D396, which replaces D394). The window's
+  first line says that closing it stops the link until the next login or the next
+  `ath mcp link`, and closing it ends the link with status 0, so Task Scheduler does
+  not start it again. QuickEdit is off in the window, so a click cannot pause the
+  link. `ath --update` stops the link before the install, because Windows cannot
+  replace a program that is running, and the run after the install starts it
+  again, even when the skills could not be refreshed. For a Cargo or release-archive
+  install it tells the athlete to close the window first. Programs the link starts, such as PowerShell for the password
+  store, start with no window of their own. On a stop
   from the system (SIGTERM, SIGINT, SIGHUP, or a console event on Windows), the link
   takes no new calls, finishes running calls for up to 15 seconds, and closes with
   1001, or with 4006 after `ath mcp unlink`. At start it removes `ath-received-*`

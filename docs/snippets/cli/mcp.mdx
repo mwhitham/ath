@@ -16,6 +16,8 @@ For an app `ath mcp install` does not know, add `ath mcp serve --app <name>` to 
 
 `ath mcp link` links this computer to a hosted connector, so Claude on the web, the desktop, or a phone, or ChatGPT on the web, can use the record on it. Run it in the folder that holds your record, or name the record with `--file`. Give it the connector's address, the one you added to the chat app. It opens your browser to sign in to the host, checks that the host accepts this computer, and keeps the sign-in in your computer's password store. It also adds a login item, so the link starts whenever you log in and starts again if it fails.
 
+On macOS and Linux the link runs in the background with no window. On Windows it runs in a terminal window titled "Athletic Standard link", because Windows gives a command-line program started at login a window. Closing that window stops the link until you log in again or run `ath mcp link` again.
+
 Chat reaches the record only while this computer is on and awake. Each chat app gets the access you approved for it on the host's account page. A hosted chat cannot name files on this computer or ask for secrets. Run those commands on the computer.
 
 Run `ath mcp link` again to start a link that stopped. It uses the saved sign-in when the host still accepts it.

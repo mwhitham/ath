@@ -99,6 +99,8 @@ An agent on your computer can also run `ath` commands in your training folder wi
           ```
 
           It signs your computer in and keeps a link open whenever you are logged in. Chat works only while your computer is on and awake.
+
+          On Windows, the link runs in a terminal window titled "Athletic Standard link". Keep it open: closing it stops the link until you log in again or run `ath mcp link` again.
         - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time. The two copies do not update each other by themselves: run `ath host sync` on your computer to send your new data to the host and to get back what the chat saved.
       </Step>
       <Step title="Approve Claude for your record">
@@ -129,6 +131,8 @@ An agent on your computer can also run `ath` commands in your training folder wi
           ```
 
           It signs your computer in and keeps a link open whenever you are logged in. Chat works only while your computer is on and awake.
+
+          On Windows, the link runs in a terminal window titled "Athletic Standard link". Keep it open: closing it stops the link until you log in again or run `ath mcp link` again.
         - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time. The two copies do not update each other by themselves: run `ath host sync` on your computer to send your new data to the host and to get back what the chat saved.
       </Step>
       <Step title="Approve ChatGPT for your record">
@@ -161,6 +165,8 @@ For a hosted connector, open the host's account page, at `/account` on the host'
 **`Codex: set up, but the program it starts is missing`.** The `ath` program the app starts has moved, for example after you changed your Node.js version. Run `ath mcp install` again, or `ath --update`, which fixes it.
 
 **`The athlete's computer is offline, so this chat cannot reach the record now.`** Your record lives on your computer, and the computer is off, asleep, or not linked. Wake it, and check that `ath mcp link` runs on it. The host does not save your question to answer later, so ask again once the computer is awake and linked.
+
+On Windows, closing the "Athletic Standard link" window stops the link. In your record's folder, run `ath mcp link` with the same address, or log out and back in.
 
 **`This approval link has expired`.** The link was used already, or it is more than a day old. Ask the chat app again to get a new link.
 
