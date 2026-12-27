@@ -726,7 +726,7 @@ pub(crate) async fn approve(State(state): State<Shared>, headers: HeaderMap, bod
     message(
         StatusCode::OK,
         "The chat app is approved",
-        &format!("The app the sign-in provider knows as {app} may now use your record with {}. Go back to the chat and ask again. You can change or withdraw this on your account page.", access.describe()),
+        &format!("The app the sign-in provider knows as {app} may now use your record with {}. Go back to the chat and ask again. To change what it may see, withdraw it on your account page, then ask in the chat again and choose new access.", access.describe()),
     )
 }
 

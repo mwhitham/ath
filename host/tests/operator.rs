@@ -144,6 +144,7 @@ fn the_breach_report_lists_who_read_which_categories() {
         assert!(mine.contains(category.as_str()), "{mine}");
     }
     assert!(mine.contains("person:coach_1"), "{mine}");
+    assert!(mine.contains("operator:backup"), "an operator command that copied the record is listed: {mine}");
     let computer = lines.iter().find(|line| line.starts_with("01890f3e-e7d3-7cc0-88c8-0000000000ff")).unwrap();
     assert!(computer.contains("completed_workouts") && computer.contains("chat_app:chat-app"), "{computer}");
     assert!(computer.contains("principal_on_a_computer") && computer.contains("records_list"), "{computer}");
@@ -260,6 +261,10 @@ fn limits_count_requests_and_bytes_per_person_and_per_address() {
             other => panic!("{other:?}"),
         };
     assert_eq!(refused, 429, "more bytes than the minute allows");
+    // A body sent in chunks has no length to count, so it is refused.
+    let chunked = ureq::put(&format!("{url}/v1/athletes/ath_00000000000000000000000000000000/package"))
+        .send(std::io::Cursor::new(vec![b'x'; 10]));
+    assert!(matches!(chunked, Err(ureq::Error::Status(411, _))), "{chunked:?}");
 
     // Behind a proxy, each visitor's address counts on its own.
     let mut config = config_for_addresses();
