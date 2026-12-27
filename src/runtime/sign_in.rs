@@ -165,6 +165,21 @@ pub fn sign_in(
     open_browser: &mut (dyn FnMut(&str) -> Result<()> + Send),
     wait: Duration,
 ) -> Result<Tokens> {
+    sign_in_showing(provider, client_id, resource, &mut |_| {}, open_browser, wait)
+}
+
+/// Sign in through the browser, as [`sign_in`] does. `show` gets the address
+/// first, on this thread, so a command can print it on the standard error it
+/// holds. `open_browser` runs on another thread, which must not write there:
+/// the command's lock on standard error would hold it forever.
+pub fn sign_in_showing(
+    provider: &Provider,
+    client_id: &str,
+    resource: &str,
+    show: &mut dyn FnMut(&str),
+    open_browser: &mut (dyn FnMut(&str) -> Result<()> + Send),
+    wait: Duration,
+) -> Result<Tokens> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
     let redirect_uri = format!("http://127.0.0.1:{port}/callback");
@@ -183,6 +198,7 @@ pub fn sign_in(
         encode(resource),
     );
     listener.set_nonblocking(true)?;
+    show(&address);
     // The browser is opened on another thread, so a caller that follows the
     // redirects itself does not wait on this one.
     let (sender, receiver) = std::sync::mpsc::channel();

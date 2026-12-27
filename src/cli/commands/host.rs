@@ -66,21 +66,37 @@ fn browser_sign_in(
 ) -> Result<(sign_in::Tokens, Provider), Failure> {
     let (resource, named) = sign_in::host_resource(host_url)?;
     let provider = sign_in::discover(issuer.unwrap_or(&named))?;
+    let tokens = sign_in_with(context, &provider, client_id, &resource)?;
+    Ok((tokens, provider))
+}
+
+/// Sign in through the browser with a provider already found, asking for
+/// tokens for `resource`. Through the MCP connector, the chat app opens the
+/// link (D386).
+pub(crate) fn sign_in_with(
+    context: &mut Context<'_>,
+    provider: &Provider,
+    client_id: &str,
+    resource: &str,
+) -> Result<sign_in::Tokens, Failure> {
     context.note("ath: opening your browser to sign in to the host.");
     let opener = context.services.open_browser;
     let person = context.services.person.clone();
+    // Through the MCP connector, the chat app is given the link instead.
+    let terminal = person.is_none();
+    let mut show = |address: &str| {
+        if terminal {
+            context.note(&format!("ath: if the browser does not open, visit this address:\n{address}"));
+        }
+    };
     let mut open = move |address: &str| -> crate::Result<()> {
-        // Through the MCP connector, the chat app opens the link.
         if let Some(person) = &person {
             return person.open(address, "sign in to the host").map_err(crate::Error::refused);
         }
-        use std::io::Write;
-        let _ = writeln!(std::io::stderr(), "ath: if the browser does not open, visit this address:\n{address}");
         let _ = opener(address);
         Ok(())
     };
-    let tokens = sign_in::sign_in(&provider, client_id, &resource, &mut open, sign_in::SIGN_IN_WAIT)?;
-    Ok((tokens, provider))
+    Ok(sign_in::sign_in_showing(provider, client_id, resource, &mut show, &mut open, sign_in::SIGN_IN_WAIT)?)
 }
 
 fn save_refresh_token(context: &mut Context<'_>, host_url: &str, athlete_id: &str, tokens: &sign_in::Tokens) {
