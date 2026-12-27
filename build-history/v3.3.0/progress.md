@@ -28,7 +28,7 @@ The steps follow spec section 19.
 | 5 | Secret and sign-in pages, files and photos | done on the computer; hosted photo upload is in step 7 |
 | 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | done |
 | 7 | Hosted connector: sign-in, approval, pages, host copy | done, except a photo sent in the chat |
-| 8 | Computer links: `ath mcp link`, login item, relay | the host side of the relay is done; `ath mcp link` and the login item are not started |
+| 8 | Computer links: `ath mcp link`, login item, relay | done |
 | 9 | Operator features, releases, container image, recipes | releases, the container image, and the Docker Compose recipe are done; the operator features (15.4) and the Railway template are not |
 | 10 | Docs, generated tools reference, release | not started |
 
@@ -125,6 +125,30 @@ Built on `build/3.3.0-host-connector` and merged at `fffb6c0`.
   computer. The audit log and deletion records that section 16 puts in directory step
   3 come with the operator features (15.4). No test covers the 30-second ping of idle
   links.
+
+## Part B, step 8
+
+Built on the computer side and merged at `c2c2f1b9`.
+
+- `src/mcp/computer.rs` holds `ath mcp link`, `ath mcp unlink`, and the link's lines
+  in `ath mcp status`; `src/mcp/relay.rs` is the `ath mcp link --run` process, on
+  `tungstenite` with TLS checked against the webpki roots, as `ureq` does. The close
+  codes moved to `src/mcp/link.rs`.
+- `src/runtime/scheduler.rs` adds login items beside the scheduled pulls: a launchd
+  agent that runs at load and restarts after a failed exit, a systemd user service
+  with `Restart=on-failure`, and a Task Scheduler task with a logon trigger and a
+  restart after a failure.
+- `ath host connect`, `ath host sign-in`, and `ath host test-kit` hung in the real
+  program before the browser opened, because the opener thread waited for the lock on
+  standard error that the command held. In-process tests never showed it. The address
+  is now printed on the command's own thread.
+- A renewed refresh token is saved at once when `ath mcp link` reuses a sign-in, so a
+  failed check never leaves the earlier link with an ended token.
+- Tests: `tests/mcp_link.rs` (14), against a WebSocket server on 127.0.0.1 that plays
+  the host: welcome, a call on a copy of the demo record, pings during a long call,
+  each close code, an unreachable host, a missing sign-in, and unlink.
+- Not checked here: the real launchd, systemd, and Task Scheduler (tests use
+  `ATH_SCHEDULER_FOLDER`), TLS against a real host, and real sleep and wake.
 
 ## Part B, step 7 review
 
