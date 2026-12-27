@@ -13,6 +13,9 @@ use crate::db::{DbError, DbResult, Row};
 
 /// How long a link to the approval page works.
 pub const REQUEST_SECONDS: i64 = 24 * 3600;
+
+/// How many approval links one person's chat app may have at once.
+pub const LIVE_REQUESTS: i64 = 10;
 /// How long a page sign-in may take, from the redirect to the provider until
 /// the athlete comes back.
 pub const SIGN_IN_SECONDS: i64 = 600;
@@ -250,8 +253,10 @@ impl Directory {
 
     // ---- Chat app approvals -------------------------------------------------------
 
-    /// A new link code for a chat app the athlete has not approved. An earlier
-    /// code for the same person and app stops working.
+    /// A new link code for a chat app the athlete has not approved. Earlier
+    /// codes for the same person and app keep working until one is used, because
+    /// the app may call again while the athlete is on the page of an earlier one.
+    /// Only the newest [`LIVE_REQUESTS`] are kept.
     pub async fn request_chat_app(
         &self,
         principal_id: &str,
@@ -261,10 +266,17 @@ impl Directory {
         let code = new_code();
         let now = now();
         let mut transaction = self.db.transaction().await?;
+        transaction.execute("DELETE FROM chat_app_requests WHERE expires_at < ?1", vec![t(&now)]).await?;
         transaction
             .execute(
-                "DELETE FROM chat_app_requests WHERE (principal_id = ?1 AND client_id = ?2) OR expires_at < ?3",
-                vec![t(principal_id), t(client_id), t(&now)],
+                "DELETE FROM chat_app_requests WHERE principal_id = ?1 AND client_id = ?2 AND code_hash NOT IN (
+                   SELECT code_hash FROM chat_app_requests WHERE principal_id = ?1 AND client_id = ?2
+                   ORDER BY created_at DESC LIMIT ?3)",
+                vec![
+                    t(principal_id),
+                    t(client_id),
+                    athleticstandard::store::replica::SqlValue::Integer(LIVE_REQUESTS - 1),
+                ],
             )
             .await?;
         transaction
@@ -329,6 +341,13 @@ impl Directory {
         if removed != 1 {
             return Err(DbError("the approval link was already used or has expired".into()));
         }
+        // The app's other links end with this one.
+        transaction
+            .execute(
+                "DELETE FROM chat_app_requests WHERE principal_id = ?1 AND client_id = ?2",
+                vec![t(&request.principal_id), t(&request.client_id)],
+            )
+            .await?;
         // An earlier consent for this app and record ends with the new one.
         transaction
             .execute(

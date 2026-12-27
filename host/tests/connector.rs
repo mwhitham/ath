@@ -1055,6 +1055,32 @@ fn only_the_computer_app_links_a_computer() {
     assert_eq!(unnamed.host.state.connector.links.count(), 0);
 }
 
+/// An app may call again before the athlete finishes the approval page, as an
+/// app that opened the link does. Each call gives a link, and every link works
+/// until the athlete uses one. Then none of the others work.
+#[test]
+fn every_approval_link_works_until_one_is_used() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let first = approval_link(&chat.call("stats", json!({})));
+    let second = approval_link(&chat.call("records_list", json!({})));
+    assert_ne!(first, second);
+    approve(&first, "athlete-1", &[("level", "read-only")]);
+    let stats = chat.call("stats", json!({}));
+    assert_eq!(stats["isError"], false, "{stats}");
+    assert!(text(&stats).ends_with("The copy on this host answered."), "{stats}");
+    let mut browser = Browser::new("athlete-1");
+    assert_eq!(browser.open(&second).status, 404, "the other link stops working once one is used");
+
+    // An app that keeps asking keeps only its newest links.
+    let mut other = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "other-app"), json!({}));
+    let links: Vec<String> =
+        (0..=ath_host::directory::LIVE_REQUESTS).map(|_| approval_link(&other.call("stats", json!({})))).collect();
+    assert_eq!(Browser::new("athlete-1").open(&links[0]).status, 404, "the oldest link was dropped");
+    assert_eq!(Browser::new("athlete-1").open(&links[1]).status, 200);
+}
+
 // ---- Asking to open the approval link ----------------------------------------------------------
 
 #[test]
