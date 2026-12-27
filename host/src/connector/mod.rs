@@ -14,6 +14,7 @@
 //!
 //! - [`check`] is `ath-host check-sign-in`.
 
+pub mod account;
 pub mod check;
 pub mod copy;
 pub mod links;

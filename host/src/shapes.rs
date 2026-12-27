@@ -569,6 +569,26 @@ model_object! {
 }
 
 model_object! {
+    /// `POST /account/records/delete`, as an HTML form.
+    pub struct DeleteRecordForm {
+        csrf: String,
+        /// The record's database ID.
+        record: String,
+        /// `yes`: the athlete understands that it cannot be undone.
+        confirm: String,
+    }
+}
+
+model_object! {
+    /// `POST /account/delete`, as an HTML form.
+    pub struct DeleteAccountForm {
+        csrf: String,
+        /// `yes`: the athlete understands that it cannot be undone.
+        confirm: String,
+    }
+}
+
+model_object! {
     /// `POST /account/sign-out`, as an HTML form.
     pub struct SignOutForm {
         csrf: String,
@@ -1127,6 +1147,8 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("WithdrawForm", WithdrawForm::schema()),
         ("ComputerForm", ComputerForm::schema()),
         ("SignOutForm", SignOutForm::schema()),
+        ("DeleteRecordForm", DeleteRecordForm::schema()),
+        ("DeleteAccountForm", DeleteAccountForm::schema()),
         ("Me", Me::schema()),
         ("CreatedAthlete", CreatedAthlete::schema()),
         ("AthleteEntry", AthleteEntry::schema()),

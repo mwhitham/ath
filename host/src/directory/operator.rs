@@ -215,6 +215,110 @@ impl Directory {
         Ok(deleted)
     }
 
+    /// Delete every directory row about one record (spec section 15.4): for a
+    /// copy on this host, its athlete row, grants, app connections, invitations,
+    /// read counts, notices, guardians, moves, erasure notes, and remembered
+    /// answers; and the chat app approvals, consents, and computer links of its
+    /// database ID. The audit log stays: it holds no values, and an operator
+    /// needs it for a breach notice.
+    pub async fn delete_record_rows(
+        &self,
+        owner: &str,
+        athlete_id: Option<&str>,
+        database_id: Option<&str>,
+    ) -> DbResult<()> {
+        let mut transaction = self.db.transaction().await?;
+        if let Some(athlete_id) = athlete_id {
+            for table in [
+                "grants",
+                "app_connections",
+                "invitations",
+                "erasure_intents",
+                "transfers",
+                "service_records",
+                "access_log",
+                "guardian_invitations",
+                "guardians",
+                "notices",
+                "access_reviews",
+                "connection_status",
+            ] {
+                transaction
+                    .execute(&format!("DELETE FROM {table} WHERE resource_id = ?1"), vec![t(athlete_id)])
+                    .await?;
+            }
+            transaction
+                .execute(
+                    "DELETE FROM host_requests WHERE principal_id = ?1 AND instr(result_json, ?2) > 0",
+                    vec![t(owner), t(athlete_id)],
+                )
+                .await?;
+            transaction.execute("DELETE FROM athletes WHERE resource_id = ?1", vec![t(athlete_id)]).await?;
+        }
+        if let Some(database_id) = database_id {
+            for table in ["chat_app_approvals", "consents", "computer_links"] {
+                transaction
+                    .execute(
+                        &format!("DELETE FROM {table} WHERE principal_id = ?1 AND database_id = ?2"),
+                        vec![t(owner), t(database_id)],
+                    )
+                    .await?;
+            }
+        }
+        transaction.commit().await
+    }
+
+    /// Delete a person's remaining directory rows, and the person, once each of
+    /// their records is deleted: the grants and guardianships they hold for
+    /// other people's records, their invitations, remembered answers, chat app
+    /// requests, approvals, consents, computer links, page sessions, and the
+    /// reads counted for them as a coach.
+    pub async fn delete_account_rows(&self, principal_id: &str) -> DbResult<()> {
+        let coach_id = self
+            .db
+            .query("SELECT coach_id FROM principals WHERE principal_id = ?1", vec![t(principal_id)])
+            .await?
+            .first()
+            .map(|row| get_text(row, 0));
+        let mut transaction = self.db.transaction().await?;
+        let person = vec![t(principal_id)];
+        for statement in [
+            "DELETE FROM grants WHERE coach_principal_id = ?1",
+            "DELETE FROM guardians WHERE guardian_principal_id = ?1",
+            "DELETE FROM invitations WHERE created_by = ?1 OR used_by = ?1",
+            "DELETE FROM guardian_invitations WHERE created_by = ?1 OR used_by = ?1",
+            "DELETE FROM host_requests WHERE principal_id = ?1",
+            "DELETE FROM chat_app_requests WHERE principal_id = ?1",
+            "DELETE FROM chat_app_approvals WHERE principal_id = ?1",
+            "DELETE FROM consents WHERE principal_id = ?1",
+            "DELETE FROM computer_links WHERE principal_id = ?1",
+            "DELETE FROM page_sessions WHERE principal_id = ?1",
+            "DELETE FROM access_log WHERE recipient_id = ?1",
+        ] {
+            transaction.execute(statement, person.clone()).await?;
+        }
+        if let Some(coach_id) = coach_id {
+            transaction.execute("DELETE FROM access_log WHERE recipient_id = ?1", vec![t(&coach_id)]).await?;
+        }
+        transaction.execute("DELETE FROM principals WHERE principal_id = ?1", person).await?;
+        transaction.commit().await
+    }
+
+    /// Every athlete row this person owns, in any state, retired ones too.
+    pub async fn all_athletes_of(&self, principal_id: &str) -> DbResult<Vec<super::Athlete>> {
+        let rows = self
+            .db
+            .query(
+                &format!(
+                    "SELECT {} FROM athletes WHERE owner_principal_id = ?1 ORDER BY resource_id",
+                    super::ATHLETE_COLUMNS
+                ),
+                vec![t(principal_id)],
+            )
+            .await?;
+        Ok(rows.iter().map(super::athlete).collect())
+    }
+
     /// Every deletion record, oldest first.
     pub async fn deletions(&self) -> DbResult<Vec<Deletion>> {
         let rows = self

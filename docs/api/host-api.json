@@ -4553,6 +4553,93 @@
         }
       }
     },
+    "/account/export": {
+      "get": {
+        "operationId": "exportAccount",
+        "tags": [
+          "account"
+        ],
+        "summary": "Download an account's data",
+        "description": "Download a zip of everything this host holds about the signed-in person: each record on this host as a package, in `records/`, and `directory.json` with the host's own rows about them, such as grants, read counts, chat app approvals, consents, computer links, and the audit log of their records (spec section 15.4).\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The complete package as a zip.",
+            "headers": {
+              "x-manifest-digest": {
+                "description": "The SHA-256 of the package's `export-manifest.json`, as 64 lowercase hexadecimal digits.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/zip": {}
+            }
+          }
+        }
+      }
+    },
+    "/account/records/delete": {
+      "post": {
+        "operationId": "deleteAccountRecord",
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete a whole record",
+        "description": "Delete one of the person's records: its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals, consents, and computer links. A deletion record keeps what was deleted and when, without health data. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRecordForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
+    "/account/delete": {
+      "post": {
+        "operationId": "deleteAccount",
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete an account",
+        "description": "Delete every record of the person, as deleting a record does, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, and their sign-in on the host's pages.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
     "/account/sign-out": {
       "post": {
         "operationId": "signOutOfPages",
@@ -5644,6 +5731,47 @@
         },
         "required": [
           "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteRecordForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confirm": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "record",
+          "confirm"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteAccountForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confirm": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "confirm"
         ],
         "additionalProperties": false
       },

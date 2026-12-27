@@ -11,7 +11,7 @@ use axum::routing::{on, MethodFilter, MethodRouter};
 
 use crate::access_routes as access;
 use crate::api::{self, Shared};
-use crate::connector::{self, links, pages};
+use crate::connector::{self, account, links, pages};
 use crate::health;
 use crate::moves;
 use crate::shapes::{self, Permission};
@@ -609,6 +609,18 @@ pub fn routes() -> Vec<Route> {
             "allowComputer", "account", "Allow a computer again",
             "Let an unlinked computer link again.",
             { who: Page, request: form(shapes::ComputerForm::schema), status: 303, response: Redirect, key: Key::None }),
+        operation!(GET "/account/export" => account::export,
+            "exportAccount", "account", "Download an account's data",
+            "Download a zip of everything this host holds about the signed-in person: each record on this host as a package, in `records/`, and `directory.json` with the host's own rows about them, such as grants, read counts, chat app approvals, consents, computer links, and the audit log of their records (spec section 15.4).",
+            { who: Page, request: Empty, status: 200, response: Zip, key: Key::None }),
+        operation!(POST "/account/records/delete" => account::delete_record,
+            "deleteAccountRecord", "account", "Delete a whole record",
+            "Delete one of the person's records: its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals, consents, and computer links. A deletion record keeps what was deleted and when, without health data. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.",
+            { who: Page, request: form(shapes::DeleteRecordForm::schema), status: 200, response: Html, key: Key::None }),
+        operation!(POST "/account/delete" => account::delete_account,
+            "deleteAccount", "account", "Delete an account",
+            "Delete every record of the person, as deleting a record does, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, and their sign-in on the host's pages.",
+            { who: Page, request: form(shapes::DeleteAccountForm::schema), status: 200, response: Html, key: Key::None }),
         operation!(POST "/account/sign-out" => pages::sign_out,
             "signOutOfPages", "account", "Sign out of the pages",
             "End the session of the host's pages.",
