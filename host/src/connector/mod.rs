@@ -248,6 +248,9 @@ pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Re
         Ok(principal) => principal,
         Err(error) => return ApiError::internal("directory", error).into_response(),
     };
+    if let Err(error) = state.limiter.person(&state.config.limits, &principal.principal_id, request.headers()) {
+        return error.into_response();
+    }
     request.headers_mut().remove(header::AUTHORIZATION);
     request.extensions_mut().insert(ChatCaller { principal, client_id: verified.client_id });
     let event_stream = request.method() == axum::http::Method::GET;

@@ -49,11 +49,12 @@ To build the image yourself, run `docker build -f host/Dockerfile -t ath-host .`
         "issuer": "https://sign-in.example.org",
         "audience": "https://records.example.org"
       },
-      "operator_disclosure": "This host is run by Example Rowing Club on a virtual machine the club rents. Records and their backups are stored on that machine's disk."
+      "operator_disclosure": "This host is run by Example Rowing Club on a virtual machine the club rents. Records and their backups are stored on that machine's disk.",
+      "limits": { "address_from_forwarded_for": true }
     }
     ```
 
-    The host listens on `0.0.0.0` because Caddy reaches it from another container. No port of the host container is open to the internet.
+    The host listens on `0.0.0.0` because Caddy reaches it from another container. No port of the host container is open to the internet. Caddy writes each visitor's address in `X-Forwarded-For`, so `address_from_forwarded_for` lets the host count requests by the visitor's address, not Caddy's.
   </Step>
   <Step title="Write the Caddyfile">
     Save this as `Caddyfile`, with your address on the first line that is not a comment:

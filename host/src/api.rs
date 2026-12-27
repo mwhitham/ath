@@ -55,6 +55,8 @@ pub struct AppState {
     pub receipt_key: String,
     /// The hosted connector's sessions and computer links (spec section 15).
     pub connector: crate::connector::Connector,
+    /// This minute's requests and bytes, per person and per address.
+    pub limiter: crate::limits::Limiter,
 }
 
 pub type Shared = Arc<AppState>;
@@ -70,6 +72,7 @@ pub fn router(state: Shared) -> Router {
         .layer(axum::middleware::from_fn_with_state(state.clone(), idempotent))
         .layer(axum::middleware::from_fn_with_state(state.clone(), sign_in_challenge))
         .layer(axum::extract::DefaultBodyLimit::max(body_limit))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), crate::limits::per_address))
         .with_state(state)
 }
 
@@ -242,6 +245,7 @@ impl FromRequestParts<Shared> for Caller {
             .principal(&verified.issuer, &verified.subject, verified.name.as_deref())
             .await
             .map_err(|error| ApiError::internal("directory", error))?;
+        state.limiter.person(&state.config.limits, &principal.principal_id, &parts.headers)?;
         Ok(Caller { principal, client_id: verified.client_id, service: verified.service })
     }
 }

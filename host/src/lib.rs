@@ -13,6 +13,7 @@ pub mod description;
 pub mod directory;
 pub mod error;
 pub mod health;
+pub mod limits;
 pub mod moves;
 pub mod objects;
 pub mod operations;
@@ -70,7 +71,15 @@ pub async fn state(config: Config) -> Result<Arc<AppState>, String> {
         .ok_or("the receipt key is missing")?;
     let storage = storage::Storage::new(&config)?;
     let verifier = auth::Verifier::new(config.sign_in.clone());
-    Ok(Arc::new(AppState { config, directory, storage, verifier, receipt_key, connector: connector::Connector::new() }))
+    Ok(Arc::new(AppState {
+        config,
+        directory,
+        storage,
+        verifier,
+        receipt_key,
+        connector: connector::Connector::new(),
+        limiter: Default::default(),
+    }))
 }
 
 /// The state of a host that is starting to serve: working copies and leftover
@@ -118,7 +127,8 @@ pub async fn serve_until(
 ) -> std::io::Result<()> {
     let (began, winding) = tokio::sync::oneshot::channel();
     let stopping = state.clone();
-    axum::serve(listener, api::router(state.clone()))
+    let router = api::router(state.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, router)
         .with_graceful_shutdown(async move {
             stop.await;
             // From here the host takes no new connections. A chat call waiting

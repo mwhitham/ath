@@ -7,5 +7,6 @@
     "issuer": "https://sign-in.example.org",
     "audience": "https://records.example.org"
   },
-  "operator_disclosure": "This host is run by Example Rowing Club on a virtual machine the club rents. Records and their backups are stored on that machine's disk."
+  "operator_disclosure": "This host is run by Example Rowing Club on a virtual machine the club rents. Records and their backups are stored on that machine's disk.",
+  "limits": { "address_from_forwarded_for": true }
 }

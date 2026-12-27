@@ -103,6 +103,7 @@ const APP_STATES: &[&str] = &["connected", "disconnected"];
 const CONNECTION_STATES: &[&str] = &["working", "needs_reconnecting", "failing"];
 /// Every stable error code of version 1.
 pub const ERROR_CODES: &[&str] = &[
+    "rate_limited",
     "sign_in_required",
     "permission_denied",
     "app_disconnected",

@@ -204,3 +204,64 @@ fn backups_are_of_one_athlete_and_kept_for_the_retention_setting() {
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("no athlete"));
 }
+
+/// A host served as `ath-host serve` serves it, which counts addresses.
+fn served(config: ath_host::config::Config) -> String {
+    let listener = runtime().block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let address = listener.local_addr().unwrap();
+    let state = runtime().block_on(ath_host::start(config)).unwrap();
+    runtime().spawn(ath_host::serve_until(listener, state, std::future::pending()));
+    format!("http://{address}")
+}
+
+/// Each person and each address gets a number of requests and bytes a minute,
+/// and is refused with 429 and `Retry-After` past it. The health checks are not
+/// counted (spec section 15.4).
+#[test]
+fn limits_count_requests_and_bytes_per_person_and_per_address() {
+    let mut config = config(&temporary("ath-host-person-limit-"), Mode::Directory, &key_server());
+    config.limits.requests_per_person_per_minute = 3;
+    let host = host(config);
+    let me = token("athlete-1", ATHLETE_APP);
+    for _ in 0..3 {
+        assert_eq!(call("GET", &format!("{}/v1/me", host.url), &me, None, None).status, 200);
+    }
+    let refused = call("GET", &format!("{}/v1/me", host.url), &me, None, None);
+    assert_eq!(
+        (refused.status, refused.json["error"]["code"].as_str()),
+        (429, Some("rate_limited")),
+        "{}",
+        refused.json
+    );
+    let other = token("athlete-2", ATHLETE_APP);
+    assert_eq!(call("GET", &format!("{}/v1/me", host.url), &other, None, None).status, 200, "another person goes on");
+
+    let mut config = config_for_addresses();
+    config.limits.requests_per_address_per_minute = 4;
+    let url = served(config);
+    for _ in 0..4 {
+        assert_eq!(get(&format!("{url}/v1/capabilities")).0, 200);
+    }
+    let response = match ureq::get(&format!("{url}/v1/capabilities")).call() {
+        Err(ureq::Error::Status(429, response)) => response,
+        other => panic!("{other:?}"),
+    };
+    let wait: u64 = response.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=60).contains(&wait));
+    assert_eq!(get(&format!("{url}/v1/health")).0, 200, "a health check is never refused");
+
+    let mut config = config_for_addresses();
+    config.limits.request_bytes_per_address_per_minute = 1000;
+    let url = served(config);
+    let body = vec![b'x'; 2000];
+    let refused =
+        match ureq::put(&format!("{url}/v1/athletes/ath_00000000000000000000000000000000/package")).send_bytes(&body) {
+            Err(ureq::Error::Status(status, _)) => status,
+            other => panic!("{other:?}"),
+        };
+    assert_eq!(refused, 429, "more bytes than the minute allows");
+}
+
+fn config_for_addresses() -> ath_host::config::Config {
+    config(&temporary("ath-host-address-limit-"), Mode::Directory, &key_server())
+}

@@ -64,6 +64,7 @@ pub const CLOSE_REFUSED: u16 = 4002;
 pub const CLOSE_REPLACED: u16 = 4003;
 pub const CLOSE_STOPPING: u16 = 1001;
 pub const CLOSE_SILENT: u16 = 4004;
+pub const CLOSE_TOO_MANY: u16 = 4005;
 
 const WENT_OFFLINE: &str = "The athlete's computer went offline before it answered, so the result is unknown. Check the record before calling again.";
 const BUSY: &str = "The athlete's computer is busy with other calls from this chat, so this call was not sent. Wait a moment, then call again.";
@@ -318,6 +319,16 @@ impl Links {
         self.tasks.idle(wait).await
     }
 
+    /// How many of this person's links hold another record than this one.
+    fn others_of(&self, principal_id: &str, database_id: &str) -> usize {
+        self.open
+            .lock()
+            .expect("links")
+            .iter()
+            .filter(|link| link.principal_id == principal_id && link.database_id != database_id)
+            .count()
+    }
+
     /// How many links are connected now.
     pub fn count(&self) -> usize {
         self.open.lock().expect("links").len()
@@ -395,6 +406,15 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
     let Some(database_id) = database_id.filter(|id| athleticstandard::model::is_record_id(id)) else {
         return close(&mut socket, CLOSE_REFUSED, "This computer has no record to link. Run `ath init` first.").await;
     };
+    // A computer that links its record again replaces its own earlier link, so
+    // only other records count.
+    let most = state.config.limits.computer_links_per_person;
+    if state.connector.links.others_of(&principal_id, &database_id) >= most {
+        let reason = format!(
+            "This host links at most {most} computers for one person. Unlink one on the host's account page first."
+        );
+        return close(&mut socket, CLOSE_TOO_MANY, &reason).await;
+    }
     let row = match state.directory.link_computer(&principal_id, &database_id, &ath_version).await {
         Ok(LinkStanding::Linked(row)) => row,
         Ok(LinkStanding::Unlinked) => {

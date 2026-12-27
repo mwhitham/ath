@@ -1400,6 +1400,27 @@ fn an_unlinked_computer_and_an_old_ath_are_refused() {
     computer.stop();
 }
 
+/// One person may link only so many computers at once, each with its own
+/// record. Linking the same record again replaces its link and is not counted
+/// (spec section 15.4).
+#[test]
+fn a_person_links_only_so_many_computers() {
+    let connected = connector_host_with(|config| config.limits.computer_links_per_person = 1);
+    let first = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let again = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    assert_eq!(computer.closed().map(|closed| closed.0), Some(4003), "the same record replaced its link");
+    let folder = temporary("ath-host-second-computer-");
+    let second = folder.join("athlete.ath.sqlite");
+    drop(athleticstandard::store::Store::create(&second, Default::default()).unwrap());
+    let refused = link_computer(&connected, "athlete-1", &second, Access::Full, PROTOCOL).err().unwrap();
+    assert_eq!(refused.0, 4005, "{refused:?}");
+    assert!(refused.1.contains("at most 1"), "{refused:?}");
+    let theirs = link_computer(&connected, "athlete-2", &second, Access::Full, PROTOCOL).unwrap();
+    again.stop();
+    theirs.stop();
+}
+
 /// Only the app `ath mcp link` signs in with links a computer (spec section
 /// 15.2). Another app of the same person has a good token for the host API, but
 /// it cannot stand in for the computer and receive the record's chat calls.
