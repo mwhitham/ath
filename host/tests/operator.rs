@@ -280,7 +280,9 @@ fn config_for_addresses() -> ath_host::config::Config {
     config(&temporary("ath-host-address-limit-"), Mode::Directory, &key_server())
 }
 
-/// Every string of at least six characters in a JSON value.
+/// Every string of at least six characters in a JSON value. Only the log test,
+/// which runs on macOS and Linux, uses it.
+#[cfg(unix)]
 fn strings(value: &Value, found: &mut Vec<String>) {
     match value {
         Value::String(text) if text.len() >= 6 => found.push(text.clone()),
