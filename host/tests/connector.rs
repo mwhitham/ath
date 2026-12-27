@@ -1217,6 +1217,40 @@ fn withdrawing_an_approval_stops_calls_that_wait_for_the_computer() {
     assert_eq!(local_records(&record, RecordType::AthleteReport), before, "nothing was saved");
 }
 
+/// The athlete replaces the record file on the computer, so the computer links
+/// with a new database ID. The approval names the old record (D389), so chat
+/// asks for a new approval for the record that is here now, instead of saying
+/// the computer is offline (spec section 18).
+#[test]
+fn a_replaced_record_file_asks_for_a_new_approval() {
+    let connected = connector_host();
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let first = chat.call("stats", json!({}));
+    assert!(text(&first).ends_with("The athlete's computer answered."), "{first}");
+    computer.stop();
+
+    let folder = temporary("ath-host-replaced-");
+    let replaced = folder.join("athlete.ath.sqlite");
+    drop(athleticstandard::store::Store::create(&replaced, Default::default()).unwrap());
+    let new_id = database_id(&replaced);
+    assert_ne!(new_id, database_id(&record));
+    let computer = link_computer(&connected, "athlete-1", &replaced, Access::Full, PROTOCOL).unwrap();
+    let asked = chat.call("stats", json!({}));
+    assert!(!text(&asked).contains("offline"), "the computer is on: {asked}");
+    assert!(text(&asked).contains("is not here now"), "{asked}");
+    assert_eq!(computer.calls.load(Ordering::SeqCst), 0, "nothing reached the new record before approval");
+    let link = approval_link(&asked);
+    approve(&link, "athlete-1", &[("level", "full"), ("record", new_id.as_str())]);
+    let answered = chat.call("stats", json!({}));
+    assert!(text(&answered).ends_with("The athlete's computer answered."), "{answered}");
+    assert_eq!(answered["structuredContent"]["database_id"], new_id, "{answered}");
+    computer.stop();
+}
+
 #[test]
 fn an_unlinked_computer_and_an_old_ath_are_refused() {
     let connected = connector_host();

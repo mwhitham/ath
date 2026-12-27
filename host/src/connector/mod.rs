@@ -424,7 +424,9 @@ enum Resolved {
     /// The approved record is only on a computer that is off.
     Offline,
     /// The athlete has not approved this app for any record that is here.
-    Unapproved,
+    /// `elsewhere` is true when the app is approved for a record that is not
+    /// here now, as after the record file on the computer was replaced.
+    Unapproved { elsewhere: bool },
     /// The person has no record on this host or a linked computer.
     NoRecord,
 }
@@ -468,7 +470,16 @@ async fn resolve(state: &Shared, caller: &ChatCaller) -> ApiResult<Resolved> {
         }
         offline |= record.link.is_some();
     }
-    Ok(if offline { Resolved::Offline } else { Resolved::Unapproved })
+    // The approved record is only on a computer that is off. When another
+    // record of this person can answer now, the computer may hold a new record
+    // file, so the athlete is asked to approve the record that is here.
+    let here = known.iter().any(|record| {
+        record.copy.is_some() || state.connector.links.connected(principal_id, &record.database_id).is_some()
+    });
+    Ok(match (offline, here) {
+        (true, false) => Resolved::Offline,
+        (elsewhere, _) => Resolved::Unapproved { elsewhere },
+    })
 }
 
 /// The plain message when the approved record is only on a computer that is
@@ -501,7 +512,7 @@ async fn answer(
             base = state.config.public_base()
         ))),
         Resolved::Offline => Ok(said(OFFLINE)),
-        Resolved::Unapproved => ask_for_approval(state, caller, context, asked_before).await,
+        Resolved::Unapproved { elsewhere } => ask_for_approval(state, caller, context, asked_before, elsewhere).await,
         Resolved::Answer(answer) => {
             let (approval, home) = *answer;
             let note = home.note();
@@ -560,6 +571,7 @@ async fn ask_for_approval(
     caller: &ChatCaller,
     context: &RequestContext<RoleServer>,
     asked_before: bool,
+    elsewhere: bool,
 ) -> Result<CallToolResponse, ErrorData> {
     let client = context.client_info();
     let name = client
@@ -575,9 +587,15 @@ async fn ask_for_approval(
         Err(error) => return Ok(refused(ApiError::internal("directory", error).message)),
     };
     let link = format!("{}/account/approve?request={code}", state.config.public_base());
-    let text = format!(
-        "The athlete has not approved this app on this host yet, so nothing was read or saved. The athlete opens {link} , signs in, and chooses what this app may see. Then ask again."
-    );
+    let text = if elsewhere {
+        format!(
+            "This app is approved for a record that is not here now: the computer that holds it is off, or its record file was replaced. Nothing was read or saved. To use the record that is here now, the athlete opens {link} , signs in, and chooses what this app may see. Then ask again."
+        )
+    } else {
+        format!(
+            "The athlete has not approved this app on this host yet, so nothing was read or saved. The athlete opens {link} , signs in, and chooses what this app may see. Then ask again."
+        )
+    };
     let opens_links = context
         .client_capabilities()
         .and_then(|capabilities| capabilities.elicitation)
