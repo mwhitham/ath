@@ -53,6 +53,8 @@ pub struct AppState {
     pub verifier: Verifier,
     /// The key that makes receipt digests (D261). It never leaves the host.
     pub receipt_key: String,
+    /// The hosted connector's sessions and computer links (spec section 15).
+    pub connector: crate::connector::Connector,
 }
 
 pub type Shared = Arc<AppState>;
@@ -74,7 +76,8 @@ pub fn router(state: Shared) -> Router {
 /// A 401 names where to find the sign-in server (RFC 9728 section 5.1).
 async fn sign_in_challenge(State(state): State<Shared>, request: Request, next: Next) -> Response {
     let mut response = json_errors(next.run(request).await).await;
-    if response.status() == StatusCode::UNAUTHORIZED {
+    // The connector's own 401 names the connector's metadata.
+    if response.status() == StatusCode::UNAUTHORIZED && !response.headers().contains_key(header::WWW_AUTHENTICATE) {
         let value = format!(
             "Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource\"",
             state.config.public_url.trim_end_matches('/')
@@ -94,10 +97,12 @@ async fn json_errors(response: Response) -> Response {
         .headers()
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("application/json"));
+        // The host's pages answer a person in a browser with a page.
+        .is_some_and(|value| value.starts_with("application/json") || value.starts_with("text/html"));
     if !(status.is_client_error() || status.is_server_error()) || is_json {
         return response;
     }
+    let headers = response.headers().clone();
     let message = match axum::body::to_bytes(response.into_body(), 64 * 1024).await {
         Ok(bytes) if !bytes.is_empty() => String::from_utf8_lossy(&bytes).into_owned(),
         _ => status.canonical_reason().unwrap_or("error").to_string(),
@@ -110,7 +115,14 @@ async fn json_errors(response: Response) -> Response {
         status if status.is_server_error() => "internal",
         _ => "invalid",
     };
-    ApiError::new(status, code, message).into_response()
+    let mut answer = ApiError::new(status, code, message).into_response();
+    // Headers such as `Allow` and `Mcp-Session-Id` stay with the answer.
+    for (name, value) in headers.iter() {
+        if name != header::CONTENT_TYPE && name != header::CONTENT_LENGTH {
+            answer.headers_mut().insert(name.clone(), value.clone());
+        }
+    }
+    answer
 }
 
 /// Requests with an `Idempotency-Key` that change the host: a repeat with the same body
@@ -449,14 +461,14 @@ pub(crate) fn not_moving(athlete: &Athlete) -> ApiResult<()> {
 
 /// The token in an `Authorization` value. The scheme name is not case-sensitive
 /// (RFC 9110 section 11.1).
-fn bearer_token(value: &str) -> Option<&str> {
+pub(crate) fn bearer_token(value: &str) -> Option<&str> {
     let (scheme, token) = value.split_once(' ')?;
     scheme.eq_ignore_ascii_case("bearer").then_some(token.trim()).filter(|token| !token.is_empty())
 }
 
 /// A request body in a standard form for comparing retries: JSON with object keys
 /// sorted and no spaces. Anything that is not JSON is compared as sent.
-fn canonical_body(body: &[u8]) -> Vec<u8> {
+pub(crate) fn canonical_body(body: &[u8]) -> Vec<u8> {
     fn sort(value: Value) -> Value {
         match value {
             Value::Object(map) => {
@@ -634,6 +646,7 @@ pub(crate) async fn protected_resource(State(state): State<Shared>) -> Json<shap
         authorization_servers: vec![state.verifier.issuer().to_string()],
         bearer_methods_supported: vec!["header".to_string()],
         resource_name: "Athletic Standard host".to_string(),
+        scopes_supported: None,
     })
 }
 
@@ -647,6 +660,7 @@ pub(crate) async fn capabilities(State(state): State<Shared>) -> Json<shapes::Ca
         open_enrollment: state.config.open_enrollment,
         categories: Some(access_rules::Category::ALL.to_vec()),
         guardian_age: Some(u64::from(state.config.guardian_age)),
+        connector: crate::connector::capabilities(&state),
     })
 }
 

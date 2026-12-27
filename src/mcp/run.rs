@@ -259,8 +259,9 @@ fn text(value: &Value) -> String {
 /// The command line as the athlete reads it: `ath` and the words, without the
 /// record path the connector adds. A `--data` value is shown as `<data>`: it can
 /// hold parts of a record the app may not read, put back before a change
-/// (D374), and the summary must never repeat them.
-fn shown(words: &[String]) -> String {
+/// (D374), and the summary must never repeat them. A hosted connector that
+/// saves on a copy of the record shows the same line (spec section 15.3).
+pub fn shown(words: &[String]) -> String {
     let mut out = vec!["ath".to_string()];
     let mut skip = false;
     let mut data = false;

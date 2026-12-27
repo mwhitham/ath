@@ -49,7 +49,7 @@ The iPhone and Android libraries include a host client too. See [Sign in to a ho
 
 ## Who the caller is
 
-Every request except three needs an access token in the `Authorization: Bearer <token>` header, a named line sent with the request. An access token is a short-lived key that the host's sign-in provider gives an app. The three open routes are [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource), [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities), and [`POST /v1/transfers/{transfer_id}/verify`](/api-reference/moves/verify-transfer), which one host calls on another during a move.
+Every request to the host API needs an access token in the `Authorization: Bearer <token>` header, a named line sent with the request. An access token is a short-lived key that the host's sign-in provider gives an app. Three routes are open to anyone: [`GET /.well-known/oauth-protected-resource`](/api-reference/discovery/get-protected-resource), [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities), and [`POST /v1/transfers/{transfer_id}/verify`](/api-reference/moves/verify-transfer), which one host calls on another during a move. The routes for chat apps have their own sign-in, as [Chat apps and linked computers](#chat-apps-and-linked-computers) explains.
 
 The token names a person and the app it was issued to. [`GET /v1/me`](/api-reference/discovery/get-me) returns both, and the records the person owns. The host gives each caller one role for each record:
 
@@ -132,6 +132,15 @@ The host sends no cross-origin resource sharing (CORS) headers. A browser needs 
 Call the host from your own server, or from a native or command-line app. You can also put a proxy, a web server that passes requests on, in front of the host to add the headers.
 
 The host speaks plain HTTP behind an HTTPS proxy, which encrypts the connection. Always use the `https://` address that the operator, the person who runs the host, publishes.
+
+## Chat apps and linked computers
+
+A host with the `connector` setting also serves chat apps, such as Claude and ChatGPT, through the Model Context Protocol (MCP). MCP is a standard way for AI apps to call outside programs. [`GET /v1/capabilities`](/api-reference/discovery/get-capabilities) names these addresses when the host serves them.
+
+- [`POST /mcp`](/api-reference/connector/send-mcp-message), [`GET /mcp`](/api-reference/connector/open-mcp-stream), and [`DELETE /mcp`](/api-reference/connector/end-mcp-session) carry a chat app's MCP messages. The app's token must name the `/mcp` address as its audience, the address the token is for, so a token for the host API does not work here. [`GET /.well-known/oauth-protected-resource/mcp`](/api-reference/discovery/get-connector-resource) tells the app where to get a token.
+- [`GET /v1/links`](/api-reference/connector/link-computer) is the WebSocket a computer keeps open, so chat reaches the record on it. A WebSocket is a connection that stays open both ways. The computer signs in with an ordinary host API token.
+- The host's own pages are for the athlete in a browser. [`GET /account/sign-in`](/api-reference/account/start-page-sign-in) and [`GET /account/callback`](/api-reference/account/finish-page-sign-in) sign the athlete in and keep a short session in a cookie. [`GET /account/approve`](/api-reference/account/get-approval-page) shows the page that approves one chat app, and [`POST /account/approve`](/api-reference/account/approve-chat-app) keeps the athlete's choice and consent.
+- [`GET /account`](/api-reference/account/get-account-page) lists the approved chat apps, the linked computers, and the consents. Its buttons call [`POST /account/apps/withdraw`](/api-reference/account/withdraw-chat-app), [`POST /account/computers/unlink`](/api-reference/account/unlink-computer), [`POST /account/computers/allow`](/api-reference/account/allow-computer), and [`POST /account/sign-out`](/api-reference/account/sign-out-of-pages).
 
 ## What each page covers
 

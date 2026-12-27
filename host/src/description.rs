@@ -146,6 +146,16 @@ pub const TAGS: &[Tag] = &[
         description: "Read and add what a coach's grant allows: workouts, injury and illness reports, the training setup, programming, and notes.",
     },
     Tag {
+        name: "connector",
+        label: "Connector",
+        description: "The hosted MCP connector for chat apps such as Claude and ChatGPT, and the WebSocket a linked computer keeps open (D380, D381). A chat app's token has the `/mcp` address as its audience. The record answers from the athlete's computer while it is linked, or else from the copy on this host.",
+    },
+    Tag {
+        name: "account",
+        label: "Account pages",
+        description: "The host's own pages for a person in a browser: sign-in, the approval and consent page for a chat app, and the account page. They keep a short session in a cookie, protect every form with a token, run no script, and show problems as a page.",
+    },
+    Tag {
         name: "moves",
         label: "Moves",
         description: "Move a record to another host. Only one host accepts writes at each step, so no change is lost (D267).",
@@ -215,7 +225,7 @@ fn operation_object(operation: &Operation, named: &[(&'static str, SchemaRef)], 
     out.insert("tags".into(), json!([operation.tag]));
     out.insert("summary".into(), operation.summary.into());
     out.insert("description".into(), format!("{}\n\n{}", operation.description, who(operation.who)).into());
-    if operation.who == Who::Anyone || operation.who == Who::CodeHolder {
+    if matches!(operation.who, Who::Anyone | Who::CodeHolder | Who::Page) {
         out.insert("security".into(), json!([]));
     }
 
@@ -284,6 +294,27 @@ fn operation_object(operation: &Operation, named: &[(&'static str, SchemaRef)], 
                 json!({ "required": true, "description": "The file's bytes. Other file types get `422 refused`.", "content": content }),
             );
         }
+        Body::Mcp => {
+            out.insert(
+                "requestBody".into(),
+                json!({
+                    "required": true,
+                    "description": "One JSON-RPC message of the Model Context Protocol. MCP's own specification gives its shape.",
+                    "content": { "application/json": { "schema": { "type": "object" } } }
+                }),
+            );
+        }
+        Body::Form { schema } => {
+            out.insert(
+                "requestBody".into(),
+                json!({
+                    "required": true,
+                    "description": "An HTML form from the host's own page.",
+                    "content": { "application/x-www-form-urlencoded": { "schema": { "$ref": format!("{PREFIX}{}", shape_name(schema(), named)) } } }
+                }),
+            );
+        }
+        Body::Html | Body::WebSocket | Body::Redirect => {}
     }
 
     let mut responses = Map::new();
@@ -319,11 +350,33 @@ fn success(operation: &Operation, named: &[(&'static str, SchemaRef)]) -> Value 
             json!({ "description": "The file's bytes, with its media type.", "content": content })
         }
         Body::Empty => json!({ "description": "Success." }),
+        Body::Mcp => json!({
+            "description": "The answer: one JSON-RPC message, or an event stream of them.",
+            "content": { "application/json": { "schema": { "type": "object" } }, "text/event-stream": {} }
+        }),
+        Body::Html => json!({ "description": "A page.", "content": { "text/html": {} } }),
+        Body::WebSocket => json!({ "description": "The WebSocket is open. Each message is one JSON text frame." }),
+        Body::Redirect => json!({
+            "description": "Go to another page.",
+            "headers": { "Location": { "description": "The page to go to.", "schema": { "type": "string" } } }
+        }),
+        Body::Form { .. } => unreachable!("a form is a request body"),
     }
 }
 
-/// The error statuses an operation can answer with.
+/// The error statuses an operation can answer with. The host's pages show
+/// their problems as a page, so they list none.
 fn error_statuses(operation: &Operation) -> Vec<u16> {
+    match operation.who {
+        Who::Page => return Vec::new(),
+        Who::ChatApp if matches!(operation.request, Body::Empty) => return vec![400, 401, 403, 404, 500],
+        Who::ChatApp => return vec![400, 401, 403, 404, 413, 500],
+        _ if matches!(operation.response, Body::WebSocket) => return vec![400, 401, 403, 404, 500],
+        _ if matches!(operation.response, Body::Redirect) => return Vec::new(),
+        // A host without the connector has no connector metadata.
+        _ if operation.id == "getConnectorResource" => return vec![404],
+        _ => {}
+    }
     let writes = operation.method != "GET";
     let has_body = !matches!(operation.request, Body::Empty);
     let mut statuses = Vec::new();
@@ -372,6 +425,8 @@ fn who(who: Who) -> String {
         Who::Controller => "Who may call: the owner through a main app, or the record's guardian while the guardian has control (D343, D346). A main app is an app that gets the whole record. A guardian is a parent or other adult who decides who may see a young athlete's record.".to_string(),
         Who::OwnerApp => "Who may call: the owner, through any app that is not disconnected from the record (D343). The app does not need to be a main app.".to_string(),
         Who::Service => "Who may call: a service with an active service grant (D344). A service is a program that adds data it fetches from providers, such as Garmin.".to_string(),
+        Who::ChatApp => "Who may call: a person signed in to a chat app. The access token's audience is the `/mcp` address, not the host API's, and any app the sign-in provider registered may call. The athlete approves each app on the approval page before it reads or saves anything.".to_string(),
+        Who::Page => "Who may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.".to_string(),
         Who::CodeHolder => {
             "Who may call: anyone who holds the single-use activation code. No access token is needed. The destination host, the host the record is moving to, makes this call.".to_string()
         }

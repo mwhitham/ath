@@ -38,8 +38,15 @@ pub fn allows_preview(access: &Access) -> bool {
     }
 }
 
-/// The refusal for a tool the access does not list.
-pub fn not_allowed(tool: &str, app: Option<&str>) -> String {
+/// The refusal for a tool the access does not list. Through a hosted connector
+/// the athlete chose the access on the host's account page, and the linked
+/// computer can narrow it (spec section 15.2).
+pub fn not_allowed(tool: &str, app: Option<&str>, hosted: bool) -> String {
+    if hosted {
+        return format!(
+            "This app's access does not include {tool}. The athlete can change what it may do on the host's account page, and on the linked computer."
+        );
+    }
     let change = match app {
         Some(app) => format!("ath mcp access {app}"),
         None => "ath mcp access".to_string(),
@@ -151,7 +158,7 @@ pub fn after(
             if let Some(hidden) = read.iter().find(|id| !filter.sees(id)) {
                 let _ = hidden;
                 return Err(format!(
-                    "{} reads data this app may not see, so its result is not shared. The athlete can share more with `ath mcp access`.",
+                    "{} reads data this app may not see, so its result is not shared. The athlete can share more with `ath mcp access`, or on the host's account page for a hosted connector.",
                     tool.name()
                 ));
             }

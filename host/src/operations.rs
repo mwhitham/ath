@@ -11,6 +11,7 @@ use axum::routing::{on, MethodFilter, MethodRouter};
 
 use crate::access_routes as access;
 use crate::api::{self, Shared};
+use crate::connector::{self, links, pages};
 use crate::moves;
 use crate::shapes::{self, Permission};
 
@@ -40,6 +41,12 @@ pub enum Who {
     Service,
     /// Anyone holding the single-use activation code. The destination host calls it.
     CodeHolder,
+    /// A person signed in to a chat app, with a token whose audience is the `/mcp`
+    /// address. Any app the sign-in provider registered may call (spec section 15.1).
+    ChatApp,
+    /// A person in a browser, signed in on the host's pages, with the session
+    /// cookie (spec section 15.5).
+    Page,
 }
 
 /// A request or response body.
@@ -55,6 +62,23 @@ pub enum Body {
     Zip,
     /// An attachment file: PNG, JPEG, WebP, or PDF.
     File,
+    /// A JSON-RPC message of the Model Context Protocol. An answer is JSON or an
+    /// event stream.
+    Mcp,
+    /// A page for a person in a browser.
+    Html,
+    /// An HTML form, with the fields its shape names.
+    Form {
+        schema: fn() -> SchemaRef,
+    },
+    /// A WebSocket the client keeps open.
+    WebSocket,
+    /// A redirect to another address, in `Location`.
+    Redirect,
+}
+
+const fn form(schema: fn() -> SchemaRef) -> Body {
+    Body::Form { schema }
 }
 
 const fn json(schema: fn() -> SchemaRef) -> Body {
@@ -205,6 +229,37 @@ const LOG_QUERY: &[Query] = &[
     },
 ];
 
+const SIGN_IN_QUERY: &[Query] = &[Query {
+    name: "next",
+    required: false,
+    schema: text,
+    description: "The account page to show after the sign-in, such as `/account/approve?request=…`.",
+}];
+
+const CALLBACK_QUERY: &[Query] = &[
+    Query { name: "code", required: false, schema: text, description: "The code the sign-in provider gives." },
+    Query {
+        name: "state",
+        required: false,
+        schema: text,
+        description: "The value the host sent with the sign-in, which ties the reply to it.",
+    },
+    Query {
+        name: "iss",
+        required: false,
+        schema: text,
+        description: "The sign-in provider that answered (RFC 9207). A reply from another one is refused.",
+    },
+    Query { name: "error", required: false, schema: text, description: "Why the sign-in did not finish." },
+];
+
+const APPROVE_QUERY: &[Query] = &[Query {
+    name: "request",
+    required: true,
+    schema: text,
+    description: "The code from the approval link a chat app's first call returned.",
+}];
+
 const WORKOUT_QUERY: &[Query] = &[
     Query {
         name: "limit",
@@ -222,7 +277,7 @@ const WORKOUT_QUERY: &[Query] = &[
 
 /// Every operation, in the order the description lists them.
 pub fn routes() -> Vec<Route> {
-    use Body::{Empty, File, Zip};
+    use Body::{Empty, File, Html, Mcp, Redirect, WebSocket, Zip};
     use Who::*;
     vec![
         // ---- Discovery and account
@@ -234,6 +289,10 @@ pub fn routes() -> Vec<Route> {
             "getCapabilities", "discovery", "Get capabilities",
             "Get what this host supports: the host API version, the record format version, the kind of storage, and whether people need an invitation to create a record.",
             { who: Anyone, request: Empty, status: 200, response: json(shapes::Capabilities::schema), key: Key::None }),
+        operation!(GET "/.well-known/oauth-protected-resource/mcp" => connector::protected_resource,
+            "getConnectorResource", "discovery", "Get connector sign-in metadata",
+            "Get the hosted connector's protected-resource metadata (RFC 9728). It names the `/mcp` address as the resource, the sign-in provider as its only authorization server, and the scopes a chat app asks for. A host without the connector answers `404`.",
+            { who: Anyone, request: Empty, status: 200, response: json(shapes::ProtectedResource::schema), key: Key::None }),
         operation!(GET "/v1/me" => api::me,
             "getMe", "discovery", "Get the signed-in person",
             "Get the signed-in person, the app their access token was issued to, and the records they own that this app may see.",
@@ -491,6 +550,60 @@ pub fn routes() -> Vec<Route> {
             "addProgram", "coaching", "Add a training plan",
             "Add a training plan and its planned sessions. The result lists the plan first, then its sessions.",
             { who: Coach(Permission::AddProgramming), request: json(shapes::ProgramRequest::schema), status: 201, response: json(shapes::WriteResult::schema), key: Key::Required }),
+        // ---- The hosted connector (spec section 15)
+        operation!(POST "/mcp" => connector::mcp,
+            "sendMcpMessage", "connector", "Send an MCP message",
+            "Send one Model Context Protocol message from a chat app, such as `tools/call`. The host answers MCP 2026-07-28 and the earlier versions, such as 2025-11-25, which keep a session in `Mcp-Session-Id`. Every `ath` command is a tool. The first call from an app the athlete has not approved answers with a link to the approval page. Then each call runs on the athlete's linked computer while it is connected, or else on the copy on this host, and the summary says which one answered. A tool never names a file, and a tool that needs a secret or a sign-in is refused (D384). The token goes no further than the host.",
+            { who: ChatApp, request: Mcp, status: 200, response: Mcp, key: Key::None }),
+        operation!(GET "/mcp" => connector::mcp,
+            "openMcpStream", "connector", "Open an MCP event stream",
+            "Open the event stream of an MCP session, on the versions before 2026-07-28. The host sends requests to the app on it, such as a form the athlete fills in.",
+            { who: ChatApp, request: Empty, status: 200, response: Mcp, key: Key::None }),
+        operation!(DELETE "/mcp" => connector::mcp,
+            "endMcpSession", "connector", "End an MCP session",
+            "End an MCP session, on the versions before 2026-07-28.",
+            { who: ChatApp, request: Empty, status: 202, response: Empty, key: Key::None }),
+        operation!(GET "/v1/links" => links::route,
+            "linkComputer", "connector", "Link a computer",
+            "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). The computer's first message is `hello`, with the link protocol and the record's database ID, and the host answers `welcome`. The host then sends each chat call as `call` and waits for `done`, and checks an idle link with `ping`. Calls to one computer run one at a time. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked, with code 4001.",
+            { who: SignedIn, request: Empty, status: 101, response: WebSocket, key: Key::None }),
+        // ---- The host's pages (spec section 15.5)
+        operation!(GET "/account" => pages::account,
+            "getAccountPage", "account", "Show the account page",
+            "Show the athlete's account page: the approved chat apps, with a button to withdraw each, the linked computers, with a button to unlink each, the consents, and who runs the host. Without a session, the page sends the browser to sign in.",
+            { who: Page, request: Empty, status: 200, response: Html, key: Key::None }),
+        operation!(GET "/account/sign-in" => pages::sign_in,
+            "startPageSignIn", "account", "Start a page sign-in",
+            "Send the browser to the sign-in provider, with an authorization code request, PKCE with S256, and the host's own app for its pages. A cookie ties the sign-in to this browser.",
+            { who: Anyone, request: Empty, status: 303, response: Redirect, key: Key::None, query: SIGN_IN_QUERY }),
+        operation!(GET "/account/callback" => pages::callback,
+            "finishPageSignIn", "account", "Finish a page sign-in",
+            "Take the code the provider sends back, exchange it, check the token, and start a session of 30 minutes in a Secure, HttpOnly, SameSite cookie. Then send the browser on to the page it came from.",
+            { who: Anyone, request: Empty, status: 303, response: Redirect, key: Key::None, query: CALLBACK_QUERY }),
+        operation!(GET "/account/approve" => pages::approve_page,
+            "getApprovalPage", "account", "Show the approval page",
+            "Show the approval and consent page for one chat app: the app's name, which record, the three levels (full access, read only, or chosen data categories), what the athlete agrees to, and who runs the host. The link works for one day, and only for the person whose chat app asked.",
+            { who: Page, request: Empty, status: 200, response: Html, key: Key::None, query: APPROVE_QUERY }),
+        operation!(POST "/account/approve" => pages::approve,
+            "approveChatApp", "account", "Approve a chat app",
+            "Keep the athlete's choice for one chat app and one record, and the consent: the version of the wording, the SHA-256 of its text, the operator's disclosure as shown, and the time. The link then stops working.",
+            { who: Page, request: form(shapes::ApproveForm::schema), status: 200, response: Html, key: Key::None }),
+        operation!(POST "/account/apps/withdraw" => pages::withdraw,
+            "withdrawChatApp", "account", "Withdraw a chat app",
+            "Withdraw a chat app's approval for one record, and its consent. A save that waits on the copy on this host fails.",
+            { who: Page, request: form(shapes::WithdrawForm::schema), status: 303, response: Redirect, key: Key::None }),
+        operation!(POST "/account/computers/unlink" => pages::unlink,
+            "unlinkComputer", "account", "Unlink a computer",
+            "Unlink a computer and close its link now. The host refuses it until the athlete allows it again.",
+            { who: Page, request: form(shapes::ComputerForm::schema), status: 303, response: Redirect, key: Key::None }),
+        operation!(POST "/account/computers/allow" => pages::allow,
+            "allowComputer", "account", "Allow a computer again",
+            "Let an unlinked computer link again.",
+            { who: Page, request: form(shapes::ComputerForm::schema), status: 303, response: Redirect, key: Key::None }),
+        operation!(POST "/account/sign-out" => pages::sign_out,
+            "signOutOfPages", "account", "Sign out of the pages",
+            "End the session of the host's pages.",
+            { who: Page, request: form(shapes::SignOutForm::schema), status: 200, response: Html, key: Key::None }),
         // ---- Moves (D267)
         operation!(POST "/v1/athletes/{id}/move/freeze" => moves::freeze,
             "freezeForMove", "moves", "Freeze the source record",

@@ -41,6 +41,14 @@
       "description": "Read and add what a coach's grant allows: workouts, injury and illness reports, the training setup, programming, and notes."
     },
     {
+      "name": "connector",
+      "description": "The hosted MCP connector for chat apps such as Claude and ChatGPT, and the WebSocket a linked computer keeps open (D380, D381). A chat app's token has the `/mcp` address as its audience. The record answers from the athlete's computer while it is linked, or else from the copy on this host."
+    },
+    {
+      "name": "account",
+      "description": "The host's own pages for a person in a browser: sign-in, the approval and consent page for a chat app, and the account page. They keep a short session in a cookie, protect every form with a token, run no script, and show problems as a page."
+    },
+    {
       "name": "moves",
       "description": "Move a record to another host. Only one host accepts writes at each step, so no change is lost (D267)."
     }
@@ -93,6 +101,32 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "operationId": "getConnectorResource",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Get connector sign-in metadata",
+        "description": "Get the hosted connector's protected-resource metadata (RFC 9728). It names the `/mcp` address as the resource, the sign-in provider as its only authorization server, and the scopes a chat app asks for. A host without the connector answers `404`.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectedResource"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
           }
         }
       }
@@ -4032,6 +4066,467 @@
         }
       }
     },
+    "/mcp": {
+      "post": {
+        "operationId": "sendMcpMessage",
+        "tags": [
+          "connector"
+        ],
+        "summary": "Send an MCP message",
+        "description": "Send one Model Context Protocol message from a chat app, such as `tools/call`. The host answers MCP 2026-07-28 and the earlier versions, such as 2025-11-25, which keep a session in `Mcp-Session-Id`. Every `ath` command is a tool. The first call from an app the athlete has not approved answers with a link to the approval page. Then each call runs on the athlete's linked computer while it is connected, or else on the copy on this host, and the summary says which one answered. A tool never names a file, and a tool that needs a secret or a sign-in is refused (D384). The token goes no further than the host.\n\nWho may call: a person signed in to a chat app. The access token's audience is the `/mcp` address, not the host API's, and any app the sign-in provider registered may call. The athlete approves each app on the approval page before it reads or saves anything.",
+        "requestBody": {
+          "required": true,
+          "description": "One JSON-RPC message of the Model Context Protocol. MCP's own specification gives its shape.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer: one JSON-RPC message, or an event stream of them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/event-stream": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "get": {
+        "operationId": "openMcpStream",
+        "tags": [
+          "connector"
+        ],
+        "summary": "Open an MCP event stream",
+        "description": "Open the event stream of an MCP session, on the versions before 2026-07-28. The host sends requests to the app on it, such as a form the athlete fills in.\n\nWho may call: a person signed in to a chat app. The access token's audience is the `/mcp` address, not the host API's, and any app the sign-in provider registered may call. The athlete approves each app on the approval page before it reads or saves anything.",
+        "responses": {
+          "200": {
+            "description": "The answer: one JSON-RPC message, or an event stream of them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "text/event-stream": {}
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endMcpSession",
+        "tags": [
+          "connector"
+        ],
+        "summary": "End an MCP session",
+        "description": "End an MCP session, on the versions before 2026-07-28.\n\nWho may call: a person signed in to a chat app. The access token's audience is the `/mcp` address, not the host API's, and any app the sign-in provider registered may call. The athlete approves each app on the approval page before it reads or saves anything.",
+        "responses": {
+          "202": {
+            "description": "Success."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/v1/links": {
+      "get": {
+        "operationId": "linkComputer",
+        "tags": [
+          "connector"
+        ],
+        "summary": "Link a computer",
+        "description": "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). The computer's first message is `hello`, with the link protocol and the record's database ID, and the host answers `welcome`. The host then sends each chat call as `call` and waits for `done`, and checks an idle link with `ping`. Calls to one computer run one at a time. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked, with code 4001.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
+        "responses": {
+          "101": {
+            "description": "The WebSocket is open. Each message is one JSON text frame."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/account": {
+      "get": {
+        "operationId": "getAccountPage",
+        "tags": [
+          "account"
+        ],
+        "summary": "Show the account page",
+        "description": "Show the athlete's account page: the approved chat apps, with a button to withdraw each, the linked computers, with a button to unlink each, the consents, and who runs the host. Without a session, the page sends the browser to sign in.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
+    "/account/sign-in": {
+      "get": {
+        "operationId": "startPageSignIn",
+        "tags": [
+          "account"
+        ],
+        "summary": "Start a page sign-in",
+        "description": "Send the browser to the sign-in provider, with an authorization code request, PKCE with S256, and the host's own app for its pages. A cookie ties the sign-in to this browser.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "next",
+            "in": "query",
+            "required": false,
+            "description": "The account page to show after the sign-in, such as `/account/approve?request=…`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/callback": {
+      "get": {
+        "operationId": "finishPageSignIn",
+        "tags": [
+          "account"
+        ],
+        "summary": "Finish a page sign-in",
+        "description": "Take the code the provider sends back, exchange it, check the token, and start a session of 30 minutes in a Secure, HttpOnly, SameSite cookie. Then send the browser on to the page it came from.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "description": "The code the sign-in provider gives.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "The value the host sent with the sign-in, which ties the reply to it.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "iss",
+            "in": "query",
+            "required": false,
+            "description": "The sign-in provider that answered (RFC 9207). A reply from another one is refused.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "description": "Why the sign-in did not finish.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/approve": {
+      "get": {
+        "operationId": "getApprovalPage",
+        "tags": [
+          "account"
+        ],
+        "summary": "Show the approval page",
+        "description": "Show the approval and consent page for one chat app: the app's name, which record, the three levels (full access, read only, or chosen data categories), what the athlete agrees to, and who runs the host. The link works for one day, and only for the person whose chat app asked.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "request",
+            "in": "query",
+            "required": true,
+            "description": "The code from the approval link a chat app's first call returned.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "approveChatApp",
+        "tags": [
+          "account"
+        ],
+        "summary": "Approve a chat app",
+        "description": "Keep the athlete's choice for one chat app and one record, and the consent: the version of the wording, the SHA-256 of its text, the operator's disclosure as shown, and the time. The link then stops working.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
+    "/account/apps/withdraw": {
+      "post": {
+        "operationId": "withdrawChatApp",
+        "tags": [
+          "account"
+        ],
+        "summary": "Withdraw a chat app",
+        "description": "Withdraw a chat app's approval for one record, and its consent. A save that waits on the copy on this host fails.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/computers/unlink": {
+      "post": {
+        "operationId": "unlinkComputer",
+        "tags": [
+          "account"
+        ],
+        "summary": "Unlink a computer",
+        "description": "Unlink a computer and close its link now. The host refuses it until the athlete allows it again.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputerForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/computers/allow": {
+      "post": {
+        "operationId": "allowComputer",
+        "tags": [
+          "account"
+        ],
+        "summary": "Allow a computer again",
+        "description": "Let an unlinked computer link again.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputerForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Go to another page.",
+            "headers": {
+              "Location": {
+                "description": "The page to go to.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/sign-out": {
+      "post": {
+        "operationId": "signOutOfPages",
+        "tags": [
+          "account"
+        ],
+        "summary": "Sign out of the pages",
+        "description": "End the session of the host's pages.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOutForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
     "/v1/athletes/{id}/move/freeze": {
       "post": {
         "operationId": "freezeForMove",
@@ -4820,6 +5315,13 @@
           "resource_name": {
             "type": "string",
             "minLength": 1
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "required": [
@@ -4871,6 +5373,9 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorCapabilities"
           }
         },
         "required": [
@@ -4880,6 +5385,145 @@
           "permissions",
           "operator_disclosure",
           "open_enrollment"
+        ],
+        "additionalProperties": false
+      },
+      "ConnectorCapabilities": {
+        "type": "object",
+        "properties": {
+          "mcp": {
+            "type": "string",
+            "minLength": 1
+          },
+          "protected_resource": {
+            "type": "string",
+            "minLength": 1
+          },
+          "links": {
+            "type": "string",
+            "minLength": 1
+          },
+          "link_protocol": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "account": {
+            "type": "string",
+            "minLength": 1
+          },
+          "computer_client_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "mcp",
+          "protected_resource",
+          "links",
+          "link_protocol",
+          "account"
+        ],
+        "additionalProperties": false
+      },
+      "ApproveForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "type": "string",
+            "minLength": 1
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "full",
+              "read-only",
+              "choose"
+            ]
+          },
+          "share": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          },
+          "changes": {
+            "type": "string",
+            "minLength": 1
+          },
+          "consent": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "request",
+          "record",
+          "level",
+          "consent"
+        ],
+        "additionalProperties": false
+      },
+      "WithdrawForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "client_id",
+          "record"
+        ],
+        "additionalProperties": false
+      },
+      "ComputerForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "link_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "link_id"
+        ],
+        "additionalProperties": false
+      },
+      "SignOutForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf"
         ],
         "additionalProperties": false
       },

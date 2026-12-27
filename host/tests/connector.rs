@@ -1,0 +1,1066 @@
+//! The hosted MCP connector end to end (spec section 18): sign-in and 401
+//! answers, the approval page, both record homes, and the directory step.
+//! Chat apps call `/mcp` over real HTTP. A linked computer runs the root
+//! crate's `link::answer` on a copy of the demo record in a private folder. Each
+//! test checks what was stored, not only the replies.
+
+mod support;
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use ath_host::config::{ConnectorConfig, DataService, Operator};
+use athleticstandard::mcp::handler::ToolCall;
+use athleticstandard::mcp::link::{self, ComputerMessage, HostMessage, PROTOCOL};
+use athleticstandard::mcp::settings::Access;
+use athleticstandard::model::RecordType;
+use athleticstandard::store::read::ListOptions;
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use support::*;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::Message;
+
+// ---- The host and its sign-in provider -----------------------------------------------
+
+struct Connected {
+    host: Host,
+    provider: ConnectorProvider,
+}
+
+/// A host in directory mode with the connector, whose public address is the
+/// address it listens on.
+fn connector_host() -> Connected {
+    let provider = connector_provider();
+    let data = temporary("ath-host-connector-");
+    let listener = runtime().block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let address = listener.local_addr().unwrap();
+    let mut config = config(&data, Mode::Directory, &format!("{}/jwks", provider.issuer));
+    config.public_url = format!("http://{address}");
+    config.sign_in.issuer = provider.issuer.clone();
+    // The host API accepts only these apps; the connector accepts any.
+    config.sign_in.allowed_clients = vec![ATHLETE_APP.into(), COMPUTER_APP.into()];
+    config.operator = Some(Operator {
+        name: "The test operator".into(),
+        contact: "operator@example.org".into(),
+        services: vec![DataService { name: "This test machine".into(), purpose: "stores the records".into() }],
+    });
+    config.connector = Some(ConnectorConfig {
+        pages_client_id: PAGES_APP.into(),
+        pages_client_secret_env: None,
+        computer_client_id: Some(COMPUTER_APP.into()),
+        scopes: ConnectorConfig::default_scopes(),
+    });
+    let state = runtime().block_on(ath_host::start(config)).unwrap();
+    let router = ath_host::api::router(state.clone());
+    runtime().spawn(async move { axum::serve(listener, router).await.unwrap() });
+    Connected { host: Host { url: format!("http://{address}"), state }, provider }
+}
+
+impl Connected {
+    /// A chat app's token: its audience is the `/mcp` address.
+    fn chat_token(&self, subject: &str, client: &str) -> String {
+        token_with(json!({
+            "iss": self.provider.issuer, "sub": subject, "aud": format!("{}/mcp", self.host.url),
+            "client_id": client, "name": subject, "exp": far_future(),
+        }))
+    }
+
+    /// A token for the host API, as `ath host connect` and `ath mcp link` get one.
+    fn api_token(&self, subject: &str, client: &str) -> String {
+        token_with(json!({
+            "iss": self.provider.issuer, "sub": subject, "aud": AUDIENCE, "azp": client,
+            "name": subject, "exp": far_future(),
+        }))
+    }
+
+    fn principal(&self, subject: &str) -> String {
+        let directory = &self.host.state.directory;
+        runtime().block_on(directory.principal(&self.provider.issuer, subject, None)).unwrap().principal_id
+    }
+
+    /// A copy of the demo record on this host, as `ath host connect` makes one.
+    fn host_copy(&self, subject: &str) -> String {
+        let owner = self.api_token(subject, ATHLETE_APP);
+        let created = call("POST", &format!("{}/v1/athletes", self.host.url), &owner, Some(json!({})), None);
+        assert_eq!(created.status, 201, "{}", created.json);
+        let id = created.json["athlete_id"].as_str().unwrap().to_string();
+        let url = format!("{}/v1/athletes/{id}/package", self.host.url);
+        let restored = send_bytes("PUT", &url, &owner, &demo_package_zip());
+        assert_eq!(restored.status, 200, "{}", restored.json);
+        id
+    }
+
+    /// The records of one type in the copy on this host.
+    fn copy_records(&self, id: &str, record_type: RecordType) -> Vec<athleticstandard::model::CurrentRecord> {
+        let options = ListOptions { record_type: Some(record_type), include_deleted: false, limit: 1000 };
+        runtime().block_on(self.host.state.storage.read(id, move |store| store.list_records(&options))).unwrap()
+    }
+}
+
+/// A copy of the demo record in a private folder, for a linked computer.
+fn demo_record() -> PathBuf {
+    let folder = temporary("ath-host-computer-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    copy_folder(&demo_root(), &folder);
+    folder.join("athlete.ath.sqlite")
+}
+
+fn database_id(record: &Path) -> String {
+    let store = athleticstandard::store::Store::open(record, Default::default()).unwrap();
+    store.metadata().database_id.clone()
+}
+
+fn local_records(record: &Path, record_type: RecordType) -> usize {
+    let store = athleticstandard::store::Store::open(record, Default::default()).unwrap();
+    let options = ListOptions { record_type: Some(record_type), include_deleted: false, limit: 1000 };
+    store.list_records(&options).unwrap().len()
+}
+
+// ---- A chat app ---------------------------------------------------------------------------
+
+/// One chat app talking to `/mcp`.
+struct Chat {
+    url: String,
+    token: String,
+    session: Option<String>,
+    modern: bool,
+    capabilities: Value,
+    next: u64,
+    /// The app's answer to a form or a link the host asks it to show.
+    answer: Value,
+    /// Every request to show a form or a link.
+    asked: Vec<Value>,
+}
+
+impl Chat {
+    /// An app on MCP 2025-11-25, which keeps a session.
+    fn legacy(url: &str, token: String, capabilities: Value) -> Chat {
+        let mut chat = Chat::modern(url, token, capabilities);
+        chat.modern = false;
+        let greeting = chat.post(
+            json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+                "protocolVersion": "2025-11-25", "capabilities": chat.capabilities.clone(),
+                "clientInfo": { "name": "probe-chat", "title": "Probe Chat", "version": "1.2.3" } } }),
+            Some(0),
+        );
+        assert_eq!(greeting["result"]["serverInfo"]["name"], "ath", "{greeting}");
+        assert!(chat.session.is_some(), "a session starts");
+        chat.post(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }), None);
+        chat
+    }
+
+    /// An app on MCP 2026-07-28, which sends who it is with every request.
+    fn modern(url: &str, token: String, capabilities: Value) -> Chat {
+        Chat {
+            url: url.to_string(),
+            token,
+            session: None,
+            modern: true,
+            capabilities,
+            next: 1,
+            answer: json!({ "action": "decline" }),
+            asked: Vec::new(),
+        }
+    }
+
+    /// Send one message and return the reply to `id`. A request the host sends
+    /// meanwhile is answered with `self.answer`.
+    fn post(&mut self, message: Value, id: Option<u64>) -> Value {
+        let mut request = ureq::post(&format!("{}/mcp", self.url))
+            .set("Authorization", &format!("Bearer {}", self.token))
+            .set("Accept", "application/json, text/event-stream")
+            .set("Content-Type", "application/json");
+        if let Some(session) = &self.session {
+            request = request.set("Mcp-Session-Id", session).set("MCP-Protocol-Version", "2025-11-25");
+        }
+        if self.modern {
+            request = request.set("MCP-Protocol-Version", "2026-07-28");
+            if let Some(method) = message["method"].as_str() {
+                request = request.set("Mcp-Method", method);
+            }
+            if message["method"] == "tools/call" {
+                request = request.set("Mcp-Name", message["params"]["name"].as_str().unwrap());
+            }
+        }
+        let response = match request.send_string(&message.to_string()) {
+            Ok(response) => response,
+            Err(ureq::Error::Status(_, response)) => response,
+            Err(error) => panic!("the request failed: {error}"),
+        };
+        let status = response.status();
+        if let Some(session) = response.header("mcp-session-id") {
+            self.session = Some(session.to_string());
+        }
+        let Some(id) = id else { return json!({ "status": status }) };
+        let media = response.header("content-type").unwrap_or_default().to_string();
+        if media.starts_with("application/json") {
+            return response.into_json().unwrap();
+        }
+        for line in BufReader::new(response.into_reader()).lines() {
+            let line = line.unwrap();
+            let Some(data) = line.strip_prefix("data:").map(str::trim).filter(|data| !data.is_empty()) else {
+                continue;
+            };
+            let message: Value = serde_json::from_str(data).unwrap();
+            if message["method"] == "elicitation/create" {
+                self.asked.push(message["params"].clone());
+                let reply = json!({ "jsonrpc": "2.0", "id": message["id"].clone(), "result": self.answer.clone() });
+                self.post(reply, None);
+                continue;
+            }
+            if message["id"] == json!(id) {
+                return message;
+            }
+        }
+        panic!("the event stream ended without the reply (status {status})")
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        let id = self.next;
+        self.next += 1;
+        let mut params = params;
+        if self.modern {
+            params["_meta"] = json!({
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": self.capabilities.clone(),
+                "io.modelcontextprotocol/clientInfo": { "name": "probe-chat", "title": "Probe Chat", "version": "1.2.3" }
+            });
+        }
+        self.post(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }), Some(id))
+    }
+
+    fn call(&mut self, name: &str, arguments: Value) -> Value {
+        let reply = self.request("tools/call", json!({ "name": name, "arguments": arguments }));
+        assert!(reply.get("error").is_none(), "{name}: {reply}");
+        reply["result"].clone()
+    }
+
+    fn preview(&mut self, tool: &str, inputs: Value) -> Value {
+        self.call("preview", json!({ "tool": tool, "inputs": inputs }))
+    }
+
+    fn names(&mut self) -> Vec<String> {
+        let listed = self.request("tools/list", json!({}));
+        listed["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_string())
+            .collect()
+    }
+}
+
+fn text(result: &Value) -> String {
+    result["content"][0]["text"].as_str().unwrap_or_default().to_string()
+}
+
+/// The approval link in a result.
+fn approval_link(result: &Value) -> String {
+    text(result)
+        .split_whitespace()
+        .find(|word| word.contains("/account/approve?request="))
+        .unwrap_or_else(|| panic!("no approval link in {result}"))
+        .to_string()
+}
+
+// ---- A browser on the host's pages -----------------------------------------------------------
+
+/// A browser that keeps cookies and signs in as `subject` at the provider.
+struct Browser {
+    agent: ureq::Agent,
+    cookies: HashMap<String, String>,
+    subject: String,
+}
+
+struct PageReply {
+    status: u16,
+    location: Option<String>,
+    headers: HashMap<String, String>,
+    body: String,
+}
+
+impl Browser {
+    fn new(subject: &str) -> Browser {
+        Browser {
+            agent: ureq::AgentBuilder::new().redirects(0).build(),
+            cookies: HashMap::new(),
+            subject: subject.into(),
+        }
+    }
+
+    fn cookie_header(&self) -> String {
+        self.cookies.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("; ")
+    }
+
+    fn keep(&mut self, response: ureq::Response) -> PageReply {
+        for set in response.all("set-cookie") {
+            let pair = set.split(';').next().unwrap_or_default();
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            assert!(set.contains("Secure") && set.contains("HttpOnly") && set.contains("SameSite"), "{set}");
+            if value.is_empty() || set.contains("Max-Age=0") {
+                self.cookies.remove(name);
+            } else {
+                self.cookies.insert(name.to_string(), value.to_string());
+            }
+        }
+        let headers = response
+            .headers_names()
+            .into_iter()
+            .filter_map(|name| response.header(&name).map(|v| (name, v.to_string())))
+            .collect();
+        PageReply {
+            status: response.status(),
+            location: response.header("location").map(str::to_string),
+            headers,
+            body: response.into_string().unwrap_or_default(),
+        }
+    }
+
+    fn get(&mut self, url: &str) -> PageReply {
+        let request = self.agent.get(url).set("Cookie", &self.cookie_header());
+        let response = match request.call() {
+            Ok(response) => response,
+            Err(ureq::Error::Status(_, response)) => response,
+            Err(error) => panic!("{url}: {error}"),
+        };
+        self.keep(response)
+    }
+
+    fn post(&mut self, url: &str, fields: &[(&str, &str)]) -> PageReply {
+        let origin = url.split('/').take(3).collect::<Vec<_>>().join("/");
+        let request = self.agent.post(url).set("Cookie", &self.cookie_header()).set("Origin", &origin);
+        let response = match request.send_form(fields) {
+            Ok(response) => response,
+            Err(ureq::Error::Status(_, response)) => response,
+            Err(error) => panic!("{url}: {error}"),
+        };
+        self.keep(response)
+    }
+
+    /// Open a page and follow every redirect, through the sign-in provider.
+    fn open(&mut self, url: &str) -> PageReply {
+        let mut url = url.to_string();
+        for _ in 0..10 {
+            let reply = self.get(&url);
+            let Some(location) = reply.location.clone() else { return reply };
+            let base = url.split('/').take(3).collect::<Vec<_>>().join("/");
+            url = if location.starts_with('/') { format!("{base}{location}") } else { location };
+            if url.contains("/authorize?") {
+                url = format!("{url}&login_hint={}", self.subject);
+            }
+        }
+        panic!("too many redirects")
+    }
+}
+
+/// A value of a field in a page's form.
+fn field(page: &str, name: &str) -> String {
+    let marker = format!("name=\"{name}\" value=\"");
+    let start = page.find(&marker).unwrap_or_else(|| panic!("no {name} in the page")) + marker.len();
+    page[start..start + page[start..].find('"').unwrap()].to_string()
+}
+
+/// Approve a chat app on the approval page as `subject`, with these choices.
+fn approve(link: &str, subject: &str, choices: &[(&str, &str)]) -> String {
+    let mut browser = Browser::new(subject);
+    let page = browser.open(link);
+    assert_eq!(page.status, 200, "{}", page.body);
+    assert!(page.body.contains("What you agree to") && page.body.contains("The test operator"), "{}", page.body);
+    let csrf = field(&page.body, "csrf");
+    let request = field(&page.body, "request");
+    let record = field(&page.body, "record");
+    let mut fields = vec![("csrf", csrf.as_str()), ("request", request.as_str()), ("consent", "yes")];
+    if !choices.iter().any(|(name, _)| *name == "record") {
+        fields.push(("record", record.as_str()));
+    }
+    fields.extend_from_slice(choices);
+    let base = link.split('/').take(3).collect::<Vec<_>>().join("/");
+    let done = browser.post(&format!("{base}/account/approve"), &fields);
+    assert_eq!(done.status, 200, "{}", done.body);
+    done.body
+}
+
+// ---- A linked computer ------------------------------------------------------------------------
+
+/// A computer linked over the WebSocket, running `link::answer` as `ath mcp
+/// link --run` does.
+struct Computer {
+    calls: Arc<AtomicUsize>,
+    /// Set when a call arrived while another was still running.
+    overlapped: Arc<AtomicBool>,
+    /// Every message the host sent.
+    seen: Arc<Mutex<Vec<String>>>,
+    closed: Arc<Mutex<Option<(u16, String)>>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Computer {
+    fn stop(self) {
+        // Ending the reader ends the writer, and the link closes.
+        self.task.abort();
+        let _ = runtime().block_on(self.task);
+        // Give the host a moment to see the link close.
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    fn closed(&self) -> Option<(u16, String)> {
+        for _ in 0..50 {
+            if let Some(closed) = self.closed.lock().unwrap().clone() {
+                return Some(closed);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+}
+
+/// Link a computer, or the code and reason the host closed the link with.
+fn link_computer(
+    connected: &Connected,
+    subject: &str,
+    record: &Path,
+    limit: Access,
+    protocol: u32,
+) -> Result<Computer, (u16, String)> {
+    let address = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
+    let token = connected.api_token(subject, COMPUTER_APP);
+    let hello =
+        ComputerMessage::Hello { protocol, ath_version: "3.3.0".into(), database_id: Some(database_id(record)) };
+    let record = record.to_path_buf();
+    runtime().block_on(async move {
+        let mut request = address.into_client_request().unwrap();
+        request.headers_mut().insert("Authorization", format!("Bearer {token}").parse().unwrap());
+        let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+        socket.send(Message::Text(serde_json::to_string(&hello).unwrap().into())).await.unwrap();
+        match socket.next().await {
+            Some(Ok(Message::Text(text))) => {
+                let welcome: HostMessage = serde_json::from_str(&text).unwrap();
+                assert!(matches!(welcome, HostMessage::Welcome { protocol: PROTOCOL, .. }), "{welcome:?}");
+            }
+            Some(Ok(Message::Close(Some(frame)))) => return Err((u16::from(frame.code), frame.reason.to_string())),
+            other => panic!("the host answered {other:?}"),
+        }
+        let calls = Arc::new(AtomicUsize::new(0));
+        let overlapped = Arc::new(AtomicBool::new(false));
+        let closed = Arc::new(Mutex::new(None));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (counted, overlap, close, kept) = (calls.clone(), overlapped.clone(), closed.clone(), seen.clone());
+        // Each call runs in its own task, as a computer could, so a second call
+        // the host sent while one was running would be seen.
+        let running = Arc::new(AtomicUsize::new(0));
+        let (mut sink, mut stream) = socket.split();
+        let (answers, mut outgoing) = tokio::sync::mpsc::unbounded_channel::<ComputerMessage>();
+        let writer = tokio::spawn(async move {
+            while let Some(answer) = outgoing.recv().await {
+                if sink.send(Message::Text(serde_json::to_string(&answer).unwrap().into())).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let task = tokio::spawn(async move {
+            let env = BTreeMap::new();
+            while let Some(Ok(message)) = stream.next().await {
+                let message = match message {
+                    Message::Text(text) => {
+                        kept.lock().unwrap().push(text.to_string());
+                        serde_json::from_str::<HostMessage>(&text).unwrap()
+                    }
+                    Message::Close(frame) => {
+                        *close.lock().unwrap() = frame.map(|frame| (u16::from(frame.code), frame.reason.to_string()));
+                        break;
+                    }
+                    _ => continue,
+                };
+                let call = matches!(message, HostMessage::Call { .. });
+                if call {
+                    counted.fetch_add(1, Ordering::SeqCst);
+                    if running.fetch_add(1, Ordering::SeqCst) > 0 {
+                        overlap.store(true, Ordering::SeqCst);
+                    }
+                }
+                let (record, env, limit) = (record.clone(), env.clone(), limit.clone());
+                let (answers, running) = (answers.clone(), running.clone());
+                tokio::spawn(async move {
+                    let answer = tokio::task::spawn_blocking(move || link::answer(message, &record, &env, &limit))
+                        .await
+                        .unwrap();
+                    if call {
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        running.fetch_sub(1, Ordering::SeqCst);
+                    }
+                    if let Some(answer) = answer {
+                        let _ = answers.send(answer);
+                    }
+                });
+            }
+            writer.abort();
+        });
+        Ok(Computer { calls, overlapped, closed, seen, task })
+    })
+}
+
+// ---- Sign-in ---------------------------------------------------------------------------------
+
+#[test]
+fn chat_apps_find_the_sign_in_and_need_a_token_for_the_mcp_address() {
+    let connected = connector_host();
+    let base = &connected.host.url;
+    let metadata: Value =
+        ureq::get(&format!("{base}/.well-known/oauth-protected-resource/mcp")).call().unwrap().into_json().unwrap();
+    assert_eq!(metadata["resource"], format!("{base}/mcp"));
+    assert_eq!(metadata["authorization_servers"], json!([connected.provider.issuer]));
+    assert!(metadata["scopes_supported"].as_array().unwrap().contains(&json!("offline_access")));
+
+    let post = |token: Option<&str>| {
+        let mut request = ureq::post(&format!("{base}/mcp")).set("Accept", "application/json, text/event-stream");
+        if let Some(token) = token {
+            request = request.set("Authorization", &format!("Bearer {token}"));
+        }
+        let greeting = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe-chat", "version": "1.2.3" } } });
+        match request.send_json(greeting) {
+            Ok(response) => (response.status(), response.header("www-authenticate").map(str::to_string)),
+            Err(ureq::Error::Status(status, response)) => {
+                (status, response.header("www-authenticate").map(str::to_string))
+            }
+            Err(error) => panic!("{error}"),
+        }
+    };
+    let (status, challenge) = post(None);
+    assert_eq!(status, 401);
+    let challenge = challenge.unwrap();
+    assert!(
+        challenge.contains(&format!("resource_metadata=\"{base}/.well-known/oauth-protected-resource/mcp\""))
+            && challenge.contains("scope=\"openid profile email offline_access\""),
+        "{challenge}"
+    );
+    // A token for the host API cannot stand in for one for the connector.
+    let api = connected.api_token("athlete-1", ATHLETE_APP);
+    let (status, challenge) = post(Some(&api));
+    assert_eq!(status, 401);
+    assert!(challenge.unwrap().contains("invalid_token"));
+    let expired = token_with(json!({
+        "iss": connected.provider.issuer, "sub": "athlete-1", "aud": format!("{base}/mcp"),
+        "client_id": "chat-app", "exp": 1_000_000,
+    }));
+    assert_eq!(post(Some(&expired)).0, 401);
+    let other_issuer = token_with(json!({
+        "iss": "https://elsewhere.example", "sub": "athlete-1", "aud": format!("{base}/mcp"),
+        "client_id": "chat-app", "exp": far_future(),
+    }));
+    assert_eq!(post(Some(&other_issuer)).0, 401);
+    // And a token for the connector cannot reach the host API.
+    let chat = connected.chat_token("athlete-1", "chat-app");
+    assert_eq!(call("GET", &format!("{base}/v1/me"), &chat, None, None).status, 401);
+
+    // A chat app registers itself with the provider, and the connector accepts
+    // its client ID although the host API does not.
+    let registered: Value = ureq::post(&format!("{}/register", connected.provider.issuer))
+        .send_json(json!({ "client_name": "Probe Chat", "redirect_uris": ["https://chat.example/callback"] }))
+        .unwrap()
+        .into_json()
+        .unwrap();
+    let client = registered["client_id"].as_str().unwrap();
+    assert!(connected.provider.registered.lock().unwrap().contains(&client.to_string()));
+    let token = connected.chat_token("athlete-1", client);
+    assert_eq!(post(Some(&token)).0, 200);
+    assert_eq!(
+        call("GET", &format!("{base}/v1/me"), &connected.api_token("athlete-1", client), None, None).status,
+        401
+    );
+
+    let capabilities = call("GET", &format!("{base}/v1/capabilities"), "", None, None);
+    let connector = &capabilities.json["connector"];
+    assert_eq!(connector["mcp"], format!("{base}/mcp"));
+    assert_eq!(connector["links"], format!("{}/v1/links", base.replace("http://", "ws://")));
+    assert_eq!(connector["account"], format!("{base}/account"));
+    assert_eq!(connector["link_protocol"], json!(PROTOCOL));
+    assert_eq!(connector["computer_client_id"], COMPUTER_APP);
+}
+
+#[test]
+fn check_sign_in_names_what_a_chat_app_would_refuse() {
+    use ath_host::connector::check;
+    let connected = connector_host();
+    let config = &connected.host.state.config;
+    let findings = check::check_sign_in(config);
+    assert!(findings.iter().all(|finding| finding.ok), "{}", check::render(&findings));
+    assert!(check::render(&findings).ends_with("Claude and ChatGPT can sign in through this provider."));
+    let settings = json!({ "issuer": "https://other.example", "code_challenge_methods_supported": ["plain"] });
+    let findings = check::review(config, "https://other.example/.well-known/openid-configuration", &settings);
+    let problems: Vec<&str> =
+        findings.iter().filter(|finding| !finding.ok).map(|finding| finding.text.as_str()).collect();
+    for expected in [
+        "names itself https://other.example",
+        "S256",
+        "authorization_response_iss_parameter_supported",
+        "client_id_metadata_document_supported",
+        "registration_endpoint",
+    ] {
+        assert!(problems.iter().any(|problem| problem.contains(expected)), "no problem names {expected}: {problems:?}");
+    }
+    assert!(check::render(&findings).contains("5 problems"), "{}", check::render(&findings));
+}
+
+// ---- The copy on the host ------------------------------------------------------------------------
+
+#[test]
+fn an_approved_app_reads_and_saves_on_the_copy_on_the_host() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let reports_before = connected.copy_records(&id, RecordType::AthleteReport).len();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+
+    // Before approval, the app lists every tool and each call returns the link.
+    assert!(chat.names().contains(&"log".to_string()));
+    let first = chat.call("stats", json!({}));
+    assert_eq!(first["isError"], false, "a normal result: {first}");
+    assert!(text(&first).contains("has not approved this app"), "{first}");
+    let link = approval_link(&first);
+    assert!(link.starts_with(&format!("{}/account/approve?request=", connected.host.url)), "{link}");
+
+    // Read only.
+    let done = approve(&link, "athlete-1", &[("level", "read-only")]);
+    assert!(done.contains("read only"), "{done}");
+    let principal = connected.principal("athlete-1");
+    let approvals = runtime().block_on(connected.host.state.directory.chat_app_approvals(&principal)).unwrap();
+    assert_eq!(approvals.len(), 1);
+    assert_eq!((approvals[0].client_id.as_str(), &approvals[0].access), ("chat-app", &Access::ReadOnly));
+    assert_eq!(approvals[0].app_name.as_deref(), Some("Probe Chat"));
+    let consents = runtime().block_on(connected.host.state.directory.consents(&principal)).unwrap();
+    assert_eq!(consents.len(), 1);
+    assert_eq!(consents[0].version, ath_host::connector::pages::CONSENT_VERSION);
+    assert_eq!(consents[0].text_sha256.len(), 64);
+    assert!(
+        consents[0].disclosure.contains("operator@example.org")
+            && consents[0].disclosure.contains("stores the records")
+    );
+    // The link works once.
+    let mut again = Browser::new("athlete-1");
+    assert_eq!(again.open(&link).status, 404);
+
+    let names = chat.names();
+    assert!(names.contains(&"records_list".to_string()) && !names.contains(&"log".to_string()), "{names:?}");
+    let stats = chat.call("stats", json!({}));
+    assert_eq!(stats["isError"], false, "{stats}");
+    assert!(text(&stats).ends_with("The copy on this host answered."), "{stats}");
+    let listed = chat.call("records_list", json!({ "type": "workout_session" }));
+    let workouts = connected.copy_records(&id, RecordType::WorkoutSession);
+    assert_eq!(listed["structuredContent"]["records"].as_array().unwrap().len(), workouts.len(), "{listed}");
+    assert!(!listed.to_string().contains("athlete.ath.sqlite"), "the host's own path never shows: {listed}");
+    let refused = chat.call("log", json!({ "entry": "sore quads 4/5" }));
+    assert_eq!(refused["isError"], true);
+    assert!(text(&refused).contains("does not include log") && text(&refused).contains("account page"), "{refused}");
+    assert!(!text(&refused).contains("answered"), "the host refused it, and no home ran it: {refused}");
+
+    // Withdraw on the account page; the next call asks again.
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("Probe Chat") && account.body.contains("Withdraw"), "{}", account.body);
+    assert!(account.headers["content-security-policy"].contains("default-src 'none'"));
+    assert_eq!(account.headers["x-frame-options"], "DENY");
+    assert!(!account.body.contains("<script"), "the pages run no script");
+    let withdrawn = browser.post(
+        &format!("{}/account/apps/withdraw", connected.host.url),
+        &[
+            ("csrf", &field(&account.body, "csrf")),
+            ("client_id", "chat-app"),
+            ("record", &field(&account.body, "record")),
+        ],
+    );
+    assert_eq!(withdrawn.status, 303);
+    let consents = runtime().block_on(connected.host.state.directory.consents(&principal)).unwrap();
+    assert!(consents[0].withdrawn_at.is_some(), "the consent is withdrawn too");
+    let asked = chat.call("records_list", json!({}));
+    let link = approval_link(&asked);
+
+    // Full access: the other reads give what the same call gives on a
+    // computer with the same record.
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let computer = demo_record();
+    let recording = connected.copy_records(&id, RecordType::DeviceRecording).remove(0).record_id;
+    for (tool, inputs) in [
+        ("series", json!({ "quantity": "heart_rate" })),
+        ("recordings", json!({ "recording": recording })),
+        ("calculate", json!({ "operation": "summary", "quantity": "heart_rate" })),
+        ("lookup", json!({ "reference": "01890f3e-e7d3-7cc0-88c8-000000000003" })),
+    ] {
+        let hosted = chat.call(tool, inputs.clone());
+        assert_eq!(hosted["isError"], false, "{tool}: {hosted}");
+        let call = ToolCall {
+            tool: tool.into(),
+            inputs: inputs.as_object().cloned().unwrap(),
+            mode: athleticstandard::mcp::run::Mode::Run,
+            confirmation: None,
+            agent: None,
+            agent_version: None,
+        };
+        let here = athleticstandard::mcp::local::execute(&call, &computer, &BTreeMap::new(), &Access::Full, true, None)
+            .unwrap();
+        assert_eq!(hosted["structuredContent"], here.value.unwrap(), "{tool}");
+    }
+    let check = chat.call("check", json!({}));
+    assert_eq!(check["structuredContent"]["valid"], true, "{check}");
+
+    // A link and a correction are saved in the copy.
+    let result = connected.copy_records(&id, RecordType::BenchmarkResult).remove(0);
+    let session = connected.copy_records(&id, RecordType::WorkoutSession).remove(0);
+    let linked = chat.call(
+        "link",
+        json!({ "result_id": result.record_id, "session_id": session.record_id, "revision": result.current_revision }),
+    );
+    assert_eq!(linked["isError"], false, "{linked}");
+    let stored = connected.copy_records(&id, RecordType::BenchmarkResult).remove(0);
+    assert_eq!(stored.current_revision, result.current_revision + 1);
+    let shown = stored.data.to_value();
+    assert_eq!(shown.get("workout_session_id").and_then(|id| id.as_str()), Some(session.record_id.as_str()));
+    let current = chat.call("records_show", json!({ "record_id": session.record_id }));
+    let mut data = current["structuredContent"]["record"]["data"].clone();
+    data["activity_type"] = json!("Rowing");
+    let corrected = chat
+        .call("correct", json!({ "record_id": session.record_id, "revision": session.current_revision, "data": data }));
+    assert_eq!(corrected["isError"], false, "{corrected}");
+    let stored = connected.copy_records(&id, RecordType::WorkoutSession).remove(0);
+    assert_eq!(stored.data.to_value().get("activity_type").and_then(|value| value.as_str()), Some("Rowing"));
+
+    // Preview, save, and a retry that saves nothing twice.
+    let before = runtime().block_on(connected.host.state.storage.read(&id, |store| store.database_revision())).unwrap();
+    let entry = json!({ "entry": "sore quads 4/5" });
+    let preview = chat.preview("log", entry.clone());
+    assert_eq!(preview["isError"], false, "{preview}");
+    assert!(preview["structuredContent"].get("file").is_none(), "{preview}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), reports_before, "a preview saves nothing");
+    let saved = chat.call("log", entry.clone());
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert!(text(&saved).ends_with("The copy on this host answered."), "{saved}");
+    let written = saved["structuredContent"]["records"].as_array().unwrap().clone();
+    assert_eq!(written.len(), 1, "{saved}");
+    let reports = connected.copy_records(&id, RecordType::AthleteReport);
+    assert_eq!(reports.len(), reports_before + 1);
+    let stored = reports.iter().find(|record| record.record_id == written[0]["record_id"]).unwrap();
+    assert_eq!(stored.data.to_value().get("report_type").and_then(|value| value.as_str()), Some("soreness"));
+    // The record names the chat app as its agent.
+    let record_id = stored.record_id.clone();
+    let history =
+        runtime().block_on(connected.host.state.storage.read(&id, move |store| store.revisions(&record_id))).unwrap();
+    let actor = athleticstandard::json::to_string(&history[0].to_value());
+    assert!(actor.contains("probe-chat") && actor.contains("1.2.3"), "{actor}");
+    let retried = chat.call("log", entry);
+    assert_eq!(retried["structuredContent"]["records"][0]["record_id"], written[0]["record_id"], "{retried}");
+    assert_eq!(
+        connected.copy_records(&id, RecordType::AthleteReport).len(),
+        reports_before + 1,
+        "a retry saves nothing twice"
+    );
+    // The change is in the record's change log, so `ath host sync` brings it
+    // to the computer.
+    let owner = connected.api_token("athlete-1", ATHLETE_APP);
+    let changes =
+        call("GET", &format!("{}/v1/athletes/{id}/changes?since={before}", connected.host.url), &owner, None, None);
+    let logged = changes.json["changes"].as_array().unwrap();
+    assert!(logged.iter().any(|change| change["record_id"] == written[0]["record_id"]), "{}", changes.json);
+    let file =
+        runtime().block_on(connected.host.state.storage.read(&id, |store| Ok(store.path().to_path_buf()))).unwrap();
+    let receipts: i64 = rusqlite::Connection::open(file)
+        .unwrap()
+        .query_row("SELECT count(*) FROM internal_write_receipts WHERE operation = 'mcp log'", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(receipts, 1, "the save keeps one receipt in the record");
+
+    // A stale revision is refused; deleting with the right one works.
+    let record_id = written[0]["record_id"].as_str().unwrap();
+    let stale = chat.call("delete", json!({ "record_id": record_id, "revision": 7 }));
+    assert_eq!(stale["isError"], true, "{stale}");
+    assert!(text(&stale).contains("revision"), "{stale}");
+    let deleted = chat.call("delete", json!({ "record_id": record_id, "revision": 1 }));
+    assert_eq!(deleted["isError"], false, "{deleted}");
+    assert_eq!(deleted["structuredContent"]["deleted_record_id"], record_id);
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), reports_before);
+
+    // What needs the athlete's computer, a secret, or a file is refused.
+    let pull = chat.call("sync_status", json!({}));
+    assert_eq!(pull["isError"], true);
+    assert!(text(&pull).contains("needs the athlete's computer"), "{pull}");
+    let secret = chat.call("key_set", json!({ "gateway": "anthropic" }));
+    assert_eq!(secret["isError"], true);
+    assert!(text(&secret).contains("secret or a sign-in"), "{secret}");
+    let tools = chat.request("tools/list", json!({}));
+    let import = tools["result"]["tools"].as_array().unwrap().iter().find(|tool| tool["name"] == "import").unwrap();
+    assert!(import["inputSchema"]["properties"].get("path").is_none(), "a hosted tool names no file: {import}");
+}
+
+#[test]
+fn chosen_data_filters_the_copy_on_the_host() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "choose"), ("share", "completed_workouts")]);
+    let names = chat.names();
+    assert!(!names.contains(&"log".to_string()) && !names.contains(&"check".to_string()), "{names:?}");
+    let workouts = chat.call("records_list", json!({ "type": "workout_session" }));
+    assert_eq!(
+        workouts["structuredContent"]["records"].as_array().unwrap().len(),
+        connected.copy_records(&id, RecordType::WorkoutSession).len()
+    );
+    let reports = chat.call("records_list", json!({ "type": "athlete_report" }));
+    assert!(reports["structuredContent"]["records"].as_array().unwrap().is_empty(), "{reports}");
+    let goal = connected.copy_records(&id, RecordType::Goal).remove(0).record_id;
+    let hidden = chat.call("records_show", json!({ "record_id": goal }));
+    assert_eq!(hidden["isError"], true);
+    assert!(text(&hidden).contains("record not found"), "{hidden}");
+    // A choice with no data is refused on the page, and nothing is kept.
+    let link = {
+        let mut other = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "other-app"), json!({}));
+        approval_link(&other.call("stats", json!({})))
+    };
+    let mut browser = Browser::new("athlete-1");
+    let page = browser.open(&link);
+    let refused = browser.post(
+        &format!("{}/account/approve", connected.host.url),
+        &[
+            ("csrf", &field(&page.body, "csrf")),
+            ("request", &field(&page.body, "request")),
+            ("record", &field(&page.body, "record")),
+            ("level", "choose"),
+            ("consent", "yes"),
+        ],
+    );
+    assert_eq!(refused.status, 400, "{}", refused.body);
+    // A form without the session's token is refused.
+    let forged = browser.post(
+        &format!("{}/account/approve", connected.host.url),
+        &[
+            ("csrf", "forged"),
+            ("request", &field(&page.body, "request")),
+            ("record", &field(&page.body, "record")),
+            ("level", "full"),
+            ("consent", "yes"),
+        ],
+    );
+    assert_eq!(forged.status, 403, "{}", forged.body);
+    let principal = connected.principal("athlete-1");
+    let approvals =
+        runtime().block_on(connected.host.state.directory.chat_app_approvals_for(&principal, "other-app")).unwrap();
+    assert!(approvals.is_empty());
+    // Someone else cannot use the link.
+    let mut stranger = Browser::new("athlete-2");
+    assert_eq!(stranger.open(&link).status, 403);
+}
+
+// ---- A linked computer ---------------------------------------------------------------------------
+
+#[test]
+fn a_linked_computer_answers_with_the_narrower_access() {
+    let connected = connector_host();
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    let page = Browser::new("athlete-1").open(&link);
+    assert!(page.body.contains("Your record on your computer"), "{}", page.body);
+    approve(&link, "athlete-1", &[("level", "full")]);
+    assert_eq!(computer.calls.load(Ordering::SeqCst), 0, "nothing reached the computer before approval");
+
+    let stats = chat.call("stats", json!({}));
+    assert_eq!(stats["isError"], false, "{stats}");
+    assert!(text(&stats).ends_with("The athlete's computer answered."), "{stats}");
+    let listed = chat.call("records_list", json!({ "type": "workout_session" }));
+    assert_eq!(
+        listed["structuredContent"]["records"].as_array().unwrap().len(),
+        local_records(&record, RecordType::WorkoutSession)
+    );
+    let before = local_records(&record, RecordType::AthleteReport);
+    let saved = chat.call("log", json!({ "entry": "sore quads 4/5" }));
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert_eq!(local_records(&record, RecordType::AthleteReport), before + 1, "the computer's record holds it");
+    // A path on the computer and a secret never pass.
+    let import = chat.preview("import", json!({ "path": "/Users/athlete/Downloads/export.zip" }));
+    assert_eq!(import["isError"], true);
+    assert!(text(&import).contains("names a file on the athlete's computer"), "{import}");
+    let secret = chat.call("key_set", json!({ "gateway": "anthropic" }));
+    assert!(text(&secret).contains("secret or a sign-in"), "{secret}");
+    let reached = computer.calls.load(Ordering::SeqCst);
+    // The chat app's token goes no further than the host.
+    let signature = chat.token.rsplit('.').next().unwrap().to_string();
+    let seen = computer.seen.lock().unwrap().clone();
+    assert!(seen.len() >= reached && seen.iter().all(|message| !message.contains(&signature)), "{seen:?}");
+
+    // Calls the app makes at once wait their turn.
+    let host = connected.host.url.clone();
+    let token = chat.token.clone();
+    let threads: Vec<_> = (0..3)
+        .map(|_| {
+            let (host, token) = (host.clone(), token.clone());
+            std::thread::spawn(move || Chat::modern(&host, token, json!({})).call("stats", json!({})))
+        })
+        .collect();
+    for thread in threads {
+        let result = thread.join().unwrap();
+        assert_eq!(result["isError"], false, "{result}");
+    }
+    assert_eq!(computer.calls.load(Ordering::SeqCst), reached + 3);
+    assert!(!computer.overlapped.load(Ordering::SeqCst), "the computer ran one call at a time");
+
+    // The computer's own limit narrows what the approval gives.
+    computer.stop();
+    let narrow = Access::Choose { categories: vec!["completed_workouts".into()], changes: false };
+    let computer = link_computer(&connected, "athlete-1", &record, narrow, PROTOCOL).unwrap();
+    let reports = chat.call("records_list", json!({ "type": "athlete_report" }));
+    assert!(reports["structuredContent"]["records"].as_array().unwrap().is_empty(), "{reports}");
+    let refused = chat.call("log", json!({ "entry": "sore quads 3/5" }));
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert_eq!(local_records(&record, RecordType::AthleteReport), before + 1, "nothing was saved");
+
+    // When the computer is off, the call says so, and nothing waits for later.
+    let reached = computer.calls.load(Ordering::SeqCst);
+    computer.stop();
+    let offline = chat.call("stats", json!({}));
+    assert_eq!(offline["isError"], false);
+    assert_eq!(text(&offline), ath_host::connector::OFFLINE);
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(computer.calls.load(Ordering::SeqCst), 0, "no call was kept for later ({reached} before)");
+
+    // A second athlete's computer is never reached.
+    let other = demo_record();
+    let theirs = link_computer(&connected, "athlete-2", &other, Access::Full, PROTOCOL).unwrap();
+    let mine = chat.call("stats", json!({}));
+    assert!(text(&mine).ends_with("The athlete's computer answered."), "{mine}");
+    assert_eq!(theirs.calls.load(Ordering::SeqCst), 0);
+    let mut stranger = Chat::legacy(&connected.host.url, connected.chat_token("athlete-2", "chat-app"), json!({}));
+    let asked = stranger.call("stats", json!({}));
+    assert!(text(&asked).contains("has not approved"), "{asked}");
+    assert_eq!(theirs.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(computer.calls.load(Ordering::SeqCst), 1);
+
+    // With a copy on the host too, the computer answers while it is linked,
+    // and the copy answers when it is not.
+    connected.host_copy("athlete-1");
+    let both = chat.call("stats", json!({}));
+    assert!(text(&both).ends_with("The athlete's computer answered."), "{both}");
+    computer.stop();
+    let copy = chat.call("stats", json!({}));
+    assert!(text(&copy).ends_with("The copy on this host answered."), "{copy}");
+    theirs.stop();
+}
+
+#[test]
+fn an_unlinked_computer_and_an_old_ath_are_refused() {
+    let connected = connector_host();
+    let record = demo_record();
+    let refused = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL + 1).err().unwrap();
+    assert_eq!(refused.0, 4000);
+    assert!(refused.1.contains("Update ath"), "{refused:?}");
+
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let principal = connected.principal("athlete-1");
+    let links = runtime().block_on(connected.host.state.directory.computer_links(&principal)).unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].database_id, database_id(&record));
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("connected now"), "{}", account.body);
+    let unlinked = browser.post(
+        &format!("{}/account/computers/unlink", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("link_id", &links[0].link_id)],
+    );
+    assert_eq!(unlinked.status, 303);
+    let closed = computer.closed().expect("the host closed the link");
+    assert_eq!(closed.0, 4001);
+    let again = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).err().unwrap();
+    assert_eq!(again.0, 4001, "{again:?}");
+    let links = runtime().block_on(connected.host.state.directory.computer_links(&principal)).unwrap();
+    assert!(links[0].unlinked_at.is_some());
+
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let allowed = browser.post(
+        &format!("{}/account/computers/allow", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("link_id", &links[0].link_id)],
+    );
+    assert_eq!(allowed.status, 303);
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    assert_eq!(connected.host.state.connector.links.count(), 1);
+    computer.stop();
+}
+
+// ---- Asking to open the approval link ----------------------------------------------------------
+
+#[test]
+fn an_app_that_opens_links_is_asked_to_open_the_approval_page() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let links = json!({ "elicitation": { "url": {} } });
+
+    // MCP 2025-11-25: the host asks the app to open the link, and the result
+    // carries it too.
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), links.clone());
+    chat.answer = json!({ "action": "accept" });
+    let first = chat.call("stats", json!({}));
+    assert_eq!(chat.asked.len(), 1, "{first}");
+    assert_eq!(chat.asked[0]["mode"], "url");
+    let asked = chat.asked[0]["url"].as_str().unwrap().to_string();
+    assert_eq!(asked, approval_link(&first));
+
+    // MCP 2026-07-28: the result asks for input, and the call after the
+    // athlete approved runs.
+    let mut modern = Chat::modern(&connected.host.url, connected.chat_token("athlete-1", "modern-app"), links);
+    let discover = modern.request("server/discover", json!({}));
+    assert!(discover["result"]["supportedVersions"].as_array().unwrap().contains(&json!("2025-11-25")), "{discover}");
+    let first = modern.request("tools/call", json!({ "name": "stats", "arguments": {} }))["result"].clone();
+    assert_eq!(first["resultType"], "input_required", "{first}");
+    let url = first["inputRequests"]["approve"]["params"]["url"].as_str().unwrap().to_string();
+    approve(&url, "athlete-1", &[("level", "read-only")]);
+    let answer = json!({ "approve": { "action": "accept" } });
+    let done = modern.request("tools/call", json!({ "name": "stats", "arguments": {}, "inputResponses": answer }))
+        ["result"]
+        .clone();
+    assert_eq!(done["isError"], false, "{done}");
+    assert!(text(&done).ends_with("The copy on this host answered."), "{done}");
+}
+
+// ---- The directory ----------------------------------------------------------------------------
+
+/// A directory written by 3.2.0, at step 2, gains the connector's tables and
+/// keeps everything it held (spec section 16).
+#[test]
+fn directory_step_2_becomes_step_3() {
+    let folder = temporary("ath-host-directory-");
+    let path = folder.join("directory.sqlite");
+    {
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection.execute_batch(include_str!("fixtures/directory-3-2-0.sql")).unwrap();
+    }
+    let db = ath_host::db::Db::open_local(&path).unwrap();
+    let directory = runtime().block_on(ath_host::directory::Directory::open(db)).unwrap();
+    assert_eq!(runtime().block_on(directory.step()).unwrap(), 3);
+    let resource = "ath_0123456789abcdef0123456789abcdef";
+    let grants = runtime().block_on(directory.grants_for_athlete(resource)).unwrap();
+    assert_eq!(grants.len(), 1);
+    assert_eq!(grants[0].permissions.len(), 4, "the grant is as step 2 left it");
+    let log = runtime().block_on(directory.access_log(resource, "2026-10-01", "2026-10-31")).unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].reads, 3);
+    for table in
+        ["computer_links", "chat_app_requests", "chat_app_approvals", "consents", "page_sign_ins", "page_sessions"]
+    {
+        assert_eq!(runtime().block_on(directory.count(table)).unwrap(), 0, "{table}");
+    }
+    // The new tables work, and opening again changes nothing.
+    runtime().block_on(directory.link_computer("p_owner", "01890f3e-e7d3-7cc0-88c8-000000000001", "3.3.0")).unwrap();
+    drop(directory);
+    let db = ath_host::db::Db::open_local(&path).unwrap();
+    let directory = runtime().block_on(ath_host::directory::Directory::open(db)).unwrap();
+    assert_eq!(runtime().block_on(directory.count("computer_links")).unwrap(), 1);
+    assert_eq!(runtime().block_on(directory.step()).unwrap(), 3);
+}

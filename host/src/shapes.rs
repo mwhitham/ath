@@ -458,6 +458,26 @@ model_object! {
         authorization_servers: Vec<String>,
         bearer_methods_supported: Vec<String>,
         resource_name: String,
+        /// The scopes a chat app asks for, for the hosted connector's resource.
+        scopes_supported?: Vec<String>,
+    }
+}
+
+model_object! {
+    /// The hosted connector, when this host runs one (spec section 15).
+    pub struct ConnectorCapabilities {
+        /// The MCP address for chat apps, which is also the audience of their tokens.
+        mcp: String,
+        /// The protected-resource metadata of the MCP address (RFC 9728).
+        protected_resource: String,
+        /// The WebSocket address a linked computer keeps open (`ath mcp link`).
+        links: String,
+        /// The version of the messages on a computer link.
+        link_protocol: u64 = positive_int(),
+        /// The athlete's account page: approved chat apps, linked computers, and consents.
+        account: String,
+        /// The client ID of the public app that `ath mcp link` signs in with.
+        computer_client_id?: String,
     }
 }
 
@@ -473,6 +493,57 @@ model_object! {
         categories?: Vec<Category>,
         /// The age at which a guardian's control passes to the athlete (D346).
         guardian_age?: u64 = positive_int(),
+        /// The hosted connector, its computer links, and its account page. Absent when this host runs none.
+        connector?: ConnectorCapabilities,
+    }
+}
+
+// ---- The connector's page forms ---------------------------------------------------
+
+/// The access levels the approval page offers (spec section 13.1).
+const LEVELS: &[&str] = &["full", "read-only", "choose"];
+
+model_object! {
+    /// `POST /account/approve`: the athlete's choice for one chat app, sent as an HTML form.
+    pub struct ApproveForm {
+        /// The form token of the page session.
+        csrf: String,
+        /// The code from the approval link.
+        request: String,
+        /// The record's database ID.
+        record: String,
+        level: String = one_of(LEVELS),
+        /// A data category, repeated for each one, with `level` `choose`.
+        share?: Vec<Category>,
+        /// `yes` lets the app also add and change records in the chosen categories.
+        changes?: String,
+        /// `yes`: the athlete agrees to what the page says.
+        consent: String,
+    }
+}
+
+model_object! {
+    /// `POST /account/apps/withdraw`, as an HTML form.
+    pub struct WithdrawForm {
+        csrf: String,
+        client_id: String,
+        /// The record's database ID.
+        record: String,
+    }
+}
+
+model_object! {
+    /// The forms that act on one linked computer, as HTML forms.
+    pub struct ComputerForm {
+        csrf: String,
+        link_id: String,
+    }
+}
+
+model_object! {
+    /// `POST /account/sign-out`, as an HTML form.
+    pub struct SignOutForm {
+        csrf: String,
     }
 }
 
@@ -1020,6 +1091,11 @@ pub fn named() -> Vec<(&'static str, SchemaRef)> {
         ("ErrorDetail", ErrorDetail::schema()),
         ("ProtectedResource", ProtectedResource::schema()),
         ("Capabilities", Capabilities::schema()),
+        ("ConnectorCapabilities", ConnectorCapabilities::schema()),
+        ("ApproveForm", ApproveForm::schema()),
+        ("WithdrawForm", WithdrawForm::schema()),
+        ("ComputerForm", ComputerForm::schema()),
+        ("SignOutForm", SignOutForm::schema()),
         ("Me", Me::schema()),
         ("CreatedAthlete", CreatedAthlete::schema()),
         ("AthleteEntry", AthleteEntry::schema()),

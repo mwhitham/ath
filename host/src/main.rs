@@ -1,4 +1,4 @@
-//! `ath-host serve`, `setup`, `invite`, and `version`.
+//! `ath-host serve`, `setup`, `invite`, `check-sign-in`, and `version`.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -12,6 +12,7 @@ fn usage() -> ! {
   ath-host backup --config <file> --output <folder>
   ath-host restore --config <file> --athlete <athlete id> --package <zip>
   ath-host migrate --config <file> --backup <folder> [--athlete <athlete id>]
+  ath-host check-sign-in --config <file>
   ath-host version"
     );
     std::process::exit(2)
@@ -42,6 +43,7 @@ async fn main() {
         Some("backup") => backup(config(&args), &args).await,
         Some("restore") => restore(config(&args), &args).await,
         Some("migrate") => migrate(config(&args), &args).await,
+        Some("check-sign-in") => check_sign_in(config(&args)).await,
         _ => usage(),
     }
 }
@@ -68,9 +70,12 @@ async fn serve(config: ath_host::config::Config) {
         .unwrap_or_else(|error| fail(&format!("cannot listen on {listen}: {error}")));
     let opened = listener.local_addr().map(|address| address.to_string()).unwrap_or(listen);
     eprintln!("ath-host {} listening on {opened}", ath_host::version());
+    let stopping = state.clone();
     axum::serve(listener, ath_host::api::router(state))
-        .with_graceful_shutdown(async {
+        .with_graceful_shutdown(async move {
             let _ = tokio::signal::ctrl_c().await;
+            // Chat streams and computer links stay open until they are ended.
+            stopping.connector.stop();
         })
         .await
         .unwrap_or_else(|error| fail(&error.to_string()));
@@ -184,4 +189,17 @@ async fn restore(config: ath_host::config::Config, args: &[String]) {
         .await
         .unwrap_or_else(|error| fail(&error.to_string()));
     println!("restored {athlete} at database revision {revision}");
+}
+
+/// Read the sign-in provider's published settings and say what Claude or
+/// ChatGPT would refuse (spec section 15.1). Exits 1 when anything would be
+/// refused.
+async fn check_sign_in(config: ath_host::config::Config) {
+    let findings = tokio::task::spawn_blocking(move || ath_host::connector::check::check_sign_in(&config))
+        .await
+        .unwrap_or_else(|error| fail(&error.to_string()));
+    println!("{}", ath_host::connector::check::render(&findings));
+    if findings.iter().any(|finding| !finding.ok) {
+        std::process::exit(1);
+    }
 }

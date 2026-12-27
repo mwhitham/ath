@@ -70,7 +70,34 @@ impl Verifier {
         &self.config.issuer
     }
 
+    /// A token for the host API: its audience is the configured one, and its app
+    /// must be one the configuration accepts.
     pub async fn verify(&self, token: &str) -> ApiResult<Verified> {
+        let audience = self.config.audience.clone();
+        self.check(token, &audience, true).await
+    }
+
+    /// A token for the hosted connector: its audience is the `/mcp` address
+    /// (spec section 15.1). Chat apps register themselves with the provider, so
+    /// any app is accepted here; the athlete approves each one on the host's
+    /// approval page. A token for the host API is refused here, and a token for
+    /// `/mcp` is refused by the host API, so neither can stand in for the other.
+    pub async fn verify_connector(&self, token: &str, resource: &str) -> ApiResult<Verified> {
+        self.check(token, resource, false).await
+    }
+
+    /// The token the host's own pages get at sign-in: the host API's audience,
+    /// issued to the pages' own client (spec section 15.5).
+    pub async fn verify_pages(&self, token: &str, pages_client: &str) -> ApiResult<Verified> {
+        let audience = self.config.audience.clone();
+        let verified = self.check(token, &audience, false).await?;
+        if verified.client_id != pages_client {
+            return Err(ApiError::sign_in_required("The sign-in token was issued to another app"));
+        }
+        Ok(verified)
+    }
+
+    async fn check(&self, token: &str, audience: &str, check_clients: bool) -> ApiResult<Verified> {
         let header = decode_header(token).map_err(|_| ApiError::sign_in_required("The access token cannot be read"))?;
         if !ACCEPTED.contains(&header.alg) {
             return Err(ApiError::sign_in_required("The access token uses a signature this host does not accept"));
@@ -78,7 +105,7 @@ impl Verifier {
         let key = self.key(header.kid.as_deref()).await?;
         let mut validation = Validation::new(header.alg);
         validation.set_issuer(&[&self.config.issuer]);
-        validation.set_audience(&[&self.config.audience]);
+        validation.set_audience(&[audience]);
         validation.set_required_spec_claims(&["exp", "iss", "sub", "aud"]);
         validation.leeway = 30;
         let data = decode::<Claims>(token, &key, &validation)
@@ -88,7 +115,8 @@ impl Verifier {
             .azp
             .or(claims.client_id)
             .ok_or_else(|| ApiError::sign_in_required("The access token does not name the app it was issued to"))?;
-        if !self.config.allowed_clients.is_empty() && !self.config.allowed_clients.contains(&client_id) {
+        if check_clients && !self.config.allowed_clients.is_empty() && !self.config.allowed_clients.contains(&client_id)
+        {
             return Err(ApiError::sign_in_required("This host does not accept tokens issued to this app"));
         }
         let service = self.config.service_clients.contains(&client_id);

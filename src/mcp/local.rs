@@ -26,7 +26,7 @@ pub fn execute(
 ) -> Result<Executed, String> {
     let tool = call.spec()?;
     if !access::allows(access, tool) {
-        return Err(access::not_allowed(&tool.name(), call.agent.as_deref()));
+        return Err(access::not_allowed(&tool.name(), call.agent.as_deref(), hosted));
     }
     // A secret or a browser sign-in on this computer is never started from a
     // hosted chat (D384), even when the host sends one.
