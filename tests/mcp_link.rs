@@ -1352,6 +1352,41 @@ fn an_update_starts_the_link_again_so_it_runs_the_new_program() {
 
 // ---- The real program --------------------------------------------------------------------
 
+/// The Windows login item starts `conhost.exe --headless` with the program and
+/// its words, so no console window opens. This starts the console host the
+/// same way, without the scheduler, and checks that `ath` ran with its words.
+#[cfg(windows)]
+#[test]
+fn the_console_host_starts_ath_with_its_words_and_no_window() {
+    let folder = common::private_folder();
+    let made = folder.path().join("made.ath.sqlite");
+    let host = athleticstandard::runtime::scheduler::console_host(std::env::var("SystemRoot").ok().as_deref());
+    assert!(host.is_file(), "{} is part of Windows", host.display());
+    let mut child = std::process::Command::new(&host)
+        .arg("--headless")
+        .arg(env!("CARGO_BIN_EXE_ath"))
+        .args(["init", "--yes", "--no-skill", "--file"])
+        .arg(&made)
+        .current_dir(folder.path())
+        .env("USERPROFILE", folder.path())
+        .env("APPDATA", folder.path())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !made.is_file() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let ended = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        child.try_wait().unwrap().is_some()
+    });
+    if !ended {
+        let _ = child.kill();
+    }
+    assert!(made.is_file(), "ath ran through the console host with its words");
+    assert!(ended, "the console host ends when ath ends");
+}
+
 /// Stand-ins for the password store's own programs (`security` on macOS,
 /// `secret-tool` on Linux) that keep each secret in a file in `folder`, so the
 /// real store is never touched.
