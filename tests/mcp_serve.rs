@@ -717,6 +717,125 @@ fn a_change_of_access_reaches_a_connector_that_keeps_running() {
     assert!(!names(&mut app).contains(&"log".to_string()), "the tool list follows the new access");
 }
 
+// ---- Views (spec section 12.9) ---------------------------------------------------------
+
+/// The capabilities of an app that shows MCP Apps views.
+fn shows_views() -> Value {
+    json!({ "extensions": { "io.modelcontextprotocol/ui": { "mimeTypes": ["text/html;profile=mcp-app"] } } })
+}
+
+#[test]
+fn an_app_that_shows_views_reads_both_pages_and_each_tool_points_to_its_view() {
+    use athleticstandard::mcp::views::{View, MEDIA_TYPE};
+    let (_folder, record) = demo();
+    let mut app = App::start(&record, shows_views());
+    let listed = app.request("resources/list", json!({}));
+    let resources = listed["result"]["resources"].as_array().unwrap();
+    let addresses: Vec<&str> = resources.iter().map(|resource| resource["uri"].as_str().unwrap()).collect();
+    assert_eq!(addresses, ["ui://ath/workouts.html", "ui://ath/readings.html"], "{listed}");
+    for resource in resources {
+        assert_eq!(resource["mimeType"], MEDIA_TYPE, "{resource}");
+    }
+    for view in View::ALL {
+        let read = app.request("resources/read", json!({ "uri": view.uri() }));
+        let contents = read["result"]["contents"].as_array().unwrap();
+        assert_eq!(contents.len(), 1, "{read}");
+        assert_eq!(contents[0]["uri"], view.uri());
+        assert_eq!(contents[0]["mimeType"], MEDIA_TYPE);
+        assert_eq!(contents[0]["text"], view.html(), "the page is the one built into ath");
+        assert_eq!(contents[0]["_meta"]["ui"]["prefersBorder"], true);
+        assert!(contents[0]["_meta"]["ui"].get("csp").is_none(), "the page asks for no outside origin");
+    }
+    let missing = app.request("resources/read", json!({ "uri": "ui://ath/elsewhere.html" }));
+    assert_eq!(missing["error"]["code"], -32002, "{missing}");
+
+    let tools = app.request("tools/list", json!({}));
+    for tool in tools["result"]["tools"].as_array().unwrap() {
+        let expected = match tool["name"].as_str().unwrap() {
+            "records_list" => Some(View::Workouts.uri()),
+            "series" | "recordings" => Some(View::Readings.uri()),
+            _ => None,
+        };
+        assert_eq!(tool["_meta"]["ui"]["resourceUri"].as_str(), expected, "{tool}");
+        assert_eq!(tool["_meta"]["ui/resourceUri"].as_str(), expected, "{tool}");
+    }
+    // The result itself stays whole, for apps that show no views.
+    let result = app.call("records_list", json!({ "type": "workout_session" }));
+    assert_eq!(result["structuredContent"], ath_json(&record, &["records", "list", "--type", "workout_session"]));
+
+    // An app on MCP 2026-07-28 learns of the views when it asks what the
+    // server offers.
+    let mut modern = App::modern(&record, shows_views());
+    let discover = modern.request("server/discover", json!({}));
+    let capabilities = &discover["result"]["capabilities"];
+    assert!(capabilities["resources"].is_object(), "{discover}");
+    assert!(capabilities["extensions"]["io.modelcontextprotocol/ui"].is_object(), "{discover}");
+    let read = modern.request("resources/read", json!({ "uri": View::Readings.uri() }));
+    assert_eq!(read["result"]["contents"][0]["text"], View::Readings.html(), "{read}");
+}
+
+/// Every key anywhere in a JSON value.
+fn keys(value: &Value, found: &mut std::collections::BTreeSet<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                found.insert(key.clone());
+                keys(inner, found);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|inner| keys(inner, found)),
+        _ => {}
+    }
+}
+
+/// The page reads each of these fields, and the real result holds each one.
+/// Without a JavaScript engine in the tests, this reads the page's script.
+fn reads(page: &str, result: &Value, fields: &[&str]) {
+    let mut found = std::collections::BTreeSet::new();
+    keys(result, &mut found);
+    for field in fields {
+        assert!(page.contains(&format!(".{field}")), "the page does not read {field}");
+        assert!(found.contains(*field), "the result holds no {field}: {result}");
+    }
+}
+
+#[test]
+fn each_view_reads_the_fields_the_real_results_hold() {
+    use athleticstandard::mcp::views::View;
+    let (_folder, record) = demo();
+    let mut app = App::start(&record, shows_views());
+    let workouts = View::Workouts.html();
+    let listed = app.call("records_list", json!({ "type": "workout_session" }));
+    assert!(workouts.contains("record.record_type === \"workout_session\""), "the list picks the workouts");
+    let fields = [
+        "records",
+        "record_type",
+        "is_deleted",
+        "data",
+        "start_at",
+        "end_at",
+        "activity_type",
+        "source_reported_summaries",
+        "summary_type",
+        "standard_value",
+        "standard_unit",
+        "segments",
+        "label",
+    ];
+    reads(workouts, &listed["structuredContent"], &fields);
+
+    let readings = View::Readings.html();
+    let days = app.call("series", json!({ "quantity": "heart_rate" }));
+    let fields = ["quantity", "unit", "truncated", "days", "date", "source_id", "mean", "minimum", "maximum"];
+    reads(readings, &days["structuredContent"], &fields);
+    let samples = app.call("series", json!({ "quantity": "heart_rate", "raw": true }));
+    reads(readings, &samples["structuredContent"], &["samples", "data", "source_id", "recorded_at", "standard_value"]);
+    let recording = records(&record, "device_recording")[0]["record_id"].as_str().unwrap().to_string();
+    let read = app.call("recordings", json!({ "recording": recording }));
+    let fields = ["recordings", "recording_id", "start_at", "unit", "readings", "at", "value"];
+    reads(readings, &read["structuredContent"], &fields);
+}
+
 #[cfg(unix)]
 #[test]
 fn the_connector_ends_soon_when_the_app_leaves_while_a_page_waits() {
