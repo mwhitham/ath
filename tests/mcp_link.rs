@@ -475,17 +475,20 @@ impl SecretStore for NoSaves {
 struct Waits {
     waits: Vec<Duration>,
     allowed: usize,
+    /// How long each wait really takes.
+    takes: Duration,
 }
 
 impl Waits {
     fn allowing(allowed: usize) -> Waits {
-        Waits { waits: Vec::new(), allowed }
+        Waits { waits: Vec::new(), allowed, takes: Duration::ZERO }
     }
 }
 
 impl Pause for Waits {
     fn wait(&mut self, duration: Duration) -> bool {
         self.waits.push(duration);
+        std::thread::sleep(self.takes);
         self.waits.len() < self.allowed
     }
 }
@@ -884,6 +887,30 @@ fn an_unreachable_host_is_tried_again_with_a_growing_wait() {
     assert!(state.detail.contains("could not be reached") && state.detail.contains("Trying again in"), "{state:?}");
     // The provider was asked once: the token is kept between tries.
     assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token"]);
+}
+
+#[test]
+fn not_connected_since_is_when_the_link_went_down_not_the_last_try() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let dead = format!("ws://{}/v1/links", closed.local_addr().unwrap());
+    drop(closed);
+    computer.linked(&host, &dead, &store, Some("invented-refresh-0"));
+    let mut waits = Waits::allowing(3);
+    waits.takes = Duration::from_millis(1100);
+    let started = chrono::Utc::now();
+    let (_, log) = run_link(&computer, &store, &mut waits);
+    let state = link_state(&computer);
+    assert_eq!(state.phase, Phase::Waiting);
+    let since = chrono::DateTime::parse_from_rfc3339(&state.since).unwrap();
+    // Three tries took more than two seconds; the time shown is the first one.
+    assert!(
+        since.timestamp() <= started.timestamp() + 1,
+        "since {} is the last try, not the first: {log}",
+        state.since
+    );
 }
 
 #[test]

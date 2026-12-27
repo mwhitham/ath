@@ -230,8 +230,9 @@ pub fn link_host(links: &str) -> Result<(String, u16), String> {
 /// the host's version.
 pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Result<(Socket, String), OpenError> {
     let (host, port) = link_host(links).map_err(OpenError::Address)?;
-    let unreachable =
-        |error: &dyn std::fmt::Display| OpenError::Unreachable(format!("{links} could not be reached: {error}"));
+    let unreachable = |error: &dyn std::fmt::Display| {
+        OpenError::Unreachable(format!("the link address {links} could not be reached: {error}"))
+    };
     let addresses: Vec<_> = (host.trim_start_matches('[').trim_end_matches(']'), port)
         .to_socket_addrs()
         .map_err(|error| unreachable(&error))?
@@ -267,7 +268,7 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
             Ok((socket, _)) => break socket,
             Err(HandshakeError::Interrupted(middle)) if Instant::now() < deadline => attempt = middle.handshake(),
             Err(HandshakeError::Interrupted(_)) => {
-                return Err(OpenError::Unreachable(format!("{links} did not answer in time")));
+                return Err(OpenError::Unreachable(format!("the link address {links} did not answer in time")));
             }
             Err(HandshakeError::Failure(tungstenite::Error::Http(response))) => {
                 let status = response.status().as_u16();
@@ -278,7 +279,7 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
                     .unwrap_or_else(|| body.trim().to_string());
                 return Err(match status {
                     401 | 403 => OpenError::SignIn(status, message),
-                    _ => OpenError::Unreachable(format!("{links} answered {status}: {message}")),
+                    _ => OpenError::Unreachable(format!("the link address {links} answered {status}: {message}")),
                 });
             }
             Err(HandshakeError::Failure(error)) => return Err(unreachable(&error)),
@@ -293,7 +294,9 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
     socket.send(Message::text(text)).map_err(|error| unreachable(&error))?;
     loop {
         if Instant::now() > deadline {
-            return Err(OpenError::Unreachable(format!("{links} did not answer this computer's hello in time")));
+            return Err(OpenError::Unreachable(format!(
+                "the link address {links} did not answer this computer's hello in time"
+            )));
         }
         match socket.read() {
             Ok(Message::Text(text)) => {
@@ -453,14 +456,14 @@ fn new_token(
         Some(newest) => newest.token.clone(),
         None => store.get(&account).ok_or(TokenError::Missing)?,
     };
-    let provider =
-        sign_in::discover(&link.issuer).map_err(|error| TokenError::Unreachable(error.to_string(), None))?;
-    let tokens = sign_in::refresh_or_later(&provider, &link.client_id, &link.resource, &saved).map_err(|failure| {
-        match failure {
-            sign_in::TokenFailure::Refused(message) => TokenError::Refused(message),
-            sign_in::TokenFailure::Later { message, retry_after } => TokenError::Unreachable(message, retry_after),
-        }
-    })?;
+    let provider = sign_in::discover(&link.issuer).map_err(|error| TokenError::Unreachable(error.to_string(), None))?;
+    let tokens =
+        sign_in::refresh_or_later(&provider, &link.client_id, &link.resource, &saved).map_err(
+            |failure| match failure {
+                sign_in::TokenFailure::Refused(message) => TokenError::Refused(message),
+                sign_in::TokenFailure::Later { message, retry_after } => TokenError::Unreachable(message, retry_after),
+            },
+        )?;
     if let Some(next) = tokens.refresh_token.as_deref().filter(|next| *next != saved) {
         let stored = store.set(&account, next);
         if let Err(error) = &stored {
@@ -500,6 +503,8 @@ pub struct Runner<'a> {
     calls: Vec<std::thread::JoinHandle<()>>,
     /// The newest refresh token the provider gave this run.
     newest: Option<Newest>,
+    /// When the link went down, while it is down.
+    down_since: Option<String>,
 }
 
 impl<'a> Runner<'a> {
@@ -509,7 +514,17 @@ impl<'a> Runner<'a> {
         pause: &'a mut dyn Pause,
         log: &'a mut dyn Write,
     ) -> Runner<'a> {
-        Runner { env, store, pause, log, tick: TICK, answer: link::answer, calls: Vec::new(), newest: None }
+        Runner {
+            env,
+            store,
+            pause,
+            log,
+            tick: TICK,
+            answer: link::answer,
+            calls: Vec::new(),
+            newest: None,
+            down_since: None,
+        }
     }
 
     /// Run until the link stops. Returns the exit status: 0 for a stop the
@@ -775,8 +790,9 @@ impl<'a> Runner<'a> {
         let (record, env, answer) = (link.record.clone(), self.env.clone(), self.answer);
         std::thread::spawn(move || {
             // The chat app's approval applies as the host sends it.
-            let answered =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| answer(message, &record, &env, &Access::Full)));
+            let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                answer(message, &record, &env, &Access::Full)
+            }));
             let reply = match answered {
                 Ok(Some(reply)) => reply,
                 Ok(None) | Err(_) => ComputerMessage::Done {
@@ -804,14 +820,23 @@ impl<'a> Runner<'a> {
         self.calls.clear();
     }
 
+    /// Keep the link's state for `ath mcp status`. While the link stays down,
+    /// going from waiting to trying and back, `since` stays the time it went
+    /// down.
     fn record(&mut self, phase: Phase, detail: &str) {
-        let state =
-            LinkState { phase, since: utc(SystemTime::now()), detail: detail.to_string(), process: std::process::id() };
+        let now = utc(SystemTime::now());
+        let down = |phase: Phase| matches!(phase, Phase::Waiting | Phase::Connecting);
+        let since = match &self.down_since {
+            Some(since) if down(phase) => since.clone(),
+            _ => now.clone(),
+        };
+        self.down_since = down(phase).then(|| since.clone());
+        let state = LinkState { phase, since, detail: detail.to_string(), process: std::process::id() };
         let text = serde_json::to_string_pretty(&state).expect("the state serializes") + "\n";
         if let Err(error) = settings::write_private(&self.env, STATE_FILE, &text) {
             let _ = writeln!(self.log, "ath: warning: {error}");
         }
-        let _ = writeln!(self.log, "ath: {} {}", state.since, detail);
+        let _ = writeln!(self.log, "ath: {now} {detail}");
     }
 
     /// Note why, wait, and say whether to go on.
