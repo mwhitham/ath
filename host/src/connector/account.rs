@@ -86,7 +86,14 @@ pub async fn delete_all(state: &AppState, principal_id: &str) -> ApiResult<(Dele
 /// button to delete each record and the whole account.
 pub(crate) async fn data_section(state: &AppState, principal_id: &str, csrf: &str) -> String {
     let records = known_records(state, principal_id).await.unwrap_or_default();
-    let mut body = String::from(
+    let mut body = String::new();
+    if !state.config.open_enrollment {
+        body.push_str(&format!(
+            "<h2>Use an invitation</h2><p>This host takes people by invitation. Enter the code you were given, so you can link a computer and approve chat apps here.</p><form method=\"post\" action=\"/account/invitation\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><label>Invitation code <input type=\"text\" name=\"code\" required autocomplete=\"off\"></label><button type=\"submit\">Use the invitation</button></form>",
+            escape(csrf)
+        ));
+    }
+    body.push_str(
         "<h2>Your data</h2><p><a href=\"/account/export\">Download everything this host holds about you</a>: each record on this host as a package, and the host's own rows about you.</p>",
     );
     body.push_str("<h2>Delete</h2><p class=\"note\">Deleting cannot be undone. The record on your computer stays yours. Backups that hold a deleted record are deleted when they reach the age the operator keeps backups for.</p>");
@@ -113,6 +120,33 @@ fn left_note(left_on_server: bool) -> &'static str {
         " The database on the operator's libSQL server was set up by the operator, who deletes it there."
     } else {
         ""
+    }
+}
+
+/// `POST /account/invitation`: use an invitation code, on a host that takes
+/// people by invitation. The host then knows the person, as when they create
+/// a record with it, and the code is used up the same way.
+pub(crate) async fn use_invitation(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    if state.config.connector.is_none() {
+        return not_running();
+    }
+    let form = Form::read(&body);
+    let session = match checked_form(&state, &headers, &form).await {
+        Ok(session) => session,
+        Err(response) => return *response,
+    };
+    match state.directory.use_athlete_invitation(form.one("code").trim(), &session.principal_id).await {
+        Ok(true) => message(
+            StatusCode::OK,
+            "The invitation is used",
+            "This host knows you now. Link a computer with ath mcp link, and approve chat apps when they ask.",
+        ),
+        Ok(false) => message(
+            StatusCode::BAD_REQUEST,
+            "This invitation code does not work",
+            "It was used already, it has expired, or it is not a code from this host. Ask the person who runs the host for a new one.",
+        ),
+        Err(error) => failed(error),
     }
 }
 
