@@ -112,7 +112,7 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
     This list gives every field the file can hold. The host refuses a field it does not know, so a misspelled field stops it from starting.
 
     - `listen` (required): the address and port the host listens on, such as `127.0.0.1:8080`. The host speaks plain HTTP, so keep it on `127.0.0.1` or a private network.
-    - `public_url` (required): the address apps use, such as `https://records.example.org`. The host builds its sign-in details from it, so give the address apps really use.
+    - `public_url` (required): the address apps use, such as `https://records.example.org`. The host builds its sign-in details from it, so give the address apps really use. `ath` refuses to sign in to a host whose sign-in details name another address, so set the `audience` under `sign_in` to the same address. Behind a proxy, use the one address athletes type, and pass `/.well-known/oauth-protected-resource` at that address on to the host. With a path, such as `https://example.org/ath`, map `/ath/.well-known/...` to the host's `/.well-known/...`. Any other name for the host cannot sign in.
     - `data_directory` (required): the host's own folder. With folder storage, it holds every record. With libSQL storage, it holds only short-lived copies and waiting uploads. A relative path is read from the folder that holds this file.
     - `storage` (required): where records live. `{ "kind": "directory" }` keeps them in `data_directory`. `"kind": "libsql"` keeps them in libSQL databases; see [Store records in libSQL](/developers/host/store-records-in-libsql).
     - `sign_in` (required): the sign-in provider the host trusts. The sign-in pages say what to put here.
