@@ -1248,7 +1248,13 @@ fn a_linked_computer_answers_with_the_narrower_access() {
 #[test]
 fn a_computer_that_goes_silent_is_closed_within_three_pings() {
     let ping = Duration::from_millis(300);
-    let timing = Timing { ping_every: ping, answer_wait: Duration::from_secs(10), ..Timing::default() };
+    // No time for a large answer: this computer sends none.
+    let timing = Timing {
+        ping_every: ping,
+        answer_wait: Duration::from_secs(10),
+        slowest_bytes_per_second: u64::MAX,
+        ..Timing::default()
+    };
     let (connected, _record, computer, mut chat) = linked_and_approved(timing);
     // A computer that answers the pings stays linked.
     std::thread::sleep(ping * 4);
@@ -1528,6 +1534,92 @@ fn a_stranger_uses_an_invitation_on_the_account_page() {
     let answered = chat.call("stats", json!({}));
     assert!(text(&answered).ends_with("The athlete's computer answered."), "{answered}");
     computer.stop();
+}
+
+/// An answer larger than the host shows is refused for its call only, with a
+/// plain message, and the link stays for the next call.
+#[test]
+fn an_answer_too_large_is_refused_and_the_link_stays() {
+    let connected = connector_host();
+    let record = demo_record();
+    let address = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
+    let token = connected.api_token("athlete-1", COMPUTER_APP);
+    let hello = ComputerMessage::Hello {
+        protocol: PROTOCOL,
+        ath_version: "3.3.0".into(),
+        database_id: Some(database_id(&record)),
+    };
+    // A computer that answers its first call with 49 MiB, then answers plainly.
+    let answers = runtime().spawn(async move {
+        let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+            .max_frame_size(Some(64 << 20))
+            .max_message_size(Some(64 << 20));
+        let mut request = address.into_client_request().unwrap();
+        request.headers_mut().insert("Authorization", format!("Bearer {token}").parse().unwrap());
+        let (mut socket, _) = tokio_tungstenite::connect_async_with_config(request, Some(config), false).await.unwrap();
+        socket.send(Message::Text(serde_json::to_string(&hello).unwrap().into())).await.unwrap();
+        let mut answered = 0;
+        while let Some(Ok(message)) = socket.next().await {
+            let Message::Text(text) = message else { continue };
+            let Ok(HostMessage::Call { id, .. }) = serde_json::from_str::<HostMessage>(&text) else { continue };
+            let refused = if answered == 0 { "x".repeat(49 << 20) } else { "the second answer".to_string() };
+            let done = ComputerMessage::Done { id, executed: None, refused: Some(refused) };
+            socket.send(Message::Text(serde_json::to_string(&done).unwrap().into())).await.unwrap();
+            answered += 1;
+            if answered == 2 {
+                break;
+            }
+        }
+    });
+    wait_until("the computer linked", || connected.host.state.connector.links.count() == 1);
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let large = chat.call("stats", json!({}));
+    assert!(
+        text(&large).contains("more than this host takes in one answer"),
+        "{}",
+        &text(&large)[..200.min(text(&large).len())]
+    );
+    assert_eq!(connected.host.state.connector.links.count(), 1, "the link stays");
+    let next = chat.call("stats", json!({}));
+    assert!(text(&next).contains("the second answer"), "{next}");
+    runtime().block_on(answers).unwrap();
+}
+
+/// On a hosted connector, `preview` takes photos beside `tool` and `inputs`, as
+/// ChatGPT passes files, and the preview of a `log` shows the attachment the
+/// save adds. Photos inside `inputs` get a plain message.
+#[test]
+fn a_preview_shows_the_photos_a_save_attaches() {
+    let hosted = athleticstandard::mcp::handler::tool_list(true, &Access::Full);
+    let preview = hosted.iter().find(|tool| tool.name == "preview").unwrap();
+    let schema = serde_json::to_value(&preview.input_schema).unwrap();
+    assert!(schema["properties"]["photos"].is_object(), "{schema}");
+    let meta = serde_json::to_value(&preview.meta).unwrap();
+    assert_eq!(meta["openai/fileParams"], json!(["photos"]), "{meta}");
+    let local = athleticstandard::mcp::handler::tool_list(false, &Access::Full);
+    let schema = serde_json::to_value(&local.iter().find(|tool| tool.name == "preview").unwrap().input_schema).unwrap();
+    assert!(schema["properties"].get("photos").is_none(), "only a hosted connector takes photos");
+
+    let (connected, files) = photo_server();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let before = connected.copy_records(&id, RecordType::Attachment).len();
+    let shown = chat.call(
+        "preview",
+        json!({ "tool": "log", "inputs": { "entry": "knee is sore 3/5" }, "photos": [photo(&format!("{files}/knee.png"), Some("knee.png"))] }),
+    );
+    assert_eq!(shown["isError"], false, "{shown}");
+    assert!(shown["structuredContent"].to_string().contains("knee.png"), "{shown}");
+    assert_eq!(connected.copy_records(&id, RecordType::Attachment).len(), before, "a preview saves nothing");
+    let inside = chat.request(
+        "tools/call",
+        json!({ "name": "preview", "arguments": { "tool": "log", "inputs": { "entry": "knee", "photos": [] } } }),
+    );
+    assert!(inside.to_string().contains("beside tool and inputs"), "{inside}");
 }
 
 /// One person may link only so many computers at once, each with its own

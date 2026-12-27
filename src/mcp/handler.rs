@@ -131,8 +131,19 @@ impl<B: Backend> Handler<B> {
             let tool = catalog::find(name).filter(|tool| tool.kind == Kind::Save).ok_or_else(|| {
                 ErrorData::invalid_params(format!("preview needs the name of a saving tool, not {name:?}"), None)
             })?;
-            let given = inputs.get("inputs").cloned().unwrap_or(Value::Object(Map::new()));
-            (tool, object(given), Mode::Preview)
+            let mut given = object(inputs.get("inputs").cloned().unwrap_or(Value::Object(Map::new())));
+            if given.contains_key(super::files::PHOTOS) {
+                return Err(ErrorData::invalid_params(
+                    "give preview's photos beside tool and inputs, not inside inputs".to_string(),
+                    None,
+                ));
+            }
+            // A hosted connector downloads the photos for the tool it previews,
+            // so the preview shows the attachments the save adds.
+            if let Some(photos) = inputs.get(super::files::PHOTOS).filter(|_| self.hosted) {
+                given.insert(super::files::PHOTOS.into(), photos.clone());
+            }
+            (tool, given, Mode::Preview)
         } else {
             let tool = catalog::find(&request.name)
                 .ok_or_else(|| ErrorData::invalid_params(format!("there is no tool named {}", request.name), None))?;
@@ -223,7 +234,7 @@ pub fn tool_list(hosted: bool, access: &Access) -> Vec<Tool> {
     let mut tools: Vec<Tool> =
         TOOLS.iter().filter(|tool| access::allows(access, tool)).map(|tool| definition(tool, hosted)).collect();
     if access::allows_preview(access) {
-        tools.push(preview_definition(access));
+        tools.push(preview_definition(access, hosted));
     }
     tools
 }
@@ -259,13 +270,13 @@ fn definition(tool: &ToolSpec, hosted: bool) -> Tool {
     definition
 }
 
-fn preview_definition(access: &Access) -> Tool {
+fn preview_definition(access: &Access, hosted: bool) -> Tool {
     let saving: Vec<Value> = TOOLS
         .iter()
         .filter(|tool| tool.kind == Kind::Save && access::allows(access, tool))
         .map(|tool| Value::String(tool.name()))
         .collect();
-    let schema = serde_json::json!({
+    let mut schema = serde_json::json!({
         "type": "object",
         "properties": {
             "tool": { "type": "string", "enum": saving, "description": "the saving tool to preview, such as log" },
@@ -274,7 +285,12 @@ fn preview_definition(access: &Access) -> Tool {
         "required": ["tool"],
         "additionalProperties": false
     });
-    Tool::new(
+    // ChatGPT passes uploaded files only to a top-level input it is told of, so
+    // a hosted preview of log or correct takes the photos beside the inputs.
+    if hosted {
+        schema["properties"][super::files::PHOTOS] = super::files::photos_schema();
+    }
+    let definition = Tool::new(
         PREVIEW,
         "Show exactly what a saving tool would save, and save nothing. Call it before every save, and show the athlete the result. It also lists any follow-up questions ath log asks, which you answer with that tool's answer input.",
         Arc::new(object(schema)),
@@ -282,7 +298,13 @@ fn preview_definition(access: &Access) -> Tool {
     .with_title("Preview a change")
     .with_annotations(
         ToolAnnotations::with_title("Preview a change").read_only(true).destructive(false).idempotent(true).open_world(false),
-    )
+    );
+    if !hosted {
+        return definition;
+    }
+    let mut meta = MetaObject::new();
+    meta.insert("openai/fileParams".into(), Value::from(vec![super::files::PHOTOS]));
+    definition.with_meta(meta)
 }
 
 /// The tool result for what the command printed and reported: one summary line
