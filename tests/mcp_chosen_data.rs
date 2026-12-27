@@ -288,3 +288,107 @@ fn every_tool_that_names_a_record_answers_for_a_hidden_one_as_for_a_missing_one(
     }
     assert_eq!(current(&record, WORKOUT)["current_revision"], 1, "nothing was saved");
 }
+
+/// A route recorded during the demo workout, and heart rate recorded through
+/// a night with no workout. The demo's own power recording belongs to the
+/// workout.
+const ROUTE: &str = "01890f3e-e7d3-7cc0-88c8-0000000000a1";
+const NIGHT_HEART: &str = "01890f3e-e7d3-7cc0-88c8-0000000000a2";
+const POWER: &str = "01890f3e-e7d3-7cc0-88c8-000000000024";
+
+fn add_recordings(record: &Path) {
+    use athleticstandard::model::{Reading, ReadingValue, RecordActor, RecordData, RecordType};
+    use athleticstandard::store::recording::RecordingReadings;
+    use athleticstandard::store::{Changes, NewRecord, OpenOptions, Store};
+    let recording = |id: &str, quantity: &str, unit: &str, start: &str, workout: Option<&str>| {
+        let mut data = json!({ "source_id": "01890f3e-e7d3-7cc0-88c8-000000000003", "received_at": "2026-08-11T09:00:00.000Z",
+            "received_at_basis": "import_time", "quantity": quantity, "unit": unit, "reading_kind": "instant",
+            "start_at": start, "end_at": start, "window_ms": 3_000_000, "reading_count": 0, "blocks": [],
+            "input_start_timestamp": { "timestamp_text": start, "utc_offset_text": "Z",
+                "utc_offset_meaning": "documented_recording_offset", "timestamp_basis": "source_instant" } });
+        if let Some(workout) = workout {
+            data["workout_session_id"] = json!(workout);
+        }
+        let data = athleticstandard::json::parse(&data.to_string()).unwrap();
+        let mut record =
+            NewRecord::new(RecordData::decode(RecordType::DeviceRecording, &data).unwrap(), RecordActor::Athlete);
+        record.record_id = Some(id.into());
+        record
+    };
+    let readings = |value: &dyn Fn(u64) -> ReadingValue| -> Vec<Reading> {
+        (0..10).map(|second| Reading { offset_ms: second * 1000, value: value(second), duration_ms: None }).collect()
+    };
+    let mut store = Store::open(record, OpenOptions { read_only: false, allow_outdated_schema: false }).unwrap();
+    store
+        .apply(Changes {
+            creates: vec![
+                recording(ROUTE, "position", "deg", "2026-08-10T17:25:00.000Z", Some(WORKOUT)),
+                recording(NIGHT_HEART, "heart_rate", "bpm", "2026-08-11T03:00:00.000Z", None),
+            ],
+            recording_readings: vec![
+                RecordingReadings {
+                    record_id: ROUTE.into(),
+                    readings: readings(&|second| ReadingValue::Position(12.3456 + second as f64 * 1e-4, 98.7654)),
+                },
+                RecordingReadings {
+                    record_id: NIGHT_HEART.into(),
+                    readings: readings(&|second| ReadingValue::Number(51.0 + second as f64)),
+                },
+            ],
+            ..Changes::default()
+        })
+        .unwrap();
+}
+
+/// The recordings across two days that hold the demo workout and the night
+/// after it, given as exact instants so no time zone is read.
+fn across(quantity: &str) -> Value {
+    json!({ "quantity": quantity, "from": "2026-08-10T00:00:00.000Z", "to": "2026-08-11T23:59:59.999Z" })
+}
+
+#[test]
+fn recordings_with_chosen_data_need_every_category_their_readings_can_be_in() {
+    let (_folder, record) = demo();
+    add_recordings(&record);
+    let full = read(&record, &Access::Full, "recordings", across("position"));
+    assert!(full.to_string().contains("12.3456"), "the route is there: {full}");
+
+    // A position is always location. A heart rate recording is
+    // workout_streams in a workout and continuous_heart outside one.
+    let workouts = chosen(&["completed_workouts"], false);
+    for quantity in ["position", "heart_rate"] {
+        let refused = read(&record, &workouts, "recordings", across(quantity));
+        assert!(failed(&refused), "{quantity} readings reach the app: {refused}");
+        assert!(!refused.to_string().contains("12.3456") && !refused.to_string().contains("51"), "{refused}");
+        // The refusal does not depend on what the record holds, so it says
+        // nothing about whether there are readings.
+        let empty =
+            json!({ "quantity": quantity, "from": "2020-01-01T00:00:00.000Z", "to": "2020-01-02T00:00:00.000Z" });
+        assert_eq!(read(&record, &workouts, "recordings", empty), refused, "{quantity}");
+    }
+    let hidden = read(&record, &workouts, "recordings", json!({ "recording": ROUTE }));
+    same_as_missing(&hidden, ROUTE, &read(&record, &workouts, "recordings", json!({ "recording": MISSING })));
+
+    // With location the route is shared, and with the categories of both
+    // kinds of heart rate recording, heart rate is too.
+    let route = read(&record, &chosen(&["completed_workouts", "location"], false), "recordings", across("position"));
+    assert!(!failed(&route) && route.to_string().contains("12.3456"), "{route}");
+    let heart = chosen(&["workout_streams", "continuous_heart"], false);
+    let night = read(&record, &heart, "recordings", across("heart_rate"));
+    assert!(!failed(&night) && night.to_string().contains("51"), "{night}");
+
+    // Workout streams alone: one recording by its ID, but not a time range,
+    // which could also hold power recorded outside a workout.
+    let streams = chosen(&["workout_streams"], false);
+    let power = read(&record, &streams, "recordings", json!({ "recording": POWER }));
+    assert!(!failed(&power), "{power}");
+    assert!(
+        power["structuredContent"]["recordings"][0].get("workout_session_id").is_none(),
+        "the workout is hidden: {power}"
+    );
+    assert!(failed(&read(&record, &streams, "recordings", across("power"))));
+    let both = chosen(&["workout_streams", "daily_activity", "completed_workouts"], false);
+    let power = read(&record, &both, "recordings", across("power"));
+    assert!(!failed(&power), "{power}");
+    assert_eq!(power["structuredContent"]["recordings"][0]["workout_session_id"], WORKOUT, "{power}");
+}

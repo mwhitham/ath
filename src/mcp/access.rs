@@ -10,9 +10,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::access::{self, AccessDescription, AccessOperation, Filter, RecordLookup};
+use crate::access::{self, AccessDescription, AccessOperation, Class, Filter, RecordLookup};
 use crate::json::{Map, Value};
-use crate::model::RecordType;
+use crate::model::{RecordType, RecordingQuantity};
 use crate::store::{OpenOptions, Store};
 
 use super::catalog::{Kind, ToolSpec};
@@ -129,6 +129,37 @@ fn reference_record_id(reference: &str) -> &str {
         None => reference,
     };
     rest.split_once('@').map_or(rest, |(id, _)| id)
+}
+
+/// Check a read with chosen data before it runs, from its inputs alone. A read
+/// that could reach a category the app is not given is refused whatever the
+/// record holds, so the refusal says nothing about what is there.
+pub fn check_read(access: &Access, tool: &ToolSpec, inputs: &Map<String, Value>) -> Result<(), String> {
+    let Some(description) = access.description() else { return Ok(()) };
+    let lookup = access::MemoryLookup::default();
+    let filter = Filter::new(&description, &now(), &lookup);
+    let reads = |class: Class| filter.reads(class, None);
+    let text = |name: &str| inputs.get(name).and_then(Value::as_str);
+    if let ["recordings"] = tool.path {
+        // One recording read by its ID is checked as that record. A time range
+        // reads every recording of the quantity in it, in a workout or not.
+        // The command refuses a quantity it does not know.
+        let Some(quantity) = text("quantity").and_then(RecordingQuantity::parse) else { return Ok(()) };
+        if text("recording").is_some() {
+            return Ok(());
+        }
+        if quantity == RecordingQuantity::Position {
+            if !reads(access::recording_class(quantity, false)) {
+                return Err("position recordings are location data, which this app is not given".to_string());
+            }
+        } else if !(reads(access::recording_class(quantity, true)) && reads(access::recording_class(quantity, false))) {
+            let outside = access::recording_class(quantity, false).category().map_or("", |category| category.as_str());
+            return Err(format!(
+                "{quantity} recordings across a time range are workout_streams in a workout and {outside} outside one, and this app is not given both. Read one recording by its ID instead."
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Check, and where needed change, a call's inputs before it runs with chosen
@@ -253,12 +284,14 @@ pub fn after(
     match tool.path {
         ["stats"] => return visible_counts(&store, &filter, &description),
         ["series"] | ["recordings"] | ["calculate"] => {
-            // A total, a series, or a calculation is shared only when every
-            // record it read is: a hidden reading could change a mean or a count.
+            // A total, a series, a recording, or a calculation is shared only
+            // when every record it read is: a hidden reading could change a
+            // mean or a count. A recording names itself by `recording_id`.
             let mut read = Vec::new();
             references(&result, &mut read);
-            if let Some(hidden) = read.iter().find(|id| !filter.sees(id)) {
-                let _ = hidden;
+            let hidden = read.iter().any(|id| !filter.sees(id))
+                || (tool.path == ["recordings"] && !recordings_shown(&store, &filter, &result));
+            if hidden {
                 return Err(format!(
                     "{} reads data this app may not see, so its result is not shared. The athlete can share more with `ath mcp access`. For a hosted connector, the athlete can withdraw this app on the host's account page, then ask in the chat again and choose new access.",
                     tool.name()
@@ -278,6 +311,9 @@ pub fn after(
     let mut result = result;
     keep_shown(&filter, &mut result);
     shown_sides(&filter, &mut result);
+    if tool.path == ["recordings"] {
+        hide_unseen_workouts(&filter, &mut result);
+    }
     if tool.path == ["records", "show"] && result.get("record").is_none_or(Value::is_null) {
         let id = inputs.get("record_id").and_then(Value::as_str).unwrap_or_default();
         return Err(format!("record not found: {id}"));
@@ -286,6 +322,42 @@ pub fn after(
         object.remove("file");
     }
     Ok(result)
+}
+
+/// Whether the app may see every recording an `ath recordings` result read, at
+/// the revision it read. A recording's category can change with its revision,
+/// such as when a correction links it to a workout.
+fn recordings_shown(store: &Store, filter: &Filter<'_>, result: &Value) -> bool {
+    result.get("recordings").and_then(Value::as_array).into_iter().flatten().all(|item| {
+        let Some(id) = item.get("recording_id").and_then(Value::as_str) else { return false };
+        let Some(revision) = item.get("revision").and_then(Value::as_u64) else { return false };
+        let Some(current) = store.get_record(id).ok().flatten() else { return false };
+        if !filter.sees(id) {
+            return false;
+        }
+        if current.current_revision == revision {
+            return true;
+        }
+        store.revision(id, revision).ok().flatten().is_some_and(|read| {
+            let record = serde_json::json!({
+                "record_id": id,
+                "record_type": read.record_type().as_str(),
+                "data": read.data.to_value(),
+            });
+            filter.shows_record(&record)
+        })
+    })
+}
+
+/// A recording names the workout it belongs to. The link is left out when the
+/// app may not see that workout, as the filter leaves it out of the record.
+fn hide_unseen_workouts(filter: &Filter<'_>, result: &mut Value) {
+    let Some(items) = result.get_mut("recordings").and_then(Value::as_array_mut) else { return };
+    for item in items.iter_mut().filter_map(Value::as_object_mut) {
+        if item.get("workout_session_id").and_then(Value::as_str).is_some_and(|workout| !filter.sees(workout)) {
+            item.remove("workout_session_id");
+        }
+    }
 }
 
 /// Replace every record a result holds with what the filter shows: a record in

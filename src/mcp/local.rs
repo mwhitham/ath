@@ -50,6 +50,7 @@ pub fn execute(
     let received = super::files::receive(tool, &call.files)?;
     let attachments: Vec<PathBuf> = received.as_ref().map(|received| received.paths.clone()).unwrap_or_default();
     let mut inputs = call.inputs.clone();
+    access::check_read(access, tool, &inputs)?;
     // A record the app may not see is run as one that does not exist: each
     // such ID is swapped for a new one, and swapped back in what the command
     // says. A hidden record then gets the command's own answer for a missing
