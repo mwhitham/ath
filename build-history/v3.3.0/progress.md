@@ -20,7 +20,7 @@ The steps follow spec section 19.
 
 | Step | What | Status |
 |---|---|---|
-| 0 | Plan and decisions D375–D385; D386–D394 added while building | done |
+| 0 | Plan and decisions D375–D385; D386–D395 added while building | done |
 | 1 | The tool table and the generated tool list | done |
 | 2 | `ath mcp serve`: reads, results, errors, protocol | done |
 | 3 | Saving: result slot, `preview`, typed confirmation | done |
@@ -301,7 +301,14 @@ rejected 3. Fixed so far, each with a test where one could show it:
   a global npm install is recognized only under a folder named `npm`, so a custom npm
   prefix counts as a local copy.
 
-Still open: the MCP Apps views (spec 12.9).
+- The MCP Apps views (spec 12.9): `src/mcp/views.rs` and `src/mcp/views/` hold a
+  workout list and a readings chart, served by `ath mcp serve` and `/mcp`. Tests check
+  that every field a page reads is in the real result from the demo record, and that
+  no page names an outside address or a network call. The pages were also drawn in
+  headless Chrome in a 375-pixel frame that played the app, which is not committed.
+  Not checked with a real Claude, ChatGPT, or VS Code.
+
+All 44 findings of the final review are fixed, or recorded above as questions.
 
 ## Part B, step 6 review
 

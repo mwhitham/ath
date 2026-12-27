@@ -401,10 +401,24 @@ for.
 ### 12.9 Views
 
 The tools that list workouts and readings point to two views that AI apps able to
-show them draw beside the answer (MCP Apps): a workout list and a readings chart. The
-views are built into `ath`, hold all their code inline, and call nothing outside.
-Every tool still returns its whole result as text and JSON, because most apps show no
-views.
+show them draw beside the answer. MCP Apps (`io.modelcontextprotocol/ui`,
+specification 2026-01-26) is the standard for these views.
+
+- `records_list` points to the workout list, `ui://ath/workouts.html`. `series` and
+  `recordings` point to the readings chart, `ui://ath/readings.html`. Each tool names
+  its view in `_meta.ui.resourceUri`, and in the older `_meta["ui/resourceUri"]`
+  beside it. ChatGPT reads `_meta.ui.resourceUri`, so `openai/outputTemplate` is not
+  written.
+- Each view is a resource of type `text/html;profile=mcp-app`. `ath mcp serve` and
+  `/mcp` both offer resources, name the extension in their capabilities, and serve
+  the same pages. The tool list is the same for every app (D395).
+- The views are built into `ath`, hold all their code inline, and call nothing
+  outside. Their resources list no outside origins, so the app keeps its strictest
+  content security policy. A view draws only the result the app hands it, so an app
+  with chosen data sees no more in a view than in the result. The readings chart
+  draws no positions, and says so.
+- Every tool still returns its whole result as text and JSON, because most apps show
+  no views; Claude Code shows none.
 
 ### 12.10 Protocol
 

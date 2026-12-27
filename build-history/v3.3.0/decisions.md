@@ -590,3 +590,18 @@ Rejected alternatives:
   GitHub's Windows run showed it closing the program at once.
 - Run the task without the athlete logged on (S4U). Rejected because such a task
   cannot read the athlete's password store.
+
+## D395. Every app gets the same tool list, with the views named in it
+
+The tools that have a view name it in their `_meta` for every app, whether or not the
+app says it can show views. An app that shows no views ignores the pointer and reads
+the result as text and JSON.
+
+The MCP Apps specification says a server should list tools with views only to an app
+that can show them. Section 12.10 keeps one tool list on every connection, so an app
+sees the same tools however it connects, and the result never depends on the view.
+
+Rejected alternatives:
+
+- List different tools to apps that show views. Rejected because the tools would
+  then differ by app, and a tool's result must not depend on whether it is drawn.
