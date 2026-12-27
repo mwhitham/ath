@@ -279,6 +279,9 @@ struct Browser {
     agent: ureq::Agent,
     cookies: HashMap<String, String>,
     subject: String,
+    /// The `Referrer-Policy` of the last page shown, which decides the `Origin`
+    /// a browser sends with that page's forms.
+    referrer_policy: Option<String>,
 }
 
 struct PageReply {
@@ -294,6 +297,7 @@ impl Browser {
             agent: ureq::AgentBuilder::new().redirects(0).build(),
             cookies: HashMap::new(),
             subject: subject.into(),
+            referrer_policy: None,
         }
     }
 
@@ -312,11 +316,14 @@ impl Browser {
                 self.cookies.insert(name.to_string(), value.to_string());
             }
         }
-        let headers = response
+        let headers: HashMap<String, String> = response
             .headers_names()
             .into_iter()
             .filter_map(|name| response.header(&name).map(|v| (name, v.to_string())))
             .collect();
+        if headers.get("content-type").is_some_and(|media| media.starts_with("text/html")) {
+            self.referrer_policy = headers.get("referrer-policy").cloned();
+        }
         PageReply {
             status: response.status(),
             location: response.header("location").map(str::to_string),
@@ -335,9 +342,19 @@ impl Browser {
         self.keep(response)
     }
 
+    /// Send a form as a browser does. Under the Fetch standard, a form on a page
+    /// whose referrer policy is `no-referrer` is sent with `Origin: null`.
     fn post(&mut self, url: &str, fields: &[(&str, &str)]) -> PageReply {
-        let origin = url.split('/').take(3).collect::<Vec<_>>().join("/");
-        let request = self.agent.post(url).set("Cookie", &self.cookie_header()).set("Origin", &origin);
+        let origin = match self.referrer_policy.as_deref() {
+            Some("no-referrer") => "null".to_string(),
+            _ => url.split('/').take(3).collect::<Vec<_>>().join("/"),
+        };
+        self.post_from(url, fields, &origin)
+    }
+
+    /// Send a form with this `Origin`.
+    fn post_from(&mut self, url: &str, fields: &[(&str, &str)], origin: &str) -> PageReply {
+        let request = self.agent.post(url).set("Cookie", &self.cookie_header()).set("Origin", origin);
         let response = match request.send_form(fields) {
             Ok(response) => response,
             Err(ureq::Error::Status(_, response)) => response,
@@ -1027,6 +1044,32 @@ fn an_app_that_opens_links_is_asked_to_open_the_approval_page() {
         .clone();
     assert_eq!(done["isError"], false, "{done}");
     assert!(text(&done).ends_with("The copy on this host answered."), "{done}");
+}
+
+// ---- The page forms ----------------------------------------------------------------------
+
+/// A browser sends the page's own origin with its forms, or `null` under some
+/// privacy settings. Both are taken, with the session's form token. A form from
+/// another site is refused (spec section 15.5).
+#[test]
+fn the_pages_take_their_forms_as_browsers_send_them() {
+    let connected = connector_host();
+    let base = connected.host.url.clone();
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{base}/account"));
+    assert_eq!(account.status, 200, "{}", account.body);
+    let policy = account.headers.get("referrer-policy").cloned().unwrap_or_default();
+    assert_ne!(policy, "no-referrer", "with no-referrer, a browser sends every form with `Origin: null`");
+    let csrf = field(&account.body, "csrf");
+    let elsewhere =
+        browser.post_from(&format!("{base}/account/sign-out"), &[("csrf", &csrf)], "https://elsewhere.example");
+    assert_eq!(elsewhere.status, 403, "{}", elsewhere.body);
+    let null = browser.post_from(&format!("{base}/account/sign-out"), &[("csrf", &csrf)], "null");
+    assert_eq!(null.status, 200, "{}", null.body);
+    assert!(null.body.contains("Signed out"), "{}", null.body);
+    // Without the session, the same form does nothing.
+    let again = browser.post_from(&format!("{base}/account/sign-out"), &[("csrf", &csrf)], "null");
+    assert_eq!(again.status, 401, "{}", again.body);
 }
 
 // ---- The directory ----------------------------------------------------------------------------

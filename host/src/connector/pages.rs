@@ -79,7 +79,10 @@ fn secured(mut response: Response) -> Response {
     for (name, value) in [
         (header::CONTENT_SECURITY_POLICY, policy),
         (header::X_FRAME_OPTIONS, "DENY".to_string()),
-        (header::REFERRER_POLICY, "no-referrer".to_string()),
+        // `same-origin` sends no address to other sites, and a form on these
+        // pages still carries its real `Origin`. Under `no-referrer`, browsers
+        // send every form with `Origin: null` (the Fetch standard).
+        (header::REFERRER_POLICY, "same-origin".to_string()),
         (header::CACHE_CONTROL, "no-store".to_string()),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
     ] {
@@ -170,11 +173,14 @@ async fn session(state: &AppState, headers: &HeaderMap) -> Option<(String, PageS
     Some((key, session))
 }
 
-/// True when a form came from this host's own pages: the browser's `Origin`,
-/// when it sends one, is this host.
+/// True unless a form names another site as its origin. A browser may send no
+/// `Origin`, or `Origin: null` under some privacy settings. Those are taken,
+/// because the session's form token and its SameSite cookie guard every form
+/// too.
 fn same_origin(config: &Config, headers: &HeaderMap) -> bool {
     let Some(origin) = headers.get(header::ORIGIN).and_then(|value| value.to_str().ok()) else { return true };
-    url::Url::parse(config.public_base()).is_ok_and(|public| public.origin().ascii_serialization() == origin)
+    origin == "null"
+        || url::Url::parse(config.public_base()).is_ok_and(|public| public.origin().ascii_serialization() == origin)
 }
 
 /// A form from the signed-in session: its origin and form token match.
