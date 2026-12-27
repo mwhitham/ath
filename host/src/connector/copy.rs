@@ -81,16 +81,20 @@ pub struct HostCopy {
     pub database_id: String,
 }
 
+/// What the copy answers: the result, and a sentence for the summary when a
+/// save repeats an earlier one.
+pub type CopyAnswer = (Executed, Option<String>);
+
 impl HostCopy {
     /// Run one call on the copy.
-    pub async fn execute(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+    pub async fn execute(&self, call: ToolCall, access: Access) -> Result<CopyAnswer, String> {
         let tool = call.spec()?;
         if !runs_on_copy(tool) {
             return Err(needs_computer(tool));
         }
         match call.mode {
             Mode::Save => self.save(call, access).await,
-            Mode::Run | Mode::Preview => self.read(call, access).await,
+            Mode::Run | Mode::Preview => self.read(call, access).await.map(|executed| (executed, None)),
         }
     }
 
@@ -108,7 +112,7 @@ impl HostCopy {
         ran
     }
 
-    async fn save(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+    async fn save(&self, call: ToolCall, access: Access) -> Result<CopyAnswer, String> {
         let state = &self.state;
         let id = &self.athlete.resource_id;
         if self.athlete.state != "active" {
@@ -201,12 +205,12 @@ fn stopped(shown: String, message: &str) -> Executed {
     }
 }
 
-fn save_on(store: &mut Store, epoch: Option<u64>, call: &ToolCall, access: &Access, receipts: &Receipts) -> Executed {
+fn save_on(store: &mut Store, epoch: Option<u64>, call: &ToolCall, access: &Access, receipts: &Receipts) -> CopyAnswer {
     let path = store.path().to_path_buf();
     let mut shown = format!("ath {}", call.tool.replace('_', " "));
     match saved(store, epoch, call, access, receipts, &path, &mut shown) {
-        Ok(value) => scrubbed(done(shown, value), &path),
-        Err(message) => scrubbed(stopped(shown, &message), &path),
+        Ok((value, note)) => (scrubbed(done(shown, value), &path), note),
+        Err(message) => (scrubbed(stopped(shown, &message), &path), None),
     }
 }
 
@@ -243,7 +247,7 @@ fn saved(
     receipts: &Receipts,
     path: &Path,
     shown: &mut String,
-) -> Result<Value, String> {
+) -> Result<(Value, Option<String>), String> {
     let tool = call.spec()?;
     let (sent, words) = arguments(call, tool, &call.inputs, path)?;
     *shown = words;
@@ -259,8 +263,9 @@ fn saved(
             store.find_receipt(&receipt.principal_id, &receipt.client_id, &receipt.request_id).map_err(failed)?
         {
             if found.request_digest == receipt.request_digest {
-                return repeated(store, tool, &sent, &found.result)
-                    .and_then(|value| shown_to(access, tool, &call.inputs, value, path));
+                let value = repeated(store, tool, &sent, &found.result)
+                    .and_then(|value| shown_to(access, tool, &call.inputs, value, path))?;
+                return Ok(marked_repeat(store, tool, &found.result, value));
             }
         }
     }
@@ -283,7 +288,48 @@ fn saved(
     changes.receipt = Some(receipts.now.clone());
     changes.expected_access_epoch = epoch;
     let applied = store.apply(changes).map_err(failed)?;
-    shown_to(access, tool, &inputs, outcome(&applied, &args), path)
+    Ok((shown_to(access, tool, &inputs, outcome(&applied, &args), path)?, None))
+}
+
+/// A repeated save's result, marked as a repeat: when the first save was, and
+/// a sentence for the summary that says nothing new was saved and how to save
+/// it again.
+fn marked_repeat(
+    store: &Store,
+    tool: &ToolSpec,
+    stored: &serde_json::Value,
+    mut value: Value,
+) -> (Value, Option<String>) {
+    let mut first_saved_at = None;
+    let mut gone = false;
+    for written in stored["records"].as_array().into_iter().flatten() {
+        let (Some(id), Some(revision)) = (written["record_id"].as_str(), written["revision"].as_u64()) else {
+            continue;
+        };
+        if first_saved_at.is_none() {
+            first_saved_at = store.revision(id, revision).ok().flatten().map(|revision| revision.became_known_at);
+        }
+        gone |= store.get_record(id).ok().flatten().is_some_and(|record| record.is_deleted);
+    }
+    let when =
+        first_saved_at.as_deref().map_or_else(|| "an earlier save".to_string(), |at| format!("one made at {at}"));
+    let mut note = format!("This save repeats {when} with the same inputs, so nothing new was saved.");
+    if gone && tool.path != ["delete"] {
+        note.push_str(" The record that save made has since been deleted.");
+    }
+    note.push_str(match tool.path {
+        ["log"] => " To save it again as a new entry, call log again with `at` set to when it happened, an exact UTC time with milliseconds.",
+        ["correct"] | ["link"] | ["delete"] => {
+            " To change the record again, call it with the record's current revision."
+        }
+        _ => " To save it again, change one of its inputs, or call it again after 20 minutes.",
+    });
+    if let Some(object) = value.as_object_mut() {
+        let mut repeat = Map::new();
+        repeat.insert("first_saved_at".into(), first_saved_at.map_or(Value::Null, Value::String));
+        object.insert("repeat".into(), Value::Object(repeat));
+    }
+    (value, Some(note))
 }
 
 /// The result as the app may see it.

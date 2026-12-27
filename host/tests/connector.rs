@@ -864,6 +864,51 @@ fn an_approved_app_reads_and_saves_on_the_copy_on_the_host() {
     assert!(import["inputSchema"]["properties"].get("path").is_none(), "a hosted tool names no file: {import}");
 }
 
+/// The same save with the same inputs within 10 to 20 minutes counts once
+/// (D389), so a lost reply is never saved twice. A real second entry with the
+/// same words is then not saved either, so the result says it repeats the first
+/// save, when that was, and how to save it again.
+#[test]
+fn a_repeated_save_says_it_repeats_the_first() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let before = connected.copy_records(&id, RecordType::AthleteReport).len();
+    let entry = json!({ "entry": "sore quads 4/5" });
+    let first = chat.call("log", entry.clone());
+    assert!(!text(&first).contains("repeats"), "{first}");
+    assert!(first["structuredContent"].get("repeat").is_none(), "{first}");
+    let saved = first["structuredContent"]["records"][0]["record_id"].as_str().unwrap().to_string();
+    let lookup = saved.clone();
+    let made = runtime()
+        .block_on(connected.host.state.storage.read(&id, move |store| store.revision(&lookup, 1)))
+        .unwrap()
+        .unwrap()
+        .became_known_at;
+
+    let second = chat.call("log", entry.clone());
+    assert_eq!(second["isError"], false, "{second}");
+    let summary = text(&second);
+    assert!(summary.contains(&format!("repeats one made at {made}")), "{summary}");
+    assert!(summary.contains("nothing new was saved") && summary.contains("`at`"), "{summary}");
+    assert_eq!(second["structuredContent"]["repeat"]["first_saved_at"], made, "{second}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), before + 1);
+
+    // With `at`, the inputs differ, and it is saved.
+    let again = chat.call("log", json!({ "entry": "sore quads 4/5", "at": "2026-12-26T08:00:00.000Z" }));
+    assert_eq!(again["isError"], false, "{again}");
+    assert!(!text(&again).contains("repeats"), "{again}");
+    assert_eq!(connected.copy_records(&id, RecordType::AthleteReport).len(), before + 2);
+
+    // A repeat of a save whose record was deleted since says so.
+    let deleted = chat.call("delete", json!({ "record_id": saved, "revision": 1 }));
+    assert_eq!(deleted["isError"], false, "{deleted}");
+    let after_delete = chat.call("log", entry);
+    assert!(text(&after_delete).contains("has since been deleted"), "{after_delete}");
+}
+
 #[test]
 fn chosen_data_filters_the_copy_on_the_host() {
     let connected = connector_host();

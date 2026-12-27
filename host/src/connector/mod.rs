@@ -340,11 +340,13 @@ impl Home {
     }
 }
 
-/// A home, and whether it ran a call: a call the host refused first reached
-/// no home.
+/// A home, whether it ran a call, and what it adds to the summary. A call the
+/// host refused first reached no home.
 struct Answering {
     home: Home,
     ran: std::sync::atomic::AtomicBool,
+    /// A sentence for the summary, such as that a save repeats an earlier one.
+    note: std::sync::Mutex<Option<String>>,
 }
 
 impl Backend for Answering {
@@ -352,7 +354,11 @@ impl Backend for Answering {
         self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
         match &self.home {
             Home::Computer(link) => link.call(call, access).await,
-            Home::Copy(copy) => copy.execute(call, access).await,
+            Home::Copy(copy) => {
+                let (executed, note) = copy.execute(call, access).await?;
+                *self.note.lock().expect("the note") = note;
+                Ok(executed)
+            }
         }
     }
 }
@@ -438,7 +444,7 @@ async fn answer(
         Resolved::Answer(answer) => {
             let (approval, home) = *answer;
             let note = home.note();
-            let backend = Arc::new(Answering { home, ran: Default::default() });
+            let backend = Arc::new(Answering { home, ran: Default::default(), note: Default::default() });
             let handler = Handler {
                 backend: backend.clone(),
                 access: approval.access,
@@ -448,6 +454,9 @@ async fn answer(
             };
             let mut response = handler.call(&request, context).await?;
             if let CallToolResponse::Complete(result) = &mut response {
+                if let Some(said) = backend.note.lock().expect("the note").take() {
+                    add_note(result, &said);
+                }
                 if backend.ran.load(std::sync::atomic::Ordering::SeqCst) {
                     add_note(result, note);
                 }
