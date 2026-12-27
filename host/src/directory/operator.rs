@@ -9,8 +9,8 @@
 
 use serde::Serialize;
 
-use super::{get_opt, get_text, now, opt, t, Directory};
-use crate::db::{DbResult, Row};
+use super::{get_opt, get_text, now, opt, t, AccessLogEntry, Directory};
+use crate::db::{integer, DbResult, Row};
 
 /// Who did what an audit row records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -149,6 +149,34 @@ impl Directory {
             )
             .await?;
         Ok(rows.iter().map(audit_event).collect())
+    }
+
+    /// Every access log row from `from_day` to `to_day`, both included, with
+    /// the athlete it is about.
+    pub async fn access_log_days(&self, from_day: &str, to_day: &str) -> DbResult<Vec<(String, AccessLogEntry)>> {
+        let rows = self
+            .db
+            .query(
+                "SELECT resource_id, recipient_kind, recipient_id, client_id, category, day, reads, last_read_at
+                 FROM access_log WHERE day >= ?1 AND day <= ?2 ORDER BY resource_id, day",
+                vec![t(from_day), t(to_day)],
+            )
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|row| {
+                let entry = AccessLogEntry {
+                    recipient_kind: get_text(row, 1),
+                    recipient_id: get_text(row, 2),
+                    client_id: get_text(row, 3),
+                    category: get_text(row, 4),
+                    day: get_text(row, 5),
+                    reads: row.get(6).and_then(integer).unwrap_or(0),
+                    last_read_at: get_text(row, 7),
+                };
+                (get_text(row, 0), entry)
+            })
+            .collect())
     }
 
     /// Keep a deletion record.

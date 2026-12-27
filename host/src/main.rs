@@ -1,4 +1,5 @@
-//! `ath-host serve`, `setup`, `invite`, `check-sign-in`, and `version`.
+//! `ath-host serve`, `setup`, `invite`, `backup`, `restore`, `migrate`,
+//! `report-access`, `check-sign-in`, and `version`.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -14,6 +15,7 @@ fn usage() -> ! {
   ath-host backup [--config <file>] --output <folder>
   ath-host restore [--config <file>] --athlete <athlete id> --package <zip>
   ath-host migrate [--config <file>] --backup <folder> [--athlete <athlete id>]
+  ath-host report-access [--config <file>] --from <time> --to <time>
   ath-host check-sign-in [--config <file>]
   ath-host version
 
@@ -58,6 +60,7 @@ async fn main() {
         Some("restore") => restore(config(&args), &args).await,
         Some("migrate") => migrate(config(&args), &args).await,
         Some("check-sign-in") => check_sign_in(config(&args)).await,
+        Some("report-access") => report_access(config(&args), &args).await,
         _ => usage(),
     }
 }
@@ -247,4 +250,19 @@ async fn check_sign_in(config: ath_host::config::Config) {
     if findings.iter().any(|finding| !finding.ok) {
         std::process::exit(1);
     }
+}
+
+/// List which athletes' data was read from `--from` to `--to`, and which data
+/// categories, for a breach notice (spec section 15.4). A date alone covers
+/// its whole day.
+async fn report_access(config: Config, args: &[String]) {
+    let window = |name: &str, end: bool| {
+        let text = option(args, name).unwrap_or_else(|| usage());
+        ath_host::report::window_time(&text, end).unwrap_or_else(|error| fail(&error))
+    };
+    let (from, to) = (window("--from", false), window("--to", true));
+    let state = ath_host::state(config).await.unwrap_or_else(|error| fail(&error));
+    let reached = ath_host::report::report_access(&state, &from, &to).await.unwrap_or_else(|error| fail(&error));
+    ath_host::audit_command(&state, "report-access", None, false).await;
+    println!("{}", ath_host::report::render(&reached));
 }

@@ -17,6 +17,7 @@ pub mod moves;
 pub mod objects;
 pub mod operations;
 pub mod package_zip;
+pub mod report;
 pub mod shapes;
 pub mod storage;
 
