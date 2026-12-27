@@ -381,6 +381,10 @@ files.
   to be added, by `log` or by `correct`: each attachment is a record of its own,
   whatever the record it is attached to. A long name is cut to 200 bytes, keeping
   its extension.
+- On a hosted connector, `preview` has its own `photos` input, listed in its
+  `openai/fileParams`, and the host downloads those files for the previewed `log` or
+  `correct`, so the preview shows the attachment the save adds. A `photos` key inside
+  `preview`'s `inputs` is refused.
 - A call on the athlete's own computer names full paths instead, and carries no
   files.
 
@@ -610,6 +614,14 @@ plain message that the computer is offline. A call is never queued for later.
 - A call waits at most a minute for its turn, then is refused as busy with nothing
   sent. A call that runs out of its 10 minutes for an answer keeps the computer's turn
   until its late answer arrives or the link ends.
+- A message on the link may be up to 48 MiB. The host reads up to 64 MiB, and an
+  answer over 48 MiB is refused for that call only, with a message to ask for less;
+  the link stays. An answer leaves out the command's printed text when it carries the
+  parsed result.
+- The host allows for a connection as slow as 256 KiB a second: sending a call gets
+  30 seconds and time for its size, and while a call waits, the link may be silent
+  long enough for a 48 MiB answer, about 5 minutes, because the computer's answers to
+  pings queue behind a large answer.
 - Once a call gets its turn, the host checks again that the approval stands with the
   same access, so a withdrawn app's waiting calls send nothing.
 - When the approved record is not linked but another record of the same person can
