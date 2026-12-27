@@ -92,11 +92,8 @@ pub fn execute(
     // this connector showed its preview, the new plan must be the one shown
     // (spec section 12.4).
     let key = remembers_preview(tool).then(|| preview_key(call, record));
-    let shown = match (&key, call.mode) {
-        (Some(key), Mode::Save) => previews::shown(key),
-        _ => None,
-    };
-    if checks_plan || shown.is_some() {
+    let compares = call.mode == Mode::Save && key.as_deref().and_then(previews::shown).is_some();
+    if checks_plan || compares {
         let preview = run_in(Mode::Preview, &run_inputs)?;
         if preview.status == 0 {
             if let Some(planned) = parse(&preview.stdout) {
@@ -104,11 +101,8 @@ pub fn execute(
                     access::check_planned(access, &planned)?;
                     access::check_attached(access, &planned)?;
                 }
-                if shown.as_ref().is_some_and(|shown| *shown != plan_of(&planned)) {
-                    return Err(format!(
-                        "The record changed after the preview, so {} would now save something else. Call preview again and show the athlete the new result before saving.",
-                        tool.name()
-                    ));
+                if compares {
+                    check_shown_preview(call, record, &planned)?;
                 }
             }
         }
@@ -145,6 +139,23 @@ pub fn execute(
 /// no revision to check it against: `ath log` (spec section 12.4).
 fn remembers_preview(tool: &super::catalog::ToolSpec) -> bool {
     tool.path == ["log"]
+}
+
+/// Refuse a save of `log` whose new plan differs from the preview this
+/// process showed for the same call, apart from the new record IDs and the
+/// entry time (spec section 12.4). `planned` is the plan as `ath log --json`
+/// prints it. A call with no preview shown here has nothing to match. A
+/// connector that saves with its own code, such as the host's copy, calls this
+/// with its plan before it writes.
+pub fn check_shown_preview(call: &ToolCall, record: &Path, planned: &Value) -> Result<(), String> {
+    let Some(shown) = previews::shown(&preview_key(call, record)) else { return Ok(()) };
+    if shown == plan_of(planned) {
+        return Ok(());
+    }
+    Err(format!(
+        "The record changed after the preview, so {} would now save something else. Call preview again and show the athlete the new result before saving.",
+        call.tool
+    ))
 }
 
 /// The call a preview stands for: the record, the tool, its inputs, the app,
