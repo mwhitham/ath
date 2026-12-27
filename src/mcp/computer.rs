@@ -327,49 +327,99 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
     if link.is_none() && !had_item {
         return Err(refuse("this computer is not linked to a hosted connector, so nothing was changed"));
     }
-    // The link stops first, so it stops using the sign-in.
-    let removed = if had_item { scheduler.remove_login_item(LOGIN_ITEM) } else { Ok(()) };
-    if let Some(link) = &link {
-        context.secret_store().delete(&relay::account(&link.host));
+    // The link leaves the settings first, so a running link process that the
+    // login item's removal stops says goodbye, and the host forgets the link.
+    if link.is_some() {
         settings::update(&env, |settings| {
             settings.link = None;
             Ok(())
         })
         .map_err(refuse)?;
     }
+    let removed = if had_item { scheduler.remove_login_item(LOGIN_ITEM) } else { Ok(()) };
+    let store = context.secret_store();
+    // On Windows the task ends with no chance to say goodbye, and a process
+    // that was not connected could not, so this command says it too, with the
+    // sign-in, before it removes the sign-in.
+    let told = link.as_ref().map(|link| say_goodbye(link, &*store));
+    let sign_in_kept = link.as_ref().is_some_and(|link| {
+        let account = relay::account(&link.host);
+        store.delete(&account);
+        store.get(&account).is_some()
+    });
     relay::clear_state(&env);
     let host = link.as_ref().map(|link| link.host.clone());
     let value = serde_json::json!({
         "host": host,
         "record": link.as_ref().map(|link| link.record.display().to_string()),
         "login_item_removed": had_item && removed.is_ok(),
-        "sign_in_removed": link.is_some(),
+        "sign_in_removed": link.is_some() && !sign_in_kept,
+        "host_told": told.as_ref().map(Result::is_ok),
     });
     context.report(value.clone());
     if json {
         context.say_json(&value)?;
     } else {
         let mut lines = vec![match &host {
-            Some(host) => format!(
-                "unlinked this computer from {host}. Its sign-in and its login item are removed, so chat apps on the host can no longer reach this record."
-            ),
+            Some(host) => {
+                format!("unlinked this computer from {host}. Chat apps on the host can no longer reach this record.")
+            }
             None => "removed a login item that started a link with no settings.".to_string(),
         }];
-        if host.is_some() {
-            lines.push(
-                "The host's account page still lists this computer. Unlink it there too to take it off the list."
-                    .to_string(),
-            );
+        match &told {
+            Some(Ok(())) => lines.push("The host was told to forget this computer.".to_string()),
+            Some(Err(error)) => lines.push(format!(
+                "The host could not be told ({error}), so its account page still lists this computer. Unlink it there too to take it off the list."
+            )),
+            None => {}
         }
         context.say(&lines.join("\n"))?;
+    }
+    let mut failed = false;
+    if let (true, Some(link)) = (sign_in_kept, &link) {
+        context.note(&format!(
+            "ath: the password store did not remove the sign-in, so it is still on this computer. Remove it with {}.",
+            remove_sign_in_by_hand(&relay::account(&link.host))
+        ));
+        failed = true;
     }
     if let Err(error) = removed {
         context.note(&format!(
             "ath: the login item could not be removed: {error}. The link ends by itself within a minute, because its settings are gone. Remove the login item {LOGIN_ITEM} with the system's own tools."
         ));
+        failed = true;
+    }
+    if failed {
         return Err(Failure::Exit(1));
     }
     Ok(())
+}
+
+/// Tell the host to forget this computer's link: open it with the saved
+/// sign-in and close it with goodbye ([`super::link::CLOSE_GOODBYE`]).
+fn say_goodbye(link: &LinkSettings, store: &dyn crate::runtime::keyring::SecretStore) -> Result<(), String> {
+    let saved = store.get(&relay::account(&link.host)).ok_or("there is no saved sign-in")?;
+    let provider = sign_in::discover(&link.issuer).map_err(|error| error.to_string())?;
+    let tokens =
+        sign_in::refresh(&provider, &link.client_id, &link.resource, &saved).map_err(|error| error.to_string())?;
+    let database_id = relay::database_id(&link.record)?;
+    let (socket, _) = relay::open(&link.links, &tokens.access_token, &database_id, CONNECT_WAIT)
+        .map_err(|error| error.to_string())?;
+    socket.goodbye();
+    Ok(())
+}
+
+/// How the athlete removes the sign-in `account` from the password store with
+/// the system's own tools.
+fn remove_sign_in_by_hand(account: &str) -> String {
+    let service = crate::runtime::keyring::KEYRING_SERVICE;
+    if cfg!(target_os = "macos") {
+        format!("Keychain Access, or: security delete-generic-password -s {service} -a '{account}'")
+    } else if cfg!(windows) {
+        format!("Credential Manager: the generic credential {service}/{account}")
+    } else {
+        format!("your keyring app, or: secret-tool clear service {service} account '{account}'")
+    }
 }
 
 /// After `ath --update`: when the link's login item starts a program that is

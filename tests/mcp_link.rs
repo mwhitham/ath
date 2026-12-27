@@ -523,6 +523,22 @@ impl SecretStore for NoSaves {
     }
 }
 
+/// A password store whose delete does nothing, as when the login keychain is
+/// locked during a session over SSH.
+struct KeepsEverything(MemorySecretStore);
+
+impl SecretStore for KeepsEverything {
+    fn get(&self, account: &str) -> Option<String> {
+        self.0.get(account)
+    }
+
+    fn set(&self, account: &str, secret: &str) -> Result<(), athleticstandard::runtime::keyring::KeyRefusal> {
+        self.0.set(account, secret)
+    }
+
+    fn delete(&self, _: &str) {}
+}
+
 /// Waits a test lets pass at once, and when to end the run.
 struct Waits {
     waits: Vec<Duration>,
@@ -705,6 +721,51 @@ fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item(
     assert!(computer.login_item().exists(), "the earlier link's login item is back");
     assert_eq!(settings::load(&computer.env()).unwrap(), before);
     assert_eq!(store.get(&relay::account(&host.base)).as_deref(), Some("invented-refresh-3"));
+}
+
+#[test]
+fn unlink_tells_the_host_to_forget_the_computer_and_removes_everything() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    assert_eq!(session.run(&["mcp", "link", &host.base, "--file", &record]).status, 0);
+    let unlinked = session.run(&["mcp", "unlink", "--json"]);
+    assert_eq!(unlinked.status, 0, "{unlinked:?}");
+    let value: Value = serde_json::from_str(&unlinked.stdout).unwrap();
+    assert_eq!((value["sign_in_removed"].clone(), value["host_told"].clone()), (true.into(), true.into()), "{value}");
+    // The check when linking closed normally; unlink said goodbye, whether a
+    // link process was running or not.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.seen.lock().unwrap().closed_by_computer.len() < 2 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let closed = host.seen.lock().unwrap().closed_by_computer.clone();
+    assert_eq!(closed.last(), Some(&Some(athleticstandard::mcp::link::CLOSE_GOODBYE)), "{closed:?}");
+    assert_eq!(store.get(&relay::account(&host.base)), None);
+    assert!(!computer.login_item().exists());
+}
+
+#[test]
+fn unlink_says_so_when_the_password_store_keeps_the_sign_in() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let memory = MemorySecretStore::new();
+    computer.linked(&host, &host.links(), &memory, Some("invented-refresh-0"));
+    let store: Rc<dyn SecretStore> = Rc::new(KeepsEverything(memory));
+    let mut session = common::Session::piped(computer.record.parent().unwrap());
+    session.env = computer.env();
+    session.services.secret_store = Some(store.clone());
+    let unlinked = session.run(&["mcp", "unlink", "--json"]);
+    assert_eq!(unlinked.status, 1, "the athlete must not think it is gone: {unlinked:?}");
+    let value: Value = serde_json::from_str(&unlinked.stdout).unwrap();
+    assert_eq!(value["sign_in_removed"], false, "{value}");
+    let account = relay::account(&host.base);
+    assert!(unlinked.stderr.contains(&account), "it names the item to remove: {unlinked:?}");
+    assert!(store.get(&account).is_some());
+    // The rest is removed all the same.
+    assert_eq!(settings::load(&computer.env()).unwrap().link, None);
 }
 
 #[test]
