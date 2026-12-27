@@ -638,3 +638,60 @@ fn the_page_offers_only_the_access_these_apps_already_have() {
     assert_eq!(out.status, 0, "{}{}", out.stdout, out.stderr);
     assert!(done.contains("<h1>Done</h1>"), "{done}");
 }
+
+#[test]
+fn an_app_added_by_hand_gets_settings_of_its_own() {
+    let computer = Computer::new();
+    let out = computer.session().run(&[
+        "mcp",
+        "access",
+        "my-client",
+        "--access",
+        "choose",
+        "--share",
+        "completed_workouts",
+        "--changes",
+    ]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    assert!(out.stdout.starts_with("Saved the settings for my-client: chosen data"), "{}", out.stdout);
+    let settings = computer.settings();
+    assert_eq!(settings["apps"]["my-client"]["record"], computer.record().display().to_string());
+    assert_eq!(
+        settings["apps"]["my-client"]["access"],
+        serde_json::json!({ "level": "choose", "categories": ["completed_workouts"], "changes": true })
+    );
+    // Another record, by its path.
+    let other = computer.home.join("other.ath.sqlite");
+    std::fs::copy(computer.record(), &other).unwrap();
+    let out = computer.session().run(&[
+        "mcp",
+        "access",
+        "script",
+        "--access",
+        "read-only",
+        "--file",
+        other.to_str().unwrap(),
+    ]);
+    assert_eq!(out.status, 0, "{}", out.stderr);
+    assert_eq!(computer.settings()["apps"]["script"]["record"], other.display().to_string());
+
+    // An app ath knows is set up with ath mcp install, which writes its entry too.
+    let known = computer.session().run(&["mcp", "access", "codex", "--access", "full"]);
+    assert!(known.stderr.contains("codex is not set up; run ath mcp install codex first"), "{}", known.stderr);
+    let named = computer.session().run(&["mcp", "access", "My Client", "--access", "full"]);
+    assert!(named.stderr.contains("cannot name an app"), "{}", named.stderr);
+    let unsure = computer.session().run(&["mcp", "access", "another"]);
+    assert!(unsure.stderr.contains("give --access to set up an app you added by hand"), "{}", unsure.stderr);
+    let stray = computer.session().run(&["mcp", "access", "--file", "x.ath.sqlite"]);
+    assert!(stray.stderr.contains("--file goes with the name of an app you set up by hand"), "{}", stray.stderr);
+
+    // remove clears its settings, and leaves its entry to the athlete.
+    let removed = computer.session().run(&["mcp", "remove", "my-client"]);
+    assert_eq!(removed.status, 0, "{}", removed.stderr);
+    assert_eq!(
+        removed.stdout,
+        "my-client: its saved settings were cleared; take its entry named ath out of that app yourself\n"
+    );
+    assert!(computer.settings()["apps"].get("my-client").is_none());
+    assert!(computer.settings()["apps"].get("script").is_some(), "another app keeps its settings");
+}

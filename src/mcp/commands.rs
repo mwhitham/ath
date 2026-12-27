@@ -47,6 +47,52 @@ pub fn ask_access(context: &mut Context<'_>) -> Result<Access, Failure> {
     }
 }
 
+/// The most characters the name of an app set up by hand may have.
+const NAME_LIMIT: usize = 40;
+
+/// Settings for an app the athlete set up by hand, with `ath mcp serve --app
+/// <name>` (spec section 11). Without settings it would have full access.
+fn add_by_hand(
+    context: &mut Context<'_>,
+    args: &Args,
+    mut settings: Settings,
+    name: &str,
+    json: bool,
+) -> CommandResult {
+    let fits = !name.is_empty()
+        && name.chars().count() <= NAME_LIMIT
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+    if !fits {
+        return Err(refuse(format!(
+            "{name} cannot name an app: use up to {NAME_LIMIT} lower-case letters, digits, hyphens, or underscores"
+        )));
+    }
+    let access = match access_from_options(args)? {
+        Some(access) => access,
+        None if context.is_interactive() && !json => ask_access(context)?,
+        None => {
+            return Err(refuse(format!(
+                "{name} is not set up; give --access to set up an app you added by hand, or run ath mcp install for the apps ath knows"
+            )))
+        }
+    };
+    let cwd = context.io.cwd.clone();
+    let record = match super::install::existing(&cwd, args.value("file").unwrap_or_default()).map_err(refuse)? {
+        super::install::Record::Use(path) | super::install::Record::Create(path) => path,
+    };
+    settings.apps.insert(name.to_string(), settings::AppSettings { record: record.clone(), access: access.clone() });
+    settings::save(&context.io.env, &settings).map_err(refuse)?;
+    context.report(settings_value(&settings));
+    if json {
+        return context.say_json(&settings_value(&settings));
+    }
+    context.say(&format!(
+        "Saved the settings for {name}: {}. It uses {}. Start it with ath mcp serve --app {name}; a new chat picks it up.",
+        access.describe(),
+        record.display()
+    ))
+}
+
 /// The access the options give, or `None` when no `--access` was given.
 pub fn access_from_options(args: &Args) -> Result<Option<Access>, Failure> {
     let shared = args.values("share");
@@ -80,8 +126,13 @@ pub fn access(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let app = args.argument("app").map(str::to_string);
     if let Some(app) = &app {
         if !settings.apps.contains_key(app) {
-            return Err(refuse(format!("{app} is not set up; run ath mcp install {app} first")));
+            if super::apps::find(app).is_some() {
+                return Err(refuse(format!("{app} is not set up; run ath mcp install {app} first")));
+            }
+            return add_by_hand(context, args, settings, app, json);
         }
+    } else if args.value("file").is_some() {
+        return Err(refuse("--file goes with the name of an app you set up by hand"));
     }
     if settings.apps.is_empty() {
         return Err(refuse("no AI app is set up; run ath mcp install first"));

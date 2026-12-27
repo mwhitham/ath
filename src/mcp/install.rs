@@ -109,7 +109,7 @@ pub fn program_for(env: &BTreeMap<String, String>) -> Result<Program, String> {
 }
 
 /// The command that installs this version with `manager`.
-fn install_words(manager: PackageManager) -> Vec<String> {
+pub(crate) fn install_words(manager: PackageManager) -> Vec<String> {
     let verb = if manager == PackageManager::Npm { "install" } else { "add" };
     vec![manager.program().to_string(), verb.to_string(), "-g".to_string(), format!("athleticstandard@{VERSION}")]
 }
@@ -130,7 +130,7 @@ fn run(env: &BTreeMap<String, String>, words: &[String]) -> Result<String, Strin
 }
 
 /// Install this version for the user, and return the program it put in place.
-fn install_globally(env: &BTreeMap<String, String>, manager: PackageManager) -> Result<PathBuf, String> {
+pub(crate) fn install_globally(env: &BTreeMap<String, String>, manager: PackageManager) -> Result<PathBuf, String> {
     run(env, &install_words(manager))?;
     let root = match manager {
         PackageManager::Npm | PackageManager::Pnpm => {
@@ -157,7 +157,7 @@ fn install_globally(env: &BTreeMap<String, String>, manager: PackageManager) -> 
 
 /// The record the apps use.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Record {
+pub(super) enum Record {
     /// A record that exists.
     Use(PathBuf),
     /// A new record that `ath init` makes.
@@ -175,7 +175,7 @@ impl Record {
 /// An existing record at `path`, checked as every command checks one, and
 /// opened to read, so a file that is not a record is refused now, not in every
 /// later chat.
-fn existing(cwd: &Path, path: &str) -> Result<Record, String> {
+pub(super) fn existing(cwd: &Path, path: &str) -> Result<Record, String> {
     let path = crate::cli::runtime::find_database(cwd, Some(path))?;
     crate::store::Store::open(&path, crate::store::OpenOptions { read_only: true, allow_outdated_schema: true })
         .map_err(|error| format!("{} is not a record ath can open: {error}", path.display()))?;
@@ -235,9 +235,13 @@ fn look(env: &BTreeMap<String, String>) -> Result<Vec<Seen>, String> {
 }
 
 fn named_apps(args: &Args) -> Result<Vec<&'static App>, Failure> {
+    named_apps_in(&args.arguments("app"))
+}
+
+fn named_apps_in(ids: &[String]) -> Result<Vec<&'static App>, Failure> {
     let mut named = Vec::new();
-    for id in args.arguments("app") {
-        let app = apps::find(&id)
+    for id in ids {
+        let app = apps::find(id)
             .ok_or_else(|| refuse(format!("{id} is not an app ath can set up; the apps are {}", apps::ids())))?;
         if !named.contains(&app) {
             named.push(app);
@@ -1160,10 +1164,12 @@ pub fn status(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let seen = look(&env).map_err(refuse)?;
     let current = this_program();
     let values: Vec<Value> = seen.iter().map(|seen| status_value(seen, current.as_deref(), &env)).collect();
+    let link = super::computer::status_value(&env);
     let value = serde_json::json!({
         "version": VERSION,
         "program": current.as_ref().map(|path| path.display().to_string()),
         "apps": values,
+        "link": link,
     });
     context.report(value.clone());
     if args.flag("json") {
@@ -1174,6 +1180,9 @@ pub fn status(context: &mut Context<'_>, args: &Args) -> CommandResult {
     for (seen, value) in seen.iter().zip(&values) {
         context.say(&status_line(seen, value))?;
     }
+    for line in super::computer::status_lines(&link) {
+        context.say(&line)?;
+    }
     Ok(())
 }
 
@@ -1181,17 +1190,30 @@ pub fn status(context: &mut Context<'_>, args: &Args) -> CommandResult {
 pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let json = args.flag("json");
     let env = context.io.env.clone();
-    let named = named_apps(args)?;
+    let mut saved = settings::load(&env).map_err(refuse)?;
+    // A client set up by hand has settings but no app ath knows (spec section
+    // 11). Its settings are cleared; its own entry is the athlete's to remove.
+    let (mut known, mut by_hand) = (Vec::new(), Vec::new());
+    for id in args.arguments("app") {
+        if apps::find(&id).is_none() && saved.apps.contains_key(&id) {
+            if !by_hand.contains(&id) {
+                by_hand.push(id);
+            }
+        } else {
+            known.push(id);
+        }
+    }
+    let named = named_apps_in(&known)?;
     let seen = look(&env).map_err(refuse)?;
-    let chosen: Vec<&Seen> = if named.is_empty() {
+    let chosen: Vec<&Seen> = if named.is_empty() && by_hand.is_empty() {
         seen.iter().filter(|seen| seen.ours || seen.settings.is_some()).collect()
     } else {
         seen.iter().filter(|seen| named.contains(&seen.app)).collect()
     };
-    if chosen.is_empty() {
+    if chosen.is_empty() && by_hand.is_empty() {
         return Err(refuse("no AI app has the connector, so nothing was changed"));
     }
-    if named.is_empty() && !args.flag("yes") {
+    if named.is_empty() && by_hand.is_empty() && !args.flag("yes") {
         let names: Vec<&str> = chosen.iter().map(|seen| seen.app.name).collect();
         if !context.is_interactive() || json {
             return Err(refuse(format!(
@@ -1203,8 +1225,12 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
             return Err(refuse("nothing was changed"));
         }
     }
-    let mut saved = settings::load(&env).map_err(refuse)?;
     let mut outcomes = Vec::new();
+    for name in &by_hand {
+        saved.apps.remove(name);
+        let detail = "its saved settings were cleared; take its entry named ath out of that app yourself";
+        outcomes.push(serde_json::json!({ "app": name, "name": name, "result": "cleared", "detail": detail }));
+    }
     for seen in chosen {
         let had_settings = saved.apps.contains_key(seen.app.id);
         let (result, detail) = match &seen.entry {
@@ -1249,7 +1275,8 @@ pub fn remove(context: &mut Context<'_>, args: &Args) -> CommandResult {
 }
 
 /// After `ath --update`: point every app whose `ath` entry starts a program that
-/// is gone at this installed program. Returns a line for each app it fixed.
+/// is gone at this installed program, and the link's login item too. Returns a
+/// line for each one it fixed.
 pub fn refresh(env: &BTreeMap<String, String>) -> Vec<String> {
     let Ok(Program::Ready { path, note: None }) = program_for(env) else { return Vec::new() };
     let Ok(saved) = settings::load(env) else { return Vec::new() };
@@ -1264,6 +1291,7 @@ pub fn refresh(env: &BTreeMap<String, String>) -> Vec<String> {
             Err(error) => format!("ath: warning: {} still starts a missing program: {error}", app.name),
         });
     }
+    lines.extend(super::computer::refresh(env, &path));
     lines
 }
 

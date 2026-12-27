@@ -1,5 +1,6 @@
 //! The connector's settings: for each AI app, the record it uses and what it may
-//! see (spec sections 11 and 13).
+//! see (spec sections 11 and 13), and this computer's link to a hosted
+//! connector (section 15.2).
 //!
 //! They live in `mcp.json` in the Athletic Standard settings folder, outside the
 //! record, so a copy of a record never carries another computer's permissions.
@@ -167,11 +168,38 @@ pub struct AppSettings {
     pub access: Access,
 }
 
-/// Every app's settings.
+/// This computer's link to a hosted connector (spec section 15.2). The sign-in
+/// itself is in the password store, never here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkSettings {
+    /// The host's public address, such as `https://host.example`.
+    pub host: String,
+    /// The WebSocket address the host named in `/v1/capabilities`.
+    pub links: String,
+    /// The record the host's chat calls run on, as an absolute path.
+    pub record: PathBuf,
+    /// The most any hosted chat may do on this computer. Each call runs with
+    /// the narrower of this and the chat app's approval on the host.
+    pub access: Access,
+    /// The sign-in provider the host named.
+    pub issuer: String,
+    /// The host's public client for computers, at that provider.
+    pub client_id: String,
+    /// The audience the computer's tokens are asked for.
+    pub resource: String,
+    /// The `ath` program the login item starts.
+    pub program: PathBuf,
+    /// When the link was made, in UTC.
+    pub linked_at: String,
+}
+
+/// Every app's settings, and this computer's link to a hosted connector.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default)]
     pub apps: BTreeMap<String, AppSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<LinkSettings>,
 }
 
 /// The Athletic Standard settings folder, from the environment: `~/Library/
@@ -205,12 +233,17 @@ pub fn load(env: &BTreeMap<String, String>) -> Result<Settings, String> {
 
 /// Write the settings in one step, readable only by their owner.
 pub fn save(env: &BTreeMap<String, String>, settings: &Settings) -> Result<PathBuf, String> {
+    let text = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())? + "\n";
+    write_private(env, FILE_NAME, &text)
+}
+
+/// Write a file in the settings folder in one step, readable only by its owner.
+pub fn write_private(env: &BTreeMap<String, String>, name: &str, text: &str) -> Result<PathBuf, String> {
     let folder = folder(env)?;
     std::fs::create_dir_all(&folder).map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
     private(&folder, true);
-    let path = folder.join(FILE_NAME);
-    let temporary = folder.join(format!(".{FILE_NAME}.{}", uuid::Uuid::new_v4().simple()));
-    let text = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())? + "\n";
+    let path = folder.join(name);
+    let temporary = folder.join(format!(".{name}.{}", uuid::Uuid::new_v4().simple()));
     // The new file is private from its first byte.
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);

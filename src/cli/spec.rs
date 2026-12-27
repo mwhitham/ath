@@ -318,9 +318,37 @@ pub const MCP: CommandSpec = CommandSpec {
     group: Some(GROUP_SET_UP),
     arguments: &[],
     options: &[],
-    subcommands: &[MCP_INSTALL, MCP_STATUS, MCP_ACCESS, MCP_REMOVE, MCP_SERVE],
+    subcommands: &[MCP_INSTALL, MCP_STATUS, MCP_ACCESS, MCP_REMOVE, MCP_SERVE, MCP_LINK, MCP_UNLINK],
     action: false,
     examples: Some(include_str!("examples/mcp.txt")),
+};
+
+pub const MCP_LINK: CommandSpec = CommandSpec {
+    name: "link",
+    description: "link this computer to a hosted connector, so Claude or ChatGPT on the web or a phone can use the record on it while it is on, and keep the link running whenever you are logged in",
+    group: None,
+    arguments: &[required(
+        "address",
+        "the hosted connector's address, such as https://records.example.org/mcp, or the host's own address",
+    )],
+    options: &[
+        value("file", "--file <path>", "the record chat apps use; without it, the one in this folder"),
+        flag("json", "--json", "print the result as JSON, for an agent or a script"),
+    ],
+    subcommands: &[],
+    action: true,
+    examples: None,
+};
+
+pub const MCP_UNLINK: CommandSpec = CommandSpec {
+    name: "unlink",
+    description: "end this computer's link to a hosted connector, and remove its sign-in and its login item; your record stays as it is",
+    group: None,
+    arguments: &[],
+    options: &[flag("json", "--json", "print the result as JSON, for an agent or a script")],
+    subcommands: &[],
+    action: true,
+    examples: None,
 };
 
 pub const MCP_INSTALL: CommandSpec = CommandSpec {
@@ -359,8 +387,7 @@ pub const MCP_INSTALL: CommandSpec = CommandSpec {
 
 pub const MCP_STATUS: CommandSpec = CommandSpec {
     name: "status",
-    description:
-        "show which AI apps have the connector, the ath version each starts, and the record and access each uses",
+    description: "show which AI apps have the connector, the ath version each starts, the record and access each uses, and any link to a hosted connector",
     group: None,
     arguments: &[],
     options: &[flag("json", "--json", "print the result as JSON, for an agent or a script")],
@@ -388,9 +415,17 @@ pub const MCP_ACCESS: CommandSpec = CommandSpec {
     description:
         "show or change what your AI apps may see and do: full access, read only, or only the kinds of data you choose",
     group: None,
-    arguments: &[optional("app", "change one app, such as codex; without it, every app you set up")],
+    arguments: &[optional(
+        "app",
+        "change one app, such as codex; without it, every app you set up. A new name sets up an app you added by hand",
+    )],
     options: &[
         value("access", "--access <level>", "full, read-only, or choose; without it, you are asked at a terminal"),
+        value(
+            "file",
+            "--file <path>",
+            "for an app you added by hand, the record it uses; without it, the record in this folder",
+        ),
         value(
             "share",
             "--share <category>",

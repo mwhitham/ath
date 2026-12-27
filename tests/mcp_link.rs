@@ -1,0 +1,1132 @@
+//! `ath mcp link`, `ath mcp link --run`, and `ath mcp unlink` (spec section
+//! 15.2). A host and its sign-in provider are played on 127.0.0.1 by this file:
+//! `/v1/capabilities`, the sign-in metadata, a provider that hands out invented
+//! tokens, and the `/v1/links` WebSocket, which follows a script for each link.
+//! Calls run on a copy of the demo record. No test touches the real password
+//! store, the real scheduler, or the real home folder.
+
+mod common;
+
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use athleticstandard::mcp::handler::ToolCall;
+use athleticstandard::mcp::link::{ComputerMessage, HostMessage};
+use athleticstandard::mcp::relay::{self, Pause, Phase, Runner};
+use athleticstandard::mcp::run::Mode;
+use athleticstandard::mcp::settings::{self, Access, LinkSettings};
+use athleticstandard::runtime::keyring::{MemorySecretStore, SecretStore};
+use serde_json::{json, Value};
+use tungstenite::protocol::CloseFrame;
+use tungstenite::Message;
+
+/// The host's public client for computers.
+const COMPUTER_APP: &str = "ath-computer-test";
+
+// ---- The host on this computer --------------------------------------------------------
+
+/// One step the host takes on a link, after the computer's hello.
+#[derive(Clone)]
+enum Step {
+    Welcome,
+    /// Send this host message, then keep the computer's answer.
+    Ask(String),
+    /// Send this host message without waiting for an answer.
+    Send(String),
+    /// Send a WebSocket ping frame.
+    PingFrame,
+    /// Keep the computer's next answer.
+    Read,
+    /// Close the link with this code and reason.
+    Close(u16, &'static str),
+    /// Stop accepting the token this link signed in with.
+    Forget,
+    /// Read nothing, and answer nothing, for this long.
+    Mute(Duration),
+    /// Read until the computer closes the link.
+    Hold,
+}
+
+/// What the host saw.
+#[derive(Default)]
+struct Seen {
+    /// The token and the hello of each link.
+    hellos: Vec<(String, Value)>,
+    /// What the computer answered.
+    answers: Vec<Value>,
+    /// The close code the computer sent at the end of a held link.
+    closed_by_computer: Vec<Option<u16>>,
+    /// The grant type of each token request.
+    token_requests: Vec<String>,
+    /// How many WebSocket pong frames the computer sent.
+    pongs: usize,
+}
+
+struct Script {
+    /// The steps of each link, in order. A link with none left is welcomed and held.
+    links: VecDeque<Vec<Step>>,
+    /// Access tokens the link route accepts.
+    accepted: Vec<String>,
+    /// Refresh tokens the provider refuses.
+    refused: Vec<String>,
+    /// The link route refuses every token.
+    refuse_all: bool,
+    issued: u32,
+    connector: bool,
+    computer_client: Option<String>,
+}
+
+struct Host {
+    base: String,
+    script: Arc<Mutex<Script>>,
+    seen: Arc<Mutex<Seen>>,
+}
+
+impl Host {
+    fn start() -> Host {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let script = Arc::new(Mutex::new(Script {
+            links: VecDeque::new(),
+            accepted: Vec::new(),
+            refused: Vec::new(),
+            refuse_all: false,
+            issued: 0,
+            connector: true,
+            computer_client: Some(COMPUTER_APP.to_string()),
+        }));
+        let seen = Arc::new(Mutex::new(Seen::default()));
+        let (shared_base, shared_script, shared_seen) = (base.clone(), script.clone(), seen.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (base, script, seen) = (shared_base.clone(), shared_script.clone(), shared_seen.clone());
+                std::thread::spawn(move || answer(stream, &base, &script, &seen));
+            }
+        });
+        Host { base, script, seen }
+    }
+
+    fn links(&self) -> String {
+        format!("{}/v1/links", self.base.replace("http://", "ws://"))
+    }
+
+    fn then(&self, steps: Vec<Step>) {
+        self.script.lock().unwrap().links.push_back(steps);
+    }
+
+    fn hellos(&self) -> usize {
+        self.seen.lock().unwrap().hellos.len()
+    }
+}
+
+fn answer(stream: TcpStream, base: &str, script: &Mutex<Script>, seen: &Mutex<Seen>) {
+    let head = peek_head(&stream);
+    let target = head.split_whitespace().nth(1).unwrap_or_default().to_string();
+    if target.starts_with("/v1/links") {
+        link(stream, script, seen);
+    } else if !head.is_empty() {
+        http(stream, base, script, seen);
+    }
+}
+
+/// The request's head, read without taking it from the stream.
+fn peek_head(stream: &TcpStream) -> String {
+    let mut buffer = [0u8; 8192];
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let read = stream.peek(&mut buffer).unwrap_or(0);
+        let text = String::from_utf8_lossy(&buffer[..read]).into_owned();
+        if text.contains("\r\n\r\n") || read == buffer.len() || Instant::now() > deadline {
+            return text;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn link(stream: TcpStream, script: &Mutex<Script>, seen: &Mutex<Seen>) {
+    stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    let (accepted, refuse_all) = {
+        let script = script.lock().unwrap();
+        (script.accepted.clone(), script.refuse_all)
+    };
+    let token = std::cell::RefCell::new(String::new());
+    // tungstenite chooses the refusal's type.
+    #[allow(clippy::result_large_err)]
+    let checked = |request: &tungstenite::handshake::server::Request,
+                   response: tungstenite::handshake::server::Response| {
+        let header = request.headers().get("authorization").and_then(|value| value.to_str().ok()).unwrap_or("");
+        let given = header.trim_start_matches("Bearer ").to_string();
+        let good = !refuse_all && accepted.contains(&given);
+        *token.borrow_mut() = given;
+        if good {
+            Ok(response)
+        } else {
+            let body = r#"{"error":{"code":"sign_in_required","message":"The access token was refused"}}"#;
+            Err(tungstenite::http::Response::builder().status(401).body(Some(body.to_string())).unwrap())
+        }
+    };
+    let Ok(mut socket) = tungstenite::accept_hdr(stream, checked) else { return };
+    let token = token.borrow().clone();
+    let Some(hello) = read_text(&mut socket, seen) else { return };
+    seen.lock().unwrap().hellos.push((token.clone(), serde_json::from_str(&hello).unwrap()));
+    let steps = script.lock().unwrap().links.pop_front().unwrap_or_else(|| vec![Step::Welcome, Step::Hold]);
+    for step in steps {
+        match step {
+            Step::Welcome => {
+                let welcome = json!({ "type": "welcome", "protocol": 1, "host_version": "test" });
+                if socket.send(Message::text(welcome.to_string())).is_err() {
+                    return;
+                }
+            }
+            Step::Ask(message) => {
+                if socket.send(Message::text(message)).is_err() {
+                    return;
+                }
+                let Some(text) = read_text(&mut socket, seen) else { return };
+                seen.lock().unwrap().answers.push(serde_json::from_str(&text).unwrap());
+            }
+            Step::Close(code, reason) => {
+                let _ = socket.close(Some(CloseFrame { code: code.into(), reason: reason.into() }));
+                while socket.read().is_ok() {}
+                return;
+            }
+            Step::Send(message) => {
+                if socket.send(Message::text(message)).is_err() {
+                    return;
+                }
+            }
+            Step::PingFrame => {
+                if socket.send(Message::Ping(b"host".to_vec().into())).is_err() {
+                    return;
+                }
+            }
+            Step::Read => {
+                let Some(text) = read_text(&mut socket, seen) else { return };
+                seen.lock().unwrap().answers.push(serde_json::from_str(&text).unwrap());
+            }
+            Step::Forget => script.lock().unwrap().accepted.retain(|accepted| *accepted != token),
+            Step::Mute(duration) => std::thread::sleep(duration),
+            Step::Hold => loop {
+                match socket.read() {
+                    Ok(Message::Close(frame)) => {
+                        seen.lock().unwrap().closed_by_computer.push(frame.map(|frame| u16::from(frame.code)));
+                        let _ = socket.flush();
+                        return;
+                    }
+                    Ok(_) => {}
+                    Err(_) => {
+                        seen.lock().unwrap().closed_by_computer.push(None);
+                        return;
+                    }
+                }
+            },
+        }
+    }
+}
+
+fn read_text(socket: &mut tungstenite::WebSocket<TcpStream>, seen: &Mutex<Seen>) -> Option<String> {
+    loop {
+        match socket.read() {
+            Ok(Message::Text(text)) => return Some(text.to_string()),
+            Ok(Message::Pong(_)) => seen.lock().unwrap().pongs += 1,
+            Ok(Message::Close(frame)) => {
+                seen.lock().unwrap().closed_by_computer.push(frame.map(|frame| u16::from(frame.code)));
+                return None;
+            }
+            Ok(_) => {}
+            Err(_) => return None,
+        }
+    }
+}
+
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => out.push(b' '),
+            b'%' if index + 2 < bytes.len() => {
+                out.push(u8::from_str_radix(&text[index + 1..index + 3], 16).unwrap());
+                index += 2;
+            }
+            byte => out.push(byte),
+        }
+        index += 1;
+    }
+    String::from_utf8(out).unwrap()
+}
+
+fn pairs(text: &str) -> BTreeMap<String, String> {
+    text.split('&').filter_map(|pair| pair.split_once('=')).map(|(name, value)| (decode(name), decode(value))).collect()
+}
+
+fn http(stream: TcpStream, base: &str, script: &Mutex<Script>, seen: &Mutex<Seen>) {
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    let mut words = line.split_whitespace();
+    let (method, target) = (words.next().unwrap_or_default().to_string(), words.next().unwrap_or_default().to_string());
+    let mut length = 0;
+    loop {
+        let mut header = String::new();
+        reader.read_line(&mut header).unwrap();
+        if header.trim().is_empty() {
+            break;
+        }
+        if let Some((name, value)) = header.split_once(':') {
+            if name.eq_ignore_ascii_case("content-length") {
+                length = value.trim().parse().unwrap();
+            }
+        }
+    }
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).unwrap();
+    let body = String::from_utf8(body).unwrap();
+    let (path, query) = target.split_once('?').unwrap_or((&target, ""));
+    let links = format!("{}/v1/links", base.replace("http://", "ws://"));
+    let (status, extra, reply) = match (method.as_str(), path) {
+        ("GET", "/v1/capabilities") => {
+            let script = script.lock().unwrap();
+            let connector = script.connector.then(|| {
+                json!({
+                    "mcp": format!("{base}/mcp"),
+                    "protected_resource": format!("{base}/.well-known/oauth-protected-resource/mcp"),
+                    "links": links,
+                    "link_protocol": 1,
+                    "account": format!("{base}/account"),
+                    "computer_client_id": script.computer_client,
+                })
+            });
+            ("200 OK", String::new(), json!({ "api_version": 1, "connector": connector }).to_string())
+        }
+        ("GET", "/.well-known/oauth-protected-resource") => {
+            ("200 OK", String::new(), json!({ "resource": base, "authorization_servers": [base] }).to_string())
+        }
+        ("GET", "/.well-known/openid-configuration") => (
+            "200 OK",
+            String::new(),
+            json!({ "issuer": base, "authorization_endpoint": format!("{base}/authorize"), "token_endpoint": format!("{base}/token") })
+                .to_string(),
+        ),
+        ("GET", "/authorize") => {
+            let query = pairs(query);
+            assert_eq!(query["client_id"], COMPUTER_APP, "the computer signs in with the host's client for computers");
+            assert_eq!(query["resource"], base, "the token is asked for the host");
+            assert_eq!(query["code_challenge_method"], "S256");
+            let location = format!("{}?code=invented-code&state={}", query["redirect_uri"], query["state"]);
+            ("302 Found", format!("Location: {location}\r\n"), String::new())
+        }
+        ("POST", "/token") => {
+            let form = pairs(&body);
+            let grant = form["grant_type"].clone();
+            seen.lock().unwrap().token_requests.push(grant.clone());
+            let mut script = script.lock().unwrap();
+            let refused = grant == "refresh_token" && script.refused.contains(&form["refresh_token"]);
+            if refused {
+                ("400 Bad Request", String::new(), json!({ "error": "invalid_grant", "error_description": "The sign-in has ended" }).to_string())
+            } else {
+                script.issued += 1;
+                let access = format!("invented-access-{}", script.issued);
+                script.accepted.push(access.clone());
+                let tokens = json!({
+                    "access_token": access,
+                    "refresh_token": format!("invented-refresh-{}", script.issued),
+                    "expires_in": 3600,
+                    "token_type": "Bearer",
+                });
+                ("200 OK", String::new(), tokens.to_string())
+            }
+        }
+        _ => ("404 Not Found", String::new(), json!({ "error": { "code": "not_found", "message": "Not found" } }).to_string()),
+    };
+    let mut stream = stream;
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{extra}Connection: close\r\n\r\n{reply}",
+        reply.len()
+    );
+}
+
+/// "Open" a sign-in page as a browser would: follow its redirects back to the
+/// command's loopback listener.
+fn follow(address: &str) -> Result<(), String> {
+    ureq::get(address).call().map(|_| ()).map_err(|error| error.to_string())
+}
+
+// ---- The athlete's computer -----------------------------------------------------------------
+
+/// A home folder and a copy of the demo record.
+struct Computer {
+    _home: common::Folder,
+    _training: common::Folder,
+    home: PathBuf,
+    record: PathBuf,
+}
+
+impl Computer {
+    fn new() -> Computer {
+        let home = common::private_folder();
+        let training = common::private_folder();
+        let record = training.path().join("athlete.ath.sqlite");
+        let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/demo-athlete/athlete.ath.sqlite");
+        std::fs::copy(demo, &record).unwrap();
+        Computer { home: home.path().to_path_buf(), record, _home: home, _training: training }
+    }
+
+    fn env(&self) -> BTreeMap<String, String> {
+        let home = self.home.display().to_string();
+        let mut env = BTreeMap::new();
+        env.insert("HOME".to_string(), home.clone());
+        env.insert("USERPROFILE".to_string(), home);
+        env.insert("APPDATA".to_string(), self.home.join("AppData").display().to_string());
+        env.insert("XDG_CONFIG_HOME".to_string(), self.home.join("config").display().to_string());
+        env.insert("ATH_SCHEDULER_FOLDER".to_string(), self.scheduler().display().to_string());
+        env
+    }
+
+    fn scheduler(&self) -> PathBuf {
+        self.home.join("scheduler")
+    }
+
+    fn login_item(&self) -> PathBuf {
+        self.scheduler().join("org.athleticstandard.mcp-link.json")
+    }
+
+    fn database_id(&self) -> String {
+        relay::database_id(&self.record).unwrap()
+    }
+
+    /// Save a link to `host` with the sign-in `refresh`, as `ath mcp link` would.
+    fn linked(&self, host: &Host, links: &str, store: &MemorySecretStore, refresh: Option<&str>) {
+        let mut saved = settings::load(&self.env()).unwrap();
+        saved.link = Some(LinkSettings {
+            host: host.base.clone(),
+            links: links.to_string(),
+            record: self.record.clone(),
+            access: Access::Full,
+            issuer: host.base.clone(),
+            client_id: COMPUTER_APP.to_string(),
+            resource: host.base.clone(),
+            program: PathBuf::from(env!("CARGO_BIN_EXE_ath")),
+            linked_at: "2026-12-26T09:00:00Z".to_string(),
+        });
+        settings::save(&self.env(), &saved).unwrap();
+        if let Some(refresh) = refresh {
+            store.set(&relay::account(&host.base), refresh).unwrap();
+        }
+    }
+}
+
+/// Waits a test lets pass at once, and when to end the run.
+struct Waits {
+    waits: Vec<Duration>,
+    allowed: usize,
+}
+
+impl Waits {
+    fn allowing(allowed: usize) -> Waits {
+        Waits { waits: Vec::new(), allowed }
+    }
+}
+
+impl Pause for Waits {
+    fn wait(&mut self, duration: Duration) -> bool {
+        self.waits.push(duration);
+        self.waits.len() < self.allowed
+    }
+}
+
+/// Run `ath mcp link --run` in this process until it stops or the waits end.
+fn run_link(computer: &Computer, store: &Rc<MemorySecretStore>, waits: &mut Waits) -> (i32, String) {
+    let mut log = Vec::new();
+    let status = runner(computer, store, waits, &mut log, relay_answer).run();
+    (status, String::from_utf8(log).unwrap())
+}
+
+/// The runner a test uses: a tick of 100 ms, and `answer` for each host message.
+fn runner<'a>(
+    computer: &Computer,
+    store: &Rc<MemorySecretStore>,
+    waits: &'a mut Waits,
+    log: &'a mut Vec<u8>,
+    answer: relay::Answer,
+) -> Runner<'a> {
+    let mut runner = Runner::new(computer.env(), store.clone(), waits, log);
+    runner.tick = Duration::from_millis(100);
+    runner.answer = answer;
+    runner
+}
+
+/// The real answer, the same tool code as `ath mcp serve`.
+fn relay_answer(
+    message: HostMessage,
+    record: &Path,
+    env: &BTreeMap<String, String>,
+    access: &Access,
+) -> Option<ComputerMessage> {
+    athleticstandard::mcp::link::answer(message, record, env, access)
+}
+
+/// The real answer to a call, half a second late, as a long call would be.
+fn slow_answer(
+    message: HostMessage,
+    record: &Path,
+    env: &BTreeMap<String, String>,
+    access: &Access,
+) -> Option<ComputerMessage> {
+    if matches!(message, HostMessage::Call { .. }) {
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    athleticstandard::mcp::link::answer(message, record, env, access)
+}
+
+fn call(id: &str, tool: &str, inputs: Value) -> String {
+    call_in(id, tool, inputs, Mode::Run)
+}
+
+fn call_in(id: &str, tool: &str, inputs: Value, mode: Mode) -> String {
+    let message = HostMessage::Call {
+        id: id.to_string(),
+        call: Box::new(ToolCall {
+            tool: tool.to_string(),
+            inputs: inputs.as_object().cloned().unwrap_or_default(),
+            mode,
+            confirmation: None,
+            agent: Some("claude".to_string()),
+            agent_version: None,
+        }),
+        access: Access::Full,
+    };
+    serde_json::to_string(&message).unwrap()
+}
+
+fn ping() -> String {
+    json!({ "type": "ping" }).to_string()
+}
+
+fn link_state(computer: &Computer) -> relay::LinkState {
+    relay::read_state(&computer.env()).expect("the link wrote its state")
+}
+
+// ---- ath mcp link ---------------------------------------------------------------------------
+
+fn session(computer: &Computer, store: &Rc<MemorySecretStore>) -> common::Session {
+    let mut session = common::Session::piped(computer.record.parent().unwrap());
+    session.env = computer.env();
+    session.services.secret_store = Some(store.clone() as Rc<dyn SecretStore>);
+    session.services.open_browser = follow;
+    session
+}
+
+#[test]
+fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+
+    let linked = session.run(&["mcp", "link", &format!("{}/mcp", host.base), "--file", &record, "--json"]);
+    assert_eq!(linked.status, 0, "{linked:?}");
+    let value: Value = serde_json::from_str(&linked.stdout).unwrap();
+    assert_eq!(value["host"], host.base);
+    assert_eq!(value["record"], record);
+    assert_eq!(value["database_id"], computer.database_id());
+    assert_eq!(value["signed_in"], true);
+    assert_eq!(value["access"], json!({ "level": "full" }));
+    assert_eq!(value["login_item"]["kind"], "the test scheduler folder");
+
+    // The host saw one hello, from the check, with the record's database ID.
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.hellos.len(), 1);
+    assert_eq!(seen.hellos[0].0, "invented-access-1");
+    assert_eq!(seen.hellos[0].1["type"], "hello");
+    assert_eq!(seen.hellos[0].1["protocol"], 1);
+    assert_eq!(seen.hellos[0].1["database_id"], computer.database_id());
+    assert_eq!(seen.token_requests, ["authorization_code"]);
+    drop(seen);
+
+    // The sign-in is in the password store, the link in mcp.json, and the login
+    // item starts the hidden run mode.
+    assert_eq!(store.get(&relay::account(&host.base)).as_deref(), Some("invented-refresh-1"));
+    let saved = settings::load(&computer.env()).unwrap().link.unwrap();
+    assert_eq!(saved.links, host.links());
+    assert_eq!(saved.client_id, COMPUTER_APP);
+    assert_eq!(saved.record, computer.record);
+    let text = std::fs::read_to_string(settings::folder(&computer.env()).unwrap().join("mcp.json")).unwrap();
+    assert!(!text.contains("invented-refresh") && !text.contains("invented-access"), "no token in a file: {text}");
+    let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+    assert_eq!(item["login_item"]["arguments"], json!(["mcp", "link", "--run"]));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = settings::folder(&computer.env()).unwrap();
+        assert_eq!(std::fs::metadata(folder.join("mcp.json")).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    // Linking again to the same host uses the saved sign-in: no browser.
+    let again = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    assert_eq!(again.status, 0, "{again:?}");
+    assert!(again.stdout.contains("used the sign-in this computer already had"), "{again:?}");
+    assert_eq!(host.seen.lock().unwrap().token_requests, ["authorization_code", "refresh_token"]);
+    assert_eq!(store.get(&relay::account(&host.base)).as_deref(), Some("invented-refresh-2"), "the new one is kept");
+
+    // The status shows the link.
+    let status = session.run(&["mcp", "status", "--json"]);
+    assert_eq!(status.status, 0, "{status:?}");
+    let status: Value = serde_json::from_str(&status.stdout).unwrap();
+    assert_eq!(status["link"]["host"], host.base);
+    assert_eq!(status["link"]["login_item"], true);
+    let text = session.run(&["mcp", "status"]);
+    assert!(text.stdout.contains(&format!("Hosted link: {}, with {record}.", host.base)), "{text:?}");
+
+    // A link again that the host refuses puts the earlier link back, with the
+    // newest sign-in the provider gave.
+    let before = settings::load(&computer.env()).unwrap();
+    host.then(vec![Step::Close(4001, "")]);
+    let refused = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    assert_eq!(refused.status, 1, "{refused:?}");
+    assert!(refused.stderr.contains("Allow again"), "{refused:?}");
+    assert!(computer.login_item().exists(), "the earlier link's login item is back");
+    assert_eq!(settings::load(&computer.env()).unwrap(), before);
+    assert_eq!(store.get(&relay::account(&host.base)).as_deref(), Some("invented-refresh-3"));
+}
+
+#[test]
+fn link_refuses_a_host_that_cannot_take_this_computer_and_changes_nothing() {
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+
+    let no_connector = Host::start();
+    no_connector.script.lock().unwrap().connector = false;
+    let refused = session.run(&["mcp", "link", &no_connector.base, "--file", &record]);
+    assert_eq!(refused.status, 1);
+    assert!(refused.stderr.contains("runs no hosted connector"), "{refused:?}");
+
+    let no_client = Host::start();
+    no_client.script.lock().unwrap().computer_client = None;
+    let refused = session.run(&["mcp", "link", &no_client.base, "--file", &record]);
+    assert!(refused.stderr.contains("names no app for computers"), "{refused:?}");
+
+    // The host refuses a computer the athlete unlinked on its account page (D389).
+    let unlinked = Host::start();
+    unlinked.then(vec![Step::Close(4001, "This computer was unlinked on the host's account page.")]);
+    let refused = session.run(&["mcp", "link", &unlinked.base, "--file", &record]);
+    assert_eq!(refused.status, 1);
+    assert!(refused.stderr.contains("Allow again") && refused.stderr.contains("Nothing was changed"), "{refused:?}");
+
+    let plain = session.run(&["mcp", "link", "http://records.example.org", "--file", &record]);
+    assert!(plain.stderr.contains("must start with https://"), "{plain:?}");
+
+    for host in [&no_connector, &no_client, &unlinked] {
+        assert_eq!(store.get(&relay::account(&host.base)), None, "no sign-in was kept");
+    }
+    assert_eq!(settings::load(&computer.env()).unwrap().link, None);
+    assert!(!computer.login_item().exists());
+}
+
+// ---- ath mcp link --run ---------------------------------------------------------------------
+
+#[test]
+fn the_link_runs_calls_and_pings_and_stops_when_the_host_unlinks_it() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![
+        Step::Welcome,
+        Step::Ask(call("1", "stats", json!({}))),
+        Step::Ask(call_in("2", "import", json!({ "path": "/Users/athlete/private.zip" }), Mode::Preview)),
+        Step::Ask(ping()),
+        Step::Close(4001, "This computer was unlinked on the host's account page."),
+    ]);
+    let mut waits = Waits::allowing(5);
+    let (status, log) = run_link(&computer, &store, &mut waits);
+    assert_eq!(status, 0, "{log}");
+    assert!(waits.waits.is_empty(), "a stop does not wait: {log}");
+
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.hellos.len(), 1);
+    assert_eq!(seen.hellos[0].1["database_id"], computer.database_id());
+    let stats = &seen.answers[0];
+    assert_eq!(stats["type"], "done");
+    assert_eq!(stats["id"], "1");
+    assert_eq!(stats["executed"]["ran"]["status"], 0, "{stats}");
+    assert!(stats["executed"]["value"].is_object(), "the command's real result: {stats}");
+    let import = &seen.answers[1];
+    assert!(import["refused"].as_str().unwrap().contains("hosted connector"), "no file on this computer: {import}");
+    assert_eq!(seen.answers[2], json!({ "type": "pong" }));
+    drop(seen);
+
+    let state = link_state(&computer);
+    assert_eq!(state.phase, Phase::Stopped);
+    assert!(state.detail.contains("Allow again"), "{state:?}");
+    assert!(log.contains("Linked to"), "{log}");
+    // The sign-in stays; the athlete may allow the computer again.
+    assert!(store.get(&relay::account(&host.base)).is_some());
+}
+
+#[test]
+fn each_close_code_either_stops_the_link_or_links_again_after_a_wait() {
+    let cases: [(u16, Option<&str>); 7] = [
+        (4000, Some("ath --update")),
+        (4002, Some("refused the link")),
+        (4003, Some("second computer")),
+        (1001, None),
+        (4004, None),
+        (1011, None),
+        (1000, None),
+    ];
+    for (code, stop) in cases {
+        let host = Host::start();
+        let computer = Computer::new();
+        let store = Rc::new(MemorySecretStore::new());
+        computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+        host.then(vec![Step::Welcome, Step::Close(code, "closing")]);
+        host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+        let mut waits = Waits::allowing(5);
+        let (status, log) = run_link(&computer, &store, &mut waits);
+        assert_eq!(status, 0, "{code}: {log}");
+        let hellos = host.hellos();
+        match stop {
+            Some(expected) => {
+                assert_eq!(hellos, 1, "{code} stops the link");
+                assert!(waits.waits.is_empty(), "{code}");
+                let state = link_state(&computer);
+                assert_eq!(state.phase, Phase::Stopped);
+                assert!(state.detail.contains(expected), "{code}: {state:?}");
+                assert!(state.detail.contains("The host said: closing"), "{code}: {state:?}");
+            }
+            None => {
+                assert_eq!(hellos, 2, "{code} links again: {log}");
+                assert_eq!(waits.waits.len(), 1, "{code} waits once: {log}");
+                assert!(waits.waits[0] >= Duration::from_secs(2), "{code} never spins");
+                if code == 1001 || code == 4004 {
+                    assert!(waits.waits[0] < Duration::from_secs(3), "{code} is tried again soon");
+                }
+                assert!(link_state(&computer).detail.contains("Allow again"), "the second link was unlinked");
+            }
+        }
+        // One sign-in served both links.
+        assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token"], "{code}");
+    }
+}
+
+#[test]
+fn the_computer_answers_pings_while_a_long_call_runs() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![
+        Step::Welcome,
+        Step::Send(call("slow", "stats", json!({}))),
+        Step::Send(ping()),
+        Step::PingFrame,
+        Step::Read,
+        Step::Read,
+        Step::Close(4001, ""),
+    ]);
+    let mut waits = Waits::allowing(5);
+    let mut log = Vec::new();
+    let status = runner(&computer, &store, &mut waits, &mut log, slow_answer).run();
+    let log = String::from_utf8(log).unwrap();
+    assert_eq!(status, 0, "{log}");
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.answers[0], json!({ "type": "pong" }), "the ping is answered before the call ends");
+    assert_eq!(seen.answers[1]["id"], "slow");
+    assert_eq!(seen.answers[1]["executed"]["ran"]["status"], 0, "{}", seen.answers[1]);
+    assert!(seen.pongs >= 1, "the ping frame is answered too");
+}
+
+#[test]
+fn a_host_that_closes_before_its_welcome_is_treated_the_same() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![Step::Close(4000, "This host speaks link protocol 2.")]);
+    let mut waits = Waits::allowing(5);
+    let (status, _) = run_link(&computer, &store, &mut waits);
+    assert_eq!(status, 0);
+    let state = link_state(&computer);
+    assert_eq!(state.phase, Phase::Stopped);
+    assert!(state.detail.contains("ath --update") && state.detail.contains("protocol 2"), "{state:?}");
+}
+
+#[test]
+fn an_unreachable_host_is_tried_again_with_a_growing_wait() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    // A port nothing listens on.
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let dead = format!("ws://{}/v1/links", closed.local_addr().unwrap());
+    drop(closed);
+    computer.linked(&host, &dead, &store, Some("invented-refresh-0"));
+    let mut waits = Waits::allowing(7);
+    let started = Instant::now();
+    let (status, log) = run_link(&computer, &store, &mut waits);
+    assert_eq!(status, 0, "the test's waits ended it: {log}");
+    assert_eq!(waits.waits.len(), 7);
+    assert!(waits.waits[0] >= Duration::from_secs(2), "{:?}", waits.waits);
+    for pair in waits.waits.windows(2) {
+        assert!(pair[1] > pair[0], "each wait is longer: {:?}", waits.waits);
+    }
+    assert!(waits.waits.iter().all(|wait| *wait <= Duration::from_secs(375)), "{:?}", waits.waits);
+    assert!(started.elapsed() < Duration::from_secs(20), "seven tries without the waits are quick");
+    let state = link_state(&computer);
+    assert_eq!(state.phase, Phase::Waiting);
+    assert!(state.detail.contains("could not be reached") && state.detail.contains("Trying again in"), "{state:?}");
+    // The provider was asked once: the token is kept between tries.
+    assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token"]);
+}
+
+#[test]
+fn a_missing_sign_in_waits_and_a_refused_one_stops() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, None);
+    let mut waits = Waits::allowing(3);
+    let (status, _) = run_link(&computer, &store, &mut waits);
+    assert_eq!(status, 0);
+    assert_eq!(waits.waits.len(), 3, "a password store that is not ready yet is tried again");
+    assert!(waits.waits[1] > waits.waits[0]);
+    let state = link_state(&computer);
+    assert_eq!(state.phase, Phase::Waiting);
+    assert!(state.detail.contains("holds no sign-in"), "{state:?}");
+    assert_eq!(host.hellos(), 0, "nothing reached the host");
+    assert!(host.seen.lock().unwrap().token_requests.is_empty());
+
+    store.set(&relay::account(&host.base), "invented-refresh-ended").unwrap();
+    host.script.lock().unwrap().refused.push("invented-refresh-ended".to_string());
+    let mut waits = Waits::allowing(3);
+    let (status, _) = run_link(&computer, &store, &mut waits);
+    assert_eq!(status, 0);
+    assert!(waits.waits.is_empty(), "a refused sign-in stops at once");
+    let state = link_state(&computer);
+    assert_eq!(state.phase, Phase::Stopped);
+    assert!(state.detail.contains("refused this computer's saved sign-in"), "{state:?}");
+    assert!(state.detail.contains("ath mcp link"), "{state:?}");
+    assert_eq!(host.hellos(), 0);
+}
+
+#[test]
+fn a_refused_token_is_renewed_once_and_a_new_one_that_is_refused_stops() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    // The first link's token stops working while it is open.
+    host.then(vec![Step::Welcome, Step::Forget, Step::Close(1011, "")]);
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let mut waits = Waits::allowing(5);
+    let (status, log) = run_link(&computer, &store, &mut waits);
+    assert_eq!(status, 0, "{log}");
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.hellos.len(), 2, "{log}");
+    assert_ne!(seen.hellos[0].0, seen.hellos[1].0, "the second link has a new token");
+    assert_eq!(seen.token_requests, ["refresh_token", "refresh_token"]);
+    drop(seen);
+    assert_eq!(store.get(&relay::account(&host.base)).as_deref(), Some("invented-refresh-2"));
+
+    // A host that refuses every token stops the link after one new token.
+    let refusing = Host::start();
+    refusing.script.lock().unwrap().refuse_all = true;
+    let other = Computer::new();
+    other.linked(&refusing, &refusing.links(), &store, Some("invented-refresh-0"));
+    let mut waits = Waits::allowing(5);
+    let (status, log) = run_link(&other, &store, &mut waits);
+    assert_eq!(status, 0, "{log}");
+    assert!(waits.waits.is_empty(), "{log}");
+    assert_eq!(refusing.seen.lock().unwrap().token_requests, ["refresh_token"], "one new token, then a stop");
+    let state = link_state(&other);
+    assert_eq!(state.phase, Phase::Stopped);
+    assert!(state.detail.contains("refused the sign-in (401)"), "{state:?}");
+}
+
+#[test]
+fn unlinking_while_linked_ends_the_link_at_once() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    let env = computer.env();
+    let seen = host.seen.clone();
+    let remover = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while seen.lock().unwrap().hellos.is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut saved = settings::load(&env).unwrap();
+        saved.link = None;
+        settings::save(&env, &saved).unwrap();
+    });
+    let mut waits = Waits::allowing(5);
+    let started = Instant::now();
+    let (status, log) = run_link(&computer, &store, &mut waits);
+    remover.join().unwrap();
+    assert_eq!(status, 0, "{log}");
+    assert!(started.elapsed() < Duration::from_secs(10), "{log}");
+    assert!(log.contains("ath mcp unlink"), "{log}");
+    // The computer closed the link with a normal close.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.seen.lock().unwrap().closed_by_computer.is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(host.seen.lock().unwrap().closed_by_computer, [Some(1000)]);
+}
+
+#[test]
+fn a_host_that_goes_quiet_is_left_and_linked_again() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    // With a tick of 100 ms the computer pings after 300 ms and leaves after 1 s.
+    host.then(vec![Step::Welcome, Step::Mute(Duration::from_secs(3))]);
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let mut waits = Waits::allowing(5);
+    let (status, log) = run_link(&computer, &store, &mut waits);
+    assert_eq!(status, 0, "{log}");
+    assert_eq!(host.hellos(), 2, "{log}");
+    assert_eq!(waits.waits.len(), 1, "{log}");
+    assert!(log.contains("sent nothing for too long"), "{log}");
+}
+
+// ---- ath --update ---------------------------------------------------------------------------
+
+fn current_version() -> Result<String, String> {
+    Ok(athleticstandard::cli::runtime::VERSION.to_string())
+}
+
+#[test]
+fn an_update_points_the_link_at_the_installed_program() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    let env = computer.env();
+    let mut saved = settings::load(&env).unwrap();
+    saved.link.as_mut().unwrap().program = PathBuf::from("/gone/away/ath");
+    settings::save(&env, &saved).unwrap();
+    // A global npm install of ath, as the npm launcher reports it.
+    let package = computer.home.join("global/lib/node_modules/athleticstandard");
+    let native = package.join("native").join(athleticstandard::mcp::install::native_target());
+    std::fs::create_dir_all(&native).unwrap();
+    std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
+    let program = native.join(if cfg!(windows) { "ath.exe" } else { "ath" });
+    std::fs::write(&program, "").unwrap();
+    let mut session = session(&computer, &store);
+    session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
+    session.services.latest_version = current_version;
+
+    let out = session.run(&["--update"]);
+    assert_eq!(out.status, 0, "{out:?}");
+    assert!(out.stdout.contains(&format!("pointed the link to {} at", host.base)), "{out:?}");
+    let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+    assert_eq!(item["program"], program.display().to_string());
+    assert_eq!(settings::load(&env).unwrap().link.unwrap().program, program);
+
+    // A link whose program is there is left alone.
+    let again = session.run(&["--update"]);
+    assert!(!again.stdout.contains("pointed the link"), "{again:?}");
+}
+
+// ---- The real program --------------------------------------------------------------------
+
+/// Stand-ins for the password store's own programs (`security` on macOS,
+/// `secret-tool` on Linux) that keep each secret in a file in `folder`, so the
+/// real store is never touched.
+#[cfg(unix)]
+fn stand_in_store(folder: &Path) -> (PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = folder.join("bin");
+    let secrets = folder.join("secrets");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(&secrets).unwrap();
+    let script = format!(
+        r#"#!/bin/sh
+dir='{}'
+key() {{ printf '%s' "$1" | od -An -tx1 | tr -d ' \n'; }}
+verb="$1"; shift
+account=""; secret=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -a|account) account="$2"; shift; shift ;;
+    -w) if [ $# -ge 2 ]; then secret="$2"; shift; fi; shift ;;
+    *) shift ;;
+  esac
+done
+file="$dir/$(key "$account")"
+case "$verb" in
+  add-generic-password) printf '%s' "$secret" > "$file" ;;
+  store) IFS= read -r secret; printf '%s' "$secret" > "$file" ;;
+  find-generic-password|lookup) [ -f "$file" ] || exit 44; cat "$file"; echo ;;
+  delete-generic-password|clear) rm -f "$file" ;;
+  *) exit 1 ;;
+esac
+exit 0
+"#,
+        secrets.display()
+    );
+    for name in ["security", "secret-tool"] {
+        let path = bin.join(name);
+        std::fs::write(&path, &script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    (bin, secrets)
+}
+
+/// The program's output when it ends within `limit`; the test fails otherwise.
+#[cfg(unix)]
+fn within(mut child: std::process::Child, limit: Duration) -> std::process::Output {
+    let deadline = Instant::now() + limit;
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            let output = child.wait_with_output().unwrap();
+            panic!("ath did not end in time: {}", String::from_utf8_lossy(&output.stderr));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    child.wait_with_output().unwrap()
+}
+
+#[cfg(unix)]
+fn ath(computer: &Computer, bin: &Path) -> std::process::Command {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_ath"));
+    let path = std::env::var("PATH").unwrap_or_default();
+    command
+        .env_clear()
+        .envs(computer.env())
+        .env("PATH", format!("{}:{path}", bin.display()))
+        .env("ATH_NO_BROWSER", "1")
+        .current_dir(computer.record.parent().unwrap());
+    command
+}
+
+#[cfg(unix)]
+#[test]
+fn the_real_program_links_runs_a_call_reports_its_status_and_unlinks() {
+    use std::process::Stdio;
+    let host = Host::start();
+    let computer = Computer::new();
+    let (bin, secrets) = stand_in_store(&computer.home);
+    let record = computer.record.display().to_string();
+
+    // `ath mcp link`: the sign-in address is printed, because no browser opens.
+    let mut linking = ath(&computer, &bin)
+        .args(["mcp", "link", &host.base, "--file", &record, "--json"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(linking.stderr.take().unwrap());
+    let mut said = String::new();
+    let address = loop {
+        let mut line = String::new();
+        assert!(stderr.read_line(&mut line).unwrap() > 0, "no sign-in address: {said}");
+        said.push_str(&line);
+        if line.starts_with(&format!("{}/authorize?", host.base)) {
+            break line.trim().to_string();
+        }
+    };
+    follow(&address).unwrap();
+    let mut output = String::new();
+    linking.stdout.take().unwrap().read_to_string(&mut output).unwrap();
+    assert!(linking.wait().unwrap().success(), "{said}{output}");
+    let value: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(value["host"], host.base);
+    assert!(computer.login_item().exists());
+    assert_eq!(std::fs::read_dir(&secrets).unwrap().count(), 1, "the sign-in is in the stand-in store");
+
+    // `ath mcp link --run`, as the login item starts it.
+    host.then(vec![
+        Step::Welcome,
+        Step::Ask(call("7", "records_list", json!({ "type": "benchmark_result" }))),
+        Step::Ask(ping()),
+        Step::Close(4001, "This computer was unlinked on the host's account page."),
+    ]);
+    let child = ath(&computer, &bin)
+        .args(["mcp", "link", "--run"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let running = within(child, Duration::from_secs(60));
+    let log = String::from_utf8_lossy(&running.stderr);
+    assert!(running.status.success(), "a stop exits 0, so the login item does not start it again: {log}");
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.hellos.len(), 2, "the check, then the link");
+    assert_eq!(seen.answers[0]["id"], "7");
+    assert_eq!(seen.answers[0]["executed"]["ran"]["status"], 0, "{}", seen.answers[0]);
+    assert_eq!(seen.answers[1], json!({ "type": "pong" }));
+    drop(seen);
+
+    let status = ath(&computer, &bin).args(["mcp", "status", "--json"]).output().unwrap();
+    let status: Value = serde_json::from_slice(&status.stdout).unwrap();
+    assert_eq!(status["link"]["phase"], "stopped");
+    assert_eq!(status["link"]["running"], false);
+    assert!(status["link"]["detail"].as_str().unwrap().contains("Allow again"), "{status}");
+
+    // `ath mcp unlink` removes the login item, the sign-in, and the settings.
+    let unlinked = ath(&computer, &bin).args(["mcp", "unlink", "--json"]).output().unwrap();
+    assert!(unlinked.status.success(), "{}", String::from_utf8_lossy(&unlinked.stderr));
+    let value: Value = serde_json::from_slice(&unlinked.stdout).unwrap();
+    assert_eq!(value["host"], host.base);
+    assert_eq!(value["login_item_removed"], true);
+    assert!(!computer.login_item().exists());
+    assert_eq!(std::fs::read_dir(&secrets).unwrap().count(), 0, "the sign-in is gone");
+    assert_eq!(settings::load(&computer.env()).unwrap().link, None);
+    assert!(relay::read_state(&computer.env()).is_none());
+    let again = ath(&computer, &bin).args(["mcp", "unlink"]).output().unwrap();
+    assert_eq!(again.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&again.stderr).contains("not linked"));
+    let run = ath(&computer, &bin).args(["mcp", "link", "--run"]).output().unwrap();
+    assert!(run.status.success(), "with no link the process ends at once");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_real_program_never_spins_when_the_host_is_unreachable() {
+    use std::process::Stdio;
+    let host = Host::start();
+    let computer = Computer::new();
+    let (bin, secrets) = stand_in_store(&computer.home);
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let dead = format!("ws://{}/v1/links", closed.local_addr().unwrap());
+    drop(closed);
+    computer.linked(&host, &dead, &MemorySecretStore::new(), None);
+    // The stand-in store holds the sign-in, as `ath mcp link` leaves it.
+    let account = relay::account(&host.base);
+    let key: String = account.bytes().map(|byte| format!("{byte:02x}")).collect();
+    std::fs::write(secrets.join(key), "invented-refresh-0").unwrap();
+
+    let mut child = ath(&computer, &bin)
+        .args(["mcp", "link", "--run"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(3500));
+    let _ = child.kill();
+    let output = child.wait_with_output().unwrap();
+    let log = String::from_utf8_lossy(&output.stderr);
+    let tries = log.matches("Trying again in").count();
+    assert!((1..=2).contains(&tries), "a 2 second wait, then a 4 second one: {log}");
+    assert!(log.contains("Trying again in 2 seconds"), "{log}");
+    assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token"], "{log}");
+}

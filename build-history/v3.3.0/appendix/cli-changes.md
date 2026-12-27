@@ -58,3 +58,14 @@ Tests: `src/mcp/apps.rs`, `src/mcp/page.rs`, and `tests/mcp_install.rs`.
   same message it gave after the sign-in.
 
 Tests: `src/mcp/person.rs`, `connect/tests/fake_provider.rs`, and `tests/mcp_serve.rs`.
+
+## 5. Settings for an app set up by hand
+
+- `ath mcp access <name> --access <level> [--file <path>]` saves a record and an
+  access for an app that `ath mcp install` does not know, so it no longer has full
+  access. At a terminal with no `--access`, it asks. A name of an app `ath mcp
+  install` knows still needs `ath mcp install`, which writes the app's entry too.
+- `ath mcp remove <name>` clears such an app's settings, and says that the athlete
+  takes the entry out of that app.
+
+Tests: `tests/mcp_install.rs`.

@@ -12,11 +12,15 @@
 //!   sets the connector up in AI apps, which [`apps`] describes.
 //! - [`page`] is a page on this computer for choices made in the browser, and
 //!   [`person`] asks for secrets and sign-ins through such pages and links.
+//! - [`link`] holds the messages between a hosted connector and a linked
+//!   computer, [`computer`] is `ath mcp link` and `ath mcp unlink`, and
+//!   [`relay`] is the process that keeps the link open.
 
 pub mod access;
 pub mod apps;
 pub mod catalog;
 pub mod commands;
+pub mod computer;
 pub mod confirm;
 pub mod handler;
 pub mod install;
@@ -25,6 +29,7 @@ pub mod local;
 pub mod page;
 pub mod pages;
 pub mod person;
+pub mod relay;
 pub mod run;
 pub mod server;
 pub mod settings;
@@ -37,6 +42,13 @@ use crate::cli::parse::{self, Parsed};
 /// process loop, because MCP messages own standard output (spec section 12.2).
 pub fn selects_server(words: &[OsString]) -> bool {
     words.len() >= 2 && words[0] == "mcp" && words[1] == "serve"
+}
+
+/// True when the words start the process a login item runs for a linked
+/// computer, `ath mcp link --run` (spec section 15.2). The words must be exactly
+/// these, so `--run` stays out of help and out of every other command.
+pub fn selects_link_runner(words: &[OsString]) -> bool {
+    words.len() == 3 && words[0] == "mcp" && words[1] == "link" && words[2] == relay::RUN
 }
 
 /// Run `ath mcp serve` with these words. Help and mistakes in the words are

@@ -202,14 +202,20 @@ implementation, and it works wherever `ath` runs.
 `--access` is `full`, `read-only`, or `choose`. `--share` names a data category, and
 is used with `choose`. `--changes` lets the apps also add and change records of the
 shared kinds. An app set up by hand, with no settings, has full access, as the
-terminal does.
+terminal does. `ath mcp access <name> --access <level> [--file <path>]` gives such an
+app settings of its own: a name of up to 40 lower-case letters, digits, hyphens, or
+underscores that is not one of the apps in 14.1, and the record in this folder or the
+one `--file` names. `ath mcp remove <name>` clears them, and the athlete takes the
+entry out of that app.
 
 The settings live in one file outside the record, owned by the athlete and readable
-by no one else: `mcp.json` in the Athletic Standard settings folder
-(`~/Library/Application Support/athleticstandard` on macOS,
-`$XDG_CONFIG_HOME/athleticstandard` or `~/.config/athleticstandard` on Linux,
-`%APPDATA%\athleticstandard` on Windows). It holds, for each app, the record path and
-its access. A record never holds which apps may read it, because a copy of the record
+by no one else: `mcp.json` in the Athletic Standard settings folder. It also holds the
+computer's hosted link, if any; the running link writes its state to
+`mcp-link-state.json` beside it, so it never rewrites `mcp.json` while an install
+writes it. The folder is `~/Library/Application Support/athleticstandard` on macOS,
+`$XDG_CONFIG_HOME/athleticstandard` or `~/.config/athleticstandard` on Linux, and
+`%APPDATA%\athleticstandard` on Windows. `mcp.json` holds, for each app, the record
+path and its access. A record never holds which apps may read it, because a copy of the record
 must not carry another computer's permissions.
 
 ## 12. Tools
@@ -534,14 +540,49 @@ registration, and the `/mcp` resource.
 `ath mcp link <address>` signs the computer in through the browser, with the host's
 public client for computers, and keeps its sign-in in the system password store. It
 adds a login item (a launchd agent, a systemd user service, or a Task Scheduler task)
-that starts `ath mcp link --run` when the athlete logs in and restarts it if it
-stops. That process keeps one WebSocket open to the host.
+that starts `ath mcp link --run` when the athlete logs in, and starts it again after
+it fails. That process keeps one WebSocket open to the host.
+
+- The address is the host's own address or its `/mcp` address. `ath mcp link` reads
+  `/v1/capabilities` for the link address and the computer client ID, and refuses a
+  link address on another host name. Plain `ws://` is allowed only on this computer.
+- It signs in, then opens the link once to check that the host accepts it. Only then
+  does it save the sign-in, the settings, and the login item; if the check fails,
+  nothing changes. Run again for the same host, it reuses the saved sign-in.
+- A computer has one link; linking to another host replaces it. Run from `npx`, it
+  installs `ath` for the user first, as `ath mcp install` does (14.3).
+- The `--run` process stays stopped when the host ends the link on purpose (close
+  codes 4000 to 4003), when the sign-in is refused, or when the athlete runs
+  `ath mcp unlink`. After any other close it links again, waiting 2 seconds and
+  doubling each time up to 5 minutes; close codes 1001 and 4004 start again from 2
+  seconds. It links again at once after the computer wakes. It answers the host's
+  pings while a call runs, runs each call on its own thread, and waits up to 60
+  seconds for running calls before it stops.
+- `ath --update` points the login item at the installed program when the old one is
+  gone. On Windows it stops the link's task before the update.
+- `ath mcp link` and `ath mcp unlink` are not tools, so no chat can start a sign-in or
+  add a login item (D384).
 
 The host sends each tool call over that connection, and the computer runs it with the
 same tool code as `ath mcp serve`, with the access the athlete chose for that chat
 app. The host keeps a short queue for each computer, so calls the app makes at the
 same time wait their turn. When the computer is off or asleep, the tool returns a
 plain message that the computer is offline. A call is never queued for later.
+
+- Only the host's computer client links: `/v1/links` refuses a token issued to any
+  other app, and refuses every link when the host names no computer client.
+- The host pings every link every 30 seconds, and the computer answers while a call
+  runs too. A link that missed a ping gets no new call. A link silent for three pings
+  is closed with code 4004, and the calls waiting on it end at once with a message
+  that the computer went offline.
+- A call waits at most a minute for its turn, then is refused as busy with nothing
+  sent. A call that runs out of its 10 minutes for an answer keeps the computer's turn
+  until its late answer arrives or the link ends.
+- Once a call gets its turn, the host checks again that the approval stands with the
+  same access, so a withdrawn app's waiting calls send nothing.
+- When the approved record is not linked but another record of the same person can
+  answer, for example after the record file was replaced, the call gives the approval
+  link for that record instead of saying the computer is offline.
 
 ### 15.3 A copy on the host
 
@@ -550,7 +591,13 @@ the same command code, through the host's own write path, so retries do not writ
 twice and the athlete's computer receives the changes on its next `ath host sync`.
 Commands that need the athlete's computer are refused with a plain message: provider
 connections, pulls, schedules, keys, skills, models, imports from files, exports to a
-folder, migration, repair, and updates.
+folder, migration, repair, and updates. `grade` runs on the copy.
+
+MCP has no retry key, so the same save with the same inputs from the same app within
+10 to 20 minutes counts as one request (D389). The repeat says so: its summary gives
+the time of the first save, says that nothing new was saved and how to save it again,
+and says when the record that save made was deleted since. Its result carries
+`repeat.first_saved_at`.
 
 ### 15.4 Duties of an operator, as features
 
@@ -591,14 +638,28 @@ features (D382):
 
 The host's first web pages are small and served by the host itself: the approval and
 consent page, the account page (linked computers, approved chat apps, consent,
-export, deletion), and the computer sign-in page. They sign the athlete in with the
-same provider and hold a short session in a secure cookie. They run no outside
+export, deletion). A computer signs in with the provider directly, in the browser,
+as `ath host connect` does, so the host serves no page for it. The pages sign the
+athlete in with the same provider and hold a short session in a secure cookie. They run no outside
 script.
+
+- They send `Referrer-Policy: same-origin`, so a browser sends the page's `Origin`
+  with each form. `Origin: null` is treated as a missing header, because the form
+  token and the SameSite cookie guard every form; a form from another site is refused.
+- The approval page and the consent name the chat app as the sign-in provider knows
+  it: the domain of a client ID that is a web address, or else the client ID. The name
+  the app gives itself is shown only as "It calls itself …". The consent wording's
+  version is stored with each consent.
+- An approval link stays valid until one of that app's links is used, for at most a
+  day. Each person's app keeps its 10 newest links.
 
 ### 15.6 Releases and running a copy
 
 Every release ships `ath-host` for each platform `ath` ships for, and a container
-image with its digest (D385). The repository has:
+image with its digest (D385). On a stop, the host takes no new connections, lets
+running chat calls finish for up to 20 seconds, then ends chat event streams, closes
+computer links, and waits up to 5 seconds for them, within a 30-second stop. The
+repository has:
 
 - a Docker Compose example for any virtual machine, with automatic HTTPS, a volume,
   health checks, and a clean stop;

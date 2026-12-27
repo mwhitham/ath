@@ -10,7 +10,17 @@ When an AI agent runs `ath mcp install` for you, there is no terminal to ask you
 
 `ath mcp access` shows or changes what your AI apps may see and do. Full access gives them every command and your whole record, as the terminal has. Read only gives them every command that only reads. Choose what to share gives them only the kinds of data you pick, and with `--changes` they can also add and change records of those kinds.
 
+For an app `ath mcp install` does not know, add `ath mcp serve --app <name>` to the app yourself, then give that name to `ath mcp access` with `--access` to choose its record and access. [Add ath to any MCP client](/developers/ai/add-ath-to-an-mcp-client) shows how.
+
 `ath mcp serve` is the part the app runs. The app starts it and talks to it, so you do not run it yourself. It uses the record it was set up with, and an app cannot point it at another file.
+
+`ath mcp link` links this computer to a hosted connector, so Claude or ChatGPT on the web, on the desktop, or on a phone can use the record on it. Give it the connector's address, the one you added to the chat app. It opens your browser to sign in to the host, checks that the host accepts this computer, and keeps the sign-in in your computer's password store. It also adds a login item, so the link starts whenever you log in and starts again if it fails.
+
+Chat reaches the record only while this computer is on and awake. Each chat app gets the access you approved for it on the host's account page. A hosted chat cannot name files on this computer or ask for secrets. Run those commands on the computer.
+
+Run `ath mcp link` again to start a link that stopped. It uses the saved sign-in when the host still accepts it.
+
+`ath mcp unlink` ends the link, and removes its sign-in and its login item. The host's account page still lists the computer until you unlink it there too. `ath mcp status` shows the link: the host, the record, and whether it is connected now, or why not.
 
 ## What can go wrong
 
@@ -25,3 +35,13 @@ When an AI agent runs `ath mcp install` for you, there is no terminal to ask you
 **`ath: medications is never shared with an app`.** Private kinds of data, such as medications, are shared only with one named coach, never with an app.
 
 **`ath: ath mcp serve talks to an AI app over standard input and output, and the app starts it`.** You ran `ath mcp serve` in a way an app does not, for example inside another command. Let the app start it.
+
+**`ath: … names no app for computers to sign in with`.** The host has no app set up for `ath mcp link`. Ask the host's operator to set `connector.computer_client_id`.
+
+**`This computer was unlinked on the host's account page`.** Someone signed in to your account unlinked this computer on the host. Choose **Allow again** there, then run `ath mcp link` again.
+
+**`The host needs another version of ath`.** The host and this `ath` speak different versions of the link. Run `ath --update`, then `ath mcp link` again.
+
+**`Not connected since …: … could not be reached`.** This computer is offline, or the host is down. The link tries again by itself. It waits longer each time, up to 5 minutes.
+
+**`This record was linked again on another connection`.** Another computer with a copy of this record linked it to the same host. Only one computer answers for a record. Run `ath mcp link` on the computer that should answer.
