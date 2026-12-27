@@ -20,7 +20,7 @@ Chat reaches the record only while this computer is on and awake. Each chat app 
 
 Run `ath mcp link` again to start a link that stopped. It uses the saved sign-in when the host still accepts it.
 
-`ath mcp unlink` ends the link, and removes its sign-in and its login item. The host's account page still lists the computer until you unlink it there too. `ath mcp status` shows the link: the host, the record, and whether it is connected now, or why not.
+`ath mcp unlink` ends the link, and removes its sign-in and its login item. It tells the host to forget the computer. If the host cannot be reached, its account page still lists the computer, and you can unlink it there. If your password store cannot remove the sign-in, `ath mcp unlink` says so and names the item to remove by hand. `ath mcp status` shows the link: the host, the record, and whether it is connected now, or why not.
 
 ## What can go wrong
 
@@ -40,7 +40,7 @@ Run `ath mcp link` again to start a link that stopped. It uses the saved sign-in
 
 **`This computer was unlinked on the host's account page`.** Someone signed in to your account unlinked this computer on the host. Choose **Allow again** there, then run `ath mcp link` again.
 
-**`The host needs another version of ath`.** The host and this `ath` speak different versions of the link. Run `ath --update`, then `ath mcp link` again.
+**`The host needs another version of ath`.** The host and this `ath` speak different versions of the link. Run `ath --update`, and the link starts again with the new `ath`. If you update `ath` another way, run `ath mcp link` after it.
 
 **`Not connected since …: … could not be reached`.** This computer is offline, or the host is down. The link tries again by itself. It waits longer each time, up to 5 minutes.
 

@@ -50,6 +50,12 @@ enum Step {
     Mute(Duration),
     /// Read until the computer closes the link.
     Hold,
+    /// Read until the computer closes the link, or close it with 4001 after
+    /// this long.
+    HoldFor(Duration),
+    /// Put the record file at the second path in place of the first, as an
+    /// athlete who restores another record would.
+    Replace(PathBuf, PathBuf),
 }
 
 /// What the host saw.
@@ -76,6 +82,12 @@ struct Script {
     refused: Vec<String>,
     /// The link route refuses every token.
     refuse_all: bool,
+    /// Answers the provider gives the next token requests when it is busy:
+    /// the status line, and maybe a Retry-After in seconds.
+    busy: VecDeque<(&'static str, Option<u64>)>,
+    /// Each refresh token works once, as with a provider that replaces it on
+    /// each use.
+    rotate: bool,
     issued: u32,
     connector: bool,
     computer_client: Option<String>,
@@ -96,6 +108,8 @@ impl Host {
             accepted: Vec::new(),
             refused: Vec::new(),
             refuse_all: false,
+            busy: VecDeque::new(),
+            rotate: false,
             issued: 0,
             connector: true,
             computer_client: Some(COMPUTER_APP.to_string()),
@@ -210,6 +224,35 @@ fn link(stream: TcpStream, script: &Mutex<Script>, seen: &Mutex<Seen>) {
                 seen.lock().unwrap().answers.push(serde_json::from_str(&text).unwrap());
             }
             Step::Forget => script.lock().unwrap().accepted.retain(|accepted| *accepted != token),
+            Step::HoldFor(limit) => {
+                let deadline = Instant::now() + limit;
+                socket.get_mut().set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+                while Instant::now() < deadline {
+                    match socket.read() {
+                        Ok(Message::Close(frame)) => {
+                            seen.lock().unwrap().closed_by_computer.push(frame.map(|frame| u16::from(frame.code)));
+                            let _ = socket.flush();
+                            return;
+                        }
+                        Ok(_) => {}
+                        Err(tungstenite::Error::Io(error))
+                            if matches!(
+                                error.kind(),
+                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                            ) => {}
+                        Err(_) => return,
+                    }
+                }
+                let _ = socket.close(Some(CloseFrame { code: 4001.into(), reason: "".into() }));
+                while socket.read().is_ok() {}
+                return;
+            }
+            Step::Replace(record, other) => {
+                for suffix in ["-wal", "-shm"] {
+                    let _ = std::fs::remove_file(format!("{}{suffix}", record.display()));
+                }
+                std::fs::copy(&other, &record).unwrap();
+            }
             Step::Mute(duration) => std::thread::sleep(duration),
             Step::Hold => loop {
                 match socket.read() {
@@ -217,6 +260,10 @@ fn link(stream: TcpStream, script: &Mutex<Script>, seen: &Mutex<Seen>) {
                         seen.lock().unwrap().closed_by_computer.push(frame.map(|frame| u16::from(frame.code)));
                         let _ = socket.flush();
                         return;
+                    }
+                    // An answer to a call sent earlier with `Send`.
+                    Ok(Message::Text(text)) => {
+                        seen.lock().unwrap().answers.push(serde_json::from_str(&text).unwrap());
                     }
                     Ok(_) => {}
                     Err(_) => {
@@ -328,9 +375,15 @@ fn http(stream: TcpStream, base: &str, script: &Mutex<Script>, seen: &Mutex<Seen
             seen.lock().unwrap().token_requests.push(grant.clone());
             let mut script = script.lock().unwrap();
             let refused = grant == "refresh_token" && script.refused.contains(&form["refresh_token"]);
-            if refused {
+            if let Some((busy, retry_after)) = script.busy.pop_front() {
+                let wait = retry_after.map(|seconds| format!("Retry-After: {seconds}\r\n")).unwrap_or_default();
+                (busy, wait, json!({ "error": "temporarily_unavailable" }).to_string())
+            } else if refused {
                 ("400 Bad Request", String::new(), json!({ "error": "invalid_grant", "error_description": "The sign-in has ended" }).to_string())
             } else {
+                if script.rotate && grant == "refresh_token" {
+                    script.refused.push(form["refresh_token"].clone());
+                }
                 script.issued += 1;
                 let access = format!("invented-access-{}", script.issued);
                 script.accepted.push(access.clone());
@@ -357,6 +410,36 @@ fn http(stream: TcpStream, base: &str, script: &Mutex<Script>, seen: &Mutex<Seen
 /// command's loopback listener.
 fn follow(address: &str) -> Result<(), String> {
     ureq::get(address).call().map(|_| ()).map_err(|error| error.to_string())
+}
+
+/// The environment of a test where another command saves an app's settings
+/// while the browser sign-in is open.
+static SAVED_MEANWHILE: Mutex<Option<(BTreeMap<String, String>, &'static str)>> = Mutex::new(None);
+
+/// The login item file a test looks at during the browser sign-in, and what it
+/// held then.
+static ITEM_DURING_SIGN_IN: Mutex<Option<(PathBuf, Option<Value>)>> = Mutex::new(None);
+
+/// Follow the sign-in as a browser would, after noting the login item as it is
+/// while the athlete signs in.
+fn follow_noting_the_login_item(address: &str) -> Result<(), String> {
+    if let Some((path, seen)) = ITEM_DURING_SIGN_IN.lock().unwrap().as_mut() {
+        *seen = std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok());
+    }
+    follow(address)
+}
+
+/// Follow the sign-in as a browser would, after another `ath` command, such as
+/// `ath mcp install cursor --yes`, saved the settings of the app it names.
+fn follow_while_another_command_saves(address: &str) -> Result<(), String> {
+    if let Some((env, app)) = SAVED_MEANWHILE.lock().unwrap().clone() {
+        settings::update(&env, |saved| {
+            let record = PathBuf::from("/athlete/athlete.ath.sqlite");
+            saved.apps.insert(app.to_string(), settings::AppSettings { record, access: Access::ReadOnly });
+            Ok(())
+        })?;
+    }
+    follow(address)
 }
 
 // ---- The athlete's computer -----------------------------------------------------------------
@@ -409,7 +492,6 @@ impl Computer {
             host: host.base.clone(),
             links: links.to_string(),
             record: self.record.clone(),
-            access: Access::Full,
             issuer: host.base.clone(),
             client_id: COMPUTER_APP.to_string(),
             resource: host.base.clone(),
@@ -423,21 +505,58 @@ impl Computer {
     }
 }
 
+/// A password store that reads, and refuses to save, as when one
+/// `secret-tool store` call times out.
+struct NoSaves(MemorySecretStore);
+
+impl SecretStore for NoSaves {
+    fn get(&self, account: &str) -> Option<String> {
+        self.0.get(account)
+    }
+
+    fn set(&self, _: &str, _: &str) -> Result<(), athleticstandard::runtime::keyring::KeyRefusal> {
+        Err(athleticstandard::runtime::keyring::KeyRefusal::new("the password store did not answer in time"))
+    }
+
+    fn delete(&self, account: &str) {
+        self.0.delete(account)
+    }
+}
+
+/// A password store whose delete does nothing, as when the login keychain is
+/// locked during a session over SSH.
+struct KeepsEverything(MemorySecretStore);
+
+impl SecretStore for KeepsEverything {
+    fn get(&self, account: &str) -> Option<String> {
+        self.0.get(account)
+    }
+
+    fn set(&self, account: &str, secret: &str) -> Result<(), athleticstandard::runtime::keyring::KeyRefusal> {
+        self.0.set(account, secret)
+    }
+
+    fn delete(&self, _: &str) {}
+}
+
 /// Waits a test lets pass at once, and when to end the run.
 struct Waits {
     waits: Vec<Duration>,
     allowed: usize,
+    /// How long each wait really takes.
+    takes: Duration,
 }
 
 impl Waits {
     fn allowing(allowed: usize) -> Waits {
-        Waits { waits: Vec::new(), allowed }
+        Waits { waits: Vec::new(), allowed, takes: Duration::ZERO }
     }
 }
 
 impl Pause for Waits {
     fn wait(&mut self, duration: Duration) -> bool {
         self.waits.push(duration);
+        std::thread::sleep(self.takes);
         self.waits.len() < self.allowed
     }
 }
@@ -491,6 +610,11 @@ fn call(id: &str, tool: &str, inputs: Value) -> String {
 }
 
 fn call_in(id: &str, tool: &str, inputs: Value, mode: Mode) -> String {
+    call_approved(id, tool, inputs, mode, Access::Full)
+}
+
+/// A call the chat app was approved for with `access` on the host.
+fn call_approved(id: &str, tool: &str, inputs: Value, mode: Mode, access: Access) -> String {
     let message = HostMessage::Call {
         id: id.to_string(),
         call: Box::new(ToolCall {
@@ -502,7 +626,7 @@ fn call_in(id: &str, tool: &str, inputs: Value, mode: Mode) -> String {
             agent_version: None,
             files: Vec::new(),
         }),
-        access: Access::Full,
+        access,
     };
     serde_json::to_string(&message).unwrap()
 }
@@ -540,7 +664,7 @@ fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item(
     assert_eq!(value["record"], record);
     assert_eq!(value["database_id"], computer.database_id());
     assert_eq!(value["signed_in"], true);
-    assert_eq!(value["access"], json!({ "level": "full" }));
+    assert!(value.get("access").is_none(), "the computer sets no access of its own: {value}");
     assert_eq!(value["login_item"]["kind"], "the test scheduler folder");
 
     // The host saw one hello, from the check, with the record's database ID.
@@ -600,6 +724,116 @@ fn link_signs_in_with_the_computer_client_checks_the_link_and_adds_a_login_item(
 }
 
 #[test]
+fn unlink_tells_the_host_to_forget_the_computer_and_removes_everything() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    assert_eq!(session.run(&["mcp", "link", &host.base, "--file", &record]).status, 0);
+    let unlinked = session.run(&["mcp", "unlink", "--json"]);
+    assert_eq!(unlinked.status, 0, "{unlinked:?}");
+    let value: Value = serde_json::from_str(&unlinked.stdout).unwrap();
+    assert_eq!((value["sign_in_removed"].clone(), value["host_told"].clone()), (true.into(), true.into()), "{value}");
+    // The check when linking closed normally; unlink said goodbye, whether a
+    // link process was running or not.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.seen.lock().unwrap().closed_by_computer.len() < 2 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let closed = host.seen.lock().unwrap().closed_by_computer.clone();
+    assert_eq!(closed.last(), Some(&Some(athleticstandard::mcp::link::CLOSE_GOODBYE)), "{closed:?}");
+    assert_eq!(store.get(&relay::account(&host.base)), None);
+    assert!(!computer.login_item().exists());
+}
+
+#[test]
+fn unlink_says_so_when_the_password_store_keeps_the_sign_in() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let memory = MemorySecretStore::new();
+    computer.linked(&host, &host.links(), &memory, Some("invented-refresh-0"));
+    let store: Rc<dyn SecretStore> = Rc::new(KeepsEverything(memory));
+    let mut session = common::Session::piped(computer.record.parent().unwrap());
+    session.env = computer.env();
+    session.services.secret_store = Some(store.clone());
+    let unlinked = session.run(&["mcp", "unlink", "--json"]);
+    assert_eq!(unlinked.status, 1, "the athlete must not think it is gone: {unlinked:?}");
+    let value: Value = serde_json::from_str(&unlinked.stdout).unwrap();
+    assert_eq!(value["sign_in_removed"], false, "{value}");
+    let account = relay::account(&host.base);
+    assert!(unlinked.stderr.contains(&account), "it names the item to remove: {unlinked:?}");
+    assert!(store.get(&account).is_some());
+    // The rest is removed all the same.
+    assert_eq!(settings::load(&computer.env()).unwrap().link, None);
+}
+
+#[test]
+fn linking_to_another_host_keeps_the_earlier_login_item_until_the_new_link_works() {
+    let first = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    assert_eq!(session.run(&["mcp", "link", &first.base, "--file", &record]).status, 0);
+
+    // While the athlete signs in to the second host, the first link's login
+    // item is stopped, not removed: an interrupted command leaves it in place,
+    // and it starts at the next login.
+    let second = Host::start();
+    second.then(vec![Step::Close(4001, "This computer was unlinked on the host's account page.")]);
+    let mut noting = session.clone();
+    noting.services.open_browser = follow_noting_the_login_item;
+    *ITEM_DURING_SIGN_IN.lock().unwrap() = Some((computer.login_item(), None));
+    let refused = noting.run(&["mcp", "link", &second.base, "--file", &record]);
+    let (_, during) = ITEM_DURING_SIGN_IN.lock().unwrap().take().unwrap();
+    assert_eq!(refused.status, 1, "{refused:?}");
+    let during = during.expect("the earlier login item was there during the sign-in");
+    assert_eq!(during["running"], false, "{during}");
+
+    // The new link failed, so the earlier one runs again, unchanged.
+    let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+    assert_eq!(item["running"], true, "{item}");
+    assert_eq!(settings::load(&computer.env()).unwrap().link.unwrap().host, first.base);
+}
+
+#[test]
+fn link_keeps_what_another_command_saved_while_the_browser_was_open() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let mut session = session(&computer, &store);
+    session.services.open_browser = follow_while_another_command_saves;
+    *SAVED_MEANWHILE.lock().unwrap() = Some((computer.env(), "cursor"));
+    let record = computer.record.display().to_string();
+    let linked = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    *SAVED_MEANWHILE.lock().unwrap() = None;
+    assert_eq!(linked.status, 0, "{linked:?}");
+    let saved = settings::load(&computer.env()).unwrap();
+    assert!(saved.link.is_some());
+    // An app with an entry and no settings would have full access (D388).
+    assert_eq!(saved.apps["cursor"].access, Access::ReadOnly, "Cursor's settings are kept");
+
+    // A failure after the sign-in clears only the link, and keeps what another
+    // command saved while the browser was open.
+    let mut saved = saved;
+    saved.link = None;
+    settings::save(&computer.env(), &saved).unwrap();
+    // A folder where the login item's file should be makes adding it fail.
+    std::fs::remove_file(computer.login_item()).unwrap();
+    std::fs::create_dir_all(computer.login_item()).unwrap();
+    *SAVED_MEANWHILE.lock().unwrap() = Some((computer.env(), "vscode"));
+    let failed = session.run(&["mcp", "link", &host.base, "--file", &record]);
+    *SAVED_MEANWHILE.lock().unwrap() = None;
+    assert_eq!(failed.status, 1, "{failed:?}");
+    assert!(failed.stderr.contains("login item could not be added"), "{failed:?}");
+    let saved = settings::load(&computer.env()).unwrap();
+    assert_eq!(saved.link, None);
+    assert_eq!(saved.apps["cursor"].access, Access::ReadOnly);
+    assert_eq!(saved.apps["vscode"].access, Access::ReadOnly, "VS Code's settings are kept");
+}
+
+#[test]
 fn link_refuses_a_host_that_cannot_take_this_computer_and_changes_nothing() {
     let computer = Computer::new();
     let store = Rc::new(MemorySecretStore::new());
@@ -647,6 +881,7 @@ fn the_link_runs_calls_and_pings_and_stops_when_the_host_unlinks_it() {
         Step::Ask(call("1", "stats", json!({}))),
         Step::Ask(call_in("2", "import", json!({ "path": "/Users/athlete/private.zip" }), Mode::Preview)),
         Step::Ask(ping()),
+        Step::Ask(call_approved("3", "log", json!({ "entry": ["sore quads 4/5"] }), Mode::Preview, Access::ReadOnly)),
         Step::Close(4001, "This computer was unlinked on the host's account page."),
     ]);
     let mut waits = Waits::allowing(5);
@@ -665,6 +900,11 @@ fn the_link_runs_calls_and_pings_and_stops_when_the_host_unlinks_it() {
     let import = &seen.answers[1];
     assert!(import["refused"].as_str().unwrap().contains("hosted connector"), "no file on this computer: {import}");
     assert_eq!(seen.answers[2], json!({ "type": "pong" }));
+    // The chat app's approval applies as the host sends it, and only the host
+    // can change it.
+    let log_call = seen.answers[3]["refused"].as_str().unwrap();
+    assert!(log_call.contains("does not include log") && log_call.contains("host's account page"), "{log_call}");
+    assert!(!log_call.contains("linked computer"), "no setting on the computer changes it: {log_call}");
     drop(seen);
 
     let state = link_state(&computer);
@@ -749,6 +989,86 @@ fn the_computer_answers_pings_while_a_long_call_runs() {
 }
 
 #[test]
+fn a_replaced_record_is_linked_again_under_its_own_database_id() {
+    // Another record, with another database ID.
+    let elsewhere = common::private_folder();
+    let other = elsewhere.path().join("athlete.ath.sqlite");
+    let made = common::Session::piped(elsewhere.path()).run(&["init", "--yes", "--no-skill"]);
+    assert_eq!(made.status, 0, "{made:?}");
+    let other_id = relay::database_id(&other).unwrap();
+
+    // A call that arrives after the file was replaced is not run on it.
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    let first_id = computer.database_id();
+    assert_ne!(first_id, other_id);
+    host.then(vec![
+        Step::Welcome,
+        Step::Replace(computer.record.clone(), other.clone()),
+        Step::Ask(call("1", "stats", json!({}))),
+        Step::HoldFor(Duration::from_secs(3)),
+    ]);
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let (status, log) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0, "{log}");
+    let seen = host.seen.lock().unwrap();
+    let refused = seen.answers[0]["refused"].as_str().unwrap_or_default();
+    assert!(refused.contains("replaced"), "the call ran on a record it was not approved for: {}", seen.answers[0]);
+    assert_eq!(seen.hellos.len(), 2, "{log}");
+    assert_eq!(seen.hellos[0].1["database_id"], first_id);
+    assert_eq!(seen.hellos[1].1["database_id"], other_id, "the new record links under its own ID");
+    drop(seen);
+
+    // A link with no call notices it at its next check.
+    let host = Host::start();
+    let computer = Computer::new();
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![
+        Step::Welcome,
+        Step::Replace(computer.record.clone(), other.clone()),
+        Step::HoldFor(Duration::from_secs(3)),
+    ]);
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let (status, log) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0, "{log}");
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.hellos.len(), 2, "{log}");
+    assert_eq!(seen.hellos[1].1["database_id"], other_id);
+}
+
+#[test]
+fn a_stop_lasts_past_the_next_login_until_the_athlete_links_again() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    // Another computer with a copy of the record linked it.
+    host.then(vec![Step::Welcome, Step::Close(4003, "This computer linked again on another connection.")]);
+    let (status, _) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0);
+    let stopped = link_state(&computer);
+    assert_eq!(stopped.phase, Phase::Stopped);
+
+    // The next login starts the process again, and it ends at once, so the
+    // link does not move back to this computer by itself. (A link it made
+    // anyway would be closed, and the test would fail rather than wait.)
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let (status, log) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0);
+    assert_eq!(host.hellos(), 1, "it did not link again: {log}");
+    assert_eq!(link_state(&computer), stopped, "the reason is kept for ath mcp status");
+    assert!(log.contains("stopped"), "{log}");
+
+    // ath mcp link clears the stop, and the link starts again.
+    relay::clear_state(&computer.env());
+    let (status, _) = run_link(&computer, &store, &mut Waits::allowing(5));
+    assert_eq!(status, 0);
+    assert_eq!(host.hellos(), 2);
+}
+
+#[test]
 fn a_host_that_closes_before_its_welcome_is_treated_the_same() {
     let host = Host::start();
     let computer = Computer::new();
@@ -792,6 +1112,55 @@ fn an_unreachable_host_is_tried_again_with_a_growing_wait() {
 }
 
 #[test]
+fn not_connected_since_is_when_the_link_went_down_not_the_last_try() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let dead = format!("ws://{}/v1/links", closed.local_addr().unwrap());
+    drop(closed);
+    computer.linked(&host, &dead, &store, Some("invented-refresh-0"));
+    let mut waits = Waits::allowing(3);
+    waits.takes = Duration::from_millis(1100);
+    let started = chrono::Utc::now();
+    let (_, log) = run_link(&computer, &store, &mut waits);
+    let state = link_state(&computer);
+    assert_eq!(state.phase, Phase::Waiting);
+    let since = chrono::DateTime::parse_from_rfc3339(&state.since).unwrap();
+    // Three tries took more than two seconds; the time shown is the first one.
+    assert!(
+        since.timestamp() <= started.timestamp() + 1,
+        "since {} is the last try, not the first: {log}",
+        state.since
+    );
+}
+
+#[test]
+fn a_busy_sign_in_provider_is_tried_again_after_the_wait_it_asks_for() {
+    let busy_answers: [(&'static str, Option<u64>, Duration); 4] = [
+        ("429 Too Many Requests", Some(7), Duration::from_secs(7)),
+        ("429 Too Many Requests", None, Duration::from_secs(2)),
+        ("408 Request Timeout", None, Duration::from_secs(2)),
+        ("425 Too Early", Some(3), Duration::from_secs(3)),
+    ];
+    for (busy, retry_after, least) in busy_answers {
+        let host = Host::start();
+        let computer = Computer::new();
+        let store = Rc::new(MemorySecretStore::new());
+        computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+        host.script.lock().unwrap().busy.push_back((busy, retry_after));
+        host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+        let mut waits = Waits::allowing(5);
+        let (status, log) = run_link(&computer, &store, &mut waits);
+        assert_eq!(status, 0, "{busy}: {log}");
+        assert_eq!(waits.waits.len(), 1, "{busy} is a wait, not a stop: {log}");
+        assert!(waits.waits[0] >= least, "{busy} waits at least {least:?}: {:?}", waits.waits);
+        assert_eq!(host.hellos(), 1, "{busy}: the next try links: {log}");
+        assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token", "refresh_token"], "{busy}");
+    }
+}
+
+#[test]
 fn a_missing_sign_in_waits_and_a_refused_one_stops() {
     let host = Host::start();
     let computer = Computer::new();
@@ -819,6 +1188,29 @@ fn a_missing_sign_in_waits_and_a_refused_one_stops() {
     assert!(state.detail.contains("refused this computer's saved sign-in"), "{state:?}");
     assert!(state.detail.contains("ath mcp link"), "{state:?}");
     assert_eq!(host.hellos(), 0);
+}
+
+#[test]
+fn a_new_sign_in_that_cannot_be_saved_is_kept_and_used_for_the_next_renewal() {
+    let host = Host::start();
+    host.script.lock().unwrap().rotate = true;
+    let computer = Computer::new();
+    let memory = MemorySecretStore::new();
+    computer.linked(&host, &host.links(), &memory, Some("invented-refresh-0"));
+    // The first link's token stops working, so the second link needs a renewal.
+    host.then(vec![Step::Welcome, Step::Forget, Step::Close(1011, "")]);
+    host.then(vec![Step::Welcome, Step::Close(4001, "")]);
+    let store: Rc<dyn SecretStore> = Rc::new(NoSaves(memory));
+    let mut waits = Waits::allowing(5);
+    let mut log = Vec::new();
+    let mut runner = Runner::new(computer.env(), store.clone(), &mut waits, &mut log);
+    runner.tick = Duration::from_millis(100);
+    let status = runner.run();
+    let log = String::from_utf8(log).unwrap();
+    assert_eq!(status, 0, "{log}");
+    assert_eq!(host.hellos(), 2, "the second renewal used the new sign-in, not the ended one: {log}");
+    assert!(link_state(&computer).detail.contains("Allow again"), "{log}");
+    assert!(log.contains("could not be saved"), "the athlete is told: {log}");
 }
 
 #[test]
@@ -887,6 +1279,78 @@ fn unlinking_while_linked_ends_the_link_at_once() {
     assert_eq!(host.seen.lock().unwrap().closed_by_computer, [Some(athleticstandard::mcp::link::CLOSE_GOODBYE)]);
 }
 
+/// Run the link with `answer`, and ask it to stop, as SIGTERM does, once the
+/// host saw its hello and the call it sent has started. `unlink` first removes
+/// the link from the settings, as `ath mcp unlink` does before it stops the
+/// login item.
+fn stop_while_a_call_runs(unlink: bool) -> (Host, Computer, i32, Duration) {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    computer.linked(&host, &host.links(), &store, Some("invented-refresh-0"));
+    host.then(vec![Step::Welcome, Step::Send(call("slow", "stats", json!({}))), Step::Hold]);
+    let stop: &'static std::sync::atomic::AtomicBool = Box::leak(Box::new(std::sync::atomic::AtomicBool::new(false)));
+    let (seen, env) = (host.seen.clone(), computer.env());
+    let asker = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while seen.lock().unwrap().hellos.is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        if unlink {
+            settings::update(&env, |saved| {
+                saved.link = None;
+                Ok(())
+            })
+            .unwrap();
+        }
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    let mut waits = Waits::allowing(5);
+    let mut log = Vec::new();
+    let mut runner = runner(&computer, &store, &mut waits, &mut log, slow_answer);
+    runner.stop = stop;
+    let started = Instant::now();
+    let status = runner.run();
+    let took = started.elapsed();
+    asker.join().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.seen.lock().unwrap().closed_by_computer.is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    (host, computer, status, took)
+}
+
+#[test]
+fn a_stop_from_the_system_lets_the_running_call_finish_then_ends_the_link() {
+    let (host, computer, status, took) = stop_while_a_call_runs(false);
+    assert_eq!(status, 0);
+    assert!(took < Duration::from_secs(10), "{took:?}");
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.answers.len(), 1, "the running call's answer was sent: {:?}", seen.answers);
+    assert_eq!(seen.answers[0]["id"], "slow");
+    assert_eq!(seen.answers[0]["executed"]["ran"]["status"], 0, "{}", seen.answers[0]);
+    assert_eq!(seen.closed_by_computer, [Some(1001)], "going away for now");
+    drop(seen);
+    let state = link_state(&computer);
+    assert_eq!((state.phase, state.lasting), (Phase::Stopped, false), "it starts again at the next login: {state:?}");
+}
+
+#[test]
+fn a_stop_after_ath_mcp_unlink_says_goodbye() {
+    let (host, computer, status, _) = stop_while_a_call_runs(true);
+    assert_eq!(status, 0);
+    let seen = host.seen.lock().unwrap();
+    assert_eq!(seen.answers.len(), 1, "{:?}", seen.answers);
+    assert_eq!(
+        seen.closed_by_computer,
+        [Some(athleticstandard::mcp::link::CLOSE_GOODBYE)],
+        "the host forgets the link"
+    );
+    drop(seen);
+    assert_ne!(link_state(&computer).phase, Phase::Stopped, "nothing is written for a link that is gone");
+}
+
 #[test]
 fn a_host_that_goes_quiet_is_left_and_linked_again() {
     let host = Host::start();
@@ -920,16 +1384,8 @@ fn an_update_points_the_link_at_the_installed_program() {
     let mut saved = settings::load(&env).unwrap();
     saved.link.as_mut().unwrap().program = PathBuf::from("/gone/away/ath");
     settings::save(&env, &saved).unwrap();
-    // A global npm install of ath, as the npm launcher reports it.
-    let package = computer.home.join("global/lib/node_modules/athleticstandard");
-    let native = package.join("native").join(athleticstandard::mcp::install::native_target());
-    std::fs::create_dir_all(&native).unwrap();
-    std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
-    let program = native.join(if cfg!(windows) { "ath.exe" } else { "ath" });
-    std::fs::write(&program, "").unwrap();
     let mut session = session(&computer, &store);
-    session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
-    session.services.latest_version = current_version;
+    let program = installed_globally(&computer, &mut session);
 
     let out = session.run(&["--update"]);
     assert_eq!(out.status, 0, "{out:?}");
@@ -943,7 +1399,130 @@ fn an_update_points_the_link_at_the_installed_program() {
     assert!(!again.stdout.contains("pointed the link"), "{again:?}");
 }
 
+/// A global npm install of ath, as the npm launcher reports it, for `ath
+/// --update` in `session`. Returns its program.
+fn installed_globally(computer: &Computer, session: &mut common::Session) -> PathBuf {
+    let package = computer.home.join("global/lib/node_modules/athleticstandard");
+    let native = package.join("native").join(athleticstandard::mcp::install::native_target());
+    std::fs::create_dir_all(&native).unwrap();
+    std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
+    let program = native.join(if cfg!(windows) { "ath.exe" } else { "ath" });
+    std::fs::write(&program, "").unwrap();
+    session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
+    session.services.latest_version = current_version;
+    program
+}
+
+/// Write the link's state as a link process of `version` would.
+fn write_state(computer: &Computer, phase: &str, version: &str, lasting: bool, close_code: Option<u16>) {
+    let state = json!({
+        "phase": phase,
+        "since": "2026-12-26T09:00:00Z",
+        "detail": "Linked.",
+        // This test's own process, so it counts as running.
+        "process": std::process::id(),
+        "lasting": lasting,
+        "close_code": close_code,
+        "version": version,
+    });
+    let folder = settings::folder(&computer.env()).unwrap();
+    std::fs::write(folder.join(relay::STATE_FILE), state.to_string()).unwrap();
+}
+
+#[test]
+fn an_update_starts_the_link_again_so_it_runs_the_new_program() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let mut session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    assert_eq!(session.run(&["mcp", "link", &host.base, "--file", &record]).status, 0);
+    installed_globally(&computer, &mut session);
+    let starts = || -> u64 {
+        let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+        item["starts"].as_u64().unwrap()
+    };
+    let version = athleticstandard::cli::runtime::VERSION;
+
+    // A link process of an older version is started again with this one.
+    write_state(&computer, "connected", "3.2.9", false, None);
+    let out = session.run(&["--update"]);
+    assert_eq!(out.status, 0, "{out:?}");
+    assert!(
+        out.stdout.contains(&format!("started the link to {} again, so it runs ath {version}", host.base)),
+        "{out:?}"
+    );
+    assert_eq!(starts(), 2);
+
+    // A link process of this version is left running.
+    write_state(&computer, "connected", version, false, None);
+    let out = session.run(&["--update"]);
+    assert!(!out.stdout.contains("started the link"), "{out:?}");
+    assert_eq!(starts(), 2);
+
+    // A stop the athlete must act on stays.
+    write_state(&computer, "stopped", "3.2.9", true, Some(4003));
+    let out = session.run(&["--update"]);
+    assert!(!out.stdout.contains("started the link"), "{out:?}");
+    assert_eq!(starts(), 2);
+
+    // On Windows the update stops the link first. The state says so, and the
+    // update's last step starts the link again.
+    write_state(&computer, "connected", version, false, None);
+    let said = athleticstandard::mcp::computer::end_for_update(&computer.env()).unwrap();
+    assert!(said.contains("stops for the update"), "{said}");
+    let state = relay::read_state(&computer.env()).unwrap();
+    assert_eq!((state.phase, state.lasting), (Phase::Stopped, false), "{state:?}");
+    let status = session.run(&["mcp", "status"]);
+    assert!(status.stdout.contains("Stopped since") && status.stdout.contains("ath --update"), "{status:?}");
+    let out = session.run(&["--update"]);
+    assert!(out.stdout.contains("started the link"), "{out:?}");
+    assert_eq!(starts(), 3);
+
+    // A stop that asked for an update is what the update answers.
+    write_state(&computer, "stopped", "3.2.9", true, Some(4000));
+    let out = session.run(&["--update"]);
+    assert!(out.stdout.contains("started the link"), "{out:?}");
+    assert_eq!(starts(), 4);
+    assert!(relay::read_state(&computer.env()).is_none(), "the stop is cleared, so the link starts");
+}
+
 // ---- The real program --------------------------------------------------------------------
+
+/// The Windows login item starts `conhost.exe --headless` with the program and
+/// its words, so no console window opens. This starts the console host the
+/// same way, without the scheduler, and checks that `ath` ran with its words.
+#[cfg(windows)]
+#[test]
+fn the_console_host_starts_ath_with_its_words_and_no_window() {
+    let folder = common::private_folder();
+    let made = folder.path().join("made.ath.sqlite");
+    let host = athleticstandard::runtime::scheduler::console_host(std::env::var("SystemRoot").ok().as_deref());
+    assert!(host.is_file(), "{} is part of Windows", host.display());
+    let mut child = std::process::Command::new(&host)
+        .arg("--headless")
+        .arg(env!("CARGO_BIN_EXE_ath"))
+        .args(["init", "--yes", "--no-skill", "--file"])
+        .arg(&made)
+        .current_dir(folder.path())
+        .env("USERPROFILE", folder.path())
+        .env("APPDATA", folder.path())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !made.is_file() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let ended = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        child.try_wait().unwrap().is_some()
+    });
+    if !ended {
+        let _ = child.kill();
+    }
+    assert!(made.is_file(), "ath ran through the console host with its words");
+    assert!(ended, "the console host ends when ath ends");
+}
 
 /// Stand-ins for the password store's own programs (`security` on macOS,
 /// `secret-tool` on Linux) that keep each secret in a file in `folder`, so the
@@ -1130,4 +1709,61 @@ fn the_real_program_never_spins_when_the_host_is_unreachable() {
     assert!((1..=2).contains(&tries), "a 2 second wait, then a 4 second one: {log}");
     assert!(log.contains("Trying again in 2 seconds"), "{log}");
     assert_eq!(host.seen.lock().unwrap().token_requests, ["refresh_token"], "{log}");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_real_program_ends_cleanly_when_stopped_and_removes_photos_an_ended_call_left() {
+    use std::process::Stdio;
+    let host = Host::start();
+    let computer = Computer::new();
+    let (bin, secrets) = stand_in_store(&computer.home);
+    computer.linked(&host, &host.links(), &MemorySecretStore::new(), None);
+    let account = relay::account(&host.base);
+    let key: String = account.bytes().map(|byte| format!("{byte:02x}")).collect();
+    std::fs::write(secrets.join(key), "invented-refresh-0").unwrap();
+    // A folder of received photos that a call ended by force left an hour ago,
+    // and one that a call running in another process uses now.
+    let temporary = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+    let name = |which: &str| {
+        format!("{}test-{which}-{}", athleticstandard::mcp::files::FOLDER_PREFIX, uuid::Uuid::new_v4().simple())
+    };
+    let left = temporary.join(name("left"));
+    std::fs::create_dir_all(left.join("0")).unwrap();
+    std::fs::write(left.join("0/whiteboard.jpg"), b"\xff\xd8\xff").unwrap();
+    let an_hour_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+    std::fs::File::open(&left).unwrap().set_modified(an_hour_ago).unwrap();
+    let in_use = temporary.join(name("in-use"));
+    std::fs::create_dir_all(&in_use).unwrap();
+
+    host.then(vec![Step::Welcome, Step::Hold]);
+    let child = ath(&computer, &bin)
+        .env("TMPDIR", &temporary)
+        .args(["mcp", "link", "--run"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while host.hellos() == 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(host.hellos(), 1);
+    // launchctl bootout and systemctl stop send SIGTERM.
+    let sent = std::process::Command::new("kill").args(["-TERM", &child.id().to_string()]).status().unwrap();
+    assert!(sent.success());
+    let ended = within(child, Duration::from_secs(20));
+    let log = String::from_utf8_lossy(&ended.stderr);
+    assert!(ended.status.success(), "{log}");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.seen.lock().unwrap().closed_by_computer.is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(host.seen.lock().unwrap().closed_by_computer, [Some(1001)], "it said it is going away: {log}");
+    assert!(!left.exists(), "the photo an ended call left is removed: {log}");
+    assert!(in_use.is_dir(), "a folder a running call may use is kept");
+    let _ = std::fs::remove_dir_all(&in_use);
+    let state = relay::read_state(&computer.env()).unwrap();
+    assert_eq!((state.phase, state.lasting), (Phase::Stopped, false), "{state:?}");
 }

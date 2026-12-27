@@ -4,8 +4,8 @@
 //! It keeps one WebSocket open to the link address the host named. Its first
 //! message is `hello`, with the record's database ID, and the host answers
 //! `welcome`. Each later host message is answered with [`link::answer`], the
-//! same tool code as `ath mcp serve`, with the narrower of this computer's limit
-//! and the chat app's approval. The host's token never reaches this computer;
+//! same tool code as `ath mcp serve`, with the chat app's approval as the host
+//! sends it. The host's token never reaches this computer;
 //! this computer's own token, from its saved sign-in, is sent only to the host.
 //!
 //! Each call runs on its own thread, and the link keeps reading while it runs,
@@ -19,7 +19,8 @@
 //! needed, the athlete unlinked the computer on the host, or the record was
 //! linked again on another connection), when the sign-in provider refuses the
 //! saved sign-in, and when `ath mcp unlink` removed the link. The login item
-//! starts it again only after a failure, so a stop lasts until the athlete acts.
+//! starts it again after a failure, and at the next login. A stop is saved as
+//! lasting, so the process then ends at once, until `ath mcp link` runs again.
 //!
 //! What the process is doing is kept in [`STATE_FILE`] beside `mcp.json`, so
 //! `ath mcp status` can say why chat cannot reach the computer.
@@ -29,6 +30,7 @@ use std::io::Write;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -69,6 +71,8 @@ pub const TICK: Duration = Duration::from_secs(15);
 pub const FIRST_WAIT: Duration = Duration::from_secs(2);
 /// The longest wait before trying again.
 pub const LONGEST_WAIT: Duration = Duration::from_secs(300);
+/// The longest wait a sign-in provider's Retry-After is followed for.
+const LONGEST_ASKED_WAIT: Duration = Duration::from_secs(1800);
 /// A link that stayed up this long starts its waits from the first again.
 const STEADY: Duration = Duration::from_secs(60);
 /// How long an access token is used when the provider does not say.
@@ -77,6 +81,14 @@ const TOKEN_LIFETIME: Duration = Duration::from_secs(300);
 const ANSWER_POLL: Duration = Duration::from_millis(50);
 /// How long the process waits for running calls before it ends.
 const FINISH_WAIT: Duration = Duration::from_secs(60);
+/// How long a link the system asked to stop waits for its running calls. A
+/// scheduler waits longer than this before it ends the process: launchd 20
+/// seconds and systemd 90.
+pub const STOP_WAIT: Duration = Duration::from_secs(15);
+/// How often a quiet link looks whether the system asked it to stop.
+const STOP_CHECK: Duration = Duration::from_secs(1);
+/// The stop flag of a runner that nothing asks to stop.
+static NEVER: AtomicBool = AtomicBool::new(false);
 
 /// The password-store account of this computer's sign-in to one host.
 pub fn account(host: &str) -> String {
@@ -107,12 +119,40 @@ pub struct LinkState {
     pub detail: String,
     /// The process that wrote it.
     pub process: u32,
+    /// The stop lasts until the athlete acts: the process ends at once when the
+    /// login item starts it again, until `ath mcp link` clears this state.
+    #[serde(default)]
+    pub lasting: bool,
+    /// The host's close code that stopped the link, if a host stopped it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_code: Option<u16>,
+    /// The `ath` version of the process that wrote it, so an update can tell
+    /// a link that still runs the old program.
+    #[serde(default)]
+    pub version: String,
 }
 
 /// Read the state the process last wrote, if any.
 pub fn read_state(env: &BTreeMap<String, String>) -> Option<LinkState> {
     let path = settings::folder(env).ok()?.join(STATE_FILE);
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+}
+
+/// Note that the link was stopped from outside, such as for an update, which
+/// the ended process cannot write itself. The stop does not last: the link
+/// starts again at the next start of its login item.
+pub fn note_stopped(env: &BTreeMap<String, String>, detail: &str) {
+    let state = LinkState {
+        phase: Phase::Stopped,
+        since: utc(SystemTime::now()),
+        detail: detail.to_string(),
+        process: std::process::id(),
+        lasting: false,
+        close_code: None,
+        version: VERSION.to_string(),
+    };
+    let text = serde_json::to_string_pretty(&state).expect("the state serializes") + "\n";
+    let _ = settings::write_private(env, STATE_FILE, &text);
 }
 
 /// Remove the state file.
@@ -177,6 +217,14 @@ impl Socket {
         self.socket.send(Message::text(text))
     }
 
+    /// Send a close, and end the link without waiting for the host's answer
+    /// to it.
+    fn close_now(&mut self, code: CloseCode, reason: &str) {
+        let frame = CloseFrame { code, reason: reason.to_string().into() };
+        let _ = self.socket.close(Some(frame));
+        let _ = self.socket.flush();
+    }
+
     /// Close the link with a normal close.
     pub fn close(self, reason: &str) {
         self.close_with(CloseCode::Normal, reason);
@@ -228,8 +276,9 @@ pub fn link_host(links: &str) -> Result<(String, u16), String> {
 /// the host's version.
 pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Result<(Socket, String), OpenError> {
     let (host, port) = link_host(links).map_err(OpenError::Address)?;
-    let unreachable =
-        |error: &dyn std::fmt::Display| OpenError::Unreachable(format!("{links} could not be reached: {error}"));
+    let unreachable = |error: &dyn std::fmt::Display| {
+        OpenError::Unreachable(format!("the link address {links} could not be reached: {error}"))
+    };
     let addresses: Vec<_> = (host.trim_start_matches('[').trim_end_matches(']'), port)
         .to_socket_addrs()
         .map_err(|error| unreachable(&error))?
@@ -265,7 +314,7 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
             Ok((socket, _)) => break socket,
             Err(HandshakeError::Interrupted(middle)) if Instant::now() < deadline => attempt = middle.handshake(),
             Err(HandshakeError::Interrupted(_)) => {
-                return Err(OpenError::Unreachable(format!("{links} did not answer in time")));
+                return Err(OpenError::Unreachable(format!("the link address {links} did not answer in time")));
             }
             Err(HandshakeError::Failure(tungstenite::Error::Http(response))) => {
                 let status = response.status().as_u16();
@@ -276,7 +325,7 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
                     .unwrap_or_else(|| body.trim().to_string());
                 return Err(match status {
                     401 | 403 => OpenError::SignIn(status, message),
-                    _ => OpenError::Unreachable(format!("{links} answered {status}: {message}")),
+                    _ => OpenError::Unreachable(format!("the link address {links} answered {status}: {message}")),
                 });
             }
             Err(HandshakeError::Failure(error)) => return Err(unreachable(&error)),
@@ -291,7 +340,9 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
     socket.send(Message::text(text)).map_err(|error| unreachable(&error))?;
     loop {
         if Instant::now() > deadline {
-            return Err(OpenError::Unreachable(format!("{links} did not answer this computer's hello in time")));
+            return Err(OpenError::Unreachable(format!(
+                "the link address {links} did not answer this computer's hello in time"
+            )));
         }
         match socket.read() {
             Ok(Message::Text(text)) => {
@@ -317,9 +368,14 @@ fn closed(frame: Option<CloseFrame>) -> OpenError {
     }
 }
 
-/// True for a read that ended because nothing arrived in time.
+/// True for a read that ended because nothing arrived in time, or because a
+/// signal came: a read with a time limit is not restarted after one, and the
+/// loop then sees the request to stop.
 fn quiet(error: &std::io::Error) -> bool {
-    matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
+    )
 }
 
 /// The record's database ID, which the host names the record by (D389).
@@ -335,7 +391,7 @@ pub fn database_id(record: &Path) -> Result<String, String> {
 pub fn stop_for(code: u16, reason: &str, host: &str) -> Option<String> {
     let ours = match code {
         CLOSE_UPDATE => format!(
-            "The host needs another version of ath. Update ath with ath --update, then run ath mcp link {host} again."
+            "The host needs another version of ath. Update ath with ath --update, and the link starts again; with another way of updating, run ath mcp link {host} after it."
         ),
         CLOSE_UNLINKED => format!(
             "This computer was unlinked on the host's account page. Choose Allow again there, then run ath mcp link {host} again."
@@ -364,6 +420,20 @@ enum Ended {
     Unlinked,
     /// The computer slept, so the connection is probably gone.
     Woke,
+    /// The record file now holds another record, with another database ID.
+    Replaced,
+    /// The system asked the link to stop, as at logout or for an update.
+    Stopping,
+}
+
+/// The refusal for a call that arrives after the record file was replaced.
+const REPLACED: &str = "The record on the athlete's computer was replaced by another one, so this call was not run. The computer links again with the new record, which a chat app must be approved for on its own.";
+
+/// True when the record file holds a record other than `expected`. A record
+/// that cannot be opened for a moment counts as unchanged; its calls fail on
+/// their own.
+fn replaced(record: &Path, expected: &str) -> bool {
+    database_id(record).is_ok_and(|id| id != expected)
 }
 
 /// Waits that double after each failure, with a little spread so computers do
@@ -398,14 +468,55 @@ pub trait Pause {
     fn wait(&mut self, duration: Duration) -> bool;
 }
 
-/// The real wait.
-pub struct Sleep;
+/// The real wait. It ends early when the computer woke from sleep, so the link
+/// tries again at once (spec section 15.2), and when the system asks the link
+/// to stop, which ends the run.
+pub struct Sleep {
+    pub stop: &'static AtomicBool,
+}
 
 impl Pause for Sleep {
     fn wait(&mut self, duration: Duration) -> bool {
-        std::thread::sleep(duration);
-        true
+        let stop = self.stop;
+        wait_awake(duration, WAIT_STEP, &mut SystemTime::now, &mut |step| {
+            // Short steps, so a request to stop is seen within a second.
+            let end = Instant::now() + step;
+            while !stop.load(Ordering::SeqCst) && Instant::now() < end {
+                std::thread::sleep(STOP_CHECK.min(end.saturating_duration_since(Instant::now())));
+            }
+        });
+        !stop.load(Ordering::SeqCst)
     }
+}
+
+/// How long one step of a wait between tries is.
+const WAIT_STEP: Duration = Duration::from_secs(2);
+/// How much further the wall clock must move than the wait did, before the wait
+/// counts the computer as woken from sleep.
+const WOKE_GAP: Duration = Duration::from_secs(30);
+
+/// Wait `duration` in steps of `step`. A sleeping computer's monotonic clock
+/// stops while its wall clock goes on, and a sleep is measured on the first, so
+/// after each step the time the wall clock moved is compared with the time
+/// waited. True when the wait ended early because the computer had slept.
+pub fn wait_awake(
+    duration: Duration,
+    step: Duration,
+    wall: &mut dyn FnMut() -> SystemTime,
+    sleep: &mut dyn FnMut(Duration),
+) -> bool {
+    let started = wall();
+    let mut waited = Duration::ZERO;
+    while waited < duration {
+        let next = step.min(duration - waited);
+        sleep(next);
+        waited += next;
+        let passed = wall().duration_since(started).unwrap_or_default();
+        if passed > waited + WOKE_GAP {
+            return true;
+        }
+    }
+    false
 }
 
 /// An access token and how long it may be used.
@@ -422,24 +533,52 @@ enum TokenError {
     Missing,
     /// The provider refused the saved sign-in.
     Refused(String),
-    /// The provider could not be reached.
-    Unreachable(String),
+    /// The provider could not answer now, and maybe asked to wait this long.
+    Unreachable(String, Option<Duration>),
 }
 
-/// A new access token from the saved sign-in. A new refresh token from the
-/// provider replaces the saved one.
-fn new_token(link: &LinkSettings, store: &dyn SecretStore, log: &mut dyn Write) -> Result<Token, TokenError> {
+/// The newest refresh token this process holds, and whether the password store
+/// has it yet.
+struct Newest {
+    token: String,
+    saved: bool,
+}
+
+/// A new access token from the sign-in. A new refresh token from the provider
+/// replaces the saved one. A provider may end the old one when it gives a new
+/// one, so the newest is also kept in `newest`: when the store cannot save it,
+/// the next renewal still uses it, and the save is tried again.
+fn new_token(
+    link: &LinkSettings,
+    store: &dyn SecretStore,
+    newest: &mut Option<Newest>,
+    log: &mut dyn Write,
+) -> Result<Token, TokenError> {
     let account = account(&link.host);
-    let saved = store.get(&account).ok_or(TokenError::Missing)?;
-    let provider = sign_in::discover(&link.issuer).map_err(|error| TokenError::Unreachable(error.to_string()))?;
-    let tokens = sign_in::refresh(&provider, &link.client_id, &link.resource, &saved).map_err(|error| match error {
-        crate::Error::Refused(message) => TokenError::Refused(message),
-        other => TokenError::Unreachable(other.to_string()),
-    })?;
+    if let Some(unsaved) = newest.as_mut().filter(|newest| !newest.saved) {
+        unsaved.saved = store.set(&account, &unsaved.token).is_ok();
+    }
+    let saved = match newest.as_ref() {
+        Some(newest) => newest.token.clone(),
+        None => store.get(&account).ok_or(TokenError::Missing)?,
+    };
+    let provider = sign_in::discover(&link.issuer).map_err(|error| TokenError::Unreachable(error.to_string(), None))?;
+    let tokens =
+        sign_in::refresh_or_later(&provider, &link.client_id, &link.resource, &saved).map_err(
+            |failure| match failure {
+                sign_in::TokenFailure::Refused(message) => TokenError::Refused(message),
+                sign_in::TokenFailure::Later { message, retry_after } => TokenError::Unreachable(message, retry_after),
+            },
+        )?;
     if let Some(next) = tokens.refresh_token.as_deref().filter(|next| *next != saved) {
-        if let Err(error) = store.set(&account, next) {
-            let _ = writeln!(log, "ath: warning: the new sign-in could not be saved in the password store: {error}");
+        let stored = store.set(&account, next);
+        if let Err(error) = &stored {
+            let _ = writeln!(
+                log,
+                "ath: warning: the new sign-in could not be saved in the password store: {error}. The link keeps it and tries again at the next renewal."
+            );
         }
+        *newest = Some(Newest { token: next.to_string(), saved: stored.is_ok() });
     }
     let lifetime = tokens.expires_in.map(Duration::from_secs).unwrap_or(TOKEN_LIFETIME);
     Ok(Token {
@@ -468,6 +607,14 @@ pub struct Runner<'a> {
     pub answer: Answer,
     /// The calls started on this run.
     calls: Vec<std::thread::JoinHandle<()>>,
+    /// The newest refresh token the provider gave this run.
+    newest: Option<Newest>,
+    /// When the link went down, while it is down.
+    down_since: Option<String>,
+    /// Set when the system asks the link to stop. The link then takes no new
+    /// call, waits up to [`STOP_WAIT`] for the running ones, sends their
+    /// answers, and closes.
+    pub stop: &'a AtomicBool,
 }
 
 impl<'a> Runner<'a> {
@@ -477,22 +624,52 @@ impl<'a> Runner<'a> {
         pause: &'a mut dyn Pause,
         log: &'a mut dyn Write,
     ) -> Runner<'a> {
-        Runner { env, store, pause, log, tick: TICK, answer: link::answer, calls: Vec::new() }
+        Runner {
+            env,
+            store,
+            pause,
+            log,
+            tick: TICK,
+            answer: link::answer,
+            calls: Vec::new(),
+            newest: None,
+            down_since: None,
+            stop: &NEVER,
+        }
+    }
+
+    fn stopping(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
     }
 
     /// Run until the link stops. Returns the exit status: 0 for a stop the
     /// athlete must act on, which the login item does not restart. Calls that
-    /// are still running finish first.
+    /// are still running finish first, for a bounded time.
     pub fn run(&mut self) -> i32 {
         let status = self.keep_linked();
-        self.finish_calls();
+        self.finish_calls(if self.stopping() { STOP_WAIT } else { FINISH_WAIT });
         status
     }
 
     fn keep_linked(&mut self) -> i32 {
+        // The login item starts this process at each login. A stop the athlete
+        // must act on lasts: otherwise two computers with copies of one record
+        // would take the link from each other at each login.
+        if let Some(state) = read_state(&self.env).filter(|state| state.phase == Phase::Stopped && state.lasting) {
+            let _ = writeln!(
+                self.log,
+                "ath: the link stopped at {}, and stays stopped until ath mcp link runs again: {}",
+                state.since, state.detail
+            );
+            return 0;
+        }
         let mut backoff = Backoff::default();
         let mut token: Option<Token> = None;
         loop {
+            if self.stopping() {
+                let _ = writeln!(self.log, "ath: the link was asked to stop, so it ended.");
+                return 0;
+            }
             let link = match settings::load(&self.env) {
                 Ok(settings::Settings { link: Some(link), .. }) => link,
                 Ok(_) => {
@@ -523,7 +700,7 @@ impl<'a> Runner<'a> {
                     token.reused = true;
                     token
                 }
-                None => match new_token(&link, &*self.store, self.log) {
+                None => match new_token(&link, &*self.store, &mut self.newest, self.log) {
                     Ok(token) => token,
                     Err(TokenError::Refused(message)) => {
                         return self.stop(&format!(
@@ -532,17 +709,20 @@ impl<'a> Runner<'a> {
                         ));
                     }
                     Err(failure) => {
-                        let detail = match failure {
-                            TokenError::Missing => format!(
-                                "The password store holds no sign-in for {}. Run ath mcp link {} to sign in again.",
-                                link.host, link.host
+                        let (detail, asked) = match failure {
+                            TokenError::Missing => (
+                                format!(
+                                    "The password store holds no sign-in for {}. Run ath mcp link {} to sign in again.",
+                                    link.host, link.host
+                                ),
+                                None,
                             ),
-                            TokenError::Unreachable(message) => {
-                                format!("The sign-in provider could not be reached: {message}.")
+                            TokenError::Unreachable(message, asked) => {
+                                (format!("The sign-in provider could not be reached: {message}."), asked)
                             }
                             TokenError::Refused(_) => unreachable!("handled above"),
                         };
-                        if !self.wait(&mut backoff, &detail) {
+                        if !self.wait_at_least(&mut backoff, &detail, asked) {
                             return 0;
                         }
                         continue;
@@ -562,14 +742,14 @@ impl<'a> Runner<'a> {
                         ),
                     );
                     let opened = Instant::now();
-                    let ended = self.serve(&mut socket, &link);
+                    let ended = self.serve(&mut socket, &link, &database_id);
                     if opened.elapsed() >= STEADY {
                         backoff.reset();
                     }
                     match ended {
                         Ended::Closed(code, reason) => {
                             if let Some(stop) = stop_for(code, &reason, &link.host) {
-                                return self.stop(&stop);
+                                return self.stop_for_code(&stop, code);
                             }
                             // A host that stopped, or that missed this computer's answers
                             // while it slept, is tried again soon.
@@ -593,6 +773,27 @@ impl<'a> Runner<'a> {
                         Ended::Woke => {
                             let _ = writeln!(self.log, "ath: this computer woke from sleep, so it links again.");
                         }
+                        // The host names a record by its database ID (D389), so
+                        // the new record links under its own ID at once.
+                        Ended::Replaced => {
+                            let _ = writeln!(
+                                self.log,
+                                "ath: {} now holds another record, so the computer links again with it.",
+                                link.record.display()
+                            );
+                        }
+                        // The link comes back when the login item starts it
+                        // again, so the stop does not last. After `ath mcp
+                        // unlink` there is no link to note.
+                        Ended::Stopping => {
+                            if still_linked(&self.env, &link) {
+                                self.record(
+                                    Phase::Stopped,
+                                    "The link was stopped, as at logout or for an update. It starts again when you log in.",
+                                );
+                            }
+                            return 0;
+                        }
                     }
                 }
                 Err(OpenError::SignIn(..)) if current.reused => {
@@ -613,7 +814,7 @@ impl<'a> Runner<'a> {
                 }
                 Err(OpenError::Closed(code, reason)) => {
                     if let Some(stop) = stop_for(code, &reason, &link.host) {
-                        return self.stop(&stop);
+                        return self.stop_for_code(&stop, code);
                     }
                     token = Some(current);
                     if !self.wait(&mut backoff, &capitalize(&OpenError::Closed(code, reason).to_string())) {
@@ -633,7 +834,7 @@ impl<'a> Runner<'a> {
     /// Answer host messages until the link ends. Each call runs on its own
     /// thread, so the link keeps reading and answers the host's pings while a
     /// call runs.
-    fn serve(&mut self, socket: &mut Socket, link: &LinkSettings) -> Ended {
+    fn serve(&mut self, socket: &mut Socket, link: &LinkSettings, database_id: &str) -> Ended {
         let (finished, answers) = mpsc::channel::<ComputerMessage>();
         let mut running = 0usize;
         let mut waiting = None;
@@ -647,8 +848,12 @@ impl<'a> Runner<'a> {
                     return Ended::Lost(format!("The answer could not be sent to the host: {error}."));
                 }
             }
-            // While a call runs, the link looks for its answer often.
-            let wait = if running > 0 { ANSWER_POLL } else { self.tick };
+            if self.stopping() {
+                return self.end_for_stop(socket, link, &answers, running);
+            }
+            // While a call runs, the link looks for its answer often. A quiet
+            // link looks each second whether it was asked to stop.
+            let wait = if running > 0 { ANSWER_POLL } else { self.tick.min(STOP_CHECK) };
             if waiting != Some(wait) {
                 let _ = socket.set_read_timeout(Some(wait));
                 waiting = Some(wait);
@@ -658,13 +863,21 @@ impl<'a> Runner<'a> {
                     heard = Instant::now();
                     probed = false;
                     match serde_json::from_str::<HostMessage>(&text) {
+                        Ok(HostMessage::Call { id, .. }) if replaced(&link.record, database_id) => {
+                            // The host approved the call for the record it linked,
+                            // not for the one now in its place.
+                            let refused = ComputerMessage::Done { id, executed: None, refused: Some(REPLACED.into()) };
+                            let _ = socket.send(&refused);
+                            socket.close_now(CloseCode::Normal, "the record was replaced");
+                            return Ended::Replaced;
+                        }
                         Ok(message @ HostMessage::Call { .. }) => {
                             running += 1;
                             self.calls.retain(|call| !call.is_finished());
                             self.calls.push(self.start_call(message, link, finished.clone()));
                         }
                         Ok(message) => {
-                            if let Some(reply) = (self.answer)(message, &link.record, &self.env, &link.access) {
+                            if let Some(reply) = (self.answer)(message, &link.record, &self.env, &Access::Full) {
                                 if let Err(error) = socket.send(&reply) {
                                     return Ended::Lost(format!("The answer could not be sent to the host: {error}."));
                                 }
@@ -703,14 +916,15 @@ impl<'a> Runner<'a> {
             }
             checked = (Instant::now(), SystemTime::now());
             if !still_linked(&self.env, link) {
-                // The host forgets this link, so a later `ath mcp link` works.
-                let frame = CloseFrame {
-                    code: CloseCode::from(link::CLOSE_GOODBYE),
-                    reason: "unlinked with ath mcp unlink".into(),
-                };
-                let _ = socket.socket.close(Some(frame));
-                let _ = socket.socket.flush();
+                // The running calls finish first. Then the host forgets this
+                // link, so a later `ath mcp link` works.
+                finish_running(socket, &answers, running);
+                socket.close_now(CloseCode::from(link::CLOSE_GOODBYE), "unlinked with ath mcp unlink");
                 return Ended::Unlinked;
+            }
+            if replaced(&link.record, database_id) {
+                socket.close_now(CloseCode::Normal, "the record was replaced");
+                return Ended::Replaced;
             }
             if heard.elapsed() >= self.tick * 10 {
                 return Ended::Lost("The host sent nothing for too long.".to_string());
@@ -722,6 +936,26 @@ impl<'a> Runner<'a> {
                 }
             }
         }
+    }
+
+    /// The system asked the link to stop: take no new call, wait up to
+    /// [`STOP_WAIT`] for the `running` calls and send each answer, then close.
+    /// After `ath mcp unlink` the close says goodbye, so the host forgets the
+    /// link; otherwise it says the computer is going away for now.
+    fn end_for_stop(
+        &mut self,
+        socket: &mut Socket,
+        link: &LinkSettings,
+        answers: &mpsc::Receiver<ComputerMessage>,
+        running: usize,
+    ) -> Ended {
+        finish_running(socket, answers, running);
+        if still_linked(&self.env, link) {
+            socket.close_now(CloseCode::Away, "the computer's link process is stopping");
+        } else {
+            socket.close_now(CloseCode::from(link::CLOSE_GOODBYE), "unlinked with ath mcp unlink");
+        }
+        Ended::Stopping
     }
 
     /// Run one call on its own thread, and send its answer to `finished`. A
@@ -737,10 +971,12 @@ impl<'a> Runner<'a> {
             HostMessage::Call { id, .. } => id.clone(),
             _ => String::new(),
         };
-        let (record, env, access, answer) = (link.record.clone(), self.env.clone(), link.access.clone(), self.answer);
+        let (record, env, answer) = (link.record.clone(), self.env.clone(), self.answer);
         std::thread::spawn(move || {
-            let answered =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| answer(message, &record, &env, &access)));
+            // The chat app's approval applies as the host sends it.
+            let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                answer(message, &record, &env, &Access::Full)
+            }));
             let reply = match answered {
                 Ok(Some(reply)) => reply,
                 Ok(None) | Err(_) => ComputerMessage::Done {
@@ -758,37 +994,88 @@ impl<'a> Runner<'a> {
     }
 
     /// Wait for the calls that are running, so the process does not end in the
-    /// middle of a change. A call that takes longer than [`FINISH_WAIT`] is
+    /// middle of a change. A call that takes longer than `wait` is
     /// left; the record's own transactions keep it whole.
-    fn finish_calls(&mut self) {
-        let deadline = Instant::now() + FINISH_WAIT;
+    fn finish_calls(&mut self, wait: Duration) {
+        let deadline = Instant::now() + wait;
         while self.calls.iter().any(|call| !call.is_finished()) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
         self.calls.clear();
     }
 
+    /// Keep the link's state for `ath mcp status`. While the link stays down,
+    /// going from waiting to trying and back, `since` stays the time it went
+    /// down.
     fn record(&mut self, phase: Phase, detail: &str) {
-        let state =
-            LinkState { phase, since: utc(SystemTime::now()), detail: detail.to_string(), process: std::process::id() };
+        self.record_stop(phase, detail, false, None);
+    }
+
+    /// Keep the state, with whether a stop lasts and the host's close code.
+    fn record_stop(&mut self, phase: Phase, detail: &str, lasting: bool, close_code: Option<u16>) {
+        let now = utc(SystemTime::now());
+        let down = |phase: Phase| matches!(phase, Phase::Waiting | Phase::Connecting);
+        let since = match &self.down_since {
+            Some(since) if down(phase) => since.clone(),
+            _ => now.clone(),
+        };
+        self.down_since = down(phase).then(|| since.clone());
+        let state = LinkState {
+            phase,
+            since,
+            detail: detail.to_string(),
+            process: std::process::id(),
+            lasting,
+            close_code,
+            version: VERSION.to_string(),
+        };
         let text = serde_json::to_string_pretty(&state).expect("the state serializes") + "\n";
         if let Err(error) = settings::write_private(&self.env, STATE_FILE, &text) {
             let _ = writeln!(self.log, "ath: warning: {error}");
         }
-        let _ = writeln!(self.log, "ath: {} {}", state.since, detail);
+        let _ = writeln!(self.log, "ath: {now} {detail}");
     }
 
     /// Note why, wait, and say whether to go on.
     fn wait(&mut self, backoff: &mut Backoff, detail: &str) -> bool {
-        let wait = backoff.next(spread());
+        self.wait_at_least(backoff, detail, None)
+    }
+
+    /// Wait as [`Runner::wait`] does, and at least as long as `asked`, the wait
+    /// a provider asked for, up to [`LONGEST_ASKED_WAIT`].
+    fn wait_at_least(&mut self, backoff: &mut Backoff, detail: &str, asked: Option<Duration>) -> bool {
+        let wait = backoff.next(spread()).max(asked.unwrap_or_default().min(LONGEST_ASKED_WAIT));
         self.record(Phase::Waiting, &format!("{detail} Trying again in {} seconds.", wait.as_secs().max(1)));
         self.pause.wait(wait)
     }
 
-    /// Note why the process stops, and return its exit status.
+    /// Note why the process stops, and return its exit status. The stop lasts
+    /// until the athlete runs `ath mcp link` again.
     fn stop(&mut self, detail: &str) -> i32 {
-        self.record(Phase::Stopped, detail);
+        self.record_stop(Phase::Stopped, detail, true, None);
         0
+    }
+
+    /// Stop, as [`Runner::stop`] does, because the host closed the link with `code`.
+    fn stop_for_code(&mut self, detail: &str, code: u16) -> i32 {
+        self.record_stop(Phase::Stopped, detail, true, Some(code));
+        0
+    }
+}
+
+/// Wait up to [`STOP_WAIT`] for the `running` calls of a link that is ending,
+/// and send each answer as it comes, before the link closes.
+fn finish_running(socket: &mut Socket, answers: &mpsc::Receiver<ComputerMessage>, mut running: usize) {
+    let deadline = Instant::now() + STOP_WAIT;
+    while running > 0 {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        if let Ok(answer) = answers.recv_timeout(left) {
+            running -= 1;
+            let _ = socket.send(&answer);
+        }
     }
 }
 
@@ -814,15 +1101,181 @@ pub fn run_main() -> i32 {
     let env: BTreeMap<String, String> = std::env::vars_os()
         .map(|(key, value)| (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
         .collect();
-    let store: Rc<dyn SecretStore> = Rc::new(crate::runtime::keyring::OsSecretStore::for_this_system());
-    let mut pause = Sleep;
     let mut log = std::io::stderr();
-    Runner::new(env, store, &mut pause, &mut log).run()
+    if let Ok(temporary) = std::fs::canonicalize(std::env::temp_dir()) {
+        let removed = remove_leftover_files(&temporary, LEFTOVER_AGE);
+        if removed > 0 {
+            let _ = writeln!(log, "ath: removed {removed} folders of received files that an ended call left.");
+        }
+    }
+    signals::listen();
+    let store: Rc<dyn SecretStore> = Rc::new(crate::runtime::keyring::OsSecretStore::for_this_system());
+    let mut pause = Sleep { stop: &signals::REQUESTED };
+    let mut runner = Runner::new(env, store, &mut pause, &mut log);
+    runner.stop = &signals::REQUESTED;
+    let status = runner.run();
+    signals::FINISHED.store(true, Ordering::SeqCst);
+    status
+}
+
+/// How long a received file's folder must be unused before `ath mcp link --run`
+/// removes it as left over. A call that is running now, in another process such
+/// as `ath-host` on the same computer, keeps its folder.
+pub const LEFTOVER_AGE: Duration = Duration::from_secs(900);
+
+/// Remove the private folders of received files in `temporary` that a process
+/// left when it was ended during a call (spec section 12.7): folders named
+/// with [`files::FOLDER_PREFIX`](super::files::FOLDER_PREFIX), that this user
+/// owns, unchanged for at least `age`. Returns how many it removed.
+pub fn remove_leftover_files(temporary: &Path, age: Duration) -> usize {
+    let Ok(entries) = std::fs::read_dir(temporary) else { return 0 };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with(super::files::FOLDER_PREFIX) {
+            continue;
+        }
+        // A link is never followed.
+        let Ok(found) = std::fs::symlink_metadata(entry.path()) else { continue };
+        if !found.is_dir() {
+            continue;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            // SAFETY: getuid has no arguments and cannot fail.
+            if found.uid() != unsafe { libc::getuid() } {
+                continue;
+            }
+        }
+        let unused = found.modified().ok().and_then(|changed| changed.elapsed().ok());
+        if unused.is_some_and(|unused| unused >= age) && std::fs::remove_dir_all(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Requests to stop from the system: SIGTERM, SIGINT, and SIGHUP, as from
+/// `launchctl bootout`, `systemctl stop`, Ctrl-C, or a logout; and on Windows
+/// the console's events, as when its host closes or the athlete logs off.
+pub mod signals {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// Set when the system asked the link to stop.
+    pub static REQUESTED: AtomicBool = AtomicBool::new(false);
+
+    /// Set when the link has finished its calls and closed, so a Windows event
+    /// handler that waits for it can let Windows end the process.
+    pub static FINISHED: AtomicBool = AtomicBool::new(false);
+
+    /// Catch the requests to stop. A second request ends the process at once.
+    #[cfg(unix)]
+    pub fn listen() {
+        extern "C" fn on_signal(signal: libc::c_int) {
+            if REQUESTED.swap(true, Ordering::SeqCst) {
+                // SAFETY: signal and raise are safe in a signal handler.
+                unsafe {
+                    libc::signal(signal, libc::SIG_DFL);
+                    libc::raise(signal);
+                }
+            }
+        }
+        for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+            // SAFETY: the structure is plain data that sigaction reads, and the
+            // handler only makes calls that are safe in a signal handler.
+            unsafe {
+                let mut action: libc::sigaction = std::mem::zeroed();
+                action.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+                libc::sigemptyset(&mut action.sa_mask);
+                // Other calls go on as if no signal came; the link notices the
+                // request within a second.
+                action.sa_flags = libc::SA_RESTART;
+                libc::sigaction(signal, &action, std::ptr::null_mut());
+            }
+        }
+    }
+
+    /// Catch the console's events. Windows ends the process as soon as the
+    /// handler returns from a close, logoff, or shutdown event, and gives it
+    /// about 5 seconds, so the handler waits for the link to finish until then.
+    #[cfg(windows)]
+    pub fn listen() {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetConsoleCtrlHandler(handler: Option<unsafe extern "system" fn(u32) -> i32>, add: i32) -> i32;
+        }
+        const CTRL_CLOSE_EVENT: u32 = 2;
+        const CTRL_LOGOFF_EVENT: u32 = 5;
+        const CTRL_SHUTDOWN_EVENT: u32 = 6;
+        unsafe extern "system" fn on_event(event: u32) -> i32 {
+            REQUESTED.store(true, Ordering::SeqCst);
+            if matches!(event, CTRL_CLOSE_EVENT | CTRL_LOGOFF_EVENT | CTRL_SHUTDOWN_EVENT) {
+                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(4500);
+                while !FINISHED.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
+            1
+        }
+        // SAFETY: the handler is a function that lives as long as the program.
+        unsafe {
+            SetConsoleCtrlHandler(Some(on_event), 1);
+        }
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    pub fn listen() {}
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Run `wait_awake` with a wall clock that moves with each step, and an
+    /// hour more after step `sleeps_in`. Returns whether it woke early and how
+    /// many steps it took.
+    fn waited(duration: Duration, sleeps_in: Option<usize>) -> (bool, usize) {
+        let clock = std::cell::Cell::new(SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000));
+        let steps = std::cell::Cell::new(0);
+        let woke = wait_awake(duration, WAIT_STEP, &mut || clock.get(), &mut |step| {
+            steps.set(steps.get() + 1);
+            clock.set(clock.get() + step);
+            if Some(steps.get()) == sleeps_in {
+                clock.set(clock.get() + Duration::from_secs(3600));
+            }
+        });
+        (woke, steps.get())
+    }
+
+    #[test]
+    fn received_files_left_by_an_ended_call_are_removed_and_nothing_else() {
+        let base = tempfile::tempdir().unwrap();
+        let left = base.path().join(format!("{}left", crate::mcp::files::FOLDER_PREFIX));
+        std::fs::create_dir_all(left.join("0")).unwrap();
+        std::fs::write(left.join("0/whiteboard.jpg"), b"\xff\xd8\xff").unwrap();
+        let file = base.path().join(format!("{}file", crate::mcp::files::FOLDER_PREFIX));
+        std::fs::write(&file, b"not a folder").unwrap();
+        let other = base.path().join("other-folder");
+        std::fs::create_dir_all(&other).unwrap();
+        // A folder a running call may use now is kept.
+        assert_eq!(remove_leftover_files(base.path(), LEFTOVER_AGE), 0);
+        assert!(left.is_dir());
+        assert_eq!(remove_leftover_files(base.path(), Duration::ZERO), 1);
+        assert!(!left.exists(), "the photo is gone");
+        assert!(file.is_file() && other.is_dir(), "only the received files' folders go");
+    }
+
+    #[test]
+    fn a_wait_ends_soon_after_the_computer_wakes() {
+        // A five-minute wait, and the computer sleeps for an hour in its third step.
+        assert_eq!(
+            waited(Duration::from_secs(300), Some(3)),
+            (true, 3),
+            "the wait ends right after the computer wakes"
+        );
+        // A wait with no sleep runs to its end, in steps of 2 seconds.
+        assert_eq!(waited(Duration::from_secs(9), None), (false, 5), "2, 2, 2, 2, and 1 seconds");
+    }
 
     #[test]
     fn waits_double_up_to_five_minutes_and_spread_a_little() {

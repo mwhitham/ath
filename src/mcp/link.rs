@@ -7,9 +7,9 @@
 //! JSON text frame. The host pings the link every 30 seconds, with a `ping`
 //! message and a WebSocket ping frame, and the computer answers both, also
 //! while a call runs. The computer runs the call with the same code as
-//! `ath mcp serve`, with the narrower of its own limit and the chat app's
-//! approval on the host, and never names a file on itself for a hosted call
-//! (D384). The host's sign-in token never reaches the computer.
+//! `ath mcp serve`, with the chat app's approval on the host as the host sends
+//! it, and never names a file on itself for a hosted call (D384). The host's
+//! sign-in token never reaches the computer.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -80,8 +80,10 @@ pub enum ComputerMessage {
     Pong,
 }
 
-/// The computer's answer to one host message. `limit` is the access the athlete
-/// chose for hosted chats when linking this computer.
+/// The computer's answer to one host message. A call runs with the chat app's
+/// approval narrowed by `limit`. `ath mcp link --run` passes full access, so a
+/// linked computer applies the approval as the host sends it; tests pass a
+/// narrower limit to check the narrowing.
 pub fn answer(
     message: HostMessage,
     record: &Path,

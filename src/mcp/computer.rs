@@ -24,7 +24,7 @@ use crate::runtime::{sign_in, Environment};
 use super::install::{self, Program};
 use super::link::PROTOCOL;
 use super::relay::{self, OpenError, Phase, CONNECT_WAIT};
-use super::settings::{self, Access, LinkSettings};
+use super::settings::{self, LinkSettings};
 
 /// The login item's name in the scheduler. A computer has one link.
 pub const LOGIN_ITEM: &str = "org.athleticstandard.mcp-link";
@@ -184,8 +184,10 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let record = context.find_database(args.value("file"))?;
     let database_id = relay::database_id(&record).map_err(refuse)?;
     let env = context.io.env.clone();
-    let mut saved = settings::load(&env).map_err(refuse)?;
-    let previous = saved.link.clone();
+    // Only the link is read now. Each save below changes the settings as they
+    // are on disk then, so another command's change made while the browser
+    // was open is kept.
+    let previous = settings::load(&env).map_err(refuse)?.link;
     let offered = offered(&host)?;
     let (resource, issuer) = sign_in::host_resource(&host)?;
     let provider = sign_in::discover(&issuer)?;
@@ -194,13 +196,16 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let store = context.secret_store();
     let account = relay::account(&host);
     // A link that is running stops first, so two processes never use one
-    // sign-in at the same time. If this command fails, it starts again.
+    // sign-in at the same time. Its login item stays until the new link
+    // works, so a command that is interrupted, as with Ctrl-C during the
+    // sign-in, leaves it to start at the next login. If this command fails,
+    // the earlier link starts again now.
     if previous.is_some() {
-        let _ = scheduler.remove_login_item(LOGIN_ITEM);
+        let _ = scheduler.stop_login_item(LOGIN_ITEM);
     }
     let restore = |context: &mut Context<'_>, failure: Failure| -> Failure {
-        if let Some(previous) = &previous {
-            if let Err(error) = scheduler.add_login_item(&login_item(&env), &previous.program) {
+        if previous.is_some() {
+            if let Err(error) = scheduler.start_login_item(LOGIN_ITEM) {
                 context.note(&format!("ath: warning: the earlier link could not be started again: {error}"));
             }
         }
@@ -247,20 +252,21 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     if let Some(previous) = previous.as_ref().filter(|previous| previous.host != host) {
         store.delete(&relay::account(&previous.host));
     }
-    let access = previous.as_ref().filter(|_| same_app).map(|link| link.access.clone()).unwrap_or(Access::Full);
     let linked = LinkSettings {
         host: host.clone(),
         links: offered.links.clone(),
         record: record.clone(),
-        access,
         issuer,
         client_id: offered.client_id.clone(),
         resource,
         program: program.clone(),
         linked_at: now_utc(),
     };
-    saved.link = Some(linked.clone());
-    if let Err(error) = settings::save(&env, &saved) {
+    let saved = settings::update(&env, |settings| {
+        settings.link = Some(linked.clone());
+        Ok(())
+    });
+    if let Err(error) = saved {
         store.delete(&account);
         return Err(refuse(format!("{error}; nothing is linked now. Fix it, then run ath mcp link again")));
     }
@@ -268,8 +274,10 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let item = login_item(&env);
     if let Err(error) = scheduler.add_login_item(&item, &program) {
         store.delete(&account);
-        saved.link = None;
-        let _ = settings::save(&env, &saved);
+        let _ = settings::update(&env, |settings| {
+            settings.link = None;
+            Ok(())
+        });
         return Err(refuse(format!(
             "the login item could not be added ({error}); nothing is linked now. Fix it, then run ath mcp link again"
         )));
@@ -280,8 +288,7 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
         "record": record.display().to_string(),
         "database_id": database_id,
         "links": offered.links,
-        "access": serde_json::to_value(&linked.access).unwrap_or(Value::Null),
-        "login_item": { "label": item.label, "kind": scheduler.login_item_name() },
+        "login_item":{ "label": item.label, "kind": scheduler.login_item_name() },
         "program": program.display().to_string(),
         "signed_in": signed_in,
         "replaced": replaced,
@@ -314,69 +321,128 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
 pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
     let json = args.flag("json");
     let env = context.io.env.clone();
-    let mut saved = settings::load(&env).map_err(refuse)?;
     let scheduler = scheduler(&env)?;
     let had_item = scheduler.has_login_item(LOGIN_ITEM);
-    let link = saved.link.take();
+    let link = settings::load(&env).map_err(refuse)?.link;
     if link.is_none() && !had_item {
         return Err(refuse("this computer is not linked to a hosted connector, so nothing was changed"));
     }
-    // The link stops first, so it stops using the sign-in.
-    let removed = if had_item { scheduler.remove_login_item(LOGIN_ITEM) } else { Ok(()) };
-    if let Some(link) = &link {
-        context.secret_store().delete(&relay::account(&link.host));
-        settings::save(&env, &saved).map_err(refuse)?;
+    // The link leaves the settings first, so a running link process that the
+    // login item's removal stops says goodbye, and the host forgets the link.
+    if link.is_some() {
+        settings::update(&env, |settings| {
+            settings.link = None;
+            Ok(())
+        })
+        .map_err(refuse)?;
     }
+    let removed = if had_item { scheduler.remove_login_item(LOGIN_ITEM) } else { Ok(()) };
+    let store = context.secret_store();
+    // On Windows the task ends with no chance to say goodbye, and a process
+    // that was not connected could not, so this command says it too, with the
+    // sign-in, before it removes the sign-in.
+    let told = link.as_ref().map(|link| say_goodbye(link, &*store));
+    let sign_in_kept = link.as_ref().is_some_and(|link| {
+        let account = relay::account(&link.host);
+        store.delete(&account);
+        store.get(&account).is_some()
+    });
     relay::clear_state(&env);
     let host = link.as_ref().map(|link| link.host.clone());
     let value = serde_json::json!({
         "host": host,
         "record": link.as_ref().map(|link| link.record.display().to_string()),
         "login_item_removed": had_item && removed.is_ok(),
-        "sign_in_removed": link.is_some(),
+        "sign_in_removed": link.is_some() && !sign_in_kept,
+        "host_told": told.as_ref().map(Result::is_ok),
     });
     context.report(value.clone());
     if json {
         context.say_json(&value)?;
     } else {
         let mut lines = vec![match &host {
-            Some(host) => format!(
-                "unlinked this computer from {host}. Its sign-in and its login item are removed, so chat apps on the host can no longer reach this record."
-            ),
+            Some(host) => {
+                format!("unlinked this computer from {host}. Chat apps on the host can no longer reach this record.")
+            }
             None => "removed a login item that started a link with no settings.".to_string(),
         }];
-        if host.is_some() {
-            lines.push(
-                "The host's account page still lists this computer. Unlink it there too to take it off the list."
-                    .to_string(),
-            );
+        match &told {
+            Some(Ok(())) => lines.push("The host was told to forget this computer.".to_string()),
+            Some(Err(error)) => lines.push(format!(
+                "The host could not be told ({error}), so its account page still lists this computer. Unlink it there too to take it off the list."
+            )),
+            None => {}
         }
         context.say(&lines.join("\n"))?;
+    }
+    let mut failed = false;
+    if let (true, Some(link)) = (sign_in_kept, &link) {
+        context.note(&format!(
+            "ath: the password store did not remove the sign-in, so it is still on this computer. Remove it with {}.",
+            remove_sign_in_by_hand(&relay::account(&link.host))
+        ));
+        failed = true;
     }
     if let Err(error) = removed {
         context.note(&format!(
             "ath: the login item could not be removed: {error}. The link ends by itself within a minute, because its settings are gone. Remove the login item {LOGIN_ITEM} with the system's own tools."
         ));
+        failed = true;
+    }
+    if failed {
         return Err(Failure::Exit(1));
     }
     Ok(())
 }
 
+/// Tell the host to forget this computer's link: open it with the saved
+/// sign-in and close it with goodbye ([`super::link::CLOSE_GOODBYE`]).
+fn say_goodbye(link: &LinkSettings, store: &dyn crate::runtime::keyring::SecretStore) -> Result<(), String> {
+    let saved = store.get(&relay::account(&link.host)).ok_or("there is no saved sign-in")?;
+    let provider = sign_in::discover(&link.issuer).map_err(|error| error.to_string())?;
+    let tokens =
+        sign_in::refresh(&provider, &link.client_id, &link.resource, &saved).map_err(|error| error.to_string())?;
+    let database_id = relay::database_id(&link.record)?;
+    let (socket, _) = relay::open(&link.links, &tokens.access_token, &database_id, CONNECT_WAIT)
+        .map_err(|error| error.to_string())?;
+    socket.goodbye();
+    Ok(())
+}
+
+/// How the athlete removes the sign-in `account` from the password store with
+/// the system's own tools.
+fn remove_sign_in_by_hand(account: &str) -> String {
+    let service = crate::runtime::keyring::KEYRING_SERVICE;
+    if cfg!(target_os = "macos") {
+        format!("Keychain Access, or: security delete-generic-password -s {service} -a '{account}'")
+    } else if cfg!(windows) {
+        format!("Credential Manager: the generic credential {service}/{account}")
+    } else {
+        format!("your keyring app, or: secret-tool clear service {service} account '{account}'")
+    }
+}
+
 /// After `ath --update`: when the link's login item starts a program that is
 /// gone, point it at `program`, which starts the link again (spec section
-/// 14.3). Returns a line when it changed something.
+/// 14.3). When the link's process runs another version, start it again, so
+/// it runs the program the update put in place. Returns a line when it changed
+/// something.
 pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Option<String> {
-    let mut saved = settings::load(env).ok()?;
-    let link = saved.link.as_mut()?;
+    let link = settings::load(env).ok()?.link?;
     if link.program.is_file() {
-        return None;
+        return start_new_version(env, &link.host);
     }
     let host = link.host.clone();
     let added = scheduler(env).and_then(|scheduler| Ok(scheduler.add_login_item(&login_item(env), program)?));
     Some(match added {
         Ok(()) => {
-            link.program = program.to_path_buf();
-            match settings::save(env, &saved) {
+            let saved = settings::update(env, |settings| {
+                if let Some(link) = settings.link.as_mut() {
+                    link.program = program.to_path_buf();
+                }
+                Ok(())
+            });
+            match saved {
                 Ok(_) => format!("pointed the link to {host} at {}", program.display()),
                 Err(error) => {
                     format!("ath: warning: the link to {host} was pointed at {}, but {error}", program.display())
@@ -390,17 +456,52 @@ pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Opt
     })
 }
 
+/// Start the link again when its process runs another version than this one,
+/// or is not running. A stop the athlete must act on stays, except a stop
+/// because the host needed another version, which this update may answer.
+fn start_new_version(env: &BTreeMap<String, String>, host: &str) -> Option<String> {
+    let state = relay::read_state(env);
+    if let Some(state) = &state {
+        let asked_for_update = state.close_code == Some(super::link::CLOSE_UPDATE);
+        if state.phase == Phase::Stopped && state.lasting && !asked_for_update {
+            return None;
+        }
+        let current =
+            state.version == VERSION && state.phase != Phase::Stopped && running(state.process) != Some(false);
+        if current {
+            return None;
+        }
+        if asked_for_update {
+            relay::clear_state(env);
+        }
+    }
+    let scheduler = scheduler(env).ok()?;
+    Some(match scheduler.restart_login_item(LOGIN_ITEM) {
+        Ok(()) => format!("started the link to {host} again, so it runs ath {VERSION}"),
+        Err(error) => format!(
+            "ath: warning: the link to {host} could not be started again: {error}. It runs ath {VERSION} from the next login."
+        ),
+    })
+}
+
 /// Before an update on Windows: stop the link's program, because Windows
 /// cannot replace a program that is running. Its login item stays, so it
 /// starts again at the next login. Returns a line for the athlete.
 pub fn end_for_update(env: &BTreeMap<String, String>) -> Option<String> {
     let link = settings::load(env).ok()?.link?;
     let scheduler = scheduler(env).ok()?;
-    Some(match scheduler.end_login_item(LOGIN_ITEM) {
-        Ok(()) => format!(
-            "ath: the link to {} stops for the update. It starts again when you next log in, or run ath mcp link {} after the update.",
-            link.host, link.host
-        ),
+    Some(match scheduler.stop_login_item(LOGIN_ITEM) {
+        Ok(()) => {
+            // The ended process cannot say so itself.
+            relay::note_stopped(
+                env,
+                "Stopped for ath --update. It starts again when the update ends, or at the next login.",
+            );
+            format!(
+                "ath: the link to {} stops for the update. It starts again when the update ends, or when you next log in.",
+                link.host
+            )
+        }
         Err(error) => format!("ath: warning: the link to {} could not be stopped for the update: {error}", link.host),
     })
 }
@@ -416,7 +517,30 @@ fn running(process: u32) -> Option<bool> {
             unsafe { libc::kill(id, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM);
         Some(alive)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        type Handle = *mut core::ffi::c_void;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn OpenProcess(access: u32, inherit: i32, process: u32) -> Handle;
+            fn GetExitCodeProcess(process: Handle, code: *mut u32) -> i32;
+            fn CloseHandle(handle: Handle) -> i32;
+        }
+        const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+        const STILL_ACTIVE: u32 = 259;
+        // SAFETY: the handle is checked for null, used for one query, and closed.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
+            if handle.is_null() {
+                return Some(false);
+            }
+            let mut code = 0u32;
+            let read = GetExitCodeProcess(handle, &mut code);
+            CloseHandle(handle);
+            Some(read != 0 && code == STILL_ACTIVE)
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = process;
         None
@@ -434,7 +558,6 @@ pub fn status_value(env: &BTreeMap<String, String>) -> Value {
     serde_json::json!({
         "host": link.host,
         "record": link.record.display().to_string(),
-        "access": serde_json::to_value(&link.access).unwrap_or(Value::Null),
         "linked_at": link.linked_at,
         "program": link.program.display().to_string(),
         "login_item": login_item,
@@ -520,5 +643,20 @@ mod tests {
         let lines = status_lines(&value);
         assert!(lines[1].contains("Connected since"), "{lines:?}");
         assert!(lines[2].contains("login item is missing"), "{lines:?}");
+    }
+
+    #[test]
+    fn this_system_can_tell_whether_a_link_process_runs() {
+        // Windows too, so a "connected" state from a process that ended is not
+        // shown as connected.
+        assert_eq!(running(std::process::id()), Some(true));
+        let mut ended = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let id = ended.id();
+        ended.wait().unwrap();
+        assert_eq!(running(id), Some(false));
     }
 }

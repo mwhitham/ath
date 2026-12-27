@@ -264,7 +264,12 @@ impl Scheduler {
         match self {
             Scheduler::Folder(folder) => {
                 std::fs::create_dir_all(folder)?;
-                let value = serde_json::json!({ "login_item": item, "program": program.display().to_string() });
+                let value = serde_json::json!({
+                    "login_item": item,
+                    "program": program.display().to_string(),
+                    "running": true,
+                    "starts": 1,
+                });
                 std::fs::write(folder.join(format!("{}.json", item.label)), format!("{value:#}\n"))?;
                 Ok(())
             }
@@ -306,7 +311,8 @@ impl Scheduler {
                     _ => None,
                 };
                 let file = std::env::temp_dir().join(format!("ath-login-item-{}.xml", uuid::Uuid::now_v7().simple()));
-                std::fs::write(&file, utf16_with_mark(&task_xml(item, program, user.as_deref())))?;
+                let host = console_host(std::env::var("SystemRoot").ok().as_deref());
+                std::fs::write(&file, utf16_with_mark(&task_xml(item, program, user.as_deref(), &host)))?;
                 let name = format!("{TASK_FOLDER}\\{}", item.label);
                 let path = file.display().to_string();
                 let made = run_for("schtasks", &["/Create", "/TN", &name, "/XML", &path, "/F"], LOGIN_ITEM_UNCHANGED);
@@ -358,16 +364,74 @@ impl Scheduler {
         }
     }
 
-    /// Stop a login item's program now and keep the item, so an update can
-    /// replace the program. It starts again at the next login. Only Windows
-    /// needs this, because it cannot replace a program that is running; on
-    /// the other schedulers nothing is done.
-    pub fn end_login_item(&self, label: &str) -> Result<()> {
+    /// Stop a login item's program now, and keep the item, so it starts again
+    /// at the next login or with [`Scheduler::start_login_item`]. An item that
+    /// is not there, or not running, is not an error.
+    pub fn stop_login_item(&self, label: &str) -> Result<()> {
         match self {
-            Scheduler::TaskScheduler => {
-                run_for("schtasks", &["/End", "/TN", &format!("{TASK_FOLDER}\\{label}")], LOGIN_ITEM_UNCHANGED)
+            Scheduler::Folder(folder) => mark_folder_item(folder, label, |item| item["running"] = false.into()),
+            // launchd forgets the job, and loads its file again at the next login.
+            Scheduler::Launchd { .. } => {
+                let target = format!("gui/{}/{label}", user_id()?);
+                let _ = run_for("launchctl", &["bootout", &target], LOGIN_ITEM_UNCHANGED);
+                Ok(())
             }
-            Scheduler::Folder(_) | Scheduler::Launchd { .. } | Scheduler::Systemd { .. } => Ok(()),
+            Scheduler::Systemd { .. } => {
+                run_for("systemctl", &["--user", "stop", &format!("{label}.service")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::TaskScheduler => {
+                let _ = run_for("schtasks", &["/End", "/TN", &format!("{TASK_FOLDER}\\{label}")], LOGIN_ITEM_UNCHANGED);
+                Ok(())
+            }
+        }
+    }
+
+    /// Start a login item's program now, as at login.
+    pub fn start_login_item(&self, label: &str) -> Result<()> {
+        match self {
+            Scheduler::Folder(folder) => mark_folder_item(folder, label, |item| {
+                item["running"] = true.into();
+                item["starts"] = (item["starts"].as_u64().unwrap_or(0) + 1).into();
+            }),
+            Scheduler::Launchd { agents, .. } => {
+                let uid = user_id()?;
+                let plist = agents.join(format!("{label}.plist")).display().to_string();
+                // A job launchd still holds is started again; one it forgot is
+                // loaded from its file, which starts it.
+                if run_for("launchctl", &["kickstart", &format!("gui/{uid}/{label}")], LOGIN_ITEM_UNCHANGED).is_ok() {
+                    return Ok(());
+                }
+                run_for("launchctl", &["bootstrap", &format!("gui/{uid}"), &plist], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Systemd { .. } => {
+                run_for("systemctl", &["--user", "start", &format!("{label}.service")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::TaskScheduler => {
+                run_for("schtasks", &["/Run", "/TN", &format!("{TASK_FOLDER}\\{label}")], LOGIN_ITEM_UNCHANGED)
+            }
+        }
+    }
+
+    /// Stop a login item's program and start it again, so it runs the program
+    /// file as it is now, such as after an update.
+    pub fn restart_login_item(&self, label: &str) -> Result<()> {
+        match self {
+            Scheduler::Launchd { agents, .. } => {
+                let uid = user_id()?;
+                let target = format!("gui/{uid}/{label}");
+                if run_for("launchctl", &["kickstart", "-k", &target], LOGIN_ITEM_UNCHANGED).is_ok() {
+                    return Ok(());
+                }
+                let plist = agents.join(format!("{label}.plist")).display().to_string();
+                run_for("launchctl", &["bootstrap", &format!("gui/{uid}"), &plist], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Systemd { .. } => {
+                run_for("systemctl", &["--user", "restart", &format!("{label}.service")], LOGIN_ITEM_UNCHANGED)
+            }
+            Scheduler::Folder(_) | Scheduler::TaskScheduler => {
+                self.stop_login_item(label)?;
+                self.start_login_item(label)
+            }
         }
     }
 
@@ -383,6 +447,17 @@ impl Scheduler {
                 .is_ok_and(|output| output.status.success()),
         }
     }
+}
+
+/// Change a login item in the test folder. An item that is not there is left.
+fn mark_folder_item(folder: &Path, label: &str, change: impl FnOnce(&mut serde_json::Value)) -> Result<()> {
+    let path = folder.join(format!("{label}.json"));
+    let Ok(text) = std::fs::read_to_string(&path) else { return Ok(()) };
+    let mut item: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|error| Error::other(format!("{} is not valid: {error}", path.display())))?;
+    change(&mut item);
+    std::fs::write(&path, format!("{item:#}\n"))?;
+    Ok(())
 }
 
 /// The launchd agent for a login item: it runs at load, which is each login,
@@ -443,12 +518,21 @@ pub fn systemd_login_unit(item: &LoginItem, program: &Path) -> String {
 
 /// The Task Scheduler task for a login item: a logon trigger for this user, no
 /// time limit, and a restart after a failure.
-pub fn task_xml(item: &LoginItem, program: &Path, user: Option<&str>) -> String {
-    let arguments: Vec<String> = item
-        .arguments
-        .iter()
-        .map(|argument| if argument.contains(' ') { format!("\"{argument}\"") } else { argument.clone() })
-        .collect();
+///
+/// `ath` is a console program, and Windows gives a console program that a task
+/// starts at login a console window of its own, which closes the program when
+/// the athlete closes it. So the task starts `conhost.exe --headless`, the
+/// console host with no window, and it starts `program`. That is the same for
+/// a program npm installed and one from the release archive.
+pub fn task_xml(item: &LoginItem, program: &Path, user: Option<&str>, console_host: &Path) -> String {
+    let mut arguments = vec!["--headless".to_string(), format!("\"{}\"", program.display())];
+    arguments.extend(item.arguments.iter().map(|argument| {
+        if argument.contains(' ') {
+            format!("\"{argument}\"")
+        } else {
+            argument.clone()
+        }
+    }));
     // A logon trigger for this user alone needs no administrator rights.
     let user_id = user.map(|user| format!("      <UserId>{}</UserId>\n", xml(user))).unwrap_or_default();
     format!(
@@ -470,9 +554,16 @@ pub fn task_xml(item: &LoginItem, program: &Path, user: Option<&str>) -> String 
          </Task>\n",
         description = xml(&item.description),
         remove = xml(&item.remove_with),
-        program = xml(&program.display().to_string()),
+        program = xml(&console_host.display().to_string()),
         arguments = xml(&arguments.join(" ")),
     )
+}
+
+/// Windows' console host, which starts a console program with no window when
+/// it is given `--headless`.
+pub fn console_host(system_root: Option<&str>) -> PathBuf {
+    let root = system_root.filter(|root| !root.is_empty()).unwrap_or("C:\\Windows");
+    PathBuf::from(format!("{}\\System32\\conhost.exe", root.trim_end_matches('\\')))
 }
 
 /// Text as UTF-16 with its byte order mark, as `schtasks /XML` reads it.
@@ -760,12 +851,22 @@ mod tests {
         assert!(unit.contains("Environment=\"XDG_CONFIG_HOME=/home/someone/My Settings\""), "{unit}");
         assert!(unit.starts_with("# Added by Athletic Standard. Remove it with ath mcp unlink."), "{unit}");
 
-        let task = task_xml(&item, Path::new("C:\\Program Files\\ath\\ath.exe"), Some("PC\\someone"));
+        let host = console_host(Some("C:\\WINDOWS\\"));
+        assert_eq!(host, PathBuf::from("C:\\WINDOWS\\System32\\conhost.exe"));
+        assert_eq!(console_host(None), PathBuf::from("C:\\Windows\\System32\\conhost.exe"));
+        let task = task_xml(&item, Path::new("C:\\Program Files\\ath\\ath.exe"), Some("PC\\someone"), &host);
         assert!(task.contains("<LogonTrigger>\n      <Enabled>true</Enabled>\n      <UserId>PC\\someone</UserId>"));
         assert!(task.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"), "no time limit stops it");
         assert!(task.contains("<RestartOnFailure>"), "{task}");
-        assert!(task.contains("<Command>C:\\Program Files\\ath\\ath.exe</Command>"), "{task}");
-        assert!(task.contains("<Arguments>mcp link --run</Arguments>"), "{task}");
+        // The console host starts the program with no window, so no window
+        // opens at login and none must stay open.
+        assert!(task.contains("<Command>C:\\WINDOWS\\System32\\conhost.exe</Command>"), "{task}");
+        assert!(
+            task.contains(
+                "<Arguments>--headless &quot;C:\\Program Files\\ath\\ath.exe&quot; mcp link --run</Arguments>"
+            ),
+            "{task}"
+        );
         let bytes = utf16_with_mark("<a>");
         assert_eq!(bytes, [0xFF, 0xFE, b'<', 0, b'a', 0, b'>', 0]);
     }
@@ -783,7 +884,20 @@ mod tests {
         let text = std::fs::read_to_string(folder.join(format!("{}.json", item.label))).unwrap();
         assert!(text.contains("/usr/bin/ath"), "{text}");
         assert!(scheduler.list().unwrap().is_empty(), "a login item is not a scheduled pull");
+        // Stopping keeps the item; starting and restarting run it again.
+        let read = || -> serde_json::Value {
+            serde_json::from_str(&std::fs::read_to_string(folder.join(format!("{}.json", item.label))).unwrap())
+                .unwrap()
+        };
+        scheduler.stop_login_item(&item.label).unwrap();
+        assert!(scheduler.has_login_item(&item.label));
+        assert_eq!(read()["running"], false);
+        scheduler.start_login_item(&item.label).unwrap();
+        assert_eq!((read()["running"].clone(), read()["starts"].clone()), (true.into(), 2.into()));
+        scheduler.restart_login_item(&item.label).unwrap();
+        assert_eq!((read()["running"].clone(), read()["starts"].clone()), (true.into(), 3.into()));
         scheduler.remove_login_item(&item.label).unwrap();
+        scheduler.stop_login_item(&item.label).unwrap();
         assert!(!scheduler.has_login_item(&item.label));
         scheduler.remove_login_item(&item.label).unwrap();
         let _ = std::fs::remove_dir_all(folder);
