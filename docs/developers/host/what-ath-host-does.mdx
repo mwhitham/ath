@@ -17,12 +17,12 @@ A separate database, called the directory, lists the people who sign in, the rec
 You choose where the records live:
 
 - **In a folder** on the host's own disk. One running copy of the host owns the folder. See [Store records in a folder](/developers/host/store-records-in-a-folder).
-- **In libSQL databases** on a database server, such as Turso Cloud. [libSQL](/reference/help/glossary#libsql) is a database related to SQLite that can run on a server. Several copies of the host can then serve the same athletes. See [Store records in libSQL](/developers/host/store-records-in-libsql).
+- **In libSQL databases** on a database server, such as Turso Cloud. [libSQL](/reference/help/glossary#l) is a database related to SQLite that can run on a server. Several copies of the host can then serve the same athletes. See [Store records in libSQL](/developers/host/store-records-in-libsql).
 
 ## Who uses a host
 
 - **The athlete, called the owner**: owns their record and sees all of it. Decides who else may see each kind of data, and for how long.
-- **A coach**: sees only the [data categories](/reference/help/glossary#data-category) the athlete allowed. Adds coaching notes and training plans when the athlete allows it. Never changes measured data or the athlete's own reports.
+- **A coach**: sees only the [data categories](/reference/help/glossary#d) the athlete allowed. Adds coaching notes and training plans when the athlete allows it. Never changes measured data or the athlete's own reports.
 - **An app**: reads and writes for the athlete. A main app sees the whole record. The first app the athlete uses with a record becomes a main app. Any other app sees only what the athlete approved for it.
 - **A service**: a program that signs in as itself, such as a sync service that fetches data from providers. It adds measured data in the categories the athlete granted. It never owns a record.
 - **You, the operator**: run the program and its storage. You make invitations with the `ath-host` command on the server. The host's application programming interface (API), the web addresses that apps call, has no administrator role.
@@ -34,7 +34,7 @@ A data category is a named kind of data, such as `completed_workouts` or `daily_
 The host calls the Athletic Standard library for every change to a record. It has no record rules of its own. So the rules work exactly as they do in the [`ath` command](/cli):
 
 - **The two-tier wall.** Measured records, such as a heart rate reading, must name the device or provider that measured them. Athlete reports, such as how a session felt, cannot claim a device. The two never mix.
-- **History.** A change saves a new [revision](/reference/help/glossary#revision), a saved version of the record, and keeps the old one.
+- **History.** A change saves a new [revision](/reference/help/glossary#r), a saved version of the record, and keeps the old one.
 - **Deletion and erasure.** A deleted record keeps its history. An erased record is gone for good.
 
 The owner can always download the complete record as a package, the same complete copy that [`ath export`](/cli/export) writes. An athlete who keeps a copy on their own computer uses [`ath host`](/cli/host) to keep it in step with the host.

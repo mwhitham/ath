@@ -75,9 +75,9 @@ Two separate facts matter to the person:
 
 **`SecurityException` after the app restarts.** Your app no longer has permission to the content URI. Call `takePersistableUriPermission` when the person first picks the file.
 
-**`AthleticStandardException.MigrationRequired`.** An older version of Athletic Standard wrote the picked file, and the file needs a [migration](/reference/help/glossary#migration), an upgrade to the new layout. Ask the person to upgrade it with [`ath migrate`](/cli/migrate) on their computer, or follow [Update to a newer version](/developers/mobile/android/add-the-library#update-to-a-newer-version) for a file in your app's storage.
+**`AthleticStandardException.MigrationRequired`.** An older version of Athletic Standard wrote the picked file, and the file needs a [migration](/reference/help/glossary#m), an upgrade to the new layout. Ask the person to upgrade it with [`ath migrate`](/cli/migrate) on their computer, or follow [Update to a newer version](/developers/mobile/android/add-the-library#update-to-a-newer-version) for a file in your app's storage.
 
-**Photos and other attachment files are missing from the saved file.** A single-file save carries only the database, not attachment files. To move attachments, the person makes a complete [package](/reference/help/glossary#package) with [`ath export`](/cli/export) on a computer.
+**Photos and other attachment files are missing from the saved file.** A single-file save carries only the database, not attachment files. To move attachments, the person makes a complete [package](/reference/help/glossary#p) with [`ath export`](/cli/export) on a computer.
 
 ## Next steps
 

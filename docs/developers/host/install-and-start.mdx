@@ -5,11 +5,11 @@ description: "Download or build ath-host, write its configuration file, claim th
 keywords: ["install ath-host", "download ath-host", "build ath-host", "ath-host setup", "ath-host serve", "Docker", "container", "systemd", "first owner", "configuration file"]
 ---
 
-This guide sets up `ath-host`, the Athletic Standard host program. A [host](/reference/help/glossary#host) is a server that keeps athletes' records, so coaches and apps can reach the parts each athlete allows. You install the program, write its configuration file, create the first athlete's record, and start it.
+This guide sets up `ath-host`, the Athletic Standard host program. A [host](/reference/help/glossary#h) is a server that keeps athletes' records, so coaches and apps can reach the parts each athlete allows. You install the program, write its configuration file, create the first athlete's record, and start it.
 
 When you finish, the host answers on your server at an HTTPS address, a web address with an encrypted connection.
 
-These steps keep records in a folder on the server's disk, which is the simplest setup. You can also keep records in [libSQL](/reference/help/glossary#libsql), a database related to SQLite that can run on its own server.
+These steps keep records in a folder on the server's disk, which is the simplest setup. You can also keep records in [libSQL](/reference/help/glossary#l), a database related to SQLite that can run on its own server.
 
 To use libSQL, follow these steps first. Then change the storage settings as [Store records in libSQL](/developers/host/store-records-in-libsql) shows. To run the host in a container with Docker instead, follow [Run ath-host with Docker](/developers/host/run-with-docker).
 
@@ -236,7 +236,7 @@ The answer, shortened:
 }
 ```
 
-`athleticstandard_version` is the version of the record format, 3.3.0. The full answer also lists every [data category](/reference/help/glossary#data-category), a named group of data that an athlete can share.
+`athleticstandard_version` is the version of the record format, 3.3.0. The full answer also lists every [data category](/reference/help/glossary#d), a named group of data that an athlete can share.
 
 Then check the address apps use. Run the same command with `https://records.example.org/v1/capabilities`. You should get the same answer.
 

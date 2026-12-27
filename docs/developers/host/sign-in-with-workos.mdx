@@ -40,7 +40,7 @@ WorkOS can also issue tokens for AI agents from the same issuer, marked with `su
     Without a Resource Indicator, `aud` holds your environment's client ID, and the host refuses the token.
   </Step>
   <Step title="Register each app">
-    Register each app that signs people in to the host as an [OAuth](/reference/help/glossary#oauth) application in WorkOS. WorkOS gives each one a client ID, the app's public name.
+    Register each app that signs people in to the host as an [OAuth](/reference/help/glossary#o) application in WorkOS. WorkOS gives each one a client ID, the app's public name.
 
     - Mark apps that run on a person's device as **Public** when you create them: phone apps, desktop apps, and command-line tools such as `ath`. A public app keeps no client secret. WorkOS requires it to use Proof Key for Code Exchange (PKCE), a one-time secret that protects the sign-in.
     - Apps send people to `https://<AuthKit domain>/oauth2/authorize` to sign in.

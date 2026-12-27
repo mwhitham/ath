@@ -44,7 +44,7 @@ Not released yet. AI apps can use your record as tools, and your profile can hol
 Released in December 2026. A packaging fix, a fix for the prompt that asks you to paste a key, and new command help.
 
 - **New:** The Android library for app developers appears on Maven Central, the main store for Android libraries, for the first time, at 3.2.1. Every program and package now reports version 3.2.1.
-- **Fixed:** On macOS and Linux, the prompt that asks you to paste a key no longer freezes, as it did in 3.2.0 in [`ath key set`](/cli/key). It also froze in [`ath connect`](/cli/connect) when it asked for a Garmin key or a client secret, the password of your [developer app](/reference/help/glossary#developer-app). What you typed did not show, Ctrl-C did nothing, and you had to close the window.
+- **Fixed:** On macOS and Linux, the prompt that asks you to paste a key no longer freezes, as it did in 3.2.0 in [`ath key set`](/cli/key). It also froze in [`ath connect`](/cli/connect) when it asked for a Garmin key or a client secret, the password of your [developer app](/reference/help/glossary#d). What you typed did not show, Ctrl-C did nothing, and you had to close the window.
 - **Changed:** The help of every `ath` command is rewritten in plain English, and `ath --help` lists the commands in six groups. Only the words change, not what the commands do.
 - **Why it matters:** Android apps can now add the library. Maven Central had refused the 3.2.0 library, because its description file named no developers. On your own computer, you can now save a key and connect a provider from the terminal, and Ctrl-C cancels without saving anything.
 - **What you need to do:** Nothing for your record, which stays at format 3.2.0 and needs no upgrade. Run `ath --update` when it suits you, or now if a key prompt froze for you. App developers use 3.2.1 or later on iPhone and Android.
@@ -73,7 +73,7 @@ Released on 5 December 2026.
 
 Released on 29 November 2026.
 
-- **New records:** Intensity references, the values that training is measured against, such as a [threshold](/reference/help/glossary#threshold) or a maximum heart rate. Events such as races, approvals of a plan, saved calculation results, and injury and illness reports. Device recordings, which keep every reading a device took, such as heart rate each second.
+- **New records:** Intensity references, the values that training is measured against, such as a [threshold](/reference/help/glossary#t) or a maximum heart rate. Events such as races, approvals of a plan, saved calculation results, and injury and illness reports. Device recordings, which keep every reading a device took, such as heart rate each second.
 - **New imports:** A FIT file brings every reading and the device's own threshold settings. Every import fills in the sport and the machine, such as a treadmill.
 - **New calculations:** Best efforts, critical power, critical speed, maximum heart rate, power zones, work-capacity balance, and plan against result. See [Calculation skills](/reference/skills), the files that each describe one calculation.
 - **New commands:** [`ath log`](/cli/log) asks follow-up questions for what a record still needs, and you can skip any. [`ath lookup`](/cli/lookup) checks a link to an exact version of a record. [`ath host`](/cli/host) keeps a local copy of a record stored on a host.

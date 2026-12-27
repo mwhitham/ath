@@ -16,7 +16,7 @@ See [How apps use a host](/developers/host/how-apps-use-a-host) for the roles, a
 - The athlete ID from `host.me()`.
 - Record data in the shape the record format gives for each type. See [Record types](/reference/format/record-types/index).
 
-The host runs every write through the Athletic Standard library, with the same checks as `ath`. That includes the [two-tier wall](/reference/help/glossary#two-tier-wall): a measured record must name its source, and an athlete report cannot claim one.
+The host runs every write through the Athletic Standard library, with the same checks as `ath`. That includes the [two-tier wall](/reference/help/glossary#t): a measured record must name its source, and an athlete report cannot claim one.
 
 Every write that changes a record needs an `Idempotency-Key`, a request key that lets you retry without writing twice. The JavaScript client makes one for you, or takes yours.
 

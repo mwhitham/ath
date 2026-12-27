@@ -289,7 +289,9 @@ and 1,440 pixels wide, by nine helpers, each with its own group of pages.
   --workspace --all-targets -- -D warnings` clean; `cargo test --workspace`: 1,396
   passed, 0 failed, 18 ignored; npm typecheck clean, `npm test`: 110 passed,
   2 skipped; Vale 3.25.1: 0 errors in the 220 changed pages; `mint validate` and
-  `mint broken-links --check-anchors --check-redirects --check-snippets` pass.
+  `mint broken-links --check-anchors --check-redirects --check-snippets` pass with
+  mint 4.3.166, the version `ci.yml` pins. That version counts only headings as
+  anchors, so glossary links go to the letter headings, as on `main`.
 - Not checked: the pages in Safari or Firefox, or on a real phone.
 
 ## Checks after merging steps 7 and 9
