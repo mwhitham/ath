@@ -158,10 +158,20 @@ impl std::fmt::Display for OpenError {
 /// timeouts.
 pub struct Socket {
     socket: WebSocket<MaybeTlsStream<TcpStream>>,
-    connection: TcpStream,
 }
 
 impl Socket {
+    /// How long one read waits. It is set on the stream the WebSocket reads
+    /// itself: on Windows a copy of a socket keeps settings of its own, so a
+    /// limit set on a copy never ends a read.
+    fn set_read_timeout(&self, wait: Option<Duration>) -> std::io::Result<()> {
+        match self.socket.get_ref() {
+            MaybeTlsStream::Plain(stream) => stream.set_read_timeout(wait),
+            MaybeTlsStream::Rustls(stream) => stream.sock.set_read_timeout(wait),
+            _ => Ok(()),
+        }
+    }
+
     fn send(&mut self, message: &ComputerMessage) -> tungstenite::Result<()> {
         let text = serde_json::to_string(message).expect("computer messages serialize");
         self.socket.send(Message::text(text))
@@ -182,7 +192,7 @@ impl Socket {
         let frame = CloseFrame { code, reason: reason.to_string().into() };
         let _ = self.socket.close(Some(frame));
         // Read until the host answers the close, briefly.
-        let _ = self.connection.set_read_timeout(Some(Duration::from_secs(2)));
+        let _ = self.set_read_timeout(Some(Duration::from_secs(2)));
         let deadline = Instant::now() + Duration::from_secs(2);
         while Instant::now() < deadline {
             if self.socket.read().is_err() {
@@ -232,10 +242,9 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
         }
     }
     let stream = connection.map_err(|error| unreachable(&error))?;
-    let control = stream.try_clone().map_err(|error| unreachable(&error))?;
-    let _ = control.set_nodelay(true);
-    control.set_read_timeout(Some(wait)).map_err(|error| unreachable(&error))?;
-    control.set_write_timeout(Some(WRITE_WAIT)).map_err(|error| unreachable(&error))?;
+    let _ = stream.set_nodelay(true);
+    stream.set_read_timeout(Some(wait)).map_err(|error| unreachable(&error))?;
+    stream.set_write_timeout(Some(WRITE_WAIT)).map_err(|error| unreachable(&error))?;
     let mut request = links.into_client_request().map_err(|error| OpenError::Address(error.to_string()))?;
     let headers = request.headers_mut();
     let bearer =
@@ -287,7 +296,7 @@ pub fn open(links: &str, token: &str, database_id: &str, wait: Duration) -> Resu
         match socket.read() {
             Ok(Message::Text(text)) => {
                 if let Ok(HostMessage::Welcome { host_version, .. }) = serde_json::from_str(&text) {
-                    return Ok((Socket { socket, connection: control }, host_version));
+                    return Ok((Socket { socket }, host_version));
                 }
             }
             Ok(Message::Close(frame)) => {
@@ -641,7 +650,7 @@ impl<'a> Runner<'a> {
             // While a call runs, the link looks for its answer often.
             let wait = if running > 0 { ANSWER_POLL } else { self.tick };
             if waiting != Some(wait) {
-                let _ = socket.connection.set_read_timeout(Some(wait));
+                let _ = socket.set_read_timeout(Some(wait));
                 waiting = Some(wait);
             }
             match socket.socket.read() {
