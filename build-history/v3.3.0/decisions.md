@@ -550,3 +550,18 @@ Rejected alternatives:
 
 - Clear the settings and say the app has full access until the athlete removes its
   entry. Rejected because a remove must never widen what an app can do.
+
+## D393. A change never drops a field the app cannot read
+
+With chosen data, a correction that would remove a field the app cannot read, such as
+a retired heart-rate value on an old workout, is refused, with a message to make the
+change in the terminal or with full access. This extends D374, which puts back the
+parts an app cannot read: a retired field has no current place to be put back into,
+so keeping it would mean showing it.
+
+Rejected alternatives:
+
+- Show the retired field in the preview so the save can keep it. Rejected because the
+  app would then read a value it may not see.
+- Let the correction drop it. Rejected because a change by an app must never erase
+  what the athlete recorded and the app could not see.

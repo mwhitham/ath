@@ -304,8 +304,11 @@ A tool that saves something runs in two steps, as the command line does:
    prompt for an ordinary change.
 
 Each saving tool checks that what it saves matches the record as previewed. A tool
-that takes a revision refuses a stale one, and `ath log` refuses a plan made from an
-older record.
+that takes a revision refuses a stale one. For `log`, the connector keeps each
+preview it showed for an hour; a save of the same call plans the entry again and is
+refused when the new plan differs, apart from new record IDs and the entry time. A
+save with no preview shown in that process is not checked. The host's copy, which
+saves with its own code, makes the same check.
 
 ### 12.5 A change that cannot be undone
 
@@ -425,6 +428,24 @@ list is the same on every connection.
   actions are not listed: keys, provider connections, pulls, schedules, host
   commands, a complete export, imports, erasure, migration, repair, skills, models,
   and updates.
+
+With chosen data:
+
+- A series, a time range of recordings, and a calculation are checked from their
+  inputs before the command runs, so a refusal says nothing about what the record
+  holds. A position needs `location`; any other recorded quantity needs
+  `workout_streams` and the category it has outside a workout, such as
+  `continuous_heart` for heart rate. A calculation runs only when every category its
+  quantities can have is shared, and a shortened receipt that cannot be checked in
+  full is refused.
+- A record the app may not see gets the command's own answer for a missing record,
+  word for word: the connector swaps its ID for one no record has, runs the command,
+  and puts the ID back. Deleted and erased records count as unseen.
+- A failed call returns only the command's message, never the record it read.
+- Reading by calendar day uses the athlete's saved time zone, which is location
+  data, so without `location` the app must give `timezone` or exact UTC times.
+- A correction's `data` must be a whole record object. A correction that would remove
+  a retired field the app cannot read is refused (D393).
 
 ### 13.2 Where the athlete chooses
 

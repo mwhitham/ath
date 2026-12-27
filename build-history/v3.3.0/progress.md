@@ -20,7 +20,7 @@ The steps follow spec section 19.
 
 | Step | What | Status |
 |---|---|---|
-| 0 | Plan and decisions D375–D385; D386–D391 added while building | done |
+| 0 | Plan and decisions D375–D385; D386–D393 added while building | done |
 | 1 | The tool table and the generated tool list | done |
 | 2 | `ath mcp serve`: reads, results, errors, protocol | done |
 | 3 | Saving: result slot, `preview`, typed confirmation | done |
@@ -259,6 +259,33 @@ On macOS: `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D
 warnings` clean; `cargo test`: 1,223 passed, 0 failed, 18 ignored; `ath-host` tests:
 98 passed, 0 failed, 3 ignored; npm typecheck clean, `npm test`: 110 passed,
 2 skipped.
+
+## Final review
+
+A review of the whole connector by area (security, docs, the spec, platforms, and
+record integrity), with each finding checked a second time, confirmed 44 findings and
+rejected 3. Fixed so far, each with a test where one could show it:
+
+- Blocker: the local setup page and the secret and paste pages refused every form a
+  real browser sends (`Origin: null` under `Referrer-Policy: no-referrer`).
+- Chosen data: recordings, calculations over more than 1,000 inputs, `lookup`, a
+  failed correction, data that is not an object, and retired fields leaked or erased
+  what the app could not see; a hidden record and a missing one now look the same,
+  and a saved time zone is location data (D393). A correction with photos needs
+  `attachments_and_files` on the computer and on the host copy.
+- A `log` save is refused when it differs from the preview shown for the call.
+- The connector reads its settings again before each request, and ends within
+  seconds when the app leaves.
+- The host copy's `correct` with photos works; the photo download treats NAT64
+  addresses as private; chunked bodies are refused with 411; the audit log records a
+  change only when something was saved; the breach report lists operator commands.
+- Docs: ChatGPT on the web only, `ath mcp link` in the record's folder, Claude
+  Desktop restarted after an install, the host's call log and the link's login item
+  on the privacy pages, and the routes and limits on the host pages.
+
+Still open: the sign-in resource check and the Windows console host (link helper),
+the MCP Apps views (spec 12.9), and the section 18 tests through a real client and
+the packed npm package.
 
 ## Part B, step 6 review
 
