@@ -8,6 +8,8 @@
 //! change log then carries the change to the athlete's computer on its next
 //! `ath host sync`.
 //!
+//! `grade` builds its plan with the library and saves it the same way.
+//!
 //! Commands that need the athlete's computer are refused: provider
 //! connections, pulls, schedules, keys, skills, models, imports, exports,
 //! migration, repair, and updates.
@@ -29,9 +31,12 @@ use athleticstandard::model::{
     record_id, BecameKnownAtBasis, CurrentRecord, PathSegment, RecordActor, RecordData, RecordType,
     RETIRED_WORKOUT_FIELDS,
 };
+use athleticstandard::prediction::grade::{
+    plan_prediction_grade, tool_actor, GradeRequest, GradeWritten, PlannedRecord, PredictionGradePlan,
+};
 use athleticstandard::store::hosting::WriteReceipt;
 use athleticstandard::store::write::StaleStyle;
-use athleticstandard::store::{Applied, Changes, Correction, Deletion, ExtensionsUpdate, Store};
+use athleticstandard::store::{Applied, Changes, Correction, Deletion, ExtensionsUpdate, NewRecord, Store};
 use sha2::{Digest, Sha256};
 
 use crate::api::Shared;
@@ -48,6 +53,7 @@ const ON_COPY: &[&[&str]] = &[
     &["calculate"],
     &["check"],
     &["log"],
+    &["grade"],
     &["correct"],
     &["delete"],
     &["link"],
@@ -267,6 +273,14 @@ fn saved(
     let mut inputs = call.inputs.clone();
     access::before(access, tool, &mut inputs, path)?;
     let (args, _) = arguments(call, tool, &inputs, path)?;
+    if tool.path == ["grade"] {
+        let plan = grade_plan(store, &args)?;
+        let mut changes = grade_changes(&plan);
+        changes.receipt = Some(receipts.now.clone());
+        changes.expected_access_epoch = epoch;
+        let applied = store.apply(changes).map_err(failed)?;
+        return Ok((shown_to(access, tool, &inputs, graded_value(&plan, &applied)?, path)?, None));
+    }
     let actor = || match args.value("agent") {
         None => RecordActor::Athlete,
         Some(agent) => RecordActor::Agent { agent: agent.to_string(), agent_version: call.agent_version.clone() },
@@ -339,6 +353,9 @@ fn shown_to(
 /// What a repeated save returns: the first save's result, read again.
 fn repeated(store: &Store, tool: &ToolSpec, args: &Args, stored: &serde_json::Value) -> Result<Value, String> {
     let revision = stored["database_revision"].as_u64().unwrap_or_default();
+    if tool.path == ["grade"] {
+        return repeated_grade(store, stored, revision);
+    }
     if tool.path == ["delete"] {
         return Ok(object(vec![
             ("deleted_record_id", Value::String(args.argument("record-id").unwrap_or_default().to_string())),
@@ -497,6 +514,79 @@ fn delete_changes(store: &Store, args: &Args) -> Result<Changes, String> {
         }],
         ..Changes::default()
     })
+}
+
+/// `ath grade`: the plan the command makes.
+fn grade_plan(store: &Store, args: &Args) -> Result<PredictionGradePlan, String> {
+    let request = GradeRequest {
+        prediction_id: args.argument("prediction-id").ok_or("prediction_id is required")?.to_string(),
+        result_id: args.value("result").ok_or("result is required")?.to_string(),
+        actor: tool_actor(),
+        calculation_version: args.value("calculation_version").map(ToString::to_string),
+        created_at: None,
+    };
+    plan_prediction_grade(store, &request, &mut athleticstandard::ids::new_record_id).map_err(|error| error.to_string())
+}
+
+/// The changes `grade_prediction` writes for a plan, so the host can add its
+/// receipt and access epoch.
+fn grade_changes(plan: &PredictionGradePlan) -> Changes {
+    let mut expected = vec![
+        (plan.prediction.record_id.clone(), plan.prediction.current_revision),
+        (plan.result.record_id.clone(), plan.result.current_revision),
+    ];
+    if let Some(link) = &plan.existing_link {
+        expected.push((link.record_id.clone(), link.current_revision));
+    }
+    let corrections = plan
+        .link_correction
+        .iter()
+        .map(|correction| Correction {
+            record_id: correction.record_id.clone(),
+            expected_revision: correction.expected_revision,
+            data: correction.data.clone(),
+            extensions: ExtensionsUpdate::Keep,
+            changed_by: correction.changed_by.clone(),
+            became_known_at: Some(correction.became_known_at.clone()),
+            became_known_at_basis: BecameKnownAtBasis::LocalWrite,
+            stale_style: StaleStyle::Preview,
+        })
+        .collect();
+    let mut creates: Vec<NewRecord> = plan.link_input.iter().map(PlannedRecord::to_new_record).collect();
+    creates.push(plan.grade_input.to_new_record());
+    Changes { expected_current_revisions: expected, corrections, creates, ..Changes::default() }
+}
+
+/// What `ath grade` reports it saved: the link and the grade.
+fn graded_value(plan: &PredictionGradePlan, applied: &Applied) -> Result<Value, String> {
+    let link = applied
+        .records
+        .iter()
+        .find(|record| record.record_type() == RecordType::PredictionResultLink)
+        .cloned()
+        .or_else(|| plan.existing_link.clone());
+    let grade = applied.records.iter().find(|record| record.record_type() == RecordType::PredictionGrade).cloned();
+    match (link, grade) {
+        (Some(link), Some(grade)) => {
+            Ok(json::to_value(&GradeWritten { link, grade, database_revision: applied.database_revision }))
+        }
+        _ => Err("the grade was saved without its link and grade".to_string()),
+    }
+}
+
+/// A repeated grade's result: the grade the first save made, and the link it
+/// names, read again.
+fn repeated_grade(store: &Store, stored: &serde_json::Value, revision: u64) -> Result<Value, String> {
+    let failed = |error: athleticstandard::Error| error.to_string();
+    for written in stored["records"].as_array().into_iter().flatten() {
+        let Some(id) = written["record_id"].as_str() else { continue };
+        let Some(grade) = store.get_record(id).map_err(failed)? else { continue };
+        let RecordData::PredictionGrade(data) = &grade.data else { continue };
+        let link_id = data.prediction_result_link.record_id.clone();
+        let Some(link) = store.get_record(&link_id).map_err(failed)? else { break };
+        return Ok(json::to_value(&GradeWritten { link, grade, database_revision: revision }));
+    }
+    Err("the first grade's records are missing".to_string())
 }
 
 /// `ath link`.

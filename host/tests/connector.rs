@@ -970,6 +970,43 @@ fn a_repeated_save_says_it_repeats_the_first() {
     assert!(text(&after_delete).contains("has since been deleted"), "{after_delete}");
 }
 
+/// `grade` needs nothing from the computer, so it runs on the copy on the
+/// host, with its preview, and a retry saves nothing twice (spec section 15.3).
+#[test]
+fn a_prediction_is_graded_on_the_copy_on_the_host() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let prediction = connected.copy_records(&id, RecordType::Prediction).remove(0).record_id;
+    let result = connected.copy_records(&id, RecordType::BenchmarkResult).remove(0).record_id;
+    let before = connected.copy_records(&id, RecordType::PredictionGrade).len();
+    let inputs = json!({ "prediction_id": prediction, "result": result });
+    let preview = chat.preview("grade", inputs.clone());
+    assert_eq!(preview["isError"], false, "{preview}");
+    assert_eq!(connected.copy_records(&id, RecordType::PredictionGrade).len(), before, "a preview saves nothing");
+
+    let graded = chat.call("grade", inputs.clone());
+    assert_eq!(graded["isError"], false, "{graded}");
+    assert!(text(&graded).ends_with("The copy on this host answered."), "{graded}");
+    let grade = graded["structuredContent"]["grade"]["record_id"].as_str().unwrap().to_string();
+    assert!(graded["structuredContent"]["link"]["record_id"].is_string(), "{graded}");
+    let grades = connected.copy_records(&id, RecordType::PredictionGrade);
+    assert_eq!(grades.len(), before + 1);
+    assert!(grades.iter().any(|record| record.record_id == grade));
+
+    let again = chat.call("grade", inputs);
+    assert!(text(&again).contains("repeats"), "{again}");
+    assert_eq!(again["structuredContent"]["grade"]["record_id"], grade, "{again}");
+    assert_eq!(again["structuredContent"]["link"], graded["structuredContent"]["link"], "{again}");
+    assert_eq!(
+        connected.copy_records(&id, RecordType::PredictionGrade).len(),
+        before + 1,
+        "a retry saves nothing twice"
+    );
+}
+
 #[test]
 fn chosen_data_filters_the_copy_on_the_host() {
     let connected = connector_host();
