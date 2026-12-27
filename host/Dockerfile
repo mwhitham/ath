@@ -27,6 +27,12 @@ COPY . .
 RUN cargo build --release --locked -p athleticstandard-host --bin ath-host
 
 FROM debian:trixie-slim
+# The GitHub Container Registry shows these on the image's page, and the source
+# address links the image to this repository.
+LABEL org.opencontainers.image.title="ath-host" \
+      org.opencontainers.image.description="ath-host, the optional Athletic Standard program that serves athletes' records over HTTPS" \
+      org.opencontainers.image.source="https://github.com/mwhitham/ath" \
+      org.opencontainers.image.licenses="MIT"
 # The libSQL client reads the system's certificate authorities for TLS.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \

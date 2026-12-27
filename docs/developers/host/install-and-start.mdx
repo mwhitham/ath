@@ -1,13 +1,13 @@
 ---
 title: "Install and start ath-host"
 sidebarTitle: "Install and start"
-description: "Build ath-host from source or as a container, write its configuration file, claim the first owner, and start serving records."
-keywords: ["install ath-host", "build ath-host", "ath-host setup", "ath-host serve", "Docker", "container", "systemd", "first owner", "configuration file"]
+description: "Download or build ath-host, write its configuration file, claim the first owner, and start serving records."
+keywords: ["install ath-host", "download ath-host", "build ath-host", "ath-host setup", "ath-host serve", "Docker", "container", "systemd", "first owner", "configuration file"]
 ---
 
-This guide sets up `ath-host`, the Athletic Standard host program. A [host](/reference/help/glossary#h) is a server that keeps athletes' records, so coaches and apps can reach the parts each athlete allows. You build the program, write its configuration file, create the first athlete's record, and start it.
+This guide sets up `ath-host`, the Athletic Standard host program. A [host](/reference/help/glossary#h) is a server that keeps athletes' records, so coaches and apps can reach the parts each athlete allows. You install the program, write its configuration file, create the first athlete's record, and start it.
 
-When you finish, the host answers on your server at an HTTPS address, a web address with an encrypted connection. The first build takes several minutes.
+When you finish, the host answers on your server at an HTTPS address, a web address with an encrypted connection.
 
 These steps keep records in a folder on the server's disk, which is the simplest setup. You can also keep records in [libSQL](/reference/help/glossary#l), a database related to SQLite that can run on its own server.
 
@@ -23,8 +23,34 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
 ## Steps
 
 <Steps>
-  <Step title="Build ath-host">
-    `ath-host` is not in the release downloads or the npm package. Build it from the source code. Install Rust with [rustup](https://rustup.rs), then run:
+  <Step title="Get ath-host">
+    Download the `ath-host` archive for your server from the [releases page](https://github.com/mwhitham/ath/releases/latest). Each release has one for Linux on 64-bit Intel or AMD processors, one for macOS on Apple silicon, and one for 64-bit Windows. `SHA256SUMS` on the same page lists a checksum for each file, a code that changes when the file changes.
+
+    On Linux, download the archive and the checksums, check the archive, and unpack it:
+
+    ```bash
+    curl -LO https://github.com/mwhitham/ath/releases/download/v3.3.0/ath-host-3.3.0-x86_64-unknown-linux-gnu.tar.gz
+    curl -LO https://github.com/mwhitham/ath/releases/download/v3.3.0/SHA256SUMS
+    sha256sum --check --ignore-missing SHA256SUMS
+    tar -xzf ath-host-3.3.0-x86_64-unknown-linux-gnu.tar.gz
+    ```
+
+    ```text
+    ath-host-3.3.0-x86_64-unknown-linux-gnu.tar.gz: OK
+    ```
+
+    The archive holds a folder with the program, the license, and the read-me file. Copy the program to a folder where the server looks for programs, then check it:
+
+    ```bash
+    sudo cp ath-host-3.3.0-x86_64-unknown-linux-gnu/ath-host /usr/local/bin/
+    ath-host version
+    ```
+
+    ```text
+    ath-host 3.3.0
+    ```
+
+    To build it from the source code instead, install Rust with [rustup](https://rustup.rs), then run the commands below. rustup reads the file `rust-toolchain.toml` and installs the Rust version it names. The first build takes several minutes, and writes the program to `target/release/ath-host`.
 
     ```bash
     git clone https://github.com/mwhitham/ath.git
@@ -32,16 +58,7 @@ To use libSQL, follow these steps first. Then change the storage settings as [St
     cargo build --release -p athleticstandard-host
     ```
 
-    rustup, the Rust installer, reads the file `rust-toolchain.toml` and installs the Rust version it names. The build writes the program to `target/release/ath-host`. Copy it to a folder where the server looks for programs, then check it:
-
-    ```bash
-    sudo cp target/release/ath-host /usr/local/bin/
-    ath-host version
-    ```
-
-    ```text
-    ath-host 3.3.0
-    ```
+    Then copy `target/release/ath-host` to `/usr/local/bin/`, as above.
 
     Run `ath-host` with no command to list every command it has:
 

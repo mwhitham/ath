@@ -23,7 +23,9 @@
 # lets this job stage it with a short-lived identity token from GitHub, so no
 # npm token is stored. The package goes public only when the maintainer
 # approves it on npmjs.com or with `npm stage approve`, which needs their
-# two-factor code. The archives become the GitHub release. The last job
+# two-factor code. The archives of `ath` and `ath-host` become the GitHub
+# release, and the checked ath-host container image goes to the GitHub
+# Container Registry with its digest in the release (D385). The last job
 # comments on the merged pull request with the result.
 #
 # Run workflow without `publish`, on any branch, runs the full check only. The
@@ -193,7 +195,24 @@ jobs:
             console.log(`${sha256}  ${native.target}: archive and tarball agree`);
           }
           EOF
-          (cd archives && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      - name: Check the ath-host archives
+        run: |
+          version="${TAG#v}"
+          # Each archive holds one folder with the program, the license, and the
+          # read-me file, and nothing else.
+          for triple in x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc; do
+            folder="ath-host-$version-$triple"
+            program=ath-host
+            [ "$triple" = x86_64-pc-windows-msvc ] && program=ath-host.exe
+            found="$(cd unpacked && find "$folder" -type f | LC_ALL=C sort | paste -sd ' ')"
+            expected="$folder/LICENSE $folder/README.md $folder/$program"
+            [ "$found" = "$expected" ] || { echo "::error::$folder holds '$found', not '$expected'"; exit 1; }
+          done
+          found="$(unpacked/ath-host-$version-x86_64-unknown-linux-gnu/ath-host --version)"
+          [ "$found" = "ath-host $version" ] || { echo "::error::the Linux ath-host prints '$found'"; exit 1; }
+          echo "Each ath-host archive holds ath-host $version, the license, and the read-me file."
+      - name: Write the checksums of every archive
+        run: (cd archives && sha256sum * > SHA256SUMS && cat SHA256SUMS)
       - name: Stage the checked tarball on npm for the maintainer to approve
         # The `./` makes npm read a file path. Without it, npm reads
         # `npm-tarball/<file>` as a GitHub repository and refuses to fetch it.
@@ -262,6 +281,61 @@ jobs:
           version="${TAG#v}"
           gh release create "$TAG" archives/* "apple/AthleticStandardFFI-$version.xcframework.zip" apple/apple-report.json \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG"
+
+  # The ath-host container image (D385). validate.yml built and checked each
+  # platform's image and joined them into one archive. This job copies that
+  # archive to the GitHub Container Registry without changing it, checks that the
+  # registry serves the same digest, and adds the digests to the GitHub release.
+  # A package's first push is private on the registry, so the first release
+  # tells the maintainer to make it public.
+  publish-container:
+    name: Publish the ath-host container image
+    needs: [version, validate, publish]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: container-image
+          path: container-image
+      - name: Copy the checked image to the GitHub Container Registry
+        run: |
+          version="${TAG#v}"
+          report=container-image/ath-host-image.json
+          [ "$(jq -r .version "$report")" = "$version" ] || { echo "::error::$report is not version $version"; exit 1; }
+          digest="$(jq -r .digest "$report")"
+          # The registry accepts only lowercase names.
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ath-host"
+          command -v skopeo > /dev/null || { sudo apt-get update && sudo apt-get install -y skopeo; }
+          skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          for name in "$version" latest; do
+            skopeo copy --all --preserve-digests \
+              "oci-archive:container-image/ath-host-$version.oci.tar" "docker://$image:$name"
+            served="sha256:$(skopeo inspect --raw "docker://$image:$name" | sha256sum | cut -d ' ' -f 1)"
+            [ "$served" = "$digest" ] || { echo "::error::$image:$name has digest $served, not the checked $digest"; exit 1; }
+          done
+          jq --arg image "$image" '{image: $image} + .' "$report" > ath-host-image.json
+          cat ath-host-image.json
+          echo "image=$image" >> "$GITHUB_ENV"
+          echo "digest=$digest" >> "$GITHUB_ENV"
+      - name: Add the image digests to the GitHub release
+        run: gh release upload "$TAG" ath-host-image.json --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Report
+        run: |
+          {
+            echo "### ath-host container image for $TAG"
+            echo
+            echo "- \`$image:${TAG#v}\` and \`$image:latest\`, digest \`$digest\`, for linux/amd64 and linux/arm64."
+            echo "- The digests are in \`ath-host-image.json\` on the GitHub release."
+            echo "- After the first release, make the \`ath-host\` package public in its package settings on GitHub, so anyone can pull the image without signing in."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # The Android library (D332). Its report joins the GitHub release. The tested
   # Maven bundle is uploaded to Maven Central as a deployment the maintainer must
@@ -344,7 +418,7 @@ jobs:
 
   report:
     name: Report on the pull request
-    needs: [version, validate, publish]
+    needs: [version, validate, publish, publish-container]
     # Also when deciding failed, before `release` was set, so a refused
     # release is reported too. A run with `publish` off never fails there.
     if: always() && (needs.version.outputs.release == 'true' || needs.version.result == 'failure')
@@ -357,6 +431,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.version.outputs.tag }}
       RESULT: ${{ needs.publish.result }}
+      CONTAINER_RESULT: ${{ needs.publish-container.result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Comment with the result and the approval steps
@@ -370,7 +445,7 @@ jobs:
             IFS= read -r -d '' body <<'EOF' || true
           **@TAG@ is staged on npm and waiting for your approval.**
 
-          The full check passed. @TAGGED@ The [GitHub release](@SERVER@/@REPO@/releases/tag/@TAG@) holds the native archives and the iPhone XCFramework. Nobody can install @TAG@ from npm until you approve it.
+          The full check passed. @TAGGED@ The [GitHub release](@SERVER@/@REPO@/releases/tag/@TAG@) holds the archives of `ath` and `ath-host` and the iPhone XCFramework. @CONTAINER@ Nobody can install @TAG@ from npm until you approve it.
 
           Approve it in one of two ways. Both ask for your two-factor code.
 
@@ -393,7 +468,13 @@ jobs:
           else
             tagged="\`$TAG\` now names one commit on top of the tested commit, which adds the Swift package files."
           fi
+          if [ "$CONTAINER_RESULT" = success ]; then
+            container="The ath-host container image is on the GitHub Container Registry, with its digests in \`ath-host-image.json\` on the release. After the first release, make the \`ath-host\` package public in its package settings."
+          else
+            container="**The ath-host container image was not published.** Open the release run to see why."
+          fi
           body="${body//@TAGGED@/$tagged}"
+          body="${body//@CONTAINER@/$container}"
           body="${body//@TAG@/$TAG}"
           body="${body//@VERSION@/${TAG#v}}"
           body="${body//@RUN@/$RUN_URL}"

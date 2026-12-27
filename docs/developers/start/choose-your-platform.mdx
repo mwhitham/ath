@@ -76,7 +76,7 @@ The phone libraries leave out five things: the `ath` command, provider export im
 
 ### Through a host
 
-`ath-host` is a separate program, which you build from source or as a container image. It is not in the npm package. It keeps one database per athlete.
+`ath-host` is a separate program, in each release as a download and a container image. It is not in the npm package. It keeps one database per athlete.
 
 The host calls the same library for every write, so the checks are the same as on a computer. It serves the host API, version 1, over HTTPS.
 
