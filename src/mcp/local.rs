@@ -37,6 +37,18 @@ pub fn execute(
             tool.path.join(" ")
         ));
     }
+    // The host turns the chat app's file addresses into files; an address never
+    // reaches the computer.
+    if call.inputs.contains_key(super::files::PHOTOS) {
+        return Err(
+            "photos reach this computer as files the host downloaded, but this host sent the chat app's addresses. Update ath-host".to_string(),
+        );
+    }
+    if !hosted && !call.files.is_empty() {
+        return Err("only a hosted connector passes files the athlete sent in a chat".to_string());
+    }
+    let received = super::files::receive(tool, &call.files)?;
+    let attachments: Vec<PathBuf> = received.as_ref().map(|received| received.paths.clone()).unwrap_or_default();
     let mut inputs = call.inputs.clone();
     access::before(access, tool, &mut inputs, record)?;
     let services = || {
@@ -55,7 +67,7 @@ pub fn execute(
             confirmation: call.confirmation.clone(),
             agent: call.agent.clone(),
         };
-        run::run(&borrowed, env, &[], services())
+        run::run_attaching(&borrowed, env, &[], services(), &attachments)
     };
     // With chosen data, `log` checks what it would add before it saves.
     if tool.path == ["log"] && access.description().is_some() && call.mode != Mode::Run {

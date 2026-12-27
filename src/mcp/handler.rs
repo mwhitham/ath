@@ -36,6 +36,16 @@ A record is health data: share only what the athlete asks for.";
 /// The name of the read-only preview tool (spec section 12.4).
 pub const PREVIEW: &str = "preview";
 
+/// A file the athlete sent in a hosted chat, which the host downloaded and passes
+/// to the computer (spec section 12.7). See [`super::files`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CallFile {
+    /// The file's name as the chat app gave it, such as `whiteboard.jpg`.
+    pub name: String,
+    /// The file's bytes, in standard base64.
+    pub data: String,
+}
+
 /// One tool call, as a backend runs it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolCall {
@@ -49,6 +59,10 @@ pub struct ToolCall {
     pub agent: Option<String>,
     /// The app's version, when it is a version number.
     pub agent_version: Option<String>,
+    /// Files the athlete sent in a hosted chat, for `log` and `correct`. Only a
+    /// hosted connector fills it, from the `photos` input.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<CallFile>,
 }
 
 impl ToolCall {
@@ -139,7 +153,8 @@ impl<B: Backend> Handler<B> {
         let client = context.client_info();
         let agent = self.app.clone().or_else(|| client.as_ref().map(|client| client.name.clone()));
         let agent_version = client.map(|client| client.version).filter(|version| is_version(version));
-        let mut call = ToolCall { tool: tool.name(), inputs, mode, confirmation: None, agent, agent_version };
+        let mut call =
+            ToolCall { tool: tool.name(), inputs, mode, confirmation: None, agent, agent_version, files: Vec::new() };
         if tool.person.is_some() && mode == Mode::Run {
             return Ok(super::person::call(self, tool, call, request, context).await);
         }
@@ -230,9 +245,15 @@ fn definition(tool: &ToolSpec, hosted: bool) -> Tool {
         Tool::new(tool.name(), catalog::description(tool), Arc::new(object(catalog::input_schema(tool, hosted))))
             .with_title(tool.title)
             .with_annotations(annotations);
+    let mut meta = MetaObject::new();
     if tool.large {
-        let mut meta = MetaObject::new();
         meta.insert("anthropic/maxResultSizeChars".into(), Value::from(500_000));
+    }
+    // ChatGPT passes the athlete's uploaded files to the inputs listed here.
+    if hosted && super::files::attaches(tool) {
+        meta.insert("openai/fileParams".into(), Value::from(vec![super::files::PHOTOS]));
+    }
+    if !meta.is_empty() {
         definition = definition.with_meta(meta);
     }
     definition

@@ -22,6 +22,7 @@ pub mod catalog;
 pub mod commands;
 pub mod computer;
 pub mod confirm;
+pub mod files;
 pub mod handler;
 pub mod install;
 pub mod link;

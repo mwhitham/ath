@@ -395,6 +395,9 @@ pub fn input_schema(tool: &ToolSpec, hosted: bool) -> Value {
             }
         }
     }
+    if hosted && super::files::attaches(tool) {
+        properties.insert(super::files::PHOTOS.into(), super::files::photos_schema());
+    }
     let mut schema = Map::new();
     schema.insert("type".into(), "object".into());
     schema.insert("properties".into(), Value::Object(properties));

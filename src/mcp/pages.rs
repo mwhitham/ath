@@ -276,8 +276,18 @@ fn hosted_note(tool: &ToolSpec) -> Option<String> {
         .filter(|(id, _)| !hosted.iter().any(|(other, _)| other == id))
         .map(|(id, _)| format!("`{id}`"))
         .collect();
-    (!missing.is_empty())
-        .then(|| format!("{} not offered, because it names a file on the athlete's computer.", join_or(&missing)))
+    let mut notes = Vec::new();
+    if !missing.is_empty() {
+        notes.push(format!("{} not offered, because it names a file on the athlete's computer.", join_or(&missing)));
+    }
+    if hosted.iter().any(|(id, _)| id == super::files::PHOTOS) {
+        let also = if notes.is_empty() { "it takes" } else { "It also takes" };
+        notes.push(format!(
+            "{also} `{}`, the photos or PDF files the athlete sent in the chat. The host downloads each one and attaches it.",
+            super::files::PHOTOS
+        ));
+    }
+    (!notes.is_empty()).then(|| notes.join(" "))
 }
 
 fn join_or(items: &[String]) -> String {

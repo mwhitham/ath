@@ -500,6 +500,7 @@ fn call_in(id: &str, tool: &str, inputs: Value, mode: Mode) -> String {
             confirmation: None,
             agent: Some("claude".to_string()),
             agent_version: None,
+            files: Vec::new(),
         }),
         access: Access::Full,
     };

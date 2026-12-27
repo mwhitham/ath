@@ -307,7 +307,27 @@ pub fn services() -> Services {
 
 /// Run the call's command in this process.
 pub fn run(call: &Call<'_>, env: &BTreeMap<String, String>, stdin: &[u8], services: Services) -> Result<Ran, String> {
-    let words = words(call)?;
+    run_attaching(call, env, stdin, services, &[])
+}
+
+/// [`run`], with files the connector wrote itself, such as photos the athlete
+/// sent in a hosted chat, given as `--attachment`. The summary shows their names,
+/// not where they were written.
+pub fn run_attaching(
+    call: &Call<'_>,
+    env: &BTreeMap<String, String>,
+    stdin: &[u8],
+    services: Services,
+    attachments: &[PathBuf],
+) -> Result<Ran, String> {
+    let mut words = words(call)?;
+    let at = words.iter().position(|word| word == "--").unwrap_or(words.len());
+    let mut added = Vec::new();
+    for path in attachments {
+        added.push("--attachment".to_string());
+        added.push(path.display().to_string());
+    }
+    words.splice(at..at, added);
     let cwd: PathBuf = call.record.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
@@ -323,8 +343,13 @@ pub fn run(call: &Call<'_>, env: &BTreeMap<String, String>, stdin: &[u8], servic
         env: env.clone(),
     };
     let (status, outcome) = crate::cli::run_with_outcome(&words, io, services);
+    let mut summary = shown(&words);
+    for path in attachments {
+        let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        summary = summary.replace(&path.display().to_string(), &name);
+    }
     Ok(Ran {
-        shown: shown(&words),
+        shown: summary,
         status,
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
         stderr: String::from_utf8_lossy(&stderr).into_owned(),

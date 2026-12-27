@@ -70,6 +70,8 @@
 
 pub mod definition;
 mod ops;
+
+pub(crate) use ops::base64_decode;
 pub mod typescript;
 pub mod worker;
 
