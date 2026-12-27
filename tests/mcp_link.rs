@@ -1627,25 +1627,51 @@ fn an_update_starts_the_link_again_so_it_runs_the_new_program() {
     assert!(!out.stdout.contains("started the link"), "{out:?}");
     assert_eq!(starts(), 2);
 
-    // On Windows the update stops the link first. The state says so, and the
-    // update's last step starts the link again.
-    write_state(&computer, "connected", version, false, None);
-    let said = athleticstandard::mcp::computer::end_for_update(&computer.env()).unwrap();
-    assert!(said.contains("stops for the update"), "{said}");
-    let state = relay::read_state(&computer.env()).unwrap();
-    assert_eq!((state.phase, state.lasting), (Phase::Stopped, false), "{state:?}");
-    let status = session.run(&["mcp", "status"]);
-    assert!(status.stdout.contains("Stopped since") && status.stdout.contains("ath --update"), "{status:?}");
-    let out = session.run(&["--update"]);
-    assert!(out.stdout.contains("started the link"), "{out:?}");
-    assert_eq!(starts(), 3);
-
     // A stop that asked for an update is what the update answers.
     write_state(&computer, "stopped", "3.2.9", true, Some(4000));
     let out = session.run(&["--update"]);
     assert!(out.stdout.contains("started the link"), "{out:?}");
-    assert_eq!(starts(), 4);
+    assert_eq!(starts(), 3);
     assert!(relay::read_state(&computer.env()).is_none(), "the stop is cleared, so the link starts");
+}
+
+fn newer_version() -> Result<String, String> {
+    Ok("99.0.0".to_string())
+}
+
+#[test]
+fn the_update_before_its_install_leaves_the_link_and_its_stop_alone() {
+    let host = Host::start();
+    let computer = Computer::new();
+    let store = Rc::new(MemorySecretStore::new());
+    let mut session = session(&computer, &store);
+    let record = computer.record.display().to_string();
+    assert_eq!(session.run(&["mcp", "link", &host.base, "--file", &record]).status, 0);
+    installed_globally(&computer, &mut session);
+    // A newer version is out, so this run writes the plan the launcher installs.
+    session.services.latest_version = newer_version;
+    let handoff = computer.home.join("update-plan.json");
+    session.env.insert("ATH_UPDATE_HANDOFF".to_string(), handoff.display().to_string());
+
+    // Another computer took the link, so this one keeps a lasting stop.
+    write_state(&computer, "stopped", "3.2.9", true, Some(4003));
+    let before = relay::read_state(&computer.env()).unwrap();
+    let out = session.run(&["--update"]);
+    assert!(handoff.is_file(), "the plan was written: {out:?}");
+    assert_eq!(relay::read_state(&computer.env()).unwrap(), before, "the lasting stop is kept: {out:?}");
+    let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+    assert_eq!((item["running"].clone(), item["starts"].clone()), (true.into(), 1.into()), "{item}");
+
+    // A running link is not stopped before the install either: it runs from
+    // its own program file (on Windows, its windowless copy), so a cancelled
+    // or failed install leaves it running.
+    write_state(&computer, "connected", "3.2.9", false, None);
+    let _ = std::fs::remove_file(&handoff);
+    let out = session.run(&["--update"]);
+    assert!(handoff.is_file(), "{out:?}");
+    assert!(!out.stderr.contains("stops for the update"), "{out:?}");
+    let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
+    assert_eq!(item["running"], true, "{item}");
 }
 
 // ---- The real program --------------------------------------------------------------------

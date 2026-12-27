@@ -531,39 +531,29 @@ fn start_new_version(env: &BTreeMap<String, String>, host: &str, program: &std::
         }
     }
     let scheduler = scheduler(env).ok()?;
-    // On Windows the login item starts a windowless copy, which is made again
-    // from the program the update put in place.
-    if let Err(failure) = item_program(env, program) {
-        let error = failure_text(failure);
-        return Some(format!("ath: warning: the link to {host} could not be started again: {error}"));
-    }
-    Some(match scheduler.restart_login_item(LOGIN_ITEM) {
+    let restarted = if cfg!(windows) {
+        // The login item starts a windowless copy, which the running link
+        // holds. So the link stops, the copy is made again from the program
+        // the update put in place, and the link starts. A copy that cannot be
+        // made leaves the old one, which starts again.
+        let _ = scheduler.stop_login_item(LOGIN_ITEM);
+        let copied = item_program(env, program);
+        let started = scheduler.start_login_item(LOGIN_ITEM);
+        if let Err(failure) = copied {
+            let error = failure_text(failure);
+            return Some(format!(
+                "ath: warning: the link to {host} still runs the earlier ath, because its copy could not be made again: {error}"
+            ));
+        }
+        started
+    } else {
+        scheduler.restart_login_item(LOGIN_ITEM)
+    };
+    Some(match restarted {
         Ok(()) => format!("started the link to {host} again, so it runs ath {VERSION}"),
         Err(error) => format!(
             "ath: warning: the link to {host} could not be started again: {error}. It runs ath {VERSION} from the next login."
         ),
-    })
-}
-
-/// Before an update on Windows: stop the link's program, because Windows
-/// cannot replace a program that is running. Its login item stays, so it
-/// starts again at the next login. Returns a line for the athlete.
-pub fn end_for_update(env: &BTreeMap<String, String>) -> Option<String> {
-    let link = settings::load(env).ok()?.link?;
-    let scheduler = scheduler(env).ok()?;
-    Some(match scheduler.stop_login_item(LOGIN_ITEM) {
-        Ok(()) => {
-            // The ended process cannot say so itself.
-            relay::note_stopped(
-                env,
-                "Stopped for ath --update. It starts again when the update ends, or at the next login.",
-            );
-            format!(
-                "ath: the link to {} stops for the update. It starts again when the update ends, or when you next log in.",
-                link.host
-            )
-        }
-        Err(error) => format!("ath: warning: the link to {} could not be stopped for the update: {error}", link.host),
     })
 }
 
