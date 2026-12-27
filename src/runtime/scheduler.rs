@@ -518,9 +518,9 @@ pub fn systemd_login_unit(item: &LoginItem, program: &Path) -> String {
 }
 
 /// The Task Scheduler task for a login item: a logon trigger for this user, no
-/// time limit, and a restart after a failure. The task starts `program`, which
-/// for the link is the windowless copy of `ath.exe`, so no window opens
-/// (`crate::runtime::windowless`).
+/// time limit, and a restart after a failure. The task starts `program`, the
+/// installed `ath.exe`, which runs in a console window the athlete can see
+/// (D396).
 pub fn task_xml(item: &LoginItem, program: &Path, user: Option<&str>) -> String {
     let arguments: Vec<String> = item
         .arguments
@@ -588,7 +588,7 @@ fn run(program: &str, arguments: &[&str]) -> Result<()> {
 fn run_for(program: &str, arguments: &[&str], unchanged: &str) -> Result<()> {
     let mut command = Command::new(program);
     command.args(arguments);
-    // A hosted chat's `sync on` runs this from the windowless link.
+    // A hosted chat's `sync on` runs this from the link, with no window of its own.
     super::no_window(&mut command);
     let output = command.output().map_err(|_| Error::refused(format!("{program} could not be run, so {unchanged}")))?;
     if !output.status.success() {
@@ -843,13 +843,14 @@ mod tests {
         assert!(unit.contains("Environment=\"XDG_CONFIG_HOME=/home/someone/My Settings\""), "{unit}");
         assert!(unit.starts_with("# Added by Athletic Standard. Remove it with ath mcp unlink."), "{unit}");
 
-        let copy = "C:\\Users\\someone\\AppData\\Local\\athleticstandard\\ath-link.exe";
-        let task = task_xml(&item, Path::new(copy), Some("PC\\someone"));
+        let program =
+            "C:\\Users\\someone\\AppData\\Roaming\\npm\\node_modules\\athleticstandard\\native\\win32-x64\\ath.exe";
+        let task = task_xml(&item, Path::new(program), Some("PC\\someone"));
         assert!(task.contains("<LogonTrigger>\n      <Enabled>true</Enabled>\n      <UserId>PC\\someone</UserId>"));
         assert!(task.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"), "no time limit stops it");
         assert!(task.contains("<RestartOnFailure>"), "{task}");
-        // The task starts the windowless copy itself, with no console host.
-        assert!(task.contains(&format!("<Command>{copy}</Command>")), "{task}");
+        // The task starts the installed program itself (D396).
+        assert!(task.contains(&format!("<Command>{program}</Command>")), "{task}");
         assert!(task.contains("<Arguments>mcp link --run</Arguments>"), "{task}");
         assert!(!task.contains("conhost"), "{task}");
         let bytes = utf16_with_mark("<a>");

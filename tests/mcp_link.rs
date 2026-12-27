@@ -1555,15 +1555,8 @@ fn an_update_points_the_link_at_the_installed_program() {
     assert_eq!(out.status, 0, "{out:?}");
     assert!(out.stdout.contains(&format!("pointed the link to {} at", host.base)), "{out:?}");
     let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
-    if cfg!(windows) {
-        // On Windows the login item starts the link's own copy, made again from
-        // the installed program (D394).
-        let started = PathBuf::from(item["program"].as_str().unwrap());
-        assert!(started.ends_with("ath-link.exe"), "{item}");
-        assert!(started.is_file(), "the copy is made again: {item}");
-    } else {
-        assert_eq!(item["program"], program.display().to_string());
-    }
+    // The login item starts the installed program on every system (D396).
+    assert_eq!(item["program"], program.display().to_string());
     assert_eq!(settings::load(&env).unwrap().link.unwrap().program, program);
 
     // A link whose program is there is left alone.
@@ -1579,7 +1572,6 @@ fn installed_globally(computer: &Computer, session: &mut common::Session) -> Pat
     std::fs::create_dir_all(&native).unwrap();
     std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
     let program = native.join(if cfg!(windows) { "ath.exe" } else { "ath" });
-    // A real program, so Windows can make its windowless copy.
     std::fs::copy(env!("CARGO_BIN_EXE_ath"), &program).unwrap();
     session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
     session.services.latest_version = current_version;
@@ -1652,7 +1644,7 @@ fn newer_version() -> Result<String, String> {
 }
 
 #[test]
-fn the_update_before_its_install_leaves_the_link_and_its_stop_alone() {
+fn the_update_before_its_install_keeps_a_stop_and_stops_the_link_only_on_windows() {
     let host = Host::start();
     let computer = Computer::new();
     let store = Rc::new(MemorySecretStore::new());
@@ -1674,63 +1666,50 @@ fn the_update_before_its_install_leaves_the_link_and_its_stop_alone() {
     let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
     assert_eq!((item["running"].clone(), item["starts"].clone()), (true.into(), 1.into()), "{item}");
 
-    // A running link is not stopped before the install either: it runs from
-    // its own program file (on Windows, its windowless copy), so a cancelled
-    // or failed install leaves it running.
+    // On macOS and Linux a running link is not stopped before the install: a
+    // running program can be replaced, so a cancelled or failed install leaves
+    // it running. On Windows it runs the installed ath.exe in its window
+    // (D396), which Windows cannot replace while it runs, so it stops now and
+    // the run after the install starts it again.
     write_state(&computer, "connected", "3.2.9", false, None);
     let _ = std::fs::remove_file(&handoff);
     let out = session.run(&["--update"]);
     assert!(handoff.is_file(), "{out:?}");
-    assert!(!out.stderr.contains("stops for the update"), "{out:?}");
     let item: Value = serde_json::from_str(&std::fs::read_to_string(computer.login_item()).unwrap()).unwrap();
-    assert_eq!(item["running"], true, "{item}");
+    if cfg!(windows) {
+        assert!(out.stderr.contains("stops while the update installs"), "{out:?}");
+        assert_eq!(item["running"], false, "{item}");
+    } else {
+        assert!(!out.stderr.contains("stops while the update installs"), "{out:?}");
+        assert_eq!(item["running"], true, "{item}");
+    }
 }
 
 // ---- The real program --------------------------------------------------------------------
 
-/// The Windows login item starts a windowless copy of `ath.exe`: the same
-/// program, marked for the GUI subsystem, which Windows starts with no console
-/// and so no window. This makes the copy as `ath mcp link` does, checks the
-/// mark, and checks that the copy runs a command to its end.
-///
-/// What it cannot check: whether a window appears. A runner has no desktop to
-/// look at, so that rests on Microsoft's documented rule that a GUI process is
-/// not attached to a console when it is created.
+/// On Windows the login item starts the installed `ath.exe`, which runs in a
+/// console window the athlete can see (D396). The window's first line says
+/// what it is, and that closing it stops the link. With no link saved, the
+/// process says so and ends.
 #[cfg(windows)]
 #[test]
-fn the_windowless_copy_runs_ath_with_no_console() {
-    use athleticstandard::runtime::windowless;
+fn the_link_window_says_that_closing_it_stops_the_link() {
     let folder = common::private_folder();
-    let copy = folder.path().join(windowless::FILE_NAME);
-    windowless::write_copy(Path::new(env!("CARGO_BIN_EXE_ath")), &copy).unwrap();
-    let original = std::fs::read(env!("CARGO_BIN_EXE_ath")).unwrap();
-    assert_eq!(windowless::subsystem(&original), Ok(3), "ath.exe is a console program");
-    assert_eq!(windowless::subsystem(&std::fs::read(&copy).unwrap()), Ok(2), "the copy is a GUI program");
-    let made = folder.path().join("made.ath.sqlite");
-    let mut child = std::process::Command::new(&copy)
-        .args(["init", "--yes", "--no-skill", "--file"])
-        .arg(&made)
+    let child = std::process::Command::new(env!("CARGO_BIN_EXE_ath"))
+        .args(["mcp", "link", relay::RUN])
         .current_dir(folder.path())
         .env("USERPROFILE", folder.path())
-        .env("APPDATA", folder.path())
+        .env("APPDATA", folder.path().join("Roaming"))
+        .env("LOCALAPPDATA", folder.path().join("Local"))
         .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let status = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            break Some(status);
-        }
-        if Instant::now() > deadline {
-            let _ = child.kill();
-            break None;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    };
-    assert!(status.is_some_and(|status| status.success()), "the copy ran ath init to its end: {status:?}");
-    assert!(made.is_file(), "the copy is the whole program");
+    let ended = within(child, Duration::from_secs(20));
+    let log = String::from_utf8_lossy(&ended.stderr);
+    assert!(log.starts_with(&relay::window_note(None)), "{log}");
+    assert!(log.contains("not linked to a hosted connector"), "{log}");
 }
 
 /// Stand-ins for the password store's own programs (`security` on macOS,
@@ -1777,7 +1756,6 @@ exit 0
 }
 
 /// The program's output when it ends within `limit`; the test fails otherwise.
-#[cfg(unix)]
 fn within(mut child: std::process::Child, limit: Duration) -> std::process::Output {
     let deadline = Instant::now() + limit;
     while child.try_wait().unwrap().is_none() {

@@ -20,7 +20,6 @@ pub mod scheduler;
 pub mod share;
 pub mod sign_in;
 pub mod update;
-pub mod windowless;
 
 mod collate;
 
@@ -28,8 +27,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// On Windows, start a console program with no console window
-/// (`CREATE_NO_WINDOW`). A program the windowless link runs, which has no
-/// console to share, would otherwise open a window of its own.
+/// (`CREATE_NO_WINDOW`). A program that `ath` runs for its own work, such as
+/// PowerShell for the password store, then never opens a window of its own.
 pub fn no_window(command: &mut std::process::Command) {
     #[cfg(windows)]
     {

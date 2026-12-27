@@ -222,8 +222,8 @@ struct ToolOutput {
 }
 
 fn run_tool(mut command: Command, input: Option<&str>) -> ToolOutput {
-    // PowerShell for Credential Manager is a console program; the linked
-    // computer's windowless link would otherwise open a window for it.
+    // PowerShell for Credential Manager is a console program, so it starts
+    // with no window of its own.
     super::no_window(&mut command);
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     command.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });

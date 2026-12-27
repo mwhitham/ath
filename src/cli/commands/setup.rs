@@ -189,24 +189,38 @@ pub fn self_update(context: &mut Context<'_>) -> CommandResult {
     let install = InstallContext::from_environment(&CommandEnvironment(&context.io.env));
     let latest = context.services.latest_version;
     let cwd = context.io.cwd.clone();
-    let outcome = update::run_update(&UpdateRequest {
+    let outcome = match update::run_update(&UpdateRequest {
         context: &install,
         current_version: VERSION,
         cwd: &cwd,
         latest_version: &latest,
-    })?;
+    }) {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            // The run after an install still points the AI apps and the link at
+            // the new program, and starts the link again, when the skills could
+            // not be refreshed.
+            if install.phase == update::UpdatePhase::RefreshSkills {
+                for line in crate::mcp::install::refresh(&context.io.env) {
+                    context.note(&line);
+                }
+            }
+            return Err(error.into());
+        }
+    };
     for message in &outcome.messages {
         match message.stream {
             Stream::Stdout => context.say(&message.text)?,
             Stream::Stderr => context.note(&message.text),
         }
     }
-    // The AI apps start the installed program (spec section 14.3). The launcher
-    // installs the update only after this process ends, so on Windows the
-    // athlete can still close their apps. The link to a hosted connector is not
-    // stopped: it runs from its own copy of the program, which the update does
-    // not replace, and the run after the install starts it again with the new
-    // program. A cancelled or failed install leaves it running.
+    // The AI apps and the link to a hosted connector start the installed
+    // program (spec section 14.3). The launcher installs the update only after
+    // this process ends, so on Windows the athlete can still close their apps.
+    // On Windows the link stops now, because it runs that program in its
+    // window (D396), and the run after the install starts it again with the new
+    // program. On macOS and Linux a running program can be replaced, so the
+    // link goes on, and a cancelled or failed install leaves it running.
     if outcome.plan.is_some() {
         if cfg!(windows) && crate::mcp::install::any_set_up(&context.io.env) {
             let reason = "Windows cannot replace a program that is running";
@@ -217,7 +231,17 @@ pub fn self_update(context: &mut Context<'_>) -> CommandResult {
                 context.note(&format!("ath: close your AI apps before the update goes on, because {reason}."));
             }
         }
+        if let Some(line) = crate::mcp::computer::stop_for_update(&context.io.env) {
+            context.note(&line);
+        }
     } else {
+        // A Cargo or release-archive install is updated by hand, so on Windows
+        // the link's window must close before its ath.exe is replaced.
+        if matches!(outcome.install, update::InstallKind::Cargo | update::InstallKind::NativeArchive) {
+            if let Some(line) = crate::mcp::computer::holds_program_note(&context.io.env) {
+                context.note(&line);
+            }
+        }
         // Entries that start a missing program are fixed even when the update
         // itself cannot run, such as without the npm registry.
         for line in crate::mcp::install::refresh(&context.io.env) {

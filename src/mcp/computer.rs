@@ -19,7 +19,7 @@ use crate::cli::parse::Args;
 use crate::cli::runtime::{refuse, CommandResult, Context, Failure, VERSION};
 use crate::json::Value;
 use crate::runtime::scheduler::{LoginItem, Scheduler};
-use crate::runtime::{sign_in, windowless, Environment};
+use crate::runtime::{sign_in, Environment};
 
 use super::install::{self, Program};
 use super::link::PROTOCOL;
@@ -189,16 +189,41 @@ enum LoginProgram {
     Install(crate::runtime::update::PackageManager),
 }
 
-/// The program the login item starts for `program`. On Windows it is the
-/// windowless copy, written now, so no console window opens at login
-/// ([`windowless`]); elsewhere it is `program` itself.
-fn item_program(env: &BTreeMap<String, String>, program: &std::path::Path) -> Result<PathBuf, Failure> {
+/// On Windows, stop a running link before an update installs. The link runs
+/// the installed `ath.exe` in its window (D396), and Windows cannot replace a
+/// program that is running. The run after the install starts it again.
+/// Returns the line to show, or `None` when no link runs here.
+pub fn stop_for_update(env: &BTreeMap<String, String>) -> Option<String> {
     if !cfg!(windows) {
-        return Ok(program.to_path_buf());
+        return None;
     }
-    let copy = windowless::location(env).map_err(refuse)?;
-    windowless::write_copy(program, &copy).map_err(refuse)?;
-    Ok(copy)
+    let link = settings::load(env).ok()?.link?;
+    if relay::read_state(env).is_some_and(|state| state.phase == relay::Phase::Stopped) {
+        return None;
+    }
+    scheduler(env).ok()?.stop_login_item(LOGIN_ITEM).ok()?;
+    Some(format!(
+        "ath: the link to {host} stops while the update installs, because Windows cannot replace a program that is running. It starts again when the update is done, or at your next login if the update fails. If it does not start, run ath mcp link {host} in your record's folder.",
+        host = link.host
+    ))
+}
+
+/// On Windows, a line for an install that `ath --update` only explains, such
+/// as one made with Cargo or from a release archive: the link runs the
+/// program the athlete is told to replace, so its window closes first.
+/// `None` when no link runs here.
+pub fn holds_program_note(env: &BTreeMap<String, String>) -> Option<String> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let link = settings::load(env).ok()?.link?;
+    if relay::read_state(env).is_some_and(|state| state.phase == relay::Phase::Stopped) {
+        return None;
+    }
+    Some(format!(
+        "ath: the link to {} runs this ath.exe, so close its \"Athletic Standard link\" window before you replace it. Then run ath --update to start it again.",
+        link.host
+    ))
 }
 
 /// A failure's message, for a line that goes on.
@@ -317,7 +342,7 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     }
     relay::clear_state(&env);
     let item = login_item(&env);
-    let added = item_program(&env, &program).and_then(|started| Ok(scheduler.add_login_item(&item, &started)?));
+    let added: Result<(), Failure> = scheduler.add_login_item(&item, &program).map_err(Failure::from);
     if let Err(failure) = added {
         let error = failure_text(failure);
         store.delete(&account);
@@ -384,11 +409,6 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
         .map_err(refuse)?;
     }
     let removed = if had_item { scheduler.remove_login_item(LOGIN_ITEM) } else { Ok(()) };
-    if cfg!(windows) {
-        if let Ok(copy) = windowless::location(&env) {
-            let _ = std::fs::remove_file(copy);
-        }
-    }
     let store = context.secret_store();
     // On Windows the task ends with no chance to say goodbye, and a process
     // that was not connected could not, so this command says it too, with the
@@ -482,13 +502,10 @@ fn remove_sign_in_by_hand(account: &str) -> String {
 pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Option<String> {
     let link = settings::load(env).ok()?.link?;
     if link.program.is_file() {
-        return start_new_version(env, &link.host, &link.program);
+        return start_new_version(env, &link.host);
     }
     let host = link.host.clone();
-    let added = scheduler(env).and_then(|scheduler| {
-        let started = item_program(env, program)?;
-        Ok(scheduler.add_login_item(&login_item(env), &started)?)
-    });
+    let added = scheduler(env).and_then(|scheduler| Ok(scheduler.add_login_item(&login_item(env), program)?));
     Some(match added {
         Ok(()) => {
             let saved = settings::update(env, |settings| {
@@ -514,7 +531,7 @@ pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Opt
 /// Start the link again when its process runs another version than this one,
 /// or is not running. A stop the athlete must act on stays, except a stop
 /// because the host needed another version, which this update may answer.
-fn start_new_version(env: &BTreeMap<String, String>, host: &str, program: &std::path::Path) -> Option<String> {
+fn start_new_version(env: &BTreeMap<String, String>, host: &str) -> Option<String> {
     let state = relay::read_state(env);
     if let Some(state) = &state {
         let asked_for_update = state.close_code == Some(super::link::CLOSE_UPDATE);
@@ -531,24 +548,7 @@ fn start_new_version(env: &BTreeMap<String, String>, host: &str, program: &std::
         }
     }
     let scheduler = scheduler(env).ok()?;
-    let restarted = if cfg!(windows) {
-        // The login item starts a windowless copy, which the running link
-        // holds. So the link stops, the copy is made again from the program
-        // the update put in place, and the link starts. A copy that cannot be
-        // made leaves the old one, which starts again.
-        let _ = scheduler.stop_login_item(LOGIN_ITEM);
-        let copied = item_program(env, program);
-        let started = scheduler.start_login_item(LOGIN_ITEM);
-        if let Err(failure) = copied {
-            let error = failure_text(failure);
-            return Some(format!(
-                "ath: warning: the link to {host} still runs the earlier ath, because its copy could not be made again: {error}"
-            ));
-        }
-        started
-    } else {
-        scheduler.restart_login_item(LOGIN_ITEM)
-    };
+    let restarted = scheduler.restart_login_item(LOGIN_ITEM);
     Some(match restarted {
         Ok(()) => format!("started the link to {host} again, so it runs ath {VERSION}"),
         Err(error) => format!(

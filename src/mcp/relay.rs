@@ -1099,6 +1099,11 @@ pub fn run_main() -> i32 {
         .map(|(key, value)| (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
         .collect();
     let mut log = std::io::stderr();
+    #[cfg(windows)]
+    {
+        let host = settings::load(&env).ok().and_then(|settings| settings.link).map(|link| link.host);
+        name_the_window(&mut log, host.as_deref());
+    }
     if let Ok(temporary) = std::fs::canonicalize(std::env::temp_dir()) {
         let removed = remove_leftover_files(&temporary, LEFTOVER_AGE);
         if removed > 0 {
@@ -1111,8 +1116,54 @@ pub fn run_main() -> i32 {
     let mut runner = Runner::new(env, store, &mut pause, &mut log);
     runner.stop = &signals::REQUESTED;
     let status = runner.run();
+    signals::STATUS.store(status, Ordering::SeqCst);
     signals::FINISHED.store(true, Ordering::SeqCst);
     status
+}
+
+/// On Windows the link runs in a console window the athlete can see (D396).
+/// Its title and first line say what the window is, and that closing it stops
+/// the link. QuickEdit is turned off: with it on, one click in the window
+/// starts a selection, and the link's next line of output would then wait
+/// until the athlete pressed Enter, so chat could not reach the record.
+#[cfg(windows)]
+fn name_the_window(log: &mut impl Write, host: Option<&str>) {
+    type Handle = *mut core::ffi::c_void;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetConsoleTitleW(title: *const u16) -> i32;
+        fn GetStdHandle(which: u32) -> Handle;
+        fn GetConsoleMode(console: Handle, mode: *mut u32) -> i32;
+        fn SetConsoleMode(console: Handle, mode: u32) -> i32;
+    }
+    const STD_INPUT_HANDLE: u32 = -10i32 as u32;
+    const ENABLE_QUICK_EDIT_MODE: u32 = 0x0040;
+    const ENABLE_EXTENDED_FLAGS: u32 = 0x0080;
+    let title: Vec<u16> = "Athletic Standard link".encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: the title is a NUL-terminated UTF-16 string that lives through
+    // the call, and the mode calls take the process's own input handle and a
+    // local integer. A failed call changes nothing.
+    unsafe {
+        SetConsoleTitleW(title.as_ptr());
+        let input = GetStdHandle(STD_INPUT_HANDLE);
+        let mut mode = 0u32;
+        if !input.is_null() && input as isize != -1 && GetConsoleMode(input, &mut mode) != 0 {
+            SetConsoleMode(input, (mode | ENABLE_EXTENDED_FLAGS) & !ENABLE_QUICK_EDIT_MODE);
+        }
+    }
+    let _ = writeln!(log, "{}", window_note(host));
+}
+
+/// The first line of the link's window on Windows. It names the command that
+/// starts the link again, with the host when one is saved.
+pub fn window_note(host: Option<&str>) -> String {
+    let again = match host {
+        Some(host) => format!("run ath mcp link {host} in your record's folder"),
+        None => "run ath mcp link again".to_string(),
+    };
+    format!(
+        "ath: this window keeps chat apps linked to your record. Closing it stops the link until you log in again, or until you {again}."
+    )
 }
 
 /// How long a received file's folder must be unused before `ath mcp link --run`
@@ -1165,6 +1216,10 @@ pub mod signals {
     /// handler that waits for it can let Windows end the process.
     pub static FINISHED: AtomicBool = AtomicBool::new(false);
 
+    /// The link's exit status, set before [`FINISHED`], so the Windows event
+    /// handler ends the process with it.
+    pub static STATUS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
     /// Catch the requests to stop. A second request ends the process at once.
     #[cfg(unix)]
     pub fn listen() {
@@ -1195,6 +1250,10 @@ pub mod signals {
     /// Catch the console's events. Windows ends the process as soon as the
     /// handler returns from a close, logoff, or shutdown event, and gives it
     /// about 5 seconds, so the handler waits for the link to finish until then.
+    /// It then ends the process itself with the link's own status, 0 for a
+    /// stop. Task Scheduler starts the link again after a failure, so closing
+    /// the link's window must end it cleanly, or the window would come back
+    /// (D396).
     #[cfg(windows)]
     pub fn listen() {
         #[link(name = "kernel32")]
@@ -1211,6 +1270,7 @@ pub mod signals {
                 while !FINISHED.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
                     std::thread::sleep(std::time::Duration::from_millis(50));
                 }
+                std::process::exit(STATUS.load(Ordering::SeqCst));
             }
             1
         }
