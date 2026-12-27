@@ -49,11 +49,12 @@ To build the image yourself, run `docker build -f host/Dockerfile -t ath-host .`
         "issuer": "https://sign-in.example.org",
         "audience": "https://records.example.org"
       },
-      "operator_disclosure": "This host is run by Example Rowing Club on a virtual machine the club rents. Records and their backups are stored on that machine's disk."
+      "operator_disclosure": "This host is run by Example Rowing Club on a virtual machine the club rents. Records and their backups are stored on that machine's disk.",
+      "limits": { "address_from_forwarded_for": true }
     }
     ```
 
-    The host listens on `0.0.0.0` because Caddy reaches it from another container. No port of the host container is open to the internet.
+    The host listens on `0.0.0.0` because Caddy reaches it from another container. No port of the host container is open to the internet. Caddy writes each visitor's address in `X-Forwarded-For`, so `address_from_forwarded_for` lets the host count requests by the visitor's address, not Caddy's.
   </Step>
   <Step title="Write the Caddyfile">
     Save this as `Caddyfile`, with your address on the first line that is not a comment:
@@ -102,13 +103,13 @@ To build the image yourself, run `docker build -f host/Dockerfile -t ath-host .`
         # still running after this time.
         stop_grace_period: 30s
         healthcheck:
-          # /v1/capabilities answers without a sign-in. The image holds no HTTP
+          # /v1/health answers without a sign-in while the host runs. The image holds no HTTP
           # client, so bash sends the request and checks for status 200.
           test:
             - CMD
             - bash
             - -c
-            - exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /v1/capabilities HTTP/1.0\r\n\r\n' >&3 && head -n 1 <&3 | grep -q ' 200 '
+            - exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /v1/health HTTP/1.0\r\n\r\n' >&3 && head -n 1 <&3 | grep -q ' 200 '
           interval: 30s
           timeout: 5s
           start_period: 10s
@@ -136,7 +137,7 @@ To build the image yourself, run `docker build -f host/Dockerfile -t ath-host .`
       caddy-config:
     ```
 
-    The health check asks the host for `/v1/capabilities` every 30 seconds. Caddy starts only after the host answers it.
+    The health check asks the host for [`GET /v1/health`](/api-reference/discovery/get-health) every 30 seconds. That route answers while the host runs. [`GET /v1/ready`](/api-reference/discovery/get-ready) also checks that the host can reach its storage and the sign-in provider, and answers `503` when it cannot, for a load balancer. Caddy starts only after the host answers it.
   </Step>
   <Step title="Start the host">
     Start both containers in the background:
@@ -185,7 +186,7 @@ The answer, shortened:
 Back up every athlete into the `backups` folder. Each backup is checked by a trial restore. See [Back up and restore](/developers/host/back-up-and-restore).
 
 ```bash
-docker compose exec ath-host ath-host backup --config /config/ath-host.json --output /backups/2026-12-26
+docker compose exec ath-host ath-host backup --config /config/ath-host.json --output /backups
 ```
 
 `docker compose stop` sends the host SIGTERM, the signal that asks a program to stop. The host takes no new connections, finishes the requests it has, and writes `ath-host stopped` to its log.

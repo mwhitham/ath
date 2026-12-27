@@ -36,6 +36,11 @@ pub const CLOSE_REFUSED: u16 = 4002;
 pub const CLOSE_REPLACED: u16 = 4003;
 /// The computer answered none of the host's last three pings. It links again.
 pub const CLOSE_SILENT: u16 = 4004;
+/// The host links no more computers for this person until one is unlinked.
+pub const CLOSE_TOO_MANY: u16 = 4005;
+/// Sent by the computer: the athlete removed this link with `ath mcp unlink`.
+/// The host forgets the link, and the computer may link again later.
+pub const CLOSE_GOODBYE: u16 = 4006;
 /// The host is stopping (the WebSocket "going away" code). The computer links
 /// again when the host is back.
 pub const CLOSE_STOPPING: u16 = 1001;

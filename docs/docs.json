@@ -491,6 +491,7 @@
                   "developers/host/move-records-between-hosts",
                   "developers/host/upgrade-a-host",
                   "developers/host/security-checklist",
+                  "developers/host/duties-of-an-operator",
                   "developers/host/fix-common-problems"
                 ]
               },

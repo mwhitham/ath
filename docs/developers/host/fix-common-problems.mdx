@@ -69,6 +69,8 @@ The app sees only `The host could not finish this request`. The host's log has o
 
 **`413 limit_reached`.** The request is larger than `limits.body_bytes`, 64 mebibytes (MiB) by default. Raise the limit for large packages, and size the machine's memory to match.
 
+**`429 rate_limited`.** The person or the address sent more requests, or more bytes, than the host takes in a minute. Wait the number of seconds in the `Retry-After` header. Behind a proxy, set `limits.address_from_forwarded_for`, or every request counts against the proxy's own address.
+
 **`400 invalid`: `There is no upload …`.** The host removes uploads one hour after they arrive, used or not, and every time it starts. Upload the file again.
 
 **`404 not_found` for a staged write, with libSQL storage.** A staged write is a large recording sent in pieces. Each piece waits on the copy of the host that received it, so send every piece and the commit to that copy.

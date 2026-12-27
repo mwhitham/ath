@@ -62,7 +62,9 @@ Keep backups where the host's own passwords and keys cannot change them. For exa
     15 3 * * * /usr/local/bin/ath-host backup --config /etc/ath-host/ath-host.json --output /srv/ath-host-backups
     ```
 
-    The command never deletes an older backup. Remove old files yourself, by the rule you keep for health data.
+    Each run then deletes the backups in its folder that are older than `backup_retention_days`, a setting in the configuration file. It is 30 days unless you set it. It prints `removed` and the file for each one. So keep every backup in one folder, and set the number of days by the rule you keep for health data. When an athlete deletes a record, its backups go once they are that old.
+
+    To back up one athlete, add `--athlete` and the athlete ID.
   </Step>
 </Steps>
 

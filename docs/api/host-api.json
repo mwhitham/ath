@@ -88,6 +88,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -108,6 +111,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Check the host is up",
+        "description": "Answer while the process runs. A service manager, a container platform, or a load balancer asks it to learn that the host is up. It needs no sign-in and checks nothing else; `/v1/ready` checks storage and the sign-in provider.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ready": {
+      "get": {
+        "operationId": "getReady",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "Check the host can serve",
+        "description": "Check that the host can read its directory, write to its storage, and read the sign-in provider's signing keys. It answers `200` when every check passes, and `503` with the same body when one fails, so a load balancer sends requests only to a host that can serve them. A problem names no path or address.\n\nWho may call: anyone. No access token is needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ready"
                 }
               }
             }
@@ -137,6 +189,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -162,6 +217,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -221,6 +279,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -246,6 +307,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -292,6 +356,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -361,6 +428,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -424,6 +494,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -490,6 +563,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -552,6 +628,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -622,6 +701,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -691,6 +773,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -746,6 +831,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -828,6 +916,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -908,6 +999,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -990,6 +1084,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1061,6 +1158,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1115,6 +1215,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1214,6 +1317,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1280,6 +1386,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1352,6 +1461,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1406,6 +1518,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1476,6 +1591,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1521,6 +1639,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1586,6 +1707,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1631,6 +1755,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1695,6 +1822,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -1776,6 +1906,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1856,6 +1989,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1927,6 +2063,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -1970,6 +2109,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2016,6 +2158,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2086,6 +2231,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2155,6 +2303,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2200,6 +2351,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2270,6 +2424,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2325,6 +2482,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2370,6 +2530,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2426,6 +2589,9 @@
           "413": {
             "$ref": "#/components/responses/Error413"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2471,6 +2637,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2537,6 +2706,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2599,6 +2771,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2670,6 +2845,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -2752,6 +2930,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2817,6 +2998,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2880,6 +3064,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2926,6 +3113,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -2971,6 +3161,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3051,6 +3244,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3120,6 +3316,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3175,6 +3374,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3257,6 +3459,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3337,6 +3542,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3419,6 +3627,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3474,6 +3685,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3555,6 +3769,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3582,6 +3799,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3653,6 +3873,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3708,6 +3931,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3765,6 +3991,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3811,6 +4040,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3856,6 +4088,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -3928,6 +4163,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -3998,6 +4236,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4070,6 +4311,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -4122,6 +4366,9 @@
           "413": {
             "$ref": "#/components/responses/Error413"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -4158,6 +4405,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -4186,6 +4436,9 @@
           "404": {
             "$ref": "#/components/responses/Error404"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -4199,7 +4452,7 @@
           "connector"
         ],
         "summary": "Link a computer",
-        "description": "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). Only a token issued to the computer app that `/v1/capabilities` names as `computer_client_id` links; another app's token gets `403`, and a host that names no computer app links none. The computer's first message is `hello`, with the link protocol and the record's database ID, and the host answers `welcome`. The host then sends each chat call as `call` and waits for `done`. It sends `ping` every 30 seconds, and the computer answers each one, also while a call runs; a link silent for three pings is closed with code 4004. Calls to one computer run one at a time, and a call that does not get its turn within a minute is refused as busy, with nothing sent. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked, with code 4001.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
+        "description": "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). Only a token issued to the computer app that `/v1/capabilities` names as `computer_client_id` links; another app's token gets `403`, and a host that names no computer app links none. The computer's first message is `hello`, with the link protocol and the record's database ID, and the host answers `welcome`. The host then sends each chat call as `call` and waits for `done`. It sends `ping` every 30 seconds, and the computer answers each one, also while a call runs; a link silent for three pings is closed with code 4004. Calls to one computer run one at a time, and a call that does not get its turn within a minute is refused as busy, with nothing sent. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked on the account page, with code 4001; one past `limits.computer_links_per_person`, with code 4005. A computer the athlete unlinks with `ath mcp unlink` closes with code 4006, and the host forgets its link, so it may link again later.\n\nWho may call: any signed-in person. The request carries an access token, a short-lived key that the host's sign-in provider gives an app.",
         "responses": {
           "101": {
             "description": "The WebSocket is open. Each message is one JSON text frame."
@@ -4215,6 +4468,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4237,6 +4493,9 @@
             "content": {
               "text/html": {}
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4273,6 +4532,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4339,6 +4601,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4370,6 +4635,9 @@
             "content": {
               "text/html": {}
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       },
@@ -4398,6 +4666,9 @@
             "content": {
               "text/html": {}
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4433,6 +4704,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4468,6 +4742,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4503,6 +4780,105 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/export": {
+      "get": {
+        "operationId": "exportAccount",
+        "tags": [
+          "account"
+        ],
+        "summary": "Download an account's data",
+        "description": "Download a zip of everything this host holds about the signed-in person: each record on this host as a package, in `records/`, and `directory.json` with the host's own rows about them, such as grants, read counts, chat app approvals, consents, computer links, and the audit log of their records (spec section 15.4).\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The complete package as a zip.",
+            "headers": {
+              "x-manifest-digest": {
+                "description": "The SHA-256 of the package's `export-manifest.json`, as 64 lowercase hexadecimal digits.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/records/delete": {
+      "post": {
+        "operationId": "deleteAccountRecord",
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete a whole record",
+        "description": "Delete one of the person's records: its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals, consents, and computer links. A deletion record keeps what was deleted and when, without health data. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRecordForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/account/delete": {
+      "post": {
+        "operationId": "deleteAccount",
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete an account",
+        "description": "Delete every record of the person, as deleting a record does, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, and their sign-in on the host's pages.\n\nWho may call: a person in a browser, signed in on the host's pages. The session cookie names them, and every form carries the session's form token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "An HTML form from the host's own page.",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountForm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4533,6 +4909,9 @@
             "content": {
               "text/html": {}
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4599,6 +4978,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4669,6 +5051,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -4737,6 +5122,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4807,6 +5195,9 @@
           "422": {
             "$ref": "#/components/responses/Error422"
           },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
           "500": {
             "$ref": "#/components/responses/Error500"
           }
@@ -4856,6 +5247,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -4913,6 +5307,9 @@
           },
           "413": {
             "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -5276,6 +5673,7 @@
           "code": {
             "type": "string",
             "enum": [
+              "rate_limited",
               "sign_in_required",
               "permission_denied",
               "app_disconnected",
@@ -5395,6 +5793,70 @@
           "permissions",
           "operator_disclosure",
           "open_enrollment"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ReadyCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "directory",
+              "storage",
+              "sign_in"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name",
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "Ready": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadyCheck"
+            }
+          }
+        },
+        "required": [
+          "ready",
+          "checks"
         ],
         "additionalProperties": false
       },
@@ -5534,6 +5996,47 @@
         },
         "required": [
           "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteRecordForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confirm": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "record",
+          "confirm"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteAccountForm": {
+        "type": "object",
+        "properties": {
+          "csrf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confirm": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "csrf",
+          "confirm"
         ],
         "additionalProperties": false
       },
@@ -31984,6 +32487,16 @@
       },
       "Error422": {
         "description": "`refused`: the library refused the change.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "`rate_limited`: the person or the address made more requests, or sent more bytes, than the host takes in a minute. `Retry-After` says how many seconds to wait.",
         "content": {
           "application/json": {
             "schema": {

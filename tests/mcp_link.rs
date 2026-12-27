@@ -879,12 +879,12 @@ fn unlinking_while_linked_ends_the_link_at_once() {
     assert_eq!(status, 0, "{log}");
     assert!(started.elapsed() < Duration::from_secs(10), "{log}");
     assert!(log.contains("ath mcp unlink"), "{log}");
-    // The computer closed the link with a normal close.
+    // The computer said goodbye, so the host forgets the link.
     let deadline = Instant::now() + Duration::from_secs(5);
     while host.seen.lock().unwrap().closed_by_computer.is_empty() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert_eq!(host.seen.lock().unwrap().closed_by_computer, [Some(1000)]);
+    assert_eq!(host.seen.lock().unwrap().closed_by_computer, [Some(athleticstandard::mcp::link::CLOSE_GOODBYE)]);
 }
 
 #[test]

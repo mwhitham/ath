@@ -11,7 +11,8 @@ use axum::routing::{on, MethodFilter, MethodRouter};
 
 use crate::access_routes as access;
 use crate::api::{self, Shared};
-use crate::connector::{self, links, pages};
+use crate::connector::{self, account, links, pages};
+use crate::health;
 use crate::moves;
 use crate::shapes::{self, Permission};
 
@@ -289,6 +290,14 @@ pub fn routes() -> Vec<Route> {
             "getCapabilities", "discovery", "Get capabilities",
             "Get what this host supports: the host API version, the record format version, the kind of storage, and whether people need an invitation to create a record.",
             { who: Anyone, request: Empty, status: 200, response: json(shapes::Capabilities::schema), key: Key::None }),
+        operation!(GET "/v1/health" => health::health,
+            "getHealth", "discovery", "Check the host is up",
+            "Answer while the process runs. A service manager, a container platform, or a load balancer asks it to learn that the host is up. It needs no sign-in and checks nothing else; `/v1/ready` checks storage and the sign-in provider.",
+            { who: Anyone, request: Empty, status: 200, response: json(shapes::Health::schema), key: Key::None }),
+        operation!(GET "/v1/ready" => health::ready,
+            "getReady", "discovery", "Check the host can serve",
+            "Check that the host can read its directory, write to its storage, and read the sign-in provider's signing keys. It answers `200` when every check passes, and `503` with the same body when one fails, so a load balancer sends requests only to a host that can serve them. A problem names no path or address.",
+            { who: Anyone, request: Empty, status: 200, response: json(shapes::Ready::schema), key: Key::None }),
         operation!(GET "/.well-known/oauth-protected-resource/mcp" => connector::protected_resource,
             "getConnectorResource", "discovery", "Get connector sign-in metadata",
             "Get the hosted connector's protected-resource metadata (RFC 9728). It names the `/mcp` address as the resource, the sign-in provider as its only authorization server, and the scopes a chat app asks for. A host without the connector answers `404`.",
@@ -565,7 +574,7 @@ pub fn routes() -> Vec<Route> {
             { who: ChatApp, request: Empty, status: 202, response: Empty, key: Key::None }),
         operation!(GET "/v1/links" => links::route,
             "linkComputer", "connector", "Link a computer",
-            "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). Only a token issued to the computer app that `/v1/capabilities` names as `computer_client_id` links; another app's token gets `403`, and a host that names no computer app links none. The computer's first message is `hello`, with the link protocol and the record's database ID, and the host answers `welcome`. The host then sends each chat call as `call` and waits for `done`. It sends `ping` every 30 seconds, and the computer answers each one, also while a call runs; a link silent for three pings is closed with code 4004. Calls to one computer run one at a time, and a call that does not get its turn within a minute is refused as busy, with nothing sent. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked, with code 4001.",
+            "Open the WebSocket a computer keeps open so chat reaches the record on it (`ath mcp link`). Only a token issued to the computer app that `/v1/capabilities` names as `computer_client_id` links; another app's token gets `403`, and a host that names no computer app links none. The computer's first message is `hello`, with the link protocol and the record's database ID, and the host answers `welcome`. The host then sends each chat call as `call` and waits for `done`. It sends `ping` every 30 seconds, and the computer answers each one, also while a call runs; a link silent for three pings is closed with code 4004. Calls to one computer run one at a time, and a call that does not get its turn within a minute is refused as busy, with nothing sent. A computer on another link protocol is closed with code 4000 and a reason that asks to update `ath`; one the athlete unlinked on the account page, with code 4001; one past `limits.computer_links_per_person`, with code 4005. A computer the athlete unlinks with `ath mcp unlink` closes with code 4006, and the host forgets its link, so it may link again later.",
             { who: SignedIn, request: Empty, status: 101, response: WebSocket, key: Key::None }),
         // ---- The host's pages (spec section 15.5)
         operation!(GET "/account" => pages::account,
@@ -600,6 +609,18 @@ pub fn routes() -> Vec<Route> {
             "allowComputer", "account", "Allow a computer again",
             "Let an unlinked computer link again.",
             { who: Page, request: form(shapes::ComputerForm::schema), status: 303, response: Redirect, key: Key::None }),
+        operation!(GET "/account/export" => account::export,
+            "exportAccount", "account", "Download an account's data",
+            "Download a zip of everything this host holds about the signed-in person: each record on this host as a package, in `records/`, and `directory.json` with the host's own rows about them, such as grants, read counts, chat app approvals, consents, computer links, and the audit log of their records (spec section 15.4).",
+            { who: Page, request: Empty, status: 200, response: Zip, key: Key::None }),
+        operation!(POST "/account/records/delete" => account::delete_record,
+            "deleteAccountRecord", "account", "Delete a whole record",
+            "Delete one of the person's records: its storage, its directory rows, the copies a restore, a migration, or a move kept, and its chat app approvals, consents, and computer links. A deletion record keeps what was deleted and when, without health data. Backups that hold it go when they are older than `backup_retention_days`. The record on the athlete's own computer stays.",
+            { who: Page, request: form(shapes::DeleteRecordForm::schema), status: 200, response: Html, key: Key::None }),
+        operation!(POST "/account/delete" => account::delete_account,
+            "deleteAccount", "account", "Delete an account",
+            "Delete every record of the person, as deleting a record does, and then everything else this host holds about them: grants and guardianships they hold, invitations, remembered answers, and their sign-in on the host's pages.",
+            { who: Page, request: form(shapes::DeleteAccountForm::schema), status: 200, response: Html, key: Key::None }),
         operation!(POST "/account/sign-out" => pages::sign_out,
             "signOutOfPages", "account", "Sign out of the pages",
             "End the session of the host's pages.",

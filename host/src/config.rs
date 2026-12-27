@@ -44,6 +44,11 @@ pub struct Config {
     /// links (spec section 15). Without it, the host serves none of them.
     #[serde(default)]
     pub connector: Option<ConnectorConfig>,
+    /// How many days `ath-host backup` keeps a backup. Each run deletes older
+    /// backups in its folder, so a deleted record's backups go then too (spec
+    /// section 15.4).
+    #[serde(default = "Config::default_backup_retention_days")]
+    pub backup_retention_days: u32,
 }
 
 /// The operator's disclosure (spec section 15.4).
@@ -184,9 +189,45 @@ pub struct Limits {
     /// How long an idle working copy is kept, in seconds (D268).
     #[serde(default = "Limits::default_working_copy_idle_seconds")]
     pub working_copy_idle_seconds: u64,
+    /// Requests one signed-in person may make in a minute, through every app
+    /// and chat app together (spec section 15.4).
+    #[serde(default = "Limits::default_requests_per_person_per_minute")]
+    pub requests_per_person_per_minute: u64,
+    /// Request body bytes one signed-in person may send in a minute.
+    #[serde(default = "Limits::default_request_bytes_per_person_per_minute")]
+    pub request_bytes_per_person_per_minute: u64,
+    /// Requests one address may make in a minute, signed in or not.
+    #[serde(default = "Limits::default_requests_per_address_per_minute")]
+    pub requests_per_address_per_minute: u64,
+    /// Request body bytes one address may send in a minute.
+    #[serde(default = "Limits::default_request_bytes_per_address_per_minute")]
+    pub request_bytes_per_address_per_minute: u64,
+    /// Computers one person may link at once, each with its own record.
+    #[serde(default = "Limits::default_computer_links_per_person")]
+    pub computer_links_per_person: usize,
+    /// Take a request's address from the last `X-Forwarded-For` entry, as a
+    /// proxy in front of the host writes it. Set it only when such a proxy is
+    /// there, or anyone can choose their address.
+    #[serde(default)]
+    pub address_from_forwarded_for: bool,
 }
 
 impl Limits {
+    fn default_requests_per_person_per_minute() -> u64 {
+        600
+    }
+    fn default_request_bytes_per_person_per_minute() -> u64 {
+        512 * 1024 * 1024
+    }
+    fn default_requests_per_address_per_minute() -> u64 {
+        1200
+    }
+    fn default_request_bytes_per_address_per_minute() -> u64 {
+        1024 * 1024 * 1024
+    }
+    fn default_computer_links_per_person() -> usize {
+        5
+    }
     fn default_body_bytes() -> usize {
         64 * 1024 * 1024
     }
@@ -204,11 +245,21 @@ impl Default for Limits {
             body_bytes: Limits::default_body_bytes(),
             page_size: Limits::default_page_size(),
             working_copy_idle_seconds: Limits::default_working_copy_idle_seconds(),
+            requests_per_person_per_minute: Limits::default_requests_per_person_per_minute(),
+            request_bytes_per_person_per_minute: Limits::default_request_bytes_per_person_per_minute(),
+            requests_per_address_per_minute: Limits::default_requests_per_address_per_minute(),
+            request_bytes_per_address_per_minute: Limits::default_request_bytes_per_address_per_minute(),
+            computer_links_per_person: Limits::default_computer_links_per_person(),
+            address_from_forwarded_for: false,
         }
     }
 }
 
 impl Config {
+    pub fn default_backup_retention_days() -> u32 {
+        30
+    }
+
     fn default_guardian_age() -> u32 {
         18
     }

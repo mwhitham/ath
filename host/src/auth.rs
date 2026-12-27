@@ -126,6 +126,17 @@ impl Verifier {
         Ok(Verified { issuer: claims.iss, subject: claims.sub, client_id, name: claims.name, service })
     }
 
+    /// Ok when the host holds the provider's signing keys from the last few
+    /// minutes, or can read them now (`/v1/ready`).
+    pub async fn reachable(&self) -> ApiResult<()> {
+        let fresh = matches!(&*self.keys.read().await, Some((read_at, _)) if read_at.elapsed() < KEY_LIFETIME);
+        if !fresh {
+            let set = self.fetch().await?;
+            *self.keys.write().await = Some((Instant::now(), set));
+        }
+        Ok(())
+    }
+
     async fn key(&self, kid: Option<&str>) -> ApiResult<DecodingKey> {
         if let Some(key) = self.cached_key(kid, KEY_LIFETIME).await? {
             return Ok(key);

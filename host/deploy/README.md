@@ -30,7 +30,7 @@ gives every step. In short:
 3. Make the backups folder for the host's user, user ID 10001:
    `sudo install -d -o 10001 -g 10001 -m 700 backups`.
 4. Start: `docker compose up -d`. `docker compose ps` shows the host as `healthy`
-   once it answers `/v1/capabilities`.
+   once it answers `/v1/health`.
 5. Create the first owner:
    `docker compose exec ath-host ath-host setup --config /config/ath-host.json --issuer <issuer> --subject <subject>`.
 
@@ -99,7 +99,7 @@ These steps come from Railway's documentation. They have not been run on Railway
    - `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`: `30`. This is the time between SIGTERM
      and SIGKILL when Railway stops or replaces the host. Railway's default is 0
      seconds, which gives the host no time to finish open requests.
-5. On the **Settings** tab, set the healthcheck path to `/v1/capabilities`. Under
+5. On the **Settings** tab, set the healthcheck path to `/v1/health`. Under
    **Public Networking**, generate a domain on port 8080. Keep one replica: a service
    with a volume cannot have more, and one host owns a data folder.
 6. Deploy. Then test it from scratch, as Railway's publishing terms ask:

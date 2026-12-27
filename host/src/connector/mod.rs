@@ -14,6 +14,7 @@
 //!
 //! - [`check`] is `ath-host check-sign-in`.
 
+pub mod account;
 pub mod check;
 pub mod copy;
 pub mod links;
@@ -247,6 +248,9 @@ pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Re
         Ok(principal) => principal,
         Err(error) => return ApiError::internal("directory", error).into_response(),
     };
+    if let Err(error) = state.limiter.person(&state.config.limits, &principal.principal_id, request.headers()) {
+        return error.into_response();
+    }
     request.headers_mut().remove(header::AUTHORIZATION);
     request.extensions_mut().insert(ChatCaller { principal, client_id: verified.client_id });
     let event_stream = request.method() == axum::http::Method::GET;
@@ -443,12 +447,53 @@ struct Answering {
     ran: std::sync::atomic::AtomicBool,
     /// A sentence for the summary, such as that a save repeats an earlier one.
     note: std::sync::Mutex<Option<String>>,
+    /// What each call the home ran touched, for the audit log: the tool, whether
+    /// it changed the record, and the data categories of the records in its
+    /// result.
+    touched: std::sync::Mutex<Vec<(String, bool, Vec<String>)>>,
 }
 
 impl Answering {
     fn answered(&self) {
         self.ran.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+
+    fn touched(&self, call: &ToolCall, result: Option<&Value>) {
+        let changed = call.mode == athleticstandard::mcp::run::Mode::Save;
+        let categories = result.map(result_categories).unwrap_or_default();
+        self.touched.lock().expect("the audit").push((call.tool.clone(), changed, categories));
+    }
+}
+
+/// The data categories of the records in a tool's result. The audit log keeps
+/// these, never the values.
+pub fn result_categories(value: &Value) -> Vec<String> {
+    fn records(value: &Value, found: &mut Vec<Value>) {
+        match value {
+            Value::Object(map) => {
+                if map.get("record_type").is_some_and(Value::is_string) && map.contains_key("data") {
+                    found.push(value.clone());
+                }
+                map.values().for_each(|inner| records(inner, found));
+            }
+            Value::Array(items) => items.iter().for_each(|inner| records(inner, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    records(value, &mut found);
+    let lookup = athleticstandard::access::MemoryLookup::new(found.clone());
+    let description = athleticstandard::access::AccessDescription::full();
+    let now = crate::directory::now();
+    let filter = athleticstandard::access::Filter::new(&description, &now, &lookup);
+    let mut categories: Vec<String> = found
+        .iter()
+        .flat_map(|record| filter.categories_of(record))
+        .map(|category| category.as_str().to_string())
+        .collect();
+    categories.sort();
+    categories.dedup();
+    categories
 }
 
 impl Backend for Answering {
@@ -463,21 +508,26 @@ impl Backend for Answering {
                 if !approved.await? {
                     return Err(APPROVAL_CHANGED.to_string());
                 }
+                let asked = call.clone();
                 match turn.send(call, access).await {
                     Ok(executed) => {
                         self.answered();
+                        self.touched(&asked, executed.value.as_ref());
                         Ok(executed)
                     }
                     Err(links::Failure::Refused(message)) => {
                         self.answered();
+                        self.touched(&asked, None);
                         Err(message)
                     }
                     Err(links::Failure::NoAnswer(message)) => Err(message),
                 }
             }
             Home::Copy(copy) => {
+                let asked = call.clone();
                 let (executed, note) = copy.execute(call, access).await?;
                 self.answered();
+                self.touched(&asked, executed.value.as_ref());
                 *self.note.lock().expect("the note") = note;
                 Ok(executed)
             }
@@ -584,7 +634,17 @@ async fn answer(
         Resolved::Answer(answer) => {
             let (approval, home) = *answer;
             let note = home.note();
-            let backend = Arc::new(Answering { home, ran: Default::default(), note: Default::default() });
+            let (home_name, athlete_id) = match &home {
+                Home::Computer(_) => ("computer", None),
+                Home::Copy(copy) => ("copy", Some(copy.athlete.resource_id.clone())),
+            };
+            let backend = Arc::new(Answering {
+                home,
+                ran: Default::default(),
+                note: Default::default(),
+                touched: Default::default(),
+            });
+            let database_id = approval.database_id.clone();
             let handler = Handler {
                 backend: backend.clone(),
                 access: approval.access,
@@ -593,6 +653,24 @@ async fn answer(
                 codec: state.connector.codec.clone(),
             };
             let mut response = handler.call(&request, context).await?;
+            let touched = std::mem::take(&mut *backend.touched.lock().expect("the audit"));
+            for (tool, changed, categories) in touched {
+                let event = crate::directory::AuditEvent {
+                    at: String::new(),
+                    actor: crate::directory::Actor::ChatApp.as_str().to_string(),
+                    principal_id: Some(caller.principal.principal_id.clone()),
+                    client_id: Some(caller.client_id.clone()),
+                    athlete_id: athlete_id.clone(),
+                    database_id: Some(database_id.clone()),
+                    action: if changed { "change" } else { "read" }.to_string(),
+                    tool: Some(tool),
+                    home: Some(home_name.to_string()),
+                    categories,
+                };
+                if let Err(error) = state.directory.audit(&event).await {
+                    crate::error::log("writing the audit log", error);
+                }
+            }
             if let CallToolResponse::Complete(result) = &mut response {
                 if let Some(said) = backend.note.lock().expect("the note").take() {
                     add_note(result, &said);

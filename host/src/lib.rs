@@ -12,10 +12,13 @@ pub mod db;
 pub mod description;
 pub mod directory;
 pub mod error;
+pub mod health;
+pub mod limits;
 pub mod moves;
 pub mod objects;
 pub mod operations;
 pub mod package_zip;
+pub mod report;
 pub mod shapes;
 pub mod storage;
 
@@ -68,7 +71,15 @@ pub async fn state(config: Config) -> Result<Arc<AppState>, String> {
         .ok_or("the receipt key is missing")?;
     let storage = storage::Storage::new(&config)?;
     let verifier = auth::Verifier::new(config.sign_in.clone());
-    Ok(Arc::new(AppState { config, directory, storage, verifier, receipt_key, connector: connector::Connector::new() }))
+    Ok(Arc::new(AppState {
+        config,
+        directory,
+        storage,
+        verifier,
+        receipt_key,
+        connector: connector::Connector::new(),
+        limiter: Default::default(),
+    }))
 }
 
 /// The state of a host that is starting to serve: working copies and leftover
@@ -116,7 +127,8 @@ pub async fn serve_until(
 ) -> std::io::Result<()> {
     let (began, winding) = tokio::sync::oneshot::channel();
     let stopping = state.clone();
-    axum::serve(listener, api::router(state.clone()))
+    let router = api::router(state.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, router)
         .with_graceful_shutdown(async move {
             stop.await;
             // From here the host takes no new connections. A chat call waiting
@@ -133,4 +145,34 @@ pub async fn serve_until(
     // computer was last seen.
     state.connector.links.wait_closed(LINK_WAIT).await;
     Ok(())
+}
+
+/// Add an operator command to the audit log (spec section 15.4), with the
+/// athlete it used. A command that copies or rewrites whole records names every
+/// data category. It never names a value.
+pub async fn audit_command(state: &AppState, command: &str, athlete_id: Option<&str>, whole_records: bool) {
+    let owner = match athlete_id {
+        Some(id) => state.directory.athlete(id).await.ok().flatten().map(|athlete| athlete.owner_principal_id),
+        None => None,
+    };
+    let categories = if whole_records {
+        athleticstandard::access::Category::ALL.iter().map(|category| category.as_str().to_string()).collect()
+    } else {
+        Vec::new()
+    };
+    let event = directory::AuditEvent {
+        at: String::new(),
+        actor: directory::Actor::Operator.as_str().to_string(),
+        principal_id: owner,
+        client_id: None,
+        athlete_id: athlete_id.map(str::to_string),
+        database_id: None,
+        action: command.to_string(),
+        tool: None,
+        home: None,
+        categories,
+    };
+    if let Err(error) = state.directory.audit(&event).await {
+        crate::error::log("writing the audit log", error);
+    }
 }

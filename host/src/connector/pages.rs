@@ -21,7 +21,7 @@ use crate::api::{AppState, Shared};
 use crate::config::Config;
 use crate::directory::{hash_code, new_code, ChatAppRequest, PageSession, SESSION_SECONDS, SIGN_IN_SECONDS};
 
-const SESSION_COOKIE: &str = "__Host-ath-session";
+pub(super) const SESSION_COOKIE: &str = "__Host-ath-session";
 const SIGN_IN_COOKIE: &str = "__Host-ath-sign-in";
 
 /// The version of the consent wording. It changes whenever the words do, so
@@ -105,11 +105,11 @@ pub fn page(status: StatusCode, title: &str, body: &str) -> Response {
     secured(response)
 }
 
-fn message(status: StatusCode, title: &str, text: &str) -> Response {
+pub(super) fn message(status: StatusCode, title: &str, text: &str) -> Response {
     page(status, title, &format!("<p>{}</p>", escape(text)))
 }
 
-fn see_other(location: &str) -> Response {
+pub(super) fn see_other(location: &str) -> Response {
     let mut response = StatusCode::SEE_OTHER.into_response();
     if let Ok(value) = HeaderValue::from_str(location) {
         response.headers_mut().insert(header::LOCATION, value);
@@ -117,7 +117,7 @@ fn see_other(location: &str) -> Response {
     secured(response)
 }
 
-fn set_cookie(response: &mut Response, name: &str, value: &str, seconds: i64) {
+pub(super) fn set_cookie(response: &mut Response, name: &str, value: &str, seconds: i64) {
     let text = format!("{name}={value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={seconds}");
     if let Ok(value) = HeaderValue::from_str(&text) {
         response.headers_mut().append(header::SET_COOKIE, value);
@@ -137,14 +137,14 @@ pub fn read_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 }
 
 /// The fields of a submitted form, in order. A field may repeat.
-struct Form(Vec<(String, String)>);
+pub(super) struct Form(Vec<(String, String)>);
 
 impl Form {
-    fn read(body: &[u8]) -> Form {
+    pub(super) fn read(body: &[u8]) -> Form {
         Form(url::form_urlencoded::parse(body).into_owned().collect())
     }
 
-    fn one(&self, name: &str) -> &str {
+    pub(super) fn one(&self, name: &str) -> &str {
         self.0.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str()).unwrap_or_default()
     }
 
@@ -162,12 +162,12 @@ fn safe_next(next: &str) -> bool {
     next.starts_with("/account") && !next.contains("//") && !next.contains('\\')
 }
 
-fn sign_in_address(next: &str) -> String {
+pub(super) fn sign_in_address(next: &str) -> String {
     format!("/account/sign-in?next={}", encode(next))
 }
 
 /// The signed-in session, while it lasts.
-async fn session(state: &AppState, headers: &HeaderMap) -> Option<(String, PageSession)> {
+pub(super) async fn session(state: &AppState, headers: &HeaderMap) -> Option<(String, PageSession)> {
     let key = read_cookie(headers, SESSION_COOKIE)?;
     let session = state.directory.page_session(&key).await.ok()??;
     Some((key, session))
@@ -184,7 +184,11 @@ fn same_origin(config: &Config, headers: &HeaderMap) -> bool {
 }
 
 /// A form from the signed-in session: its origin and form token match.
-async fn checked_form(state: &AppState, headers: &HeaderMap, form: &Form) -> Result<PageSession, Box<Response>> {
+pub(super) async fn checked_form(
+    state: &AppState,
+    headers: &HeaderMap,
+    form: &Form,
+) -> Result<PageSession, Box<Response>> {
     let Some((_, session)) = session(state, headers).await else {
         return Err(Box::new(message(
             StatusCode::UNAUTHORIZED,
@@ -202,8 +206,8 @@ async fn checked_form(state: &AppState, headers: &HeaderMap, form: &Form) -> Res
     Ok(session)
 }
 
-fn failed(error: impl std::fmt::Display) -> Response {
-    eprintln!("ath-host: a page: {error}");
+pub(super) fn failed(error: impl std::fmt::Display) -> Response {
+    crate::error::log("a page", error);
     message(
         StatusCode::INTERNAL_SERVER_ERROR,
         "Something went wrong",
@@ -388,7 +392,7 @@ pub(crate) async fn callback(
     let tokens = match exchanged {
         Ok(Ok(tokens)) => tokens,
         Ok(Err(error)) => {
-            eprintln!("ath-host: a page sign-in: {error}");
+            crate::error::log("a page sign-in", error);
             return message(
                 StatusCode::BAD_GATEWAY,
                 "Sign-in did not finish",
@@ -410,7 +414,7 @@ pub(crate) async fn callback(
             return message(StatusCode::FORBIDDEN, "Sign-in did not finish", "A service cannot sign in to these pages.")
         }
         Err(error) => {
-            eprintln!("ath-host: a page sign-in token: {}", error.message);
+            crate::error::log("a page sign-in token", &error.message);
             return message(StatusCode::BAD_GATEWAY, "Sign-in did not finish", "The host could not check the sign-in.");
         }
     };
@@ -814,6 +818,7 @@ pub(crate) async fn account(State(state): State<Shared>, headers: HeaderMap) -> 
         }
         body.push_str("</table>");
     }
+    body.push_str(&super::account::data_section(&state, person, &session.csrf).await);
     body.push_str(&format!(
         "<h2>Who runs this host</h2><p>{}</p>",
         escape(&disclosure(&state.config)).replace('\n', "<br>")
@@ -890,7 +895,13 @@ pub(crate) async fn allow(State(state): State<Shared>, headers: HeaderMap, body:
     if let Err(error) = state.directory.relink_computer(&session.principal_id, form.one("link_id")).await {
         return failed(error);
     }
-    see_other("/account")
+    // The computer stopped linking for good when the host unlinked it, so it
+    // does not come back by itself.
+    let body = format!(
+        "<p>This host takes the computer's link again. The computer stopped linking when it was unlinked, so it does not link again by itself. On the computer, run:</p><p><code>ath mcp link {}</code></p><p><a href=\"/account\">Back to your account</a></p>",
+        escape(state.config.public_base())
+    );
+    page(StatusCode::OK, "Link the computer again", &body)
 }
 
 #[cfg(test)]

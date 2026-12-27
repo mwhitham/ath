@@ -194,6 +194,7 @@ const ERRORS: &[(&str, &str)] = &[
     ("409", "`stale`, `request_conflict`, or `host_moving`."),
     ("413", "`limit_reached`: the body is larger than the host allows."),
     ("422", "`refused`: the library refused the change."),
+    ("429", "`rate_limited`: the person or the address made more requests, or sent more bytes, than the host takes in a minute. `Retry-After` says how many seconds to wait."),
     ("500", "`internal`: the host could not finish. Details stay in the host's log."),
 ];
 
@@ -367,6 +368,16 @@ fn success(operation: &Operation, named: &[(&'static str, SchemaRef)]) -> Value 
 /// The error statuses an operation can answer with. The host's pages show
 /// their problems as a page, so they list none.
 fn error_statuses(operation: &Operation) -> Vec<u16> {
+    let mut statuses = statuses_before_limits(operation);
+    // Every route but the health checks counts its requests (spec section 15.4).
+    if !matches!(operation.id, "getHealth" | "getReady") {
+        statuses.push(429);
+        statuses.sort_unstable();
+    }
+    statuses
+}
+
+fn statuses_before_limits(operation: &Operation) -> Vec<u16> {
     match operation.who {
         Who::Page => return Vec::new(),
         Who::ChatApp if matches!(operation.request, Body::Empty) => return vec![400, 401, 403, 404, 500],

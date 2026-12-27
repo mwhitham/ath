@@ -378,6 +378,21 @@ impl Browser {
         self.keep(response)
     }
 
+    /// Download a file, and give its status, its media type, and its bytes.
+    fn download(&mut self, url: &str) -> (u16, String, Vec<u8>) {
+        let request = self.agent.get(url).set("Cookie", &self.cookie_header());
+        let response = match request.call() {
+            Ok(response) => response,
+            Err(ureq::Error::Status(_, response)) => response,
+            Err(error) => panic!("{url}: {error}"),
+        };
+        let status = response.status();
+        let media = response.header("content-type").unwrap_or_default().to_string();
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut response.into_reader(), &mut bytes).unwrap();
+        (status, media, bytes)
+    }
+
     /// Send a form as a browser does. Under the Fetch standard, a form on a page
     /// whose referrer policy is `no-referrer` is sent with `Origin: null`.
     fn post(&mut self, url: &str, fields: &[(&str, &str)]) -> PageReply {
@@ -1032,6 +1047,36 @@ fn a_prediction_is_graded_on_the_copy_on_the_host() {
     );
 }
 
+/// The audit log keeps what each chat app read and changed, with the time, the
+/// tool, where it ran, and the data categories, never a value or a record
+/// entry's ID (spec section 15.4).
+#[test]
+fn the_audit_log_keeps_what_each_chat_app_read_and_changed() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let listed = chat.call("records_list", json!({ "type": "workout_session" }));
+    let saved = chat.call("log", json!({ "entry": "sore quads 4/5" }));
+    assert_eq!(saved["isError"], false, "{saved}");
+    let principal = connected.principal("athlete-1");
+    let events = runtime().block_on(connected.host.state.directory.audit_of(&principal)).unwrap();
+    let read = events.iter().find(|event| event.tool.as_deref() == Some("records_list")).expect("the read is kept");
+    assert_eq!((read.actor.as_str(), read.action.as_str()), ("chat_app", "read"));
+    assert_eq!(read.client_id.as_deref(), Some("chat-app"));
+    assert_eq!((read.home.as_deref(), read.athlete_id.as_deref()), (Some("copy"), Some(id.as_str())));
+    assert!(read.categories.iter().any(|category| category == "completed_workouts"), "{read:?}");
+    let change = events.iter().find(|event| event.tool.as_deref() == Some("log")).expect("the change is kept");
+    assert_eq!(change.action, "change");
+    assert!(!change.categories.is_empty(), "{change:?}");
+    let kept = serde_json::to_string(&events).unwrap();
+    assert!(!kept.contains("sore quads"), "no value is kept: {kept}");
+    for record in listed["structuredContent"]["records"].as_array().unwrap() {
+        assert!(!kept.contains(record["record_id"].as_str().unwrap()), "no record entry's ID is kept");
+    }
+}
+
 #[test]
 fn chosen_data_filters_the_copy_on_the_host() {
     let connected = connector_host();
@@ -1350,10 +1395,59 @@ fn an_unlinked_computer_and_an_old_ath_are_refused() {
         &format!("{}/account/computers/allow", connected.host.url),
         &[("csrf", &field(&account.body, "csrf")), ("link_id", &links[0].link_id)],
     );
-    assert_eq!(allowed.status, 303);
+    assert_eq!(allowed.status, 200, "{}", allowed.body);
+    assert!(allowed.body.contains(&format!("ath mcp link {}", connected.host.url)), "{}", allowed.body);
     let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
     assert_eq!(connected.host.state.connector.links.count(), 1);
     computer.stop();
+}
+
+/// When the athlete runs `ath mcp unlink` on the computer, the computer says
+/// goodbye, and the host forgets its link: the account page lists it no more.
+/// Unlike an unlink on the account page (D389), a later `ath mcp link` from that
+/// computer works. Both sides run their own code here.
+#[test]
+fn a_computer_that_unlinks_itself_can_link_again() {
+    let connected = connector_host();
+    let record = demo_record();
+    let links = format!("{}/v1/links", connected.host.url.replace("http://", "ws://"));
+    let token = connected.api_token("athlete-1", COMPUTER_APP);
+    let opened = athleticstandard::mcp::relay::open(&links, &token, &database_id(&record), Duration::from_secs(10));
+    let (socket, _) = opened.unwrap_or_else(|error| panic!("{error}"));
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+    assert_eq!(runtime().block_on(directory.computer_links(&principal)).unwrap().len(), 1);
+    socket.goodbye();
+    wait_until("the host forgot the link", || {
+        connected.host.state.connector.links.count() == 0
+            && runtime().block_on(directory.computer_links(&principal)).unwrap().is_empty()
+    });
+    let account = Browser::new("athlete-1").open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("No computer is linked"), "{}", account.body);
+    let again = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    assert_eq!(runtime().block_on(directory.computer_links(&principal)).unwrap().len(), 1, "it linked again");
+    again.stop();
+}
+
+/// One person may link only so many computers at once, each with its own
+/// record. Linking the same record again replaces its link and is not counted
+/// (spec section 15.4).
+#[test]
+fn a_person_links_only_so_many_computers() {
+    let connected = connector_host_with(|config| config.limits.computer_links_per_person = 1);
+    let first = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    let again = link_computer(&connected, "athlete-1", &first, Access::Full, PROTOCOL).unwrap();
+    assert_eq!(computer.closed().map(|closed| closed.0), Some(4003), "the same record replaced its link");
+    let folder = temporary("ath-host-second-computer-");
+    let second = folder.join("athlete.ath.sqlite");
+    drop(athleticstandard::store::Store::create(&second, Default::default()).unwrap());
+    let refused = link_computer(&connected, "athlete-1", &second, Access::Full, PROTOCOL).err().unwrap();
+    assert_eq!(refused.0, 4005, "{refused:?}");
+    assert!(refused.1.contains("at most 1"), "{refused:?}");
+    let theirs = link_computer(&connected, "athlete-2", &second, Access::Full, PROTOCOL).unwrap();
+    again.stop();
+    theirs.stop();
 }
 
 /// Only the app `ath mcp link` signs in with links a computer (spec section
@@ -1511,6 +1605,130 @@ fn a_stop_lets_running_chat_calls_finish() {
     assert_eq!(computer.closed().map(|closed| closed.0), Some(1001), "the computer heard that the host is stopping");
 }
 
+// ---- The athlete's own data --------------------------------------------------------------
+
+fn unzipped(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).unwrap();
+    let mut files = BTreeMap::new();
+    for index in 0..archive.len() {
+        let mut file = archive.by_index(index).unwrap();
+        let mut content = Vec::new();
+        std::io::Read::read_to_end(&mut file, &mut content).unwrap();
+        files.insert(file.name().unwrap().to_string(), content);
+    }
+    files
+}
+
+/// The athlete downloads everything the host holds about them from the account
+/// page: each record on the host as a package, and the host's own rows about
+/// them (spec section 15.4).
+#[test]
+fn the_athlete_downloads_everything_the_host_holds_about_them() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "read-only")]);
+    chat.call("stats", json!({}));
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("/account/export"), "{}", account.body);
+    let (status, media, bytes) = browser.download(&format!("{}/account/export", connected.host.url));
+    assert_eq!((status, media.as_str()), (200, "application/zip"));
+    let files = unzipped(&bytes);
+    let record = files.get(&format!("records/{id}.zip")).expect("the record's package");
+    assert!(unzipped(record).keys().any(|name| name.ends_with("manifest.json")), "a whole package");
+    let data: Value = serde_json::from_slice(&files["directory.json"]).unwrap();
+    assert_eq!(data["person"]["principal_id"], connected.principal("athlete-1"));
+    assert_eq!(data["records"][0]["athlete_id"], id);
+    assert_eq!(data["chat_app_approvals"].as_array().unwrap().len(), 1);
+    assert_eq!(data["consents"].as_array().unwrap().len(), 1);
+    assert!(data["audit_log"].as_array().unwrap().iter().any(|event| event["tool"] == "stats"), "{data}");
+    // Someone else's download holds none of it.
+    let mut stranger = Browser::new("athlete-2");
+    stranger.open(&format!("{}/account", connected.host.url));
+    let (_, _, theirs) = stranger.download(&format!("{}/account/export", connected.host.url));
+    let theirs = unzipped(&theirs);
+    assert_eq!(theirs.keys().collect::<Vec<_>>(), ["directory.json"]);
+}
+
+/// The athlete deletes one record, then the whole account, from the account
+/// page. The host keeps a deletion record without health data, and nothing
+/// else (spec section 15.4).
+#[test]
+fn the_athlete_deletes_a_record_and_then_the_account() {
+    let connected = connector_host();
+    let id = connected.host_copy("athlete-1");
+    let data = connected.host.state.config.data_directory.clone();
+    // A copy a restore kept.
+    let replaced = data.join("athletes").join(format!("{id}.replaced-20261201T000000.000Z"));
+    std::fs::create_dir_all(&replaced).unwrap();
+    let folder = temporary("ath-host-own-computer-");
+    let own = folder.join("athlete.ath.sqlite");
+    drop(athleticstandard::store::Store::create(&own, Default::default()).unwrap());
+    let computer = link_computer(&connected, "athlete-1", &own, Access::Full, PROTOCOL).unwrap();
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    let copy_database = runtime()
+        .block_on(connected.host.state.storage.read(&id, |store| Ok(store.metadata().database_id.clone())))
+        .unwrap();
+    approve(&link, "athlete-1", &[("level", "full"), ("record", copy_database.as_str())]);
+    let principal = connected.principal("athlete-1");
+    let directory = &connected.host.state.directory;
+
+    let mut browser = Browser::new("athlete-1");
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    assert!(account.body.contains("Delete this record") && account.body.contains("Delete my account"));
+    let csrf = field(&account.body, "csrf");
+    let unconfirmed = browser.post(
+        &format!("{}/account/records/delete", connected.host.url),
+        &[("csrf", &csrf), ("record", &copy_database)],
+    );
+    assert_eq!(unconfirmed.status, 400, "{}", unconfirmed.body);
+    assert!(data.join("athletes").join(&id).exists(), "nothing was deleted");
+
+    let deleted = browser.post(
+        &format!("{}/account/records/delete", connected.host.url),
+        &[("csrf", &csrf), ("record", &copy_database), ("confirm", "yes")],
+    );
+    assert_eq!(deleted.status, 200, "{}", deleted.body);
+    assert!(!data.join("athletes").join(&id).exists() && !replaced.exists(), "the record and its copies are gone");
+    assert!(runtime().block_on(directory.athlete(&id)).unwrap().is_none());
+    assert!(runtime().block_on(directory.chat_app_approvals(&principal)).unwrap().is_empty());
+    assert!(runtime().block_on(directory.consents(&principal)).unwrap().is_empty());
+    let deletions = runtime().block_on(directory.deletions()).unwrap();
+    assert_eq!(deletions.len(), 1);
+    assert_eq!((deletions[0].kind.as_str(), deletions[0].athlete_id.as_deref()), ("record", Some(id.as_str())));
+    assert_eq!(deletions[0].database_id.as_deref(), Some(copy_database.as_str()));
+    let expected = (chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339();
+    assert_eq!(&deletions[0].backups_expire_at[..10], &expected[..10], "backups go after the retention setting");
+    assert_eq!(runtime().block_on(directory.computer_links(&principal)).unwrap().len(), 1, "the other record stays");
+    let state = connected.host.state.clone();
+    let restored = runtime().block_on(ath_host::backup::restore_athlete(&state, &id, &demo_package_zip()));
+    assert!(restored.is_err(), "a backup does not bring a deleted record back");
+
+    let account = browser.open(&format!("{}/account", connected.host.url));
+    let gone = browser.post(
+        &format!("{}/account/delete", connected.host.url),
+        &[("csrf", &field(&account.body, "csrf")), ("confirm", "yes")],
+    );
+    assert_eq!(gone.status, 200, "{}", gone.body);
+    assert_eq!(computer.closed().map(|closed| closed.0), Some(4001), "the computer link was closed");
+    assert!(runtime().block_on(directory.principal_by_id(&principal)).unwrap().is_none(), "the person is gone");
+    assert!(runtime().block_on(directory.computer_links(&principal)).unwrap().is_empty());
+    let deletions = runtime().block_on(directory.deletions()).unwrap();
+    let kinds: Vec<&str> = deletions.iter().map(|deletion| deletion.kind.as_str()).collect();
+    assert_eq!(kinds, ["record", "record", "account"]);
+    let kept = serde_json::to_string(&deletions).unwrap();
+    assert!(
+        !kept.contains("Demo Athlete") && !kept.contains("athlete-1"),
+        "a deletion record holds no personal data: {kept}"
+    );
+    let after = browser.get(&format!("{}/account", connected.host.url));
+    assert_eq!(after.status, 303, "the page session ended with the account");
+}
+
 // ---- The page forms ----------------------------------------------------------------------
 
 /// A browser sends the page's own origin with its forms, or `null` under some
@@ -1559,9 +1777,16 @@ fn directory_step_2_becomes_step_3() {
     let log = runtime().block_on(directory.access_log(resource, "2026-10-01", "2026-10-31")).unwrap();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].reads, 3);
-    for table in
-        ["computer_links", "chat_app_requests", "chat_app_approvals", "consents", "page_sign_ins", "page_sessions"]
-    {
+    for table in [
+        "computer_links",
+        "chat_app_requests",
+        "chat_app_approvals",
+        "consents",
+        "page_sign_ins",
+        "page_sessions",
+        "audit_log",
+        "deletions",
+    ] {
         assert_eq!(runtime().block_on(directory.count(table)).unwrap(), 0, "{table}");
     }
     // The new tables work, and opening again changes nothing.

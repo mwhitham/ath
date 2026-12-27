@@ -16,10 +16,12 @@ use sha2::{Digest, Sha256};
 use crate::db::{first_integer, integer, text, Db, DbError, DbResult, Row};
 
 mod connector;
+mod operator;
 pub use connector::{
     ChatAppApproval, ChatAppRequest, ComputerLink, Consent, LinkStanding, PageSession, PendingSignIn, LIVE_REQUESTS,
     REQUEST_SECONDS, SESSION_SECONDS, SIGN_IN_SECONDS,
 };
+pub use operator::{Actor, AuditEvent, Deletion};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS host_settings (
@@ -251,6 +253,30 @@ CREATE TABLE IF NOT EXISTS page_sessions (
   csrf TEXT NOT NULL,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS audit_log (
+  event_id TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  actor TEXT NOT NULL CHECK (actor IN ('chat_app', 'operator')),
+  principal_id TEXT,
+  client_id TEXT,
+  athlete_id TEXT,
+  database_id TEXT,
+  action TEXT NOT NULL,
+  tool TEXT,
+  home TEXT CHECK (home IS NULL OR home IN ('computer', 'copy')),
+  categories TEXT NOT NULL CHECK (json_valid(categories))
+) STRICT;
+CREATE INDEX IF NOT EXISTS audit_log_time_idx ON audit_log (at);
+CREATE INDEX IF NOT EXISTS audit_log_person_idx ON audit_log (principal_id, at);
+CREATE TABLE IF NOT EXISTS deletions (
+  deletion_id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('record', 'account')),
+  principal_id TEXT NOT NULL,
+  athlete_id TEXT,
+  database_id TEXT,
+  deleted_at TEXT NOT NULL,
+  backups_expire_at TEXT NOT NULL
 ) STRICT;
 ";
 

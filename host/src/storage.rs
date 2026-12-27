@@ -302,6 +302,71 @@ impl Storage {
         }
     }
 
+    /// Delete a record's storage (spec section 15.4): its database, its
+    /// attachments, its working copy, and the copies a restore or a migration
+    /// kept. On a libSQL server the host deletes the database it provisioned; a
+    /// database the operator made is left for the operator, and the answer says
+    /// so. Backups go later, under the retention setting.
+    pub async fn delete_record(&self, resource_id: &str) -> ApiResult<DeletedStorage> {
+        checked(resource_id)?;
+        let mut deleted = DeletedStorage::default();
+        if let Mode::Remote(remote) = &self.mode {
+            let names = self
+                .read(resource_id, move |store| {
+                    let records = store.list_records(&athleticstandard::store::read::ListOptions {
+                        record_type: Some(athleticstandard::model::RecordType::Attachment),
+                        include_deleted: true,
+                        limit: 10_000,
+                    })?;
+                    Ok(records
+                        .into_iter()
+                        .filter_map(|record| match &record.data {
+                            athleticstandard::model::RecordData::Attachment(data) => Some(
+                                athleticstandard::files::attachments::stored_attachment_name(&record.record_id, data),
+                            ),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>())
+                })
+                .await
+                .unwrap_or_default();
+            for name in names {
+                remote.objects.delete(&ObjectStore::key(resource_id, &name)).await?;
+            }
+            let provision = match &remote.servers {
+                Servers::Libsql { provision, .. } => Some(provision.clone()),
+                Servers::Local { .. } => None,
+            };
+            let name = Remote::database_name(resource_id);
+            match provision {
+                Some(provision) => {
+                    deleted.left_on_server = !blocking_plain(move || delete_database(&provision, &name)).await?;
+                }
+                None => {
+                    if let Servers::Local { directory } = &remote.servers {
+                        let _ = std::fs::remove_file(directory.join(format!("{name}.sqlite")));
+                    }
+                }
+            }
+        }
+        let _guard = self.lock(resource_id).await;
+        for parent in [self.data.join("athletes"), self.data.join("working")] {
+            let Ok(entries) = std::fs::read_dir(&parent) else { continue };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                // The record, and the `.replaced-…` and `.restoring` copies beside it.
+                if name == resource_id || name.starts_with(&format!("{resource_id}.")) {
+                    let path = entry.path();
+                    let removed =
+                        if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+                    removed.map_err(|error| ApiError::internal("deleting a record", error))?;
+                    deleted.copies += 1;
+                }
+            }
+        }
+        Ok(deleted)
+    }
+
     /// Make sure every attachment file the record names is in the local folder, so
     /// export and download work. In directory mode they always are.
     pub async fn ensure_attachment_files(&self, resource_id: &str) -> ApiResult<()> {
@@ -798,6 +863,45 @@ fn statement_literal(statement: &ReplayStatement) -> Option<String> {
     Some(format!("{prefix}VALUES ({})", literals.join(", ")))
 }
 
+/// What deleting a record's storage did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeletedStorage {
+    /// Folders and files removed on this machine: the record and its copies.
+    pub copies: usize,
+    /// True when the database is on a libSQL server the operator set up, so the
+    /// operator deletes it there.
+    pub left_on_server: bool,
+}
+
+/// Delete one database the host provisioned. False when the operator made it,
+/// so the host cannot. Runs on a blocking thread.
+fn delete_database(provision: &Provision, name: &str) -> Result<bool, String> {
+    match provision {
+        Provision::Existing => Ok(false),
+        Provision::Turso { organization, platform_token_env, .. } => {
+            let token = Config::secret(platform_token_env)?;
+            let response =
+                ureq::delete(&format!("https://api.turso.tech/v1/organizations/{organization}/databases/{name}"))
+                    .set("Authorization", &format!("Bearer {token}"))
+                    .timeout(Duration::from_secs(60))
+                    .call();
+            match response {
+                Ok(_) | Err(ureq::Error::Status(404, _)) => Ok(true),
+                Err(error) => Err(format!("Turso did not delete the database: {error}")),
+            }
+        }
+        Provision::SqldAdmin { admin_url } => {
+            let response = ureq::delete(&format!("{}/v1/namespaces/{name}", admin_url.trim_end_matches('/')))
+                .timeout(Duration::from_secs(60))
+                .call();
+            match response {
+                Ok(_) | Err(ureq::Error::Status(404, _)) => Ok(true),
+                Err(error) => Err(format!("the libSQL server did not delete the namespace: {error}")),
+            }
+        }
+    }
+}
+
 /// Create one database on the server. Runs on a blocking thread.
 fn provision_database(provision: &Provision, name: &str) -> Result<(), String> {
     match provision {
@@ -835,6 +939,14 @@ fn file_names(folder: &Path) -> BTreeSet<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Run plain work that gives an error as text on a blocking thread.
+async fn blocking_plain<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> ApiResult<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| ApiError::internal("a worker thread", error))?
+        .map_err(|error| ApiError::internal("deleting a record", error))
 }
 
 async fn blocking<T: Send + 'static>(
