@@ -368,9 +368,14 @@ fn closed(frame: Option<CloseFrame>) -> OpenError {
     }
 }
 
-/// True for a read that ended because nothing arrived in time.
+/// True for a read that ended because nothing arrived in time, or because a
+/// signal came: a read with a time limit is not restarted after one, and the
+/// loop then sees the request to stop.
 fn quiet(error: &std::io::Error) -> bool {
-    matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
+    )
 }
 
 /// The record's database ID, which the host names the record by (D389).
