@@ -61,8 +61,14 @@ fn hex_bytes(text: &str) -> Vec<u8> {
 
 /// An access token for `subject`, issued to `client`.
 pub fn token(subject: &str, client: &str) -> String {
+    token_for(AUDIENCE, subject, client)
+}
+
+/// An access token for `subject`, issued to `client`, for the host whose
+/// audience is `audience`.
+pub fn token_for(audience: &str, subject: &str, client: &str) -> String {
     token_with(
-        json!({ "iss": ISSUER, "sub": subject, "aud": AUDIENCE, "azp": client, "name": subject, "exp": far_future() }),
+        json!({ "iss": ISSUER, "sub": subject, "aud": audience, "azp": client, "name": subject, "exp": far_future() }),
     )
 }
 
@@ -207,6 +213,24 @@ pub fn host(config: Config) -> Host {
     let state = runtime().block_on(ath_host::start(config)).unwrap();
     let address = serve(ath_host::api::router(state.clone()));
     Host { url: format!("http://{address}"), state }
+}
+
+/// A test host whose public address and audience are the address it listens
+/// on, as a real host's are. `ath` signs in to a host only when its sign-in
+/// metadata names the address `ath` read it from (RFC 9728 section 3.3), so a
+/// test that signs in through `ath` uses this host, and its tokens come from
+/// [`token_for`] with the host's address.
+pub fn host_at_its_address(mut config: Config) -> Host {
+    runtime().block_on(async move {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        config.public_url = url.clone();
+        config.sign_in.audience = url.clone();
+        let state = ath_host::start(config).await.unwrap();
+        let router = ath_host::api::router(state.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        Host { url, state }
+    })
 }
 
 /// A response's status and JSON body (or raw bytes).
@@ -373,15 +397,18 @@ pub fn synthetic_package(count: usize) -> Vec<u8> {
 /// An invented sign-in provider for the browser sign-in (D313). `/authorize`
 /// answers at once with a redirect to the app's loopback address, as a provider
 /// does after the person signs in. `/token` checks the PKCE verifier against the
-/// challenge and issues an access token the test host accepts, and a refresh
-/// token. Returns the provider's issuer address.
+/// challenge, and issues a refresh token and an access token whose audience is
+/// the `resource` asked for (RFC 8707), as a real provider does. With
+/// [`host_at_its_address`], that is the host's own address, which it checks.
+/// Returns the provider's issuer address.
 pub fn sign_in_provider() -> String {
     use axum::extract::Query;
     use axum::response::{IntoResponse, Redirect};
     use sha2::{Digest, Sha256};
 
-    /// What one code was issued for: the challenge, the app, and the redirect.
-    type Issued = (String, String, String);
+    /// What one code was issued for: the challenge, the app, the redirect, and
+    /// the resource.
+    type Issued = (String, String, String, String);
     #[derive(Clone, Default)]
     struct Codes(Arc<Mutex<HashMap<String, Issued>>>);
 
@@ -403,44 +430,47 @@ pub fn sign_in_provider() -> String {
         State(codes): State<Codes>,
         Query(query): Query<HashMap<String, String>>,
     ) -> axum::response::Response {
+        let resource = query.get("resource").cloned().unwrap_or_default();
         let ok = query.get("response_type").map(String::as_str) == Some("code")
             && query.get("code_challenge_method").map(String::as_str) == Some("S256")
-            && query.get("resource").map(String::as_str) == Some(AUDIENCE);
+            && !resource.is_empty();
         if !ok {
             return (StatusCode::BAD_REQUEST, "not a PKCE request for the host").into_response();
         }
         let code = uuid::Uuid::new_v4().simple().to_string();
         let redirect = query["redirect_uri"].clone();
-        codes
-            .0
-            .lock()
-            .unwrap()
-            .insert(code.clone(), (query["code_challenge"].clone(), query["client_id"].clone(), redirect.clone()));
+        let issued = (query["code_challenge"].clone(), query["client_id"].clone(), redirect.clone(), resource);
+        codes.0.lock().unwrap().insert(code.clone(), issued);
         Redirect::to(&format!("{redirect}?code={code}&state={}", query["state"])).into_response()
     }
 
     async fn token_endpoint(State(codes): State<Codes>, body: Bytes) -> axum::response::Response {
         let form: HashMap<String, String> = url::form_urlencoded::parse(&body).into_owned().collect();
-        let issue = |client: &str| {
-            Json(json!({ "access_token": token("athlete-1", client), "refresh_token": format!("refresh-{client}"), "expires_in": 3600, "token_type": "Bearer" }))
+        let issue = |client: &str, resource: &str| {
+            Json(json!({ "access_token": token_for(resource, "athlete-1", client), "refresh_token": format!("refresh-{client}"), "expires_in": 3600, "token_type": "Bearer" }))
                 .into_response()
         };
         match form.get("grant_type").map(String::as_str) {
             Some("authorization_code") => {
-                let Some((challenge, client, redirect)) = codes.0.lock().unwrap().remove(&form["code"]) else {
+                let Some((challenge, client, redirect, resource)) = codes.0.lock().unwrap().remove(&form["code"])
+                else {
                     return (StatusCode::BAD_REQUEST, "unknown code").into_response();
                 };
                 let verifier = form.get("code_verifier").cloned().unwrap_or_default();
                 if base64_url(&Sha256::digest(verifier.as_bytes())) != challenge
                     || form.get("redirect_uri") != Some(&redirect)
                     || form.get("client_id") != Some(&client)
+                    || form.get("resource") != Some(&resource)
                 {
                     return (StatusCode::BAD_REQUEST, "the verifier does not match").into_response();
                 }
-                issue(&client)
+                issue(&client, &resource)
             }
-            Some("refresh_token") if form.get("refresh_token").is_some_and(|token| token.starts_with("refresh-")) => {
-                issue(&form["client_id"])
+            Some("refresh_token")
+                if form.get("refresh_token").is_some_and(|token| token.starts_with("refresh-"))
+                    && form.get("resource").is_some_and(|resource| !resource.is_empty()) =>
+            {
+                issue(&form["client_id"], &form["resource"])
             }
             _ => (StatusCode::BAD_REQUEST, "unsupported grant").into_response(),
         }
