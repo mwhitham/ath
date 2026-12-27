@@ -85,7 +85,10 @@ The hosted connector lets chat apps reach athletes' records at `<public_url>/mcp
     Its client ID goes in `connector.pages_client_id`. If WorkOS gives it a client secret, put the secret in an environment variable, and name the variable in `connector.pages_client_secret_env`.
   </Step>
   <Step title="Register a public app for linked computers">
-    `ath mcp link` signs a computer in with its own app. Register it as a **Public** app, as for the `ath` command in [Invite people and apps](/developers/host/invite-people-and-apps).
+    `ath mcp link` signs a computer in with its own app. Register it as a **Public** app, as for the `ath` command in [Invite people and apps](/developers/host/invite-people-and-apps). Give it these two settings:
+
+    - The redirect address `http://127.0.0.1:<any port>/callback`. `ath mcp link` listens on a free port of the computer itself, called a loopback address, for the end of the sign-in.
+    - The `offline_access` scope, so WorkOS gives the computer a refresh token. A refresh token lets the computer get new access tokens and stay linked after the first one expires.
 
     Its client ID goes in `connector.computer_client_id`, and in `allowed_clients` when that list is not empty. The host links a computer only with a token issued to this app.
   </Step>
