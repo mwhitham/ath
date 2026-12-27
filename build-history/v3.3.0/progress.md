@@ -1,7 +1,7 @@
 # v3.3.0 progress
 
 Status: **in progress; not released.** The plan is [spec.md](spec.md), and the
-decisions are D370–D385 in [decisions.md](decisions.md).
+decisions are D370–D395 in [decisions.md](decisions.md).
 
 ## Part A. Profile fields and food targets
 
@@ -30,7 +30,7 @@ The steps follow spec section 19.
 | 7 | Hosted connector: sign-in, approval, pages, host copy | done |
 | 8 | Computer links: `ath mcp link`, login item, relay | done |
 | 9 | Operator features, releases, container image, recipes | done, except the Railway template, which the maintainer publishes, and a key for each libSQL database (D390) |
-| 10 | Docs, generated tools reference, release | not started |
+| 10 | Docs, generated tools reference, release | done, except the release, which the maintainer runs (section 20) |
 
 ## Part B, steps 1 to 3
 
@@ -252,6 +252,45 @@ Built on `build/3.3.0-host-releases` and merged at `7a81e14`.
 - Checks: `mint validate` and `mint broken-links --check-anchors --check-redirects
   --check-snippets` pass under Node.js 22 (`npx -p node@22 -p mint`). Vale 3.25.1
   (`npx @vvago/vale`) finds 0 errors in the changed pages; CI runs 3.31.0.
+
+## Part B, step 10: the rendered docs
+
+Every changed docs page was looked at in headless Chrome against `mint dev`, at 390
+and 1,440 pixels wide, by nine helpers, each with its own group of pages.
+
+- The first look found 172 problems on 33 pages: 4 that broke a page for a reader,
+  89 that made it hard to read, and 79 smaller ones. The worst: inside the tabs of
+  "Connect an AI app", a style rule meant for tab labels set every command in capital
+  letters; Mintlify turns `--` in plain text into a long dash, so options such as
+  `--access` and `ath --update` showed wrong; and the `init` tool's `skill` input said
+  the opposite of what it does, in the text an AI app reads.
+- Six helpers fixed them, each in files no other helper edited. The generators now
+  write options and the values a reader types as code, and a test in each fails on a
+  plain `--`. A command page's "What can go wrong" now comes last, from
+  `docs/snippets/cli/what-can-go-wrong/<name>.mdx`. Tool inputs have words for a tool
+  call, not for a terminal. The data category pages list each part under its level.
+- A review of those fixes, with each finding checked by a second reviewer, confirmed
+  27 and rejected 2. All 27 are fixed. They include two connector problems that were
+  older than this pass. A preview of `pull` with a `date` saved that day at once, so
+  the tool no longer takes `date`; `from` and `to` on the same day read one day, with
+  a preview. The `apply` preview now runs with `--save` and without `--yes`, so it
+  returns the record the save writes. `ath-host migrate` copies are in the
+  `--backup` folder, which the host does not delete, and the operator page now says so.
+- A second look checked 171 of the fixes on the pages: 144 were gone, and the rest
+  were partly fixed or needed a change elsewhere. It found 43 new problems, 9 of them
+  hard to read, mostly from one style change that made inline code a block.
+  Inline code is plain inline text again. `docs/brand/ath.js` keeps a short command
+  with a space or a hyphen on one line, sizes a table's first column to its names,
+  and gives wrapped error messages no line numbers. Measured afterwards on 14 pages
+  at 390 and 1,440 pixels: no full stop or comma split from its chip (1 to 10 a page
+  before), no table past the column on a phone (3 before), and no wrapped block with
+  line numbers or a hidden copy button (15 before).
+- Checks on macOS after the last change: `cargo fmt --check` and `cargo clippy
+  --workspace --all-targets -- -D warnings` clean; `cargo test --workspace`: 1,396
+  passed, 0 failed, 18 ignored; npm typecheck clean, `npm test`: 110 passed,
+  2 skipped; Vale 3.25.1: 0 errors in the 220 changed pages; `mint validate` and
+  `mint broken-links --check-anchors --check-redirects --check-snippets` pass.
+- Not checked: the pages in Safari or Firefox, or on a real phone.
 
 ## Checks after merging steps 7 and 9
 
