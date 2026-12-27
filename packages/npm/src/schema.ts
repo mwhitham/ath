@@ -932,7 +932,7 @@ export const NutritionNeeds = z
  * Checks the `data` of an `athlete_profile` record: the athlete's name, birth year, sex, display
  * units, time zone, preferences, equipment, training schedule, and food needs. Every field is
  * optional. `preferences` needs at least one preference and names each sport once. `equipment`
- * names each name and place together once.
+ * needs at least one item and cannot list the same item at the same place twice.
  */
 export const AthleteProfileData = z.strictObject({
   name: z.string().min(1).optional(),

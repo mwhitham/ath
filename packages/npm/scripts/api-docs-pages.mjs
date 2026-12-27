@@ -728,31 +728,33 @@ These shapes appear inside several record types, such as workouts, plans, and ev
   {
     slug: "schema/profile-sources-measurements",
     title: "Profile, sources, and measurements",
-    sidebarTitle: "Sources and measurements",
+    sidebarTitle: "Profile and measurements",
     description: "The Zod schemas for the athlete profile, data sources and devices, point measurements, and measurement samples.",
     keywords: ["athlete profile", "source", "point measurement", "measurement sample", "units"],
     intro: `
 These schemas check the \`data\` of the athlete profile and of the records that say where measured data came from, and of single measurements and dense samples. Measured records must name their source record in \`source_id\`. This is the two-tier wall: measured data and the athlete's own reports stay apart.
+
+The schema for each record type comes first. The smaller schemas and constants they use follow, in the same order.
 `,
     members: [
+      "AthleteProfileData",
+      "SourceData",
+      "SourceDeviceData",
+      "PointMeasurementData",
+      "MeasurementSampleData",
       "EquipmentPlace",
       "EquipmentItem",
       "Weekday",
       "TrainingSchedule",
       "NutritionNeeds",
-      "AthleteProfileData",
       "SourceType",
-      "SourceData",
-      "SourceDeviceData",
       "POINT_MEASUREMENT_UNITS",
       "PointMeasurementType",
       "PointMeasurementTypeSchema",
+      "PointMeasurementCalculation",
       "SERIES_QUANTITY_UNITS",
       "SeriesQuantity",
       "SeriesQuantitySchema",
-      "PointMeasurementCalculation",
-      "PointMeasurementData",
-      "MeasurementSampleData",
     ],
   },
   {
