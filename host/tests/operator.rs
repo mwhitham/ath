@@ -260,6 +260,20 @@ fn limits_count_requests_and_bytes_per_person_and_per_address() {
             other => panic!("{other:?}"),
         };
     assert_eq!(refused, 429, "more bytes than the minute allows");
+
+    // Behind a proxy, each visitor's address counts on its own.
+    let mut config = config_for_addresses();
+    config.limits.requests_per_address_per_minute = 2;
+    config.limits.address_from_forwarded_for = true;
+    let url = served(config);
+    let from = |address: &str| match ureq::get(&format!("{url}/v1/capabilities")).set("X-Forwarded-For", address).call()
+    {
+        Ok(response) => response.status(),
+        Err(ureq::Error::Status(status, _)) => status,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!([from("203.0.113.1"), from("198.51.100.9, 203.0.113.1"), from("203.0.113.1")], [200, 200, 429]);
+    assert_eq!(from("203.0.113.2"), 200, "another visitor goes on");
 }
 
 fn config_for_addresses() -> ath_host::config::Config {
