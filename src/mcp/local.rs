@@ -50,7 +50,15 @@ pub fn execute(
     let received = super::files::receive(tool, &call.files)?;
     let attachments: Vec<PathBuf> = received.as_ref().map(|received| received.paths.clone()).unwrap_or_default();
     let mut inputs = call.inputs.clone();
-    access::before(access, tool, &mut inputs, record)?;
+    // A record the app may not see is run as one that does not exist: each
+    // such ID is swapped for a new one, and swapped back in what the command
+    // says. A hidden record then gets the command's own answer for a missing
+    // one, word for word (spec section 13.1).
+    let swapped = Swapped::new(&access::unseen(access, tool, &inputs, record)?);
+    if swapped.is_empty() {
+        access::before(access, tool, &mut inputs, record)?;
+    }
+    let run_inputs = swapped.inputs(&inputs);
     let services = || {
         let mut services = run::services();
         services.agent_version = call.agent_version.clone();
@@ -78,7 +86,7 @@ pub fn execute(
         _ => false,
     };
     if checks_first && access.description().is_some() && call.mode != Mode::Run {
-        let preview = run_in(Mode::Preview, &inputs)?;
+        let preview = run_in(Mode::Preview, &run_inputs)?;
         if preview.status == 0 {
             if let Some(planned) = parse(&preview.stdout) {
                 access::check_planned(access, &planned)?;
@@ -86,7 +94,8 @@ pub fn execute(
             }
         }
     }
-    let mut ran = run_in(call.mode, &inputs)?;
+    let mut ran = run_in(call.mode, &run_inputs)?;
+    swapped.restore(&mut ran);
     let chosen = access.description().is_some();
     let value = match value_of(call.mode, &ran) {
         Some(value) if ran.status == 0 => Some(access::after(access, tool, &inputs, value, record)?),
@@ -101,6 +110,55 @@ pub fn execute(
         ran.outcome = value.clone();
     }
     Ok(Executed { ran, value })
+}
+
+/// The record IDs a call runs without, each with the new ID that stands in for
+/// it. A new ID is a fresh UUIDv7, so no record holds it and no other text
+/// matches it.
+struct Swapped(Vec<(String, String)>);
+
+impl Swapped {
+    fn new(unseen: &[String]) -> Swapped {
+        Swapped(unseen.iter().map(|id| (id.clone(), crate::ids::new_record_id())).collect())
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The inputs with each swapped ID replaced in the text inputs that name it.
+    fn inputs(&self, inputs: &Map<String, Value>) -> Map<String, Value> {
+        let mut out = inputs.clone();
+        for value in out.values_mut() {
+            if let Value::String(text) = value {
+                for (id, stand_in) in &self.0 {
+                    *text = text.replace(id.as_str(), stand_in);
+                }
+            }
+        }
+        out
+    }
+
+    /// Put each original ID back in what the command printed and reported.
+    fn restore(&self, ran: &mut Ran) {
+        for (id, stand_in) in &self.0 {
+            for text in [&mut ran.shown, &mut ran.stdout, &mut ran.stderr] {
+                *text = text.replace(stand_in.as_str(), id);
+            }
+            if let Some(outcome) = &mut ran.outcome {
+                replace_text(outcome, stand_in, id);
+            }
+        }
+    }
+}
+
+fn replace_text(value: &mut Value, from: &str, to: &str) {
+    match value {
+        Value::String(text) => *text = text.replace(from, to),
+        Value::Array(items) => items.iter_mut().for_each(|item| replace_text(item, from, to)),
+        Value::Object(map) => map.values_mut().for_each(|item| replace_text(item, from, to)),
+        _ => {}
+    }
 }
 
 /// The result a command printed or reported.

@@ -77,6 +77,60 @@ fn now() -> String {
     crate::model::time::now_utc()
 }
 
+/// The records a call names by ID that the app may not see, with chosen data:
+/// hidden ones, deleted ones, and ones the record does not hold. The connector
+/// runs the call as if none of them existed, so a hidden record looks the same
+/// as a missing one (spec section 13.1). A value that is not a record ID is
+/// left to the command, which refuses it.
+pub fn unseen(
+    access: &Access,
+    tool: &ToolSpec,
+    inputs: &Map<String, Value>,
+    record: &Path,
+) -> Result<Vec<String>, String> {
+    let Some(description) = access.description() else { return Ok(Vec::new()) };
+    let named = named_records(tool, inputs);
+    if named.is_empty() {
+        return Ok(Vec::new());
+    }
+    let store = open(record)?;
+    let lookup = StoreLookup(&store);
+    let filter = Filter::new(&description, &now(), &lookup);
+    Ok(named.into_iter().filter(|id| !filter.sees(id)).collect())
+}
+
+/// The record IDs a call's inputs name, for the tools chosen data lists.
+fn named_records(tool: &ToolSpec, inputs: &Map<String, Value>) -> Vec<String> {
+    let text = |name: &str| inputs.get(name).and_then(Value::as_str);
+    let names: &[&str] = match tool.path {
+        ["records", "show"] | ["correct"] | ["delete"] => &["record_id"],
+        ["recordings"] => &["recording"],
+        ["calculate"] => &["session"],
+        ["link"] => &["result_id", "session_id"],
+        ["lookup"] => &["reference"],
+        _ => &[],
+    };
+    let mut named: Vec<String> = Vec::new();
+    for value in names.iter().filter_map(|name| text(name)) {
+        let id = if tool.path == ["lookup"] { reference_record_id(value) } else { value };
+        if crate::model::is_record_id(id) && !named.iter().any(|seen| seen == id) {
+            named.push(id.to_string());
+        }
+    }
+    named
+}
+
+/// The record ID in a reference `ath lookup` reads: a record ID, `<id>@<revision>`,
+/// or `athleticstandard:<database_id>/<record_id>@<revision>`.
+fn reference_record_id(reference: &str) -> &str {
+    let reference = reference.trim();
+    let rest = match reference.strip_prefix(crate::store::lookup::PREFIX) {
+        Some(rest) => rest.split_once('/').map_or(rest, |(_, rest)| rest),
+        None => reference,
+    };
+    rest.split_once('@').map_or(rest, |(id, _)| id)
+}
+
 /// Check, and where needed change, a call's inputs before it runs with chosen
 /// data. A change keeps the parts the app cannot read, and a save must stay in
 /// the shared categories.

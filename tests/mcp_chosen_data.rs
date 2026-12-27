@@ -196,3 +196,95 @@ fn a_correction_with_chosen_data_never_shows_or_drops_a_hidden_retired_field() {
     assert!(!failed(&saved), "{saved}");
     assert!(current(&record, WORKOUT)["data"].get("resting_heart_rate_bpm").is_none());
 }
+
+/// The demo record's database ID.
+const DATABASE: &str = "01890f3e-e7d3-7cc0-88c8-000000000001";
+/// A record ID the demo record does not hold.
+const MISSING: &str = "01890f3e-e7d3-7cc0-88c8-0000000000ff";
+
+/// The app gets the same answer for a hidden record as for a missing one,
+/// apart from the ID it named.
+fn same_as_missing(hidden: &Value, hidden_id: &str, missing: &Value) {
+    let hidden = hidden.to_string().replace(hidden_id, MISSING);
+    assert_eq!(hidden, missing.to_string(), "a hidden record looks different from a missing one");
+}
+
+#[test]
+fn a_lookup_with_chosen_data_finds_only_what_the_app_may_see() {
+    let (_folder, record) = demo();
+    let goal = only(&record, "goal");
+    let access = chosen(&["completed_workouts"], false);
+    let workout = read(&record, &access, "lookup", json!({ "reference": WORKOUT }));
+    assert_eq!(workout["structuredContent"]["answer"], "available", "{workout}");
+    for form in ["{id}", "{id}@1", "athleticstandard:{database}/{id}@1"] {
+        let reference = |id: &str| form.replace("{id}", id).replace("{database}", DATABASE);
+        let hidden = read(&record, &access, "lookup", json!({ "reference": reference(&goal) }));
+        assert!(!hidden.to_string().contains("\"goal\""), "the app learns the record's type: {hidden}");
+        let missing = read(&record, &access, "lookup", json!({ "reference": reference(MISSING) }));
+        same_as_missing(&hidden, &goal, &missing);
+    }
+    // An erased record leaves only a marker without its category, so chosen
+    // data cannot tell whether the app could see it.
+    let erase = ToolCall {
+        tool: "erase".into(),
+        inputs: json!({ "record_id": goal, "revision": 1 }).as_object().cloned().unwrap(),
+        mode: Mode::Save,
+        confirmation: Some(goal.clone()),
+        agent: None,
+        agent_version: None,
+        files: Vec::new(),
+    };
+    let erased = local::execute(&erase, &record, &BTreeMap::new(), &Access::Full, false, None).unwrap();
+    assert_eq!(erased.ran.status, 0, "{:?}", erased.ran);
+    let reference = |id: &str| json!({ "reference": format!("athleticstandard:{DATABASE}/{id}@1") });
+    let full = read(&record, &Access::Full, "lookup", reference(&goal));
+    assert_eq!(full["structuredContent"]["answer"], "erased", "{full}");
+    let goals = chosen(&["goals_and_events"], false);
+    let hidden = read(&record, &goals, "lookup", reference(&goal));
+    same_as_missing(&hidden, &goal, &read(&record, &goals, "lookup", reference(MISSING)));
+}
+
+#[test]
+fn every_tool_that_names_a_record_answers_for_a_hidden_one_as_for_a_missing_one() {
+    let (_folder, record) = demo();
+    let recording = only(&record, "device_recording");
+    let result = only(&record, "benchmark_result");
+    // The power recording is workout_streams, and this app reads only
+    // completed workouts.
+    let workouts = chosen(&["completed_workouts"], true);
+    for (tool, inputs, mode) in [
+        ("records_show", json!({ "record_id": "{id}" }), Mode::Run),
+        ("records_show", json!({ "record_id": "{id}", "history": true, "links": true }), Mode::Run),
+        ("recordings", json!({ "recording": "{id}" }), Mode::Run),
+        ("correct", json!({ "record_id": "{id}", "revision": 1, "data": {} }), Mode::Preview),
+        ("correct", json!({ "record_id": "{id}", "revision": 1, "data": {} }), Mode::Save),
+        ("delete", json!({ "record_id": "{id}", "revision": 1 }), Mode::Preview),
+        ("delete", json!({ "record_id": "{id}", "revision": 1 }), Mode::Save),
+    ] {
+        let with = |id: &str| serde_json::from_str::<Value>(&inputs.to_string().replace("{id}", id)).unwrap();
+        let hidden = call(&record, &workouts, tool, with(&recording), mode);
+        assert!(failed(&hidden), "{tool}: {hidden}");
+        same_as_missing(&hidden, &recording, &call(&record, &workouts, tool, with(MISSING), mode));
+    }
+    // The workout and the result are completed workouts, which this app does
+    // not read.
+    let sleep = chosen(&["daily_sleep", "continuous_heart"], true);
+    for (tool, inputs, mode, id) in [
+        (
+            "calculate",
+            json!({ "operation": "workout-drift", "quantity": "heart_rate", "session": "{id}" }),
+            Mode::Run,
+            WORKOUT,
+        ),
+        ("link", json!({ "result_id": "{id}", "session_id": WORKOUT, "revision": 1 }), Mode::Preview, result.as_str()),
+        ("link", json!({ "result_id": result, "session_id": "{id}", "revision": 1 }), Mode::Save, WORKOUT),
+    ] {
+        let with = |id: &str| serde_json::from_str::<Value>(&inputs.to_string().replace("{id}", id)).unwrap();
+        let hidden = call(&record, &sleep, tool, with(id), mode);
+        assert!(failed(&hidden), "{tool}: {hidden}");
+        // The other ID in a link is hidden too, and stays as the app sent it.
+        let missing = call(&record, &sleep, tool, with(MISSING), mode);
+        same_as_missing(&hidden, id, &missing);
+    }
+    assert_eq!(current(&record, WORKOUT)["current_revision"], 1, "nothing was saved");
+}
