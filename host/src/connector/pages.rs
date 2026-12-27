@@ -536,6 +536,9 @@ pub(crate) struct ApproveQuery {
 
 /// The request a link names, for the signed-in person.
 async fn request_for(state: &AppState, code: &str, session: &PageSession) -> Result<ChatAppRequest, Box<Response>> {
+    if let Err(error) = super::admitted(state, &session.principal_id).await {
+        return Err(Box::new(message(StatusCode::FORBIDDEN, "You need an invitation", &format!("{}.", error.message))));
+    }
     let request =
         match state.directory.chat_app_request(code).await {
             Ok(Some(request)) => request,

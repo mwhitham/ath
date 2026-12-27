@@ -708,7 +708,7 @@ pub(crate) async fn create_athlete(
         None => false,
     };
     if !invited && !state.config.open_enrollment {
-        return Err(ApiError::permission_denied("This host needs an invitation to create a record"));
+        return Err(ApiError::invitation_needed());
     }
     let athlete = state
         .directory

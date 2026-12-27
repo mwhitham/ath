@@ -355,6 +355,9 @@ pub(crate) async fn route(State(state): State<Shared>, caller: Caller, upgrade: 
         )
         .into_response();
     }
+    if let Err(error) = super::admitted(&state, &caller.principal.principal_id).await {
+        return error.into_response();
+    }
     let principal_id = caller.principal.principal_id;
     let task = state.connector.links.tasks.enter();
     upgrade.on_upgrade(move |socket| async move {

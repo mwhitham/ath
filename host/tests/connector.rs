@@ -64,6 +64,7 @@ fn connector_host_with(change: impl FnOnce(&mut ath_host::config::Config)) -> Co
         pages_client_secret_env: None,
         computer_client_id: Some(COMPUTER_APP.into()),
         scopes: ConnectorConfig::default_scopes(),
+        test_photo_server: None,
     });
     change(&mut config);
     let state = runtime().block_on(ath_host::start(config)).unwrap();
@@ -538,7 +539,11 @@ fn link_computer(
     runtime().block_on(async move {
         let mut request = address.into_client_request().unwrap();
         request.headers_mut().insert("Authorization", format!("Bearer {token}").parse().unwrap());
-        let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+        // As `ath mcp link` reads them: a call with photos can be about 34 MB.
+        let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default()
+            .max_frame_size(Some(48 << 20))
+            .max_message_size(Some(48 << 20));
+        let (mut socket, _) = tokio_tungstenite::connect_async_with_config(request, Some(config), false).await.unwrap();
         socket.send(Message::Text(serde_json::to_string(&hello).unwrap().into())).await.unwrap();
         match socket.next().await {
             Some(Ok(Message::Text(text))) => {
@@ -1429,6 +1434,53 @@ fn a_computer_that_unlinks_itself_can_link_again() {
     again.stop();
 }
 
+/// On a host that takes people by invitation only (`open_enrollment` false),
+/// the connector serves only people the host knows: an owner of a record here,
+/// or someone who used an invitation. Anyone else is refused on `/v1/links`,
+/// on `/mcp`, and on the approval page, with the host API's message.
+#[test]
+fn an_invitation_only_host_serves_only_people_it_knows() {
+    let connected = connector_host_with(|config| config.open_enrollment = false);
+    let refusal = "This host needs an invitation to create a record";
+    let directory = &connected.host.state.directory;
+
+    assert_eq!(link_status(&connected, &connected.api_token("stranger", COMPUTER_APP)), 403);
+    let greeting = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": { "name": "probe-chat", "version": "1.2.3" } } });
+    let request = ureq::post(&format!("{}/mcp", connected.host.url))
+        .set("Accept", "application/json, text/event-stream")
+        .set("Authorization", &format!("Bearer {}", connected.chat_token("stranger", "chat-app")));
+    let (status, body) = match request.send_json(greeting) {
+        Ok(response) => (response.status(), response.into_string().unwrap()),
+        Err(ureq::Error::Status(status, response)) => (status, response.into_string().unwrap()),
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(status, 403, "{body}");
+    assert!(body.contains(refusal), "{body}");
+    let stranger = connected.principal("stranger");
+    let code = runtime().block_on(directory.request_chat_app(&stranger, "chat-app", None)).unwrap();
+    let page = Browser::new("stranger").open(&format!("{}/account/approve?request={code}", connected.host.url));
+    assert_eq!(page.status, 403, "{}", page.body);
+    assert!(page.body.contains(refusal), "{}", page.body);
+
+    // A person who used an invitation keeps working on all three.
+    let offer = runtime().block_on(directory.create_athlete_invitation("operator", 3600)).unwrap();
+    let invited = connected.api_token("invited", ATHLETE_APP);
+    let created = call(
+        "POST",
+        &format!("{}/v1/athletes", connected.host.url),
+        &invited,
+        Some(json!({ "invitation": offer.code })),
+        None,
+    );
+    assert_eq!(created.status, 201, "{}", created.json);
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("invited", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "invited", &[("level", "read-only")]);
+    let computer = link_computer(&connected, "invited", &demo_record(), Access::Full, PROTOCOL).unwrap();
+    computer.stop();
+}
+
 /// One person may link only so many computers at once, each with its own
 /// record. Linking the same record again replaces its link and is not counted
 /// (spec section 15.4).
@@ -1603,6 +1655,110 @@ fn a_stop_lets_running_chat_calls_finish() {
     let link = links.iter().find(|link| link.database_id == database_id(&record)).unwrap();
     assert!(link.last_seen_at > link.linked_at, "the host wrote down when it last saw the computer before it stopped");
     assert_eq!(computer.closed().map(|closed| closed.0), Some(1001), "the computer heard that the host is stopping");
+}
+
+// ---- Photos sent in a chat -----------------------------------------------------------------
+
+/// A file server on this machine, as a chat app's file store, and a connector
+/// host that may download from it over plain HTTP (a test-only setting).
+fn photo_server() -> (Connected, String) {
+    use axum::response::{IntoResponse, Redirect};
+    use axum::routing::get;
+    let photo = demo_photo();
+    let mut big = demo_photo();
+    big.resize(athleticstandard::mcp::files::MOST_BYTES as usize + 1, 0);
+    // Just under the limit: about 34 MB on the link once in base64.
+    let mut large = demo_photo();
+    large.resize(athleticstandard::mcp::files::MOST_BYTES as usize - 4096, 0);
+    let router = axum::Router::new()
+        .route("/knee.png", get(move || async move { photo.clone() }))
+        .route("/note.txt", get(|| async { "this is text" }))
+        .route("/big.png", get(move || async move { big.clone() }))
+        .route("/large.png", get(move || async move { large.clone() }))
+        .route("/to-private", get(|| async { Redirect::to("https://10.0.0.1/photo.png").into_response() }))
+        .route(
+            "/hop/{step}",
+            get(|axum::extract::Path(step): axum::extract::Path<u32>| async move {
+                Redirect::to(&format!("/hop/{}", step + 1)).into_response()
+            }),
+        );
+    let address = serve_router(router).to_string();
+    let allowed = address.clone();
+    let connected =
+        connector_host_with(move |config| config.connector.as_mut().unwrap().test_photo_server = Some(allowed));
+    (connected, format!("https://{address}"))
+}
+
+fn photo(url: &str, name: Option<&str>) -> Value {
+    json!({ "download_url": url, "file_id": "file_123", "file_name": name })
+}
+
+/// A photo the athlete sent in a chat is saved with its own name, in the copy
+/// on this host and on a linked computer. One from an address that is not
+/// public, a redirect to one, too many redirects, too many bytes, or a type the
+/// record does not take is refused, and nothing is saved (spec section 12.7).
+#[test]
+fn a_photo_sent_in_a_chat_is_attached_in_both_homes() {
+    let (connected, files) = photo_server();
+    let id = connected.host_copy("athlete-1");
+    let mut chat = Chat::legacy(&connected.host.url, connected.chat_token("athlete-1", "chat-app"), json!({}));
+    let link = approval_link(&chat.call("stats", json!({})));
+    approve(&link, "athlete-1", &[("level", "full")]);
+    let before = connected.copy_records(&id, RecordType::Attachment).len();
+
+    let refusals = [
+        (photo("https://10.0.0.1/knee.png", None), "not a public address"),
+        (photo(&format!("{files}/to-private"), None), "not a public address"),
+        (photo(&format!("{files}/hop/0"), None), "redirected more than 3"),
+        (photo(&format!("{files}/big.png"), None), "more than 25 MiB"),
+        (photo(&format!("{files}/note.txt"), Some("note.txt")), "not a PNG, JPEG, WebP, or PDF"),
+        (photo(&files.replace("https://", "http://"), None), "https://"),
+    ];
+    for (offered, expected) in refusals {
+        let refused = chat.call("log", json!({ "entry": "knee is sore 3/5", "photos": [offered] }));
+        assert_eq!(refused["isError"], true, "{refused}");
+        assert!(text(&refused).contains(expected), "{expected}: {refused}");
+        assert!(!text(&refused).contains("10.0.0.1"), "the message names no address: {refused}");
+    }
+    assert_eq!(connected.copy_records(&id, RecordType::Attachment).len(), before, "nothing was saved");
+
+    let saved = chat.call(
+        "log",
+        json!({ "entry": "knee is sore 3/5", "photos": [photo(&format!("{files}/knee.png"), Some("knee.png"))] }),
+    );
+    assert_eq!(saved["isError"], false, "{saved}");
+    let attachments = connected.copy_records(&id, RecordType::Attachment);
+    assert_eq!(attachments.len(), before + 1);
+    let added = attachments.iter().find(|record| record.data.to_value()["file_name"] == "knee.png");
+    assert!(added.is_some(), "the file keeps its own name");
+    let named_by_id =
+        chat.call("log", json!({ "entry": "knee is sore 2/5", "photos": [photo(&format!("{files}/knee.png"), None)] }));
+    assert_eq!(named_by_id["isError"], false, "{named_by_id}");
+    let attachments = connected.copy_records(&id, RecordType::Attachment);
+    assert!(attachments
+        .iter()
+        .any(|record| record.data.to_value()["file_name"].as_str().unwrap_or_default().starts_with("file_123")));
+
+    // On a linked computer, the files reach the record there.
+    let record = demo_record();
+    let computer = link_computer(&connected, "athlete-1", &record, Access::Full, PROTOCOL).unwrap();
+    let before = local_records(&record, RecordType::Attachment);
+    let sent = chat.call(
+        "log",
+        json!({ "entry": "elbow is sore 2/5", "photos": [photo(&format!("{files}/knee.png"), Some("elbow.png"))] }),
+    );
+    assert_eq!(sent["isError"], false, "{sent}");
+    assert!(text(&sent).ends_with("The athlete's computer answered."), "{sent}");
+    assert_eq!(local_records(&record, RecordType::Attachment), before + 1, "the computer's record holds it");
+    let large = chat.call(
+        "log",
+        json!({ "entry": "shin is sore 2/5", "photos": [photo(&format!("{files}/large.png"), Some("shin.png"))] }),
+    );
+    assert_eq!(large["isError"], false, "a file near the limit fits one message on the link: {large}");
+    assert_eq!(local_records(&record, RecordType::Attachment), before + 2);
+    let seen = computer.seen.lock().unwrap().join("\n");
+    assert!(!seen.contains(&files), "the computer gets the bytes, not the chat app's address");
+    computer.stop();
 }
 
 // ---- The athlete's own data --------------------------------------------------------------

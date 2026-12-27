@@ -19,6 +19,7 @@ pub mod check;
 pub mod copy;
 pub mod links;
 pub mod pages;
+pub mod photos;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
@@ -175,6 +176,20 @@ pub struct ChatCaller {
     pub client_id: String,
 }
 
+/// On a host that takes people by invitation only (`open_enrollment` false),
+/// the connector serves only a person the host knows, with the message the host
+/// API gives a person without an invitation.
+pub(crate) async fn admitted(state: &AppState, principal_id: &str) -> ApiResult<()> {
+    if state.config.open_enrollment {
+        return Ok(());
+    }
+    match state.directory.knows(principal_id).await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(ApiError::invitation_needed()),
+        Err(error) => Err(ApiError::internal("directory", error)),
+    }
+}
+
 /// The connector's settings, or `None` when this host runs no connector.
 fn running(state: &AppState) -> Option<&crate::config::ConnectorConfig> {
     state.config.connector.as_ref()
@@ -249,6 +264,9 @@ pub(crate) async fn mcp(State(state): State<Shared>, mut request: Request) -> Re
         Err(error) => return ApiError::internal("directory", error).into_response(),
     };
     if let Err(error) = state.limiter.person(&state.config.limits, &principal.principal_id, request.headers()) {
+        return error.into_response();
+    }
+    if let Err(error) = admitted(&state, &principal.principal_id).await {
         return error.into_response();
     }
     request.headers_mut().remove(header::AUTHORIZATION);
@@ -497,7 +515,23 @@ pub fn result_categories(value: &Value) -> Vec<String> {
 }
 
 impl Backend for Answering {
-    async fn execute(&self, call: ToolCall, access: Access) -> Result<Executed, String> {
+    async fn execute(&self, mut call: ToolCall, access: Access) -> Result<Executed, String> {
+        // Photos sent in the chat: the host downloads them, and the home gets
+        // their bytes (spec section 12.7).
+        if athleticstandard::mcp::files::attaches(call.spec()?) {
+            let offered = athleticstandard::mcp::files::take_photos(&mut call.inputs)?;
+            if !offered.is_empty() {
+                let state = match &self.home {
+                    Home::Computer(home) => &home.state,
+                    Home::Copy(copy) => &copy.state,
+                };
+                let test_server =
+                    state.config.connector.as_ref().and_then(|connector| connector.test_photo_server.clone());
+                call.files = tokio::task::spawn_blocking(move || photos::download(&offered, test_server.as_deref()))
+                    .await
+                    .map_err(|_| "the host could not download a photo, so nothing was saved".to_string())??;
+            }
+        }
         match &self.home {
             Home::Computer(home) => {
                 let turn = home.link.take_turn().await?;

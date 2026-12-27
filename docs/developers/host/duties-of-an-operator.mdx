@@ -76,7 +76,7 @@ It prints one line for each athlete whose data was read: the athlete, the owner,
 - **A clean stop:** the host stops on SIGTERM, which service managers and container platforms send, and on Ctrl-C. It finishes the requests it has, then exits.
 - **Health checks:** [`GET /v1/health`](/api-reference/discovery/get-health) answers while the host runs. [`GET /v1/ready`](/api-reference/discovery/get-ready) also checks its storage and sign-in provider.
 - **Settings from the environment:** the host reads its settings from a file, or as JSON from the `ATH_HOST_SETTINGS` environment variable.
-- **Who may join:** `open_enrollment` lets anyone who can sign in create a record. When it is `false`, a person needs an invitation. See [Invite people and apps](/developers/host/invite-people-and-apps).
+- **Who may join:** `open_enrollment` lets anyone who can sign in create a record. When it is `false`, a person needs an invitation, for the hosted connector too. See [Invite people and apps](/developers/host/invite-people-and-apps).
 
 ## Related pages
 

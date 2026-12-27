@@ -203,6 +203,8 @@ mod signals {
         });
         settings["connector"] =
             serde_json::json!({ "pages_client_id": support::PAGES_APP, "computer_client_id": support::COMPUTER_APP });
+        // Anyone may join, so this new person may link a computer.
+        settings["open_enrollment"] = serde_json::json!(true);
         let file = folder.join("ath-host.json");
         std::fs::write(&file, settings.to_string()).unwrap();
         let mut command = host_command();
