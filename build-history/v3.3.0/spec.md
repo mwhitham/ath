@@ -358,9 +358,17 @@ files.
   directory, through its file extension (`io.modelcontextprotocol/files`), so a
   private host gets none from Claude.
 - The host downloads each file from its `download_url`, which must use HTTPS, and
-  never from any other input. It passes the bytes in the call's `files`, at most 10
+  never from any other input. It looks up the address itself and connects only to
+  the public addresses it checked, after every redirect, with at most 3 redirects and
+  60 seconds for each download. It stops reading past 25 MiB for the call, takes
+  only PNG, JPEG, WebP, and PDF, and never logs an address or a file. Each file is
+  named by its `file_name`, or else its `file_id`.
+- For a linked computer, the host passes the bytes in the call's `files`, at most 10
   files and 25 MiB together, so a call fits one message on the link. The chat app's
-  addresses never reach the computer.
+  addresses never reach the computer. For the copy on the host, the host attaches the
+  files in its own save, under their real names, with a receipt that includes each
+  file's fingerprint, so different photos with the same words are not taken for a
+  repeat.
 - The computer checks each file's first bytes (PNG, JPEG, WebP, or PDF), writes it
   to a private folder for that one call, attaches it as `ath log --attachment` does,
   keeping its name, and removes the folder when the call ends. The summary names the
@@ -660,7 +668,11 @@ features (D382):
   data, shown on the consent page.
 - **Running:** a clean stop on SIGTERM as well as Ctrl-C; `/v1/health` and
   `/v1/ready`; settings from environment variables as well as the file; and a
-  sign-up setting (open, or invitation only).
+  sign-up setting (open, or invitation only). On an invitation-only host the
+  connector serves only a person the host knows: one who owns a record there, used an
+  invitation, or already has a linked computer or an approved chat app. Anyone else
+  is refused on `/mcp`, `/v1/links`, and the approval page with the host API's own
+  message.
 
 ### 15.5 Pages
 

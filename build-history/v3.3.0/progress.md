@@ -25,9 +25,9 @@ The steps follow spec section 19.
 | 2 | `ath mcp serve`: reads, results, errors, protocol | done |
 | 3 | Saving: result slot, `preview`, typed confirmation | done |
 | 4 | Access levels and the settings file | done |
-| 5 | Secret and sign-in pages, files and photos | done on the computer; hosted photo upload is in step 7 |
+| 5 | Secret and sign-in pages, files and photos | done |
 | 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | done |
-| 7 | Hosted connector: sign-in, approval, pages, host copy | done, except a photo sent in the chat |
+| 7 | Hosted connector: sign-in, approval, pages, host copy | done |
 | 8 | Computer links: `ath mcp link`, login item, relay | done |
 | 9 | Operator features, releases, container image, recipes | done, except the Railway template, which the maintainer publishes, and a key for each libSQL database (D390) |
 | 10 | Docs, generated tools reference, release | not started |
@@ -193,7 +193,21 @@ Built on `build/3.3.0-host-connector` and merged at `39719d60`.
 - Not checked here: real Turso, `sqld`, and WorkOS; the remote database deletion uses
   their `DELETE` calls, untested. A computer that is off during `ath mcp unlink` never
   sends the goodbye, so the athlete unlinks it on the account page.
-- Still open: `open_enrollment` does not cover the connector yet.
+- `open_enrollment` covers the connector: on an invitation-only host, `/mcp`,
+  `/v1/links`, and the approval page serve only a person the host knows.
+
+## Part B, photos sent in a chat
+
+Merged at `431152fe` (the computer) and `5773a43e` (the host). ChatGPT's file objects
+arrive in a hosted `log` or `correct`; the host downloads each from public HTTPS
+addresses only and passes the bytes to a linked computer, or attaches them on its
+copy. Tests: `tests/mcp_files.rs` (2) and the host's photo tests with a fake file
+server, which cover private addresses, redirects, sizes, types, and both record
+homes. Claude passes files only to connectors in its directory, so a private host
+gets none from Claude.
+
+Checks on macOS after the merge: `cargo fmt --check` and `cargo clippy --workspace
+--all-targets -- -D warnings` clean; `cargo test`: 1,288 passed, 0 failed, 18 ignored.
 
 ## Part B, step 9: releases and the container image
 
