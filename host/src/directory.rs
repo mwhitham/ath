@@ -1,8 +1,10 @@
 //! The host's directory: signed-in people and services, the athlete records they
 //! own, grant offers, grants, app approvals, guardians, the access log, notices,
-//! and invitations (D256, D260, D262, D339–D347). It is a separate database from
-//! every athlete's record. Grants are history-free host state; the record keeps
-//! only authorship (D255).
+//! and invitations (D256, D260, D262, D339–D347). From 3.3.0 it also holds the
+//! hosted connector's computer links, chat app approvals and consents, and the
+//! sign-in sessions of the host's pages (spec sections 15 and 16). It is a
+//! separate database from every athlete's record. Grants are history-free host
+//! state; the record keeps only authorship (D255).
 
 use athleticstandard::access::{
     convert_legacy, legacy_names_held, AccessDescription, Category, CategoryPermission, RecipientKind,
@@ -12,6 +14,12 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::db::{first_integer, integer, text, Db, DbError, DbResult, Row};
+
+mod connector;
+pub use connector::{
+    ChatAppApproval, ChatAppRequest, ComputerLink, Consent, LinkStanding, PageSession, PendingSignIn, REQUEST_SECONDS,
+    SESSION_SECONDS, SIGN_IN_SECONDS,
+};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS host_settings (
@@ -102,8 +110,10 @@ CREATE TABLE IF NOT EXISTS transfers (
 
 /// The directory step this host writes. Step 2 is 3.2.0's: the new grant
 /// shape, app approvals, service grants, the access log, guardians, notices, and
-/// review dates (D339–D347).
-pub const DIRECTORY_STEP: i64 = 2;
+/// review dates (D339–D347). Step 3 is 3.3.0's: computer links, chat app
+/// approvals and consents, and page sign-ins for the hosted connector (spec
+/// section 16).
+pub const DIRECTORY_STEP: i64 = 3;
 
 const STEP_2: &str = "
 ALTER TABLE grants ADD COLUMN recipient_kind TEXT NOT NULL DEFAULT 'person';
@@ -180,6 +190,68 @@ CREATE TABLE IF NOT EXISTS connection_status (
   PRIMARY KEY (resource_id, grant_id, provider)
 ) STRICT;
 UPDATE app_connections SET main = 1, approved_at = connected_at;
+";
+
+/// Step 3. A record is named by its database ID, which a record keeps in both
+/// homes: on the athlete's computer and in a copy on the host (D380). An approval
+/// or a link for one record never reaches another one, such as a replaced file.
+const STEP_3: &str = "
+CREATE TABLE IF NOT EXISTS computer_links (
+  link_id TEXT PRIMARY KEY,
+  principal_id TEXT NOT NULL REFERENCES principals (principal_id),
+  database_id TEXT NOT NULL,
+  ath_version TEXT NOT NULL,
+  linked_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  unlinked_at TEXT,
+  UNIQUE (principal_id, database_id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS chat_app_requests (
+  code_hash TEXT PRIMARY KEY,
+  principal_id TEXT NOT NULL REFERENCES principals (principal_id),
+  client_id TEXT NOT NULL,
+  app_name TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS chat_app_requests_person_idx ON chat_app_requests (principal_id, client_id);
+CREATE TABLE IF NOT EXISTS chat_app_approvals (
+  principal_id TEXT NOT NULL REFERENCES principals (principal_id),
+  client_id TEXT NOT NULL,
+  database_id TEXT NOT NULL,
+  app_name TEXT,
+  access TEXT NOT NULL,
+  approved_at TEXT NOT NULL,
+  withdrawn_at TEXT,
+  PRIMARY KEY (principal_id, client_id, database_id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS consents (
+  consent_id TEXT PRIMARY KEY,
+  principal_id TEXT NOT NULL REFERENCES principals (principal_id),
+  client_id TEXT NOT NULL,
+  database_id TEXT NOT NULL,
+  app_name TEXT,
+  version TEXT NOT NULL,
+  text_sha256 TEXT NOT NULL,
+  disclosure TEXT NOT NULL,
+  given_at TEXT NOT NULL,
+  withdrawn_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS consents_person_idx ON consents (principal_id, given_at);
+CREATE TABLE IF NOT EXISTS page_sign_ins (
+  state_hash TEXT PRIMARY KEY,
+  browser_hash TEXT NOT NULL,
+  verifier TEXT NOT NULL,
+  next TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS page_sessions (
+  session_hash TEXT PRIMARY KEY,
+  principal_id TEXT NOT NULL REFERENCES principals (principal_id),
+  csrf TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+) STRICT;
 ";
 
 use crate::shapes::PendingOffer;
@@ -454,15 +526,34 @@ impl Directory {
         Ok(self.setting("directory_step").await?.and_then(|text| text.parse().ok()).unwrap_or(1))
     }
 
-    /// Bring the directory to [`DIRECTORY_STEP`] in one transaction. Step 2
-    /// converts every grant to the new shape with the same reach and an
-    /// all-history window, and makes every app connected so far a main app
-    /// (D339, D343).
+    /// Bring the directory to [`DIRECTORY_STEP`] in one transaction, one step
+    /// after another. Step 2 converts every grant to the new shape with the same
+    /// reach and an all-history window, and makes every app connected so far a
+    /// main app (D339, D343). Step 3 adds the connector's tables, which start
+    /// empty.
     async fn upgrade(&self) -> DbResult<()> {
-        if self.step().await? >= DIRECTORY_STEP {
+        let step = self.step().await?;
+        if step >= DIRECTORY_STEP {
             return Ok(());
         }
         let mut transaction = self.db.transaction().await?;
+        if step < 2 {
+            Self::step_2(&mut transaction).await?;
+        }
+        for statement in crate::db::split_statements(STEP_3)? {
+            transaction.execute(&statement, Vec::new()).await?;
+        }
+        transaction
+            .execute(
+                "INSERT INTO host_settings (key, value) VALUES ('directory_step', ?1)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                vec![t(&DIRECTORY_STEP.to_string())],
+            )
+            .await?;
+        transaction.commit().await
+    }
+
+    async fn step_2(transaction: &mut crate::db::Tx) -> DbResult<()> {
         for statement in crate::db::split_statements(STEP_2)? {
             transaction.execute(&statement, Vec::new()).await?;
         }
@@ -488,14 +579,7 @@ impl Directory {
                 )
                 .await?;
         }
-        transaction
-            .execute(
-                "INSERT INTO host_settings (key, value) VALUES ('directory_step', ?1)
-                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                vec![t(&DIRECTORY_STEP.to_string())],
-            )
-            .await?;
-        transaction.commit().await
+        Ok(())
     }
 
     pub fn db(&self) -> &Db {
