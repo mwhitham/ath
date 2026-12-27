@@ -55,7 +55,7 @@ The host's directory keeps what each chat app read and changed, and every `ath-h
 
 ## Keep health data out of logs
 
-The host's log never holds a request body, a tool's input or result, a token, a record ID, a file path, or a signed storage address. When the host logs an error, it replaces those parts with a word in angle brackets, such as `<path>`. Keep your log store's own access as narrow as the host's.
+The host's log never holds a request body, a tool's input or result, a token, a record ID, a path on the disk, or a signed storage address. When the host logs an error, it replaces those parts with a word in angle brackets, such as `<path>`. Keep your log store's own access as narrow as the host's.
 
 ## Limit use
 
