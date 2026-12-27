@@ -317,12 +317,15 @@ impl Directory {
 
     /// Approve a chat app for one record and keep the consent, in one
     /// transaction. The request's code stops working. An earlier approval for
-    /// the same app and record is replaced.
+    /// the same app and record is replaced. The consent names the app as
+    /// `consent_name`, the name the sign-in provider knows; the approval keeps
+    /// the name the app gave itself.
     #[allow(clippy::too_many_arguments)]
     pub async fn approve_chat_app(
         &self,
         code: &str,
         request: &ChatAppRequest,
+        consent_name: &str,
         database_id: &str,
         access: &Access,
         version: &str,
@@ -381,7 +384,7 @@ impl Directory {
                     t(&format!("consent_{}", uuid::Uuid::new_v4().simple())),
                     t(&request.client_id),
                     t(database_id),
-                    super::opt(request.app_name.as_deref()),
+                    t(consent_name),
                     t(version),
                     t(text_sha256),
                     t(disclosure),

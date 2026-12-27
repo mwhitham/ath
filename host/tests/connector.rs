@@ -150,12 +150,17 @@ struct Chat {
 impl Chat {
     /// An app on MCP 2025-11-25, which keeps a session.
     fn legacy(url: &str, token: String, capabilities: Value) -> Chat {
+        Chat::legacy_named(url, token, capabilities, "Probe Chat")
+    }
+
+    /// An app on MCP 2025-11-25 that calls itself `title`.
+    fn legacy_named(url: &str, token: String, capabilities: Value, title: &str) -> Chat {
         let mut chat = Chat::modern(url, token, capabilities);
         chat.modern = false;
         let greeting = chat.post(
             json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
                 "protocolVersion": "2025-11-25", "capabilities": chat.capabilities.clone(),
-                "clientInfo": { "name": "probe-chat", "title": "Probe Chat", "version": "1.2.3" } } }),
+                "clientInfo": { "name": "probe-chat", "title": title, "version": "1.2.3" } } }),
             Some(0),
         );
         assert_eq!(greeting["result"]["serverInfo"]["name"], "ath", "{greeting}");
@@ -1079,6 +1084,37 @@ fn every_approval_link_works_until_one_is_used() {
         (0..=ath_host::directory::LIVE_REQUESTS).map(|_| approval_link(&other.call("stats", json!({})))).collect();
     assert_eq!(Browser::new("athlete-1").open(&links[0]).status, 404, "the oldest link was dropped");
     assert_eq!(Browser::new("athlete-1").open(&links[1]).status, 200);
+}
+
+/// An app names itself in MCP, and nothing checks the name. The approval page
+/// and the consent name the app as the sign-in provider knows it: the domain of
+/// a client ID that is the address of the app's own description, or else the
+/// client ID. The name the app gives itself is shown as its own claim.
+#[test]
+fn the_approval_names_the_app_as_the_sign_in_provider_knows_it() {
+    let connected = connector_host();
+    connected.host_copy("athlete-1");
+    let client = "https://chat.example/client.json";
+    let mut chat =
+        Chat::legacy_named(&connected.host.url, connected.chat_token("athlete-1", client), json!({}), "Claude");
+    let link = approval_link(&chat.call("stats", json!({})));
+    let page = Browser::new("athlete-1").open(&link);
+    assert_eq!(page.status, 200, "{}", page.body);
+    assert!(!page.body.contains("Approve Claude"), "the page does not take the app's word for its name");
+    assert!(!page.body.contains("the company that runs Claude"), "{}", page.body);
+    assert!(page.body.contains("chat.example"), "{}", page.body);
+    assert!(page.body.contains("calls itself"), "{}", page.body);
+    approve(&link, "athlete-1", &[("level", "read-only")]);
+    let principal = connected.principal("athlete-1");
+    let consents = runtime().block_on(connected.host.state.directory.consents(&principal)).unwrap();
+    assert_eq!(consents[0].app_name.as_deref(), Some("chat.example"), "the consent keeps the name the provider knows");
+    let lines = ath_host::connector::pages::consent_lines(&connected.host.state.config, "chat.example");
+    assert!(lines
+        .iter()
+        .any(|line| line.contains("the company that runs the app the sign-in provider knows as chat.example")));
+    let sha = ath_host::directory::hex(&<sha2::Sha256 as sha2::Digest>::digest(lines.join("\n").as_bytes()));
+    assert_eq!(consents[0].text_sha256, sha, "the consent's hash is of the text with the provider's name");
+    assert_eq!(ath_host::connector::pages::verified_app("chat-app"), "chat-app");
 }
 
 // ---- Asking to open the approval link ----------------------------------------------------------

@@ -26,7 +26,7 @@ const SIGN_IN_COOKIE: &str = "__Host-ath-sign-in";
 
 /// The version of the consent wording. It changes whenever the words do, so
 /// each consent names the words the athlete read.
-pub const CONSENT_VERSION: &str = "3.3.0-1";
+pub const CONSENT_VERSION: &str = "3.3.0-2";
 
 const STYLE: &str = "body{font-family:system-ui,sans-serif;margin:0;padding:1rem;line-height:1.5;color:#1b1b1b;background:#fff}main{max-width:42rem;margin:0 auto}fieldset{border:1px solid #c8c8c8;border-radius:6px;margin:1rem 0;padding:.5rem 1rem}label{display:block;margin:.4rem 0}button{font:inherit;padding:.45rem 1rem;border-radius:6px;border:1px solid #1b1b1b;background:#1b1b1b;color:#fff;cursor:pointer}table{border-collapse:collapse;width:100%;margin:.5rem 0 1rem}td,th{text-align:left;padding:.35rem;border-bottom:1px solid #ddd;vertical-align:top}code{word-break:break-all}.note{color:#555}";
 
@@ -467,13 +467,14 @@ pub fn disclosure(config: &Config) -> String {
     lines.join("\n")
 }
 
-/// The consent the athlete gives for one chat app, line by line. Its SHA-256
-/// is kept with the consent.
+/// The consent the athlete gives for one chat app, line by line. `app` is the
+/// name the sign-in provider knows, from [`verified_app`]. Its SHA-256 is kept
+/// with the consent.
 pub fn consent_lines(config: &Config, app: &str) -> Vec<String> {
     let mut lines = vec![
         "Data: the parts of your Athletic Standard record you choose above. Your record holds health data, such as heart rate, sleep, recovery, and injury and illness reports.".to_string(),
-        format!("Purpose: so {app} can answer your questions about your training and recovery, and save what you ask it to save when you allow changes."),
-        format!("Who receives it: the company that runs {app} receives every part of your record this app reads. This host passes it between {app} and your record."),
+        format!("Purpose: so the app the sign-in provider knows as {app} can answer your questions about your training and recovery, and save what you ask it to save when you allow changes."),
+        format!("Who receives it: the company that runs the app the sign-in provider knows as {app} receives every part of your record this app reads. This host passes it between that app and your record."),
         format!("How to withdraw: on your account page at {}/account, at any time. The app then reads and saves nothing more.", config.public_base()),
     ];
     lines.extend(disclosure(config).lines().map(str::to_string));
@@ -484,8 +485,23 @@ fn sha256_text(lines: &[String]) -> String {
     crate::directory::hex(&Sha256::digest(lines.join("\n").as_bytes()))
 }
 
-fn app_label(request: &ChatAppRequest) -> String {
-    request.app_name.clone().unwrap_or_else(|| "This chat app".to_string())
+/// The name of a chat app that the sign-in provider vouches for: the domain of
+/// a client ID that is the address of the app's own description (a client ID
+/// metadata document), or else the client ID. The name an app gives itself in
+/// MCP is only its own claim, so it never names the app in a consent.
+pub fn verified_app(client_id: &str) -> String {
+    match url::Url::parse(client_id) {
+        Ok(address) if matches!(address.scheme(), "https" | "http") => {
+            address.host_str().map_or_else(|| client_id.to_string(), str::to_string)
+        }
+        _ => client_id.to_string(),
+    }
+}
+
+/// The name an app gives itself, as a note that says it is the app's claim.
+fn claimed_name(name: Option<&str>) -> String {
+    name.map(|name| format!("It calls itself “{}”, a name the app chose and nothing checked.", escape(name)))
+        .unwrap_or_default()
 }
 
 fn record_label(record: &KnownRecord) -> String {
@@ -578,11 +594,12 @@ pub(crate) async fn approve_page(
             &format!("To chat about the record on your computer, run `ath mcp link {}` on it. To keep a copy on this host, run `ath host connect` on the computer. Then ask the chat app again.", state.config.public_base()),
         );
     }
-    let app = app_label(&request);
+    let app = verified_app(&request.client_id);
     let mut body = format!(
-        "<p>{} asks to use your Athletic Standard record through this host. Its client ID at the sign-in provider is <code>{}</code>. Approve it only if you started this in your own chat.</p><form method=\"post\" action=\"/account/approve\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"request\" value=\"{}\">",
+        "<p>A chat app asks to use your Athletic Standard record through this host. The sign-in provider knows it as <code>{}</code>, with the client ID <code>{}</code>. {} Approve it only if you started this in your own chat.</p><form method=\"post\" action=\"/account/approve\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><input type=\"hidden\" name=\"request\" value=\"{}\">",
         escape(&app),
         escape(&request.client_id),
+        claimed_name(request.app_name.as_deref()),
         escape(&session.csrf),
         escape(&code)
     );
@@ -624,7 +641,7 @@ pub(crate) async fn approve_page(
         body.push_str(&format!("<li>{}</li>", escape(&line)));
     }
     body.push_str("</ul><label><input type=\"checkbox\" name=\"consent\" value=\"yes\" required> I agree.</label></fieldset><button type=\"submit\">Approve</button></form>");
-    page(StatusCode::OK, &format!("Approve {app}"), &body)
+    page(StatusCode::OK, "Approve a chat app", &body)
 }
 
 /// `POST /account/approve`: keep the athlete's choice and consent.
@@ -681,13 +698,14 @@ pub(crate) async fn approve(State(state): State<Shared>, headers: HeaderMap, bod
             "The app was not approved. Open the link again if you change your mind.",
         );
     }
-    let app = app_label(&request);
+    let app = verified_app(&request.client_id);
     let lines = consent_lines(&state.config, &app);
     let approved = state
         .directory
         .approve_chat_app(
             &code,
             &request,
+            &app,
             &record.database_id,
             &access,
             CONSENT_VERSION,
@@ -700,8 +718,8 @@ pub(crate) async fn approve(State(state): State<Shared>, headers: HeaderMap, bod
     }
     message(
         StatusCode::OK,
-        &format!("{app} is approved"),
-        &format!("{app} may now use your record with {}. Go back to the chat and ask again. You can change or withdraw this on your account page.", access.describe()),
+        "The chat app is approved",
+        &format!("The app the sign-in provider knows as {app} may now use your record with {}. Go back to the chat and ask again. You can change or withdraw this on your account page.", access.describe()),
     )
 }
 
@@ -738,9 +756,9 @@ pub(crate) async fn account(State(state): State<Shared>, headers: HeaderMap) -> 
         body.push_str("<table><tr><th>App</th><th>Record</th><th>Access</th><th>Approved</th><th></th></tr>");
         for approval in active {
             body.push_str(&format!(
-                "<tr><td>{}<br><span class=\"note\"><code>{}</code></span></td><td><code>{}</code></td><td>{}</td><td>{}</td><td><form method=\"post\" action=\"/account/apps/withdraw\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"client_id\" value=\"{}\"><input type=\"hidden\" name=\"record\" value=\"{}\"><button type=\"submit\">Withdraw</button></form></td></tr>",
-                escape(approval.app_name.as_deref().unwrap_or("A chat app")),
-                escape(&approval.client_id),
+                "<tr><td><code>{}</code><br><span class=\"note\">{}</span></td><td><code>{}</code></td><td>{}</td><td>{}</td><td><form method=\"post\" action=\"/account/apps/withdraw\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"client_id\" value=\"{}\"><input type=\"hidden\" name=\"record\" value=\"{}\"><button type=\"submit\">Withdraw</button></form></td></tr>",
+                escape(&verified_app(&approval.client_id)),
+                claimed_name(approval.app_name.as_deref()),
                 escape(&approval.database_id),
                 escape(&approval.access.describe()),
                 escape(&short_time(&approval.approved_at)),
