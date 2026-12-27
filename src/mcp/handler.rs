@@ -283,6 +283,11 @@ fn definition(tool: &ToolSpec, hosted: bool) -> Tool {
     if hosted && super::files::attaches(tool) {
         meta.insert("openai/fileParams".into(), Value::from(vec![super::files::PHOTOS]));
     }
+    // An app that shows views draws this one beside the result (spec section
+    // 12.9). The result itself stays whole, for every other app.
+    if let Some(view) = tool.view {
+        super::views::point(&mut meta, view);
+    }
     if !meta.is_empty() {
         definition = definition.with_meta(meta);
     }

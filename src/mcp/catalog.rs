@@ -9,6 +9,8 @@
 use crate::cli::spec::{self, CommandSpec, DefaultValue, OptionKind, ValueParser};
 use crate::json::{Map, Value};
 
+use super::views::View;
+
 /// How a command runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -63,6 +65,9 @@ pub struct ToolSpec {
     pub person: Option<Person>,
     /// The result can be long, so Claude Code is asked to keep more of it.
     pub large: bool,
+    /// The view an AI app that shows MCP Apps draws beside the result (spec
+    /// section 12.9).
+    pub view: Option<View>,
 }
 
 const fn tool(path: &'static [&'static str], title: &'static str, kind: Kind) -> ToolSpec {
@@ -77,6 +82,7 @@ const fn tool(path: &'static [&'static str], title: &'static str, kind: Kind) ->
         typed: None,
         person: None,
         large: false,
+        view: None,
     }
 }
 
@@ -119,6 +125,10 @@ impl ToolSpec {
 
     const fn large(self) -> Self {
         ToolSpec { large: true, ..self }
+    }
+
+    const fn view(self, view: View) -> Self {
+        ToolSpec { view: Some(view), ..self }
     }
 
     /// The command in the command table.
@@ -168,9 +178,9 @@ pub const TOOLS: &[ToolSpec] = &[
     save(&["log"], "Log a workout or report"),
     save(&["link"], "Link a result to a workout"),
     read(&["stats"], "Summarize the record"),
-    read(&["series"], "Read a measurement series").large(),
-    read(&["recordings"], "Read device recordings").large(),
-    read(&["records", "list"], "List records").large(),
+    read(&["series"], "Read a measurement series").large().view(View::Readings),
+    read(&["recordings"], "Read device recordings").large().view(View::Readings),
+    read(&["records", "list"], "List records").large().view(View::Workouts),
     read(&["records", "show"], "Show a record"),
     read(&["lookup"], "Look up a reference"),
     read(&["check"], "Check the record").owner(),
