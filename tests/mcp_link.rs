@@ -1407,7 +1407,8 @@ fn installed_globally(computer: &Computer, session: &mut common::Session) -> Pat
     std::fs::create_dir_all(&native).unwrap();
     std::fs::write(package.join("package.json"), "{\"name\":\"athleticstandard\"}").unwrap();
     let program = native.join(if cfg!(windows) { "ath.exe" } else { "ath" });
-    std::fs::write(&program, "").unwrap();
+    // A real program, so Windows can make its windowless copy.
+    std::fs::copy(env!("CARGO_BIN_EXE_ath"), &program).unwrap();
     session.env.insert("ATH_INSTALL_PATHS".to_string(), package.display().to_string());
     session.services.latest_version = current_version;
     program
@@ -1489,39 +1490,49 @@ fn an_update_starts_the_link_again_so_it_runs_the_new_program() {
 
 // ---- The real program --------------------------------------------------------------------
 
-/// The Windows login item starts `conhost.exe --headless` with the program and
-/// its words, so no console window opens. This starts the console host the
-/// same way, without the scheduler, and checks that `ath` ran with its words.
+/// The Windows login item starts a windowless copy of `ath.exe`: the same
+/// program, marked for the GUI subsystem, which Windows starts with no console
+/// and so no window. This makes the copy as `ath mcp link` does, checks the
+/// mark, and checks that the copy runs a command to its end.
+///
+/// What it cannot check: whether a window appears. A runner has no desktop to
+/// look at, so that rests on Microsoft's documented rule that a GUI process is
+/// not attached to a console when it is created.
 #[cfg(windows)]
 #[test]
-fn the_console_host_starts_ath_with_its_words_and_no_window() {
+fn the_windowless_copy_runs_ath_with_no_console() {
+    use athleticstandard::runtime::windowless;
     let folder = common::private_folder();
+    let copy = folder.path().join(windowless::FILE_NAME);
+    windowless::write_copy(Path::new(env!("CARGO_BIN_EXE_ath")), &copy).unwrap();
+    let original = std::fs::read(env!("CARGO_BIN_EXE_ath")).unwrap();
+    assert_eq!(windowless::subsystem(&original), Ok(3), "ath.exe is a console program");
+    assert_eq!(windowless::subsystem(&std::fs::read(&copy).unwrap()), Ok(2), "the copy is a GUI program");
     let made = folder.path().join("made.ath.sqlite");
-    let host = athleticstandard::runtime::scheduler::console_host(std::env::var("SystemRoot").ok().as_deref());
-    assert!(host.is_file(), "{} is part of Windows", host.display());
-    let mut child = std::process::Command::new(&host)
-        .arg("--headless")
-        .arg(env!("CARGO_BIN_EXE_ath"))
+    let mut child = std::process::Command::new(&copy)
         .args(["init", "--yes", "--no-skill", "--file"])
         .arg(&made)
         .current_dir(folder.path())
         .env("USERPROFILE", folder.path())
         .env("APPDATA", folder.path())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(60);
-    while !made.is_file() && Instant::now() < deadline {
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            break None;
+        }
         std::thread::sleep(Duration::from_millis(100));
-    }
-    let ended = (0..100).any(|_| {
-        std::thread::sleep(Duration::from_millis(100));
-        child.try_wait().unwrap().is_some()
-    });
-    if !ended {
-        let _ = child.kill();
-    }
-    assert!(made.is_file(), "ath ran through the console host with its words");
-    assert!(ended, "the console host ends when ath ends");
+    };
+    assert!(status.is_some_and(|status| status.success()), "the copy ran ath init to its end: {status:?}");
+    assert!(made.is_file(), "the copy is the whole program");
 }
 
 /// Stand-ins for the password store's own programs (`security` on macOS,

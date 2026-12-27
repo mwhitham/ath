@@ -19,7 +19,7 @@ use crate::cli::parse::Args;
 use crate::cli::runtime::{refuse, CommandResult, Context, Failure, VERSION};
 use crate::json::Value;
 use crate::runtime::scheduler::{LoginItem, Scheduler};
-use crate::runtime::{sign_in, Environment};
+use crate::runtime::{sign_in, windowless, Environment};
 
 use super::install::{self, Program};
 use super::link::PROTOCOL;
@@ -173,6 +173,26 @@ fn login_program(context: &mut Context<'_>) -> Result<PathBuf, Failure> {
     }
 }
 
+/// The program the login item starts for `program`. On Windows it is the
+/// windowless copy, written now, so no console window opens at login
+/// ([`windowless`]); elsewhere it is `program` itself.
+fn item_program(env: &BTreeMap<String, String>, program: &std::path::Path) -> Result<PathBuf, Failure> {
+    if !cfg!(windows) {
+        return Ok(program.to_path_buf());
+    }
+    let copy = windowless::location(env).map_err(refuse)?;
+    windowless::write_copy(program, &copy).map_err(refuse)?;
+    Ok(copy)
+}
+
+/// A failure's message, for a line that goes on.
+fn failure_text(failure: Failure) -> String {
+    match failure {
+        Failure::Refused(message) | Failure::NotConnected(message) => message,
+        Failure::Exit(status) => format!("it ended with exit status {status}"),
+    }
+}
+
 fn now_utc() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
@@ -272,7 +292,9 @@ pub fn link(context: &mut Context<'_>, args: &Args) -> CommandResult {
     }
     relay::clear_state(&env);
     let item = login_item(&env);
-    if let Err(error) = scheduler.add_login_item(&item, &program) {
+    let added = item_program(&env, &program).and_then(|started| Ok(scheduler.add_login_item(&item, &started)?));
+    if let Err(failure) = added {
+        let error = failure_text(failure);
         store.delete(&account);
         let _ = settings::update(&env, |settings| {
             settings.link = None;
@@ -337,6 +359,11 @@ pub fn unlink(context: &mut Context<'_>, args: &Args) -> CommandResult {
         .map_err(refuse)?;
     }
     let removed = if had_item { scheduler.remove_login_item(LOGIN_ITEM) } else { Ok(()) };
+    if cfg!(windows) {
+        if let Ok(copy) = windowless::location(&env) {
+            let _ = std::fs::remove_file(copy);
+        }
+    }
     let store = context.secret_store();
     // On Windows the task ends with no chance to say goodbye, and a process
     // that was not connected could not, so this command says it too, with the
@@ -430,10 +457,13 @@ fn remove_sign_in_by_hand(account: &str) -> String {
 pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Option<String> {
     let link = settings::load(env).ok()?.link?;
     if link.program.is_file() {
-        return start_new_version(env, &link.host);
+        return start_new_version(env, &link.host, &link.program);
     }
     let host = link.host.clone();
-    let added = scheduler(env).and_then(|scheduler| Ok(scheduler.add_login_item(&login_item(env), program)?));
+    let added = scheduler(env).and_then(|scheduler| {
+        let started = item_program(env, program)?;
+        Ok(scheduler.add_login_item(&login_item(env), &started)?)
+    });
     Some(match added {
         Ok(()) => {
             let saved = settings::update(env, |settings| {
@@ -459,7 +489,7 @@ pub fn refresh(env: &BTreeMap<String, String>, program: &std::path::Path) -> Opt
 /// Start the link again when its process runs another version than this one,
 /// or is not running. A stop the athlete must act on stays, except a stop
 /// because the host needed another version, which this update may answer.
-fn start_new_version(env: &BTreeMap<String, String>, host: &str) -> Option<String> {
+fn start_new_version(env: &BTreeMap<String, String>, host: &str, program: &std::path::Path) -> Option<String> {
     let state = relay::read_state(env);
     if let Some(state) = &state {
         let asked_for_update = state.close_code == Some(super::link::CLOSE_UPDATE);
@@ -476,6 +506,12 @@ fn start_new_version(env: &BTreeMap<String, String>, host: &str) -> Option<Strin
         }
     }
     let scheduler = scheduler(env).ok()?;
+    // On Windows the login item starts a windowless copy, which is made again
+    // from the program the update put in place.
+    if let Err(failure) = item_program(env, program) {
+        let error = failure_text(failure);
+        return Some(format!("ath: warning: the link to {host} could not be started again: {error}"));
+    }
     Some(match scheduler.restart_login_item(LOGIN_ITEM) {
         Ok(()) => format!("started the link to {host} again, so it runs ath {VERSION}"),
         Err(error) => format!(

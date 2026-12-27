@@ -20,11 +20,26 @@ pub mod scheduler;
 pub mod share;
 pub mod sign_in;
 pub mod update;
+pub mod windowless;
 
 mod collate;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+/// On Windows, start a console program with no console window
+/// (`CREATE_NO_WINDOW`). A program the windowless link runs, which has no
+/// console to share, would otherwise open a window of its own.
+pub fn no_window(command: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
 
 /// Read access to environment variables. Tests pass a map instead of
 /// changing the process environment.

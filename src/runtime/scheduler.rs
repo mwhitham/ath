@@ -311,8 +311,7 @@ impl Scheduler {
                     _ => None,
                 };
                 let file = std::env::temp_dir().join(format!("ath-login-item-{}.xml", uuid::Uuid::now_v7().simple()));
-                let host = console_host(std::env::var("SystemRoot").ok().as_deref());
-                std::fs::write(&file, utf16_with_mark(&task_xml(item, program, user.as_deref(), &host)))?;
+                std::fs::write(&file, utf16_with_mark(&task_xml(item, program, user.as_deref())))?;
                 let name = format!("{TASK_FOLDER}\\{}", item.label);
                 let path = file.display().to_string();
                 let made = run_for("schtasks", &["/Create", "/TN", &name, "/XML", &path, "/F"], LOGIN_ITEM_UNCHANGED);
@@ -441,10 +440,12 @@ impl Scheduler {
             Scheduler::Folder(folder) => folder.join(format!("{label}.json")).is_file(),
             Scheduler::Launchd { agents, .. } => agents.join(format!("{label}.plist")).is_file(),
             Scheduler::Systemd { units } => units.join(format!("{label}.service")).is_file(),
-            Scheduler::TaskScheduler => Command::new("schtasks")
-                .args(["/Query", "/TN", &format!("{TASK_FOLDER}\\{label}")])
-                .output()
-                .is_ok_and(|output| output.status.success()),
+            Scheduler::TaskScheduler => {
+                let mut query = Command::new("schtasks");
+                query.args(["/Query", "/TN", &format!("{TASK_FOLDER}\\{label}")]);
+                super::no_window(&mut query);
+                query.output().is_ok_and(|output| output.status.success())
+            }
         }
     }
 }
@@ -517,22 +518,15 @@ pub fn systemd_login_unit(item: &LoginItem, program: &Path) -> String {
 }
 
 /// The Task Scheduler task for a login item: a logon trigger for this user, no
-/// time limit, and a restart after a failure.
-///
-/// `ath` is a console program, and Windows gives a console program that a task
-/// starts at login a console window of its own, which closes the program when
-/// the athlete closes it. So the task starts `conhost.exe --headless`, the
-/// console host with no window, and it starts `program`. That is the same for
-/// a program npm installed and one from the release archive.
-pub fn task_xml(item: &LoginItem, program: &Path, user: Option<&str>, console_host: &Path) -> String {
-    let mut arguments = vec!["--headless".to_string(), format!("\"{}\"", program.display())];
-    arguments.extend(item.arguments.iter().map(|argument| {
-        if argument.contains(' ') {
-            format!("\"{argument}\"")
-        } else {
-            argument.clone()
-        }
-    }));
+/// time limit, and a restart after a failure. The task starts `program`, which
+/// for the link is the windowless copy of `ath.exe`, so no window opens
+/// (`crate::runtime::windowless`).
+pub fn task_xml(item: &LoginItem, program: &Path, user: Option<&str>) -> String {
+    let arguments: Vec<String> = item
+        .arguments
+        .iter()
+        .map(|argument| if argument.contains(' ') { format!("\"{argument}\"") } else { argument.clone() })
+        .collect();
     // A logon trigger for this user alone needs no administrator rights.
     let user_id = user.map(|user| format!("      <UserId>{}</UserId>\n", xml(user))).unwrap_or_default();
     format!(
@@ -554,16 +548,9 @@ pub fn task_xml(item: &LoginItem, program: &Path, user: Option<&str>, console_ho
          </Task>\n",
         description = xml(&item.description),
         remove = xml(&item.remove_with),
-        program = xml(&console_host.display().to_string()),
+        program = xml(&program.display().to_string()),
         arguments = xml(&arguments.join(" ")),
     )
-}
-
-/// Windows' console host, which starts a console program with no window when
-/// it is given `--headless`.
-pub fn console_host(system_root: Option<&str>) -> PathBuf {
-    let root = system_root.filter(|root| !root.is_empty()).unwrap_or("C:\\Windows");
-    PathBuf::from(format!("{}\\System32\\conhost.exe", root.trim_end_matches('\\')))
 }
 
 /// Text as UTF-16 with its byte order mark, as `schtasks /XML` reads it.
@@ -599,10 +586,11 @@ fn run(program: &str, arguments: &[&str]) -> Result<()> {
 
 /// Run a system tool. `unchanged` ends the refusal: what was left as it was.
 fn run_for(program: &str, arguments: &[&str], unchanged: &str) -> Result<()> {
-    let output = Command::new(program)
-        .args(arguments)
-        .output()
-        .map_err(|_| Error::refused(format!("{program} could not be run, so {unchanged}")))?;
+    let mut command = Command::new(program);
+    command.args(arguments);
+    // A hosted chat's `sync on` runs this from the windowless link.
+    super::no_window(&mut command);
+    let output = command.output().map_err(|_| Error::refused(format!("{program} could not be run, so {unchanged}")))?;
     if !output.status.success() {
         return Err(Error::refused(format!(
             "{program} refused the change (exit status {}), so {unchanged}",
@@ -758,7 +746,13 @@ pub fn schtasks_create(entry: &Entry, program: &Path) -> Vec<String> {
 
 /// Entries in the Task Scheduler folder, with each task's command read back.
 fn list_tasks() -> Result<Vec<Entry>> {
-    let Ok(output) = Command::new("schtasks").args(["/Query", "/FO", "CSV", "/NH"]).output() else {
+    let schtasks = |arguments: &[&str]| {
+        let mut command = Command::new("schtasks");
+        command.args(arguments);
+        super::no_window(&mut command);
+        command.output()
+    };
+    let Ok(output) = schtasks(&["/Query", "/FO", "CSV", "/NH"]) else {
         return Ok(Vec::new());
     };
     let mut entries = Vec::new();
@@ -771,9 +765,7 @@ fn list_tasks() -> Result<Vec<Entry>> {
             continue;
         }
         let provider = label.trim_start_matches(LABEL_PREFIX).split('.').next().unwrap_or_default().to_string();
-        let database = Command::new("schtasks")
-            .args(["/Query", "/TN", &format!("{TASK_FOLDER}\\{label}"), "/XML"])
-            .output()
+        let database = schtasks(&["/Query", "/TN", &format!("{TASK_FOLDER}\\{label}"), "/XML"])
             .ok()
             .and_then(|xml| {
                 let text = String::from_utf8_lossy(&xml.stdout).into_owned();
@@ -851,22 +843,15 @@ mod tests {
         assert!(unit.contains("Environment=\"XDG_CONFIG_HOME=/home/someone/My Settings\""), "{unit}");
         assert!(unit.starts_with("# Added by Athletic Standard. Remove it with ath mcp unlink."), "{unit}");
 
-        let host = console_host(Some("C:\\WINDOWS\\"));
-        assert_eq!(host, PathBuf::from("C:\\WINDOWS\\System32\\conhost.exe"));
-        assert_eq!(console_host(None), PathBuf::from("C:\\Windows\\System32\\conhost.exe"));
-        let task = task_xml(&item, Path::new("C:\\Program Files\\ath\\ath.exe"), Some("PC\\someone"), &host);
+        let copy = "C:\\Users\\someone\\AppData\\Local\\athleticstandard\\ath-link.exe";
+        let task = task_xml(&item, Path::new(copy), Some("PC\\someone"));
         assert!(task.contains("<LogonTrigger>\n      <Enabled>true</Enabled>\n      <UserId>PC\\someone</UserId>"));
         assert!(task.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"), "no time limit stops it");
         assert!(task.contains("<RestartOnFailure>"), "{task}");
-        // The console host starts the program with no window, so no window
-        // opens at login and none must stay open.
-        assert!(task.contains("<Command>C:\\WINDOWS\\System32\\conhost.exe</Command>"), "{task}");
-        assert!(
-            task.contains(
-                "<Arguments>--headless &quot;C:\\Program Files\\ath\\ath.exe&quot; mcp link --run</Arguments>"
-            ),
-            "{task}"
-        );
+        // The task starts the windowless copy itself, with no console host.
+        assert!(task.contains(&format!("<Command>{copy}</Command>")), "{task}");
+        assert!(task.contains("<Arguments>mcp link --run</Arguments>"), "{task}");
+        assert!(!task.contains("conhost"), "{task}");
         let bytes = utf16_with_mark("<a>");
         assert_eq!(bytes, [0xFF, 0xFE, b'<', 0, b'a', 0, b'>', 0]);
     }
