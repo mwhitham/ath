@@ -279,3 +279,84 @@ fn limits_count_requests_and_bytes_per_person_and_per_address() {
 fn config_for_addresses() -> ath_host::config::Config {
     config(&temporary("ath-host-address-limit-"), Mode::Directory, &key_server())
 }
+
+/// Every string of at least six characters in a JSON value.
+fn strings(value: &Value, found: &mut Vec<String>) {
+    match value {
+        Value::String(text) if text.len() >= 6 => found.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|item| strings(item, found)),
+        Value::Object(map) => map.values().for_each(|item| strings(item, found)),
+        _ => {}
+    }
+}
+
+/// The host's log holds no request body, tool input or result, token, record
+/// ID, file path, or value (spec section 15.4). The synthetic demo record goes
+/// through a running host, also through an error the host logs, and nothing
+/// from it appears in the log.
+#[cfg(unix)]
+#[test]
+fn the_log_holds_no_value_from_the_records() {
+    use std::io::BufRead;
+    use std::os::unix::fs::PermissionsExt;
+    let folder = temporary("ath-host-log-");
+    let file = settings_file(&folder, json!({}));
+    let mut child = Command::new(HOST_PROGRAM)
+        .env_remove(ath_host::config::SETTINGS_VARIABLE)
+        .args(["serve", "--config", file.to_str().unwrap()])
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let (kept, stderr) = (lines.clone(), child.stderr.take().unwrap());
+    let (started, listening) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(stderr).lines().map_while(Result::ok) {
+            if let Some(address) = line.split(" listening on ").nth(1) {
+                let _ = started.send(address.trim().to_string());
+            }
+            kept.lock().unwrap().push(line);
+        }
+    });
+    let url = format!("http://{}", listening.recv_timeout(std::time::Duration::from_secs(30)).unwrap());
+
+    let owner = token("athlete-with-a-log", ATHLETE_APP);
+    let created = call("POST", &format!("{url}/v1/athletes"), &owner, Some(json!({})), None);
+    let id = created.json["athlete_id"].as_str().unwrap().to_string();
+    assert_eq!(send_bytes("PUT", &format!("{url}/v1/athletes/{id}/package"), &owner, &demo_package_zip()).status, 200);
+    let listed = call("GET", &format!("{url}/v1/athletes/{id}/records"), &owner, None, None);
+    let mut values = Vec::new();
+    strings(&listed.json, &mut values);
+    for record in listed.json["records"].as_array().unwrap() {
+        let record_id = record["record_id"].as_str().unwrap();
+        call("GET", &format!("{url}/v1/athletes/{id}/records/{record_id}"), &owner, None, None);
+        let stale = json!({ "expected_revision": 99, "data": record["data"] });
+        call("POST", &format!("{url}/v1/athletes/{id}/records/{record_id}/corrections"), &owner, Some(stale), None);
+    }
+    let invalid = json!({ "record_type": "athlete_report", "data": { "note": values.first().cloned() } });
+    call("POST", &format!("{url}/v1/athletes/{id}/records"), &owner, Some(invalid), None);
+    // An error the host logs: the record's file can no longer be read.
+    let database = folder.join("data").join("athletes").join(&id).join("athlete.ath.sqlite");
+    std::fs::set_permissions(&database, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let broken = call("GET", &format!("{url}/v1/athletes/{id}/records"), &owner, None, None);
+    std::fs::set_permissions(&database, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(broken.status, 500, "{}", broken.json);
+    let _ = Command::new("kill").arg("-TERM").arg(child.id().to_string()).status();
+    let _ = child.wait();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+
+    let log = lines.lock().unwrap().join("\n");
+    assert!(log.lines().count() > 3, "the host logged the error: {log}");
+    values.push(owner.clone());
+    values.push(folder.display().to_string());
+    values.extend(
+        listed.json["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|record| record["record_id"].as_str().unwrap().to_string()),
+    );
+    for value in &values {
+        assert!(!log.contains(value.as_str()), "the log holds {value:?}:\n{log}");
+    }
+}

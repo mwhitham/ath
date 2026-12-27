@@ -668,7 +668,7 @@ async fn answer(
                     categories,
                 };
                 if let Err(error) = state.directory.audit(&event).await {
-                    eprintln!("ath-host: writing the audit log: {error}");
+                    crate::error::log("writing the audit log", error);
                 }
             }
             if let CallToolResponse::Complete(result) = &mut response {

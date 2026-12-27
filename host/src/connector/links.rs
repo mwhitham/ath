@@ -422,7 +422,7 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
             return close(&mut socket, CLOSE_UNLINKED, reason).await;
         }
         Err(error) => {
-            eprintln!("ath-host: recording a computer link: {error}");
+            crate::error::log("recording a computer link", error);
             return close(&mut socket, 1011, "The host could not record the link. Try again later.").await;
         }
     };
@@ -486,7 +486,7 @@ async fn serve(state: Shared, principal_id: String, mut socket: WebSocket) {
     // its turn from now on is not sent.
     link.end();
     if let Err(error) = state.directory.computer_seen(&link.link_id).await {
-        eprintln!("ath-host: noting a computer link: {error}");
+        crate::error::log("noting a computer link", error);
     }
 }
 

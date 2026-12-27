@@ -207,7 +207,7 @@ pub(super) async fn checked_form(
 }
 
 pub(super) fn failed(error: impl std::fmt::Display) -> Response {
-    eprintln!("ath-host: a page: {error}");
+    crate::error::log("a page", error);
     message(
         StatusCode::INTERNAL_SERVER_ERROR,
         "Something went wrong",
@@ -392,7 +392,7 @@ pub(crate) async fn callback(
     let tokens = match exchanged {
         Ok(Ok(tokens)) => tokens,
         Ok(Err(error)) => {
-            eprintln!("ath-host: a page sign-in: {error}");
+            crate::error::log("a page sign-in", error);
             return message(
                 StatusCode::BAD_GATEWAY,
                 "Sign-in did not finish",
@@ -414,7 +414,7 @@ pub(crate) async fn callback(
             return message(StatusCode::FORBIDDEN, "Sign-in did not finish", "A service cannot sign in to these pages.")
         }
         Err(error) => {
-            eprintln!("ath-host: a page sign-in token: {}", error.message);
+            crate::error::log("a page sign-in token", &error.message);
             return message(StatusCode::BAD_GATEWAY, "Sign-in did not finish", "The host could not check the sign-in.");
         }
     };

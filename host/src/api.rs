@@ -203,7 +203,7 @@ async fn idempotent(State(state): State<Shared>, request: Request, next: Next) -
             .store_request(&principal.principal_id, &verified.client_id, &key, &operation, &digest, &stored)
             .await
         {
-            eprintln!("ath-host: storing a request result: {error}");
+            crate::error::log("storing a request result", error);
         }
     }
     Response::from_parts(parts, axum::body::Body::from(body))

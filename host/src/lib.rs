@@ -173,6 +173,6 @@ pub async fn audit_command(state: &AppState, command: &str, athlete_id: Option<&
         categories,
     };
     if let Err(error) = state.directory.audit(&event).await {
-        eprintln!("ath-host: writing the audit log: {error}");
+        crate::error::log("writing the audit log", error);
     }
 }
