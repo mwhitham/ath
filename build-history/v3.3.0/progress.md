@@ -20,16 +20,16 @@ The steps follow spec section 19.
 
 | Step | What | Status |
 |---|---|---|
-| 0 | Plan and decisions D375–D385 | done |
+| 0 | Plan and decisions D375–D385; D386–D389 added while building | done |
 | 1 | The tool table and the generated tool list | done |
 | 2 | `ath mcp serve`: reads, results, errors, protocol | done |
 | 3 | Saving: result slot, `preview`, typed confirmation | done |
 | 4 | Access levels and the settings file | done |
 | 5 | Secret and sign-in pages, files and photos | done on the computer; hosted photo upload is in step 7 |
 | 6 | `ath mcp install`, `status`, `access`, `remove`, browser menu, updates | done |
-| 7 | Hosted connector: sign-in, approval, pages, host copy | not started |
-| 8 | Computer links: `ath mcp link`, login item, relay | not started |
-| 9 | Operator features, releases, container image, recipes | not started |
+| 7 | Hosted connector: sign-in, approval, pages, host copy | done, except a photo sent in the chat |
+| 8 | Computer links: `ath mcp link`, login item, relay | the host side of the relay is done; `ath mcp link` and the login item are not started |
+| 9 | Operator features, releases, container image, recipes | releases, the container image, and the Docker Compose recipe are done; the operator features (15.4) and the Railway template are not |
 | 10 | Docs, generated tools reference, release | not started |
 
 ## Part B, steps 1 to 3
@@ -96,6 +96,64 @@ The steps follow spec section 19.
   store's own program is a stand-in in these tests.
 - Checks on macOS at this step: `cargo fmt --check` and `cargo clippy --all-targets
   -- -D warnings` clean; `cargo test`: 1,194 passed, 0 failed, 18 ignored.
+
+## Part B, step 7
+
+Built on `build/3.3.0-host-connector` and merged at `fffb6c0`.
+
+- `/mcp` in `ath-host` answers MCP 2026-07-28 and 2025-11-25, with its protected
+  resource page at `/.well-known/oauth-protected-resource/mcp`. A missing or wrong
+  token gets a 401 that names that page. Tokens for `/mcp` and for the host's API are
+  kept apart (D389). A chat app that registers itself is accepted on `/mcp`.
+  `ath-host check-sign-in` reports sign-in problems in plain English.
+- An app the athlete has not approved gets the approval link, and an app that can
+  open links is asked to open it. The pages sign the athlete in with a code and PKCE,
+  keep a 30-minute session, check a token in every form, and run no script. The
+  approval and the consent are stored with the wording's version, a hash of its text,
+  and the operator's disclosure. The account page lists apps, computers, and consents,
+  and can withdraw and unlink.
+- `/v1/links` takes a linked computer's hello. Calls to one computer run one at a
+  time. An offline computer gives the offline message, and no call waits.
+- The host copy runs reads and previews through the real command, and saves through
+  the host's write path, with the change log and receipts (D389).
+- Directory step 3 holds approvals, consents, and links; a 3.2.0 directory upgrades
+  and keeps its data (`host/tests/fixtures/directory-3-2-0.sql`).
+- Tests: `host/tests/connector.rs` (8), over real HTTP and a linked computer that runs
+  `link::answer` on a copy of the demo record.
+- Not built here: a photo sent in the chat (12.7), a sign-in page for computers, and
+  `erase`, `migrate`, and `repair` on the host copy, which are refused as needing the
+  computer. The audit log and deletion records that section 16 puts in directory step
+  3 come with the operator features (15.4). No test covers the 30-second ping of idle
+  links.
+
+## Part B, step 9: releases and the container image
+
+Built on `build/3.3.0-host-releases` and merged at `7a81e14`.
+
+- Without `--config`, `ath-host` reads its settings as JSON from `ATH_HOST_SETTINGS`,
+  and refuses settings given both ways. It stops cleanly on SIGTERM as well as Ctrl-C.
+- Every release builds and checks `ath-host` archives for Linux x64, macOS arm64, and
+  Windows x64, and a container image for linux/amd64 and linux/arm64, each built and
+  checked on its own runner and joined unchanged. The image goes to
+  `ghcr.io/<owner>/ath-host:<version>` and `:latest` after the registry serves the
+  checked digest. `SHA256SUMS` covers every archive. Pull requests build and check the
+  amd64 image.
+- `host/deploy/` holds a Docker Compose example behind Caddy, and the steps to publish
+  a Railway template by hand. `docs/developers/host/run-with-docker.mdx` shows the
+  deploy files, and `host/tests/deploy.rs` checks that they match.
+- Checked on this Mac: the archive smoke script, the arm64 image and its container
+  check, joining the images, and the Compose health check. Not run here: the GitHub
+  workflows, the Windows archive check, the registry push, and the Compose example
+  end to end, because Docker stopped answering when the disk filled.
+- Left for the maintainer: make the `ath-host` package public on GitHub after the
+  first release, and publish the Railway template.
+
+## Checks after merging steps 7 and 9
+
+On macOS: `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D
+warnings` clean; `cargo test`: 1,223 passed, 0 failed, 18 ignored; `ath-host` tests:
+98 passed, 0 failed, 3 ignored; npm typecheck clean, `npm test`: 110 passed,
+2 skipped.
 
 ## Part B, step 6 review
 

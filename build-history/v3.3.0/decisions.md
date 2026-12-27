@@ -410,3 +410,92 @@ Rejected alternatives:
 
 - Ask operators to build `ath-host` from source. Rejected because a hosted connector
   should run from a released, checked build.
+
+## D386. A secret or a sign-in through the connector uses a page and a link
+
+When the MCP connector runs `key set`, `connect`, or a host sign-in, the command asks
+through one hook that the connector fills (spec section 12.6). A secret, or the
+address a Withings sign-in ends on, is typed on a page that `ath mcp serve` serves on
+`127.0.0.1` for that one step. The chat app is asked to open the page's link, or the
+provider's own sign-in page (MCP URL elicitation). The tool returns only the
+command's result. On the terminal the hook is empty and nothing changes.
+
+MCP forbids form elicitation for passwords and keys, and a value typed in the chat
+reaches the app and its model. Before this, these tools always failed through the
+connector.
+
+On MCP 2026-07-28 a server cannot send the app a request, so the tool returns an
+"input required" result with the link. The command keeps running in the connector,
+kept under a random ID sealed into the request state, and the app's next call finds
+it. Each step is used once and ends after 10 minutes. A declined link ends the
+command at once, and nothing is saved.
+
+Rejected alternatives:
+
+- Split each command into a step that starts the sign-in and a step that finishes
+  it. Rejected because the listener, the state value, and the PKCE check value would
+  have to be saved between calls, and every command would change.
+- Refuse these tools on MCP 2026-07-28. Rejected because apps move to that version,
+  and the athlete would lose the tools there.
+- Ask for the secret in an MCP form. Rejected because the specification forbids it.
+
+## D387. An agent's `ath mcp install` prints a page address and ends
+
+With no terminal, `ath mcp install` starts a second `ath` process that serves the
+setup page, prints the page's address, and ends at once (spec section 14.2). The page
+process serves the page for 10 minutes and makes the change it is sent.
+
+Most agents show a command's output only when the command ends. A command that waited
+for the page would never show the athlete the address.
+
+Rejected alternatives:
+
+- Wait for the page in the same process. Rejected because the agent would show the
+  address only after the 10 minutes.
+- Refuse without a terminal and give the options for `--yes`. Rejected because the
+  athlete would have to choose apps and access by typing options to an agent.
+
+## D388. An app's access is saved before its entry is written
+
+`ath mcp install` saves each chosen app's record and access before it writes any
+app's entry, and an app whose entry cannot be written keeps the settings it had. An
+install that would set up no app changes nothing, installs nothing, and exits 1. An
+update changes Athletic Standard's entry in place and keeps the keys the athlete gave
+it.
+
+An app with an entry and no settings has full access to the record in its folder
+(section 11). Saving the access last meant a failed save, or a stopped page process,
+left apps with full access that the athlete never chose.
+
+Rejected alternatives:
+
+- Write the entries, then save the settings, and remove the entries when the save
+  fails. Rejected because the removal can fail too, and an app can start the
+  connector before it happens.
+
+## D389. How the hosted connector names records, tokens, and links
+
+- A record is named by its database ID, which the computer's record and the host copy
+  share. A replaced record file needs a new approval.
+- A token for the host's API cannot be used on `/mcp`, and a `/mcp` token cannot be
+  used on the host's API.
+- Unlinking a computer lasts: the host refuses that computer until the athlete
+  chooses "Allow again" on the account page. The computer's hello message cannot tell
+  a new `ath mcp link` from a restart.
+- MCP has no retry key, so on a host copy, the same save with the same inputs from the
+  same app within 10 to 20 minutes counts as one request.
+- Saves on a host copy use the library's operations, not the command. With libSQL
+  storage the host sees only changes made through its own database connection.
+- Withdrawing an approval stops a save that is running on a host copy. An approval is
+  refused while a guardian controls the record.
+
+The hosted connector's build (step 7) needed these rules, and the spec did not give
+them. Each keeps an app from reaching more than the athlete approved, or keeps a
+record from changing twice.
+
+Rejected alternatives:
+
+- Name a record by its file path. Rejected because the computer and the host copy
+  keep the record in different places.
+- Let an unlinked computer link again on its next start. Rejected because the athlete
+  who unlinked it would find it linked again with no action of theirs.
