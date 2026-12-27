@@ -110,3 +110,33 @@ fn a_failed_correction_with_chosen_data_shows_nothing_the_app_cannot_read() {
     }
     assert_eq!(current(&record, WORKOUT)["current_revision"], revision, "nothing was saved");
 }
+
+/// The record ID of the only record of this type.
+fn only(record: &Path, record_type: &str) -> String {
+    let listed = read(record, &Access::Full, "records_list", json!({ "type": record_type }));
+    let records = listed["structuredContent"]["records"].as_array().unwrap();
+    assert_eq!(records.len(), 1, "{listed}");
+    records[0]["record_id"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn a_correction_with_chosen_data_takes_only_a_data_object() {
+    let (_folder, record) = demo();
+    let profile = only(&record, "athlete_profile");
+    let before = current(&record, &profile);
+    let revision = before["current_revision"].clone();
+    let access = chosen(&["profile_basics"], true);
+    // A model can send the data as JSON text, or as nothing at all. Neither is
+    // an empty profile.
+    for data in [json!("{\"display_units\":\"imperial\"}"), Value::Null, json!(["display_units"])] {
+        for mode in [Mode::Preview, Mode::Save] {
+            let inputs = json!({ "record_id": profile, "revision": revision, "data": data });
+            let result = call(&record, &access, "correct", inputs, mode);
+            assert!(failed(&result), "{data} is refused: {result}");
+            assert!(result.to_string().contains("data must be a complete record data object"), "{result}");
+        }
+    }
+    let after = current(&record, &profile);
+    assert_eq!(after["current_revision"], revision, "nothing was saved");
+    assert_eq!(after["data"], before["data"], "the profile keeps every field");
+}

@@ -102,6 +102,12 @@ pub fn before(access: &Access, tool: &ToolSpec, inputs: &mut Map<String, Value>,
             let id = text("record_id").ok_or("record_id is required")?;
             let (record_type, existing) = current(&id)?;
             let sent = inputs.get("data").cloned().ok_or("data is required")?;
+            // Any other value would be merged as an empty record, and the
+            // change would erase every part the app can see. The command
+            // refuses it with full access, so chosen data refuses it too.
+            if !sent.is_object() {
+                return Err("data must be a complete record data object".to_string());
+            }
             let kept = access::keep_unread_parts(&description, record_type, &sent, &existing, &at, &lookup)?;
             access::check_write(&description, AccessOperation::Change, record_type, &kept, Some(&existing), &at)?;
             inputs.insert("data".into(), kept);
