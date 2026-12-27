@@ -126,6 +126,30 @@ Built on `build/3.3.0-host-connector` and merged at `fffb6c0`.
   3 come with the operator features (15.4). No test covers the 30-second ping of idle
   links.
 
+## Part B, step 7 review
+
+A review of the merged steps 7 and 9 by area (connector security, the host copy and
+links, releases), with each finding checked a second time, confirmed 17 findings and
+rejected 2. All 17 are fixed on `build/3.3.0-host-connector` and merged at
+`444a1da4`, each with a test that failed before its fix where one could:
+
+- The pages' forms failed in every real browser, because `Referrer-Policy:
+  no-referrer` makes a browser send `Origin: null`.
+- Any app token of a person could link as their computer and take over a record's
+  chat calls. Only the computer client links now.
+- Each unapproved call deleted the approval link the athlete was using.
+- A replaced record file made chat say the computer was offline; a withdrawn app's
+  queued calls still ran; a stop cancelled running chat calls.
+- Minor: the approval page used the name an app gives itself; a key-fetch failure was
+  answered as a bad token; repeated saves were not marked; a silent, ended, or slow
+  link held calls; hosted `import` and `export` gave the wrong refusal; `grade` was
+  refused on the copy; link tasks were not awaited on a stop; the install guide's
+  usage block missed `check-sign-in`.
+- The Windows run of CI also found that the deploy test compared a path the host
+  reads with a drive letter; it now checks the value in the file.
+- Not shown before the fix: the lost link close on a stop needs remote libSQL storage,
+  which does not run here.
+
 ## Part B, step 9: releases and the container image
 
 Built on `build/3.3.0-host-releases` and merged at `7a81e14`.

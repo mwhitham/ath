@@ -543,6 +543,21 @@ app. The host keeps a short queue for each computer, so calls the app makes at t
 same time wait their turn. When the computer is off or asleep, the tool returns a
 plain message that the computer is offline. A call is never queued for later.
 
+- Only the host's computer client links: `/v1/links` refuses a token issued to any
+  other app, and refuses every link when the host names no computer client.
+- The host pings every link every 30 seconds, and the computer answers while a call
+  runs too. A link that missed a ping gets no new call. A link silent for three pings
+  is closed with code 4004, and the calls waiting on it end at once with a message
+  that the computer went offline.
+- A call waits at most a minute for its turn, then is refused as busy with nothing
+  sent. A call that runs out of its 10 minutes for an answer keeps the computer's turn
+  until its late answer arrives or the link ends.
+- Once a call gets its turn, the host checks again that the approval stands with the
+  same access, so a withdrawn app's waiting calls send nothing.
+- When the approved record is not linked but another record of the same person can
+  answer, for example after the record file was replaced, the call gives the approval
+  link for that record instead of saying the computer is offline.
+
 ### 15.3 A copy on the host
 
 When the athlete keeps a copy on the host, the host runs the tools on that copy with
@@ -550,7 +565,13 @@ the same command code, through the host's own write path, so retries do not writ
 twice and the athlete's computer receives the changes on its next `ath host sync`.
 Commands that need the athlete's computer are refused with a plain message: provider
 connections, pulls, schedules, keys, skills, models, imports from files, exports to a
-folder, migration, repair, and updates.
+folder, migration, repair, and updates. `grade` runs on the copy.
+
+MCP has no retry key, so the same save with the same inputs from the same app within
+10 to 20 minutes counts as one request (D389). The repeat says so: its summary gives
+the time of the first save, says that nothing new was saved and how to save it again,
+and says when the record that save made was deleted since. Its result carries
+`repeat.first_saved_at`.
 
 ### 15.4 Duties of an operator, as features
 
@@ -595,10 +616,23 @@ export, deletion), and the computer sign-in page. They sign the athlete in with 
 same provider and hold a short session in a secure cookie. They run no outside
 script.
 
+- They send `Referrer-Policy: same-origin`, so a browser sends the page's `Origin`
+  with each form. `Origin: null` is treated as a missing header, because the form
+  token and the SameSite cookie guard every form; a form from another site is refused.
+- The approval page and the consent name the chat app as the sign-in provider knows
+  it: the domain of a client ID that is a web address, or else the client ID. The name
+  the app gives itself is shown only as "It calls itself …". The consent wording's
+  version is stored with each consent.
+- An approval link stays valid until one of that app's links is used, for at most a
+  day. Each person's app keeps its 10 newest links.
+
 ### 15.6 Releases and running a copy
 
 Every release ships `ath-host` for each platform `ath` ships for, and a container
-image with its digest (D385). The repository has:
+image with its digest (D385). On a stop, the host takes no new connections, lets
+running chat calls finish for up to 20 seconds, then ends chat event streams, closes
+computer links, and waits up to 5 seconds for them, within a 30-second stop. The
+repository has:
 
 - a Docker Compose example for any virtual machine, with automatic HTTPS, a volume,
   health checks, and a clean stop;
