@@ -346,3 +346,18 @@ fn without_settings_the_host_prints_its_usage() {
     assert!(usage.contains("ath-host serve [--config <file>]"), "{usage}");
     assert!(usage.contains("from the ATH_HOST_SETTINGS environment variable"), "{usage}");
 }
+
+/// The install guide shows what `ath-host` prints with no command, and says it
+/// lists every command. The two stay the same.
+#[test]
+fn the_install_guide_shows_the_usage_the_host_prints() {
+    let output = host_command().output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let printed = String::from_utf8(output.stderr).unwrap();
+    let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/developers/host/install-and-start.mdx");
+    let page = std::fs::read_to_string(guide).unwrap();
+    let after = page.split("Run `ath-host` with no command to list every command it has:").nth(1).unwrap();
+    let block = after.split("```text\n").nth(1).unwrap().split("```").next().unwrap();
+    let shown: Vec<&str> = block.lines().map(|line| line.strip_prefix("    ").unwrap_or(line)).collect();
+    assert_eq!(shown.join("\n").trim_end(), printed.trim_end());
+}
