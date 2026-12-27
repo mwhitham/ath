@@ -5,25 +5,25 @@ description: "Install the Athletic Standard tool skill, the calculation skills, 
 keywords: ["agent skills", "ath skill", "ath skill install", "calculation skills", "coaching skills", "CrossFit skill", "HYROX skill", "SKILL.md"]
 ---
 
-This guide puts the Athletic Standard skills in your training folder and adds a coaching skill if you want one. A [skill](/reference/help/glossary) is a folder of instructions that your AI agent reads. When you finish, your agent knows how to read your record, run calculations, and, if you add one, coach your sport.
+This guide puts the Athletic Standard skills in your training folder and adds a coaching skill if you want one. A [skill](/reference/help/glossary#s) is a folder of instructions that your AI agent reads. When you finish, your agent knows how to read your record, run calculations, and, if you add one, coach your sport.
 
 It takes about 2 minutes. The skills come inside the `ath` program, so nothing is downloaded. Installing skills never changes your record.
 
 ## The three kinds of skill
 
 - **Tool skill**: `athletic-standard`. It teaches your agent the record and every `ath` command, and the rules it must follow, such as asking before it writes. `ath init` installs it.
-- **Calculation skills**: 31 skills, such as `hrv-change`, `sleep-regularity`, and `hyrox-race-splits`. Each one runs one calculation and states its method, the records it read, and its limits. `ath init` installs them.
+- **Calculation skills**: `hrv-change`, `sleep-regularity`, `hyrox-race-splits`, and many more. Each one runs one calculation and states its method, the records it read, and its limits. `ath init` installs them.
 - **Coaching skills**: `crossfit` and `hyrox`. Each one plans and reviews training for one sport, and saves the advice as records after you approve them. A coaching skill is installed only when you name it.
 
 The calculation skills come in five groups:
 
 - **Recovery**, such as the change in your resting heart rate.
 - **Sleep**, such as sleep efficiency, the share of time in bed spent asleep.
-- **Training**, such as time in each [heart rate zone](/reference/help/glossary), a range of heart rate from low to high.
-- **Power and intensity**, such as [critical power](/reference/help/glossary), the highest power you can hold for a long time, from your best cycling or rowing efforts.
+- **Training**, such as time in each [heart rate zone](/reference/help/glossary#h), a range of heart rate from low to high.
+- **Power and intensity**, such as [critical power](/reference/help/glossary#c), the highest power you can hold for a long time, from your best cycling or rowing efforts.
 - **Summaries**, such as a trend over several weeks.
 
-[Calculation skills](/reference/skills/index) lists all 31.
+[Calculation skills](/reference/skills/index) lists them all.
 
 Coaching skills are never installed unless you ask. The record and the tool skill describe your data and give no training advice. A coaching skill is the one place advice comes from, so you choose whether to have it.
 
@@ -80,8 +80,8 @@ Coaching skills are never installed unless you ask. The record and the tool skil
 
     The command adds each missing skill and prints one line for it. With one skill missing, the output is:
 
-    ```text
-    added skill files into /Users/alex/my-training/.agents/skills/sleep-timing
+    ```text wrap
+    added skill files into /Users/you/my-training/.agents/skills/sleep-timing
     version 3.3.0
     ```
 
@@ -94,9 +94,9 @@ Coaching skills are never installed unless you ask. The record and the tool skil
     ath skill install crossfit hyrox
     ```
 
-    ```text
-    added skill files into /Users/alex/my-training/.agents/skills/crossfit
-    added skill files into /Users/alex/my-training/.agents/skills/hyrox
+    ```text wrap
+    added skill files into /Users/you/my-training/.agents/skills/crossfit
+    added skill files into /Users/you/my-training/.agents/skills/hyrox
     version 3.3.0
     ```
 
@@ -115,9 +115,21 @@ Then ask your agent "Which Athletic Standard skills can you use?" It should name
 
 ## What can go wrong
 
-**`ath: the agent skill in .agents/skills is from 3.2.0, older than this ath (3.3.0); run ath skill install to update it`.** This folder still has skills from an older `ath`, so your agent would read old instructions. Run `ath skill install` here.
+**The skills in this folder are from an older version.** Before its other output, `ath` prints a message like this one:
 
-**A calculation skill shows `installed (3.3.0), edited: kept, runs its own method`.** Someone changed that skill's `SKILL.md` file. `ath` never replaces a skill you edited, and the calculation now uses your version. To go back to the version that comes with Athletic Standard, delete that skill's folder in `.agents/skills` and run `ath skill install`.
+```text wrap
+ath: the agent skill in .agents/skills is from 3.2.0, older than this ath (3.3.0); run ath skill install to update it
+```
+
+This folder still has skills from an older `ath`, so your agent would read old instructions. Run `ath skill install` here.
+
+**A calculation skill shows that it was edited.** In the `ath skill` list, its line ends like this:
+
+```text wrap
+installed (3.3.0), edited: kept, runs its own method
+```
+
+Someone changed that skill's `SKILL.md` file. `ath` never replaces a skill you edited, and the calculation now uses your version. To go back to the version that comes with Athletic Standard, delete that skill's folder in `.agents/skills` and run `ath skill install`.
 
 **Your agent does not seem to know the skills.** Some agents read only their own folder, such as `.claude` for Claude Code. Make that folder, run `ath skill install`, and start a new session. [Set up your AI agent](/guides/ai/set-up-your-agent) lists each agent's folder.
 

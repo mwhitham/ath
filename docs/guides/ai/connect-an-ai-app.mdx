@@ -1,13 +1,15 @@
 ---
 title: "Connect an AI app to your record"
 sidebarTitle: "Connect an AI app"
-description: "Let Claude, ChatGPT, Claude Code, Codex, Cursor, or another AI app use your record as tools, with the access you choose for each app."
+description: "Let Claude, ChatGPT, Claude Code, Codex, Cursor, or another AI app use `ath` commands as tools on your record, with the access you choose for each app."
 keywords: ["MCP", "Model Context Protocol", "connector", "Claude", "ChatGPT", "Claude Code", "Codex", "Cursor", "Claude Desktop", "ath mcp install", "hosted connector"]
 ---
 
 When you finish this guide, your AI app can use every `ath` command as a tool and read its real result. The app uses MCP, the Model Context Protocol, which AI apps use to call other programs. You choose what each app may see: everything, only reading, or only the kinds of data you pick.
 
 How you connect depends on where the app runs. An app on your computer, such as Claude Code, Codex, Cursor, or Claude Desktop, runs `ath` itself. Claude on the web or a phone, or ChatGPT on the web, reaches your record through a hosted connector, a service someone runs with `ath-host`.
+
+An agent on your computer can also run `ath` commands in your training folder without a connector. [Set up your AI agent](/guides/ai/set-up-your-agent) shows that way.
 
 <Warning>
   An AI app sends what it reads to the company that runs its AI model. Before you connect an app to health data, read its privacy terms and [What leaves your computer](/guides/privacy/what-leaves-your-computer).
@@ -22,8 +24,8 @@ How you connect depends on where the app runs. An app on your computer, such as 
 ## Steps
 
 <Tabs>
-  <Tab title="An app on your computer">
-    `ath mcp install` sets up Claude Code, Codex, Claude Desktop, Cursor, VS Code with Copilot, Gemini CLI, Antigravity CLI, Devin, and Grok Build.
+  <Tab title="Your computer">
+    For an AI app on your computer, `ath mcp install` sets up the connector. It works with Claude Code, Codex, Claude Desktop, Cursor, VS Code with Copilot, Gemini CLI, Antigravity CLI, Devin, and Grok Build.
 
     <Steps>
       <Step title="Start the install">
@@ -36,7 +38,7 @@ How you connect depends on where the app runs. An app on your computer, such as 
 
         You can also ask an AI agent on your computer to run `npx -y athleticstandard@latest mcp install`. The agent has no terminal to ask you in, so `ath` opens a page in your browser with the same questions. It prints the page's address, in case the browser does not open:
 
-        ```text
+        ```text wrap
         Open this page to choose the AI apps, what they may see, and the record they use:
           http://127.0.0.1:53556/11450d74c30f42ebb770e59fc9653a38e2bf3bf1548e47aeb9da5ece63140ee3
         The page works on this computer only, and stays open for 10 minutes. After you send it, it shows what was set up. ath mcp status shows it too.
@@ -55,11 +57,11 @@ How you connect depends on where the app runs. An app on your computer, such as 
       <Step title="Choose the record">
         Pick the record in this folder, another record by its path, or a new record. `ath` saves your choices and adds one entry named `ath` to each app's settings. It keeps every other entry as it was. The output looks like this:
 
-        ```text
+        ```text wrap
         Set up the connector in Codex and Cursor.
-          Codex: added, in /Users/alex/.codex/config.toml
-          Cursor: added, in /Users/alex/.cursor/mcp.json
-        They use /Users/alex/my-training/athlete.ath.sqlite, with read only.
+          Codex: added, in /Users/you/.codex/config.toml
+          Cursor: added, in /Users/you/.cursor/mcp.json
+        They use /Users/you/my-training/athlete.ath.sqlite, with read only.
         Start a new chat in each app to use it.
         ```
       </Step>
@@ -74,8 +76,10 @@ How you connect depends on where the app runs. An app on your computer, such as 
       </Step>
     </Steps>
   </Tab>
-  <Tab title="Claude on the web, desktop, or phone">
-    Every Claude plan can add a hosted connector, and Claude Free allows one custom connector. Once you add it, it works in Claude on the web, in Claude Desktop, and in the Claude phone apps.
+  <Tab title="Claude">
+    For Claude Code, or for Claude Desktop without a hosted connector, use the **Your computer** tab.
+
+    A hosted connector lets Claude reach your record on the web, in Claude Desktop, and in the Claude phone apps. You add it once, and it works in all three. Every Claude plan can add one. Claude Free allows only one custom connector, so if Claude says you have reached the limit, remove a custom connector you no longer use, then add this one.
 
     <Steps>
       <Step title="Add the connector">
@@ -95,7 +99,7 @@ How you connect depends on where the app runs. An app on your computer, such as 
           ```
 
           It signs your computer in and keeps a link open whenever you are logged in. Chat works only while your computer is on and awake.
-        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time, and `ath host sync` keeps the two copies in step.
+        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time. The two copies do not update each other by themselves: run `ath host sync` on your computer to send your new data to the host and to get back what the chat saved.
       </Step>
       <Step title="Approve Claude for your record">
         In a chat, choose the **+** button, then **Connectors**, and turn the connector on. Ask a question about your record. The first time, Claude shows a link to the host's approval page.
@@ -104,8 +108,8 @@ How you connect depends on where the app runs. An app on your computer, such as 
       </Step>
     </Steps>
   </Tab>
-  <Tab title="ChatGPT on the web">
-    ChatGPT lets a Business, Enterprise, or Edu workspace add a hosted connector, in ChatGPT on the web. On Business, only an administrator or an owner can add one. OpenAI's pages do not offer it on other plans or in the ChatGPT phone apps.
+  <Tab title="ChatGPT">
+    ChatGPT on the web reaches your record through a hosted connector. ChatGPT lets a Business, Enterprise, or Edu workspace add one. On Business, only an administrator or an owner can add one. OpenAI's pages do not offer it on other plans or in the ChatGPT phone apps.
 
     <Steps>
       <Step title="Add the connector">
@@ -115,10 +119,17 @@ How you connect depends on where the app runs. An app on your computer, such as 
         Read the warning, tick **I understand and want to continue**, and choose **Create as a plugin**. Install the plugin, so you can use it in a chat.
       </Step>
       <Step title="Choose where your record lives">
-        Pick one, as for Claude:
+        The hosted connector reaches your record in one of two ways. Pick one:
 
-        - **On your computer.** In the folder that holds your record, run `ath mcp link` with the host's address, as for Claude. Chat works only while your computer is on and awake.
-        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time.
+        - **On your computer.** In the folder that holds your record, run `ath mcp link` with the host's address:
+
+          ```bash
+          cd ~/my-training
+          ath mcp link https://records.example.org
+          ```
+
+          It signs your computer in and keeps a link open whenever you are logged in. Chat works only while your computer is on and awake.
+        - **A copy on the host.** Run `ath host connect` as [Keep a copy in step](/developers/host/keep-a-copy-in-step) shows. Chat works at any time. The two copies do not update each other by themselves: run `ath host sync` on your computer to send your new data to the host and to get back what the chat saved.
       </Step>
       <Step title="Approve ChatGPT for your record">
         Start a new chat, type `@`, and choose the plugin. Ask a question about your record. The first time, ChatGPT shows a link to the host's approval page. Choose what ChatGPT may see, approve, and ask again.
@@ -131,12 +142,12 @@ How you connect depends on where the app runs. An app on your computer, such as 
 
 For an app on your computer, run [`ath mcp status`](/cli/mcp#ath-mcp-status). It lists each app, the `ath` version it starts, and the record and access it uses. The output starts like this:
 
-```text
+```text wrap
 ath 3.3.0 at /usr/local/bin/ath
 Claude Code: not found on this computer
-Codex: set up, ath 3.3.0. Read only, with /Users/alex/my-training/athlete.ath.sqlite.
+Codex: set up, ath 3.3.0. Read only, with /Users/you/my-training/athlete.ath.sqlite.
 Claude Desktop: not found on this computer
-Cursor: set up, ath 3.3.0. Read only, with /Users/alex/my-training/athlete.ath.sqlite.
+Cursor: set up, ath 3.3.0. Read only, with /Users/you/my-training/athlete.ath.sqlite.
 ```
 
 For a hosted connector, open the host's account page, at `/account` on the host's address, such as `https://records.example.org/account`. It lists the chat apps you approved, your linked computers, and your consents.
@@ -149,7 +160,7 @@ For a hosted connector, open the host's account page, at `/account` on the host'
 
 **`Codex: set up, but the program it starts is missing`.** The `ath` program the app starts has moved, for example after you changed your Node.js version. Run `ath mcp install` again, or `ath --update`, which fixes it.
 
-**`The athlete's computer is offline, so this chat cannot reach the record now.`** Your record lives on your computer, and the computer is off, asleep, or not linked. Wake it, and check that `ath mcp link` runs on it. The host keeps no call for later, so ask again.
+**`The athlete's computer is offline, so this chat cannot reach the record now.`** Your record lives on your computer, and the computer is off, asleep, or not linked. Wake it, and check that `ath mcp link` runs on it. The host does not save your question to answer later, so ask again once the computer is awake and linked.
 
 **`This approval link has expired`.** The link was used already, or it is more than a day old. Ask the chat app again to get a new link.
 

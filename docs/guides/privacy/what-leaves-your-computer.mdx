@@ -1,6 +1,6 @@
 ---
 title: "What leaves your computer"
-description: "Each time Athletic Standard sends data off your computer: a provider pull, a model call for a prediction, a host sync, and a file you send. Nothing else leaves."
+description: "Every way your data can leave your computer: provider pulls, predictions, host syncs, hosted connectors, files you send, and what an AI agent reads."
 keywords: ["privacy", "data sharing", "network", "offline", "what does Athletic Standard send", "telemetry", "local-first", "AI model"]
 ---
 
@@ -60,9 +60,16 @@ Your record reaches the chat in one of two ways:
 - **On your computer**, with [`ath mcp link`](/cli/mcp). Your computer keeps one connection open to the host. The host sends each request from the chat app to your computer, and passes the result back to the app.
 - **A copy on the host**, with `ath host connect`. The host keeps your whole record, as in [Syncing with a host](#syncing-with-a-host), and answers the chat app from that copy.
 
-**What goes out:** each request the chat app makes, and the result `ath` sends back. A result holds only what the access you approved for that app allows. The host also keeps the apps you approved, the consents you gave, your linked computers with when each was last seen, and a log of each call: the time, the app, the tool, and the kinds of data it read, never the values.
+**What goes out:** each request the chat app makes, and the result `ath` sends back. A result holds only what the access you approved for that app allows. The host also keeps:
 
-**What never goes out:** a key, a provider sign-in, or a file on your computer. A hosted chat cannot ask for them, so those commands run only on your computer.
+- the apps you approved
+- the consents you gave
+- your linked computers, with when each was last seen
+- a log of each call, with the time, the app, the tool, and the kinds of data it read
+
+The log never holds the values the app read.
+
+**What never goes out:** a key, a provider sign-in, or a file on your computer. A hosted chat cannot ask for them. The commands that need them, such as `ath key set` and `ath connect`, run only on your computer.
 
 **Where it goes:** the host at the address you added to the chat app, the sign-in service it uses, and the company that runs the chat app.
 
@@ -80,7 +87,7 @@ Athletic Standard does not control this. Check your agent's privacy settings bef
 
 Every other `ath` command works without an internet connection and sends nothing. That covers creating, importing, logging, correcting, reading, checking, calculating, exporting, upgrading, and repairing your record.
 
-Installing Athletic Standard with `npm install -g athleticstandard`, or running it with `npx`, downloads it from npm, the public store of JavaScript packages. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number, then npm, or the tool you installed `ath` with, downloads it. Neither sends anything from your record.
+Installing Athletic Standard with `npm install -g athleticstandard`, or running it with `npx`, downloads it from npm, the public store of JavaScript packages. [`ath --update`](/guides/basics/keep-ath-up-to-date) asks npm for the newest version number. Then npm, pnpm, or bun downloads it, whichever you used to install `ath`. Neither step sends anything from your record.
 
 ## Related pages
 

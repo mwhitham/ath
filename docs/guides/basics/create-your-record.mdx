@@ -68,13 +68,13 @@ It takes about 2 minutes. [`ath init`](/cli/init) only creates new files. It nev
     Birth year (optional): 1994
     Sex, male/female (optional): female
     Default timezone, such as America/Chicago (optional): Europe/London
-    created /Users/alex/my-training/athlete.ath.sqlite
+    created /Users/you/my-training/athlete.ath.sqlite
       seeded 7 benchmarks: fran, grace, helen, murph, 5k-run, 1-mile-run, hyrox-full
-      installed the agent skill into /Users/alex/my-training/.agents/skills/athletic-standard
-      installed the agent skill into /Users/alex/my-training/.agents/skills/baseline
-      installed the agent skill into /Users/alex/my-training/.agents/skills/best-efforts
+      installed the agent skill into /Users/you/my-training/.agents/skills/athletic-standard
+      installed the agent skill into /Users/you/my-training/.agents/skills/baseline
+      installed the agent skill into /Users/you/my-training/.agents/skills/best-efforts
       …
-      installed the agent skill into /Users/alex/my-training/.agents/skills/workout-drift
+      installed the agent skill into /Users/you/my-training/.agents/skills/workout-drift
       copied 2 mapping files into .agents/mappings
       .agents/skills is read by Claude Code, Cursor, Codex, and Gemini CLI. `ath skill install` replaces an older tool skill after an upgrade.
       next: `ath import <export-file>` to load device data
@@ -90,9 +90,9 @@ The command made these, all inside `my-training`:
 
 - **`athlete.ath.sqlite`, your record.** It already holds:
   - your profile, with the answers you gave;
-  - a manual [source](/reference/help/glossary), for numbers you type yourself, such as a Fran time;
+  - a manual [source](/reference/help/glossary#s), for numbers you type yourself, such as a Fran time;
   - seven benchmark workouts to log results against. They are Fran, Grace, Helen, and Murph from CrossFit, a 5 km run, a 1 mile run, and a full HYROX race.
-- **`.agents/skills`, the skills.** These folders teach your AI agent the record and the commands. They are the tool skill and 31 calculation skills. See [Add the skills to your agent](/guides/ai/add-the-skills).
+- **`.agents/skills`, the skills.** These folders teach your AI agent the record and the commands. They are the tool skill and the calculation skills. See [Add the skills to your agent](/guides/ai/add-the-skills).
 - **`.agents/mappings`, two mapping files.** They let `ath` read JSON files, a plain-text data format, from Open Wearables and Junction. Those are two tools that gather data from many devices.
 
 On a Mac and on Linux, the file browser hides folders whose names start with a dot. They are still there.

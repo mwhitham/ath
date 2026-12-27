@@ -48,15 +48,15 @@ sources: 2
 
 This is a shortened copy. A careful answer says the record holds 37 workouts and 43 nights of sleep from WHOOP, from 26 October to 8 December 2026. It also says two results were typed by hand.
 
-A [baseline](/reference/help/glossary) is the usual level of a reading. Here it is the average, and how much the reading varies (`sd`, the standard deviation), over `n` days.
+A [baseline](/reference/help/glossary#b) is the usual level of a reading. Here it is the average, and how much the reading varies (`sd`, the standard deviation), over `n` days.
 
 ## Ask how you recovered
 
-[Heart rate variability](/reference/help/glossary) (HRV) is the small change in the time between heartbeats. WHOOP measures it as [RMSSD](/reference/help/glossary), one of two common ways to measure HRV.
+[Heart rate variability](/reference/help/glossary#h) (HRV) is the small change in the time between heartbeats. WHOOP measures it as [RMSSD](/reference/help/glossary#r), one of two common ways to measure HRV.
 
 > Was my HRV low this morning, 8 December 2026? And my resting heart rate?
 
-Your agent finds the morning's readings with `ath records list`. Then it runs a [calculation skill](/reference/help/glossary), a file that describes one calculation, on each one:
+Your agent finds the morning's readings with `ath records list`. Then it runs a [calculation skill](/reference/help/glossary#c), a file that describes one calculation, on each one:
 
 ```bash
 ath apply hrv-change --record 01a2711a-382f-73e1-8d2b-8442d8485051

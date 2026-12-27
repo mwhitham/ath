@@ -21,7 +21,7 @@ It takes about 5 minutes. Installing Athletic Standard adds one program to your 
 
 There are two ways to install `ath`. Use npm if you can, because then [`ath --update`](/guides/basics/keep-ath-up-to-date) can update it for you later.
 
-[npm](/reference/help/glossary) is the tool that installs `ath`. It comes with Node.js, a program that runs JavaScript. If you do not want Node.js, [install from a download](#install-from-a-download) instead.
+[npm](/reference/help/glossary#n) is the tool that installs `ath`. It comes with Node.js, a program that runs JavaScript. If you do not want Node.js, [install from a download](#install-from-a-download) instead.
 
 ## Install with npm
 
@@ -197,17 +197,35 @@ This is the start of the output.
 
 **The terminal says `command not found`, or on Windows, `The term 'ath' is not recognized`.** The terminal cannot find the program. Close the terminal and open a new one, because a terminal reads the list of program folders only when it starts. If you used a download, check that you moved `ath` into the folder named in the steps.
 
-**`npm.ps1 cannot be loaded because running scripts is disabled on this system`.** Windows PowerShell blocks the small script that starts npm. Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, answer `Y`, and run the install again. This lets PowerShell run scripts made on your computer, and signed scripts from the internet, for your account only.
+**`npm.ps1 cannot be loaded because running scripts is disabled on this system`.** Windows PowerShell blocks the small script that starts npm. Run this command, answer `Y`, and run the install again:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+This lets PowerShell run scripts made on your computer, and signed scripts from the internet, for your account only.
 
 **`EACCES: permission denied` during `npm install -g`.** Some ways of installing Node.js keep its programs in a folder your account cannot change. Install Node.js with a version manager, a tool that keeps Node.js in your own folders, as [nodejs.org](https://nodejs.org) describes. Then run the install again, and do not add `sudo` to it.
 
 **`athleticstandard has no native ath for darwin-x64`.** The ending names your system, and `ath` has no version for it. `darwin-x64` is a Mac with an Intel processor. The systems `ath` supports are listed in [Before you start](#before-you-start).
 
-**macOS says it cannot verify the developer of `ath`.** This can happen with a file downloaded in a web browser. Remove the download mark that macOS adds with `xattr -d com.apple.quarantine /usr/local/bin/ath`, then run `ath --version` again.
+**macOS says it cannot verify the developer of `ath`.** This can happen with a file downloaded in a web browser. Remove the download mark that macOS adds:
+
+```bash
+xattr -d com.apple.quarantine /usr/local/bin/ath
+```
+
+Then run `ath --version` again.
 
 **`ath --version` prints something other than a version number.** You may have the other npm package called `ath`. Remove it with `npm uninstall -g ath`, then run `npm install -g athleticstandard`.
 
-**On Linux, `ath` is not found after a download.** Your system does not search `~/.local/bin`. Add this line to the end of `.bashrc`, the settings file in your home folder that the terminal reads when it starts: `export PATH="$HOME/.local/bin:$PATH"`. Then open a new terminal.
+**On Linux, `ath` is not found after a download.** Your system does not search `~/.local/bin`. This command adds a line to the end of `.bashrc`, the settings file in your home folder that the terminal reads when it starts. The line tells the terminal to look for programs in `~/.local/bin`:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+```
+
+Then open a new terminal.
 
 ## Next steps
 
